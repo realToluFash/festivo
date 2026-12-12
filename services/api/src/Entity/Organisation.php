@@ -87,6 +87,10 @@ class Organisation implements SoftDeletableInterface
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::PAYMENT_REMINDER_DAYS])]
     private int $paymentReminderDays = self::PAYMENT_REMINDER_DAYS;
 
+    /** Whether the organisation's questions and event data may go to an AI model at all (sc-3991): on until an Owner turns it off. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $assistantOn = true;
+
     public function __construct(
         string $name,
         string $countryCode,
@@ -262,5 +266,15 @@ class Organisation implements SoftDeletableInterface
     public function setJoinRequestsNoticedAt(?DateTimeImmutable $joinRequestsNoticedAt): void
     {
         $this->joinRequestsNoticedAt = $joinRequestsNoticedAt;
+    }
+
+    public function isAssistantOn(): bool
+    {
+        return $this->assistantOn;
+    }
+
+    public function setAssistantOn(bool $assistantOn): void
+    {
+        $this->assistantOn = $assistantOn;
     }
 }

@@ -69,23 +69,26 @@
       }
 
 # Stands in for Meta's WhatsApp Cloud API (sc-750): accepts the code template and answers with a
-# message id as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
-# so a code here falls back to SMS after 30 seconds unless the screen is closed first.
+# message id of its own as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
+# so a code here falls back to SMS after 30 seconds unless the screen is closed first, or
+# `qa-env whatsapp-delivered` sends the report (sc-99215).
 - request:
     method: POST
     path:
       matcher: ShouldMatch
       value: '/whatsapp/v21\.0/.*/messages'
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      {
-        "messaging_product": "whatsapp",
-        "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
-        "messages": [{ "id": "wamid.development", "message_status": "accepted" }]
-      }
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {
+          "messaging_product": "whatsapp",
+          "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
+          "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
+        }
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting
 # +23480397 answers 131042, so the API's critical log line can be seen, and the code goes by SMS.
@@ -136,224 +139,264 @@
     body: >
       {"data": [{"status": "ok", "id": "00000000-0000-0000-0000-000000000000"}]}
 
-# Stands in for OpenStreetMap's Nominatim (sc-80880), at ADDRESS_ENDPOINT=http://smocker:8080/nominatim,
-# answering in its jsonv2 shape: osm_id a number, lat and lon strings. A query or an id it has no answer
-# for gets an empty list, so the field offers nothing and the address is saved as typed. To offer more,
-# add a /nominatim/search mock matching `q` below these, and a /nominatim/lookup one for each `osm_ids`.
+# Stands in for Google Places API (New) (sc-141233), at ADDRESS_ENDPOINT=http://smocker:8080/google, answering
+# Autocomplete and Place Details in Google's shape. Smocker's history is the log: each request's sessionToken, the
+# types it asks for and the fields of each pick. As Google's terms are kept in code, the stand-in refuses with a 400 an
+# Autocomplete that asks for any types but the four street-address ones, or for none, and a Place Details that asks
+# for any fields but the three Essentials ones. A query it has no answer for gets no suggestions, and a place it does
+# not know a 404, so the address is saved as typed. To offer more, add an autocomplete mock matching `input` below
+# these, and a /google/v1/places/<id> one for each place ID it suggests.
 - request:
-    method: GET
-    path: /nominatim/search
+    method: POST
+    path: /google/v1/places:autocomplete
+  response:
+    status: 400
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"error": {"code": 400, "message": "The stand-in answers street-address types only: street_address, premise, subpremise, route.", "status": "INVALID_ARGUMENT"}}
+
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\],"sessionToken":"[^"]+"(,"includedRegionCodes":\["[a-z]{2}"\])?\}$'
   response:
     status: 200
     headers:
       Content-Type: [application/json]
-    body: '[]'
+    body: '{}'
 
 - request:
     method: GET
-    path: /nominatim/lookup
+    path:
+      matcher: ShouldMatch
+      value: '^/google/v1/places/[^/]+$'
   response:
-    status: 200
+    status: 400
     headers:
       Content-Type: [application/json]
-    body: '[]'
+    body: >
+      {"error": {"code": 400, "message": "The stand-in answers the Essentials fields only: location, formattedAddress, addressComponents.", "status": "INVALID_ARGUMENT"}}
+
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/google/v1/places/[^/]+$'
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 404
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"error": {"code": 404, "message": "Requested entity was not found.", "status": "NOT_FOUND"}}
 
 # sc-15545: six answers, two pairs of which read the same, so the field lists four.
 - request:
-    method: GET
-    path: /nominatim/search
-    query_params:
-      q:
-        matcher: ShouldMatch
-        value: '(?i)pra[cç]a do com[eé]rcio'
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*pra[cç]a do com[eé]rcio[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
   response:
     status: 200
     headers:
       Content-Type: [application/json]
     body: >
-      [
-        {"osm_type": "way", "osm_id": 25414350, "lat": "38.7075287", "lon": "-9.1364438",
-         "display_name": "Praça do Comércio, Baixa, Santa Maria Maior, Lisboa, 1100-148, Portugal"},
-        {"osm_type": "way", "osm_id": 25414351, "lat": "38.7076120", "lon": "-9.1362210",
-         "display_name": "Praça do Comércio, Baixa, Santa Maria Maior, Lisboa, 1100-148, Portugal"},
-        {"osm_type": "node", "osm_id": 4511023977, "lat": "38.7079102", "lon": "-9.1366730",
-         "display_name": "Praça do Comércio, Rua Augusta, Santa Maria Maior, Lisboa, 1100-053, Portugal"},
-        {"osm_type": "node", "osm_id": 2617833104, "lat": "38.7072015", "lon": "-9.1359800",
-         "display_name": "Terminal Fluvial do Terreiro do Paço, Praça do Comércio, Lisboa, 1100-148, Portugal"},
-        {"osm_type": "node", "osm_id": 2617833105, "lat": "38.7072020", "lon": "-9.1359810",
-         "display_name": "Terminal Fluvial do Terreiro do Paço, Praça do Comércio, Lisboa, 1100-148, Portugal"},
-        {"osm_type": "node", "osm_id": 5120934871, "lat": "38.7081455", "lon": "-9.1371009",
-         "display_name": "Arco da Rua Augusta, Praça do Comércio, Lisboa, 1100-053, Portugal"}
-      ]
-
-- request:
-    method: GET
-    path: /nominatim/lookup
-    query_params:
-      osm_ids: W25414350
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      [
-        {"osm_type": "way", "osm_id": 25414350, "lat": "38.7075287", "lon": "-9.1364438",
-         "display_name": "Praça do Comércio, Baixa, Santa Maria Maior, Lisboa, 1100-148, Portugal",
-         "address": {"road": "Praça do Comércio", "neighbourhood": "Baixa", "suburb": "Santa Maria Maior",
-                     "city": "Lisboa", "state": "Lisboa", "postcode": "1100-148", "country": "Portugal",
-                     "country_code": "pt"}}
-      ]
-
-- request:
-    method: GET
-    path: /nominatim/lookup
-    query_params:
-      osm_ids: W25414351
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      [
-        {"osm_type": "way", "osm_id": 25414351, "lat": "38.7076120", "lon": "-9.1362210",
-         "display_name": "Praça do Comércio, Baixa, Santa Maria Maior, Lisboa, 1100-148, Portugal",
-         "address": {"road": "Praça do Comércio", "neighbourhood": "Baixa", "suburb": "Santa Maria Maior", "city": "Lisboa", "state": "Lisboa", "postcode": "1100-148", "country": "Portugal", "country_code": "pt"}}
-      ]
-
-- request:
-    method: GET
-    path: /nominatim/lookup
-    query_params:
-      osm_ids: N4511023977
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      [
-        {"osm_type": "node", "osm_id": 4511023977, "lat": "38.7079102", "lon": "-9.1366730",
-         "display_name": "Praça do Comércio, Rua Augusta, Santa Maria Maior, Lisboa, 1100-053, Portugal",
-         "address": {"road": "Rua Augusta", "suburb": "Santa Maria Maior", "city": "Lisboa", "state": "Lisboa", "postcode": "1100-053", "country": "Portugal", "country_code": "pt"}}
-      ]
-
-- request:
-    method: GET
-    path: /nominatim/lookup
-    query_params:
-      osm_ids: N2617833104
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      [
-        {"osm_type": "node", "osm_id": 2617833104, "lat": "38.7072015", "lon": "-9.1359800",
-         "display_name": "Terminal Fluvial do Terreiro do Paço, Praça do Comércio, Lisboa, 1100-148, Portugal",
-         "address": {"road": "Praça do Comércio", "suburb": "Santa Maria Maior", "city": "Lisboa", "state": "Lisboa", "postcode": "1100-148", "country": "Portugal", "country_code": "pt"}}
-      ]
-
-- request:
-    method: GET
-    path: /nominatim/lookup
-    query_params:
-      osm_ids: N2617833105
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      [
-        {"osm_type": "node", "osm_id": 2617833105, "lat": "38.7072020", "lon": "-9.1359810",
-         "display_name": "Terminal Fluvial do Terreiro do Paço, Praça do Comércio, Lisboa, 1100-148, Portugal",
-         "address": {"road": "Praça do Comércio", "suburb": "Santa Maria Maior", "city": "Lisboa", "state": "Lisboa", "postcode": "1100-148", "country": "Portugal", "country_code": "pt"}}
-      ]
-
-- request:
-    method: GET
-    path: /nominatim/lookup
-    query_params:
-      osm_ids: N5120934871
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      [
-        {"osm_type": "node", "osm_id": 5120934871, "lat": "38.7081455", "lon": "-9.1371009",
-         "display_name": "Arco da Rua Augusta, Praça do Comércio, Lisboa, 1100-053, Portugal",
-         "address": {"road": "Rua Augusta", "suburb": "Santa Maria Maior", "city": "Lisboa", "state": "Lisboa", "postcode": "1100-053", "country": "Portugal", "country_code": "pt"}}
-      ]
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-praca-1", "placeId": "ChIJstandin-praca-1", "text": {"text": "Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Praça do Comércio"}, "secondaryText": {"text": "Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-2", "placeId": "ChIJstandin-praca-2", "text": {"text": "Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Praça do Comércio"}, "secondaryText": {"text": "Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-3", "placeId": "ChIJstandin-praca-3", "text": {"text": "Rua Augusta, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Rua Augusta"}, "secondaryText": {"text": "Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-4", "placeId": "ChIJstandin-praca-4", "text": {"text": "Terreiro do Paço, Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Terreiro do Paço"}, "secondaryText": {"text": "Praça do Comércio, Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-5", "placeId": "ChIJstandin-praca-5", "text": {"text": "Terreiro do Paço, Praça do Comércio, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Terreiro do Paço"}, "secondaryText": {"text": "Praça do Comércio, Lisboa, Portugal"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-praca-6", "placeId": "ChIJstandin-praca-6", "text": {"text": "Arco da Rua Augusta, Rua Augusta 2, Lisboa, Portugal"}, "structuredFormat": {"mainText": {"text": "Arco da Rua Augusta"}, "secondaryText": {"text": "Rua Augusta 2, Lisboa, Portugal"}}, "types": ["route", "geocode"]}}]}
 
 # sc-48600: "12 Hox", with the suggestions open under the field.
 - request:
-    method: GET
-    path: /nominatim/search
-    query_params:
-      q:
-        matcher: ShouldMatch
-        value: '(?i)hox'
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*hox[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
   response:
     status: 200
     headers:
       Content-Type: [application/json]
     body: >
-      [
-        {"osm_type": "way", "osm_id": 4256181, "lat": "51.5285634", "lon": "-0.0826377",
-         "display_name": "Hoxton Square, Hoxton, London Borough of Hackney, London, N1 6NU, United Kingdom"},
-        {"osm_type": "way", "osm_id": 4256190, "lat": "51.5303118", "lon": "-0.0806554",
-         "display_name": "Hoxton Street, Hoxton, London Borough of Hackney, London, N1 6NB, United Kingdom"},
-        {"osm_type": "way", "osm_id": 4256222, "lat": "51.5277419", "lon": "-0.0849733",
-         "display_name": "Hoxton Market, Hoxton, London Borough of Hackney, London, N1 6HG, United Kingdom"}
-      ]
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-hoxton-square", "placeId": "ChIJstandin-hoxton-square", "text": {"text": "Hoxton Square, London N1 6NU, UK"}, "structuredFormat": {"mainText": {"text": "Hoxton Square"}, "secondaryText": {"text": "London N1 6NU, UK"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-hoxton-street", "placeId": "ChIJstandin-hoxton-street", "text": {"text": "Hoxton Street, London N1 6NB, UK"}, "structuredFormat": {"mainText": {"text": "Hoxton Street"}, "secondaryText": {"text": "London N1 6NB, UK"}}, "types": ["route", "geocode"]}}, {"placePrediction": {"place": "places/ChIJstandin-hoxton-market", "placeId": "ChIJstandin-hoxton-market", "text": {"text": "Hoxton Market, London N1 6HG, UK"}, "structuredFormat": {"mainText": {"text": "Hoxton Market"}, "secondaryText": {"text": "London N1 6HG, UK"}}, "types": ["route", "geocode"]}}]}
+
+# sc-141233: a Lagos address, whose country has one zone, for the time-zone offer.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*ozumba[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-ozumba", "placeId": "ChIJstandin-ozumba", "text": {"text": "Ozumba Mbadiwe Avenue, Victoria Island, Lagos, Nigeria"}, "structuredFormat": {"mainText": {"text": "Ozumba Mbadiwe Avenue"}, "secondaryText": {"text": "Victoria Island, Lagos, Nigeria"}}, "types": ["route", "geocode"]}}]}
+
+# sc-141233: a Los Angeles address, in a country of several zones.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*sunset b[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-sunset", "placeId": "ChIJstandin-sunset", "text": {"text": "8221 Sunset Boulevard, Los Angeles, CA, USA"}, "structuredFormat": {"mainText": {"text": "8221 Sunset Boulevard"}, "secondaryText": {"text": "Los Angeles, CA, USA"}}, "types": ["route", "geocode"]}}]}
+
+# sc-80918: "Signature" answers with one result, for the tablet-side checks.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)[^"]*signat[^"]*","includedPrimaryTypes":\["street_address","premise","subpremise","route"\]'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"suggestions": [{"placePrediction": {"place": "places/ChIJstandin-signature", "placeId": "ChIJstandin-signature", "text": {"text": "Signature Hall, Adeola Odeku Street, Victoria Island, Lagos, Nigeria"}, "structuredFormat": {"mainText": {"text": "Signature Hall"}, "secondaryText": {"text": "Adeola Odeku Street, Victoria Island, Lagos, Nigeria"}}, "types": ["route", "geocode"]}}]}
 
 - request:
     method: GET
-    path: /nominatim/lookup
+    path: /google/v1/places/ChIJstandin-praca-1
     query_params:
-      osm_ids: W4256181
+      fields: location,formattedAddress,addressComponents
   response:
     status: 200
     headers:
       Content-Type: [application/json]
     body: >
-      [
-        {"osm_type": "way", "osm_id": 4256181, "lat": "51.5285634", "lon": "-0.0826377",
-         "display_name": "Hoxton Square, Hoxton, London Borough of Hackney, London, N1 6NU, United Kingdom",
-         "address": {"road": "Hoxton Square", "suburb": "Hoxton", "city": "London",
-                     "state": "England", "postcode": "N1 6NU", "country": "United Kingdom", "country_code": "gb"}}
-      ]
+      {"formattedAddress": "Praça do Comércio, 1100-148 Lisboa, Portugal", "location": {"latitude": 38.7075287, "longitude": -9.1364438}, "addressComponents": [{"longText": "Praça do Comércio", "shortText": "Praça do Comércio", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-148", "shortText": "1100-148", "types": ["postal_code"], "languageCode": "en"}]}
 
 - request:
     method: GET
-    path: /nominatim/lookup
+    path: /google/v1/places/ChIJstandin-praca-3
     query_params:
-      osm_ids: W4256190
+      fields: location,formattedAddress,addressComponents
   response:
     status: 200
     headers:
       Content-Type: [application/json]
     body: >
-      [
-        {"osm_type": "way", "osm_id": 4256190, "lat": "51.5303118", "lon": "-0.0806554",
-         "display_name": "Hoxton Street, Hoxton, London Borough of Hackney, London, N1 6NB, United Kingdom",
-         "address": {"road": "Hoxton Street", "suburb": "Hoxton", "city": "London", "state": "England", "postcode": "N1 6NB", "country": "United Kingdom", "country_code": "gb"}}
-      ]
+      {"formattedAddress": "Rua Augusta, 1100-053 Lisboa, Portugal", "location": {"latitude": 38.7079102, "longitude": -9.136673}, "addressComponents": [{"longText": "Rua Augusta", "shortText": "Rua Augusta", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-053", "shortText": "1100-053", "types": ["postal_code"], "languageCode": "en"}]}
 
 - request:
     method: GET
-    path: /nominatim/lookup
+    path: /google/v1/places/ChIJstandin-praca-4
     query_params:
-      osm_ids: W4256222
+      fields: location,formattedAddress,addressComponents
   response:
     status: 200
     headers:
       Content-Type: [application/json]
     body: >
-      [
-        {"osm_type": "way", "osm_id": 4256222, "lat": "51.5277419", "lon": "-0.0849733",
-         "display_name": "Hoxton Market, Hoxton, London Borough of Hackney, London, N1 6HG, United Kingdom",
-         "address": {"road": "Hoxton Market", "suburb": "Hoxton", "city": "London", "state": "England", "postcode": "N1 6HG", "country": "United Kingdom", "country_code": "gb"}}
-      ]
+      {"formattedAddress": "Terreiro do Paço, Praça do Comércio, 1100-148 Lisboa, Portugal", "location": {"latitude": 38.7072015, "longitude": -9.13598}, "addressComponents": [{"longText": "Praça do Comércio", "shortText": "Praça do Comércio", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-148", "shortText": "1100-148", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-praca-6
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Arco da Rua Augusta, Rua Augusta 2, 1100-053 Lisboa, Portugal", "location": {"latitude": 38.7081455, "longitude": -9.1371009}, "addressComponents": [{"longText": "2", "shortText": "2", "types": ["street_number"], "languageCode": "en"}, {"longText": "Rua Augusta", "shortText": "Rua Augusta", "types": ["route"], "languageCode": "en"}, {"longText": "Santa Maria Maior", "shortText": "Santa Maria Maior", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lisboa", "shortText": "Lisboa", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Portugal", "shortText": "PT", "types": ["country", "political"], "languageCode": "en"}, {"longText": "1100-053", "shortText": "1100-053", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-hoxton-square
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Hoxton Square, London N1 6NU, UK", "location": {"latitude": 51.5285634, "longitude": -0.0826377}, "addressComponents": [{"longText": "Hoxton Square", "shortText": "Hoxton Square", "types": ["route"], "languageCode": "en"}, {"longText": "Hoxton", "shortText": "Hoxton", "types": ["neighborhood", "political"], "languageCode": "en"}, {"longText": "London", "shortText": "London", "types": ["postal_town"], "languageCode": "en"}, {"longText": "England", "shortText": "England", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United Kingdom", "shortText": "GB", "types": ["country", "political"], "languageCode": "en"}, {"longText": "N1 6NU", "shortText": "N1 6NU", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-hoxton-street
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Hoxton Street, London N1 6NB, UK", "location": {"latitude": 51.5303118, "longitude": -0.0806554}, "addressComponents": [{"longText": "Hoxton Street", "shortText": "Hoxton Street", "types": ["route"], "languageCode": "en"}, {"longText": "Hoxton", "shortText": "Hoxton", "types": ["neighborhood", "political"], "languageCode": "en"}, {"longText": "London", "shortText": "London", "types": ["postal_town"], "languageCode": "en"}, {"longText": "England", "shortText": "England", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United Kingdom", "shortText": "GB", "types": ["country", "political"], "languageCode": "en"}, {"longText": "N1 6NB", "shortText": "N1 6NB", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-hoxton-market
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Hoxton Market, London N1 6HG, UK", "location": {"latitude": 51.5277419, "longitude": -0.0849733}, "addressComponents": [{"longText": "Hoxton Market", "shortText": "Hoxton Market", "types": ["route"], "languageCode": "en"}, {"longText": "Hoxton", "shortText": "Hoxton", "types": ["neighborhood", "political"], "languageCode": "en"}, {"longText": "London", "shortText": "London", "types": ["postal_town"], "languageCode": "en"}, {"longText": "England", "shortText": "England", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United Kingdom", "shortText": "GB", "types": ["country", "political"], "languageCode": "en"}, {"longText": "N1 6HG", "shortText": "N1 6HG", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-ozumba
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Ozumba Mbadiwe Avenue, Victoria Island, Lagos 106104, Lagos, Nigeria", "location": {"latitude": 6.4316, "longitude": 3.4246}, "addressComponents": [{"longText": "Ozumba Mbadiwe Avenue", "shortText": "Ozumba Mbadiwe Avenue", "types": ["route"], "languageCode": "en"}, {"longText": "Victoria Island", "shortText": "Victoria Island", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "Lagos", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "LA", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Nigeria", "shortText": "NG", "types": ["country", "political"], "languageCode": "en"}, {"longText": "106104", "shortText": "106104", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-sunset
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "8221 Sunset Boulevard, Los Angeles, CA 90046, USA", "location": {"latitude": 34.0957, "longitude": -118.3727}, "addressComponents": [{"longText": "8221", "shortText": "8221", "types": ["street_number"], "languageCode": "en"}, {"longText": "Sunset Boulevard", "shortText": "Sunset Blvd", "types": ["route"], "languageCode": "en"}, {"longText": "Los Angeles", "shortText": "Los Angeles", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Los Angeles County", "shortText": "Los Angeles County", "types": ["administrative_area_level_2", "political"], "languageCode": "en"}, {"longText": "California", "shortText": "CA", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "United States", "shortText": "US", "types": ["country", "political"], "languageCode": "en"}, {"longText": "90046", "shortText": "90046", "types": ["postal_code"], "languageCode": "en"}]}
+
+- request:
+    method: GET
+    path: /google/v1/places/ChIJstandin-signature
+    query_params:
+      fields: location,formattedAddress,addressComponents
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"formattedAddress": "Signature Hall, Adeola Odeku Street, Victoria Island, Lagos 101241, Nigeria", "location": {"latitude": 6.4281, "longitude": 3.4219}, "addressComponents": [{"longText": "Adeola Odeku Street", "shortText": "Adeola Odeku Street", "types": ["route"], "languageCode": "en"}, {"longText": "Victoria Island", "shortText": "Victoria Island", "types": ["sublocality_level_1", "sublocality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "Lagos", "types": ["locality", "political"], "languageCode": "en"}, {"longText": "Lagos", "shortText": "LA", "types": ["administrative_area_level_1", "political"], "languageCode": "en"}, {"longText": "Nigeria", "shortText": "NG", "types": ["country", "political"], "languageCode": "en"}, {"longText": "101241", "shortText": "101241", "types": ["postal_code"], "languageCode": "en"}]}
+
+# sc-80918: "12 Rua" answers with a 503, for the tablet-side checks.
+- request:
+    method: POST
+    path: /google/v1/places:autocomplete
+    body:
+      matcher: ShouldMatch
+      value: '^\{"input":"(?i)12 rua'
+  response:
+    status: 503
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"error": {"code": 503, "message": "The service is currently unavailable.", "status": "UNAVAILABLE"}}
 
 # Stands in for Paddle Billing (sc-118552), at PADDLE_API_BASE=http://smocker:8080/paddle, answering each call
 # the API makes in Paddle's own shape: the entity under `data`. No customer is found by email, so each billing
@@ -408,8 +451,8 @@
         {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
 
 # A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
-# A contract's invoice gets an id of its own, since contract_invoices.provider_ref is unique, and once billed
-# carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
+# Each gets an id of its own, since contract_invoices.provider_ref and credit_pack_purchases are unique (sc-135111),
+# and a billed one carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
 - request:
     method: POST
     path: /paddle/transactions
@@ -417,7 +460,7 @@
     engine: go_template_yaml
     script: |
       {{ $item := index .Request.Body.items 0 }}
-      {{ $id := "txn_01development00000000000" }}{{ with .Request.Body.custom_data }}{{ with .contract_id }}{{ $id = printf "txn_%s" (randAlphaNum 26 | lower) }}{{ end }}{{ end }}
+      {{ $id := printf "txn_%s" (randAlphaNum 26 | lower) }}
       {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}{{ $billed := eq (toString .Request.Body.status) "billed" }}
       status: 201
       headers:
@@ -430,20 +473,29 @@
          "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
          "meta": {"request_id": "development"}}
 
+# A preview: the totals are the first item's amount untaxed, as checkout reads them, and each item is a line taxed
+# at a fixed rate for GB, NG, FR, ES and PT. Any other country gets no lines, so Pricing shows "plus VAT" (sc-136043).
 - request:
     method: POST
     path: /paddle/transactions/preview
   dynamic_response:
-    engine: go_template_yaml
+    engine: lua
     script: |
-      {{ $item := index .Request.Body.items 0 }}
-      status: 200
-      headers:
-        Content-Type: [application/json]
-      body: >
-        {"data": {"currency_code": "{{ .Request.Body.currency_code }}",
-         "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
-         "meta": {"request_id": "development"}}
+      local rates = { GB = 0.20, NG = 0.075, FR = 0.20, ES = 0.21, PT = 0.23 }
+      local b = request.body
+      local first = b.items[1].price.unit_price.amount
+      local details = { totals = { subtotal = first, tax = "0", total = first, grand_total = first, currency_code = b.currency_code } }
+      local rate = b.address and rates[b.address.country_code]
+      if rate ~= nil then
+        local lines = {}
+        for i = 1, #b.items do
+          local amount = tonumber(b.items[i].price.unit_price.amount)
+          lines[i] = { totals = { subtotal = tostring(amount), total = string.format("%d", math.floor(amount * (1 + rate) + 0.5)) } }
+        end
+        details.line_items = lines
+      end
+      return { status = 200, headers = { ["Content-Type"] = "application/json" },
+               body = { data = { currency_code = b.currency_code, details = details }, meta = { request_id = "development" } } }
 
 # The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
 - request:

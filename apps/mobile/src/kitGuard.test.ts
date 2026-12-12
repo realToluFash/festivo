@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -24,7 +25,7 @@ const KIT_STYLES = [
   'landscapeContent',
 ];
 const SHELL_READERS = ['/settingsShell.ts', '/Summary.tsx'];
-const KIT_FIELDS = ['TextField', 'PasswordField', 'CodeField'];
+const KIT_FIELDS = ['TextField', 'UnitField', 'PasswordField', 'CodeField'];
 
 describe('nothing loads react-native whole at run time', () => {
   it("in no import('react-native') in the app", () => {
@@ -659,7 +660,7 @@ describe('a field hands its children the id its label shows under (sc-17333)', (
     );
     expect(
       labelLinkBroken(
-        `${shown}\n<FieldLabel value={{ labelID, line: error, invalidNameID }}>{children}</FieldLabel>`,
+        `${shown}\n<FieldLabel value={{ labelID, line: error, nameID }}>{children}</FieldLabel>`,
       ),
     ).toBe(false);
     expect(labelLinkBroken(`<Text>\n  {label}\n</Text>\n{children}`)).toBe(true);
@@ -726,6 +727,22 @@ describe('a way back in Two-factor authentication is off while its request runs 
     const screen = text.slice(start, tagEnd(text, start));
 
     expect(propValue(screen, 'waits')).toBe('{checking}');
+  });
+});
+
+describe('a text action keeps its consequence line while it checks (sc-120407)', () => {
+  it('lays the checking line over the consequence, unseen and unread', () => {
+    const text = readFileSync(join('src', 'components', 'SummaryRows.tsx'), 'utf8');
+    const start = text.indexOf('export function TextAction(');
+    const body = text.slice(start, text.indexOf('\n}\n', start));
+
+    expect(body).toContain('consequenceCell(consequence, checking)');
+    expect(body).toContain('<View style={cellBoxes.shared}>');
+    expect(body).toMatch(
+      /importantForAccessibility="no-hide-descendants"\s*>\s*<View style=\{cellBoxes\.unseen\}>\{line\(under\.words, under\.seen\)\}<\/View>/u,
+    );
+    expect(body).toContain('<View style={[cellBoxes.layer, cellBoxes.over]}>');
+    expect(body).toContain('{line(over.words)}');
   });
 });
 
@@ -822,6 +839,32 @@ describe('a button or link taking keyboard focus moves on from the landing toast
 
   it("but not in the toast's own Close", () => {
     expect(pressables('components/Toast.tsx').filter(tellsControlTaken)).toEqual([]);
+  });
+});
+
+describe("React Native's view reports keyboard focus only on tvOS (sc-41330)", () => {
+  // modules/keyboard-focus defines this method on iOS; an upgrade that defines it there too leaves two, and either may run.
+  it('in RCTViewComponentView.mm', () => {
+    const view = join(
+      dirname(createRequire(import.meta.url).resolve('react-native/package.json')),
+      'React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm',
+    );
+
+    expect(
+      focusOutsideTv(readFileSync(view, 'utf8')),
+      'React Native now reports focus on iOS itself: drop modules/keyboard-focus, or reconcile the two.',
+    ).toEqual([]);
+  });
+
+  it('notices the method outside its #if TARGET_OS_TV block', () => {
+    const method = '- (void)didUpdateFocusInContext:(UIFocusUpdateContext *)context\n{\n}\n';
+
+    expect(focusOutsideTv(`#if TARGET_OS_TV\n${method}#endif\n`)).toEqual([]);
+    expect(focusOutsideTv(`#if !TARGET_OS_TV\n${method}#endif\n`)).toEqual([2]);
+    expect(focusOutsideTv(`#if TARGET_OS_TV\n#else\n${method}#endif\n`)).toEqual([3]);
+    expect(focusOutsideTv(`#if !TARGET_OS_TV\n#else\n${method}#endif\n`)).toEqual([]);
+    expect(focusOutsideTv(`#ifdef FOO\n#else\n${method}#endif\n`)).toEqual([3]);
+    expect(focusOutsideTv(method)).toEqual([1]);
   });
 });
 
@@ -932,7 +975,7 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
     'app/verify-phone.tsx',
     'app/(sign-in)/sign-in.tsx',
     'app/register.tsx',
-    'app/forgot-password.tsx',
+    'app/(sign-in)/forgot-password.tsx',
     'app/reset-password.tsx',
     'app/lost-two-factor.tsx',
   ];
@@ -1125,7 +1168,7 @@ describe('a signed-out submit sends one request, and none with the keys down ope
       ["status.kind === 'signingIn'", "status.kind === 'rateLimited'"],
     ],
     ['app/register.tsx', /^\s*setStatus\(\{ kind: 'submitting' \}\);/u, ['busy', 'locked']],
-    ['app/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
+    ['app/(sign-in)/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
     [
       'app/reset-password.tsx',
       /^\s*setStatus\(\{ kind: 'saving'/u,
@@ -1917,6 +1960,28 @@ function labelLinkBroken(text: string): boolean {
   return shown == null || handed == null || shown !== handed;
 }
 
+function focusOutsideTv(text: string): number[] {
+  const flipped = { tv: 'notTv', notTv: 'tv', other: 'other' } as const;
+  const open: (keyof typeof flipped)[] = [];
+
+  return text.split('\n').flatMap((line, index) => {
+    const directive = /^\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b(.*)$/u.exec(line);
+    if (directive?.[1] === 'endif') open.pop();
+    else if (directive?.[1] === 'else') open.push(flipped[open.pop() ?? 'other']);
+    else if (directive?.[1] === 'elif') open.splice(-1, 1, 'other');
+    else if (directive) {
+      const condition = directive[1] === 'if' ? (directive[2] ?? '').trim() : '';
+      open.push(
+        condition === 'TARGET_OS_TV' ? 'tv' : condition === '!TARGET_OS_TV' ? 'notTv' : 'other',
+      );
+    }
+
+    return !directive && line.includes('didUpdateFocusInContext') && !open.includes('tv')
+      ? [index + 1]
+      : [];
+  });
+}
+
 function propValue(markup: string, name: string): string | null {
   const start = markup.search(new RegExp(`\\b${name}=`, 'u'));
   if (start === -1) return null;
@@ -2060,6 +2125,28 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
       /<PageToast[\s\S]{0,200}?bottom=\{\s*phone\s*\?\s*phoneTabBarClearance\(insets\.bottom\)/u,
     );
     expect(text).toMatch(/:\s*Math\.max\(insets\.bottom, tokens\.spaceLg\)/u);
+  });
+
+  it('floats the seating bar over the phone tab bar and its fade, at the demo’s height (sc-4027, sc-145506)', () => {
+    const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+    const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
+
+    expect(frame).toMatch(
+      /<TabBar inEvent=\{inEvent\} \/>\}\s*<FrameOverlayHost store=\{float\} \/>/u,
+    );
+    expect(seating).toMatch(
+      /<OverTabs>\s*<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
+    );
+  });
+
+  it('lifts the budget Send bar clear of the phone tab bar, as it sits outside the event body (sc-1300)', () => {
+    const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
+
+    expect(budget).toMatch(
+      /styles\.sendBar,\s*\{\s*bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceMd\s*\}/u,
+    );
+    expect(budget).toMatch(/<\/Screen>\s*\{bar\}/u);
+    expect(budget).not.toContain('useUnderTabs');
   });
 
   it('notices a notice left where it shows', () => {
@@ -2275,7 +2362,7 @@ describe('a pill with words grows with them rather than cutting them (sc-13281)'
 
 describe("a field's label inside the box wraps and the box grows (sc-13281)", () => {
   const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
-  const label = /<Text\s+nativeID=\{labelID\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
+  const label = /<Text\s+size=\{LABEL_LARGE\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
 
   it("never ends Nom de l'organisation in an ellipsis at the ninth step (QA #77151)", () => {
     expect(label).toMatch(/onLayout=/u);
@@ -2286,6 +2373,39 @@ describe("a field's label inside the box wraps and the box grows (sc-13281)", ()
     expect(text).toMatch(/minHeight: restingHeight/u);
     expect(text).toMatch(/\(restingHeight - labelHeight\) \/ 2/u);
     expect(text).toMatch(/\(labelHeight \* LABEL_SMALL\) \/ LABEL_LARGE/u);
+  });
+});
+
+describe("TalkBack never lands on a field's label inside the box (sc-35415)", () => {
+  const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
+
+  it('names the field by its unseen copy and hides the label it draws', () => {
+    expect(text).toMatch(/fieldName\(Platform\.OS, label, \{ labelID: nameID \}\)/u);
+    expect(text).toMatch(
+      /importantForAccessibility="no-hide-descendants"\s+style=\{\[styles\.label,/u,
+    );
+  });
+
+  it('keeps the step scroll view a stop only while the form overflows, so TalkBack can still scroll to a field below the fold', () => {
+    const step = readFileSync(join('src', 'steps', 'StepScreen.tsx'), 'utf8');
+
+    expect(step).toMatch(/onContentSizeChange=\{\(_, height\) => setContentHeight\(height\)\}/u);
+    expect(step).toMatch(
+      /Platform\.OS === 'android' && contentHeight <= sizes\.shown \? 'no' : 'auto'/u,
+    );
+  });
+});
+
+describe('a replacement that lands on a plate reads as the demo’s chip (sc-59384)', () => {
+  const tray = readFileSync(join(__dirname, 'components', 'NextTrayInHand.tsx'), 'utf8');
+  const parts = readFileSync(join(__dirname, 'components', 'station', 'StationParts.tsx'), 'utf8');
+
+  it('a tinted chip with an arrow, never plain text', () => {
+    expect(tray).toContain(
+      '<Chip status="instead" words={t(\'service.runOut.instead\', { item: item.instead })} />',
+    );
+    expect(parts).toContain("arrow: ['M5 12h14', 'm12 5 7 7-7 7'],");
+    expect(parts).toMatch(/case 'instead':\n\s+return <Glyph paths=\{GLYPH\.arrow\}/u);
   });
 });
 
@@ -2328,5 +2448,24 @@ describe('useNameColumn measures each name through namePieces (sc-125245)', () =
   it('so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo on Android (QA #126467)', () => {
     expect(hook.match(/namePieces\(line\.text, Platform\.OS\)/gu)).toHaveLength(2);
     expect(hook).not.toMatch(/piecesIn\(/u);
+  });
+});
+
+describe('the phone seating List reads whole at the largest text (sc-4027)', () => {
+  const seating = readFileSync(
+    join(__dirname, 'components', 'seating', 'EventSeating.tsx'),
+    'utf8',
+  );
+
+  it("puts 'n of m' and Seats under a row's line from AX1 on, leaving nothing trailing it", () => {
+    expect(seating).toContain('const grown = useAccessibilitySizes();');
+    expect(seating).toMatch(/trail=\{\s*grown \? undefined :/u);
+    expect(seating).toMatch(
+      /: grown \? \(\s*<View style=\{styles\.rowButtons\}>\{seats\}<\/View>/u,
+    );
+  });
+
+  it('stacks the three List tabs from AX1 on', () => {
+    expect(seating).toMatch(/onPick=\{setTab\}\s*stacked=\{grown\}/u);
   });
 });

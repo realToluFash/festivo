@@ -43,7 +43,19 @@ describe('a developer’s own stack', () => {
     expect(developerOf('/Users/x/Projects/soirely-dev4')).toBe(4);
     expect(devConfig(3).ports.API_PORT).toBe(33080);
     expect(devConfig(4).ports.API_PORT).toBe(43080);
-    expect(() => devConfig(5)).toThrow(/no developer 5/);
+    expect(() => devConfig(6)).toThrow(/no developer 6/);
+  });
+
+  it('has developer 5 on the +5300 block, with Mercure off port 8000', () => {
+    expect(devConfig(5).project).toBe('soirely-dev5');
+    expect(developerOf('/Users/x/Projects/soirely-dev5')).toBe(5);
+    expect(devConfig(5).ports).toMatchObject({
+      POSTGRES_PORT: 10732,
+      MERCURE_PORT: 8300,
+      API_PORT: 13380,
+      WEB_PORT: 10473,
+      METRO_PORT: 13381,
+    });
   });
 
   it('refuses a developer it has no stack for', () => {

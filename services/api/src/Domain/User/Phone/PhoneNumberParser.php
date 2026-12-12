@@ -12,6 +12,7 @@ use libphonenumber\PhoneNumberUtil;
 use libphonenumber\ValidationResult;
 use Locale;
 use Psl\Iter;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Contracts\Translation\LocaleAwareInterface;
@@ -63,6 +64,33 @@ final readonly class PhoneNumberParser
         return new ParsedPhone(
             Type\non_empty_string()->assert($util->format($phone, PhoneNumberFormat::E164)),
             Type\non_empty_string()->assert($country),
+        );
+    }
+
+    /** A whole number valid anywhere, read from digits and their punctuation only, so a name or part of a number is never one; a search matches a number saved for another country (sc-42749). */
+    public function tryParse(string $typed, string $countryCode): ?ParsedPhone
+    {
+        $country = Str\uppercase(Str\trim($countryCode));
+
+        if (!Regex\matches(Str\trim($typed), '/^[+(\d][\d\s().\/-]*$/')) {
+            return null;
+        }
+
+        $util = PhoneNumberUtil::getInstance();
+
+        try {
+            $phone = $util->parse($typed, $country);
+        } catch (NumberParseException) {
+            return null;
+        }
+
+        if (!$util->isValidNumber($phone)) {
+            return null;
+        }
+
+        return new ParsedPhone(
+            Type\non_empty_string()->assert($util->format($phone, PhoneNumberFormat::E164)),
+            Type\non_empty_string()->assert($util->getRegionCodeForNumber($phone) ?? $country),
         );
     }
 

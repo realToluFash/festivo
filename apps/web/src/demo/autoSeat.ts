@@ -35,7 +35,8 @@ export const AUTO_WORDS = {
   proposedCount: 'Proposed · {{n}}',
   leftOver: 'Left over · {{n}}',
   notPlaced: 'Not placed:',
-  together: 'No table has {{n}} seats together for {{name}}’s party',
+  together_one: 'No table has a seat free for {{name}}',
+  together_other: 'No table has {{n}} seats together for {{name}}’s party',
   apart: 'Every table with room has someone from their Apart note',
   exit: 'Needs a seat near an exit, and none is free',
   changed: '{{tables}} has changed since this was proposed. Run Auto-seat again.',
@@ -346,7 +347,10 @@ export function timeOf(iso: string, locale = 'en-GB', timeZone = TIME_ZONE): str
 }
 
 export function reasonWords(reason: Reason, party: Party): string {
-  if (reason === 'together') return say(AW.together, { n: peopleIn(party), name: party.name });
+  if (reason === 'together') {
+    const n = peopleIn(party);
+    return say(n === 1 ? AW.together_one : AW.together_other, { n, name: party.name });
+  }
   return reason === 'apart' ? AW.apart : AW.exit;
 }
 

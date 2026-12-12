@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 
 import {
   codeProps,
+  drawnHolding,
   fieldDefaults,
   fieldName,
   fieldText,
@@ -49,7 +50,7 @@ import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { fieldChecked, fieldTyped, useFocusedFieldWatch } from './focusedField.ts';
-import { raiseKeysOn } from './keyboardWatch.ts';
+import { blurOnPurpose, raiseKeysOn } from './keyboardWatch.ts';
 import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
 import { NEW_FIELD_BOUND_MS } from './openedFocus.ts';
@@ -377,11 +378,16 @@ export function focusChecked(field: RefObject<TextInputInstance | null>): void {
   input.focus();
 }
 
-/** To a field from a control beside it, as a found paste: a field already holding the keys is left as it is, since a check's scroll would bring the field alone and push the control under the keys (sc-99215). */
+/** To a field from a control beside it, as a found paste, with no check: a check's scroll brings the field alone and pushes the control under the keys, so the lift of the group holding both places them, keys up or not (sc-99215). */
 export function focusBeside(field: RefObject<TextInputInstance | null>): void {
   const input = field.current;
   if (input == null || (input.isFocused() && Keyboard.isVisible())) return;
-  focusChecked(field);
+  if (Platform.OS === 'android' && input.isFocused()) {
+    raiseKeysOn(input);
+    return;
+  }
+  if (input.isFocused()) blurOnPurpose(input);
+  input.focus();
 }
 
 /** To a field drawn in this commit, with the keyboard and the screen reader on it. Returns what cancels the moves still to come. */
@@ -465,7 +471,11 @@ export function TextField({
   onChangeText,
   ...rest
 }: TextFieldProps) {
-  const holding = useHeld(submitting, value, rest.defaultValue, onChangeText);
+  const holding = drawnHolding(
+    useHeld(submitting, value, rest.defaultValue, onChangeText),
+    rest.children != null,
+    submitting,
+  );
   const labelID = useFieldLabel();
   const refused = useRefused(wrong);
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
@@ -503,6 +513,39 @@ export function TextField({
       maxFontSizeMultiplier={most}
       aria-invalid={wrong}
     />
+  );
+}
+
+/** A text field that writes its unit after the number ("cm", "m"), fixed, and says it to a screen reader as the hint; with no unit it is a plain TextField. */
+export function UnitField({
+  unit,
+  style,
+  accessibilityLabel,
+  ...rest
+}: TextFieldProps & { unit?: string | undefined; accessibilityLabel: string }) {
+  if (unit == null) {
+    return <TextField accessibilityLabel={accessibilityLabel} style={style} {...rest} />;
+  }
+
+  return (
+    <View>
+      <TextField
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={unit}
+        style={[styles.withUnit, style]}
+        {...rest}
+      />
+      <View
+        style={styles.unit}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text size={15} weight="medium" accessible={false} style={styles.secondary}>
+          {unit}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -581,6 +624,14 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXl },
   action: { flexShrink: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
   trailing: { marginLeft: 'auto' },
+  withUnit: { paddingRight: 44 },
+  unit: {
+    position: 'absolute',
+    right: tokens.spaceLg,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
   input: fieldStyles.input,
   code: {
     minHeight: tokens.sizeHitPhoneHero,

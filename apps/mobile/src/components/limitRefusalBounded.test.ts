@@ -24,6 +24,13 @@ describe('a long plan-limit refusal keeps its title and Not now in view (sc-1001
     expect(styleOf(layers, 'layerPhone')).not.toMatch(/\b(left|right): 0/u);
   });
 
+  it('is the dialog card on a tablet, as the demo and the sheet draw it, not a layer as wide as the form (sc-3930)', () => {
+    expect(refusal).toMatch(/<SheetLayer[^>]*\bdialog\b/u);
+    expect(styleOf(layers, 'layerDialog')).toMatch(/width: DIALOG_WIDTH/u);
+    expect(styleOf(layers, 'layerDialog')).toMatch(/borderRadius: tokens\.radiusCardPhone/u);
+    expect(layers).toContain('styles.scrimDialog');
+  });
+
   it('bounds the title in a scroll of its own, and leaves the lines a floor', () => {
     expect(refusal).toMatch(
       /<ScrollView\s+style=\{\[styles\.title, \{ minHeight: Math\.max\(titleLine, GLYPH_ROW\) \}\]\}/u,

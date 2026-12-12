@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Double;
 
+use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
+use App\Entity\BillingAccount;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -23,6 +25,9 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
 {
     /** @var list<string> the changes and previews asked of it, in order */
     public array $asked = [];
+
+    /** @var list<array{string, string, ?int}> each subscription moved: its organisation, the currency and the monthly price it moved to */
+    public array $moved = [];
 
     /** @param list<string> $undelivered */
     public function __construct(
@@ -41,6 +46,11 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
     public function checkout(Subscription $subscription, Plan $plan, Price $price, BillingInterval $interval): string
     {
         throw new LogicException('Nothing here opens a checkout.');
+    }
+
+    public function packCheckout(Subscription $subscription, CreditPack $pack, int $price): string
+    {
+        return $this->answer('packCheckout', 'txn_pack_' . $pack->credits);
     }
 
     public function paymentMethodUpdate(Subscription $subscription): string
@@ -87,6 +97,12 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         $this->answer('keepSubscription', null);
     }
 
+    public function moveSubscription(Subscription $subscription, BillingAccount $to, ?Price $price): void
+    {
+        $this->answer('moveSubscription', null);
+        $this->moved[] = [$subscription->getOrganisation()->getName(), $to->getCurrency(), null === $price ? null : $price->monthly];
+    }
+
     public function subscriptionState(Subscription $subscription): ?SubscriptionState
     {
         return $this->held;
@@ -125,7 +141,7 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         return $this->pdf ?? throw new RuntimeException('No PDF.');
     }
 
-    public function withTax(Subscription $subscription, array $amounts): array
+    public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array
     {
         $this->asked[] = 'withTax';
 

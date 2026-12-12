@@ -34,7 +34,7 @@ describe('the phone’s tab bars (sc-71148, sc-99214)', () => {
     expect(measuredAt).toMatch(
       /<MeasuredWords\s+words=\{words\}\s+size=\{start\}\s+weight=\{weight\}\s+allowFontScaling=\{false\}/u,
     );
-    expect(measuredAt).toMatch(/weight: 'regular' \| 'semibold' = 'semibold'/u);
+    expect(measuredAt).toMatch(/weight: 'regular' \| 'semibold' \| 'bold' = 'semibold'/u);
     expect(cover).toMatch(/size=\{size\}\s+allowFontScaling=\{false\}/u);
   });
 });
@@ -304,7 +304,7 @@ describe('Open the event on the phone’s live cover from AX1 (sc-95084)', () =>
     expect(today).toMatch(
       /const wordsFrom = phone \? wordsGoFrom\(fold\) : Math\.max\(0, bandFrom - WORDS_GO\);/u,
     );
-    expect(today).toMatch(/snapToOffsets=\{places\}/u);
+    expect(today).toMatch(/snapToOffsets=\{waiting == null \? places : undefined\}/u);
     expect(today).toMatch(/inputRange: \[wordsFrom, bandFrom\]/u);
   });
 });

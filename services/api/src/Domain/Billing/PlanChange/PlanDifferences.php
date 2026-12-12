@@ -90,6 +90,19 @@ final readonly class PlanDifferences
         );
     }
 
+    /** @return array<string, ?int> every limit Compare plans shows, in its order; null is unlimited */
+    public static function limits(PlanTerms $terms): array
+    {
+        $allowed = static fn (CatalogueLimit $limit): ?int => $terms->limit($limit)->allowance->amount;
+
+        return [
+            'liveEvents' => $allowed(CatalogueLimit::LiveEvents),
+            'peoplePerEvent' => $allowed(CatalogueLimit::GuestsPerEvent),
+            'teamSeats' => $allowed(CatalogueLimit::TeamSeats),
+            ...self::monthly($terms),
+        ];
+    }
+
     /** @return array{email: ?int, assistantDrafts: ?int, storageBytes: ?int, credits: ?int} */
     public static function monthly(PlanTerms $terms): array
     {

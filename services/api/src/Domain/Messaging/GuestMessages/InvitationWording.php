@@ -28,7 +28,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /** Soirely's invitation as it arrives (sc-3971): a letter from the hosts by email, with the guest's three answers, and one text with their own link. The hosts' note is never in either. */
 final readonly class InvitationWording
 {
-    private const array ANSWERS = [
+    /** Each answer's label on the guest page. */
+    public const array ANSWER_LABELS = [
         GuestReply::Coming->value => 'invitation.answer.coming',
         GuestReply::NotComing->value => 'invitation.answer.not_coming',
         GuestReply::Maybe->value => 'invitation.answer.maybe',
@@ -42,6 +43,12 @@ final readonly class InvitationWording
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
+    }
+
+    /** What an answer adds to a guest's link, so every message's answer opens the guest page alike. */
+    public static function answerQuery(GuestReply $answer): string
+    {
+        return '?answer=' . $answer->value;
     }
 
     /** @param bool $preview the guest's own links stop at their path, since they are not the writer's to see */
@@ -58,8 +65,8 @@ final readonly class InvitationWording
 
         $answers = [];
 
-        foreach (self::ANSWERS as $reply => $key) {
-            $answers[] = ['label' => $this->trans($key, [], $locale), 'url' => $page . '?answer=' . $reply];
+        foreach ([GuestReply::Coming, GuestReply::NotComing, GuestReply::Maybe] as $reply) {
+            $answers[] = ['label' => $this->trans(self::ANSWER_LABELS[$reply->value], [], $locale), 'url' => $page . self::answerQuery($reply)];
         }
 
         $letter = [

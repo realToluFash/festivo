@@ -22,18 +22,21 @@ import {
   type SeatingNoteKind,
   type SeatingNotes,
   type SeatingGuest,
-  asColleagueChoice,
   asSeatingNumbers,
   isSeatingNumbers,
-  asPlanBeat,
-  asPlanSubscriber,
-  asPlanSubscribers,
   asSeating,
-  type ColleagueChoice,
-  type PlanSubscriber,
+  type ColleagueRing,
+  NOBODY_ELSE,
+  type OwnChoice,
+  type PresenceController,
+  type PresenceState,
+  plainTimers,
+  presenceController,
+  subscribersOn,
+  colleaguesOf,
   realtimeTopic,
+  ringsOf,
   subscribersTopic,
-  subscribersUrl,
 } from '@soirely/api-client';
 import {
   ROOM_MAXIMUM_CM,
@@ -56,6 +59,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -142,6 +146,7 @@ import {
   overlappingIds,
   placementOf,
   pressedHandle,
+  raceWords,
   withPlacements,
 } from './seatingItems.ts';
 import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
@@ -156,6 +161,7 @@ import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
 import { SeatingPrint } from './SeatingPrint.tsx';
 import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
+import { floatBoxes, useTools } from './seatingTools.ts';
 import { type CancelledPick, pickedPlace } from './seatingPickFocus.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
@@ -169,25 +175,8 @@ import {
   TraySwitch,
 } from './SeatingNotes.tsx';
 import { Presence } from './SeatingPresence.tsx';
-import {
-  BEAT_MS,
-  type ColleagueRing,
-  NOBODY_ELSE,
-  type OwnChoice,
-  LEAVING_HOLD_MS,
-  type PresenceState,
-  RingsContext,
-  SILENT_MS,
-  beat,
-  changed,
-  chose,
-  colleaguesOf,
-  departed,
-  listed,
-  quieted,
-  ringsOf,
-  woke,
-} from './seatingPresence.ts';
+import { ownChoiceOf, PillsContext, RingsContext } from './seatingRings.ts';
+import { nameBox, placePills, ringStacks } from './seatingPills.ts';
 import {
   type Fold,
   type GridDraft,
@@ -201,6 +190,8 @@ import {
   StepLine,
 } from './SeatingSelection.tsx';
 import { ShareTables } from './SeatingShare.tsx';
+import { type AutoSeatActs, AutoSeatBlock } from './AutoSeat.tsx';
+import { changedWords, inProposal, readyWords, seatedWords as seatedProposal } from './autoSeat.ts';
 import { AddToRoom, FeatureLayer, FeaturePanel } from './RoomFeatures.tsx';
 import { featureName, notASeatWords } from './roomFeatures.ts';
 import {
@@ -226,9 +217,10 @@ import {
   turned,
 } from './seatingDraw.ts';
 import { freeTags, freeTagWords } from './seatingFreeTags.ts';
-import { CAPTION_FONT, roomCaption, useFontsArrived } from './seatingCaption.ts';
+import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seatingCaption.ts';
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
@@ -236,7 +228,6 @@ type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; seating
 
 const PLAN_FONTS = [CAPTION_FONT, CHIP_FONT];
 const RETRY_MS = 5_000;
-const WATCH_MS = 1_000;
 const RENEW_BEFORE_MS = 60_000;
 const PAN_FROM_PX = 4;
 const STEP_TRIES = 3;
@@ -263,17 +254,17 @@ interface LiveHandlers {
   onSeating: (seating: Seating) => void;
   onNumbers: (raw: unknown) => void;
   onGap: () => void;
-  onSubscribers: (list: PlanSubscriber[]) => void;
-  onSubscriber: (tab: PlanSubscriber) => void;
-  onChoice: (choice: ColleagueChoice) => void;
-  onBeat: (userId: string) => void;
-  onLost: () => void;
   /** Someone added, replaced or removed a seating note; told only to editors (sc-1364). */
   onNotes: () => void;
 }
 
-/** The room as the API holds it, published to every page open on it (sc-3998), with who else has it open and what its editors have chosen (sc-4719). */
-function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers) {
+/** The room as the API holds it, published to every page open on it (sc-3998), carrying who else has it open and what its editors have chosen to the plan's presence (sc-4719). */
+function useLiveSeating(
+  eventId: string,
+  editor: boolean,
+  presence: RefObject<PresenceController | null>,
+  handlers: LiveHandlers,
+) {
   const latest = useRef(handlers);
 
   useEffect(() => {
@@ -287,17 +278,14 @@ function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers
     const topic = realtimeTopic('EventSeating', eventId);
     let source: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let listing: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
-    let heardAt = Date.now();
-    let open = false;
 
     const connect = async (): Promise<void> => {
       let subscription;
       try {
         subscription = await api.seatingSubscription(eventId);
       } catch {
-        latest.current.onLost();
+        presence.current?.lost();
         if (!stopped) timer = setTimeout(() => void connect(), RETRY_MS);
         return;
       }
@@ -312,46 +300,24 @@ function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers
       const token = subscription.token;
 
       source?.close();
-      clearTimeout(listing);
       source = new EventSource(url);
-      heardAt = Date.now();
-      open = false;
+      presence.current?.connecting(dropped);
       const opened = source;
-      const list = (): void => {
-        clearTimeout(listing);
-        fetch(subscribersUrl(hub, topic), { headers: { Authorization: `Bearer ${token}` } })
-          .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
-          .then(
-            (body: unknown) =>
-              !stopped && latest.current.onSubscribers(asPlanSubscribers(body, topic)),
-            () => {
-              if (stopped || source !== opened) return;
-              latest.current.onLost();
-              listing = setTimeout(list, RETRY_MS);
-            },
-          );
-      };
       source.onopen = () => {
-        heardAt = Date.now();
-        open = true;
-        sayHere();
+        presence.current?.opened({
+          list: () => subscribersOn(hub, topic, token),
+          reconnect: dropped,
+        });
         latest.current.onGap();
-        list();
       };
       source.onmessage = (message: MessageEvent<string>) => {
-        heardAt = Date.now();
         let data: unknown = null;
         try {
           data = JSON.parse(message.data);
         } catch {
           data = null;
         }
-        const tab = asPlanSubscriber(data, topic);
-        if (tab != null) return latest.current.onSubscriber(tab);
-        const here = asPlanBeat(data);
-        if (here != null) return latest.current.onBeat(here);
-        const choice = asColleagueChoice(data);
-        if (choice != null) return latest.current.onChoice(choice);
+        if (presence.current?.heard(data) === true) return;
         if (isSeatingNumbers(data)) return latest.current.onNumbers(data);
         if (typeof data === 'object' && data != null && 'notes' in data && data.notes === 'changed')
           return latest.current.onNotes();
@@ -371,42 +337,21 @@ function useLiveSeating(eventId: string, editor: boolean, handlers: LiveHandlers
 
     /** Closed rather than left to the browser's retry, which would present a token that may have lapsed with the reader's access. */
     const dropped = (): void => {
-      latest.current.onLost();
-      open = false;
+      presence.current?.lost();
       source?.close();
       source = null;
-      clearTimeout(listing);
       clearTimeout(timer);
       timer = setTimeout(() => void connect(), RETRY_MS);
     };
-    const sayHere = (): void => {
-      if (open) api.sayHereOnPlan(eventId).catch(() => undefined);
-    };
-    let watchedAt = Date.now();
-    const stopBeating = steadyTicks(BEAT_MS, sayHere);
-    /** A page held back past a beat, by sleep or a hidden tab without a worker, says it is here and waits to be heard again rather than reconnecting. */
-    const stopWatching = steadyTicks(WATCH_MS, () => {
-      const now = Date.now();
-      const heldBack = now - watchedAt > BEAT_MS;
-      watchedAt = now;
-      if (source == null) return;
-      if (heldBack) {
-        heardAt = now;
-        sayHere();
-      } else if (now - heardAt > SILENT_MS) dropped();
-    });
 
     void connect();
 
     return () => {
       stopped = true;
       clearTimeout(timer);
-      clearTimeout(listing);
-      stopBeating();
-      stopWatching();
       source?.close();
     };
-  }, [eventId, editor]);
+  }, [eventId, editor, presence]);
 }
 
 /** The seating notes, for someone with Manage seating alone: null for anyone else, and until the first read answers (sc-1364). */
@@ -429,74 +374,51 @@ function useNotesBook(eventId: string, editor: boolean, attempt: number) {
   return [editor ? book : null, setBook] as const;
 }
 
-/** Who else has the plan open, and telling them what you have chosen: when it changes, when you (re)connect, and when someone arrives. */
+/** Who else has the plan open, and telling them what you have chosen; its beat and watch run on steady ticks, so a hidden tab still says it is here. */
 function usePresence(event: OrganisationEvent) {
   const { t } = useTranslation();
   const me = useSession().userId;
   const editor = canOn(event, 'seating.manage');
   const [presence, setPresence] = useState<PresenceState>(NOBODY_ELSE);
-  const mine = useRef<OwnChoice | null>(null);
-  const told = useRef<string>('null');
-  const holds = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const words = useRef(t);
 
   useEffect(() => {
-    const pending = holds.current;
-    return () => pending.forEach(clearTimeout);
-  }, []);
+    words.current = t;
+  });
+
+  const controller = useRef<PresenceController | null>(null);
+  const kept = useRef<{
+    eventId: string;
+    chosen: OwnChoice | null;
+    since: string | null;
+  } | null>(null);
 
   useEffect(() => {
-    const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
-    let tickedAt = Date.now();
-    return steadyTicks(WATCH_MS, () => {
-      const now = Date.now();
-      const heldBack = now - tickedAt > BEAT_MS;
-      tickedAt = now;
-      setPresence((was) => (heldBack ? woke(was, now) : quieted(was, now, me, say)));
+    const made = presenceController({
+      eventId: event.id,
+      me,
+      editor,
+      chosen: kept.current?.eventId === event.id ? kept.current.chosen : null,
+      since: kept.current?.eventId === event.id ? kept.current.since : null,
+      choose: (chosen, since) => api.chooseOnPlan(event.id, chosen, since),
+      sayHere: () => api.sayHereOnPlan(event.id),
+      say: (key, name) => words.current(`seating.${key}`, { name }),
+      timers: { every: steadyTicks, after: plainTimers.after },
+      update: setPresence,
     });
-  }, [me, t]);
+    controller.current = made;
+    const stop = made.start();
+    return () => {
+      stop();
+      kept.current = { eventId: event.id, chosen: made.chosen(), since: made.since() };
+      if (controller.current === made) controller.current = null;
+    };
+  }, [event.id, me, editor]);
 
-  const tell = useCallback(
-    (chosen: OwnChoice | null, again = false) => {
-      mine.current = chosen;
-      const key = JSON.stringify(chosen);
-      if (!editor || (!again && key === told.current)) return;
-      told.current = key;
-      api.chooseOnPlan(event.id, chosen).catch(() => {
-        told.current = 'unsent';
-      });
-    },
-    [editor, event.id],
-  );
-  const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
-
-  const handlers: Omit<LiveHandlers, 'onSeating' | 'onGap' | 'onNumbers' | 'onNotes'> = {
-    onSubscribers: (list) => {
-      setPresence((was) => listed(was, list, Date.now()));
-      if (mine.current != null) tell(mine.current, true);
-    },
-    onSubscriber: (tab) => {
-      setPresence((was) => changed(was, tab, me, say, Date.now()));
-      if (!tab.active)
-        holds.current.push(
-          setTimeout(
-            () => setPresence((was) => departed(was, tab.subscriber, me, say)),
-            LEAVING_HOLD_MS,
-          ),
-        );
-      if (tab.active && tab.userId !== me && mine.current != null) tell(mine.current, true);
-    },
-    onChoice: (choice) => {
-      if (choice.userId !== me) setPresence((was) => chose(was, choice));
-    },
-    onBeat: (userId) => {
-      if (userId !== me) setPresence((was) => beat(was, userId, Date.now(), say));
-    },
-    onLost: () =>
-      setPresence((was) => (was.connection === 'lost' ? was : { ...was, connection: 'lost' })),
-  };
+  const tell = useCallback((chosen: OwnChoice | null) => controller.current?.tell(chosen), []);
 
   return {
-    handlers,
+    controller,
     tell,
     people: colleaguesOf(presence, me),
     rings: ringsOf(presence, me),
@@ -693,7 +615,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
     if (comingNow != null) comingSeen.current = comingNow;
   }, [comingNow]);
 
-  useLiveSeating(event.id, editor, {
+  useLiveSeating(event.id, editor, presence.controller, {
     onSeating: take,
     onNumbers: (raw) => {
       takeNumbers(raw);
@@ -705,7 +627,6 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
     },
     onGap: () => setAttempt((n) => n + 1),
     onNotes: () => void api.seatingNotes(event.id).then(setNotes, () => undefined),
-    ...presence.handlers,
   });
 
   const band = (summary: ReactNode) => (
@@ -732,7 +653,12 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
       {desk.bell}
     </header>
   );
-  const crumb = band(null);
+  const crumb = (
+    <>
+      {band(null)}
+      <MovedHere />
+    </>
+  );
 
   if (load.kind === 'loading')
     return (
@@ -777,7 +703,14 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? band(<SummaryLine numbers={numbers} />) : crumb}
+      {load.seating.plan != null ? (
+        <>
+          {band(<SummaryLine numbers={numbers} />)}
+          <MovedHere />
+        </>
+      ) : (
+        crumb
+      )}
       <Plan
         event={event}
         seating={load.seating}
@@ -853,6 +786,15 @@ function Plan({
     choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
+  const [placeTools, tools] = useTools();
+  const placeCanvasNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      canvasNode.current = node;
+      placeCanvas(node);
+      placeTools(node);
+    },
+    [placeCanvas, placeTools],
+  );
   const [placeFloat, cover] = useCover();
   const [placeBanner, bannerBox] = useCover();
   const press = useRef<{
@@ -1081,12 +1023,10 @@ function Plan({
   const chosenItems = several.length > 1 ? several.flatMap((id) => itemOf(id) ?? []) : [];
   const ownLead = shownPanel?.kind === 'chair' ? null : (chosenIds[0] ?? null);
   const ownKind = ownLead == null ? null : (itemOf(ownLead)?.kind ?? null);
-  const ownChoice: OwnChoice | null =
-    shownPanel?.kind === 'chair'
-      ? { kind: 'table', id: shownPanel.id, chair: shownPanel.seat }
-      : ownLead == null || ownKind == null
-        ? null
-        : { kind: ownKind, id: ownLead, chair: null };
+  const ownChoice = ownChoiceOf(
+    shownPanel,
+    ownLead == null || ownKind == null ? null : { id: ownLead, kind: ownKind },
+  );
   const ownKey = JSON.stringify(ownChoice);
   const tellChosen = useEffectEvent(() => onChosen(ownChoice));
 
@@ -1219,16 +1159,7 @@ function Plan({
         },
         view.current.size.w,
         view.current.size.h,
-        [...node.querySelectorAll(':scope > .st-float')].map((bar) => {
-          const at = bar.getBoundingClientRect();
-
-          return {
-            x0: at.left - box.left,
-            y0: at.top - box.top,
-            x1: at.right - box.left,
-            y1: at.bottom - box.top,
-          };
-        }),
+        floatBoxes(node, ':scope > .st-float'),
       );
 
       if (dx !== 0 || dy !== 0) panBy(-dx, -dy);
@@ -1677,6 +1608,11 @@ function Plan({
     if (step.ofUndo) barTakesFocus.current = true;
     arrange(step.items, step.tool, step.onSaved, step.ofUndo);
   };
+  const saveLine = (print: ReactNode) => (
+    <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+      {print}
+    </SaveLine>
+  );
 
   const toggle = (id: string) => {
     const next = chosenIds.includes(id)
@@ -1838,6 +1774,63 @@ function Plan({
             : t('seating.notSaved'),
         ),
     );
+  const tableNames = (ids: readonly string[]) =>
+    ids.map((id) => plan?.tables.find((one) => one.id === id)?.name ?? '');
+  const autoSeatActs: AutoSeatActs = {
+    onPropose: () => {
+      setBar(null);
+      api.proposeSeating(event.id).then(
+        ({ seating: next, proposed }) => {
+          onSeating(next);
+          setHeard(readyWords(t, proposed));
+        },
+        () => refuseStep(t('autoSeat.notSaved')),
+      );
+    },
+    onAccept: (tableIds) => {
+      setBar(null);
+      api.acceptProposal(event.id, tableIds).then(
+        (done) => {
+          onSeating(done.seating);
+          if (done.accepted.length === 0) {
+            refuseStep(changedWords(t, tableNames(done.refused), locale));
+            return;
+          }
+          const words = [
+            seatedProposal(t, done.moves.length, done.accepted.length),
+            done.refused.length > 0 ? changedWords(t, tableNames(done.refused), locale) : null,
+          ]
+            .filter(Boolean)
+            .join(' ');
+
+          setBar({ tone: 'undo', words, undo: () => undoMoves(done.moves) });
+          setHeard(words);
+        },
+        (error: unknown) =>
+          refuseStep(
+            error instanceof ApiError && error.is('seating_proposal_changed')
+              ? changedWords(t, tableNames(tableIds ?? []), locale)
+              : t('seating.notSaved'),
+          ),
+      );
+    },
+    onDiscard: (tableIds) => {
+      setBar(null);
+      api.discardProposal(event.id, tableIds).then(
+        (next) => {
+          onSeating(next);
+          const words =
+            tableIds?.length === 1
+              ? t('autoSeat.discarded', { table: tableNames(tableIds)[0] })
+              : t('autoSeat.discardedAll');
+
+          setBar({ tone: 'undo', words });
+          setHeard(words);
+        },
+        () => refuseStep(t('seating.notSaved')),
+      );
+    },
+  };
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -1865,7 +1858,7 @@ function Plan({
         stepDone(seatedWords(name, 0, false, place), () => undoMoves(moved.moves));
         focusAfterSeat(item, from);
       },
-      () => refuseStep(t('seating.race', { name })),
+      (error: unknown) => refuseStep(raceWords(t, error, name)),
     );
   };
   /** Frees this one chair: the guest's companions keep theirs (sc-108939). */
@@ -1974,6 +1967,10 @@ function Plan({
     api.seatGuest(event.id, lead.id, { kind, id: item.one.id }, { seat, justGuest }).then(
       (moved) => {
         onSeating(moved.seating);
+        if (moved.moves.length === 0) {
+          barTakesFocus.current = false;
+          return;
+        }
         setPickedGuest(null);
         const words = seatedWords(name, moved.moves.length - 1, moved.apart, place);
 
@@ -1996,7 +1993,7 @@ function Plan({
             }),
             { label: t('seating.seatJust', { name }), run: () => seatAt(item, seat, true) },
           );
-        else if (error.is('seating_seat_taken')) refuseStep(t('seating.race', { name }));
+        else if (error.is('seating_seat_taken')) refuseStep(raceWords(t, error, name));
         else refuseStep(t('seating.notSaved'));
       },
     );
@@ -2707,6 +2704,48 @@ function Plan({
       },
     );
     const drawn = shown ?? plan;
+    const seatChosenOn = (item: FloorItem): number | null =>
+      shownPanel?.kind === 'chair' && shownPanel.id === item.one.id
+        ? shownPanel.seat
+        : shownPanel?.kind === 'row' && shownPanel.id === item.one.id
+          ? (shownPanel.seat ?? null)
+          : null;
+    const litOn = (item: FloorItem) =>
+      chosenIds.includes(item.one.id) || chosenItem === item.one.id;
+    const ordered = inReadingOrder(floorItems(drawn));
+    const pills = placePills(
+      ordered.flatMap((item) =>
+        ringStacks(
+          item,
+          rings[item.one.id] ?? [],
+          s,
+          ox,
+          oy,
+          litOn(item) && (item.kind === 'seat' || seatChosenOn(item) == null),
+        ),
+      ),
+      { x0: 0, y0: 0, x1: size.w, y1: size.h },
+      tools,
+      [
+        {
+          x0: caption.x,
+          y0: oy - 14 - 9,
+          x1: caption.x + captionWidth(caption.text),
+          y1: oy - 14 + 9,
+        },
+        ...ordered.flatMap(
+          (item) =>
+            nameBox(
+              item,
+              item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name,
+              s,
+              ox,
+              oy,
+              party == null,
+            ) ?? [],
+        ),
+      ],
+    );
     const handled =
       !readOnly && tab === 'arrange' && shownPanel?.kind === 'table' && several.length < 2
         ? (drawn.tables.find((one) => one.id === shownPanel.id) ?? null)
@@ -2794,9 +2833,11 @@ function Plan({
             />
           )}
         </div>
-        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
-          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
-        </SaveLine>
+        {plan != null ? (
+          <SeatingPrint eventId={event.id} readOnly={readOnly} around={saveLine} />
+        ) : (
+          saveLine(null)
+        )}
       </>
     );
 
@@ -2958,115 +2999,119 @@ function Plan({
             onArrange={(placement) => arrange([placement])}
             onRefused={refuseStep}
           />
-          {inReadingOrder(floorItems(drawn)).map((item) => {
-            const id = item.one.id;
-            const lit = chosenIds.includes(id) || chosenItem === id;
-            const outlined = (outside?.ids.includes(id) ?? false) || overlaps.has(id);
-            const drawing =
-              item.kind === 'table' ? (
-                <TableDrawing
-                  plan={drawn}
-                  table={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  chosenSeat={
-                    shownPanel?.kind === 'chair' && shownPanel.id === id ? shownPanel.seat : null
-                  }
-                  outside={outlined}
-                  picking={party != null}
-                  tinted={party != null && pointedAt === id}
-                  onChairTip={showChairTip}
-                  onChoose={() =>
-                    party != null ? seatAt(item) : open({ kind: 'table', id }, true)
-                  }
-                  onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) =>
-                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
-                  }
-                />
-              ) : item.kind === 'row' ? (
-                <RowDrawing
-                  plan={drawn}
-                  row={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  chosenSeat={
-                    shownPanel?.kind === 'row' && shownPanel.id === id
-                      ? (shownPanel.seat ?? null)
-                      : null
-                  }
-                  outside={outlined}
-                  picking={party != null}
-                  tinted={party != null && pointedAt === id}
-                  onChairTip={showChairTip}
-                  onChoose={() => (party != null ? seatAt(item) : open({ kind: 'row', id }, true))}
-                  onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) =>
-                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
-                  }
-                />
-              ) : (
-                <SingleSeatDrawing
-                  plan={drawn}
-                  seat={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  outside={outlined}
-                  onChoose={() =>
-                    party != null
-                      ? seatAt(item, 1)
-                      : pickFrom(item, 1) || open({ kind: 'seat', id }, true)
-                  }
-                />
-              );
+          <PillsContext value={pills}>
+            {ordered.map((item) => {
+              const id = item.one.id;
+              const lit = litOn(item);
+              const outlined = (outside?.ids.includes(id) ?? false) || overlaps.has(id);
+              const drawing =
+                item.kind === 'table' ? (
+                  <TableDrawing
+                    plan={drawn}
+                    table={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    chosenSeat={
+                      shownPanel?.kind === 'chair' && shownPanel.id === id ? shownPanel.seat : null
+                    }
+                    outside={outlined}
+                    picking={party != null}
+                    tinted={party != null && pointedAt === id}
+                    onChairTip={showChairTip}
+                    onChoose={() =>
+                      party != null ? seatAt(item) : open({ kind: 'table', id }, true)
+                    }
+                    onChair={(seat) => sitOn(item, seat)}
+                    onChairSpace={(seat, repeat) =>
+                      holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                    }
+                  />
+                ) : item.kind === 'row' ? (
+                  <RowDrawing
+                    plan={drawn}
+                    row={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    chosenSeat={
+                      shownPanel?.kind === 'row' && shownPanel.id === id
+                        ? (shownPanel.seat ?? null)
+                        : null
+                    }
+                    outside={outlined}
+                    picking={party != null}
+                    tinted={party != null && pointedAt === id}
+                    onChairTip={showChairTip}
+                    onChoose={() =>
+                      party != null ? seatAt(item) : open({ kind: 'row', id }, true)
+                    }
+                    onChair={(seat) => sitOn(item, seat)}
+                    onChairSpace={(seat, repeat) =>
+                      holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                    }
+                  />
+                ) : (
+                  <SingleSeatDrawing
+                    plan={drawn}
+                    seat={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    outside={outlined}
+                    onChoose={() =>
+                      party != null
+                        ? seatAt(item, 1)
+                        : pickFrom(item, 1) || open({ kind: 'seat', id }, true)
+                    }
+                  />
+                );
 
-            return (
-              <g
-                key={id}
-                className={readOnly ? undefined : 'st-movable'}
-                onPointerDown={(event) => onItemDown(event, item)}
-                onPointerEnter={() => setPointedAt(id)}
-                onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
-                onClickCapture={(event) => {
-                  if (dragged.current) {
-                    dragged.current = false;
-                    event.stopPropagation();
-                  } else if ((event.shiftKey || adding) && !readOnly) {
-                    event.stopPropagation();
-                    toggle(id);
-                  }
-                }}
-                onKeyDownCapture={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  if (!(event.target as Element).matches(ITEM)) return;
-                  if (event.key === ' ') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
-                    return;
-                  }
-                  if ((event.shiftKey || adding) && !readOnly) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    toggle(id);
-                  }
-                }}
-                onKeyDown={(event) => onItemKey(event, item)}
-                onFocus={(event) => {
-                  if ((event.target as Element).matches(ITEM)) setFocusId(id);
-                }}
-                onBlur={() => setFocusId(null)}
-              >
-                {drawing}
-              </g>
-            );
-          })}
+              return (
+                <g
+                  key={id}
+                  className={readOnly ? undefined : 'st-movable'}
+                  onPointerDown={(event) => onItemDown(event, item)}
+                  onPointerEnter={() => setPointedAt(id)}
+                  onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
+                  onClickCapture={(event) => {
+                    if (dragged.current) {
+                      dragged.current = false;
+                      event.stopPropagation();
+                    } else if ((event.shiftKey || adding) && !readOnly) {
+                      event.stopPropagation();
+                      toggle(id);
+                    }
+                  }}
+                  onKeyDownCapture={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    if (!(event.target as Element).matches(ITEM)) return;
+                    if (event.key === ' ') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
+                      return;
+                    }
+                    if ((event.shiftKey || adding) && !readOnly) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      toggle(id);
+                    }
+                  }}
+                  onKeyDown={(event) => onItemKey(event, item)}
+                  onFocus={(event) => {
+                    if ((event.target as Element).matches(ITEM)) setFocusId(id);
+                  }}
+                  onBlur={() => setFocusId(null)}
+                >
+                  {drawing}
+                </g>
+              );
+            })}
+          </PillsContext>
           {gridOutlines.map((one) => (
             <rect
               key={`${one.x0}-${one.y0}`}
@@ -3112,9 +3157,11 @@ function Plan({
             />
           )}
         </svg>
-        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
-          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
-        </SaveLine>
+        {plan != null ? (
+          <SeatingPrint eventId={event.id} readOnly={readOnly} around={saveLine} />
+        ) : (
+          saveLine(null)
+        )}
         {placing != null && (
           <PlacingBars
             placing={placing}
@@ -3400,7 +3447,7 @@ function Plan({
         };
 
   function seatBody(plan: SeatingPlan) {
-    const trayOf = (chips: boolean) => (
+    const trayOf = (chips: boolean, proposal = false) => (
       <SeatTray
         plan={plan}
         filter={tray}
@@ -3409,6 +3456,8 @@ function Plan({
         onPick={pickGuest}
         readOnly={readOnly}
         chips={chips}
+        leaveOut={proposal ? inProposal(plan) : undefined}
+        proposalTray={proposal ? autoSeatActs : undefined}
       />
     );
     const shownPlace =
@@ -3425,7 +3474,15 @@ function Plan({
           <NotesList chosen={chosenIds} />
         </div>
       );
-    if (item == null || item.kind === 'seat') return trayOf(true);
+    if (item == null || item.kind === 'seat')
+      return readOnly ? (
+        trayOf(true)
+      ) : (
+        <>
+          <AutoSeatBlock plan={plan} acts={autoSeatActs} />
+          {trayOf(true, true)}
+        </>
+      );
     return (
       <PlaceGuests
         plan={plan}
@@ -3454,10 +3511,7 @@ function Plan({
                     ? 'st-canvas is-tables'
                     : 'st-canvas is-plan'
               }${rowDown ? ' is-row-down' : ''}`}
-              ref={(node) => {
-                canvasNode.current = node;
-                placeCanvas(node);
-              }}
+              ref={placeCanvasNode}
             >
               {seatingView !== 'plan' && plan != null ? cards : canvas}
               {plan != null && (

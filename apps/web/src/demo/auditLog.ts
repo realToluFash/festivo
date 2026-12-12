@@ -108,6 +108,8 @@ export interface Entry {
   recorded?: readonly { label: string; value: string }[];
   address?: string;
   device?: string;
+  /** Accepted from an assistant proposal (sc-3985's entry names the person and that the assistant proposed it); the interaction's id stays in the API and the export, never on screen. */
+  assisted?: true;
 }
 
 export const SYSTEM = 'System';
@@ -340,6 +342,16 @@ export const ENTRIES: readonly Entry[] = [
     address: ADDRESS,
   },
   {
+    id: 'assistantOn',
+    at: '2026-10-16T12:30:18+01:00',
+    what: 'Turned the assistant on',
+    who: FOLAKE,
+    type: 'Organisation',
+    action: 'organisation.assistant_changed',
+    reference: '6f1c8a3e-4b27-4d95-8e0a-b3d7c2f91e64',
+    changes: 'Assistant: Off → On',
+  },
+  {
     id: 'held',
     at: '2026-10-16T11:05:40+01:00',
     what: 'Held back Tola & Seun’s wedding from deleting guest data',
@@ -349,6 +361,30 @@ export const ENTRIES: readonly Entry[] = [
     reference: '4d2c8e6a-9f17-4b35-8e0d-a7b1c3f59e28',
     on: { name: 'Tola & Seun’s wedding' },
     event: 'Tola & Seun’s wedding',
+  },
+  {
+    id: 'created',
+    at: '2026-10-16T10:40:12+01:00',
+    what: 'Created Tola & Seun’s wedding',
+    who: 'Priya Shah',
+    type: 'Events',
+    action: 'event.created',
+    reference: '1d7b4e92-5a38-4c06-b9f1-e2a8c6d3f057',
+    on: { name: 'Tola & Seun’s wedding' },
+    event: 'Tola & Seun’s wedding',
+    assisted: true,
+  },
+  {
+    id: 'createdLeft',
+    at: '2026-10-16T10:02:47+01:00',
+    what: 'Created Ireti at 40',
+    who: 'Marta Silva',
+    type: 'Events',
+    action: 'event.created',
+    reference: '8e2c5a17-3f90-4b6d-a4e1-7c9b0d2f6a38',
+    on: { name: 'Ireti at 40', link: '/demo/events/evt-ireti-2' },
+    event: 'Ireti at 40',
+    assisted: true,
   },
   {
     id: 'planChanged',
@@ -426,6 +462,7 @@ export const AUDIT_WORDS = {
   fixed: 'Nobody can change or delete an entry.',
   gone: 'no longer exists',
   left: 'left',
+  assisted: 'Proposed by the assistant',
   format: 'Format',
   export: 'Export',
   exportLine: 'Up to 10,000 entries download at once. More are prepared, and we email you a link.',
@@ -437,6 +474,14 @@ export const AUDIT_WORDS = {
   loading: 'Loading the audit log…',
   failed: 'We could not load the audit log.',
 } as const;
+
+/** sc-142905's line, on the row and under Who in Entry; es, fr and pt are drafts for the linguist. */
+export const ASSISTED_WORDS: Record<TypeLang, string> = {
+  en: AUDIT_WORDS.assisted,
+  es: 'Propuesto por el asistente',
+  fr: 'Proposé par l’assistant',
+  pt: 'Proposto pelo assistente',
+};
 
 export const FORMATS = ['CSV', 'JSON Lines'] as const;
 export type Format = (typeof FORMATS)[number];
@@ -536,7 +581,7 @@ export function rangeWords(filters: Pick<Filters, 'from' | 'to'>, locale: string
 
 export interface Fact {
   label: string;
-  value: string;
+  value: string | readonly string[];
   code?: boolean;
   link?: string;
 }
@@ -551,12 +596,10 @@ export function factsOf(
   const seconds = String(new Date(entry.at).getUTCSeconds()).padStart(2, '0');
   const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneWord(entry.at, zone)}`;
   const person = PEOPLE.find((one) => one.name === entry.who);
+  const who = person == null ? entry.who : `${entry.who} · ${person.email}`;
   const facts: Fact[] = [
     { label: AUDIT_WORDS.when, value: stamp },
-    {
-      label: AUDIT_WORDS.who,
-      value: person == null ? entry.who : `${entry.who} · ${person.email}`,
-    },
+    { label: AUDIT_WORDS.who, value: entry.assisted === true ? [who, ASSISTED_WORDS[lang]] : who },
     { label: AUDIT_WORDS.what, value: entry.what },
   ];
 
@@ -593,6 +636,8 @@ export interface AuditStart {
   preparing: boolean;
   told: string | null;
   lang: TypeLang;
+  /** The entry the page opens scrolled to, so a state below the first day starts in view. */
+  scrollTo: string | null;
 }
 
 export const AUDIT_STATES = [
@@ -622,6 +667,13 @@ export const AUDIT_STATES = [
   'detail_plan',
   'detail_message',
   'detail_service',
+  'list_assisted',
+  'list_assisted_es',
+  'list_assisted_fr',
+  'list_assisted_pt',
+  'detail_assisted',
+  'detail_assisted_left',
+  'detail_assisted_es',
   'export',
   'export_small',
   'export_preparing',
@@ -646,6 +698,8 @@ const DETAILS: Record<string, string> = {
   detail_plan: 'planChanged',
   detail_message: 'messageSent',
   detail_service: 'courseFired',
+  detail_assisted: 'created',
+  detail_assisted_left: 'createdLeft',
 };
 
 export function auditStart(state: string): AuditStart {
@@ -660,6 +714,7 @@ export function auditStart(state: string): AuditStart {
     preparing: false,
     told: null,
     lang: 'en',
+    scrollTo: null,
   };
 
   switch (state) {
@@ -671,6 +726,14 @@ export function auditStart(state: string): AuditStart {
     case 'filter_type_fr':
     case 'filter_type_pt':
       return { ...start, menu: 'type', lang: state.slice(-2) as TypeLang };
+    case 'list_assisted':
+      return { ...start, scrollTo: 'created' };
+    case 'list_assisted_es':
+    case 'list_assisted_fr':
+    case 'list_assisted_pt':
+      return { ...start, scrollTo: 'created', lang: state.slice(-2) as TypeLang };
+    case 'detail_assisted_es':
+      return { ...start, detail: 'created', lang: 'es' };
     case 'filter_event':
       return { ...start, menu: 'event' };
     case 'dates':

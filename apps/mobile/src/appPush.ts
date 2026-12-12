@@ -10,7 +10,7 @@ import { AppState, Dimensions, Platform } from 'react-native';
 import { api } from './api.ts';
 import { config } from './config.ts';
 import { CANT_MAKE_IT_ACTION, SHIFT_REMINDER_ACTIONS } from './kit/cantMakeIt.ts';
-import { appPlace, askingAt } from './kit/notificationPlace.ts';
+import { appPlace, askingAt, withNotice } from './kit/notificationPlace.ts';
 import { devicePush, type DevicePush } from './kit/pushDevice.ts';
 import { classifyLayout, isTablet } from './layout/classify.ts';
 import { openFromOutside } from './openSheets.ts';
@@ -171,7 +171,10 @@ export function showPushInForeground(): void {
 export function pushedPlace(response: Notifications.NotificationResponse): Href {
   const place: unknown = response.notification.request.content.data?.place;
   const tablet = isTablet(classifyLayout(Dimensions.get('screen')));
-  const opens = appPlace(typeof place === 'string' ? place : null, tablet) ?? '/notifications';
+  const opens = withNotice(
+    appPlace(typeof place === 'string' ? place : null, tablet) ?? '/notifications',
+    response.notification.request.content.title,
+  );
 
   return response.actionIdentifier === CANT_MAKE_IT_ACTION ? askingAt(opens) : opens;
 }

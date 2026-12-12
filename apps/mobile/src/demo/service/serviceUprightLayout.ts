@@ -7,7 +7,6 @@ export type Block =
   | 'strip'
   | 'line'
   | 'views'
-  | 'notStarted'
   | 'course'
   | 'sections'
   | 'kitchen'
@@ -16,6 +15,17 @@ export type Block =
   | 'plan'
   | 'noPlan'
   | 'list';
+
+/** The views Service offers: How it's going is service.manage's alone (sc-4026's AC). */
+export function viewsFor(manage: boolean): readonly RoomView[] {
+  return manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
+}
+
+/** The view kept once service.manage is gone: off How it's going, onto Plan, or List with no floor plan. */
+export function viewWithout(view: RoomView, hasPlan: boolean): RoomView {
+  if (view !== 'going') return view;
+  return hasPlan ? 'plan' : 'list';
+}
 
 export const GOING_ORDER = ['course', 'sections', 'kitchen', 'alerts', 'earlier'] as const;
 
@@ -30,16 +40,10 @@ export interface RoomShape {
 /** Service in one column, top to bottom, as a phone and a tablet upright show it (sc-114849). */
 export function uprightOrder(view: RoomView, room: RoomShape): readonly Block[] {
   const top: Block[] = ['header', 'strip', ...(room.line ? (['line'] as const) : []), 'views'];
-  if (view === 'going') return room.started ? [...top, ...GOING_ORDER] : [...top, 'notStarted'];
+  if (view === 'going') return room.started ? [...top, ...GOING_ORDER] : top;
 
   const middle: Block = view === 'list' ? 'list' : room.hasPlan ? 'plan' : 'noPlan';
-  return [
-    ...top,
-    ...(room.started ? [] : (['notStarted'] as const)),
-    'sections',
-    middle,
-    ...(room.manage ? (['alerts'] as const) : []),
-  ];
+  return [...top, 'sections', middle, ...(room.manage ? (['alerts'] as const) : [])];
 }
 
 /** The phone's Service as main has it: the strip in the header, the line under the views, Alerts hidden while the sheet is open. */
@@ -50,7 +54,6 @@ export function phoneOrder(view: RoomView, room: RoomShape): readonly Block[] {
     'header',
     'views',
     ...(room.line ? (['line'] as const) : []),
-    ...(room.started ? [] : (['notStarted'] as const)),
     'sections',
     middle,
     ...(room.manage && !room.open ? (['alerts'] as const) : []),

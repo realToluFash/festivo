@@ -8,6 +8,7 @@ use App\Enum\PlateStep;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
@@ -21,6 +22,9 @@ class ServiceTray
     public const string PAUSE = 'pause';
 
     public const string CARRY_ON = 'carryOn';
+
+    /** A lead's Give to… (sc-34107): the tray changes hands with its stops, marks and stages, and its pause ends. */
+    public const string GIVE = 'give';
 
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -42,7 +46,7 @@ class ServiceTray
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private User $waiter;
 
-    /** @var list<array{step: string, at: string, by: string}> */
+    /** @var list<array{step: string, at: string, by: string, from?: string, to?: string}> */
     #[ORM\Column(type: Types::JSON)]
     private array $steps;
 
@@ -81,7 +85,7 @@ class ServiceTray
         return $this->waiter;
     }
 
-    /** @return list<array{step: string, at: string, by: string}> */
+    /** @return list<array{step: string, at: string, by: string, from?: string, to?: string}> */
     public function getSteps(): array
     {
         return $this->steps;
@@ -102,11 +106,38 @@ class ServiceTray
         $this->steps[] = ['step' => self::CARRY_ON, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
     }
 
-    /** @return array{step: string, at: string, by: string}|null the pause it is under, until Carry on */
+    public function give(User $to, DateTimeImmutable $at, User $by): void
+    {
+        $this->steps[] = ['step' => self::GIVE, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122(), 'from' => $this->waiter->getId()->toRfc4122(), 'to' => $to->getId()->toRfc4122()];
+        $this->waiter = $to;
+    }
+
+    /** @return array{step: string, at: string, by: string, from?: string, to?: string}|null the last Give to…, while the tray is still the waiter it was given to */
+    public function given(): ?array
+    {
+        foreach (Vec\reverse($this->steps) as $step) {
+            if (self::GIVE === $step['step']) {
+                return ($step['to'] ?? null) === $this->waiter->getId()->toRfc4122() ? $step : null;
+            }
+        }
+
+        return null;
+    }
+
+    /** Whether the tray was once the user's and has since been given to somebody else. */
+    public function wasGivenAwayFrom(User $user): bool
+    {
+        $id = $user->getId()->toRfc4122();
+
+        return $id !== $this->waiter->getId()->toRfc4122()
+            && Iter\any($this->steps, static fn (array $step): bool => self::GIVE === $step['step'] && ($step['from'] ?? null) === $id);
+    }
+
+    /** @return array{step: string, at: string, by: string, from?: string, to?: string}|null the pause it is under, until Carry on or Give to… */
     public function pausedSince(): ?array
     {
         foreach (Vec\reverse($this->steps) as $step) {
-            if (self::CARRY_ON === $step['step']) {
+            if (self::CARRY_ON === $step['step'] || self::GIVE === $step['step']) {
                 return null;
             }
 
@@ -118,13 +149,13 @@ class ServiceTray
         return null;
     }
 
-    /** @return list<array{step: string, at: string, by: string}> what undo puts back */
+    /** @return list<array{step: string, at: string, by: string, from?: string, to?: string}> what undo puts back */
     public function snapshot(): array
     {
         return $this->steps;
     }
 
-    /** @param list<array{step: string, at: string, by: string}> $steps */
+    /** @param list<array{step: string, at: string, by: string, from?: string, to?: string}> $steps */
     public function restore(array $steps): void
     {
         $this->steps = $steps;

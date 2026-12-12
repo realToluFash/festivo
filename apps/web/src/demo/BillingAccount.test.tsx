@@ -20,10 +20,10 @@ const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
 const AT = '/demo/settings/plan-and-billing';
 
-async function billing(query: string) {
+async function billing(query: string, heading = 'Plan and billing') {
   const router = createMemoryRouter(routes, { initialEntries: [`${AT}${query}`] });
   render(<RouterProvider router={router} />);
-  await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+  await screen.findByRole('heading', { level: 1, name: heading }, FIRST_LOAD);
 }
 
 const card = (name: string) =>
@@ -167,6 +167,32 @@ describe('On this account (sc-3944): the card', () => {
     expect(within(ask).getByText('From Jan 6, 2027')).toBeDefined();
   });
 
+  it('asks for an organisation billed yearly with its yearly price', async () => {
+    await billing('?state=ba-ask-yearly');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Add Harbour Lights to this account?' });
+    expect(within(ask).getByText('It stays on Enterprise at USD 2,490 a year.')).toBeDefined();
+    expect(within(ask).queryByText(/a month/)).toBeNull();
+  });
+
+  it('asks for a yearly organisation changing currency with Now and From a year', async () => {
+    await billing('?state=ba-ask-yearly-currency');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Add Casa do Porto to this account?' });
+    expect(within(ask).getByText('Enterprise at EUR 2,290 a year')).toBeDefined();
+    expect(within(ask).getByText('Enterprise at USD 2,490 a year')).toBeDefined();
+    expect(within(ask).getByText('From Feb 1, 2027')).toBeDefined();
+  });
+
+  it('asks the same yearly question in French, a year and never a month', async () => {
+    await billing('?state=ba-ask-yearly-currency&lang=fr', 'Forfait et facturation');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Ajouter Casa do Porto à ce compte ?' });
+    expect(within(ask).getByText(/^Entreprise à EUR 2\s290 par an$/u)).toBeDefined();
+    expect(within(ask).getByText(/^Entreprise à USD 2\s490 par an$/u)).toBeDefined();
+    expect(within(ask).queryByText(/par mois/u)).toBeNull();
+  });
+
   it('adds an organisation from the list, and its row arrives with its date', async () => {
     await billing('?state=ba-three');
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -216,6 +242,18 @@ describe('On this account (sc-3944): the card', () => {
     ).toEqual(['Close']);
   });
 
+  it('says the leaving organisation is on Free from its renewal, with no way round it', async () => {
+    await billing('?state=ba-leave');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Let Acme Events pay separately?' });
+    expect(
+      within(ask).getByText(
+        'From Jan 20, 2027, its next renewal, Acme Events pays on its own, on Free from that date.',
+      ),
+    ).toBeDefined();
+    expect(within(ask).queryByText(/payment method is added/)).toBeNull();
+  });
+
   it('confirms Pay separately, and the side that asked can keep it', async () => {
     await billing('?state=ba-leave');
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -225,7 +263,7 @@ describe('On this account (sc-3944): the card', () => {
 
     expect(within(account()).getByText('Pays separately from Jan 20, 2027')).toBeDefined();
     fireEvent.click(
-      within(account()).getByRole('button', { name: 'Keep Acme Events on this account' }),
+      within(account()).getByRole('button', { name: 'Keep it on this account: Acme Events' }),
     );
     expect(within(account()).queryByText('Pays separately from Jan 20, 2027')).toBeNull();
     expect(
@@ -270,7 +308,7 @@ describe('On this account (sc-3944): the card', () => {
 
     expect(within(account()).getByText('Pays separately from Jan 20, 2027')).toBeDefined();
     expect(
-      within(account()).queryByRole('button', { name: 'Keep Acme Events on this account' }),
+      within(account()).queryByRole('button', { name: 'Keep it on this account: Acme Events' }),
     ).toBeNull();
   });
 
@@ -281,8 +319,34 @@ describe('On this account (sc-3944): the card', () => {
       'Only someone who manages billing in an organisation staying on this account can keep Acme Events on it.',
     );
     expect(
-      within(account()).queryByRole('button', { name: 'Keep Acme Events on this account' }),
+      within(account()).queryByRole('button', { name: 'Keep it on this account: Acme Events' }),
     ).toBeNull();
+  });
+
+  it('words a refused Keep for whoever chose Pay separately, not for whose page it is', async () => {
+    await billing('?state=ba-keep-403-other');
+
+    expect(within(account()).getByRole('alert').textContent).toContain(
+      'Only someone who manages billing in Acme Events can keep it on this account.',
+    );
+  });
+
+  it('words a refused Keep from the leaving side for a staying organisation that asked', async () => {
+    await billing('?state=ba-keep-403-other-acme');
+
+    expect(within(account()).getByRole('alert').textContent).toContain(
+      'Only someone who manages billing in an organisation staying on this account can keep Acme Events on it.',
+    );
+  });
+
+  it('says a join refused for a contract in its own words', async () => {
+    await billing('?state=ba-add-409-contract');
+
+    const ask = screen.getByRole('alertdialog');
+    expect(within(ask).getByRole('alert').textContent).toContain(
+      'Oduduwa Weddings is now paid by invoice under a contract, so it cannot join this account.',
+    );
+    expect(within(ask).getByRole('button', { name: 'Close' })).toBeDefined();
   });
 
   it('names each organisation on an invoice list holding several', async () => {
@@ -291,5 +355,87 @@ describe('On this account (sc-3944): the card', () => {
     const tax = card('Tax and invoices');
     expect(within(tax).getAllByText('Enterprise · Acme Events').length).toBeGreaterThan(0);
     expect(within(tax).getByText('5,000 credits')).toBeDefined();
+  });
+});
+
+describe('Pay separately, an organisation on Free (sc-138979)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.useRealTimers());
+
+  it('asks with no date and no renewal, from now', async () => {
+    await billing('?state=ba-free-leave');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Let Ireti Studio pay separately?' });
+    expect(within(ask).getByText('Ireti Studio pays on its own from now, on Free.')).toBeDefined();
+    expect(
+      within(ask).getByText('The credits stay on this account, with its balance.'),
+    ).toBeDefined();
+    expect(within(ask).queryByText(/renewal|From ,/)).toBeNull();
+    expect(within(ask).getByRole('button', { name: 'Keep it on this account' })).toBeDefined();
+  });
+
+  it('names the organisations keeping the credits when asked from its own row', async () => {
+    await billing('?state=ba-free-leave-self');
+
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(
+        'The credits stay on this account, with Ìrè Events and Acme Events, which keep them.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('takes the row off at once from another organisation, with nothing to keep', async () => {
+    await billing('?state=ba-free-leave');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take Ireti Studio off this account' }));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(within(account()).getByRole('status').textContent).toBe(
+      'Ireti Studio now pays separately.',
+    );
+    expect(within(account()).queryByText('Ireti Studio')).toBeNull();
+    expect(within(account()).queryByText(/^Pays separately from/)).toBeNull();
+    expect(
+      within(account()).queryByRole('button', { name: /^Keep it on this account/ }),
+    ).toBeNull();
+    expect(document.activeElement?.textContent).toBe('On this account');
+  });
+
+  it('shows the organisation that left its own account, on Free, with no payment method', async () => {
+    await billing('?state=ba-free-leave-self');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take Ireti Studio off this account' }));
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+
+    expect(within(account()).getByText('Only this organisation is on this account.')).toBeDefined();
+    expect(within(account()).getByRole('status').textContent).toBe(
+      'Ireti Studio now pays separately.',
+    );
+    expect(
+      within(card('Payment method')).getByText(
+        'No payment method. You’ll add one when you change plan.',
+      ),
+    ).toBeDefined();
+    expect(within(card('Payment method')).queryByText(/^This account’s, shared by/)).toBeNull();
+  });
+
+  it('refuses a Keep sent from a page left open, dated the moment it left', async () => {
+    await billing('?state=ba-free-keep-409');
+
+    expect(within(account()).getByRole('alert').textContent).toContain(
+      'Ireti Studio has paid separately since Dec 1. To pay for it here again, use Add an organisation. Nothing has changed.',
+    );
+  });
+
+  it('still keeps a paid organisation waiting for its renewal', async () => {
+    await billing('?state=ba-leave');
+
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(
+        'From Jan 20, 2027, its next renewal, Acme Events pays on its own, on Free from that date.',
+      ),
+    ).toBeDefined();
   });
 });

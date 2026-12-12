@@ -1,6 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -19,7 +26,9 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
-import { PATHS, Strip, TabBar, type TabId, shared } from './HowItsGoingParts.tsx';
+import { FitTabBar } from '../undoDock/UndoDock.tsx';
+import { type ServiceTab, undoScale } from '../undoDock/undoDockRules.ts';
+import { PATHS, Strip, shared } from './HowItsGoingParts.tsx';
 import {
   COURSES,
   ENDED_LINE,
@@ -112,9 +121,10 @@ type Apply = (next: FireState, focus?: Focus) => void;
 function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
   const insets = useSafeAreaInsets();
   const wide = useLayout().kind === 'tabletLandscape';
+  const scale = undoScale('device', useWindowDimensions().fontScale);
   const [s, setS] = useState<FireState>(() => seed(start));
   const [said, setSaid] = useState(0);
-  const [tab, setTab] = useState<TabId>(() => (seed(start).manage ? 'service' : 'next'));
+  const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [view, setView] = useState<View3>('going');
   const fireRef = useRef<ViewInstance | null>(null);
   const nextRef = useRef<ViewInstance | null>(null);
@@ -145,7 +155,7 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
     setSaid((n) => n + 1);
   };
 
-  const tabs: TabId[] = s.manage ? ['next', 'floor', 'service', 'team'] : ['next', 'floor'];
+  const tabs: ServiceTab[] = s.manage ? ['next', 'floor', 'service', 'team'] : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
   const onService = shown === 'service';
   const { prompt, suggest } = cues(s);
@@ -324,11 +334,13 @@ function ServiceFire({ start }: { start: ReturnType<typeof fireStateOf> }) {
           )}
         </DemoOnly>
       </ScrollView>
-      <TabBar
+      <FitTabBar
         tabs={tabs}
         current={shown}
         onPick={setTab}
         bottom={Math.max(insets.bottom, tokens.spaceSm)}
+        scale={scale}
+        language="en"
       />
       <FireSheet s={s} apply={apply} opener={fireRef} wide={wide} />
       <ConfirmSheet s={s} apply={apply} opener={s.confirm === 'end' ? endRef : nextRef} />

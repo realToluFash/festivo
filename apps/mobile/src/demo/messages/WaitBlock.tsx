@@ -17,11 +17,13 @@ export function WaitBlock({
   waits,
   onWithout,
   linesOnly = false,
+  off = false,
 }: {
   view: WaitsCheck;
   waits: Waits;
   onWithout: (drops: readonly ChannelKey[]) => void;
   linesOnly?: boolean;
+  off?: boolean;
 }) {
   const { ask, onAsk, sentRef } = useOwnerAsk(waits.ask);
   const asks = !linesOnly && !waits.canBill && ask !== 'sent';
@@ -54,7 +56,7 @@ export function WaitBlock({
           {view.way != null && (
             <Pill
               label={view.way.label}
-              kind="secondary"
+              kind={off ? 'off' : 'secondary'}
               height={tokens.sizeHit}
               full={false}
               onPress={() => {

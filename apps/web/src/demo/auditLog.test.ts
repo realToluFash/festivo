@@ -6,6 +6,7 @@ import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 
 import {
+  ASSISTED_WORDS,
   AUDIT_STATES,
   TYPES,
   ALL_TYPES,
@@ -42,7 +43,7 @@ describe('Audit log (sc-611)', () => {
       ['Today · Monday, Oct 19', 4],
       ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
-      ['Friday, Oct 16', 5],
+      ['Friday, Oct 16', 8],
       ['Tuesday, Oct 6', 2],
     ]);
     expect(timeOf(entry('download'), LOCALE, LAGOS)).toBe('10:05');
@@ -55,12 +56,44 @@ describe('Audit log (sc-611)', () => {
     expect(signIn.map((one) => one.id)).toEqual(['signIn', 'domainAdded', 'proved']);
     expect(matching(ENTRIES, auditStart('empty_filter').filters)).toEqual([]);
     expect(matching(ENTRIES, { ...NO_FILTERS, event: 'Ireti at 40' }).map((one) => one.id)).toEqual(
-      ['live'],
+      ['live', 'createdLeft'],
     );
     expect(matching(ENTRIES, { ...NO_FILTERS, from: '2026-10-17', to: '2026-10-17' }).length).toBe(
       2,
     );
-    expect(matching(ENTRIES, { ...NO_FILTERS, person: 'Marta Silva' })).toEqual([]);
+    expect(
+      matching(ENTRIES, { ...NO_FILTERS, person: 'Marta Silva' }).map((one) => one.id),
+    ).toEqual(['createdLeft']);
+  });
+
+  it('says the assistant proposed an accepted change under Who, and names the person as by hand (sc-142905)', () => {
+    expect(facts('created')).toEqual({
+      When: 'Friday, Oct 16, 2026 at 10:40:12 GMT+1',
+      Who: ['Priya Shah · priya@ire.events', 'Proposed by the assistant'],
+      What: 'Created Tola & Seun’s wedding',
+      On: 'Tola & Seun’s wedding',
+      'Type and action': 'Events · event.created',
+      Reference: '1d7b4e92-5a38-4c06-b9f1-e2a8c6d3f057',
+    });
+    expect(facts('createdLeft').Who).toEqual([
+      'Marta Silva · marta.silva@ire.events',
+      'Proposed by the assistant',
+    ]);
+    expect(
+      factsOf(entry('created'), LOCALE, LAGOS, 'es').find((fact) => fact.label === 'Who')?.value,
+    ).toEqual(['Priya Shah · priya@ire.events', 'Propuesto por el asistente']);
+    expect(ASSISTED_WORDS).toEqual({
+      en: 'Proposed by the assistant',
+      es: 'Propuesto por el asistente',
+      fr: 'Proposé par l’assistant',
+      pt: 'Proposto pelo assistente',
+    });
+    for (const id of ['live', 'planChanged', 'proved', 'held'])
+      expect(typeof facts(id).Who).toBe('string');
+    expect(ENTRIES.filter((one) => one.assisted === true).map((one) => one.id)).toEqual([
+      'created',
+      'createdLeft',
+    ]);
   });
 
   it('catches a range the wrong way round at once', () => {
@@ -83,7 +116,7 @@ describe('Audit log (sc-611)', () => {
 
   it('shows an entry with what it records, and only that', () => {
     expect(facts('live')).toEqual({
-      When: 'Saturday, Oct 17, 2026 at 09:12:44 WAT',
+      When: 'Saturday, Oct 17, 2026 at 09:12:44 GMT+1',
       Who: 'Folake Adeyemi · folake@ire.events',
       What: 'Made Ireti at 40 live',
       On: 'Ireti at 40',
@@ -252,7 +285,7 @@ describe('Audit log (sc-611)', () => {
     expect(ids('Seating')).toEqual(['seatMoved']);
     expect(ids('Menu')).toEqual(['dish']);
     expect(ids('Budget')).toEqual(['budgetLine']);
-    expect(ids('Events')).toEqual(['live', 'deleted']);
+    expect(ids('Events')).toEqual(['live', 'created', 'createdLeft', 'deleted']);
     expect(ids('Messages')).toEqual(['messageSent']);
     expect(ids('Service')).toEqual(['courseFired']);
     for (const entry of ENTRIES) expect(TYPES).toContain(entry.type);

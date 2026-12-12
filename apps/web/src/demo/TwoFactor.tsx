@@ -23,6 +23,8 @@ import {
 } from './rules.ts';
 import { PasteCode } from './PasteCode.tsx';
 import { usePasteCode } from './usePasteCode.ts';
+import { SupportReference } from './SupportReference.tsx';
+import { SAMPLE_CORRELATION_ID, referenceOf } from './supportReference.ts';
 
 const PHONE = fullNumber(SAMPLE.number, SAMPLE.country);
 const ASKS_A_DAY = 3;
@@ -58,6 +60,8 @@ export function TwoFactorBoard() {
     case 'cancelled':
     case 'replaced':
       return <Ending key={key} ending={page} />;
+    case 'nobody':
+      return <Nobody key={key} state={state} />;
     case 'setup':
       return <SetUpAgain />;
     case 'not-me':
@@ -352,11 +356,17 @@ function Start({ state, asks, onAsk }: { state: string; asks: number; onAsk: () 
   const sending = busy || state.endsWith('sending');
   const words = codeWords(emailOnly);
   const carried = useLocation().state as { outlasted?: boolean } | null;
+  const [nobodyLeft, setNobodyLeft] = useState(false);
 
   function send(): void {
     if (sending) return;
 
     after(() => {
+      // The last owner or admin left after the page opened: Soirely refuses with recovery_nobody_to_approve (sc-138902).
+      if (nobodyLeft) {
+        void navigate(twoFactorAt('nobody', 'refused-send'));
+        return;
+      }
       if (asks >= ASKS_A_DAY) {
         setOpensAt(Date.now());
         return;
@@ -381,15 +391,18 @@ function Start({ state, asks, onAsk }: { state: string; asks: number; onAsk: () 
             : twoFactorAt('code', held === 'both' ? 'has-passkey' : undefined),
       }}
       controls={
-        <label className="demo-switch">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={emailOnly}
-            onChange={(event) => setEmailOnly(event.target.checked)}
-          />
-          Demo: no verified phone
-        </label>
+        <>
+          <label className="demo-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={emailOnly}
+              onChange={(event) => setEmailOnly(event.target.checked)}
+            />
+            Demo: no verified phone
+          </label>
+          <NobodyLeft on={nobodyLeft} onChange={setNobodyLeft} />
+        </>
       }
     >
       <Heading title={lost.title}>
@@ -475,6 +488,7 @@ function spentWords(spent: Spent, emailOnly: boolean, last: string) {
 function BothCodes({ state }: { state: string }) {
   const navigate = useNavigate();
   const [emailOnly, setEmailOnly] = useState(state.startsWith('email-only'));
+  const [nobodyLeft, setNobodyLeft] = useState(false);
   const [spent, setSpent] = useState<Spent | null>(() =>
     state.endsWith('expired') ? 'expired' : state.endsWith('exhausted') ? 'exhausted' : null,
   );
@@ -526,6 +540,12 @@ function BothCodes({ state }: { state: string }) {
     }
 
     after(() => {
+      // The last owner or admin left while the codes were out: the ask is refused with recovery_nobody_to_approve (sc-138902).
+      if (nobodyLeft) {
+        void navigate(twoFactorAt('nobody', 'refused-ask'));
+        return;
+      }
+
       const wrong: Lines = {};
       if (emailCode !== SAMPLE.code)
         wrong.email =
@@ -580,18 +600,21 @@ function BothCodes({ state }: { state: string }) {
       back={{ to: twoFactorAt('start') }}
       tall
       controls={
-        <label className="demo-switch">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={emailOnly}
-            onChange={(event) => {
-              setEmailOnly(event.target.checked);
-              setLines({});
-            }}
-          />
-          Demo: no verified phone
-        </label>
+        <>
+          <label className="demo-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={emailOnly}
+              onChange={(event) => {
+                setEmailOnly(event.target.checked);
+                setLines({});
+              }}
+            />
+            Demo: no verified phone
+          </label>
+          <NobodyLeft on={nobodyLeft} onChange={setNobodyLeft} />
+        </>
       }
     >
       <Heading title={emailOnly ? 'Enter the code' : 'Enter both codes'}>
@@ -865,6 +888,44 @@ function Ending({ ending }: { ending: keyof typeof ENDINGS }) {
           Email support@soirely.com
         </a>
       )}
+      <BackToSignIn />
+    </BoardPage>
+  );
+}
+
+/** Stands in for the last owner or admin leaving, so the next press is refused (sc-138902). */
+function NobodyLeft({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="demo-switch">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      Demo: nobody left to confirm
+    </label>
+  );
+}
+
+/** Contact Soirely support, as the product's `Nobody`: opened that way (no state), nothing was refused, so no reference; after a refused send or ask, the refusal's reference under the line, and none when it carried no id (`refused-send-no-id`) (sc-138902). */
+function Nobody({ state }: { state: string }) {
+  const refused = state.startsWith('refused-');
+  const reference = refused
+    ? referenceOf(state.endsWith('-no-id') ? null : SAMPLE_CORRELATION_ID)
+    : null;
+
+  return (
+    <BoardPage end={null}>
+      <Heading title="Contact Soirely support">
+        <p className="demo-muted">
+          Nobody in your organisation can confirm this. Contact Soirely support.
+        </p>
+        <SupportReference reference={reference} />
+      </Heading>
+      <a className="button button-primary demo-wide" href="mailto:support@soirely.com">
+        Email support@soirely.com
+      </a>
       <BackToSignIn />
     </BoardPage>
   );

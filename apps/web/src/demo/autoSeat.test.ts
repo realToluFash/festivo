@@ -12,6 +12,7 @@ import {
   proposedGuests,
   proposedTables,
   readyWords,
+  reasonWords,
   stampOf,
   tidied,
   timeOf,
@@ -295,3 +296,16 @@ describe('accepting and discarding', () => {
 function readyOrder(items: Item[]): Item[] {
   return [...items].sort((a, b) => a.y - b.y || a.x - b.x);
 }
+
+describe('reasonWords', () => {
+  const party = sampleTray().find((one) => one.behind !== true && one.companions.length > 0)!;
+
+  it('says a party of one has no seat free, and a larger party has no seats together (sc-4019)', () => {
+    expect(reasonWords('together', { ...party, companions: [] })).toBe(
+      `No table has a seat free for ${party.name}`,
+    );
+    expect(reasonWords('together', party)).toBe(
+      `No table has ${1 + party.companions.length} seats together for ${party.name}’s party`,
+    );
+  });
+});

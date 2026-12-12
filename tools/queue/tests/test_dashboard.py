@@ -53,6 +53,12 @@ class Snapshot(unittest.TestCase):
         return dashboard.snapshot(self.db, self.platform, NOW, self.home,
                                   load=lambda: self.settings)
 
+    def test_a_stalled_sync_is_a_warning_until_a_whole_sync_completes(self):
+        store.set_meta(self.db, "synced_ok_at", NOW - 3600)
+        self.assertTrue(any(w.startswith("sync stalled on") for w in self.snap()["warnings"]))
+        store.set_meta(self.db, "synced_ok_at", NOW - 60)
+        self.assertFalse(any(w.startswith("sync stalled") for w in self.snap()["warnings"]))
+
     def test_the_header_offers_an_undo_until_the_file_is_changed_by_hand(self):
         kept = self.root / "agents.json"
         kept.write_text("{}\n")
@@ -731,6 +737,37 @@ class ServeElsewhere(unittest.TestCase):
                                          dict(here, **cookie))[0], 200)
         self.assertEqual(done, [("/settings", save, "127.0.0.1")])
 
+    def test_a_roles_queue_is_read_like_the_status_here_and_on_a_peer(self):
+        fetched = []
+
+        def fetch(base, path, secret):
+            fetched.append(path)
+            return (404, b"<html>Not Found</html>") if path.startswith("queue") else (200, b"{}")
+
+        said = self.start(near=True, queue=lambda role: (200, {"role": role, "waiting": []}),
+                          fetch=fetch, peers=lambda: {"tolu-mac": "http://10.0.0.6:8765"})
+        self.assertEqual(json.loads(self.get(said, "/queue.json?role=dev2").read()),
+                         {"role": "dev2", "waiting": []})
+        answer = self.get(said, "/m/tolu-mac/queue.json?role=dev2")
+        self.assertEqual(answer.status, 404)
+        self.assertEqual(json.loads(answer.read())["error"],
+                         "tolu-mac's sq web has no queue yet; it gets them when its sq updates "
+                         "from main")
+        self.assertIn("queue.json?role=dev2", fetched)
+
+    def test_a_queue_is_changed_only_with_the_token(self):
+        done = []
+        said = self.start(near=True,
+                          control=lambda *asked: done.append(asked) or (200, {"said": "ok"}))
+        port = said[0].split()[2].rsplit(":", 1)[1].strip("/")
+        here = {"Content-Type": "application/json", "Host": f"127.0.0.1:{port}"}
+        order = {"role": "dev2", "order": [3, 1]}
+        self.assertEqual(self.post_login(said, "/queue/order", json.dumps(order), here)[0], 401)
+        self.assertEqual(done, [])
+        self.assertEqual(self.post_login(said, "/queue/order", json.dumps(order), dict(
+            here, Cookie=f"sq_token={SECRET}"))[0], 200)
+        self.assertEqual(done, [("/queue/order", order, "127.0.0.1")])
+
     def test_reading_an_old_peers_settings_names_the_peer_and_why(self):
         said = self.start(near=True, peers=lambda: {"tolu-mac": "http://10.0.0.6:8765"},
                           fetch=lambda base, path, secret: (404, b"<html>Not Found</html>"))
@@ -893,6 +930,25 @@ class Controls(unittest.TestCase):
         status, said = self.door.act("/settings", {"machine": "tolu-mac", "where": "dev2"}, "x")
         self.assertEqual(status, 404)
         self.assertIn("tolu-mac's sq web has no settings yet", said["error"])
+
+    def test_a_peers_queue_is_changed_on_its_own_page_with_only_what_each_change_takes(self):
+        self.answer = (200, b'{"said": "ok", "queue": {"waiting": []}}')
+        self.door.act("/queue/order", {"machine": "tolu-mac", "role": "dev2", "order": [3, 1],
+                                       "extra": 1}, "x")
+        self.door.act("/queue/add", {"machine": "tolu-mac", "role": "dev2", "text": "tidy up",
+                                     "story": None}, "x")
+        answer = self.door.act("/queue/drop", {"machine": "tolu-mac", "role": "dev2", "id": 4},
+                               "x")
+        self.assertEqual(answer, (200, {"said": "ok", "queue": {"waiting": []}}))
+        self.assertEqual([(path, body) for _, path, _, body, _ in self.posted], [
+            ("queue/order", {"role": "dev2", "order": [3, 1]}),
+            ("queue/add", {"role": "dev2", "text": "tidy up", "story": None}),
+            ("queue/drop", {"role": "dev2", "id": 4})])
+        self.answer = (404, b"<html>Not Found</html>")
+        status, said = self.door.act("/queue/order", {"machine": "tolu-mac", "role": "dev2",
+                                                      "order": []}, "x")
+        self.assertEqual(status, 404)
+        self.assertIn("tolu-mac's sq web has no queue controls yet", said["error"])
 
     def test_a_path_that_is_not_a_control_is_not_found(self):
         self.assertEqual(self.door.act("/settings/redo", {}, "x")[0], 404)

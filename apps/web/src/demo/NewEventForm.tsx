@@ -183,7 +183,7 @@ export function NewEventForm({
       start: () => startRef.current?.querySelector('input'),
       end: () => endRef.current?.querySelector('input'),
       venueName: () => venueNameRef.current,
-      timeZone: () => zoneRef.current?.querySelector('select'),
+      timeZone: () => zoneRef.current?.querySelector('button'),
     };
 
     return control[field]();

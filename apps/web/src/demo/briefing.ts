@@ -1,5 +1,12 @@
 import { type Entry, LONG, type RosterStart, emekaShared, rosterWith, sample } from './roster.ts';
-import { type Change, type Concluded, type Notice, NO_CREDITS, NW } from './notices.ts';
+import {
+  type Change,
+  type Concluded,
+  type Notice,
+  NO_COUNTRY_PRICE,
+  NO_CREDITS,
+  NW,
+} from './notices.ts';
 import type { DemoLink } from './settings.ts';
 import { type Delivered, type Trail, NOW_AT, YOU, afterCopy } from './staffLink.ts';
 import { QUIET_ENDS, TW, texting } from './staffText.ts';
@@ -106,7 +113,6 @@ export const BW = {
       '{n} WhatsApp messages will wait for credits.',
     ),
   noMobileCount: (m: number) => plural(m, '1 has no mobile number.', '{n} have no mobile number.'),
-  usage: '[Shows as Staff briefing in usage.]',
   addCredits: 'Add credits',
   askOwner: 'Ask an owner',
   working: '[Working out the cost…]',
@@ -1115,6 +1121,12 @@ const STATES = {
       note: 'Yusuf’s row, with Copy link, and Send again as on any changed row.',
       people: reshaped({ yusuf: { notice: { kind: 'failed', reason: NO_CREDITS } } })(),
     }),
+  noticesNoCountryPrice: () =>
+    noticed({
+      name: 'Not delivered: texts cannot be sent to this country',
+      note: 'Yusuf’s number is in a country with no SMS price. His row, with Copy link, and Send again as on any changed row. Nothing was held, so the credits do not move.',
+      people: reshaped({ yusuf: { notice: { kind: 'failed', reason: NO_COUNTRY_PRICE } } })(),
+    }),
   noticesCostShort: () =>
     noticed({
       name: 'Credits short, with Add credits',
@@ -1399,7 +1411,13 @@ export const NOTICE_PAGES: readonly { name: string; states: readonly DemoLink[] 
   {
     name: 'The lines under Briefing, and removing someone',
     states: (
-      ['noticesList', 'noticesSeveralShifts', 'noticesNoCredits', 'noticesRemoved'] as const
+      [
+        'noticesList',
+        'noticesSeveralShifts',
+        'noticesNoCredits',
+        'noticesNoCountryPrice',
+        'noticesRemoved',
+      ] as const
     ).map(link),
   },
   {

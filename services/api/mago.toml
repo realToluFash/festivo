@@ -141,6 +141,7 @@ external = [
     "PHPUnit\\**",
     "Psl\\**",
     "Psr\\**",
+    "Sentry\\**",
     "Symfony\\**",
 ]
 
@@ -166,9 +167,15 @@ domain_budget = [
     "App\\Domain\\Budget\\Controller\\**",
     "App\\Domain\\Budget\\Model\\**",
     "App\\Domain\\Budget\\Reminder\\**",
+    "App\\Domain\\Budget\\Share\\**",
+    "App\\Domain\\Budget\\Template\\**",
+    "App\\Domain\\Budget\\Http\\AgainstPlanSerialiser",
     "App\\Domain\\Budget\\Http\\BudgetSerialiser",
+    "App\\Domain\\Budget\\Http\\BudgetSourcesSerialiser",
     "App\\Domain\\Budget\\Http\\PayersSerialiser",
     "App\\Domain\\Budget\\Http\\QuoteSerialiser",
+    "App\\Domain\\Budget\\Http\\SharedBudgetSerialiser",
+    "App\\Domain\\Budget\\Http\\ShareLinksSerialiser",
     "App\\Domain\\Budget\\Http\\StaffRatesSerialiser",
     "App\\Domain\\Budget\\Http\\VendorDirectory",
     "App\\Domain\\Budget\\Http\\VendorDirectoryProvider",
@@ -178,6 +185,7 @@ domain_budget = [
 # layer of its own that no other scope gets with domain_budget.
 budget_margin = ["App\\Domain\\Budget\\Http\\MarginSerialiser"]
 domain_billing = ["App\\Domain\\Billing\\**"]
+domain_enquiry = ["App\\Domain\\Enquiry\\**"]
 
 # Capabilities. Each is its own layer so an edge between two of them has to be
 # declared below rather than appearing by accident.
@@ -302,9 +310,19 @@ permit = [
 # its archive in the private bucket, and writes its CSV files as the guest export
 # does (CsvFile, sc-612); neither reaches back. An account a staff link signed in
 # holds its job's level on the event, from StaffLinkGrants (sc-4235), as OutsideEvent.
+# A person leaving or removed leaves their enquiries assigned to nobody, through
+# EnquiryEditor (sc-31226). The audit log names what a queue change recorded by
+# ServiceQueues' actions, and names its places in the reader's language through
+# ServingPlaceNames (sc-36033); the service floor does not reach back. The
+# assistant reads the organisation's own switch through its interface (sc-3991).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\AI\\Interfaces\\AssistantSwitchInterface",
+    "App\\Domain\\Service\\ServiceQueues",
+    "App\\Domain\\Service\\ServingPlaceNames",
+    "App\\Domain\\Enquiry\\EnquiryEditor",
+    "App\\Domain\\Enquiry\\Consultation\\ConsultationEditor",
     "App\\Domain\\Staff\\Link\\StaffLinkGrants",
     "App\\Domain\\Staff\\Link\\OutsideEvent",
     "@layer:native",
@@ -322,6 +340,28 @@ permit = [
     "@layer:storage",
 ]
 
+# Enquiries (sc-31226): a client's call before it is an event. A client's phone is
+# read with the account's parser and an address with its normaliser, a budget's
+# currency against the one list (Regions); nothing reaches back but the
+# organisation's removal of a member, above. A consultation's start is resolved
+# in its zone as an event's is, and its leader is told and reminded through the
+# notification registry (sc-31228); the calendar feed reads who sees which.
+[[guard.perimeter.rules]]
+namespace = "App\\Domain\\Enquiry\\"
+permit = [
+    "App\\Domain\\Organisation\\Regions",
+    "App\\Domain\\Event\\LocalTimeResolver",
+    "@layer:domain_messaging",
+    "@layer:native",
+    "@layer:external",
+    "@layer:shared",
+    "@layer:domain_enquiry",
+    "@layer:domain_user",
+    "@layer:repository",
+    "@layer:audit",
+    "@layer:locale",
+]
+
 # Plans & billing (sc-3927): the subscription, who pays for it, and the one
 # entitlement answer. The organisation scope founds a subscription and asks for
 # the answer; billing never reaches back. Staff actions on the plan catalogue
@@ -335,9 +375,10 @@ permit = [
 # Changing plan says which settings a plan switches off, tells the administrators when
 # the provider's word switches one off (PlanChangeEffects), audits under the plan
 # change's own subject, and emails staff through the account mailer (sc-3935).
+# The assistant's drafts are metered through the port the AI module declares (sc-3989).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Billing\\"
-permit = ["App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
+permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
 
 # Events check their zone and currency as an organisation's are checked (Regions,
 # AccountTimeZone), and each create goes to the audit trail (sc-1486). A venue's
@@ -349,9 +390,11 @@ permit = ["App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\O
 # duplicate, starts with the suggested jobs through the staff scope (sc-3908).
 # Making one live, and a copy's guest list, are held to the plan's hard limits (sc-3930).
 # An organisation that has not paid makes no new event and no draft live (sc-3937).
+# Its assistant tools are declared and loaded through the assistant's (sc-79).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Event\\"
 permit = [
+    "App\\Domain\\Enquiry\\EnquiryViewers",
     "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "@layer:native",
@@ -370,6 +413,7 @@ permit = [
     "@layer:domain_guest",
     "@layer:domain_staff",
     "@layer:locale",
+    "@layer:ai",
 ]
 
 # Venue & seating: an event's one plan, its room and its sections (sc-3998). Each
@@ -402,10 +446,19 @@ permit = [
 # event's members through messaging's Guest replies (sc-4331). A guest added, or a
 # companion place given, is held to the plan's people per event and the ceiling (sc-3930).
 # An organisation that has not paid adds no guest to an event that is not live (sc-3937).
+# An import writes its people many rows to a statement (sc-134129).
+# A guest's request (sc-30193) is prepared and handed over as Export all data's file is, ends the
+# assistant's text for the events it covers (sc-127459), and keeps its record of erasures in the
+# private bucket, outside the database (sc-30204). Its assistant resource is declared and
+# loaded through the assistant's, and it hands the assistant the names it swaps (sc-3984).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Guest\\"
 permit = [
     "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
+    "App\\Domain\\Organisation\\Export\\PreparedFiles",
+    "App\\Domain\\Organisation\\Export\\DownloadedArchive",
+    "App\\AI\\InteractionEraser",
+    "App\\Storage\\ObjectStore",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "@layer:native",
     "@layer:external",
@@ -421,6 +474,8 @@ permit = [
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:doctrine",
+    "@layer:ai",
 ]
 
 # Staffing: an event's roster, the people working it without being members (sc-3906). A
@@ -429,9 +484,11 @@ permit = [
 # Stations give each course's items, as the menu lists them, the place that dishes them (sc-3910).
 # A change to a briefed person's shifts is told to them through messaging (sc-4333).
 # Hours worked are corrected only by a member who manages staff, read from the member's grants (sc-234).
+# A person's own link by text is forecast on the usage meter before the press, as a guest text is (sc-77904).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\Organisation\\MembershipDirectory",
     "@layer:native",
     "@layer:external",
@@ -456,6 +513,7 @@ permit = [
 namespace = "App\\Domain\\Service\\"
 permit = [
     "App\\Domain\\RunOfShow\\Interfaces\\ScheduleRanInterface",
+    "App\\Domain\\Seating\\Interfaces\\SectionsFollowerInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -525,6 +583,20 @@ permit = [
     "@layer:locale",
 ]
 
+# A budget share (sc-94) never reaches MarginSerialiser, the one way internal cost and
+# margin leave the server: it is built from client prices alone.
+[[guard.perimeter.rules]]
+namespace = "App\\Domain\\Budget\\Share\\"
+permit = [
+    "@layer:native",
+    "@layer:external",
+    "@layer:shared",
+    "@layer:domain_budget",
+    "@layer:domain_user",
+    "@layer:repository",
+    "@layer:locale",
+]
+
 # Only Budget's controllers and its top-level classes (MarginController, BudgetPublisher)
 # reach MarginSerialiser; its commands, models and other serialisers do not.
 [[guard.perimeter.rules]]
@@ -583,9 +655,15 @@ permit = [
 # adds each day's first item and its fixed-time items to the event's timeline. Each
 # change is audited and published, and a press sends its track's card through
 # messaging (sc-66580). It answers Menu's port for the item a course is linked to (sc-3898).
+# A cue link's holder proves a number with an account's phone code and its route (sc-62, sc-750),
+# and the texts before each cue are set aside and charged on the usage meter (sc-14611).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\RunOfShow\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
+    "App\\Domain\\User\\Interfaces\\PhoneCodeTextGateInterface",
+    "App\\Domain\\User\\Phone\\PhoneNumberParser",
+    "App\\Domain\\User\\Verification\\**",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -675,10 +753,15 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_or
 # Talking to an organisation's identity provider (sc-610). It sees the ports it implements and the OpenID adapters' key reading, nothing else of ours.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\SingleSignOn\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc", "OneLogin\\**"]
+
+# Critical lines on to Sentry (sc-86645). A log handler: it sees nothing of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\Sentry\\"
+permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**"]
 
 [[guard.perimeter.rules]]
-namespace = "App\\Integrations\\Nominatim\\"
+namespace = "App\\Integrations\\Google\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:address"]
 
 # The one place that is allowed to name a concrete adapter. Which assistant runs
@@ -717,9 +800,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:locale", 
 namespace = "App\\Tests\\"
 permit = ["@all"]
 
+# The kernel tags every service carrying an assistant tool or resource, which only a kernel
+# can ask the container to do for a method's attribute (sc-79, sc-78).
 [[guard.perimeter.rules]]
 namespace = "App\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "App\\AI\\Tool\\AssistantTool", "App\\AI\\Tool\\ToolRegistry", "App\\AI\\Resource\\AssistantResource", "App\\AI\\Resource\\ResourceRegistry"]
 
 [[guard.perimeter.rules]]
 namespace = "DoctrineMigrations\\"

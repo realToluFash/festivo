@@ -1,7 +1,7 @@
 import type { GuestMessagePreview, LanguageFrom, PickableGuest } from '@soirely/api-client';
-import { hasTokens, hasTypedBraces, messageSegments } from '@soirely/domain';
+import { type Who, hasTokens, hasTypedBraces, messageSegments } from '@soirely/domain';
 
-import type { ToChoice } from './guestMessages.ts';
+import { whoKey } from './guestMessages.ts';
 
 export interface PreviewPerson {
   id: string;
@@ -9,18 +9,23 @@ export interface PreviewPerson {
   language: string;
 }
 
-/** Who To reaches, from Choose guests' list and each choice's match. */
-export type Reach = Partial<Record<ToChoice, readonly string[]>>;
+/** Who To reaches, from Choose guests' list and each audience's match, by its whoKey. */
+export type Reach = Partial<Record<string, readonly string[]>>;
 
 /** Preview as's people: those To reaches, A to Z, without anyone the preview found is no longer a guest; null until both lists are read. */
 export function peopleInTo(
   guests: readonly PickableGuest[] | null,
   reach: Reach,
-  to: ToChoice,
+  to: Who,
   gone: readonly string[],
   locale: string,
 ): PreviewPerson[] | null {
-  const ids = to === 'all' ? guests?.map((guest) => guest.id) : reach[to];
+  const ids =
+    to.kind === 'all'
+      ? guests?.map((guest) => guest.id)
+      : to.kind === 'chosen'
+        ? to.ids
+        : reach[whoKey(to)];
   if (ids == null) return null;
 
   return peopleAmong(guests, ids, gone, locale);

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -42,7 +42,7 @@ describe('/demo/events/evt-wed-4/schedule (sc-3893)', () => {
     const heads = within(tables[0] as HTMLElement)
       .getAllByRole('columnheader')
       .map((one) => one.textContent);
-    expect(heads).toEqual(['Starts', 'Lasts', 'Item', 'Owner']);
+    expect(heads).toEqual(['Move', 'Starts', 'Lasts', 'Item', 'Owner']);
     expect(screen.getByText('Sat 00:30')).toBeTruthy();
   });
 
@@ -341,9 +341,296 @@ describe('Course on the item form (sc-3898)', () => {
     expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
   });
 
+  it(
+    'keeps the notice and says so under it when Dismiss fails, focus on Dismiss (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissOffline');
+      const notice = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+      const line = within(notice).getByRole('alert');
+      expect(line.textContent).toBe('Not dismissed. Check your connection and try again.');
+      expect(notice.getAttribute('aria-atomic')).toBe('false');
+      expect(document.activeElement).toBe(within(notice).getByRole('button', { name: 'Dismiss' }));
+    },
+  );
+
+  it(
+    'says to try again in a moment when the server refuses the Dismiss (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissRefused');
+      expect(screen.getByRole('alert').textContent).toBe('Not dismissed. Try again in a moment.');
+    },
+  );
+
+  it(
+    'fails once, then ends the notice and its line on the next press (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissFails');
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBeTruthy();
+      expect(screen.getByText('Mains go out is no longer linked to a course.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+      expect(screen.queryByText('Not dismissed. Check your connection and try again.')).toBeNull();
+      expect(document.activeElement?.tagName).toBe('H2');
+    },
+  );
+
+  it(
+    'puts focus on the place picker, not a hidden table name, when the last notice goes at 320 px (sc-128276)',
+    SLOW,
+    async () => {
+      const laidOut = vi
+        .spyOn(HTMLElement.prototype, 'getClientRects')
+        .mockImplementation(function (this: HTMLElement) {
+          return (this.id === 'ro-picker' ? [new DOMRect()] : []) as unknown as DOMRectList;
+        });
+      try {
+        await open('dismissFails');
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        expect(document.activeElement).toBe(document.getElementById('ro-picker'));
+      } finally {
+        laidOut.mockRestore();
+      }
+    },
+  );
+
+  it('shows the line only under the notice whose Dismiss failed (sc-128276)', SLOW, async () => {
+    await open('dismissTwo');
+    const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    expect(within(dinner).queryByRole('alert')).toBeTruthy();
+    expect(within(mains).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(dinner).getByRole('button', { name: 'Dismiss' }));
+    expect(document.getElementById('ro-unlinked-dinner')).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('ro-unlinked-mains-go-out'));
+  });
+
+  it('keeps each failed notice its own line (sc-134826)', SLOW, async () => {
+    await open('dismissTwoFails');
+    const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    const mainsDismiss = within(mains).getByRole('button', { name: 'Dismiss' });
+    const dinnerDismiss = within(dinner).getByRole('button', { name: 'Dismiss' });
+    fireEvent.click(mainsDismiss);
+    const mainsLine = within(mains).getByRole('alert');
+    expect(mainsLine.textContent).toBe('Not dismissed. Try again in a moment.');
+    dinnerDismiss.focus();
+    fireEvent.click(dinnerDismiss);
+    expect(within(dinner).getByRole('alert').textContent).toBe(
+      'Not dismissed. Check your connection and try again.',
+    );
+    expect(within(mains).getByRole('alert')).toBe(mainsLine);
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(document.activeElement).toBe(dinnerDismiss);
+  });
+
+  it('reads a repeat failure with the same reason as a new line (sc-134826)', SLOW, async () => {
+    await open('dismissRefusedAgain');
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    const firstLine = within(mains).getByRole('alert');
+    fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+    const repeatLine = within(mains).getByRole('alert');
+    expect(repeatLine.textContent).toBe(firstLine.textContent);
+    expect(repeatLine).not.toBe(firstLine);
+    fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+    expect(document.getElementById('ro-unlinked-mains-go-out')).toBeNull();
+  });
+
+  it(
+    'gives a notice pressed again one line, with the latest reason, and leaves the other (sc-134826)',
+    SLOW,
+    async () => {
+      await open('dismissTwoFailed');
+      const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+      const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+      expect(document.activeElement).toBe(within(dinner).getByRole('button', { name: 'Dismiss' }));
+      expect(within(mains).getByRole('alert').textContent).toBe(
+        'Not dismissed. Try again in a moment.',
+      );
+      const dinnerLine = within(dinner).getByRole('alert');
+      fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+      expect(within(mains).getAllByRole('alert')).toHaveLength(1);
+      expect(within(mains).getByRole('alert').textContent).toBe(
+        'Not dismissed. Check your connection and try again.',
+      );
+      expect(within(dinner).getByRole('alert')).toBe(dinnerLine);
+      fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+      expect(document.getElementById('ro-unlinked-mains-go-out')).toBeNull();
+      expect(within(dinner).getByRole('alert')).toBe(dinnerLine);
+    },
+  );
+
+  it('takes only its own line when a failed notice ends on a save (sc-134826)', SLOW, async () => {
+    await open('dismissTwoFailed');
+    fireEvent.click(document.getElementById('ro-open-mains') as HTMLElement);
+    expect(screen.queryByText('Not saved. What you entered is still here. Try again.')).toBeNull();
+    fireEvent.click(button('Save item') as HTMLElement);
+    expect(document.getElementById('ro-unlinked-mains-go-out')).toBeNull();
+    const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+    expect(within(dinner).getByRole('alert').textContent).toBe(
+      'Not dismissed. Check your connection and try again.',
+    );
+  });
+
+  it('says nothing in an open item form when the Dismiss fails (sc-128276)', SLOW, async () => {
+    await open('dismissFormOpen');
+    expect(screen.queryByText('Not saved. What you entered is still here. Try again.')).toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
   it("holds a long course pill inside the Item column, as the desk's schedule does (sc-3898)", () => {
     expect(cssRule('.ro-course', stylesheet(import.meta.dirname, 'schedule.css'))).toContain(
       'max-width: min(18rem, var(--roWordCap, 100%));',
     );
+  });
+});
+
+describe('Move on a row (sc-3894)', () => {
+  const dialog = () => screen.getByRole('dialog', { name: 'Move Dinner' });
+  const rows = (place: string) =>
+    within(screen.getByRole('table', { name: place }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent ?? '');
+
+  it('offers the places on the item’s own track, and lists every changed time', SLOW, async () => {
+    await open('populated');
+    fireEvent.click(screen.getByRole('button', { name: 'Move Dinner' }));
+    const places = within(dialog())
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+    expect(places).toEqual([
+      'To the start',
+      'After Speeches',
+      'After First dance',
+      'After Dancing',
+      'To the end',
+    ]);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'After Speeches' }));
+    expect(within(dialog()).getByText('Moves 2 items:')).toBeTruthy();
+    expect(within(dialog()).getByText('Speeches, 19:15 to 17:45')).toBeTruthy();
+    expect(within(dialog()).getByText('Dinner, 17:30 to 18:15')).toBeTruthy();
+    expect(rows('Ballroom')[1]).toContain('17:30');
+  });
+
+  it('applies the move in one change, then Undo puts every time back', SLOW, async () => {
+    await open('moveChanges');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('2 items moved.')).toBeTruthy();
+    expect(rows('Ballroom')[1]).toContain('Speeches');
+    expect(rows('Ballroom')[2]).toContain('18:15');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(said()?.textContent).toBe('Move undone. Every time is back as it was.');
+    expect(rows('Ballroom')[1]).toContain('Dinner');
+  });
+
+  it('refuses Undo once a moved item is edited, and the move stands', SLOW, async () => {
+    await open('moveChanges');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speeches' }));
+    fireEvent.change(screen.getByLabelText(/^Owner/), { target: { value: 'Tunde Bakare' } });
+    fireEvent.click(button('Save item') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Speeches changed after the move, so the move stands.',
+    );
+    expect(rows('Ballroom')[1]).toContain('Speeches');
+  });
+
+  it('closes on Cancel · Esc and on Escape, changing nothing', SLOW, async () => {
+    await open('moveChanges');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(rows('Ballroom')[1]).toContain('Dinner');
+    expect(document.activeElement?.id).toBe('ro-grip-dinner');
+  });
+
+  it('shows the list again as the schedule now stands after a 412', SLOW, async () => {
+    await open('moveStaleNext');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    expect(within(dialog()).getByRole('alert').textContent).toContain('Nothing was moved.');
+    expect(within(dialog()).getByText('Dinner, 17:30 to 18:30')).toBeTruthy();
+    expect(within(dialog()).getByRole('button', { name: 'Move' })).toBeTruthy();
+  });
+
+  it('keeps a fixed-time item where it is and flags the collision', SLOW, async () => {
+    await open('moveCollision');
+    const move = screen.getByRole('dialog', { name: 'Move Speeches' });
+    expect(within(move).queryByText(/^First dance,/)).toBeNull();
+    expect(within(move).getByText('Dancing would run into First dance at 20:00')).toBeTruthy();
+  });
+
+  it(
+    'refuses a start outside the event’s times, naming it, with Cancel · Esc only',
+    SLOW,
+    async () => {
+      await open('moveOutside');
+      const move = screen.getByRole('dialog', { name: 'Move Long lunch' });
+      expect(within(move).getByRole('alert').textContent).toContain(
+        'Not moved. 1 item would start outside the event’s times:',
+      );
+      expect(within(move).getByText('Farewell toast, 14:00 to 16:00')).toBeTruthy();
+      expect(
+        within(move)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Cancel · Esc']);
+    },
+  );
+
+  it('restores nothing when an item changed after the move, and says so', SLOW, async () => {
+    await open('moveUndoRefused');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Speeches changed after the move, so the move stands.',
+    );
+    expect(rows('Ballroom')[1]).toContain('Speeches');
+  });
+
+  it('lands a row dropped on the track’s last row To the end', SLOW, async () => {
+    await open('populated');
+    const transfer = { setData: () => undefined, effectAllowed: '', dropEffect: '' };
+    fireEvent.dragStart(screen.getByRole('button', { name: 'Move Dinner' }), {
+      dataTransfer: transfer,
+    });
+    const last = screen.getByText('Late food').closest('tr') as HTMLElement;
+    fireEvent.dragOver(last, { dataTransfer: transfer });
+    expect(within(last).getByText('To the end')).toBeTruthy();
+    fireEvent.drop(last, { dataTransfer: transfer });
+    expect(within(dialog()).getByText('To the end')).toBeTruthy();
+    expect(within(dialog()).queryByText('After Late food')).toBeNull();
+  });
+
+  it('gives started items no Move, and places begin after the last of them', SLOW, async () => {
+    await open('moveUnderWay');
+    expect(button('Move Dinner')).toBeNull();
+    expect(rows('Ballroom')[1]).toContain('Done');
+    fireEvent.click(screen.getByRole('button', { name: 'Move Late food' }));
+    const places = within(screen.getByRole('dialog', { name: 'Move Late food' }))
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+    expect(places).toEqual(['After Speeches', 'After First dance']);
+  });
+
+  it(
+    'shows Skipped and Now where Move would be, and leaves a row with no place empty',
+    SLOW,
+    async () => {
+      await open('moveLate');
+      expect(rows('Ballroom')[3]).toContain('Skipped');
+      expect(rows('Ballroom')[4]).toContain('Now');
+      expect(button('Move Late food')).toBeNull();
+      expect(rows('Ballroom')[5]).not.toMatch(/Done|Now|Skipped/);
+    },
+  );
+
+  it('has no Move without run_of_show.manage', SLOW, async () => {
+    await open('readOnly');
+    expect(screen.queryAllByRole('button', { name: /^Move / })).toHaveLength(0);
   });
 });

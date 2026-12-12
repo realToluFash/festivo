@@ -29,7 +29,7 @@ describe('the words a name column keeps whole (sc-125245)', () => {
     ]);
   });
 
-  it('keeps a hyphenated word whole on Android, which never breaks the line at its hyphen', () => {
+  it('measures a hyphenated word whole on Android, which may decline the break after its hyphen', () => {
     expect(namePieces('Oluwaseun Adeyemi-Okonkwo', 'android')).toEqual([
       'Oluwaseun',
       'Adeyemi-Okonkwo',

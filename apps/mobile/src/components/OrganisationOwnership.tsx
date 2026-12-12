@@ -29,6 +29,7 @@ import {
   TextField,
 } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
+import { useLeadsCheck } from './Handover.tsx';
 import { LeaveHandover } from './LeaveHandover.tsx';
 import { type OrganisationCalls } from './OrganisationJoining.tsx';
 import { PasswordField } from './PasswordField.tsx';
@@ -118,6 +119,11 @@ export function OwnershipSection({
   const leaveRef = givenLeaveRef ?? ownLeaveRef;
   const deleteRef = useRef<ViewInstance>(null);
   const refs = { transfer: transferRef, leave: leaveRef, delete: deleteRef };
+  const leads = useLeadsCheck(organisation.id, 'self', {
+    asking: ask === 'leave',
+    onIn: () => setAsk('leave'),
+    onLost: () => setAsk(null),
+  });
   const steps: OwnershipStep[] = owner ? ['transfer', 'leave', 'delete'] : ['leave'];
   const rows: Record<OwnershipStep, { label: string; note: string; removes: boolean }> = {
     transfer: {
@@ -148,6 +154,7 @@ export function OwnershipSection({
       setNotLeft(null);
       if (owner && onlyOwner) setAsk('onlyOwner');
       else if (onLeave != null) onLeave();
+      else if (handsOver) leads.tap();
       else setAsk('leave');
       return;
     }
@@ -219,6 +226,11 @@ export function OwnershipSection({
                   removes={rows[step].removes}
                   onPress={() => open(step)}
                   consequence={rows[step].note}
+                  checking={
+                    step === 'leave' && leads.check === 'checking'
+                      ? t('handover.checkingYou')
+                      : null
+                  }
                   testID={`organisation.ownership.${step}`}
                 />
               </View>
@@ -235,6 +247,7 @@ export function OwnershipSection({
         <LeaveHandover
           open={ask === 'leave'}
           opener={leaveRef}
+          leads={leads}
           organisation={organisation}
           onKeep={() => setAsk(null)}
           onOnlyOwner={() => setAsk('onlyOwner')}

@@ -53,7 +53,10 @@ export function trailLine(t: TFunction, entry: StaffEntry, locale: string): stri
     case 'copied':
       return t('staffLink.trailCopied', { name, time });
     case 'sent':
-      return t('staffLink.trailSent', { name, time });
+      return t(entry.linkVia === 'text' ? 'staffLink.trailTexted' : 'staffLink.trailSent', {
+        name,
+        time,
+      });
     case 'opened':
       return t('staffLink.trailOpened', { time });
     default:

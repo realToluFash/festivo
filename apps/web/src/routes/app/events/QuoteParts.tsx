@@ -133,8 +133,12 @@ export function BudgetRow({
   return <div className={lit ? 'desk-row bt-row is-on' : 'desk-row bt-row'}>{inner}</div>;
 }
 
-export function Rows({ children }: { children: ReactNode }) {
-  return <ul className="desk-rows bt-rows">{children}</ul>;
+export function Rows({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <ul className="desk-rows bt-rows" aria-label={label}>
+      {children}
+    </ul>
+  );
 }
 
 export function Block({
@@ -241,13 +245,15 @@ export function ReadOnlyLine() {
   );
 }
 
-function AskInRow({
+export function AskInRow({
   question,
+  go,
   problem = null,
   onKeep,
   onGo,
 }: {
   question: string;
+  go?: string;
   problem?: string | null;
   onKeep: () => void;
   onGo: () => void;
@@ -264,12 +270,14 @@ function AskInRow({
   return (
     <div className="bt-ask" role="group" aria-label={question}>
       <p>{question}</p>
-      <button ref={first} type="button" className="desk-text" onClick={onKeep}>
-        {t('quotes.keep')}
-      </button>
-      <button ref={again} type="button" className="desk-text is-red" onClick={onGo}>
-        {t('budget.remove')}
-      </button>
+      <span className="bt-ask-acts">
+        <button ref={first} type="button" className="desk-text" onClick={onKeep}>
+          {t('quotes.keep')}
+        </button>
+        <button ref={again} type="button" className="desk-text is-red" onClick={onGo}>
+          {go ?? t('budget.remove')}
+        </button>
+      </span>
       {problem != null && (
         <p className="desk-error bt-ask-problem" role="alert">
           <Glyph name="alert" size={15} weight={2.2} />

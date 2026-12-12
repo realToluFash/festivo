@@ -116,7 +116,7 @@ export interface LiveOffer {
 /** The offer's place taken by why nothing can be sent. */
 export interface LiveStopped {
   kind: 'stopped';
-  why: 'nobody' | 'forbidden';
+  why: 'nobody' | 'forbidden' | 'notAvailable';
   count: number;
 }
 
@@ -179,8 +179,10 @@ export function liveAlertOf(
       reason:
         asking.why === 'forbidden'
           ? t('eventLive.forbidden')
-          : t('eventLive.nobody', { count: asking.count }),
-      later: asking.why === 'forbidden' ? null : t('eventLive.later', { count: asking.count }),
+          : asking.why === 'notAvailable'
+            ? t('eventMessages.failDeleted')
+            : t('eventLive.nobody', { count: asking.count }),
+      later: asking.why === 'nobody' ? t('eventLive.later', { count: asking.count }) : null,
       keep: { label: t('eventLive.close'), off: false },
       confirm: null,
     };

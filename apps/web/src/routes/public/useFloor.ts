@@ -3,6 +3,7 @@ import {
   type KeptServiceTap,
   answeredTaps,
   type FloorTapStep,
+  goneAfter,
   createKeptSender,
   keepServiceTap,
   keptServiceTap,
@@ -61,6 +62,7 @@ export function useFloor(eventId: string) {
   const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
   const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const keptSender = useMemo(() => createKeptSender(), []);
   const readFloor = useMemo(
@@ -113,6 +115,7 @@ export function useFloor(eventId: string) {
     fresh.waiting(sent.left.length);
     if (sent.refused.length > 0)
       setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+    if (sent.refused.length + sent.dropped.length > 0) setUnsaved((was) => goneAfter(was, sent));
     if (sent.refetch) readAgain();
   }, [answers, fresh, readAgain, store]);
 
@@ -159,19 +162,18 @@ export function useFloor(eventId: string) {
     },
   );
 
+  /** The kept tap's key, or null when it was not made. */
   const tap = useCallback(
-    async (step: FloorTapStep, expected: TapExpected): Promise<boolean> => {
+    async (step: FloorTapStep, expected: TapExpected): Promise<string | null> => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
-      if (typeof now === 'object') return false;
-      const taps = await keepServiceTap(
-        store,
-        keptServiceTap(eventId, step, expected, crypto.randomUUID()),
-      );
+      if (typeof now === 'object') return null;
+      const made = keptServiceTap(eventId, step, expected, crypto.randomUUID());
+      const taps = await keepServiceTap(store, made);
       setKept(taps);
       fresh.waiting(taps.length);
       if (now === 'send') await keptSender.send();
 
-      return true;
+      return made.key;
     },
     [eventId, fresh, keptSender, store],
   );
@@ -257,6 +259,7 @@ export function useFloor(eventId: string) {
     freshness,
     kept,
     notSent,
+    unsaved,
     dismissNotSent: () => setNotSent([]),
     tap,
     takeRequest,

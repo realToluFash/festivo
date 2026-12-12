@@ -39,6 +39,8 @@ final readonly class TwoFactorRecoveries
 {
     private const int HANDLE_BYTES = 32;
     private const string SUBJECT = 'two_factor_recovery';
+    /** Support's row for Send the codes refused, which has no request to hang on, so it names the account (sc-138902). */
+    private const string START_REFUSED = 'two_factor_recovery.start_refused';
 
     public function __construct(
         private TwoFactorChallengeRepository $twoFactorChallengeRepository,
@@ -96,6 +98,9 @@ final readonly class TwoFactorRecoveries
             $email = $user->getPrimaryEmailAddress();
 
             if ([] === $this->recoveryApprovers->for($user) || null === $email || !$email->isVerified()) {
+                $this->auditor->record(self::START_REFUSED, 'User', $user->getId(), Actor::User, $user->getId(), $user->getName());
+                $this->entityManager->flush();
+
                 return new ApiException(ErrorCode::RecoveryNobodyToApprove, 'recovery.nobody_to_approve');
             }
 

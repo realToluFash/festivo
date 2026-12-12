@@ -162,9 +162,10 @@ export function SecondFactorStep({
             <Footnote
               question={t('twoFactor.notYou')}
               action={t('twoFactor.resetPassword')}
-              onPress={() =>
-                router.push(`/forgot-password?from=${mode === 'app' ? 'code' : 'recovery'}`)
-              }
+              onPress={() => {
+                signInOver(false);
+                router.push(`/forgot-password?from=${mode === 'app' ? 'code' : 'recovery'}`);
+              }}
               role="link"
               testID="twoFactor.reset"
             />

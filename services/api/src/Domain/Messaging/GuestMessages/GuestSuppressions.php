@@ -55,6 +55,12 @@ final readonly class GuestSuppressions
     /** A complaint replaces an opt-out already there; an opt-out never replaces a complaint, and keeps its first date. */
     public function suppress(Uuid $organisation, GuestChannel $channel, string $address, GuestSuppressionReason $reason): void
     {
+        $this->suppressKept($organisation, $channel, $this->hashOf($address), $reason);
+    }
+
+    /** As `suppress`, for an address held only as its keyed hash, as a staff stop link holds its number (sc-77904). */
+    public function suppressKept(Uuid $organisation, GuestChannel $channel, string $hash, GuestSuppressionReason $reason): void
+    {
         $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO guest_suppressions (organisation_id, channel, address_hash, reason, suppressed_at)
@@ -65,7 +71,7 @@ final readonly class GuestSuppressions
             [
                 'organisation' => $organisation->toRfc4122(),
                 'channel' => $channel->value,
-                'hash' => $this->hashOf($address),
+                'hash' => $hash,
                 'reason' => $reason->value,
                 'now' => $this->clock->now(),
                 'complained' => GuestSuppressionReason::Complained->value,
@@ -105,6 +111,11 @@ final readonly class GuestSuppressions
     /** The guest's own word lifts a complaint too. */
     public function lift(Uuid $organisation, GuestChannel $channel, string $address): void
     {
+        $this->liftKept($organisation, $channel, $this->hashOf($address));
+    }
+
+    public function liftKept(Uuid $organisation, GuestChannel $channel, string $hash): void
+    {
         if (GuestChannel::Texts === $channel) {
             $this->connection->executeStatement(
                 <<<'SQL'
@@ -112,28 +123,29 @@ final readonly class GuestSuppressions
                     SELECT :organisation, address_hash FROM text_stops WHERE address_hash = :hash
                     ON CONFLICT DO NOTHING
                     SQL,
-                ['organisation' => $organisation->toRfc4122(), 'hash' => $this->hashOf($address)],
+                ['organisation' => $organisation->toRfc4122(), 'hash' => $hash],
             );
         }
 
         $this->connection->executeStatement(
             'DELETE FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address)],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $hash],
         );
     }
 
     public function since(Uuid $organisation, GuestChannel $channel, ?string $address): ?DateTimeImmutable
     {
-        if (null === $address || '' === $address) {
-            return null;
-        }
+        return null === $address || '' === $address ? null : $this->keptSince($organisation, $channel, $this->hashOf($address));
+    }
 
+    public function keptSince(Uuid $organisation, GuestChannel $channel, string $hash): ?DateTimeImmutable
+    {
         $at = $this->connection->fetchOne(
             'SELECT suppressed_at FROM guest_suppressions WHERE organisation_id = :organisation AND channel = :channel AND address_hash = :hash',
-            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address)],
+            ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $hash],
         );
 
-        return false === $at ? $this->stoppedEverywhereSince($organisation, $channel, $address) : new DateTimeImmutable(Type\string()->coerce($at));
+        return false === $at ? $this->stoppedEverywhereSince($organisation, $channel, $hash) : new DateTimeImmutable(Type\string()->coerce($at));
     }
 
     /** When the guest stopped this organisation's messages on the channel, by their own word; a complaint is not an opt-out, and the migration's date for one is not the guest's. */
@@ -148,7 +160,7 @@ final readonly class GuestSuppressions
             ['organisation' => $organisation->toRfc4122(), 'channel' => $channel->value, 'hash' => $this->hashOf($address), 'complained' => GuestSuppressionReason::Complained->value],
         );
 
-        return false === $at ? $this->stoppedEverywhereSince($organisation, $channel, $address) : new DateTimeImmutable(Type\string()->coerce($at));
+        return false === $at ? $this->stoppedEverywhereSince($organisation, $channel, $this->hashOf($address)) : new DateTimeImmutable(Type\string()->coerce($at));
     }
 
     /**
@@ -179,13 +191,11 @@ final readonly class GuestSuppressions
         return Dict\filter_nulls(Dict\map($byHash, static fn (string $hash): ?GuestSuppressionReason => $kept[$hash] ?? null));
     }
 
-    private function stoppedEverywhereSince(Uuid $organisation, GuestChannel $channel, string $address): ?DateTimeImmutable
+    private function stoppedEverywhereSince(Uuid $organisation, GuestChannel $channel, string $hash): ?DateTimeImmutable
     {
         if (GuestChannel::Texts !== $channel) {
             return null;
         }
-
-        $hash = $this->hashOf($address);
 
         return $this->stoppedEverywhere($organisation, [$hash])[$hash] ?? null;
     }

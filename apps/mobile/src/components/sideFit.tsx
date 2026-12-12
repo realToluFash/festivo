@@ -1,4 +1,5 @@
 import { useContext, useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 import { type SideFit, type SideRoom, sideStart, sideTextSize } from '../layout/sidebarSize.ts';
 import { SIDE_WIDTHS, sideReadings } from '../layout/sideWidths.ts';
@@ -17,7 +18,7 @@ export function useSideFit(
   const cap = useContext(TitleCap);
   const start = sideStart(room, scale, cap);
   useSyncExternalStore(SIDE_WIDTHS.subscribe, SIDE_WIDTHS.version);
-  const { pieces, read } = sideReadings(SIDE_WIDTHS, text, start, weight, fit);
+  const { pieces, read } = sideReadings(SIDE_WIDTHS, text, start, weight, fit, Platform.OS);
   const size = sideTextSize(room, scale, read, fit, cap);
   const keep = (piece: string, width: number) => SIDE_WIDTHS.keep(start, weight, piece, width);
 

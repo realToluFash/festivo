@@ -902,6 +902,7 @@ describe('the marks (sc-83081)', () => {
     ['messages', 'message'],
     ['event_changes', 'calendar'],
     ['event_day', 'day'],
+    ['enquiries', 'inbox'],
     ['money', 'wallet'],
     ['account_security', 'shield'],
   ])('gives %s its category mark, hidden from a screen reader', async (category) => {
@@ -1173,5 +1174,64 @@ describe('offline (sc-27096)', () => {
     expect(band()).toBeNull();
     expect(sent).toEqual(['GET /api/notifications']);
     expect(screen.queryByText(/Nothing yet/)).toBeNull();
+  });
+});
+
+describe('once unmounted (sc-128637)', () => {
+  /** React reads `window.event` to schedule every state update, which is what threw once a torn-down file's jsdom had no window. */
+  function updatesAsked(): { count: number; stop: () => void } {
+    const asked = { count: 0, stop: () => undefined };
+    const jsdoms = Object.getOwnPropertyDescriptor(window, 'event');
+    Object.defineProperty(window, 'event', {
+      configurable: true,
+      get: () => {
+        asked.count += 1;
+        return undefined;
+      },
+    });
+    asked.stop = () => {
+      Reflect.deleteProperty(window, 'event');
+      if (jsdoms !== undefined) {
+        Object.defineProperty(window, 'event', jsdoms);
+      }
+    };
+
+    return asked;
+  }
+
+  it.each([
+    [
+      'an answer',
+      (settle: { resolve: (answer: Response) => void }) =>
+        settle.resolve(json({ items: [item()], unreadCount: 1, next: null })),
+    ],
+    [
+      'an error',
+      (settle: { reject: (error: Error) => void }) =>
+        settle.reject(new TypeError('Failed to fetch')),
+    ],
+  ] as const)('drops its page-one load that settles with %s', async (_with, settleIt) => {
+    const settle = {
+      resolve: (_answer: Response): void => undefined,
+      reject: (_error: Error): void => undefined,
+    };
+    const held = new Promise<Response>((resolve, reject) => {
+      settle.resolve = resolve;
+      settle.reject = reject;
+    });
+    const sent = answering({ 'GET /api/notifications': () => held });
+    const { unmount } = renderedBell();
+    await waitFor(() => expect(sent).toContain('GET /api/notifications'));
+
+    unmount();
+    const asked = updatesAsked();
+    try {
+      settleIt(settle);
+      await new Promise((settled) => setTimeout(settled, 50));
+
+      expect(asked.count).toBe(0);
+    } finally {
+      asked.stop();
+    }
   });
 });

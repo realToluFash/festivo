@@ -162,7 +162,10 @@ export default function ResetPassword() {
         foot={
           <PrimaryButton
             label={t('recovery.sendNew')}
-            onPress={() => router.replace('/forgot-password?from=link')}
+            onPress={() => {
+              signInOver(false);
+              router.replace('/forgot-password?from=link');
+            }}
             testID="recovery.sendNew"
           />
         }

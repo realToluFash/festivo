@@ -60,6 +60,50 @@ export interface PlanComparison {
   plans: ComparedPlan[];
 }
 
+/** The founding offer, where it shows (sc-131639): the owner's discount, the longest contract, and the last start date (YYYY-MM-DD, UTC). */
+export interface FoundingOffer {
+  discountBasisPoints: number;
+  months: number;
+  lastStart: string;
+}
+
+export interface PricedPlan {
+  plan: Plan;
+  sales: 'self_serve' | 'contract';
+  /** In the currency's minor unit, in the form `tax.shown` says; null where the plans are not sold or the catalogue withholds the list price. */
+  price: { month: number; year: number } | null;
+  /** The price less the founding offer's discount, in the same form; only on the plan the offer is for, while it shows. */
+  foundingPrice: { month: number; year: number } | null;
+  limits: PlanLimits;
+  features: string[];
+}
+
+/** What the plans cost a visitor with no account and no tax ID in a country, as Compare plans shows an owner billed there (sc-131639). */
+export interface PublicPricing {
+  country: string;
+  sold: boolean;
+  currency: string;
+  tax: PlanComparison['tax'];
+  features: string[];
+  offer: FoundingOffer | null;
+  plans: PricedPlan[];
+}
+
+export function asPublicPricing(raw: unknown): PublicPricing {
+  const body = raw as Partial<PublicPricing> | null;
+  if (
+    body == null ||
+    typeof body.currency !== 'string' ||
+    typeof body.sold !== 'boolean' ||
+    !Array.isArray(body.plans)
+  )
+    throw new Error(
+      'The API answered /api/pricing in a shape this client does not know. Check PricingController in services/api.',
+    );
+
+  return body as PublicPricing;
+}
+
 export interface PlanEnquiryAnswer {
   /** False when one went within 24 hours: nothing was sent, and `sentAt` is the first one's. */
   sent: boolean;

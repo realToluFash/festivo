@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Service;
 
+use App\Entity\SeatingTable;
 use App\Repository\EmailAddressRepository;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
@@ -29,6 +30,37 @@ final class RoomWaitsTest extends ServiceTestCase
         self::assertSame([20, true], $this->waitOf());
         self::assertTrue($this->sectionBehind());
         self::assertSame(20, $this->room()['behindAfter'], 'the Key says the minute a tile turns Behind');
+    }
+
+    #[Test]
+    public function aSeatingPlanWhoseMenuHasNoCourseYetStillReadsItsTablesAndWhoSitsAtThem(): void
+    {
+        $this->arrive('Adaeze Obi');
+        self::em()->remove($this->course);
+        self::em()->flush();
+
+        $floor = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor');
+        self::assertSame(200, $this->statusCode(), Json\encode($floor));
+        self::assertSame([], $floor['courses']);
+
+        $tables = Type\vec(Type\mixed_dict())->coerce($floor['tables']);
+        self::assertSame([$this->tableKey()], Vec\map($tables, static fn (array $one): mixed => $one['key']));
+        self::assertSame(['Section A', null], [Type\mixed_dict()->coerce($tables[0]['section'])['name'], $tables[0]['firedAt']]);
+        $guests = Type\vec(Type\mixed_dict())->coerce($tables[0]['guests']);
+        self::assertSame(
+            [null, 'notHereYet', 'notHereYet', 'notHereYet', 'notHereYet'],
+            Vec\map($guests, static fn (array $one): mixed => $one['noOrder']),
+            'an arrived guest is not fired yet, one still to come is not here yet',
+        );
+    }
+
+    #[Test]
+    public function aCourseReadCarriesTheTablesSoTheFloorReadListsNoneOfItsOwn(): void
+    {
+        $floor = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor');
+        self::assertSame(200, $this->statusCode(), Json\encode($floor));
+
+        self::assertSame([], $floor['tables']);
     }
 
     #[Test]
@@ -130,6 +162,45 @@ final class RoomWaitsTest extends ServiceTestCase
         $again = $this->alerts();
         self::assertSame(['behind', 'request'], Vec\map($again, static fn (array $one): mixed => $one['kind']), 'raised again, so newest');
         self::assertSame(['behind', $this->tableKey(), 30, '2027-03-06T19:30:00.000+00:00'], [$again[0]['kind'], $again[0]['table'], $again[0]['wait'], $again[0]['since']], 'the fourth guest is still to serve');
+    }
+
+    #[Test]
+    public function tablesInNoSectionAreOneSectionWithItsOwnBehindAlertNamingTheLongestWait(): void
+    {
+        $loose = self::em()->find(SeatingTable::class, $this->table->getId()) ?? self::fail('no table');
+        $loose->setSection(null);
+        $second = $this->tableIn($this->section, 'Table 2');
+        $second->setSection(null);
+        $this->seat('Femi Ojo', $second, 1);
+        self::em()->flush();
+        $this->arrive('Adaeze Obi', 'Bola Ade', 'Chidi Eze', 'Dayo Ola', 'Femi Ojo');
+        $this->fire();
+        $this->at('19:05:00');
+        $this->fire(null, $second);
+        $this->at('19:22:00');
+        $this->post('/requests', ['table' => self::keyOf($second), 'seat' => null, 'kind' => 'other', 'words' => 'Napkins']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        $this->at('19:26:00');
+        $alerts = $this->alerts();
+        self::assertSame([['id' => null, 'behind' => true]], $this->room()['sections']);
+        self::assertSame([['behind:none', $this->tableKey(), 26, null, '2027-03-06T19:20:00.000+00:00']], Vec\map($alerts, static fn (array $one): array => [$one['id'], $one['table'], $one['wait'], $one['section'], $one['since']]), 'one alert, naming the longest wait');
+
+        $this->at('19:28:00');
+        $tray = $this->startTray();
+        $this->toTheTable($tray);
+        self::assertSame([['request', '2027-03-06T19:27:00.000+00:00'], ['behind', '2027-03-06T19:20:00.000+00:00']], Vec\map($this->alerts(), static fn (array $one): array => [$one['kind'], $one['since']]), 'kept while Table 2 stays Behind');
+
+        $this->toTheTable($this->startTray(self::keyOf($second)));
+        self::assertSame(['request'], Vec\map($this->alerts(), static fn (array $one): mixed => $one['kind']), 'no table behind');
+        self::assertSame([['id' => null, 'behind' => false]], $this->room()['sections']);
+
+        $this->at('19:30:00');
+        $this->post('/trays/' . Type\string()->coerce($tray['id']) . '/all-served');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $again = $this->alerts();
+        self::assertSame(['behind', 'request'], Vec\map($again, static fn (array $one): mixed => $one['kind']), 'raised again, so newest');
+        self::assertSame(['behind:none', $this->tableKey(), 30, null, '2027-03-06T19:30:00.000+00:00'], [$again[0]['id'], $again[0]['table'], $again[0]['wait'], $again[0]['section'], $again[0]['since']], 'a fresh since, not the first episode\'s');
     }
 
     #[Test]
@@ -268,7 +339,7 @@ final class RoomWaitsTest extends ServiceTestCase
 
     private function sectionBehind(): bool
     {
-        $sections = Type\vec(Type\shape(['id' => Type\string(), 'behind' => Type\bool()]))->coerce($this->room()['sections']);
+        $sections = Type\vec(Type\shape(['id' => Type\nullable(Type\string()), 'behind' => Type\bool()]))->coerce($this->room()['sections']);
 
         return (Iter\search($sections, fn (array $one): bool => $one['id'] === $this->section->getId()->toRfc4122()) ?? self::fail('no section'))['behind'];
     }
@@ -276,6 +347,9 @@ final class RoomWaitsTest extends ServiceTestCase
     /** @return list<array<array-key, mixed>> */
     private function alerts(): array
     {
-        return Type\vec(Type\mixed_dict())->coerce($this->room()['alerts']);
+        $sc4026 = ['behind', 'request', 'allergy'];
+
+        // Section A has nobody on it here, which sc-34107 alerts; HowItsGoingTest covers those.
+        return Vec\filter(Type\vec(Type\mixed_dict())->coerce($this->room()['alerts']), static fn (array $one): bool => Iter\contains($sc4026, $one['kind']));
     }
 }

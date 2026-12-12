@@ -13,6 +13,7 @@ import {
   dishTrays,
   fresh,
   goOnline,
+  tryFireOffline,
   dismiss,
   move,
   onPlace,
@@ -117,6 +118,15 @@ describe('the move', () => {
     const s = tryOffline(goOnline(fresh(), false), 'C');
     expect(s.say).toBe(NEED_LINE);
     expect(s.on).toEqual(fresh().on);
+  });
+
+  it('says the Service top’s line when Fire is tried offline, and clears it on coming back', () => {
+    const tried = tryFireOffline(goOnline(fresh(), false));
+    expect(tried.offlineTried).toBe(true);
+    expect(tried.say).toBe('Firing, moving the room on and ending service need a connection.');
+    expect(goOnline(tried, true).offlineTried).toBe(false);
+    expect(goOnline(goOnline(tried, true), false).offlineTried).toBe(false);
+    expect(seed('offline').offlineTried).toBe(false);
   });
 
   it('announces each change of connection in the strip’s own words', () => {

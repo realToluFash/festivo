@@ -10,6 +10,7 @@ import {
   withKeptTaps,
 } from './serviceFloor.ts';
 import { canBringAfter, nextRequests, nextView, unsettled } from './serviceNext.ts';
+import type { SectionQueueRead } from './serviceQueue.ts';
 import type { GuestRequestRead } from './serviceRequests.ts';
 import type { PlateStage } from './serviceStages.ts';
 
@@ -195,6 +196,162 @@ describe('the next tray', () => {
   });
 });
 
+describe('Next follows the section queue (sc-36033)', () => {
+  const queue = (
+    section: string,
+    places: string[],
+    changed: SectionQueueRead['changed'] = null,
+  ) => ({
+    section: { id: section, name: `Section ${section}` },
+    places,
+    version: changed == null ? 0 : 1,
+    changed,
+  });
+  const at = (name: string, section = 'B', served = false) =>
+    table(name, [guest(`${name}-g`, 1, order(`${name}-p`, served ? 'served' : 'toServe'))], {
+      section: { id: section, name: `Section ${section}` },
+    });
+
+  it('offers the first table in the queue with a guest to serve, passing over one with nobody', () => {
+    const read = floor([course([at('Table 2'), at('Table 4', 'B', true), at('Table 10')])], {
+      queues: [queue('B', ['Table 4', 'Table 10', 'Table 2'])],
+    });
+
+    expect(nextView(read, 'en').offer?.table.key).toBe('Table 10');
+  });
+
+  it('sends owed plates first, oldest first, across both sections of a waiter on As well', () => {
+    const owed = (id: string, owedAt: string) =>
+      plate(id, 'toServe', { isOrder: false, owedReason: 'bringAfter', owedAt });
+    const late = table('Table 9', [guest('x', 1, order('x1', 'served'))], {
+      section: { id: 'C', name: 'Section C' },
+      plates: [owed('o1', '2027-03-06T19:05:00Z')],
+    });
+    const later = table('Table 3', [guest('y', 1, order('y1', 'served'))], {
+      plates: [owed('o2', '2027-03-06T19:09:00Z')],
+    });
+    const read = floor([course([at('Table 2'), later, late])], {
+      yours: [
+        { id: 'B', name: 'Section B' },
+        { id: 'C', name: 'Section C', asWell: true },
+      ],
+      queues: [queue('B', ['Table 2', 'Table 3']), queue('C', ['Table 9'])],
+    });
+
+    expect(nextView(read, 'en').offer?.table.key).toBe('Table 9');
+  });
+
+  it('takes the table placed highest across both queues, and on a tie the waiter’s own section', () => {
+    const tables = [at('Table 2'), at('Table 5'), at('Table 7', 'C'), at('Table 8', 'C')];
+    const yours = [
+      { id: 'C', name: 'Section C', asWell: true },
+      { id: 'B', name: 'Section B' },
+    ];
+    const tie = floor([course(tables)], {
+      yours,
+      queues: [queue('B', ['Table 2', 'Table 5']), queue('C', ['Table 7', 'Table 8'])],
+    });
+    expect(nextView(tie, 'en').offer?.table.key).toBe('Table 2');
+
+    const higher = floor([course([at('Table 2', 'B', true), ...tables.slice(1)])], {
+      yours,
+      queues: [queue('B', ['Table 2', 'Table 5']), queue('C', ['Table 7', 'Table 8'])],
+    });
+    expect(nextView(higher, 'en').offer?.table.key).toBe('Table 7');
+  });
+
+  it('offers a second waiter on the section the guest the first waiter’s tray left, then the next table', () => {
+    const theirs: ServiceTrayRead = {
+      id: 't-tomi',
+      courseId: 'main',
+      table: 'Table 2',
+      waiter: { id: 'u-tomi', name: 'Tomi' },
+      plates: ['b1'],
+      done: false,
+      stops: [],
+    };
+    const two = (other: ServiceOrderRead) =>
+      table('Table 2', [
+        guest('b', 1, order('b1', 'dishing', { trayId: 't-tomi' })),
+        guest('c', 2, other),
+      ]);
+    const queues = [queue('B', ['Table 2', 'Table 10'])];
+
+    const shared = nextView(
+      floor([course([two(order('c1', 'toServe')), at('Table 10')], [theirs])], { queues }),
+      'en',
+    );
+    expect(shared.offer?.table.key).toBe('Table 2');
+    expect(shared.offer?.plates.map((one) => one.plate.id)).toEqual(['c1']);
+
+    const emptied = nextView(
+      floor([course([two(order('c1', 'served')), at('Table 10')], [theirs])], { queues }),
+      'en',
+    );
+    expect(emptied.offer?.table.key).toBe('Table 10');
+  });
+
+  it('leaves the tray in hand as it is when the queue puts another table first', () => {
+    const mine: ServiceTrayRead = {
+      id: 't-mine',
+      courseId: 'main',
+      table: 'Table 10',
+      waiter: { id: ME, name: 'Bisi' },
+      plates: ['Table 10-p'],
+      done: false,
+      stops: [],
+    };
+    const ten = table('Table 10', [
+      guest('Table 10-g', 1, order('Table 10-p', 'dishing', { trayId: 't-mine' })),
+    ]);
+    const read = (places: string[]) =>
+      floor([course([at('Table 2'), ten], [mine])], { queues: [queue('B', places)] });
+
+    expect(nextView(read(['Table 10', 'Table 2']), 'en').tray?.tray.id).toBe('t-mine');
+    const moved = nextView(read(['Table 2', 'Table 10']), 'en');
+    expect(moved.tray?.tray.id).toBe('t-mine');
+    expect(moved.offer).toBeNull();
+  });
+
+  it('keeps table order for a section with no queue', () => {
+    expect(nextView(floor([course([at('Table 10'), at('Table 2')])]), 'en').offer?.table.key).toBe(
+      'Table 2',
+    );
+  });
+});
+
+describe('a tray a lead gave (sc-34107)', () => {
+  const by = { at: '2027-03-06T19:20:00Z', by: { id: 'lead', name: 'Tomi Bello' } };
+  const own: ServiceTrayRead = {
+    id: 'own',
+    courseId: 'main',
+    table: 'Table 2',
+    waiter: { id: ME, name: 'Bisi' },
+    plates: ['b1'],
+    done: false,
+    stops: [],
+  };
+  const gave: ServiceTrayRead = { ...own, id: 'gave', table: 'Table 9', plates: ['g1'], given: by };
+  const two = table('Table 2', [guest('b', 1, order('b1', 'dishing', { trayId: 'own' }))]);
+  const nine = table('Table 9', [guest('g', 1, order('g1', 'checked', { trayId: 'gave' }))]);
+
+  it('comes after the tray already in hand, ahead of any offer', () => {
+    const view = nextView(floor([course([two, nine], [gave, own])]), 'en');
+
+    expect([view.tray?.tray.id, view.given?.tray.id, view.offer]).toEqual(['own', 'gave', null]);
+  });
+
+  it('is the tray in hand when there is no other', () => {
+    const view = nextView(floor([course([two, nine], [gave])]), 'en');
+
+    expect([view.tray?.tray.id, view.tray?.tray.given?.by.name, view.given]).toEqual([
+      'gave',
+      'Tomi Bello',
+      null,
+    ]);
+  });
+});
+
 describe('the tray in hand', () => {
   const stops = [
     { id: 'pass', name: 'Pass', cooks: ['Ronke Alade'], marks: [] },
@@ -346,5 +503,107 @@ describe('waiting on the kitchen', () => {
     expect(waiting[0]?.items).toEqual(['Chicken']);
     expect(waiting[0]?.readyIn).toBe(6);
     expect(waiting[0]?.anyReady).toBe(true);
+  });
+});
+
+describe('an item run out, on Next (sc-59384)', () => {
+  const RICE = { key: 'rice', name: 'Jollof rice', state: 'ready' as const };
+  const CHICKEN = { key: 'chicken', name: 'Chicken', state: 'runOut' as const };
+  const BEEF = { key: 'beef', name: 'Beef', state: 'ready' as const };
+  const ranOut = (
+    tables: ServiceTableRead[],
+    trays: ServiceTrayRead[] = [],
+  ): ServiceCourseRead => ({
+    ...course(tables, trays),
+    items: [
+      { ...RICE, readyIn: null, station: { id: 'jollof', name: 'Rice' } },
+      { ...CHICKEN, readyIn: null, station: { id: 'grill', name: 'Grill' } },
+      { ...BEEF, readyIn: null, station: { id: 'grill', name: 'Grill' } },
+    ],
+  });
+  const dishing = [{ stage: 'dishing' as const, at: '2027-03-06T19:20:00Z', by: ME }];
+
+  it('holds a guest waiting for a choice with the item named and no time', () => {
+    const waits = order('w1', 'toServe', {
+      items: [RICE, CHICKEN],
+      held: true,
+      holding: ['chicken'],
+      waitingForChoice: ['chicken'],
+    });
+    const held = nextView(floor([ranOut([table('Table 2', [guest('w', 1, waits)])])]), 'en')
+      .waiting[0];
+
+    expect(held?.runOut).toEqual(['Chicken']);
+    expect(held?.readyIn).toBeNull();
+  });
+
+  it('reads Run out at the stop, and a replacement as instead of the item, with its line', () => {
+    const tray: ServiceTrayRead = {
+      id: 't',
+      courseId: 'main',
+      table: 'Table 2',
+      waiter: { id: ME, name: 'Bisi' },
+      plates: ['a1', 'b1', 'c1'],
+      done: false,
+      paused: null,
+      stops: [
+        {
+          id: 'grill',
+          name: 'Grill',
+          cooks: [],
+          marks: [
+            { plateId: 'a1', item: 'chicken', mark: null },
+            { plateId: 'b1', item: 'beef', mark: null },
+          ],
+        },
+      ],
+    };
+    const replaced = (at: string) => ({
+      item: 'chicken',
+      with: 'beef',
+      withName: 'Beef',
+      at,
+      by: 'u-lead',
+    });
+    const read = floor([
+      ranOut(
+        [
+          table('Table 2', [
+            guest(
+              'a',
+              1,
+              order('a1', 'dishing', { trayId: 't', items: [RICE, CHICKEN], steps: dishing }),
+            ),
+            guest(
+              'b',
+              4,
+              order('b1', 'dishing', {
+                trayId: 't',
+                items: [RICE, BEEF],
+                steps: dishing,
+                replacements: [replaced('2027-03-06T19:22:00Z')],
+              }),
+            ),
+            guest(
+              'c',
+              5,
+              order('c1', 'dishing', {
+                trayId: 't',
+                items: [RICE, BEEF],
+                steps: dishing,
+                replacements: [replaced('2027-03-06T19:10:00Z')],
+              }),
+            ),
+          ]),
+        ],
+        [tray],
+      ),
+    ]);
+    const view = nextView(read, 'en');
+    const rows = view.tray?.stops[0]?.rows ?? [];
+
+    expect(rows[0]?.items[0]).toMatchObject({ key: 'chicken', runOut: true, instead: null });
+    expect(rows[1]?.items[0]).toMatchObject({ key: 'beef', runOut: false, instead: 'Chicken' });
+    expect(view.landed).toEqual([{ plateId: 'b1', seat: 4, item: 'Chicken', with: 'Beef' }]);
   });
 });

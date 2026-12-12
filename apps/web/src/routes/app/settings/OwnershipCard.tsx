@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router';
 import { api } from '../../../api.ts';
 import { ActionPair } from '../../../components/ActionPair.tsx';
 import { FieldError } from '../../../components/FieldError.tsx';
+import { useLeadsCheck } from '../../../components/Handover.tsx';
 import { PasswordField } from '../../../components/PasswordField.tsx';
 import { AppleMark, GoogleMark } from '../../../components/ProviderSignIn.tsx';
 import { useFormChecks } from '../../../formChecks.ts';
@@ -64,7 +65,7 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
   );
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
   const [counted, setCounted] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const leave = useLeadsCheck(organisation.id, 'self');
   const title = useRef<HTMLHeadingElement>(null);
   const flash = useRef<HTMLDivElement>(null);
   const transferButton = useRef<HTMLButtonElement>(null);
@@ -111,11 +112,12 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
     members != null &&
     !members.some((one) => !one.self && one.status === 'active' && one.role.seededAs === 'owner');
 
-  // Leave pressed before the owners were counted: an only owner is sent on once they are.
-  if (leaving && onlyOwner) {
-    setLeaving(false);
+  // Leave pressed before the owners were counted: an only owner is sent on once they are, and Leave checks until then.
+  if (leave.work != null && onlyOwner) {
+    leave.close();
     setStep({ kind: 'onlyOwner', refused: false });
   }
+  const leaveWaits = leave.checking || (leave.work != null && owner && !counted);
 
   return (
     <section className="card settings-card" aria-labelledby="ownership-title">
@@ -161,16 +163,24 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
               <p className="notice-title">
                 {t('ownership.leave', { organisation: organisation.name })}
               </p>
-              <p className="muted">
-                {t('ownership.leaveNote', { organisation: organisation.name })}
-              </p>
+              {leaveWaits ? (
+                <p className="muted" role="status">
+                  {t('handover.checkingYou')}
+                </p>
+              ) : (
+                <p className="muted">
+                  {t('ownership.leaveNote', { organisation: organisation.name })}
+                </p>
+              )}
             </div>
             <button
               type="button"
               className="button button-danger"
               ref={leaveButton}
+              aria-busy={leaveWaits || undefined}
+              {...(leaveWaits && offButton(true, { dim: false }))}
               onClick={() =>
-                onlyOwner ? setStep({ kind: 'onlyOwner', refused: false }) : setLeaving(true)
+                onlyOwner ? setStep({ kind: 'onlyOwner', refused: false }) : leave.tap()
               }
             >
               <span className="button-label">
@@ -214,13 +224,15 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
         />
       )}
 
-      {leaving && (
+      {leave.work != null && !leaveWaits && (
         <LeaveHandover
           organisation={organisation}
-          holding={owner && !counted}
-          onKeep={() => setLeaving(false)}
+          work={leave.work}
+          onKeep={leave.close}
+          onTryAgain={leave.tryAgain}
+          onReread={leave.reread}
           onLastOwner={() => {
-            setLeaving(false);
+            leave.close();
             setStep({ kind: 'onlyOwner', refused: true });
           }}
         />

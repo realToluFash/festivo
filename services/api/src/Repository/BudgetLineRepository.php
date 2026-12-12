@@ -6,12 +6,14 @@ namespace App\Repository;
 
 use App\Entity\BudgetLine;
 use App\Entity\Event;
+use App\Entity\Organisation;
 use App\Enum\CostBasis;
 use App\Http\Access\Interfaces\EventScopedRepositoryInterface;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
+use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /** @extends ServiceEntityRepository<BudgetLine> */
@@ -55,6 +57,44 @@ final class BudgetLineRepository extends ServiceEntityRepository implements Even
     public function findOnEvent(Event $event): array
     {
         return $this->findBy(['event' => $event, 'removedAt' => null], ['id' => 'ASC']);
+    }
+
+    /**
+     * The organisation's events with at least one cost, besides one, for Start from and Calibration (sc-96).
+     *
+     * @param list<Uuid>|null $within the events the reader may read, null for every one
+     *
+     * @return list<array{event: Event, costs: int}> most recent first
+     */
+    public function eventsWithCostsIn(Organisation $organisation, ?array $within, ?Event $besides = null): array
+    {
+        if ([] === $within) {
+            return [];
+        }
+
+        $query = $this->getEntityManager()->createQueryBuilder()
+            ->select('e AS event, COUNT(b.id) AS costs')
+            ->from(Event::class, 'e')
+            ->join(BudgetLine::class, 'b', 'WITH', 'b.event = e AND b.removedAt IS NULL')
+            ->where('e.organisation = :organisation')
+            ->andWhere('e.deletedAt IS NULL')
+            ->setParameter('organisation', $organisation->getId(), 'uuid')
+            ->groupBy('e.id')
+            ->orderBy('e.startsAtUtc', 'DESC')
+            ->addOrderBy('e.id', 'DESC');
+
+        if (null !== $besides) {
+            $query->andWhere('e.id <> :besides')->setParameter('besides', $besides->getId(), 'uuid');
+        }
+
+        if (null !== $within) {
+            $query->andWhere('e.id IN (:within)')->setParameter('within', NameSearch::ids($within));
+        }
+
+        /** @var list<array{event: Event, costs: int|string}> $rows */
+        $rows = $query->getQuery()->getResult();
+
+        return Vec\map($rows, static fn (array $row): array => ['event' => $row['event'], 'costs' => (int) $row['costs']]);
     }
 
     /** A removed line counts in no figure, so it does not hold the event's currency (sc-85, decided 19 Nov, #72668). */

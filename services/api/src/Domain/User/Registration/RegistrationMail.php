@@ -28,7 +28,7 @@ final readonly class RegistrationMail
             $code,
             $this->userMailer->line('verification.expiry', $locale, ['{minutes}' => (string) VerificationChallenge::LIFETIME_MINUTES]),
             $this->userMailer->line('verification.ignore', $locale),
-        ], code: new MailCode($code, VerificationChallenge::LIFETIME_MINUTES));
+        ], code: new MailCode($code, VerificationChallenge::LIFETIME_MINUTES), headed: true);
     }
 
     public function alreadyRegistered(string $to, ?string $locale): void

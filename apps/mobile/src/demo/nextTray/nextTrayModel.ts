@@ -495,7 +495,7 @@ export function startTray(s: NextState): NextState {
     plates: s.plates.map((p) => (ids.includes(p.id) ? { ...p, stage: 'tray' } : p)),
     say: `${offer.table}’s tray is started.`,
   };
-  return step(s, 'Start the tray', started);
+  return step(s, `Started ${offer.table}’s tray`, started);
 }
 
 export interface Stop {
@@ -593,7 +593,7 @@ export function check(s: NextState): NextState {
     plates: s.plates.map((p) => (t.plates.includes(p.id) ? { ...p, stage: 'checked' } : p)),
     say: 'The tray is checked.',
   };
-  return keep(s, 'Check the tray', ['check'], passed);
+  return keep(s, 'Checked the tray', ['check'], passed);
 }
 
 export function takeToTable(s: NextState): NextState {
@@ -616,7 +616,7 @@ export function takeToTable(s: NextState): NextState {
     ],
     say: `${t.table}’s tray is on its way.`,
   };
-  return keep(s, `Take to ${t.table}`, ['take'], gone);
+  return keep(s, `Took the tray to ${t.table}`, ['take'], gone);
 }
 
 export function onItsWay(s: NextState): boolean {
@@ -744,7 +744,7 @@ export function goNext(s: NextState): NextState {
 export function pause(s: NextState): NextState {
   const t = s.tray;
   if (t == null || t.paused != null) return s;
-  return keep(s, 'Pause the tray', ['pause'], {
+  return keep(s, 'Paused the tray', ['pause'], {
     ...s,
     tray: { ...t, paused: { at: NOW, by: WAITER } },
     say: 'The tray is paused.',
@@ -754,7 +754,7 @@ export function pause(s: NextState): NextState {
 export function carryOn(s: NextState): NextState {
   const t = s.tray;
   if (t == null || t.paused == null) return s;
-  return keep(s, 'Carry on', ['pause'], {
+  return keep(s, 'Carried on', ['pause'], {
     ...s,
     tray: { ...t, paused: null },
     say: 'Carrying on.',
@@ -838,6 +838,19 @@ export function undo(s: NextState): NextState {
         kept: [...s.kept, { what: `Undo ${u.what}`, plate: null }],
         waiting: s.waiting,
       };
+}
+
+/** Undo's 2 minutes end: the line goes and nothing changes back. */
+export function undoOver(s: NextState): NextState {
+  return s.undo == null ? s : { ...s, undo: null, say: '' };
+}
+
+export const UNDO_TOO_LATE = 'Too late to undo: 2 minutes had passed.';
+
+/** An Undo the server receives after its 2 minutes is refused with sc-4028's line, in Not sent as on main. */
+export function undoTooLate(s: NextState): NextState {
+  if (s.undo == null) return s;
+  return { ...s, undo: null, notSent: [UNDO_TOO_LATE], say: UNDO_TOO_LATE };
 }
 
 /** Back online: each kept tap is sent in order; one the server refuses is a Not sent line, and a kept tap that rests on it is dropped with it (sc-97571). */

@@ -13,6 +13,7 @@ import {
   requestActions,
   takeAttempt,
   type RequestForm,
+  type RequestPlate,
   type SeatPlateOptions,
   minutesOpen,
   missingRequestFields,
@@ -342,6 +343,20 @@ describe('requestActions', () => {
     } as const;
 
     expect(requestActions(request({ canDone: true, closed }))).toEqual([]);
+  });
+
+  it('offers Decline only on a change of plate that can’t be made, read so or refused on Done', () => {
+    const plate = {
+      course: { id: 'mains', name: 'Mains' },
+      now: null,
+      next: { name: 'Fried rice', variant: null },
+      flags: { allergens: [], allergenOther: null, diet: [], dietOther: null },
+      blocked: 'flag',
+    } satisfies RequestPlate;
+
+    expect(requestActions(request({ kind: 'plate', canDone: true, plate }))).toEqual(['decline']);
+    expect(requestActions(request({ canDone: true }), 'stage')).toEqual(['decline']);
+    expect(requestActions(request({ canDecline: false }), 'flag')).toEqual([]);
   });
 });
 

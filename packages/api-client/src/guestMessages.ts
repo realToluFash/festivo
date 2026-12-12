@@ -54,6 +54,7 @@ export type NotSentReason =
   | 'provider_blocked'
   | 'failed'
   | 'too_late'
+  | 'stopped_after_24h'
   | SmsFailureReason;
 
 /** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
@@ -268,6 +269,18 @@ export interface GuestMessageSent {
   goesAt: string | null;
   queued: { email?: number; sms?: number; whatsapp?: number };
   notSent: { email?: number; sms?: number; whatsapp?: number };
+  /** What waits for credits, and the guests it waits for, each counted once (sc-3932). */
+  held?: { sms: number; whatsapp: number; guests: number };
+}
+
+/** One row of Waiting for credits (sc-3932): a host's message by its id, or an automatic send by its name. */
+export interface HeldMessage {
+  id: string;
+  guestId: string;
+  guestName: string | null;
+  channel: 'sms' | 'whatsapp';
+  messageId: string | null;
+  automatic: string | null;
 }
 
 /** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */

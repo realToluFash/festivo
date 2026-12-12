@@ -18,20 +18,24 @@ import { TextSizeWeek } from './TextSizeWeek.tsx';
 import {
   LANGUAGES,
   LONG_EMAIL,
-  LONG_ORGANISATION,
-  QA_ORGANISATION,
+  NARROW_PHONE,
+  organisationName,
+  ORGANISATIONS,
   scaleFor,
   TEXT_SIZES,
   type TextSizeChoice,
   type TextSizeLanguage,
+  type TextSizeOrganisation,
   type TextSizePart,
   type TextSizeWeekState,
+  type TextSizeWidth,
 } from './textSizeRules.ts';
 
 export interface TextSizeStart {
   size: TextSizeChoice;
   language: TextSizeLanguage;
-  longOrganisation: boolean;
+  organisation: TextSizeOrganisation;
+  width: TextSizeWidth;
   longEmail: boolean;
   bold: boolean;
   at: Tab;
@@ -46,7 +50,8 @@ export function TextSizeScreen({ start }: { start: TextSizeStart }) {
   const { fontScale } = useWindowDimensions();
   const [size, setSize] = useState(start.size);
   const [language, setLanguage] = useState(start.language);
-  const [longOrganisation, setLongOrganisation] = useState(start.longOrganisation);
+  const [organisation, setOrganisation] = useState(start.organisation);
+  const [width, setWidth] = useState(start.width);
   const [longEmail, setLongEmail] = useState(start.longEmail);
   const [at, setAt] = useState<Tab>(start.at);
   const [part, setPart] = useState(start.part);
@@ -82,13 +87,18 @@ export function TextSizeScreen({ start }: { start: TextSizeStart }) {
             ) : part === 'week' ? (
               <TextSizeWeek scale={scale} language={language} state={week} />
             ) : (
-              <TextSizeCard
-                scale={scale}
-                name={YOU.name}
-                initials={YOU.initials}
-                email={longEmail ? LONG_EMAIL : YOU.email}
-                organisation={longOrganisation ? LONG_ORGANISATION : QA_ORGANISATION}
-              />
+              <View
+                style={width === 'narrow' && styles.narrow}
+                testID={`demo.textSize.on.${width}`}
+              >
+                <TextSizeCard
+                  scale={scale}
+                  name={YOU.name}
+                  initials={YOU.initials}
+                  email={longEmail ? LONG_EMAIL : YOU.email}
+                  organisation={organisationName(organisation)}
+                />
+              </View>
             )}
           </I18nextProvider>
           <DemoOnly
@@ -137,13 +147,20 @@ export function TextSizeScreen({ start }: { start: TextSizeStart }) {
             />
             <Choices
               heading="Organisation"
-              options={[
-                { key: 'qa', label: QA_ORGANISATION },
-                { key: 'long', label: '100 characters' },
-              ]}
-              chosen={longOrganisation ? 'long' : 'qa'}
-              onChoose={(key) => setLongOrganisation(key === 'long')}
+              options={ORGANISATIONS}
+              chosen={organisation}
+              onChoose={setOrganisation}
               id="organisation"
+            />
+            <Choices
+              heading="Phone"
+              options={[
+                { key: 'phone', label: 'This phone' },
+                { key: 'narrow', label: `A ${NARROW_PHONE} dp Android phone` },
+              ]}
+              chosen={width}
+              onChoose={setWidth}
+              id="width"
             />
             <Choices
               heading="Email"
@@ -223,6 +240,7 @@ function Choices<Key extends string>({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: tokens.colorCard },
   page: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
+  narrow: { width: NARROW_PHONE - 2 * tokens.spaceXxl, maxWidth: '100%' },
   secondary: { color: tokens.colorInkSecondary },
   choices: { gap: tokens.spaceXs, width: '100%' },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceXs },

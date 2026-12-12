@@ -22,6 +22,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\UniqueConstraint(name: 'uniq_live_challenge_per_phone', columns: ['phone_number_id'], options: ['where' => '(revoked_at IS NULL)'])]
 #[ORM\Index(name: 'idx_verification_challenge_phone_sign_in', columns: ['phone_sign_in_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_live_challenge_per_phone_sign_in', columns: ['phone_sign_in_id'], options: ['where' => '(revoked_at IS NULL)'])]
+#[ORM\Index(name: 'idx_verification_challenge_cue_text_number', columns: ['cue_text_number_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_live_challenge_per_cue_text_number', columns: ['cue_text_number_id'], options: ['where' => '(revoked_at IS NULL)'])]
 class VerificationChallenge
 {
     use Timestampable;
@@ -49,6 +51,10 @@ class VerificationChallenge
     #[ORM\ManyToOne(targetEntity: PhoneSignIn::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?PhoneSignIn $phoneSignIn = null;
+
+    #[ORM\ManyToOne(targetEntity: CueTextNumber::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?CueTextNumber $cueTextNumber = null;
 
     #[ORM\Column(type: Types::STRING, length: 64)]
     private string $codeHash;
@@ -92,6 +98,9 @@ class VerificationChallenge
         } elseif ($subject instanceof PhoneNumber) {
             $this->channel = VerificationChannel::Phone;
             $this->phoneNumber = $subject;
+        } elseif ($subject instanceof CueTextNumber) {
+            $this->channel = VerificationChannel::Phone;
+            $this->cueTextNumber = $subject;
         } else {
             $this->channel = VerificationChannel::Phone;
             $this->phoneSignIn = Type\instance_of(PhoneSignIn::class)->assert($subject);
@@ -126,7 +135,7 @@ class VerificationChallenge
     /** Where a phone's code goes, whichever of the two it hangs on. */
     public function getTextable(): ?TextableContact
     {
-        return $this->phoneNumber ?? $this->phoneSignIn;
+        return $this->phoneNumber ?? $this->phoneSignIn ?? $this->cueTextNumber;
     }
 
     public function getCodeHash(): string
@@ -197,6 +206,12 @@ class VerificationChallenge
     public function texted(PhoneCodeRoute $route): void
     {
         $this->route = $route;
+        $this->sealedCode = null;
+    }
+
+    /** The provider refused its text for good: the code stays valid and on WhatsApp, and is never texted. */
+    public function textRefused(): void
+    {
         $this->sealedCode = null;
     }
 

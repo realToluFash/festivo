@@ -30,8 +30,9 @@ final class AuditTypeTest extends TestCase
 
     /** Codes and areas the scan finds that name something other than an audited action. */
     private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
-        'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'seating.share_tables',
-        'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
+        'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'seating.share_tables',
+        'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event',
+        'enquiries.consultation_notice', 'enquiries.consultation_reminder', 'c.where', 'c.link', 'c.sequence'];
 
     /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
     private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended'];
@@ -47,10 +48,13 @@ final class AuditTypeTest extends TestCase
         'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left', 'membership.work_handed_over',
         'owner_claim.found', 'owner_claim.stopped', 'owner_claim.withdrawn', 'owner_claim.lapsed', 'owner_claim.passed', 'owner_claim.ended',
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
+        'enquiry.updated', 'enquiry.assigned', 'enquiry.closed_as_lost', 'enquiry.reopened', 'enquiry.consultation_booked', 'enquiry.consultation_changed', 'enquiry.consultation_cancelled',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
         'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
         'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
+        'guest_data.period_changed',
+        'assistant.turned_on', 'assistant.turned_off',
         AuditType::VIEWED, AuditType::EXPORTED,
         'guest.updated',
         'guest.marked_invited',
@@ -60,6 +64,7 @@ final class AuditTypeTest extends TestCase
         'guests.removed_together',
         'guest.answered',
         'guest.reply_recorded',
+        'guest.ask_again_chosen',
         'guest.needs_changed',
         'guest.kitchen_updated',
         'guest.link_replaced',
@@ -71,8 +76,15 @@ final class AuditTypeTest extends TestCase
         'staff_rate.set',
         'service.next_course',
         'service.suggest_at',
+        'service.queue_moved',
+        'service.queue_built',
         'guests.exported',
+        'guest.data_exported',
+        'guest.data_downloaded',
+        'guest.erased',
         'guests.imported',
+        'guests.import_reversed',
+        'guests.import_reverse_undone',
         'guest.arrived',
         'guest.arrival_undone',
         'menu.course_changed',
@@ -123,11 +135,14 @@ final class AuditTypeTest extends TestCase
         'stations.item_dished_at',
         'stations.walk_ordered',
         'stations.covered',
+        'stations.team_moved',
         'budget_line.changed',
         'budget_line.charged',
         'budget_line.payers_chosen',
         'budget_markup.set',
         'budget_markup.cleared',
+        'budget_ceiling.set',
+        'budget_ceiling.cleared',
         'quote.revised',
         'quote.corrected',
         'scheduled_payment.amended',
@@ -184,7 +199,7 @@ final class AuditTypeTest extends TestCase
     public function messagesAndServiceEachHoldExactlyTheirOwnCodes(): void
     {
         self::assertSame(['guest_message.sent'], AuditType::actions(AuditType::Messages));
-        self::assertSame(['service.started', 'service.fired', 'service.next_course', 'service.suggest_at', 'service.not_yet', 'service.not_now', 'service.ended'], AuditType::actions(AuditType::Service));
+        self::assertSame(['service.started', 'service.fired', 'service.next_course', 'service.suggest_at', 'service.not_yet', 'service.not_now', 'service.ended', 'service.queue_moved', 'service.queue_built'], AuditType::actions(AuditType::Service));
         self::assertNotContains('guest_message.sent', AuditType::actions(AuditType::Guests));
         self::assertSame([], Vec\values(Vec\filter(AuditType::actions(AuditType::Schedule), static fn (string $code): bool => 'run_of_show' !== self::area($code))), 'Schedule holds an action outside run_of_show');
         self::assertTrue(AuditType::Messages->isAnEventSection());

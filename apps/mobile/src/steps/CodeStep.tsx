@@ -25,6 +25,7 @@ export function CodeStep({
   boxesTop = tokens.space4xl,
   pastes = false,
   children,
+  note = null,
   testID,
 }: {
   /** The catalogue the screen's words come from, `verifyEmail` or `verifyPhone`. */
@@ -42,6 +43,8 @@ export function CodeStep({
   pastes?: boolean;
   /** Other quiet ways on, such as Text it to me instead. */
   children?: ReactNode;
+  /** A line under the quiet ways, read out as it comes, such as a failed Text it to me instead. */
+  note?: string | null;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -101,6 +104,7 @@ export function CodeStep({
             onPress={onResend}
             testID={`${testID}.resend`}
           />
+          {note != null && <Says words={note} />}
         </View>
       )}
     </>

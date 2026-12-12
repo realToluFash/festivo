@@ -41,12 +41,13 @@ import {
 } from '../../../components/EventPageParts.tsx';
 import { type CoverEdited, type CoverUploaded, CoverEdit } from '../../../components/CoverEdit.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { ZoneField } from '../../../components/ZonePicker.tsx';
 import { type SaveAnswer, useSaveAnswer } from '../../../components/saveAnswer.ts';
 import { SaveNotice } from '../../../components/SaveNotice.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { focusStep, landOnNotice } from '../../../stepFocus.ts';
-import { currencyChoices, timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
 import { discardCoverUpload, refusalOf } from './coverPhoto.ts';
 import { HostFields, VenueFields } from './EventFormFields.tsx';
 import { typeChoices } from './eventTypes.ts';
@@ -368,7 +369,6 @@ export function DatesPart({
   const [errors, setErrors] = useState<Errors>({});
   const { busy, save, latest } = useSave({ event, tag, onSaved });
   const outcome = useOutcome(onLatest, latest);
-  const zones = useMemo(() => timeZoneChoices([event.timeZone, zone]), [event.timeZone, zone]);
   const { moveStart, moveEnd } = useStartCarriesEnd({
     draft,
     endChosen: true,
@@ -493,29 +493,14 @@ export function DatesPart({
           {endSkipped ?? t('eventForm.endsHint')}
         </p>
       )}
-      <div className="desk-field">
-        <label htmlFor={`${id}-zone`} className="desk-label">
-          {t('eventForm.timeZone')}
-        </label>
-        <div className="desk-box ev-select">
-          <select
-            id={`${id}-zone`}
-            value={zone}
-            aria-describedby={`${id}-zone-help`}
-            onChange={(change) => setZone(change.target.value)}
-          >
-            {zones.map((one) => (
-              <option key={one.value} value={one.value}>
-                {one.label}
-              </option>
-            ))}
-          </select>
-          <Glyph name="chevdown" size={18} weight={2.3} />
-        </div>
-        <p id={`${id}-zone-help`} className="desk-help">
-          {errors.timeZone ?? t('eventPage.timesIn', { timeZone: zone })}
-        </p>
-      </div>
+      <ZoneField
+        id={`${id}-zone`}
+        label={t('eventForm.timeZone')}
+        held={event.timeZone}
+        value={zone}
+        help={errors.timeZone ?? t('eventPage.timesIn', { timeZone: zone })}
+        onChange={setZone}
+      />
       {outcome.notice}
     </Opened>
   );

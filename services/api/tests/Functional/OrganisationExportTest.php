@@ -8,6 +8,7 @@ use App\Domain\Organisation\Export\OrganisationArchive;
 use App\Domain\Organisation\Export\OrganisationExportMailer;
 use App\Domain\Organisation\Export\OrganisationExports;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
@@ -26,6 +27,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\OrganisationExportStatus;
+use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Repository\OrganisationExportRepository;
 use App\Storage\ObjectStore;
@@ -117,25 +119,45 @@ final class OrganisationExportTest extends ApiTestCase
         'staff_item_stations' => ['course_id', 'item_key', 'station_id'],
         'cost_lines' => ['id', 'event_id', 'label', 'category', 'basis', 'price_minor', 'price_currency', 'note', 'markup_tenths', 'client_price_minor', 'client_price_currency', 'created_at', 'updated_at'],
         'cost_markups' => ['id', 'event_id', 'category', 'markup_tenths', 'created_at', 'updated_at'],
+        'cost_ceilings' => ['id', 'event_id', 'category', 'amount_minor', 'amount_currency', 'created_at', 'updated_at'],
         'quotes' => ['id', 'event_id', 'vendor_id', 'covers', 'amount_minor', 'amount_currency', 'quoted_on', 'reference', 'superseded_at', 'created_at'],
         'scheduled_payments' => ['id', 'event_id', 'vendor_id', 'description', 'amount_minor', 'amount_currency', 'due_on', 'created_at'],
         'payers' => ['id', 'event_id', 'name', 'note', 'created_at', 'updated_at'],
         'cost_payers' => ['id', 'event_id', 'line_id', 'payer_id', 'split', 'value', 'value_currency', 'rest_payer_id'],
+        'budget_templates' => ['id', 'name', 'type', 'currency', 'created_at', 'updated_at'],
+        'budget_template_lines' => ['id', 'template_id', 'label', 'category', 'basis', 'price_minor', 'price_currency', 'markup_tenths', 'client_price_minor', 'client_price_currency'],
+        'budget_template_markups' => ['id', 'template_id', 'category', 'markup_tenths'],
         'single_sign_on' => ['which', 'name', 'protocol', 'saved_at', 'switched_on_at', 'saml_metadata_url', 'saml_metadata_file_name', 'saml_entity_id', 'saml_sign_on_url', 'saml_certificates', 'oidc_issuer', 'oidc_client_id', 'oidc_authorization_endpoint', 'oidc_token_endpoint', 'oidc_jwks_uri'],
+    ];
+
+    /** In the archive only where the plan has Enquiries or the organisation holds one (sc-31226). */
+    private const array ENQUIRY_TABLES = [
+        'enquiries' => ['id', 'client_name', 'phone', 'email', 'best_way', 'event_type', 'date', 'guests', 'place', 'budget_minor', 'budget_currency', 'found_via', 'assigned_to_id', 'assigned_to', 'status', 'lost_reason', 'lost_line', 'created_by', 'created_at', 'changed_at', 'closed_at', 'erased_at'],
+        'enquiry_notes' => ['id', 'enquiry_id', 'author', 'text', 'written_at', 'edited_at'],
+        'consultations' => ['id', 'enquiry_id', 'starts_at', 'time_zone', 'minutes', 'how', 'place', 'link', 'led_by_id', 'led_by', 'booked_by', 'created_at', 'changed_at', 'cancelled_at'],
     ];
 
     /** Every table the archive does not read, and why: a new table fails the test below until it is in one or the other. */
     private const array NEVER = [
-        'apple_app_attempts' => "sign-in credentials (sc-611's rule)",
+        'assistant_guest_references' => "the assistant's stand-ins for guest names, which mean nothing outside its conversation (sc-3984)",
         'assistant_interactions' => "the assistant's interaction log",
+        'assistant_tool_calls' => "the assistant's tool call log (sc-79)",
         'audit_entries' => 'the audit log, which Settings > Audit log exports (sc-611)',
         'audit_exports' => "Soirely's own records",
+        'billing_account_moves' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'billing_accounts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'budget_share_links' => 'a link that opens without signing in',
         'calendar_feeds' => 'a link that opens without signing in',
         'catalogue_versions' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'consultation_tellings' => "change history: each press of a way to tell the client a consultation, counted, like the run of show's presses (sc-37133)",
         'contract_invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the PDFs are Paddle's",
         'contracts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'credit_ledger_entries' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'credit_pack_purchases' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_saves' => "billing: Soirely's own bookkeeping of a contract save in flight, settled within hours (sc-121152)",
+        'cue_text_codes' => 'the codes texted for a cue link, kept with no number for its caps and charges (sc-14611)',
+        'cue_text_numbers' => "a cue owner's own phone number, erased by the night's end (sc-14611)",
+        'cue_texts' => "credits set aside for texts to a cue owner's number, gone with the number (sc-14611)",
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
@@ -146,21 +168,32 @@ final class OrganisationExportTest extends ApiTestCase
         'door_codes' => 'a link that opens without signing in',
         'event_mutes' => "notifications: one person's, or deliveries",
         'guest_reply_changes' => 'change history',
+        'included_credit_grants' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'provider_app_attempts' => "sign-in credentials (sc-611's rule)",
         'support_grants' => "Soirely's own records",
         'text_stops' => "Soirely's own records",
         'text_stop_lifts' => 'a keyed hash only, in no export',
+        'staff_stop_links' => 'a keyed hash only, in no export: a staff text\'s stop link, which names a number, not a person (sc-77904)',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
         'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",
+        'proposed_seats' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
+        'seat_proposals' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
         'guest_requests' => "the night's service as it ran: its working state, like the run of show's presses",
         'join_offer_dismissals' => "a person's own account (sc-611's rule)",
         'known_devices' => "sign-in credentials (sc-611's rule)",
         'membership_transitions' => 'change history',
+        'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
+        'shift_texts' => 'notifications: each change notice texted to a person on the staff, and where its delivery stands (sc-96965)',
         'notification_deliveries' => "notifications: one person's, or deliveries",
         'notification_items' => "notifications: one person's, or deliveries",
         'notification_preferences' => "notifications: one person's, or deliveries",
         'organisation_exports' => "Soirely's own records",
+        'guest_data_exports' => "Soirely's own records: a guest's request, which hands over its own archive (sc-30193)",
+        'guest_data_holds' => "Soirely's own records: which events are held back from deleting guest data, and why (sc-30194)",
+        'guest_data_retentions' => "Soirely's own records: the period and when the next run is (sc-30194)",
+        'guest_erasures' => "Soirely's own records: ids only, no name or contact detail (sc-30193, sc-30204)",
         'organisation_sso_attempts' => 'short-lived sign-in state',
         'organisation_sso_handoffs' => 'short-lived sign-in state',
         'owner_claims' => 'change history',
@@ -185,9 +218,12 @@ final class OrganisationExportTest extends ApiTestCase
         'service_items' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_plates' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_plates_per_trip' => "a waiter's setting for one night's service, not a record of the event",
+        'service_queues' => "the night's service as it ran: its working state, like the run of show's presses",
+        'service_replacements' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_runs' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_section_behinds' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_steps' => "the night's service as it ran: its working state, like the run of show's presses",
+        'guest_imports' => "an import's run: its file's name, counts and reverse, and its key for 24 hours so a retried import creates nobody twice; the guests it made are in the archive, and who imported what in the audit log (sc-127254, sc-3783)",
         'service_taps' => 'a write\'s key and first answer, kept 24 hours so a retried tap changes nothing',
         'service_trays' => "the night's service as it ran: its working state, like the run of show's presses",
         'scheduled_notifications' => "notifications: one person's, or deliveries",
@@ -332,10 +368,18 @@ final class OrganisationExportTest extends ApiTestCase
         $staff = $this->row('staff_members', ['event_id' => $eventId, 'full_name' => 'Kemi Bello', 'mobile' => '+2348030000001', 'email' => 'kemi@example.com', 'member_id' => $this->owner->getId()->toRfc4122(), 'job_id' => $job, ...$stamps]);
         $shift = $this->row('staff_shifts', ['job_id' => $job, 'starts_at' => '2026-11-14 16:00:00', 'ends_at' => '2026-11-14 23:30:00', 'needed' => 3, ...$stamps]);
         $connection->insert('staff_shift_people', ['shift_id' => $shift, 'staff_member_id' => $staff]);
+        $this->row('shift_attendances', ['shift_id' => $shift, 'staff_member_id' => $staff, 'person_id' => $staff, 'clocked_in_at' => '2026-11-14 15:02:00', 'clocked_out_at' => '2026-11-14 22:41:00', 'corrected_in_at' => '2026-11-14 15:00:00', 'in_corrected_by' => 'Folake Adeyemi', 'corrected_out_at' => '2026-11-14 22:30:00', 'out_corrected_by' => 'Folake Adeyemi']);
+        $rate = $this->row('staff_rates', ['event_id' => $eventId, 'job_id' => $job, 'pay' => 'hourly', 'amount_minor' => 150000, 'set_at' => '2026-10-16 09:30:00', ...$stamps]);
         $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Catering', 'category' => 'catering', 'basis' => 'per_head', 'price_minor' => 4800, 'note' => 'Three courses', 'client_price_minor' => 560000, 'created_at' => $at, 'updated_at' => '2026-10-16 10:00:00']);
         $this->row('budget_markups', ['event_id' => $eventId, 'category' => 'venue', 'markup_tenths' => 0, ...$stamps]);
+        $this->row('budget_ceilings', ['event_id' => $eventId, 'category' => 'catering', 'amount_minor' => 700000, ...$stamps]);
+        $this->row('budget_ceilings', ['event_id' => $eventId, 'category' => null, 'amount_minor' => 2000000, ...$stamps]);
         $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'price_minor' => null, 'note' => null, ...$stamps]);
         $currency = Type\string()->coerce($connection->fetchOne('SELECT currency FROM events WHERE id = ?', [$eventId]));
+        $template = $this->row('budget_templates', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Wedding, 150', 'type' => 'wedding', 'currency' => 'NGN', ...$stamps]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Catering', 'category' => 'catering', 'basis' => 'per_head', 'price_minor' => 4800, 'markup_tenths' => 150]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'price_minor' => null]);
+        $this->row('budget_template_markups', ['template_id' => $template, 'category' => null, 'markup_tenths' => 200]);
 
         $files = $this->archive();
         $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
@@ -375,12 +419,24 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertSame([[$job, $eventId, 'Usher', 'check_in', 9, '2026-10-16T09:00:00Z']], Vec\map($usher, static fn (array $row): array => Vec\values($row)));
         self::assertSame([[$shift, $job, '2026-11-14T15:00:00Z', '2026-11-14T22:30:00Z', 3]], Vec\map($table('staff_shifts'), static fn (array $row): array => Vec\values($row)));
         self::assertSame([[$shift, $staff]], Vec\map($table('staff_shift_people'), static fn (array $row): array => Vec\values($row)));
+        self::assertSame(
+            [[$shift, $staff, null, '2026-11-14T15:02:00Z', '2026-11-14T22:41:00Z', '2026-11-14T15:00:00Z', 'Folake Adeyemi', '2026-11-14T22:30:00Z', 'Folake Adeyemi']],
+            Vec\map($table('staff_attendance'), static fn (array $row): array => Vec\values($row)),
+        );
+        self::assertSame([[$rate, $eventId, $job, null, 'hourly', 150000, $currency, '2026-10-16T09:30:00Z']], Vec\map($table('staff_rates'), static fn (array $row): array => Vec\values($row)));
 
         self::assertSame(
             [['Catering', 'catering', 'per_head', 4800, $currency, 'Three courses', null, 560000, $currency, '2026-10-16T09:00:00Z', '2026-10-16T10:00:00Z'], ['Staff', 'staffing', 'per_staff_hour', null, null, null, null, null, null, '2026-10-16T09:00:00Z', '2026-10-16T09:00:00Z']],
             Vec\map($table('cost_lines'), static fn (array $row): array => Vec\values(Dict\drop($row, 2))),
         );
         self::assertSame([['venue', 0]], Vec\map($table('cost_markups'), static fn (array $row): array => [$row['category'], $row['markup_tenths']]));
+        self::assertSame([[null, 2000000, $currency], ['catering', 700000, $currency]], Vec\map($table('cost_ceilings'), static fn (array $row): array => [$row['category'], $row['amount_minor'], $row['amount_currency']]));
+        self::assertSame([[$template, 'Wedding, 150', 'wedding', 'NGN']], Vec\map($table('budget_templates'), static fn (array $row): array => Vec\values(Dict\take($row, 4))));
+        self::assertSame(
+            [['Catering', 'per_head', 4800, 'NGN', 150, null, null], ['Staff', 'per_staff_hour', null, null, null, null, null]],
+            Vec\map($table('budget_template_lines'), static fn (array $row): array => [$row['label'], $row['basis'], $row['price_minor'], $row['price_currency'], $row['markup_tenths'], $row['client_price_minor'], $row['client_price_currency']]),
+        );
+        self::assertSame([[$template, null, 200]], Vec\map($table('budget_template_markups'), static fn (array $row): array => [$row['template_id'], $row['category'], $row['markup_tenths']]));
         self::assertStringContainsString('"served_time": "19:30"', $files['archive.json']);
         foreach (self::TABLES as $name => $columns) {
             $lines = Str\split(Str\trim(Str\strip_prefix($files[$name . '.csv'], "\u{FEFF}")), "\r\n");
@@ -489,6 +545,112 @@ final class OrganisationExportTest extends ApiTestCase
         self::assertStringNotContainsString('Elsewhere Lights', $files['vendors.csv']);
     }
 
+    #[Test]
+    public function theArchiveHoldsEveryEnquiryAndItsNotesWithTheBudgetsCurrencyAndTheDateAsADay(): void
+    {
+        $this->moveTo(Plan::Enterprise);
+        $admin = $this->member('julien@ire.events', 'Julien Moreau', SeededRole::Admin);
+        $assignee = self::em()->getRepository(Membership::class)->findOneBy(['user' => $this->freshUser($admin)]) ?? self::fail('no membership');
+        $mine = $this->organisation->getId()->toRfc4122();
+        $owner = $this->owner->getId()->toRfc4122();
+        $open = $this->row('enquiries', ['organisation_id' => $mine, 'client_name' => 'Bísí Adéwálé', 'phone' => '+2348031234567', 'phone_country_code' => 'NG', 'email' => 'bisi@example.com', 'best_way' => 'whatsapp', 'event_type' => 'wedding', 'date' => '2026-12-20', 'guests' => '250', 'place' => 'Eko Hotel', 'budget_minor' => '1500000000', 'budget_currency' => 'NGN', 'found_via' => 'instagram', 'assigned_to_id' => $assignee->getId()->toRfc4122(), 'status' => 'open', 'created_by_id' => $owner, 'created_at' => '2026-10-16 09:00:00', 'changed_at' => '2026-10-17 10:30:00']);
+        $lost = $this->row('enquiries', ['organisation_id' => $mine, 'client_name' => 'Tunde Bello', 'phone' => '+2348039876543', 'status' => 'lost', 'lost_reason' => 'budget', 'lost_line' => 'Went with a cheaper planner', 'created_by_id' => $owner, 'created_at' => '2026-10-18 09:00:00', 'changed_at' => '2026-10-19 09:00:00', 'closed_at' => '2026-10-19 09:00:00', 'erased_at' => '2026-10-20 04:31:41']);
+        $consultation = $this->row('consultations', ['organisation_id' => $mine, 'enquiry_id' => $open, 'starts_at' => '2026-10-20 14:00:00', 'time_zone' => 'Africa/Lagos', 'minutes' => '30', 'how' => 'phone_call', 'booked_starts_at' => '2026-10-20 14:00:00', 'booked_time_zone' => 'Africa/Lagos', 'booked_minutes' => '30', 'booked_how' => 'phone_call', 'booked_by_id' => $owner, 'created_at' => '2026-10-16 09:00:00', 'changed_at' => '2026-10-17 09:00:00', 'cancelled_at' => '2026-10-17 09:00:00', 'sequence' => '0']);
+        $note = $this->row('enquiry_notes', ['enquiry_id' => $open, 'author_id' => $owner, 'text' => 'Wants a live band, "no DJ"', 'written_at' => '2026-10-16 09:00:00', 'edited_at' => '2026-10-16 11:15:00']);
+        $other = self::service(OrganisationFounder::class)->found($this->freshUser($this->owner), 'Ìrè Two', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $this->row('enquiries', ['organisation_id' => $other->getId()->toRfc4122(), 'client_name' => 'Elsewhere Client', 'phone' => '+2348030000000', 'status' => 'open', 'created_at' => '2026-10-16 09:00:00', 'changed_at' => '2026-10-16 09:00:00']);
+
+        $files = $this->archive();
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
+        $enquiries = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['enquiries']);
+        $notes = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['enquiry_notes']);
+        $consultations = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['consultations']);
+
+        self::assertSame(
+            [
+                [$open, 'Bísí Adéwálé', '+2348031234567', 'bisi@example.com', 'whatsapp', 'wedding', '2026-12-20', 250, 'Eko Hotel', 1500000000, 'NGN', 'instagram', $assignee->getId()->toRfc4122(), 'Julien Moreau', 'open', null, null, 'Folake Adeyemi', '2026-10-16T09:00:00Z', '2026-10-17T10:30:00Z', null, null],
+                [$lost, 'Tunde Bello', '+2348039876543', null, null, null, null, null, null, null, null, null, null, null, 'lost', 'budget', 'Went with a cheaper planner', 'Folake Adeyemi', '2026-10-18T09:00:00Z', '2026-10-19T09:00:00Z', '2026-10-19T09:00:00Z', '2026-10-20T04:31:41Z'],
+            ],
+            Vec\map($enquiries, static fn (array $row): array => Vec\values($row)),
+        );
+        self::assertSame([[$note, $open, 'Folake Adeyemi', 'Wants a live band, "no DJ"', '2026-10-16T09:00:00Z', '2026-10-16T11:15:00Z']], Vec\map($notes, static fn (array $row): array => Vec\values($row)));
+        self::assertSame([[$consultation, '2026-10-20T14:00:00Z', '2026-10-16T09:00:00Z', '2026-10-17T09:00:00Z', '2026-10-17T09:00:00Z']], Vec\map($consultations, static fn (array $row): array => [$row['id'], $row['starts_at'], $row['created_at'], $row['changed_at'], $row['cancelled_at']]));
+
+        foreach (self::ENQUIRY_TABLES as $table => $columns) {
+            $lines = Str\split(Str\trim(Str\strip_prefix($files[$table . '.csv'], "\u{FEFF}")), "\r\n");
+            self::assertSame(Str\join($columns, ','), $lines[0], $table);
+        }
+
+        self::assertStringContainsString(',2026-12-20,250,"Eko Hotel",1500000000,NGN,', $files['enquiries.csv']);
+        self::assertStringNotContainsString('Elsewhere Client', $files['archive.json']);
+        self::assertStringNotContainsString('Elsewhere Client', $files['enquiries.csv']);
+    }
+
+    #[Test]
+    public function anOrganisationMovedToFreeStillTakesItsEnquiriesOut(): void
+    {
+        $this->moveTo(Plan::Enterprise);
+        $enquiry = $this->row('enquiries', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'client_name' => 'Bísí Adéwálé', 'phone' => '+2348031234567', 'status' => 'won', 'created_at' => '2026-10-16 09:00:00', 'changed_at' => '2026-10-16 09:00:00']);
+        $this->moveTo(Plan::Free);
+
+        $files = $this->archive();
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
+
+        self::assertSame([$enquiry], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json['enquiries']), static fn (array $row): mixed => $row['id']));
+        self::assertSame([], $json['enquiry_notes']);
+        self::assertArrayHasKey('enquiry_notes.csv', $files);
+    }
+
+    #[Test]
+    public function anOrganisationMovedToFreeStillTakesItsClientPricesAndMarkupsOut(): void
+    {
+        $this->moveTo(Plan::Enterprise);
+        $eventId = $this->newEvent();
+        $stamps = ['created_at' => '2026-10-16 09:00:00', 'updated_at' => '2026-10-16 09:00:00'];
+        $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Flowers', 'category' => 'flowers', 'basis' => 'fixed', 'price_minor' => 80000, 'client_price_minor' => 432177, ...$stamps]);
+        $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Venue', 'category' => 'venue', 'basis' => 'fixed', 'price_minor' => 250000, 'markup_tenths' => 125, ...$stamps]);
+        $this->row('budget_markups', ['event_id' => $eventId, 'category' => null, 'markup_tenths' => 180, ...$stamps]);
+        $template = $this->row('budget_templates', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Wedding, 150', 'type' => 'wedding', 'currency' => 'NGN', ...$stamps]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Flowers', 'category' => 'flowers', 'basis' => 'fixed', 'price_minor' => 80000, 'client_price_minor' => 432177]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Venue', 'category' => 'venue', 'basis' => 'fixed', 'price_minor' => 250000, 'markup_tenths' => 125]);
+        $this->row('budget_template_markups', ['template_id' => $template, 'category' => 'flowers', 'markup_tenths' => 180]);
+        $enterprise = $this->clientPricesAndMarkups();
+
+        $this->moveTo(Plan::Free);
+        self::mockTime(new DateTimeImmutable('2026-10-18T14:00:00+00:00'));
+
+        self::assertSame($enterprise, $this->clientPricesAndMarkups());
+        self::assertSame([432177, 180], [$enterprise['cost_lines'][0][2], $enterprise['cost_markups'][0][1]], 'Flowers keeps its own price and the event its 18% markup');
+    }
+
+    #[Test]
+    public function aFreeOrganisationThatNeverHeldAnEnquiryGetsNeitherFileNorKey(): void
+    {
+        $files = $this->archive();
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
+
+        foreach (Vec\keys(self::ENQUIRY_TABLES) as $table) {
+            self::assertArrayNotHasKey($table, $json);
+            self::assertArrayNotHasKey($table . '.csv', $files);
+        }
+    }
+
+    #[Test]
+    public function anEnterpriseOrganisationWithNoEnquiryGetsBothFilesEmpty(): void
+    {
+        self::mockTime(new DateTimeImmutable());
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->freshUser($this->owner), 'Ìrè Today', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $this->moveTo(Plan::Enterprise);
+
+        $files = $this->archive();
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
+
+        self::assertSame([[], []], [$json['enquiries'], $json['enquiry_notes']]);
+        self::assertSame(['enquiries.csv', 'enquiry_notes.csv'], Vec\values(Vec\filter(Vec\keys($files), static fn (string $name): bool => Str\starts_with($name, 'enquir'))));
+    }
+
     /** sc-611's rule: a person's own account gives only their name and the address they belong by. */
     #[Test]
     public function noTableHoldsAnythingOfAPersonsOwnAccountBeyondTheirNameAndAddress(): void
@@ -533,13 +695,13 @@ final class OrganisationExportTest extends ApiTestCase
 
         $body = $this->as($this->owner, 'GET', $this->path(''));
         $shown = Type\dict(Type\string(), Type\mixed())->coerce($body['export']);
-        self::assertSame(['ready', true, 'Folake Adeyemi', 'Sunday 18 Oct at 14:20 WAT'], [$shown['state'], $shown['mine'], $shown['askedBy'], $shown['expires']]);
-        self::assertSame(['2026-10-18T13:20:00+00:00', 'Sunday 18 Oct at 14:21 WAT'], [$body['nextAllowedAt'], $body['nextAllowed']]);
+        self::assertSame(['ready', true, 'Folake Adeyemi', 'Sunday 18 Oct at 14:20 GMT+1'], [$shown['state'], $shown['mine'], $shown['askedBy'], $shown['expires']]);
+        self::assertSame(['2026-10-18T13:20:00+00:00', 'Sunday 18 Oct at 14:21 GMT+1'], [$body['nextAllowedAt'], $body['nextAllowed']]);
 
         $mail = $this->mailTo('folake@ire.events');
         self::assertSame('Your export of Ìrè Events is ready', $mail->getSubject());
-        self::assertStringContainsString('which you asked for on Saturday 17 Oct at 14:20 WAT, is ready.', (string) $mail->getTextBody());
-        self::assertStringContainsString('It downloads once, until Sunday 18 Oct at 14:20 WAT, and only for you, signed in.', (string) $mail->getTextBody());
+        self::assertStringContainsString('which you asked for on Saturday 17 Oct at 14:20 GMT+1, is ready.', (string) $mail->getTextBody());
+        self::assertStringContainsString('It downloads once, until Sunday 18 Oct at 14:20 GMT+1, and only for you, signed in.', (string) $mail->getTextBody());
         self::assertStringContainsString('/app/settings/data-and-control/export?download=' . $export->getId()->toRfc4122(), (string) $mail->getTextBody());
     }
 
@@ -615,10 +777,10 @@ final class OrganisationExportTest extends ApiTestCase
         $this->as($this->owner, 'POST', $this->path(''));
 
         self::assertSame([429, ErrorCode::TooManyAttempts->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
-        self::assertSame('Sunday 18 Oct at 14:21 WAT', $this->last()['retryAt'] ?? null);
+        self::assertSame('Sunday 18 Oct at 14:21 GMT+1', $this->last()['retryAt'] ?? null);
         self::assertGreaterThan(0, Str\to_int((string) $this->client->getResponse()->headers->get('Retry-After')));
         self::assertCount(1, self::em()->getRepository(OrganisationExport::class)->findAll());
-        self::assertSame('Sunday 18 Oct at 14:21 WAT', $this->as($this->owner, 'GET', $this->path(''))['nextAllowed']);
+        self::assertSame('Sunday 18 Oct at 14:21 GMT+1', $this->as($this->owner, 'GET', $this->path(''))['nextAllowed']);
 
         self::mockTime(new DateTimeImmutable('2026-10-18T13:20:00+00:00'));
         $this->as($this->owner, 'POST', $this->path(''));
@@ -801,7 +963,7 @@ final class OrganisationExportTest extends ApiTestCase
     /** @return iterable<string, array{?string, string}> */
     public static function readers(): iterable
     {
-        yield 'Lagos' => ['Africa/Lagos', 'Sunday 18 Oct at 14:20 WAT'];
+        yield 'Lagos' => ['Africa/Lagos', 'Sunday 18 Oct at 14:20 GMT+1'];
         yield 'London' => ['Europe/London', 'Sunday 18 Oct at 14:20 BST'];
         yield 'no zone' => [null, 'Sunday 18 Oct at 13:20 UTC'];
     }
@@ -930,6 +1092,23 @@ final class OrganisationExportTest extends ApiTestCase
         }
     }
 
+    /** @return array<string, list<list<mixed>>> */
+    private function clientPricesAndMarkups(): array
+    {
+        $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($this->archive()['archive.json']));
+        $columns = [
+            'cost_lines' => ['label', 'markup_tenths', 'client_price_minor', 'client_price_currency'],
+            'cost_markups' => ['category', 'markup_tenths'],
+            'budget_template_lines' => ['label', 'markup_tenths', 'client_price_minor', 'client_price_currency'],
+            'budget_template_markups' => ['category', 'markup_tenths'],
+        ];
+
+        return Dict\map_with_key($columns, static fn (string $name, array $take): array => Vec\map(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($json[$name]),
+            static fn (array $row): array => Vec\map($take, static fn (string $column): mixed => $row[$column]),
+        ));
+    }
+
     /** @param array<string, string|int|bool|null> $values */
     private function row(string $table, array $values): string
     {
@@ -972,6 +1151,12 @@ final class OrganisationExportTest extends ApiTestCase
     private function download(User $user, string $id): void
     {
         $this->as($user, 'POST', $this->path('/' . $id . '/download'));
+    }
+
+    private function moveTo(Plan $plan): void
+    {
+        self::service(PlanChanger::class)->change($this->fresh(), $plan, 'Ada at Soirely', 'A test needs it.');
+        self::em()->flush();
     }
 
     private function fresh(): Organisation

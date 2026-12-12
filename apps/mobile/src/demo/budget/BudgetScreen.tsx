@@ -32,12 +32,12 @@ import {
   money,
   owed,
   reduce,
+  roomSharedWords,
   startOf,
-  totalsOf,
   withRate,
 } from './BudgetModel.ts';
-import { COLLEAGUE, LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
-import { BudgetHome, ceilingNews, liveWords } from './BudgetHome.tsx';
+import { LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
+import { BudgetHome, liveWords } from './BudgetHome.tsx';
 import { DueNow } from './DueNow.tsx';
 import { MarkPaid } from './MarkPaid.tsx';
 import { PayerPage, PayersList, PayersPad, SendAction } from './Payers.tsx';
@@ -110,22 +110,19 @@ export function BudgetScreen({
   }, [live, locale]);
 
   const ceilingLive = m.ceilingLive;
-  const startLines = m.lines;
   useEffect(() => {
     if (ceilingLive == null) return undefined;
-    const words = ceilingNews(ceilingLive, locale, totalsOf(startLines));
-    const timer = setTimeout(() => go({ type: 'ceilingChanged', words }), LIVE_MS);
+    const timer = setTimeout(() => go({ type: 'ceilingChanged' }), LIVE_MS);
     return () => clearTimeout(timer);
-  }, [ceilingLive, startLines, locale]);
+  }, [ceilingLive]);
 
   const payersLive = state === 'payers_live';
   useEffect(() => {
     if (!payersLive) return undefined;
-    const room = LINES.find((line) => line.key === 'room')?.name ?? '';
-    const words = say.whoPaysChanged(COLLEAGUE, room);
+    const words = roomSharedWords(locale);
     const timer = setTimeout(() => go({ type: 'payersChanged', words }), LIVE_MS);
     return () => clearTimeout(timer);
-  }, [payersLive]);
+  }, [payersLive, locale]);
 
   const dueLoading = m.dueNow?.load === 'loading' && state !== 'due_loading';
   useEffect(() => {
@@ -135,7 +132,7 @@ export function BudgetScreen({
   }, [dueLoading]);
 
   useEffect(() => {
-    if (m.link !== 'reconnecting') return undefined;
+    if (m.link !== 'reconnecting' && m.link !== 'retrying') return undefined;
     const timer = setTimeout(() => go({ type: 'reconnected' }), RECONNECT_MS);
     return () => clearTimeout(timer);
   }, [m.link]);
@@ -164,7 +161,6 @@ export function BudgetScreen({
     scrolledOnce.current = true;
     setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: false }), 50);
   };
-  const ownDesign = (what: string) => setToast(say.ownDesign(what));
   const toBudget = () => go({ type: 'view', view: { page: 'home' } });
   const toPayers = () => go({ type: 'view', view: { page: 'payers' } });
   const onPayer = (key: PayerKey) => go({ type: 'view', view: { page: 'payer', key } });
@@ -176,7 +172,17 @@ export function BudgetScreen({
     else onArea(next);
   };
   const view = m.view;
-  const props = { m, event, locale, offline: m.link === 'offline', onPayer, onSend, onWashed };
+  const onRetry = () => go({ type: 'retry' });
+  const props = {
+    m,
+    event,
+    locale,
+    offline: m.link === 'offline',
+    onPayer,
+    onSend,
+    onWashed,
+    onRetry,
+  };
 
   let page;
   if (view.page === 'payers') page = phone ? <PayersList {...props} /> : <PayersPad {...props} />;
@@ -207,7 +213,7 @@ export function BudgetScreen({
           },
           onUndo: (id, vendor) => go({ type: 'undo', id, words: say.unmarked(vendor) }),
           onPayers: toPayers,
-          onOwnDesign: ownDesign,
+          onRetry,
           stepRef: (node: ViewInstance | null) => {
             rows.current.card = node;
           },
@@ -272,6 +278,7 @@ export function BudgetScreen({
             opener={opener}
             onClose={() => go({ type: 'closeDueNow' })}
             onRetry={() => go({ type: 'dueRetry' })}
+            onRefresh={onRetry}
             onPaid={(id) =>
               go({
                 type: 'duePaid',

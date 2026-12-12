@@ -510,6 +510,29 @@
   stroke-dasharray: 3 2.5;
 }
 
+.st-proposed-edge {
+  fill: none;
+  stroke: var(--colorAttention);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
+
+.st-proposed-edge.is-name {
+  fill: var(--colorAttentionWash);
+}
+
+.st-name.is-proposed {
+  fill: var(--colorAttentionText);
+}
+
+.st-card.is-proposed {
+  background: var(--colorAttentionWash);
+  box-shadow: none;
+  outline: 1.5px dashed var(--colorAttention);
+  outline-offset: -1.5px;
+}
+
 .st-chair-q {
   fill: var(--colorAttention);
   font-family: var(--fontFamily);
@@ -608,6 +631,14 @@
 .st-pill text {
   fill: var(--colorInkOnDark);
   font: 700 12px var(--fontFamily);
+}
+
+.st-pill-more rect {
+  fill: var(--stSurface);
+}
+
+.st-pill-more text {
+  fill: var(--colorInk);
 }
 
 .st-overlap {
@@ -2088,7 +2119,7 @@
 
 .st-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 242px);
+  grid-template-columns: repeat(auto-fill, 252px);
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -2152,6 +2183,14 @@
 
 .st-whos {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.st-row-whos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 
@@ -2169,10 +2208,10 @@
   font: 700 12px/1 var(--fontFamily);
 }
 
-/* sc-60717: a colleague's ring outside the card, as on the plan: 2 px white, then 3 px in their colour, each further colleague 5 px out. Every slot reserves three rings and their pills, as on the iPad, so a live choice only paints. */
+/* sc-60717: a colleague's ring outside the card, as on the plan: 2 px white, then 3 px in their colour, each further colleague 5 px out. Every slot reserves four rings and their pills (sc-138508), as on the iPad, so a live choice only paints and never meets a neighbour's. */
 .st-card-slot {
   position: relative;
-  padding: 27px 15px 15px;
+  padding: 32px 20px 20px;
 }
 
 .st-card.is-marked .st-card-hit:focus-visible::after {
@@ -2181,7 +2220,7 @@
 
 .st-card-ring {
   position: absolute;
-  inset: calc(27px - var(--out)) calc(15px - var(--out)) calc(15px - var(--out));
+  inset: calc(32px - var(--out)) calc(20px - var(--out)) calc(20px - var(--out));
   border: 3px solid var(--ring);
   box-shadow: inset 0 0 0 2px var(--colorCard);
   pointer-events: none;
@@ -2230,6 +2269,12 @@
 
 .st-card-ring.is-k3 .st-who {
   left: 146px;
+}
+
+.st-card-ring .st-who.is-more {
+  left: 190px;
+  background: var(--stSurface);
+  color: var(--colorInk);
 }
 
 .st-card-top {
@@ -2460,6 +2505,11 @@
   height: 842px;
 }
 
+.sp-sheet.is-612x792 {
+  width: 612px;
+  height: 792px;
+}
+
 .sp-head {
   position: absolute;
   top: 30px;
@@ -2492,6 +2542,18 @@
 
 .sp-as-of {
   white-space: nowrap;
+}
+
+/* sc-137985: the head in the flow, so a taller head takes the page's body down with it. */
+.sp-flow {
+  position: absolute;
+  top: 30px;
+  right: 36px;
+  left: 36px;
+}
+
+.sp-flow > .sp-head {
+  position: static;
 }
 
 .sp-art {
@@ -2720,8 +2782,23 @@
   flex: 1;
 }
 
+/* sc-138040: the card's foot in Regular, as the PDF prints it. */
 .sp-foot.is-card {
   bottom: 16px;
+  align-items: flex-end;
+  gap: 12px;
+  font-weight: 400;
+}
+
+/* sc-138040: a file name too long for one line grows up into the face's margin; the page count stays on the paper's last line. */
+.sp-foot.is-card .sp-file {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sp-card-page {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* sc-124567: the overview's part edges, and each part's name as a reversed tag. */
@@ -2751,6 +2828,17 @@
 
 .sp-art.is-keyed .sp-grey .sp-ink {
   fill: var(--inkGrey);
+}
+
+/* sc-145401: a feature seen only past a match line, grey as the neighbour's items are. */
+.sp-art.is-keyed .sp-grey .sp-feature {
+  stroke: var(--inkGrey);
+  fill-opacity: 0.38;
+}
+
+.sp-art.is-keyed .sp-grey .sp-feature.is-exit {
+  fill: var(--inkGrey);
+  fill-opacity: 1;
 }
 
 .sp-match line {
@@ -2840,10 +2928,7 @@
 }
 
 .sp-columns {
-  position: absolute;
-  top: 110px;
-  right: 36px;
-  left: 36px;
+  margin-top: 10.9px;
   column-count: 2;
   column-gap: var(--spaceLg);
 }
@@ -2896,6 +2981,50 @@
   width: 90px;
 }
 
+/* sc-5031: Who sits where, a line per person; a long name wraps in its own column. */
+.sp-who-body {
+  margin-top: 4.9px;
+}
+
+.sp-who {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: 500 12px/1.5 var(--fontFamily);
+}
+
+.sp-who-cell {
+  padding: 1px 8px 1px 0;
+  border-bottom: 0.5px solid var(--inkGrey);
+  font-weight: 500;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.sp-who-cell.is-head {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--ink);
+  font-weight: 700;
+}
+
+.sp-who-cell.is-name {
+  width: 52%;
+}
+
+.sp-who-cell.is-section {
+  width: 22%;
+  padding-right: 0;
+}
+
+.sp-who-cell.is-section:not(.is-head) {
+  color: var(--inkSoft);
+}
+
+.sp-count {
+  font-weight: 700;
+}
+
 .sp-nobody {
   margin: 0;
   padding-top: 20px;
@@ -2941,10 +3070,30 @@
 }
 
 .sp-card-name {
+  box-sizing: border-box;
+  width: 100%;
   margin: 0;
-  font: 700 99px/1 var(--fontFamily);
-  letter-spacing: -0.02em;
+  padding: 0 28px;
+  font: 700 99px/1.1 var(--fontFamily);
   text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.sp-card-name.is-long {
+  font-size: 72px;
+}
+
+/* sc-134110: a name that cannot print whole at its size steps down until it does. */
+.sp-card-name.is-64 {
+  font-size: 64px;
+}
+
+.sp-card-name.is-56 {
+  font-size: 56px;
+}
+
+.sp-card-name.is-48 {
+  font-size: 48px;
 }
 
 .sp-fold {
@@ -2960,7 +3109,7 @@
   top: -18px;
   right: 12px;
   color: color-mix(in srgb, var(--colorPrintInk) 65%, var(--colorCard));
-  font: 500 12px/1 var(--fontFamily);
+  font: 400 12px/1 var(--fontFamily);
 }
 
 /* Choosing many (sc-4717): the toolbar under the views, the box, the grid's outline and the Selection panel. */
@@ -3391,4 +3540,74 @@
 
 .st-row-line.is-amber {
   color: var(--colorAttentionText);
+}
+
+/* sc-137985: the foot's file name can wrap too, so the legend or note above it stays above it. */
+.sp-base {
+  position: absolute;
+  right: 36px;
+  bottom: 20px;
+  left: 36px;
+}
+
+.sp-base > .sp-legend,
+.sp-base > .sp-note,
+.sp-base > .sp-foot {
+  position: static;
+}
+
+.sp-base > .sp-legend,
+.sp-base > .sp-note {
+  margin-bottom: 8.4px;
+}
+
+.sp-base > .sp-legend.is-keyed {
+  margin-right: 284px;
+}
+
+.sp-base > .sp-legend.is-keyed.is-wide {
+  margin-right: 364px;
+}
+
+/* sc-3993: with the assistant docked beside it, Seating takes the arrangement it has under 960 px: the room on top, Arrange and Seat under it, so the room keeps a usable width. */
+.desk:has(> aside.is-docked) .st-main:not(.is-none) {
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.desk:has(> aside.is-docked) .st-main:not(.is-none) .st-canvas {
+  flex: none;
+  height: 560px;
+}
+
+.desk:has(> aside.is-docked) .st-main:not(.is-none) .st-panel {
+  width: auto;
+  border-top: 1px solid var(--colorBorder);
+  border-left: 0;
+}
+
+/* The header wraps too: the breadcrumb with Assistant and the bell on the first line, the summary and who is on the plan under it. */
+.desk:has(> aside.is-docked) .st-top {
+  flex-wrap: wrap;
+  row-gap: var(--spaceXs);
+  height: auto;
+}
+
+.desk:has(> aside.is-docked) .st-crumb {
+  flex: 1 1 0;
+}
+
+.desk:has(> aside.is-docked) .st-summary {
+  flex: 0 1 auto;
+  order: 1;
+}
+
+.desk:has(> aside.is-docked) .st-presence {
+  order: 2;
+}
+
+.desk:has(> aside.is-docked) .st-top::after {
+  order: 0;
+  flex-basis: 100%;
+  content: '';
 }

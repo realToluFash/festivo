@@ -5,6 +5,7 @@ import {
   changedWords,
   currencyLabel,
   formatEventRange,
+  googleMapsLink,
   hostsLine,
   nextStep,
   positionPart,
@@ -108,15 +109,11 @@ function dayCount(event: OrganisationEvent): number {
   return Math.round((last - first) / 86_400_000) + 1;
 }
 
-/** Open in maps where the venue has its coordinates (sc-3589). */
+/** Open in maps whenever the venue has an address, on Google Maps (sc-141233). */
 function mapsLink(event: OrganisationEvent): string | null {
   const address = event.venue?.address ?? null;
-  const latitude = address?.latitude ?? null;
-  const longitude = address?.longitude ?? null;
 
-  return latitude == null || longitude == null
-    ? null
-    : `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
+  return address == null ? null : googleMapsLink(address);
 }
 
 /** WCAG 2.2 §4.1.3: a phase the clock changes on an open page is said politely; one the server sends is not. */
@@ -329,7 +326,7 @@ export function Overview({
           />
         </div>
         <div className="ev-right">
-          {canOn(event, 'guests.read') && <GuestNumbers event={event} />}
+          {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (
             <ManageList title={t('eventPage.manage')}>

@@ -1,4 +1,5 @@
-import { instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
+import { AS_ADMIN, instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
+import { type WriteSwitch, writePressed, writeSettled } from './guestsWrite.ts';
 import { SAMPLE } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer } from './settings.ts';
 
@@ -104,6 +105,17 @@ export const HUB_WORDS = {
   downloaded: 'Downloaded',
 } as const;
 
+/** The Control group's Assistant row (sc-3991): on every plan, an owner's switch, saved at once. */
+export const ASSISTANT_WORDS = {
+  title: 'Assistant',
+  line: 'Your team’s questions, and the parts of an event they’re looking at, go to an AI model. Guests’ names and contact details are never sent.',
+  ownerOnly: 'Only an owner can change this.',
+  on: 'On',
+  off: 'Off',
+  failedOn: 'Not saved, so the assistant is still on. Check your connection and try again.',
+  failedOff: 'Not saved, so the assistant is still off. Check your connection and try again.',
+} as const;
+
 export type HubPlan = 'enterprise' | 'free' | 'left';
 export type HubSetup = 'live' | 'quiet' | 'new';
 export type Exported = 'ready' | 'used' | 'none';
@@ -112,6 +124,7 @@ export interface HubView {
   plan: HubPlan;
   setup: HubSetup;
   exported: Exported;
+  runEvents: number;
 }
 
 export type HubStep = 'download' | 'seeRecord' | 'prove' | 'contact' | 'checkRun';
@@ -129,12 +142,87 @@ export const HUB_STATES = [
   'locked',
   'locked_ready',
   'downgraded',
+  'run_empty',
   'loading',
   'failed',
+  'assistant_on',
+  'assistant_off',
+  'assistant_admin_on',
+  'assistant_admin_off',
+  'assistant_free',
+  'assistant_save_failed',
+  'assistant_save_refused',
 ];
 
+const ASSISTANT_OFF: ReadonlySet<string> = new Set(['assistant_off', 'assistant_admin_off']);
+export const ASSISTANT_AS_ADMIN: readonly string[] = ['assistant_admin_on', 'assistant_admin_off'];
+
+export const ASSISTANT_SAVE_MS = 600;
+
+/** sc-3978's switch, with `canChange` for an owner: a failed save puts it back where it was (pm, #144350). */
+export function assistantStart(state: string, owns: boolean): WriteSwitch {
+  const on = !ASSISTANT_OFF.has(state);
+
+  return {
+    shown: on,
+    saved: on,
+    busy: false,
+    failed: state === 'assistant_save_failed',
+    canChange: owns,
+  };
+}
+
+export type AssistantAnswer = 'saved' | 'failed' | 'refused';
+
+/** In the sample, `assistant_save_failed` cannot reach the server and `assistant_save_refused` is answered 403 `owner_required`. */
+export function assistantAnswer(state: string): AssistantAnswer {
+  if (state === 'assistant_save_failed') return 'failed';
+  if (state === 'assistant_save_refused') return 'refused';
+
+  return 'saved';
+}
+
+/** Unlike sc-3978, the switch stays usable while it saves, and the last flip is the one saved. */
+export function assistantPressed(now: WriteSwitch, next: boolean): WriteSwitch {
+  return writePressed(now, next, { lock: false });
+}
+
+/** Refused, the switch goes back with no connection line and the row becomes an admin's. */
+export function assistantSettled(now: WriteSwitch, answer: AssistantAnswer): WriteSwitch {
+  if (answer === 'refused') return { ...writeSettled(now, false), failed: false, canChange: false };
+
+  return writeSettled(now, answer === 'saved');
+}
+
+/** Names the outcome first, as a screen reader hears the line and not the switch going back. */
+export function assistantFailedLine(saved: boolean): string {
+  return saved ? ASSISTANT_WORDS.failedOn : ASSISTANT_WORDS.failedOff;
+}
+
+export interface AssistantRow {
+  title: string;
+  line: string;
+  canChange: boolean;
+  note: string | null;
+}
+
+/** No Enterprise tag on any plan (owner, 19 Oct); an admin reads it with no switch. */
+export function assistantRow(canChange: boolean): AssistantRow {
+  return {
+    title: ASSISTANT_WORDS.title,
+    line: ASSISTANT_WORDS.line,
+    canChange,
+    note: canChange ? null : ASSISTANT_WORDS.ownerOnly,
+  };
+}
+
 export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'; view: HubView } {
-  const live: HubView = { plan: 'enterprise', setup: 'live', exported: 'ready' };
+  const live: HubView = {
+    plan: 'enterprise',
+    setup: 'live',
+    exported: 'ready',
+    runEvents: RUN_COUNT,
+  };
 
   switch (state) {
     case 'quiet':
@@ -142,11 +230,14 @@ export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'
     case 'new':
       return { load: 'loaded', view: { ...live, setup: 'new', exported: 'none' } };
     case 'locked':
-      return { load: 'loaded', view: { plan: 'free', setup: 'new', exported: 'none' } };
+    case 'assistant_free':
+      return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'none' } };
     case 'locked_ready':
-      return { load: 'loaded', view: { plan: 'free', setup: 'new', exported: 'ready' } };
+      return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'ready' } };
     case 'downgraded':
       return { load: 'loaded', view: { ...live, plan: 'left', exported: 'none' } };
+    case 'run_empty':
+      return { load: 'loaded', view: { ...live, runEvents: 0 } };
     case 'loading':
     case 'failed':
       return { load: state, view: live };
@@ -197,7 +288,8 @@ export function asksOf(view: HubView): Ask[] {
 
   return [
     ...(view.exported === 'ready' ? [download] : []),
-    ...(view.plan === 'enterprise' && view.setup === 'live' ? [record, run] : []),
+    ...(view.plan === 'enterprise' && view.setup === 'live' ? [record] : []),
+    ...(view.plan === 'enterprise' && view.setup === 'live' && view.runEvents > 0 ? [run] : []),
   ];
 }
 
@@ -224,7 +316,7 @@ export function hubCard(
   if (view.plan === 'free')
     return {
       says: 'These come with Enterprise',
-      line: 'Email domains, the audit log and deleting guest data after an event. Export all data and a guest’s request are on every plan.',
+      line: 'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
       step: 'contact',
     };
   if (view.plan === 'left')
@@ -327,11 +419,17 @@ export function hubRows(
       ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
       : quiet
         ? row('deleteGuestData', 'Off', 'rt_off')
-        : row(
-            'deleteGuestData',
-            `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, ${RUN_COUNT} events`,
-            'rt_held',
-          );
+        : view.runEvents === 0
+          ? row(
+              'deleteGuestData',
+              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, no events`,
+              'rt_on_empty',
+            )
+          : row(
+              'deleteGuestData',
+              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, ${view.runEvents} events`,
+              'rt_held',
+            );
 
   return {
     control: [
@@ -355,7 +453,8 @@ export function dataControlViewerKey(
   if (page === 'emailDomains' && state === 'oo_not_owner') return VIEWERS.julien.key;
   if (page === 'export' && (state === 'ex_ready_other' || state === 'not_owner'))
     return VIEWERS.julien.key;
-  if (page === 'deleteGuestData' && state === 'not_owner') return VIEWERS.julien.key;
+  if (page === 'deleteGuestData' && AS_ADMIN.includes(state)) return VIEWERS.julien.key;
+  if (page === 'hub' && ASSISTANT_AS_ADMIN.includes(state)) return VIEWERS.julien.key;
 
   return as;
 }

@@ -36,6 +36,7 @@ import { eventAreaPath } from './EventNav.tsx';
 import { type RunItem, type RunTrackView, runViews, said } from './runArea.ts';
 import { dayName } from './scheduleArea.ts';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
@@ -133,32 +134,35 @@ function Crumbs({ event }: { event: OrganisationEvent }) {
   const desk = useDeskTop();
 
   return (
-    <div className="ev-crumb-row">
-      <nav className="ev-crumb" aria-label={t('schedule.crumb')}>
-        <ol>
-          <li className="ev-crumb-part">
-            <Link to="/app/events">{t('schedule.events')}</Link>
-          </li>
-          <li className="ev-crumb-part">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
-              {event.name}
-            </Link>
-          </li>
-          <li className="ev-crumb-part">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={eventAreaPath(event.id, 'schedule')}>
-              {t('schedule.title')}
-            </Link>
-          </li>
-          <li className="ev-crumb-part" aria-current="page">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <span className="ev-crumb-name">{t('runView.title')}</span>
-          </li>
-        </ol>
-      </nav>
-      {desk.bell}
-    </div>
+    <>
+      <div className="ev-crumb-row">
+        <nav className="ev-crumb" aria-label={t('schedule.crumb')}>
+          <ol>
+            <li className="ev-crumb-part">
+              <Link to="/app/events">{t('schedule.events')}</Link>
+            </li>
+            <li className="ev-crumb-part">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
+                {event.name}
+              </Link>
+            </li>
+            <li className="ev-crumb-part">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <Link className="ev-crumb-name" to={eventAreaPath(event.id, 'schedule')}>
+                {t('schedule.title')}
+              </Link>
+            </li>
+            <li className="ev-crumb-part" aria-current="page">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <span className="ev-crumb-name">{t('runView.title')}</span>
+            </li>
+          </ol>
+        </nav>
+        {desk.bell}
+      </div>
+      <MovedHere />
+    </>
   );
 }
 

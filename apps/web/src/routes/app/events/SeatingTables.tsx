@@ -1,12 +1,14 @@
 import {
   type MeasurementSystem,
   SEATING_LIMITS,
+  chosenBy,
   type SeatingGuest,
   type SeatingPlan,
   type SeatingTable,
   TABLE_DEFAULTS,
   TABLE_SHAPES,
   type TableShape,
+  ringsOnChair,
 } from '@soirely/api-client';
 import {
   CHAIR_RADIUS_CM,
@@ -61,9 +63,12 @@ import {
   ShapeTile,
 } from './SeatingParts.tsx';
 import { Overlaps, PositionFields } from './SeatingArrange.tsx';
-import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
-import { chosenBy, useRings } from './seatingPresence.ts';
+import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.tsx';
+import { chairKey } from './seatingPills.ts';
+import { sayChosen, usePills, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
+import { hasProposed, proposedAt } from './autoSeat.ts';
+import { nameWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { WheelchairGlyph } from './roomFeatureGlyphs.tsx';
@@ -420,7 +425,9 @@ export function TableDrawing({
   const section = sectionOf(plan, table);
   const room = picking ? freeAt(plan, table) : null;
   const rings = useRings(table.id);
+  const pills = usePills();
   const broken = useBrokenAt(table.id);
+  const proposed = hasProposed(plan, table.id);
   const box = (pad: number, className: string, key: string) =>
     round ? (
       <circle key={key} className={className} cx={f(cx)} cy={f(cy)} r={f(ex * s + pad)} />
@@ -440,6 +447,7 @@ export function TableDrawing({
   const out = s < CHAIRS_FROM_SCALE;
   const onTable = rings.filter((ring) => ring.chair == null || out);
   const seatRings: ReactNode[] = [];
+  const seatPills: ReactNode[] = [];
   const body = round ? (
     <circle
       className={out ? 'st-body is-out' : 'st-body'}
@@ -473,7 +481,12 @@ export function TableDrawing({
         chair.seat,
         table.unusableSeats.includes(chair.seat),
       );
-      const seated = rings.filter((ring) => ring.chair === chair.seat);
+      const seated = ringsOnChair(rings, chair.seat);
+      const proposed = state === 'empty' ? proposedAt(plan, table.id, chair.seat) : null;
+      const said =
+        proposed == null
+          ? chairSaid(t, state, guest)
+          : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
 
       seated.forEach((ring, step) =>
         seatRings.push(
@@ -488,9 +501,18 @@ export function TableDrawing({
             ey={r}
             rotation={0}
             pad={2}
+            pill={pills == null}
           />,
         ),
       );
+      if (pills != null && seated.length > 0)
+        seatPills.push(
+          <StackPills
+            key={chair.seat}
+            rings={seated}
+            at={pills.get(chairKey(table.id, chair.seat))}
+          />,
+        );
 
       chairs.push(
         <g key={chair.seat}>
@@ -505,6 +527,7 @@ export function TableDrawing({
             square={table.shape === 'cocktail'}
             label={near ? chairLabel(state, guest, chair.seat) : undefined}
             space={table.wheelchairSpaces.includes(chair.seat)}
+            proposed={proposed != null}
           />
           {(chosen || picking || pointer) && (!picking || seatsOn(state)) && (
             <circle
@@ -513,11 +536,12 @@ export function TableDrawing({
               data-chair={`${table.id}:${chair.seat}`}
               tabIndex={chosen || picking ? 0 : -1}
               aria-label={chosenBy(
-                t,
+                sayChosen(t),
+                currentLocale(),
                 t('seating.chairName', {
                   table: table.name,
                   seat: chair.seat,
-                  state: chairSaid(t, state, guest),
+                  state: said,
                 }),
                 seated.map((ring) => ({ ...ring, chair: null })),
               )}
@@ -531,7 +555,7 @@ export function TableDrawing({
                 r,
                 words: t('seating.seatLabel', {
                   seat: chair.seat,
-                  state: chairSaid(t, state, guest),
+                  state: said,
                 }),
               })}
               onClick={(event) => {
@@ -556,12 +580,13 @@ export function TableDrawing({
   const bodyW = table.widthCm * s;
   const bodyH = table.lengthCm * s;
   const inside = table.name.length * 6.2 <= bodyW - 3 && bodyH >= 15;
-  const name = t('seating.tableName', {
+  const named = t('seating.tableName', {
     name: table.name,
     shape: t(SHAPE_WORDS[table.shape].kind),
     taken: takenAt(plan, table.id),
     count: usableSeats(table),
   });
+  const name = proposed ? t('autoSeat.tableProposed', { name: named }) : named;
 
   return (
     <g
@@ -569,7 +594,8 @@ export function TableDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
+        sayChosen(t),
+        currentLocale(),
         namedWithNotes(
           t,
           section == null ? name : t('seating.inSection', { name, section: section.name }),
@@ -611,6 +637,7 @@ export function TableDrawing({
         {chairs}
       </g>
       {room != null && box(6, room === 0 ? 'st-room-for is-full' : 'st-room-for', 'room')}
+      {proposed && box(4, 'st-proposed-edge', 'proposed')}
       {out ? (
         <>
           <OutWords
@@ -619,18 +646,22 @@ export function TableDrawing({
             name={table.name}
             taken={takenAt(plan, table.id)}
             seats={room == null ? usableSeats(table) : null}
+            proposed={proposed}
           />
         </>
       ) : (
-        <text
-          className="st-name"
-          x={f(cx)}
-          y={f(inside ? cy : cy + ey * s + 10)}
-          textAnchor="middle"
-          dominantBaseline="central"
-        >
-          {table.name}
-        </text>
+        <>
+          {proposed && !inside && <NameEdge x={cx} y={cy + ey * s + 10} name={table.name} />}
+          <text
+            className={proposed ? 'st-name is-proposed' : 'st-name'}
+            x={f(cx)}
+            y={f(inside ? cy : cy + ey * s + 10)}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {table.name}
+          </text>
+        </>
       )}
       {onTable.map((ring, step) => (
         <ColleagueOutline
@@ -644,9 +675,12 @@ export function TableDrawing({
           ey={ey * s}
           rotation={table.rotation}
           pad={lit ? 10 : 2}
+          pill={pills == null}
         />
       ))}
       {seatRings}
+      {pills != null && <StackPills rings={onTable} at={pills.get(table.id)} />}
+      {seatPills}
       <NoteTag
         x={cx + Math.max(ex * s, 16) * 0.72}
         y={cy - Math.max(ey * s, 16) * 0.72 - 6}
@@ -710,6 +744,22 @@ export function FocusRing({
 
 const BAR_WIDTH = 44;
 
+/** A proposed table's name drawn off the table gets its own dashed amber outline on the wash (sc-4019). */
+function NameEdge({ x, y, name }: { x: number; y: number; name: string }) {
+  const w = nameWidth(name) + 12;
+
+  return (
+    <rect
+      className="st-proposed-edge is-name"
+      x={f(x - w / 2)}
+      y={f(y - 10)}
+      width={f(w)}
+      height="20"
+      rx="6"
+    />
+  );
+}
+
 /** Under 50% an item is its outline, its name and how full it is: a bar and "{taken} of {seats}". */
 export function OutWords({
   x,
@@ -717,18 +767,27 @@ export function OutWords({
   name,
   taken,
   seats,
+  proposed = false,
 }: {
   x: number;
   y: number;
   name: string;
   taken: number;
   seats: number | null;
+  proposed?: boolean;
 }) {
   const { t } = useTranslation();
 
   return (
     <g aria-hidden="true">
-      <text className="st-name" x={f(x)} y={f(y)} textAnchor="middle" dominantBaseline="central">
+      {proposed && <NameEdge x={x} y={y} name={name} />}
+      <text
+        className={proposed ? 'st-name is-proposed' : 'st-name'}
+        x={f(x)}
+        y={f(y)}
+        textAnchor="middle"
+        dominantBaseline="central"
+      >
         {name}
       </text>
       {seats != null && (
@@ -773,6 +832,7 @@ export function ChairMark({
   square,
   label,
   space = false,
+  proposed = false,
 }: {
   x: number;
   y: number;
@@ -781,9 +841,11 @@ export function ChairMark({
   square: boolean;
   label: string | undefined;
   space?: boolean;
+  proposed?: boolean;
 }) {
   const near = label != null ? ' is-near' : '';
-  const className = `st-chair is-${state}${near}`;
+  const shown = proposed && state === 'empty';
+  const className = `st-chair is-${shown ? 'proposed' : state}${near}`;
   const k = r * 0.45;
 
   if (space)
@@ -825,7 +887,20 @@ export function ChairMark({
           d={`M${f(x)} ${f(y - r)} A${f(r)} ${f(r)} 0 0 0 ${f(x)} ${f(y + r)} Z`}
         />
       )}
-      {state === 'unusable' ? (
+      {shown ? (
+        (r >= 11 || label != null) && (
+          <text
+            className="st-chair-q"
+            x={f(x)}
+            y={f(y)}
+            fontSize={f(Math.max(12, r * 1.1))}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            ?
+          </text>
+        )
+      ) : state === 'unusable' ? (
         <path
           className={`st-chair-cross${near}`}
           d={`M${f(x - k)} ${f(y - k)}L${f(x + k)} ${f(y + k)}M${f(x + k)} ${f(y - k)}L${f(x - k)} ${f(y + k)}`}
@@ -858,11 +933,13 @@ export function StateMark({
   state,
   square = false,
   space = false,
+  proposed = false,
   size = 22,
 }: {
   state: ChairState;
   square?: boolean;
   space?: boolean;
+  proposed?: boolean;
   size?: number;
 }) {
   return (
@@ -881,13 +958,14 @@ export function StateMark({
         square={square}
         label=""
         space={space}
+        proposed={proposed}
       />
     </svg>
   );
 }
 
 /** What the seats show: each state's shape beside its word (sc-4013). */
-export function SeatLegend() {
+export function SeatLegend({ proposing = false }: { proposing?: boolean }) {
   const { t } = useTranslation();
   const states: ChairState[] = ['taken', 'held', 'empty', 'unusable'];
 
@@ -906,6 +984,12 @@ export function SeatLegend() {
           )}
         </li>
       ))}
+      {proposing && (
+        <li>
+          <StateMark state="empty" proposed size={16} />
+          {t('autoSeat.proposed')}
+        </li>
+      )}
     </ul>
   );
 }
@@ -1322,7 +1406,7 @@ export function ChairPanel({
       )}
       {refused?.seat === seat && <Said>{refused.words}</Said>}
       {ctx.notice != null && <Said>{ctx.notice}</Said>}
-      <SeatLegend />
+      <SeatLegend proposing={(plan.proposal?.tables.length ?? 0) > 0} />
     </div>
   );
 }

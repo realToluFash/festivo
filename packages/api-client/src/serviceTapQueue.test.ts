@@ -1,10 +1,11 @@
-import { type TapRefusal, createServiceFreshness } from '@soirely/domain';
+import { type TapRefusal, createServiceFreshness, undoStanding } from '@soirely/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './problem.ts';
 import {
   type KeptServiceTap,
   asKeptServiceTaps,
+  goneAfter,
   hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
@@ -466,5 +467,43 @@ describe('every view on the store hearing a send', () => {
     await sendServiceTaps(store, async () => ({}));
 
     expect(told).not.toHaveBeenCalled();
+  });
+});
+
+describe("a step's Undo once its kept tap is answered (sc-126043)", () => {
+  const refuse = (key: string) => async (one: KeptServiceTap) => {
+    if (one.key === key) throw refused(409, 'service_changed', { changed: [] });
+  };
+  const undo = (tapKey: string) => ({ subject: 'p1', tapKey });
+
+  it('goes when its tap is refused, and when its tap is dropped with a refused one on its plate', async () => {
+    const store = memoryServiceTapStore([onPlate('sendBack', 'p1'), onPlate('after', 'p1')]);
+
+    const gone = goneAfter(new Set(), await sendServiceTaps(store, refuse('sendBack')));
+
+    expect(undoStanding(undo('sendBack'), gone)).toBeNull();
+    expect(undoStanding(undo('after'), gone)).toBeNull();
+  });
+
+  it('stays when its tap is accepted, or when the refused tap was on another plate', async () => {
+    const store = memoryServiceTapStore([onPlate('other', 'p9'), onPlate('mine', 'p1')]);
+
+    const gone = goneAfter(new Set(), await sendServiceTaps(store, refuse('other')));
+
+    expect(undoStanding(undo('mine'), gone)).toEqual(undo('mine'));
+  });
+
+  it('stays gone once later taps are answered', async () => {
+    const first = goneAfter(
+      new Set(),
+      await sendServiceTaps(memoryServiceTapStore([onPlate('k', 'p1')]), refuse('k')),
+    );
+
+    const later = goneAfter(
+      first,
+      await sendServiceTaps(memoryServiceTapStore([onPlate('next', 'p2')]), async () => ({})),
+    );
+
+    expect(undoStanding(undo('k'), later)).toBeNull();
   });
 });

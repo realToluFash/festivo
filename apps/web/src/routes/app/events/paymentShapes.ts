@@ -1,8 +1,8 @@
-import { type MoneyLanguage, numberFormat, readAmount } from '@soirely/domain';
+import { type MoneyLanguage, numberFormat, readFigure, lengthOf } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { amountOfMinor, minorMoney, minorOf } from './budgetArea.ts';
-import { QUOTE_LIMITS, lengthOf } from './quotesArea.ts';
+import { QUOTE_LIMITS } from './quotesArea.ts';
 
 export type Shape = 'deposit' | 'instalments' | 'before' | 'after' | 'rows';
 
@@ -69,12 +69,10 @@ export function shapingOf(t: TFunction, shape: Shape): Shaping {
   };
 }
 
-const A_TWO_PLACE_CURRENCY = 'EUR';
-
 export function typedShare(typed: string, language: MoneyLanguage): number | null {
-  const read = readAmount(typed, language, A_TWO_PLACE_CURRENCY);
-  if (read == null) return null;
-  const share = Number(read);
+  const read = readFigure(typed, language);
+  if (read == null || read.fraction.length > 2) return null;
+  const share = Number(`${read.whole}.${read.fraction || '0'}`);
 
   return share > 0 && share <= SHAPE_LIMITS.share ? share : null;
 }

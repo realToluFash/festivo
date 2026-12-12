@@ -28,12 +28,9 @@ final readonly class PlanKey
 
     public const float CELL_GAP = 3.0;
 
-    /** The font's own advances run up to 6% under Instrument Sans 500 on lowercase words. */
-    private const float NAME_ROOM = 1.06;
-
     private const float NAME_MOST = 6.0;
 
-    private const float BOLD = 1.04;
+    public const float BOLD = 1.04;
 
     /**
      * @param list<PlanItem>        $items    in the key's order: tables, rows, then single seats, each in reading order
@@ -46,15 +43,15 @@ final readonly class PlanKey
         $most = self::NAME_MOST * $px;
         $nameW = 0.0;
         foreach ($items as $item) {
-            $whole = self::nameWidth(Str\trim($item->name), $px);
+            $whole = InstrumentSans::medium(Str\trim($item->name), $px);
             $nameW = Math\maxva($nameW, $whole <= $most ? $whole : 0.0);
             foreach (Regex\split(Str\trim($item->name), '/ |(?<=-)/u') as $word) {
-                $nameW = Math\maxva($nameW, self::nameWidth($word, $px));
+                $nameW = Math\maxva($nameW, InstrumentSans::medium($word, $px));
             }
         }
         $nameW = Math\minva($most, $nameW);
-        $refW = Math\max(Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($refs[$item->id] ?? '', $px) * self::BOLD));
-        $countW = Math\max(Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($item->count, $px)));
+        $refW = Math\maxva(0.0, 0.0, ...Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($refs[$item->id] ?? '', $px) * self::BOLD));
+        $countW = Math\maxva(0.0, 0.0, ...Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($item->count, $px)));
         $colW = $refW + self::CELL_GAP + $nameW + self::CELL_GAP + $countW;
 
         $used = Vec\filter(Vec\keys($sections), static fn (string $id): bool => Iter\any($items, static fn (PlanItem $item): bool => $item->section === $id));
@@ -113,7 +110,7 @@ final readonly class PlanKey
         foreach ($pieces as [$piece, $spaced]) {
             $last = Iter\last($lines);
             $joined = ($last ?? '') . ($spaced ? ' ' : '') . $piece;
-            if (null !== $last && self::nameWidth(Str\trim_right($joined), $px) <= $most) {
+            if (null !== $last && InstrumentSans::medium(Str\trim_right($joined), $px) <= $most) {
                 $lines[Iter\count($lines) - 1] = $joined;
             } elseif (null !== $last) {
                 if ($spaced) {
@@ -131,7 +128,7 @@ final readonly class PlanKey
     /** @return list<string> */
     private static function piecesOf(string $word, float $most, float $px): array
     {
-        if (self::nameWidth($word, $px) <= $most) {
+        if (InstrumentSans::medium($word, $px) <= $most) {
             return [$word];
         }
         $parts = Regex\split($word, '/(?<=-)/u');
@@ -141,7 +138,7 @@ final readonly class PlanKey
         $out = [''];
         foreach (Str\chunk($word) as $one) {
             $last = $out[Iter\count($out) - 1];
-            if ('' !== $last && self::nameWidth($last . $one, $px) > $most) {
+            if ('' !== $last && InstrumentSans::medium($last . $one, $px) > $most) {
                 $out[] = $one;
             } else {
                 $out[Iter\count($out) - 1] = $last . $one;
@@ -149,10 +146,5 @@ final readonly class PlanKey
         }
 
         return $out;
-    }
-
-    private static function nameWidth(string $text, float $px): float
-    {
-        return InstrumentSans::width($text, $px) * self::NAME_ROOM;
     }
 }

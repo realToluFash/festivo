@@ -21,7 +21,9 @@ import {
   TextAction,
 } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
+import { Sparkle } from './AssistantPanel.tsx';
 import {
+  ASSISTED_WORDS,
   AUDIT_WORDS as W,
   type AuditMenu,
   ENTRIES,
@@ -80,6 +82,14 @@ export function AuditLog({ viewer, state, tell }: { viewer: Viewer; state: strin
   useEffect(() => {
     if (start.told != null) tell(start.told);
   }, [start.told, tell]);
+
+  useEffect(() => {
+    if (load !== 'loaded' || start.scrollTo == null) return;
+    document
+      .querySelector(`[data-entry="${start.scrollTo}"]`)
+      ?.closest('section')
+      ?.scrollIntoView?.({ block: 'start' });
+  }, [load, start.scrollTo]);
 
   if (load !== 'loaded')
     return (
@@ -197,7 +207,17 @@ export function AuditLog({ viewer, state, tell }: { viewer: Viewer; state: strin
                     <span className="dc-time">{timeOf(one, locale, zone)}</span>
                     <RowWords
                       title={one.what}
-                      lines={[`${one.who} · ${TYPE_WORDS[start.lang][one.type]}`]}
+                      lines={[
+                        `${one.who} · ${TYPE_WORDS[start.lang][one.type]}`,
+                        ...(one.assisted === true
+                          ? [
+                              <span key="assisted" className="dc-assisted">
+                                <Sparkle size={14} />
+                                {ASSISTED_WORDS[start.lang]}
+                              </span>,
+                            ]
+                          : []),
+                      ]}
                     />
                     <Chevron />
                   </button>

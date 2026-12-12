@@ -41,6 +41,6 @@ final readonly class VerificationCodeMailer
             $code,
             $this->userMailer->line('verification.expiry', $locale, ['{minutes}' => $minutes]),
             $this->userMailer->line('verification.ignore', $locale),
-        ], code: new MailCode($code, VerificationChallenge::LIFETIME_MINUTES));
+        ], code: new MailCode($code, VerificationChallenge::LIFETIME_MINUTES), headed: true);
     }
 }

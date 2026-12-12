@@ -87,16 +87,16 @@ export function cardWords(
   t: TFunction,
   details: OrganisationDetails,
   said: CardSaid | null,
-): { says: string; line: string; said: boolean } {
-  if (said == null) return { says: details.name, line: details.contactAddress, said: false };
+): { says: string; line: string; read: string | null } {
+  if (said == null) return { says: details.name, line: details.contactAddress, read: null };
+  // The saved line opens with what the card says, so it is read alone: "Saved" once (sc-133512).
   if (said.kind === 'saved')
-    return { says: t('orgGeneral.savedSays'), line: said.words, said: true };
+    return { says: t('orgGeneral.savedSays'), line: said.words, read: said.words };
 
-  return {
-    says: t('ownership.transferredSays', { name: said.to }),
-    line: t('ownership.transferredLine'),
-    said: true,
-  };
+  const says = t('ownership.transferredSays', { name: said.to });
+  const line = t('ownership.transferredLine');
+
+  return { says, line, read: `${says}. ${line}` };
 }
 
 /** A new invitation language is named, since it changes what goes out from now on. */

@@ -8,6 +8,7 @@ use App\Domain\Budget\BudgetRange;
 use App\Domain\Budget\BudgetWhatIf;
 use App\Domain\Budget\Model\LineCost;
 use App\Domain\Budget\Model\QuantityFacts;
+use App\Domain\Budget\Model\Variance;
 use App\Domain\Budget\Model\WhatIfChanges;
 use App\Entity\BudgetLine;
 use App\Entity\Event;
@@ -27,6 +28,17 @@ use Psl\Vec;
 final class BudgetArithmeticTest extends TestCase
 {
     private const string LARGEST_GBP = '999999999999999.99';
+
+    #[Test]
+    public function aVarianceAtATieRoundsAwayFromZeroInTheMinorUnit(): void
+    {
+        $over = Variance::between(new Number(20000), new Number(21210));
+        $under = Variance::between(new Number(20000), new Number(18790));
+
+        self::assertSame(['12.10', '6.1'], [Money::written($over->amountMinor, 'GBP'), (string) $over->percent]);
+        self::assertSame(['-12.10', '-6.1'], [Money::written($under->amountMinor, 'GBP'), (string) $under->percent]);
+        self::assertNull(Variance::between(new Number(0), new Number(500))->percent);
+    }
 
     #[Test]
     public function aPerHeadLineAtTheLargestRateForAHundredHeadsIsExact(): void

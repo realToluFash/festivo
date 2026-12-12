@@ -24,7 +24,8 @@ export const SURFACE_PATTERNS = {
   api: /^(services\/api\/|packages\/api-client\/src\/topics\.ts$)/,
   // The service itself, and the API's document templates it renders.
   render: /^(services\/render\/|services\/api\/(templates|src\/Pdf)\/)/,
-  web: /^apps\/web\//,
+  // Pricing's loading plans hold copies of these three, and its tests compare them.
+  web: /^(apps\/web\/|services\/api\/(src\/Enum\/PlanFeature\.php|config\/billing\/countries\.yaml|src\/Domain\/Billing\/Pricing\/FoundingOffer\.php)$)/,
   mobile: /^apps\/mobile\//,
   // The gateway replays the API's recorded pairs, and the domain's tests read the
   // API's own tables, so a change to either side runs the suite that compares them.

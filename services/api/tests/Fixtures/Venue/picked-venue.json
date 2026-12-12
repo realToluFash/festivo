@@ -8,7 +8,8 @@
         "region": "Lagos State",
         "postalCode": "101241",
         "countryCode": "NG",
-        "latitude": 6.4316,
-        "longitude": 3.4246
+        "latitude": null,
+        "longitude": null,
+        "placeId": "ChIJ3589OzumbaMbadiwe"
     }
 }

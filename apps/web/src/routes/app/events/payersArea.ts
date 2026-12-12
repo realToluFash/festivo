@@ -10,14 +10,25 @@ import {
 } from '@soirely/api-client';
 import {
   type MoneyLanguage,
+  type Translate,
+  coverWords,
+  inPayerOrder,
   listFormat,
   minorDigits,
   numberFormat,
   readAmount,
+  shortPercent,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { minorMoney } from './budgetArea.ts';
+
+export { movedShare, shortPercent } from '@soirely/domain';
+
+/** The web's `t` for the payer rules `@soirely/domain` holds, which name their words without the `payers.` before them. */
+export function payersWords(t: TFunction): Translate {
+  return (key: string, values: Record<string, string | number> = {}) => t(`payers.${key}`, values);
+}
 
 export const PAYER_CAP = 20;
 export const NAME_MAX = 60;
@@ -161,10 +172,6 @@ export function percentText(hundredths: number, locale: string): string {
 
 export const sentPercent = (hundredths: number): string => (hundredths / 100).toFixed(2);
 
-export function shortPercent(percent: string, locale: string): string {
-  return numberFormat(locale, { maximumFractionDigits: 2 }).format(Number(percent));
-}
-
 export const choicesFor = (ticked: number): Mode[] =>
   ticked >= 2 ? ['one', 'percent'] : ['one', 'percent', 'fixed'];
 
@@ -300,12 +307,6 @@ export function moneyRange(
 const nameOf = (payers: EventPayers, id: string): string =>
   payers.payers.find((one) => one.id === id)?.name ?? '';
 
-const inPayerOrder = <T extends { payerId: string }>(parts: readonly T[], payers: EventPayers) => {
-  const at = (id: string) => payers.payers.findIndex((one) => one.id === id);
-
-  return [...parts].sort((a, b) => at(a.payerId) - at(b.payerId));
-};
-
 /** Who pays a cost now, in words: "Mum, all of it", "Mum and Dad, half each", "£400.00 from Aunt Funmi, the rest from Mum". */
 export function splitWords(
   t: TFunction,
@@ -353,26 +354,7 @@ export function howWords(
   cover: PayerCover,
   locale: string,
 ): string {
-  const how = cover.how;
-
-  if (how.mode === 'one') return t('payers.allOfIt');
-  if (how.mode === 'percent')
-    return Number(how.percent) === 50
-      ? t('payers.half')
-      : t('payers.percentOf', { percent: shortPercent(how.percent, locale) });
-  if (how.mode === 'fixed')
-    return t('payers.fixedPart', { amount: minorMoney(how.amount, payers.currency, locale) });
-
-  return t('payers.whatIsLeft', {
-    after: listFormat(locale, { type: 'conjunction' }).format(
-      inPayerOrder(how.after, payers).map((one) =>
-        t('payers.theirs', {
-          name: nameOf(payers, one.payerId),
-          amount: minorMoney(one.amount, payers.currency, locale),
-        }),
-      ),
-    ),
-  });
+  return coverWords(payersWords(t), payers, cover.how, locale);
 }
 
 export function flagWords(
@@ -425,31 +407,6 @@ export function fixedForm(
     ),
     rest: line.split.restId,
   };
-}
-
-/** The payers whose share moved since the last read, and the first of them for the live line; null when no share moved. */
-export function movedShare(
-  was: EventPayers,
-  now: EventPayers,
-): { name: string; by: number; down: boolean; ids: string[] } | null {
-  const moves = now.payers.flatMap((payer) => {
-    const before = was.payers.find((one) => one.id === payer.id);
-    if (before == null) return [];
-    const by =
-      toMinor(payer.share.confirmed, now.currency) - toMinor(before.share.confirmed, now.currency);
-
-    return by === 0 ? [] : [{ id: payer.id, name: payer.name, by }];
-  });
-  const first = moves[0];
-
-  return first == null
-    ? null
-    : {
-        name: first.name,
-        by: Math.abs(first.by),
-        down: first.by < 0,
-        ids: moves.map((one) => one.id),
-      };
 }
 
 export function openFirst(payers: readonly Payer[], asked: string | null): string | null {

@@ -1143,7 +1143,7 @@ describe('New event', () => {
     answering({});
     await form();
 
-    const fields = [...document.querySelectorAll('form input, form select')].map(
+    const fields = [...document.querySelectorAll('form input, form select, #event-time-zone')].map(
       (field) => field.id,
     );
 
@@ -1389,6 +1389,26 @@ describe('New event', () => {
     );
   });
 
+  it('opens the shared time zone list from its field, and Cancel or Escape leaves the zone as it was (sc-125903)', async () => {
+    signedIn();
+    answering({});
+    await form();
+    const field = document.getElementById('event-time-zone')!;
+
+    fireEvent.click(field);
+    const list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('dialog', { name: 'Time zone' })).toBeNull();
+
+    fireEvent.click(field);
+    await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect((field as HTMLButtonElement).value).toBe('Africa/Lagos');
+  });
+
   it('creates the event with the chosen zone and currency and opens its page', async () => {
     signedIn();
     const sent = answering({
@@ -1403,7 +1423,10 @@ describe('New event', () => {
     fill('event-start-time', '16:00');
     fill('event-end-date', '2026-11-15');
     fill('event-end-time', '02:00');
-    fill('event-time-zone', 'Europe/London');
+    fireEvent.click(document.getElementById('event-time-zone')!);
+    const zones = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(zones).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(zones).getByRole('button', { name: /^London/u }));
     fill('event-currency', 'GBP');
     create();
 
@@ -1775,16 +1798,21 @@ describe('A time the clocks skip, in New event (sc-10638)', () => {
     );
   });
 
-  it('says nothing in the hour the clocks repeat, nor without a zone', async () => {
+  it('says nothing in the hour the clocks repeat', async () => {
     answering({});
     await form();
 
     fill('event-start-date', '2027-10-31');
     fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
+  });
+
+  it('says nothing without a zone', async () => {
+    answering({});
+    await form('');
 
     fill('event-start-date', '2027-03-28');
-    fill('event-time-zone', '');
+    fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
   });
 
@@ -2501,7 +2529,7 @@ describe("An event's venue (sc-3589)", () => {
     return sent.find(({ line }) => line === 'PATCH /api/events/ev_1')?.body;
   }
 
-  it('shows the venue on the page, the address opening OpenStreetMap at its coordinates', async () => {
+  it('shows the venue on the page, the address opening Google Maps by its words and place ID (sc-141233)', async () => {
     signedIn();
     serving(
       {},
@@ -2511,8 +2539,7 @@ describe("An event's venue (sc-3589)", () => {
           address: {
             ...TYPED,
             formatted: 'Ozumba Mbadiwe Avenue, Lagos',
-            latitude: 6.4316,
-            longitude: 3.4246,
+            placeId: 'ChIJ3589',
           },
         },
       }),
@@ -2525,9 +2552,11 @@ describe("An event's venue (sc-3589)", () => {
     expect(within(card).getByText(/The Civic Centre$/u)).toBeDefined();
     expect(within(details).getByText('The Civic Centre')).toBeDefined();
     expect(within(details).getByText('Venue · Ozumba Mbadiwe Avenue, Lagos')).toBeDefined();
-    expect(within(details).getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
-      'https://www.openstreetmap.org/?mlat=6.4316&mlon=3.4246#map=17/6.4316/3.4246',
+    const maps = within(details).getByRole('link', { name: 'Open in maps' });
+    expect(maps.getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Ozumba+Mbadiwe+Avenue%2C+Lagos&query_place_id=ChIJ3589',
     );
+    expect(maps.getAttribute('target')).toBe('_blank');
     expect(screen.queryByText('Venue to be confirmed')).toBeNull();
   });
 
@@ -2540,7 +2569,7 @@ describe("An event's venue (sc-3589)", () => {
     expect(within(venue).getByText('Finca Pilar, Toledo')).toBeDefined();
   });
 
-  it('shows a typed address with no maps link', async () => {
+  it('opens a typed address on Google Maps by its words, as a picked one (sc-141233)', async () => {
     signedIn();
     serving(
       {},
@@ -2550,7 +2579,9 @@ describe("An event's venue (sc-3589)", () => {
 
     const details = await screen.findByRole('region', { name: 'Details' });
     expect(within(details).getByText('12 Bode Thomas Street')).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Open in maps' })).toBeNull();
+    expect(within(details).getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=12+Bode+Thomas+Street',
+    );
   });
 
   it('says Venue to be confirmed, its row opening the venue in place only for events.manage', async () => {
@@ -2805,7 +2836,7 @@ describe("An event's venue in New event (sc-3589)", () => {
     });
   });
 
-  it('credits Stadia Maps and OpenStreetMap under the suggestions, outside the listbox (sc-80918)', async () => {
+  it('ends the suggestions with Google’s logo, outside the listbox and not a link (sc-141232)', async () => {
     signedIn();
     serving({
       'GET /api/addresses/suggest': () =>
@@ -2813,93 +2844,48 @@ describe("An event's venue in New event (sc-3589)", () => {
     });
     await creating();
 
-    expect(screen.queryByRole('link', { name: 'Stadia Maps' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Google Maps' })).toBeNull();
+    address().focus();
     fireEvent.change(address(), { target: { value: 'Civic' } });
     const list = await screen.findByRole('listbox');
-    const links = [
-      screen.getByRole('link', { name: 'Stadia Maps' }),
-      screen.getByRole('link', { name: 'OpenStreetMap contributors' }),
-    ];
+    const logo = screen.getByRole('img', { name: 'Google Maps' });
 
-    expect(links[0]?.closest('p')?.textContent).toBe('© Stadia Maps © OpenStreetMap contributors');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      'https://stadiamaps.com/attribution/',
-      'https://www.openstreetmap.org/copyright',
-    ]);
-    for (const link of links) {
-      expect(link.getAttribute('target')).toBe('_blank');
-      expect(list.contains(link)).toBe(false);
-    }
+    expect(list.contains(logo)).toBe(false);
+    expect(logo.getAttribute('translate')).toBe('no');
+    expect([logo.getAttribute('width'), logo.getAttribute('height')]).toEqual(['98', '18']);
+    expect(logo.closest('a, button, [tabindex]')).toBeNull();
+    expect(logo.parentElement?.textContent).toBe('');
+    expect(screen.queryByText(/Stadia|OpenStreetMap/u)).toBeNull();
     expect(within(list).getAllByRole('option')).toHaveLength(1);
 
+    expect(fireEvent.pointerDown(logo)).toBe(false);
+    fireEvent.click(logo);
+    expect(document.activeElement).toBe(address());
+    expect(address().value).toBe('Civic');
+    expect(screen.getByRole('listbox')).toBeDefined();
+
     fireEvent.change(address(), { target: { value: 'Ci' } });
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Stadia Maps' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Google Maps' })).toBeNull());
   });
 
-  describe('the credit keeps the suggestions open while focus is on it (sc-80918)', () => {
-    async function listed(): Promise<{ stadia: HTMLElement; osm: HTMLElement }> {
-      signedIn();
-      serving({
-        'GET /api/addresses/suggest': () =>
-          json({ success: true, data: [{ ...CIVIC, secondary_text: CIVIC.secondaryText }] }),
-      });
-      await creating();
-      address().focus();
-      fireEvent.change(address(), { target: { value: 'Civic' } });
-      await screen.findByRole('listbox');
-
-      return {
-        stadia: screen.getByRole('link', { name: 'Stadia Maps' }),
-        osm: screen.getByRole('link', { name: 'OpenStreetMap contributors' }),
-      };
-    }
-
-    async function settled(): Promise<void> {
-      await act(() => new Promise((done) => window.setTimeout(done)));
-    }
-
-    it('keeps the list when Tab moves from Address to the links', async () => {
-      const { stadia, osm } = await listed();
-
-      stadia.focus();
-      await settled();
-      osm.focus();
-      await settled();
-
-      expect(screen.getByRole('listbox')).toBeDefined();
+  it('keeps the list when the window loses focus', async () => {
+    signedIn();
+    serving({
+      'GET /api/addresses/suggest': () =>
+        json({ success: true, data: [{ ...CIVIC, secondary_text: CIVIC.secondaryText }] }),
     });
+    await creating();
+    address().focus();
+    fireEvent.change(address(), { target: { value: 'Civic' } });
+    await screen.findByRole('listbox');
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
 
-    it('closes the list when focus leaves past OpenStreetMap contributors', async () => {
-      const { osm } = await listed();
+    fireEvent.blur(address());
+    await act(() => new Promise((done) => window.setTimeout(done)));
+    away.mockRestore();
 
-      osm.focus();
-      await settled();
-      screen.getByRole('button', { name: 'Create event' }).focus();
-
-      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-    });
-
-    it('closes the list on Escape on a link, with focus back in Address', async () => {
-      const { stadia } = await listed();
-
-      stadia.focus();
-      fireEvent.keyDown(stadia, { key: 'Escape' });
-
-      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-      expect(document.activeElement).toBe(address());
-    });
-
-    it('keeps the list when the window loses focus to a link opened in a new tab', async () => {
-      await listed();
-      const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-
-      fireEvent.blur(address());
-      await settled();
-      away.mockRestore();
-
-      expect(screen.getByRole('listbox')).toBeDefined();
-      expect(address().value).toBe('Civic');
-    });
+    expect(screen.getByRole('listbox')).toBeDefined();
+    expect(address().value).toBe('Civic');
   });
 
   it('saves a typed address as typed, with a name', async () => {
@@ -3080,6 +3066,33 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
       );
       expect(await within(details).findByRole('group', { name: 'Starts' })).toBeDefined();
     });
+  });
+
+  it('opens the shared time zone list from Dates, keeps the held zone after a pick, and Cancel returns to the field (sc-125903)', async () => {
+    const ahead = { startsAt: '2030-11-14T16:00:00-05:00', endsAt: '2030-11-15T02:00:00-05:00' };
+    signedIn();
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, timeZone: 'US/Eastern' }) }),
+    });
+    from('/app/events/ev_1');
+    const details = await screen.findByRole('region', { name: 'Details' });
+    fireEvent.click(within(details).getByRole('button', { name: /^.*Dates/u }));
+    const field = await within(details).findByRole('button', { name: /^Time zone/u });
+
+    fireEvent.click(field);
+    let list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Lagos' } });
+    fireEvent.click(within(list).getByRole('button', { name: /^Lagos/u }));
+    await waitFor(() => expect((field as HTMLButtonElement).value).toBe('Africa/Lagos'));
+
+    fireEvent.click(field);
+    list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Eastern' } });
+    expect(within(list).getByRole('button', { name: 'Eastern' })).toBeDefined();
+    fireEvent.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('dialog', { name: 'Time zone' })).toBeNull();
+    expect((field as HTMLButtonElement).value).toBe('Africa/Lagos');
   });
 
   it("opens from an Events card's step, and Back returns to Events", async () => {
@@ -4369,6 +4382,7 @@ const TYPED = {
   countryCode: null,
   latitude: null,
   longitude: null,
+  placeId: null,
 };
 
 describe('The cover (sc-3590)', () => {
@@ -7227,4 +7241,84 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByText('Live')).toBeDefined();
   });
+
+  it.each(
+    [
+      { refusal: '403', reply: () => problem(403, 'permission_required') },
+      { refusal: '404', reply: () => problem(404, 'not_found') },
+      { refusal: 'nobody reachable', reply: (people: number) => unreachable(people) },
+    ].flatMap((one) => [
+      { ...one, people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+      { ...one, people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+    ]),
+  )(
+    'moves focus to the alert’s title when a $refusal on $send takes the offer’s place (sc-131411)',
+    async ({ reply, people, send, title }) => {
+      signedIn();
+      await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [reply(people)],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+      const button = within(offer).getByRole('button', { name: send });
+      button.focus();
+
+      fireEvent.click(button);
+
+      const refused = await screen.findByRole('alertdialog', { name: title });
+      const heading = within(refused).getByRole('heading', { name: title });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(document.activeElement).not.toBe(document.body);
+      expect(
+        within(refused)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+    },
+  );
+
+  it.each([
+    { people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+    { people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+  ])(
+    'says the event is not available after a 404 on $send, with Close alone and no retry (sc-125680)',
+    async ({ people, send, title }) => {
+      signedIn();
+      const { lines } = await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [problem(404, 'not_found')],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+
+      fireEvent.click(within(offer).getByRole('button', { name: send }));
+
+      const gone = await screen.findByRole('alertdialog', { name: title });
+      expect(within(gone).getByRole('alert').textContent).toBe(
+        'Nothing was sent. This event is not available.',
+      );
+      expect(within(gone).getByText('Adaeze and Tunde is live.')).toBeDefined();
+      expect(
+        within(gone)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+      expect(within(gone).queryByText('Not sent. Try again in a moment.')).toBeNull();
+      expect(within(gone).queryByRole('button', { name: send })).toBeNull();
+      expect(lines.filter((line) => line === SEND)).toHaveLength(1);
+
+      fireEvent.click(within(gone).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByText('Live')).toBeDefined();
+    },
+  );
 });

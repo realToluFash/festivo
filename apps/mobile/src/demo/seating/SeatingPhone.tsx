@@ -1,20 +1,18 @@
-import { useRef } from 'react';
 import {
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
-  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import { Pill } from '../../components/SettingsParts.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
 import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
@@ -25,8 +23,6 @@ import {
   type ListTab,
   type Seating,
   editable,
-  hexOf,
-  itemOf,
   listed,
   namesLine,
   ofWords,
@@ -35,24 +31,16 @@ import {
   partyWho,
   nobodyComing,
   sectionName,
-  sectionOf,
   shapeWord,
   summaryLine,
   trayCount,
-  withSpace,
 } from './SeatingModel.ts';
-import { ChairRow, Tray } from './SeatingPanel.tsx';
-import {
-  MessageBar,
-  Notice,
-  SeatIcon,
-  Segments,
-  ShapeTile,
-  SheetTitle,
-  SUNK,
-} from './SeatingParts.tsx';
+import { Tray } from './SeatingPanel.tsx';
+import { MessageBar, SeatIcon, Segments, SUNK } from './SeatingParts.tsx';
 import { RoomCard } from './SeatingRoom.tsx';
-import { COMING, EVENT_NAME, type Item, OFFLINE_AT } from './SeatingSample.ts';
+import { seatRow } from './SeatingGuest.tsx';
+import { COMING, EVENT_NAME, type Item, KWAME, OFFLINE_AT } from './SeatingSample.ts';
+import { Sheets, tile } from './SeatingSheets.tsx';
 import { Overlays } from './SeatingTablet.tsx';
 import { FailedView } from './SeatingViews.tsx';
 import { W, say } from './SeatingWords.ts';
@@ -61,16 +49,82 @@ type Go = (action: Action) => void;
 
 const TABS: readonly ListTab[] = ['With space', 'Full', 'All'];
 
-function tile(m: Seating, it: Item) {
-  const sec = sectionOf(m, it.sec);
-  return <ShapeTile kind={it.kind} hex={sec == null ? null : hexOf(sec.colour)} />;
+function RowButton({
+  m,
+  label,
+  name,
+  on,
+  onPress,
+  testID,
+}: {
+  m: Seating;
+  label: string;
+  name: string;
+  on: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  const off = !editable(m);
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={m.offline}
+      style={({ pressed }) => [
+        styles.button,
+        on ? styles.buttonOn : styles.buttonQuiet,
+        off && styles.buttonOff,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${name}`}
+      testID={testID}
+    >
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={off ? styles.off : on ? styles.onDark : undefined}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
 }
 
-function ListRow({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+/** At the accessibility sizes what ends the row goes under its line, as SectionHead does (sc-37693): 'n of m', then its buttons. */
+function ListRow({ m, go, it, grown }: { m: Seating; go: Go; it: Item; grown: boolean }) {
   const picked = m.picked != null;
-  const off = !editable(m);
   const names = namesLine(it);
-  const label = picked ? W.seatHere : W.seatsButton;
+  const seats = (
+    <RowButton
+      m={m}
+      label={W.seatsButton}
+      name={it.name}
+      on={false}
+      onPress={() => go({ type: 'sheet', sheet: { kind: 'table', id: it.id } })}
+      testID={picked ? `seating.row.${it.id}.seats` : `seating.row.${it.id}`}
+    />
+  );
+  const of = (
+    <Text size={14.5} weight="semibold" style={styles.figures}>
+      {ofWords(it)}
+    </Text>
+  );
+  const buttons = picked ? (
+    <View style={styles.rowButtons}>
+      <RowButton
+        m={m}
+        label={W.seatHere}
+        name={it.name}
+        on
+        onPress={() => go({ type: 'seatAt', id: it.id })}
+        testID={`seating.row.${it.id}`}
+      />
+      {seats}
+    </View>
+  ) : grown ? (
+    <View style={styles.rowButtons}>{seats}</View>
+  ) : undefined;
   return (
     <Row
       title={it.name}
@@ -78,38 +132,23 @@ function ListRow({ m, go, it }: { m: Seating; go: Go; it: Item }) {
       lead={tile(m, it)}
       selected={m.lit.includes(it.id)}
       pad={11}
+      below={
+        grown ? (
+          <View style={styles.under}>
+            {of}
+            {buttons}
+          </View>
+        ) : (
+          buttons
+        )
+      }
       trail={
-        <View style={styles.trail}>
-          <Text size={14.5} weight="semibold" style={styles.figures}>
-            {ofWords(it)}
-          </Text>
-          <Pressable
-            onPress={() =>
-              picked
-                ? go({ type: 'seatAt', id: it.id })
-                : go({ type: 'sheet', sheet: { kind: 'table', id: it.id } })
-            }
-            disabled={m.offline}
-            style={({ pressed }) => [
-              styles.button,
-              picked ? styles.buttonOn : styles.buttonQuiet,
-              off && styles.buttonOff,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`${label}, ${it.name}`}
-            testID={`seating.row.${it.id}`}
-          >
-            <Text
-              size={14}
-              weight="semibold"
-              accessible={false}
-              style={off ? styles.off : picked ? styles.onDark : undefined}
-            >
-              {label}
-            </Text>
-          </Pressable>
-        </View>
+        grown ? undefined : (
+          <View style={styles.trail}>
+            {of}
+            {!picked && seats}
+          </View>
+        )
       }
     />
   );
@@ -132,170 +171,14 @@ function Without({ m, go }: { m: Seating; go: Go }) {
       opens
       onPress={() => go({ type: 'trayOpen' })}
       accessibilityLabel={`${W.withoutSeat}, ${n}`}
+      accessibilityState={{ expanded: false }}
       testID="seating.without"
     />
   );
 }
 
-function ChairActions({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair: number }) {
-  const state = it.chairs[chair]?.state;
-  if (!editable(m) || state == null) return null;
-  return (
-    <View style={styles.actions}>
-      {state === 'taken' && (
-        <TextAction
-          label={W.unseat}
-          onPress={() => go({ type: 'unseat', id: it.id, chair })}
-          testID="seating.sheet.unseat"
-        />
-      )}
-      {state === 'taken' && (
-        <TextAction
-          label={W.moveTo}
-          onPress={() => go({ type: 'sheet', sheet: { kind: 'move', id: it.id, chair } })}
-          testID="seating.sheet.moveTo"
-        />
-      )}
-      <TextAction
-        label={state === 'unusable' ? W.markUsable : W.markUnusable}
-        onPress={() => go({ type: 'mark', id: it.id, chair })}
-        testID="seating.sheet.mark"
-      />
-    </View>
-  );
-}
-
-function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void }) {
-  const it = m.sheet?.kind === 'table' ? itemOf(m, m.sheet.id) : null;
-  if (it == null) return null;
-  const party = partyOf(m, m.picked);
-  return (
-    <ScrollView contentContainerStyle={styles.sheet}>
-      <SheetTitle title={it.name} onClose={close} />
-      <Text size={14} weight="medium" style={styles.secondary}>
-        {`${sectionName(m, it)} · ${shapeWord(it)} · ${ofWords(it)}`}
-      </Text>
-      {party != null && <Notice words={say.pick(partyWho(party), party.plus)} tone="note" />}
-      {it.chairs.map((chair, i) => (
-        <View key={i}>
-          <ChairRow
-            it={it}
-            index={i}
-            selected={m.chair === i}
-            onPress={party == null ? () => go({ type: 'sheetChair', chair: i }) : undefined}
-            trail={
-              party != null &&
-              editable(m) &&
-              (chair.state === 'empty' || chair.state === 'taken') ? (
-                <Pill
-                  label={chair.state === 'empty' ? W.seatHere : W.swap}
-                  kind={chair.state === 'empty' ? 'primary' : 'secondary'}
-                  full={false}
-                  height={tokens.sizeHit}
-                  onPress={() =>
-                    chair.state === 'empty'
-                      ? go({ type: 'seatAt', id: it.id, chair: i })
-                      : go({ type: 'ask', ask: { kind: 'swap', id: it.id, chair: i } })
-                  }
-                  testID={`seating.sheet.${chair.state === 'empty' ? 'seatHere' : 'swap'}.${i}`}
-                />
-              ) : undefined
-            }
-          />
-          {m.chair === i && party == null && <ChairActions m={m} go={go} it={it} chair={i} />}
-          {m.chair === i && m.fields.errors.chair != null && (
-            <Notice words={m.fields.errors.chair} tone="red" />
-          )}
-        </View>
-      ))}
-    </ScrollView>
-  );
-}
-
-function MoveSheet({ m, go, close }: { m: Seating; go: Go; close: () => void }) {
-  const sheet = m.sheet?.kind === 'move' ? m.sheet : null;
-  const it = sheet == null ? null : itemOf(m, sheet.id);
-  const who = sheet == null ? null : it?.chairs[sheet.chair]?.who;
-  if (sheet == null || it == null || who == null) return null;
-  return (
-    <ScrollView contentContainerStyle={styles.sheet}>
-      <SheetTitle title={say.moveWho(who)} onClose={close} />
-      <Text size={14} weight="medium" style={styles.secondary}>
-        {W.moveToLine}
-      </Text>
-      <RowList
-        items={withSpace(m.items)
-          .filter((t) => t.id !== it.id)
-          .map((t) => ({
-            key: t.id,
-            inset: 52,
-            row: (
-              <Row
-                title={t.name}
-                line={say.freeLine(sectionName(m, t), free(t))}
-                lead={tile(m, t)}
-                opens
-                pad={8}
-                onPress={() => go({ type: 'moveTo', id: it.id, chair: sheet.chair, to: t.id })}
-                testID={`seating.move.${t.id}`}
-              />
-            ),
-          }))}
-      />
-    </ScrollView>
-  );
-}
-
-function ShortSheet({ m, go }: { m: Seating; go: Go }) {
-  const it = m.sheet?.kind === 'short' ? itemOf(m, m.sheet.id) : null;
-  const party = partyOf(m, m.picked);
-  if (it == null || party == null) return null;
-  return (
-    <View style={styles.sheet}>
-      <SheetTitle
-        title={say.short(it.name, free(it))}
-        onClose={() => go({ type: 'sheet', sheet: null })}
-      />
-      <Text size={16} weight="medium">
-        {say.partyIs(partyWho(party), partySize(party))}
-      </Text>
-      <Pill
-        label={say.seatJust(partyWho(party))}
-        onPress={() => go({ type: 'seatJust' })}
-        testID="seating.short.just"
-      />
-      <Pill
-        label={W.cancel}
-        kind="secondary"
-        onPress={() => go({ type: 'cancelPick' })}
-        testID="seating.short.cancel"
-      />
-    </View>
-  );
-}
-
-function Sheets({ m, go }: { m: Seating; go: Go }) {
-  const opener = useRef<ViewInstance>(null);
-  const close = () => go({ type: 'sheet', sheet: null });
-  const kind = m.sheet?.kind;
-  return (
-    <Sheet
-      open={kind === 'table' || kind === 'move' || kind === 'short'}
-      onClose={close}
-      scrimLabel={W.close}
-      opener={opener}
-      testID="seating.sheet"
-    >
-      {kind === 'table' && <TableSheet m={m} go={go} close={close} />}
-      {kind === 'move' && <MoveSheet m={m} go={go} close={close} />}
-      {kind === 'short' && <ShortSheet m={m} go={go} />}
-    </Sheet>
-  );
-}
-
 function GuestPage({ m, go }: { m: Seating; go: Go }) {
   const seated = m.guest === 'seat';
-  const t8 = itemOf(m, 't8');
   return (
     <View style={styles.page}>
       <View>
@@ -310,37 +193,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
         <Text size={17} weight="bold" accessibilityRole="header">
           {W.seatBlock}
         </Text>
-        {seated && t8 != null ? (
-          <Row
-            title={say.tableSeat('Table 8', 6)}
-            line={`${sectionName(m, t8)} · ${shapeWord(t8)}`}
-            lead={tile(m, t8)}
-            trail={
-              <TextAction
-                label={W.change}
-                onPress={() => go({ type: 'fromGuest', sheet: 't8', chair: 5, pick: null })}
-                testID="seating.guest.change"
-              />
-            }
-          />
-        ) : (
-          <Row
-            title={W.noSeat}
-            line={W.notSeatedYet}
-            lead={
-              <View style={styles.seatTile}>
-                <Glyph name="seating" size={20} ink={tokens.colorInkSecondary} />
-              </View>
-            }
-            trail={
-              <TextAction
-                label={W.seatBlock}
-                onPress={() => go({ type: 'fromGuest', sheet: null, chair: null, pick: 'marta' })}
-                testID="seating.guest.seat"
-              />
-            }
-          />
-        )}
+        {seatRow(m, go, seated ? KWAME : 'Marta Silva')}
       </View>
       <View>
         <Text size={17} weight="bold" accessibilityRole="header">
@@ -358,6 +211,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
 }
 
 function Body({ m, go }: { m: Seating; go: Go }) {
+  const { fontScale } = useWindowDimensions();
   if (m.load === 'loading')
     return (
       <View style={styles.page} accessible accessibilityLabel={W.loading}>
@@ -383,6 +237,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
         </Text>
       </View>
     );
+  const grown = atAccessibilitySizes(fontScale);
   const party = partyOf(m, m.picked);
   const lit =
     party == null ? m.lit : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
@@ -422,6 +277,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
         items={TABS.map((tab) => ({ key: tab, label: say.tab(tab, listed(m.items, tab).length) }))}
         on={m.listTab}
         onPick={(tab) => go({ type: 'listTab', tab })}
+        stacked={grown}
         testID="seating.listTab"
       />
       <RowList
@@ -429,7 +285,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
           key: it.id,
           inset: 52,
           selected: m.lit.includes(it.id),
-          row: <ListRow m={m} go={go} it={it} />,
+          row: <ListRow m={m} go={go} it={it} grown={grown} />,
         }))}
       />
     </View>
@@ -541,10 +397,17 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   button: {
-    minHeight: tokens.sizeHit,
+    minHeight: tokens.sizeHitPhonePrimary,
     paddingHorizontal: 14,
-    borderRadius: 22,
+    borderRadius: tokens.sizeHitPhonePrimary / 2,
     justifyContent: 'center',
+  },
+  under: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXxs },
+  rowButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
   },
   buttonOn: { backgroundColor: tokens.colorAccent },
   buttonQuiet: { backgroundColor: tokens.colorInset },
@@ -556,13 +419,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, paddingLeft: 34 },
-  sheet: {
-    gap: tokens.spaceSm,
-    paddingHorizontal: tokens.spaceXxl,
-    paddingTop: tokens.spaceXl,
-    paddingBottom: tokens.space3xl,
   },
   pinned: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl },
   shape: { borderRadius: 14, backgroundColor: SUNK },
@@ -586,12 +442,4 @@ const styles = StyleSheet.create({
   },
   bandHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   bandLine: { paddingLeft: 26, lineHeight: 14 * 1.4 },
-  seatTile: {
-    width: 40,
-    height: 40,
-    borderRadius: tokens.spaceLg,
-    backgroundColor: tokens.colorInset,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

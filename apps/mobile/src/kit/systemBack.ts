@@ -5,13 +5,13 @@ export function pageTakesBack(kind: LayoutKind, pageInFront: boolean): boolean {
   return pageInFront && kind !== 'tabletLandscape';
 }
 
-/** The header draws the page's back on a phone, and on an upright tablet unless the body draws its own, as Notifications does (sc-23814). */
-export function headerDrawsBack<Back>(
+/** The header draws the page's back on a phone, and on an upright tablet unless the body draws its own, as Notifications does (sc-23814); an enquiry's ‹ over its top shows on a tablet on its side too, where no list sits beside it (sc-31226). */
+export function headerDrawsBack<Back extends { overTop?: boolean }>(
   kind: LayoutKind,
   back: Back | undefined,
   backInBody: boolean,
 ): Back | undefined {
-  if (kind === 'phone') return back;
+  if (kind === 'phone' || back?.overTop === true) return back;
 
   return kind === 'tabletPortrait' && !backInBody ? back : undefined;
 }
@@ -19,7 +19,7 @@ export function headerDrawsBack<Back>(
 /** iOS's own swipe from the left edge is the drawn back's, unless the page has taken the swipe or the back is off; with no back drawn, as on a tab's own screen, it does nothing (sc-23777). */
 export function stackSwipes(
   kind: LayoutKind,
-  back: { off?: boolean } | undefined,
+  back: { off?: boolean; overTop?: boolean } | undefined,
   backInBody: boolean,
   pageTookSwipe: boolean,
 ): boolean {

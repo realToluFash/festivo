@@ -67,6 +67,7 @@ export interface Message {
   id: string;
   at: string;
   words: string;
+  follows?: string;
 }
 
 export const MESSAGES: readonly Message[] = [
@@ -85,6 +86,21 @@ export const MESSAGES: readonly Message[] = [
     id: 'm-3',
     at: '2026-11-03T08:30:00Z',
     words: 'If you have any questions before Thursday, write to us here.',
+  },
+];
+
+export const FOLLOW_UPS: readonly Message[] = [
+  {
+    id: 'f-1',
+    at: '2026-11-03T17:40:00Z',
+    follows: 'm-1',
+    words: 'One change: please be at The Landmark by 17:15, as the doors close at 17:45.',
+  },
+  {
+    id: 'f-2',
+    at: '2026-11-04T09:10:00Z',
+    follows: 'm-1',
+    words: 'The side door on Dorset Square is open from 17:00 too.',
   },
 ];
 
@@ -247,6 +263,7 @@ export interface Visit {
   readerZone: string;
   messages: number;
   notes: readonly HostNote[];
+  followUps: readonly Message[];
   mine: readonly Mine[];
   draft: string;
   draftFailed: boolean;
@@ -320,6 +337,7 @@ const BASE: Visit = {
   readerZone: READER_ZONE,
   messages: 0,
   notes: [],
+  followUps: [],
   mine: [],
   draft: '',
   draftFailed: false,
@@ -646,6 +664,10 @@ const STATES = {
     name: 'A long note',
     starts: { notes: [LONG_NOTE] },
   },
+  followUps: {
+    name: 'Two follow-ups, under the message they follow',
+    starts: { ...MESSAGED, followUps: FOLLOW_UPS },
+  },
   calledOffMessages: {
     name: 'Called off, with the hosts’ messages',
     starts: { phase: 'calledOff', recorded: COMING, view: CLOSED, messages: 3 },
@@ -933,6 +955,7 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'finishedMessages',
         'noBox',
         'noBoxOpen',
+        'followUps',
       ] as const
     ).map(link),
   },
@@ -1032,11 +1055,19 @@ export interface HostEntry {
 /** The hosts' messages and their notes, newest last; a window of none is none. */
 export function hostEntries(visit: Visit): readonly HostEntry[] {
   const messages = visit.messages === 0 ? [] : MESSAGES.slice(-visit.messages);
+  const at = (message: Message): number => Date.parse(message.at);
+  const under = (message: Message): Message[] =>
+    visit.followUps.filter((one) => one.follows === message.id).sort((a, b) => at(a) - at(b));
+  const groups = [
+    ...messages.map((message) => [
+      { message, note: null },
+      ...under(message).map((one) => ({ message: one, note: null })),
+    ]),
+    ...visit.notes.map((note) => [{ message: note, note }]),
+  ];
+  const newest = (group: readonly HostEntry[]): number => at(group[group.length - 1]!.message);
 
-  return [
-    ...messages.map((message) => ({ message, note: null })),
-    ...visit.notes.map((note) => ({ message: note, note })),
-  ].sort((a, b) => Date.parse(a.message.at) - Date.parse(b.message.at));
+  return groups.sort((a, b) => newest(a) - newest(b)).flat();
 }
 
 export function showsMessages(visit: Visit): boolean {

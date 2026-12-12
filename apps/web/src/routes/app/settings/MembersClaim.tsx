@@ -17,10 +17,14 @@ import { useShownLanguage } from '../../../i18n/index.ts';
 import { focusWhenFree } from '../../../layers.ts';
 import type { ClaimOnCard } from './membersCard.ts';
 import { RecordRows } from './RecordRows.tsx';
+import { SupportReference } from '../../../components/SupportReference.tsx';
 
 const cardWords = () => document.querySelector<HTMLElement>('.members-desk .desk-said-lines');
 
 type Ending = { kind: 'withdraw' | 'stop' } | null;
+
+/** A refusal under the card; `reference` only for one that sends the person to Soirely support (sc-138902). */
+type Refusal = { words: string; reference: string | null };
 
 /** The owner claim on Members while no owner is active (sc-6640), for an Administrator; null for anybody else. */
 export function useOwnerClaim(organisationId: string, organisation: string, shown: boolean) {
@@ -31,7 +35,7 @@ export function useOwnerClaim(organisationId: string, organisation: string, show
   const [attempt, setAttempt] = useState(0);
   const [dialog, setDialog] = useState<{ checking: boolean } | null>(null);
   const [ending, setEnding] = useState<Ending>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -80,13 +84,16 @@ export function useOwnerClaim(organisationId: string, organisation: string, show
       } else {
         const key = error instanceof ApiError ? ownerClaimRefusalKey(error.code) : null;
 
-        setRefusal(
-          key == null
-            ? t('ownerClaim.failed')
-            : banner.domain == null
-              ? (error as ApiError).problem.title
-              : t(key, { domain: banner.domain }),
-        );
+        setRefusal({
+          words:
+            key == null
+              ? t('ownerClaim.failed')
+              : banner.domain == null
+                ? (error as ApiError).problem.title
+                : t(key, { domain: banner.domain }),
+          reference:
+            error instanceof ApiError && error.is('owner_claim_managed') ? error.reference : null,
+        });
       }
     }
 
@@ -140,7 +147,7 @@ export function useOwnerClaim(organisationId: string, organisation: string, show
         }}
         onEnded={(words) => {
           setDialog(null);
-          setRefusal(words);
+          setRefusal({ words, reference: null });
           reload();
           focusWhenFree(cardWords);
         }}
@@ -174,9 +181,9 @@ function ClaimUnder({
   withdraw: boolean;
   stop: boolean;
   ending: Ending;
-  refusal: string | null;
+  refusal: Refusal | null;
   onEnding: (ending: Ending) => void;
-  onRefusal: (refusal: string | null) => void;
+  onRefusal: (refusal: Refusal | null) => void;
   onArrive: (banner: OwnerClaimBanner | null) => void;
   onWithdrawn: (banner: OwnerClaimBanner | null, told: boolean) => void;
   onReload: () => void;
@@ -203,7 +210,7 @@ function ClaimUnder({
       if (refused == null) setFailed(t('ownerClaim.failed'));
       else {
         onEnding(null);
-        onRefusal(refused);
+        onRefusal({ words: refused, reference: null });
         onReload();
         focusWhenFree(cardWords);
       }
@@ -215,10 +222,13 @@ function ClaimUnder({
   return (
     <>
       {refusal != null && (
-        <p className="desk-error" role="alert">
-          <Glyph name="alert" size={15} weight={2.2} />
-          {refusal}
-        </p>
+        <div className="members-refused">
+          <p className="desk-error" role="alert">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {refusal.words}
+          </p>
+          <SupportReference reference={refusal.reference} desk />
+        </div>
       )}
       {withdraw && (
         <TextAction

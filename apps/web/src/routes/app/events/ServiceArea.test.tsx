@@ -32,6 +32,7 @@ const EVENT = {
       countryCode: null,
       latitude: null,
       longitude: null,
+      placeId: null,
     },
   },
   arrivalNote: null,

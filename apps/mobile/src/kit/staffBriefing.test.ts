@@ -1,7 +1,8 @@
 import type { StaffEntry } from '@soirely/api-client';
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { copies, offersMark, withShifts } from './staffBriefing.ts';
+import { copies, noteOf, offersMark, withShifts } from './staffBriefing.ts';
 
 const person = (over: Partial<StaffEntry>): StaffEntry =>
   ({
@@ -34,5 +35,25 @@ describe('who can be copied for', () => {
     expect(offersMark(person({}))).toBe(false);
     expect(offersMark(person({ briefingCopy: { by: 'K', at: 'x', marked: false } }))).toBe(true);
     expect(offersMark(person({ briefingCopy: { by: 'K', at: 'x', marked: true } }))).toBe(false);
+  });
+});
+
+describe('the note under a briefing (sc-95657)', () => {
+  const t = ((key: string, values?: { time?: string }) =>
+    values?.time == null ? key : `${key} ${values.time}`) as unknown as TFunction;
+
+  it('reads a stopped number, a held text and a waiting one as the Link column does', () => {
+    expect(noteOf(person({ textsStopped: true }), t)).toBe('staffText.stopped');
+    expect(noteOf(person({ linkText: { state: 'held', until: null } }), t)).toBe('staffText.held');
+    expect(noteOf(person({ linkText: { state: 'waits', until: '09:00' } }), t)).toBe(
+      'staffText.waits 09:00',
+    );
+    expect(noteOf(person({ mobile: null }), t)).toBe('briefing.noMobile');
+  });
+
+  it('shows no held or waiting text once the event is finished', () => {
+    expect(noteOf(person({ linkText: { state: 'held', until: null } }), t, true)).toBeNull();
+    expect(noteOf(person({ linkText: { state: 'waits', until: '09:00' } }), t, true)).toBeNull();
+    expect(noteOf(person({ textsStopped: true }), t, true)).toBe('staffText.stopped');
   });
 });

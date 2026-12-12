@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asCueLinks, asCuePage } from './cues.ts';
+import { asCueLinks, asCuePage, asCueTexts } from './cues.ts';
 
 describe('cue links (sc-3896)', () => {
   const named = { eventId: 'e1', name: 'Tunde', locale: 'en', at: '2027-03-06T14:00:00+01:00' };
@@ -29,7 +29,31 @@ describe('cue links (sc-3896)', () => {
         on: cue,
         later: [cue],
       }),
-    ).toEqual({ kind: 'cues', ...named, role: 'MC', place: null, left: 2, on: cue, later: [cue] });
+    ).toEqual({
+      kind: 'cues',
+      ...named,
+      role: 'MC',
+      place: null,
+      left: 2,
+      on: cue,
+      later: [cue],
+      texts: null,
+    });
+  });
+
+  it('reads Text me (sc-14611), dropping a code it cannot read', () => {
+    const texts = {
+      cues: [{ id: 'i1', title: 'Welcome', startsAt: named.at, text: 'held' }],
+      running: false,
+      country: 'NG',
+      host: 'Ire Events',
+      on: { number: '+234 •••• 4567', channel: 'whatsapp' },
+      code: { number: '+234 •••• 0677', channel: 'sms', codeState: 'gone' },
+      refused: null,
+    };
+
+    expect(asCueTexts(texts)).toEqual({ ...texts, code: null, preview: false });
+    expect(asCueTexts({ ...texts, cues: [{ id: 'i1' }] })).toBeNull();
   });
 
   it('refuses a shape it does not know', () => {

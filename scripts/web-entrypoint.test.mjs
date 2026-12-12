@@ -44,6 +44,17 @@ describe('the web entrypoint', () => {
     expect(conf).toMatch(/location @no_link_card \{\s+return 204;\s+\}/);
   });
 
+  it("serves today's title when a payer's budget link card fails, and keeps /b/ out of search (sc-1300)", () => {
+    const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+    const card = conf.slice(conf.indexOf('location = /_share-card'));
+
+    expect(card).toMatch(/proxy_set_header X-Budget-Share \$soirely_budget_share;/);
+    expect(card).toMatch(
+      /proxy_intercept_errors on;\s+error_page 400 403 404 429 500 502 503 504 = @no_link_card;/,
+    );
+    expect(conf).toMatch(/~\^\/b\/\s+"noindex, nofollow";/);
+  });
+
   it('writes a quote or backslash in a value into config.json as it was given', () => {
     const root = run({ SOIRELY_SCHEME: 'a"b\\c', SOIRELY_GOOGLE_CLIENT_ID: 'x"y' });
 

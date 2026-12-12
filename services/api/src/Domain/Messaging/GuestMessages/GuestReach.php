@@ -83,7 +83,7 @@ final readonly class GuestReach
         return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped): ?PlannedDelivery {
             $guest = $guests[$id->toRfc4122()] ?? null;
 
-            if (null === $guest) {
+            if (null === $guest || $guest->isErased()) {
                 return null;
             }
 
@@ -194,13 +194,14 @@ final readonly class GuestReach
         });
     }
 
-    /** Read again as a text or a WhatsApp message is handed over, since a number can stop them while it waits (sc-3946). */
-    public function refusalAtHandOver(Uuid $organisation, GuestChannel $channel, string $number): ?DeliveryNotSentReason
+    /** Read again as a text or a WhatsApp message is handed over, since a number can stop them while it waits (sc-3946). A number that is no guest agreed by its own code (sc-14611). */
+    public function refusalAtHandOver(Uuid $organisation, GuestChannel $channel, string $number, bool $toGuest = true): ?DeliveryNotSentReason
     {
-        return match ($channel) {
-            GuestChannel::WhatsApp => $this->whatsAppConsents->refusal($organisation, $number),
-            GuestChannel::Texts => [] === $this->guestSuppressions->among($organisation, $channel, [$number]) ? null : DeliveryNotSentReason::OptedOut,
-            GuestChannel::Email => null,
+        return match (true) {
+            GuestChannel::Email === $channel => null,
+            GuestChannel::WhatsApp === $channel && $toGuest => $this->whatsAppConsents->refusal($organisation, $number),
+            [] === $this->guestSuppressions->among($organisation, $channel, [$number]) => null,
+            default => DeliveryNotSentReason::OptedOut,
         };
     }
 

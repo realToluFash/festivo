@@ -86,6 +86,7 @@ final readonly class GuestAudienceResolver implements AudienceResolverInterface
                 WHERE g.event_id = :event
                   AND g.host_id IS NULL
                   AND g.removed_at IS NULL
+                  AND g.erased_at IS NULL
                   AND (:all OR g.id IN (:chosen))
                   AND (CAST(:after AS UUID) IS NULL OR g.id > CAST(:after AS UUID))
                   AND

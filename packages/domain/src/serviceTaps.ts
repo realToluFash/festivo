@@ -29,6 +29,9 @@ export const CONNECTION_TAPS = [
   'queueChange',
   'teamMove',
   'requestAction',
+  'runOut',
+  'markAvailable',
+  'replace',
 ] as const;
 
 export type ConnectionTap = (typeof CONNECTION_TAPS)[number];
@@ -47,6 +50,9 @@ function needsConnection(kind: ServiceTapKind): kind is ConnectionTap {
 export const NEEDS_CONNECTION_KEYS: Partial<Record<ConnectionTap, string>> = {
   startTray: 'service.needsConnection.startTray',
   flaggedTick: 'service.needsConnection.flaggedTick',
+  runOut: 'service.needsConnection.runOut',
+  markAvailable: 'service.needsConnection.markAvailable',
+  replace: 'service.needsConnection.replace',
 };
 
 /** What a tap does now: sent, kept to send later, or refused while the device is No connection, with the key its story shows (null where that story has none yet). */
@@ -110,7 +116,7 @@ function text(value: unknown): string | null {
 
 /** Each plate or item the refusal names, as its own line; any other refusal is one line with its problem's title. */
 export function tapRefusals(problem: TapProblem): TapRefusal[] {
-  if (problem.type === `${ERRORS}tray_not_yours`) {
+  if (problem.type === `${ERRORS}tray_not_yours` || problem.type === `${ERRORS}tray_given`) {
     const name = isRecord(problem.waiter) ? text(problem.waiter.name) : null;
 
     return name == null

@@ -2,9 +2,21 @@ import { listFormat } from '@soirely/domain';
 
 import type { Action, Check, Draft } from './MessagesModel.ts';
 import { CANT_TELL, SMS_ONLY, TO_FIGURES, formatCount } from './MessagesSample.ts';
-import { type ChannelKey, WW, say } from './MessagesWords.ts';
+import { type ChannelKey, W, WW, say } from './MessagesWords.ts';
 
 const IN_TOLD: Record<ChannelKey, string> = { email: 'email', sms: 'text', wa: 'WhatsApp' };
+
+/** The check's told line follows the ticks, listed in the language; with none ticked Soirely tells nobody (sc-3954). */
+export function toldLineOf(channels: Draft['channels'], locale = 'en-US'): string {
+  const ticked = (['email', 'sms', 'wa'] as const).filter((key) => channels[key]);
+  if (ticked.length === 0) return W.nobodyTold;
+
+  return say.toldHowBy(
+    listFormat(locale, { style: 'long', type: 'conjunction' }).format(
+      ticked.map((key) => IN_TOLD[key]),
+    ),
+  );
+}
 
 export type Ask = 'ready' | 'asking' | 'sent' | 'failed';
 
@@ -102,11 +114,7 @@ export function waitsCheckOf(draft: Draft, balance: number, locale = 'en-US'): W
       after: formatCount(balance),
       whatsApp: channels.wa,
     },
-    told: say.toldHowBy(
-      listFormat(locale, { style: 'long', type: 'conjunction' }).format(
-        ticked.map((key) => IN_TOLD[key]),
-      ),
-    ),
+    told: toldLineOf(channels, locale),
     either: channels.email,
     waiting,
     way: wayOf(channels),

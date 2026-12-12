@@ -249,6 +249,7 @@ export type ProblemKind =
   | 'group'
   | 'twice'
   | 'onList'
+  | 'gone'
   | 'refused';
 
 export type FixOutcome = 'create' | 'drop' | 'skip' | 'update' | 'merge';
@@ -266,10 +267,11 @@ export interface Draft {
   update: string | null;
 }
 
-/** One fix: `key` names its words, `value` fills them, `patch` is what it changes on the row. */
+/** One fix: `key` names its words, `value` fills them, `done` fills them once decided when it differs, `patch` is what it changes on the row. */
 export interface ImportFix {
   key: string;
   value?: string | number;
+  done?: string;
   outcome: FixOutcome;
   patch?: Partial<Omit<Draft, 'row'>>;
 }
@@ -286,6 +288,8 @@ export interface ProblemDetail {
   same?: 'email' | 'mobile';
   listed?: string;
   field?: string;
+  group?: string;
+  verb?: RefusedVerb;
 }
 
 export interface ImportProblem {
@@ -317,7 +321,11 @@ export interface ImportContext {
   guests: readonly ListedGuest[];
   /** The country a number with no code is most likely from when no number in the file names one. */
   homeCountry: string | null;
+  /** Rows the API refused because the guest they updated was deleted, each with that guest's id (sc-129650). */
+  gone?: ReadonlyMap<number, string>;
 }
+
+const NAME_SHOWN = 36;
 
 const NUMBER_WORDS: Readonly<Record<string, number>> = {
   one: 1,
@@ -661,6 +669,13 @@ export function callingCodeOf(country: string): string {
   return known == null ? '' : `+${getCountryCallingCode(known)}`;
 }
 
+/** A name past the maximum is shown cut, as the Fix rows demo has it, so it never fills the row. */
+export function shownName(name: string): string {
+  return nameLength(name) > GUEST_NAME_MAXIMUM
+    ? `${upToVisible(name.trim(), NAME_SHOWN).trimEnd()}…`
+    : name;
+}
+
 export function analyse(
   rows: readonly SheetRow[],
   columns: readonly ImportColumn[],
@@ -668,6 +683,8 @@ export function analyse(
 ): Analysis {
   const phones = rows.map((row) => readPhone(cellsOf(row, columns, 'phone')[0] ?? ''));
   const common = mostCommonCountry(phones) ?? phoneCountry(context.homeCountry);
+  const goneIds = new Set(context.gone?.values());
+  const guests = context.guests.filter((guest) => !goneIds.has(guest.id));
   const byEmail = new Map<string, number>();
   const byMobile = new Map<string, number>();
   const drafts: Draft[] = [];
@@ -732,6 +749,8 @@ export function analyse(
                 {
                   key: 'addCode',
                   value: callingCodeOf(common),
+                  done:
+                    parsePhoneNumberFromString(added.number)?.formatInternational() ?? added.number,
                   outcome: 'create' as const,
                   patch: { mobile: added },
                 },
@@ -756,7 +775,7 @@ export function analyse(
       found.unshift({
         kind: 'noName',
         detail: {},
-        inFile: [emailCell, phone.kind === 'none' ? '' : (phoneText ?? '')]
+        inFile: [emailCell, (cellsOf(row, columns, 'phone')[0] ?? '').trim()]
           .filter((one) => one !== '')
           .join(' · '),
         fixes: [
@@ -787,7 +806,7 @@ export function analyse(
       found.unshift({
         kind: 'longName',
         detail: { count: nameLength(nameCell) },
-        inFile: nameCell,
+        inFile: shownName(nameCell),
         fixes: [
           { key: 'cut', value: GUEST_NAME_MAXIMUM, outcome: 'create', patch: { fullName: cut } },
         ],
@@ -814,7 +833,8 @@ export function analyse(
       });
 
     const notes = cellsOf(row, columns, 'note');
-    const dietary = readDietary(cellsOf(row, columns, 'dietary').join(', '));
+    const dietaryCell = cellsOf(row, columns, 'dietary').join(', ');
+    const dietary = readDietary(dietaryCell);
     draft.allergies = dietary.allergies;
     draft.diet = dietary.diet;
     draft.note = notes.length === 0 ? null : notes.join(' · ');
@@ -886,32 +906,44 @@ export function analyse(
       }
     }
 
+    const phoneCell = (cellsOf(row, columns, 'phone')[0] ?? '').trim();
     const email = (draft.email ?? '').toLowerCase();
     const mobile = draft.mobile?.number ?? '';
-    const listed = context.guests.find(
+    const listed = guests.find(
       (guest) =>
         (email !== '' && guest.email != null && guest.email.toLowerCase() === email) ||
         (mobile !== '' && guest.mobile === mobile),
     );
     const firstByEmail = email === '' ? undefined : byEmail.get(email);
     const firstByMobile = mobile === '' ? undefined : byMobile.get(mobile);
+    const fileDetail = {
+      ...(groupCell.trim() === '' ? {} : { group: groupCell.trim() }),
+      ...(dietaryCell === '' ? {} : { typed: dietaryCell }),
+    };
     if (listed != null) {
       const same = email !== '' && listed.email?.toLowerCase() === email ? 'email' : 'mobile';
       found.push({
         kind: 'onList',
-        detail: { listed: listed.fullName, same },
-        inFile: [draft.email, draft.mobile?.number].filter((one) => one != null).join(' · '),
+        detail: { listed: listed.fullName, same, ...fileDetail },
+        inFile: [emailCell.trim(), phoneCell].filter((one) => one !== '').join(' · '),
         fixes: [
           { key: 'skip', outcome: 'skip' },
           { key: 'update', outcome: 'update', patch: { update: listed.id } },
         ],
+      });
+    } else if (context.gone?.has(row.row) === true) {
+      found.push({
+        kind: 'gone',
+        detail: fileDetail,
+        inFile: [emailCell.trim(), phoneCell].filter((one) => one !== '').join(' · '),
+        fixes: [{ key: 'addNew', outcome: 'create' }],
       });
     } else if (firstByEmail != null || firstByMobile != null) {
       const first = firstByEmail ?? firstByMobile ?? row.row;
       found.push({
         kind: 'twice',
         detail: { first, same: firstByEmail != null ? 'email' : 'mobile' },
-        inFile: firstByEmail != null ? (draft.email ?? '') : (draft.mobile?.number ?? ''),
+        inFile: firstByEmail != null ? emailCell.trim() : phoneCell,
         fixes: [{ key: 'keepOne', value: first, outcome: 'merge' }],
       });
     }
@@ -924,25 +956,69 @@ export function analyse(
         ...one,
         id: `${row.row}:${one.kind}`,
         row: row.row,
-        name: nameCell === '' ? null : nameCell,
+        name: nameCell === '' ? null : shownName(nameCell),
       });
   });
 
   return { drafts, problems };
 }
 
-/** A row the API refused that the device found nothing wrong with: each field as a problem of its own, with what can be left out. */
+const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
+  noName: 'fullName',
+  longName: 'fullName',
+  email: 'email',
+  noCode: 'mobile',
+  phoneLength: 'mobile',
+  companions: 'companions',
+  dietary: 'needs',
+  group: 'group',
+  twice: null,
+  onList: null,
+  gone: null,
+  refused: null,
+};
+
+/** The press a refusal answered, kept with each refused field so its sentence never follows a later press (sc-130913). */
+export type RefusedVerb = Exclude<ImportVerb, 'nothing'>;
+
+/** Every field the API refused in this import, by row, each with the press that refused it. */
+export type Refusals = ReadonlyMap<number, ReadonlyMap<string, RefusedVerb>>;
+
+/** The refusals once a press is refused too: its rows join the earlier ones, which none of it takes back (sc-132259). */
+export function addRefusals(
+  was: Refusals,
+  rows: ReadonlyMap<number, ReadonlySet<string>>,
+  verb: RefusedVerb,
+): Refusals {
+  const next = new Map(was);
+
+  for (const [row, fields] of rows) {
+    const known = new Map(next.get(row));
+    for (const field of fields) known.set(field, verb);
+    next.set(row, known);
+  }
+
+  return next;
+}
+
+/** A field the API refused that the device found nothing wrong with: each field as a problem of its own, with what can be left out. */
 export function withRefusals(
   analysis: Analysis,
-  refused: ReadonlyMap<number, ReadonlySet<string>>,
+  refused: Refusals,
+  rows: readonly SheetRow[],
+  columns: readonly ImportColumn[],
 ): Analysis {
   const problems = [...analysis.problems];
 
   for (const [row, fields] of refused) {
     const draft = analysis.drafts.find((one) => one.row === row);
-    if (draft == null || problems.some((one) => one.row === row)) continue;
-    for (const field of fields) {
-      if (field === 'listed' || field === 'update') continue;
+    const sheetRow = rows.find((one) => one.row === row);
+    if (draft == null || sheetRow == null) continue;
+    const found = new Set(
+      problems.filter((one) => one.row === row).map((one) => FIELD_OF_KIND[one.kind]),
+    );
+    for (const [field, verb] of fields) {
+      if (field === 'listed' || field === 'update' || found.has(field)) continue;
       const empties: Partial<Record<string, ImportFix>> = {
         email: { key: 'emailEmpty', outcome: 'create', patch: { email: null } },
         mobile: { key: 'phoneEmpty', outcome: 'create', patch: { mobile: null } },
@@ -957,10 +1033,10 @@ export function withRefusals(
       problems.push({
         id: `${row}:refused:${field}`,
         row,
-        name: draft.fullName === '' ? null : draft.fullName,
+        name: draft.fullName === '' ? null : shownName(draft.fullName),
         kind: 'refused',
-        detail: { field },
-        inFile: inFileOf(draft, field),
+        detail: { field, verb },
+        inFile: inFileOf(sheetRow, columns, field),
         fixes: fix == null ? [] : [fix],
       });
     }
@@ -969,22 +1045,58 @@ export function withRefusals(
   return { drafts: analysis.drafts, problems };
 }
 
-function inFileOf(draft: Draft, field: string): string {
+/** The decisions left once the API refused fields the host had already decided a fix for, so those rows open again in Fix rows. */
+export function undecideRefused(
+  analysis: Analysis,
+  decisions: Decisions,
+  refused: ReadonlyMap<number, ReadonlySet<string>>,
+): Decisions {
+  const reopened = new Set(
+    analysis.problems
+      .filter((one) => {
+        const fields = refused.get(one.row);
+        if (one.kind === 'onList') return fields?.has('update') === true;
+        const field = FIELD_OF_KIND[one.kind];
+        return field != null && fields?.has(field) === true;
+      })
+      .map((one) => one.id),
+  );
+
+  return Object.fromEntries(Object.entries(decisions).filter(([id]) => !reopened.has(id)));
+}
+
+/** The guest each row refused with `update` was updating, so the reloaded list never matches the row to them again. */
+export function goneGuests(
+  analysis: Analysis,
+  decisions: Decisions,
+  refused: ReadonlyMap<number, ReadonlySet<string>>,
+): Map<number, string> {
+  const gone = new Map<number, string>();
+
+  for (const problem of analysis.problems) {
+    if (problem.kind !== 'onList' || refused.get(problem.row)?.has('update') !== true) continue;
+    const id = decidedFix(problem, analysis.problems, decisions)?.patch?.update;
+    if (id != null) gone.set(problem.row, id);
+  }
+
+  return gone;
+}
+
+function inFileOf(row: SheetRow, columns: readonly ImportColumn[], field: string): string {
+  const first = (meaning: ImportMeaning) => cellsOf(row, columns, meaning)[0] ?? '';
   switch (field) {
     case 'email':
-      return draft.email ?? '';
+      return first('email');
     case 'mobile':
-      return draft.mobile?.number ?? '';
+      return first('phone');
     case 'group':
-      return draft.group == null ? '' : 'name' in draft.group ? draft.group.name : '';
+      return first('group');
     case 'companions':
-      return String(draft.companions);
+      return first('companions');
     case 'needs':
-      return [...draft.allergies, ...draft.diet, draft.note ?? '']
-        .filter((one) => one !== '')
-        .join(', ');
+      return [...cellsOf(row, columns, 'dietary'), ...cellsOf(row, columns, 'note')].join(', ');
     default:
-      return draft.fullName;
+      return shownName(first('name'));
   }
 }
 
@@ -1037,10 +1149,155 @@ export function shownProblems(
 ): ImportProblem[] {
   if (filter === 'all') return [...problems];
   const decided = filter === 'decided';
+  const closed = closedRows(problems, decisions);
 
-  return problems.filter(
-    (problem) => (decidedFix(problem, problems, decisions) != null) === decided,
+  return problems.filter((problem) => !stillOpen(problem, decisions, closed) === decided);
+}
+
+function closedRows(problems: readonly ImportProblem[], decisions: Decisions): Set<number> {
+  const closed = new Set<number>();
+  for (const problem of problems) {
+    const own = decisions[problem.id];
+    if (own == null) continue;
+    const fix = fixesOf(problem).find((one) => fixId(one) === own);
+    if (fix?.outcome === 'drop' || fix?.outcome === 'skip') closed.add(problem.row);
+  }
+
+  return closed;
+}
+
+const LIKE_KINDS: ReadonlySet<ProblemKind> = new Set<ProblemKind>(['noCode', 'group', 'dietary']);
+
+/** Letter for letter, ends trimmed: a looser match would put a fix on a row whose own buttons never offered it (sc-147758). */
+function likeKey(problem: ImportProblem, fix: ImportFix): string | null {
+  if (!LIKE_KINDS.has(problem.kind) || fix.outcome === 'drop') return null;
+  const like = problem.kind === 'noCode' ? '' : problem.inFile.trim();
+
+  return [problem.kind, like, fixId(fix), String(fix.value ?? '')].join('\n');
+}
+
+function ownFix(problem: ImportProblem, decisions: Decisions): ImportFix | null {
+  const own = decisions[problem.id];
+
+  return own == null ? null : (fixesOf(problem).find((fix) => fixId(fix) === own) ?? null);
+}
+
+function stillOpen(
+  problem: ImportProblem,
+  decisions: Decisions,
+  closed: ReadonlySet<number>,
+): boolean {
+  return ownFix(problem, decisions) == null && !closed.has(problem.row);
+}
+
+export function likeProblems(
+  problems: readonly ImportProblem[],
+  decisions: Decisions,
+  id: string,
+): string[] {
+  const at = problems.find((problem) => problem.id === id);
+  const fix = at == null ? null : ownFix(at, decisions);
+  const key = at == null || fix == null ? null : likeKey(at, fix);
+  if (key == null) return [];
+  const closed = closedRows(problems, decisions);
+
+  return problems
+    .filter(
+      (other) =>
+        other.id !== id &&
+        stillOpen(other, decisions, closed) &&
+        other.fixes.some((one) => likeKey(other, one) === key),
+    )
+    .map((other) => other.id);
+}
+
+export function applyLike(decisions: Decisions, ids: readonly string[], key: string): Decisions {
+  return { ...decisions, ...Object.fromEntries(ids.map((id) => [id, key])) };
+}
+
+export interface Bulk {
+  key: string;
+  ids: readonly string[];
+}
+
+export type Bulks = Readonly<Record<string, Bulk>>;
+
+/** The problems a press decided that are still decided by it, which Undo all returns. */
+export function stillBulk(bulk: Bulk | undefined, decisions: Decisions): string[] {
+  return bulk == null ? [] : bulk.ids.filter((id) => decisions[id] === bulk.key);
+}
+
+export function forgetProblem(bulks: Bulks, id: string): Bulks {
+  return Object.fromEntries(
+    Object.entries(bulks)
+      .filter(([at]) => at !== id)
+      .map(([at, bulk]) => [at, { ...bulk, ids: bulk.ids.filter((one) => one !== id) }]),
   );
+}
+
+export interface UndonePress {
+  decisions: Decisions;
+  bulks: Bulks;
+  back: readonly string[];
+}
+
+export function undoPress(decisions: Decisions, bulks: Bulks, id: string): UndonePress {
+  const back = stillBulk(bulks[id], decisions);
+  const gone = new Set(back);
+  const left = Object.fromEntries(Object.entries(bulks).filter(([at]) => at !== id));
+
+  return {
+    decisions: Object.fromEntries(Object.entries(decisions).filter(([at]) => !gone.has(at))),
+    bulks: back.reduce(forgetProblem, left),
+    back,
+  };
+}
+
+export type LikeOffer = { kind: 'apply' | 'undoAll'; count: number } | null;
+
+/** How many problems still to decide offer each fix, counted once per screen so a 5,000-row file never walks every row per row. */
+export type LikeCounts = ReadonlyMap<string, number>;
+
+export function likeCounts(problems: readonly ImportProblem[], decisions: Decisions): LikeCounts {
+  const closed = closedRows(problems, decisions);
+  const counts = new Map<string, number>();
+  for (const problem of problems) {
+    if (!stillOpen(problem, decisions, closed)) continue;
+    for (const fix of problem.fixes) {
+      const key = likeKey(problem, fix);
+      if (key != null) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+}
+
+export function likeOffer(
+  problem: ImportProblem,
+  decisions: Decisions,
+  bulks: Bulks,
+  counts: LikeCounts,
+): LikeOffer {
+  const back = stillBulk(bulks[problem.id], decisions);
+  if (back.length > 0) return { kind: 'undoAll', count: back.length };
+  const fix = ownFix(problem, decisions);
+  const key = fix == null ? null : likeKey(problem, fix);
+  const count = key == null ? 0 : (counts.get(key) ?? 0);
+
+  return count > 0 ? { kind: 'apply', count } : null;
+}
+
+/** Still to decide keeps the problem just decided in view while it offers a press (sc-147758). */
+export function shownHeld(
+  problems: readonly ImportProblem[],
+  decisions: Decisions,
+  filter: ImportFilter,
+  held: string | null,
+): ImportProblem[] {
+  if (filter !== 'open' || held == null) return shownProblems(problems, decisions, filter);
+  const closed = closedRows(problems, decisions);
+
+  return problems.filter((problem) => problem.id === held || stillOpen(problem, decisions, closed));
 }
 
 export type RowFate = 'create' | 'update' | 'skip' | 'drop' | 'merge' | 'open';
@@ -1129,6 +1386,16 @@ export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
     openRows,
     people,
   };
+}
+
+/** What Create's primary button does: create someone, only update, or nothing at all (sc-127304). */
+export type ImportVerb = 'create' | 'update' | 'nothing';
+
+export function importVerbOf(plan: Pick<ImportPlan, 'created' | 'updated' | 'open'>): ImportVerb {
+  if (plan.created > 0) return 'create';
+  if (plan.updated > 0) return 'update';
+
+  return plan.open > 0 ? 'create' : 'nothing';
 }
 
 export function importRowOf(draft: Draft): ImportRow {

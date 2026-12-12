@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -222,6 +223,12 @@ class Writes(Base):
             actions.claim(self.as_("dev2"), args(story="sc-1"))
         self.assertEqual(self.state(1), "Ready For Dev")
         self.assertEqual(self.fake.comments, [])
+
+    def test_the_developer_on_the_mac_claims_a_story_without_the_xcode_label(self):
+        self.fake.add(1, "Ready For Dev", [])
+        with mock.patch("soirely_queue.machine.has_xcode", return_value=True):
+            actions.claim(self.as_("dev5"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "In Progress")
 
     def test_a_tester_without_xcode_never_takes_over_a_stale_claim_that_needs_ios(self):
         self.fake.add(1, "In QA", ["needs ios"])
@@ -1379,6 +1386,29 @@ class Merging(Base):
         body = post.call_args.args[4]
         self.assertEqual(github.verdict({"body": body}), {"verdict": "pass", "sha": HEAD})
 
+    def test_the_summary_is_read_from_its_file(self):
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with tempfile.NamedTemporaryFile("w", suffix=".md") as summary, \
+                mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}) as post, \
+                mock.patch("soirely_queue.sync.sync_github"), \
+                mock.patch("soirely_queue.actions.Context",
+                           lambda db, role, cache: self.as_(role)), \
+                mock.patch("sys.stdin", io.StringIO("")), redirect_stdout(io.StringIO()):
+            summary.write("| AC bullet | Code | Test | |\n")
+            summary.flush()
+            cli.write(actions.review)(
+                mock.Mock(db=self.db, role="lead"),
+                args(pr=9, verdict="pass", findings=None, qa=None, text=None,
+                     summary=summary.name))
+            self.assertIn("## Review (from lead)\n\n| AC bullet | Code | Test | |",
+                          post.call_args.args[4])
+            open(summary.name, "w").close()
+            with self.assertRaisesRegex(actions.Refused, "is empty"):
+                actions.review(self.as_("lead"), args(pr=9, verdict="pass", findings=None,
+                                                      qa=None, text=None, summary=summary.name))
+
     def test_a_pass_on_a_follow_up_leaves_the_story_and_wakes_no_tester(self):
         for state in ("Ready For QA", "In QA", "Failed QA", "Passsed QA", "Done"):
             self.fake.add(1, state, ["dev2"])
@@ -2007,6 +2037,24 @@ class OpsOwnsItsTickets(Base):
         with self.assertRaisesRegex(actions.Refused, "ready for review"):
             actions.pr_create(self.as_("ops"), args(head="b", title="t", text="x", draft=True))
 
+    def test_ops_opens_another_roles_story_only_from_an_ops_branch(self):
+        self.fake.add(1, "Passsed QA", ["dev2"])
+        self.fake.add(2, "In Progress", ["ops"])
+        with mock.patch("soirely_queue.github.create_pr", return_value="u") as created:
+            with self.assertRaisesRegex(actions.Refused, "push the branch as ops/sc-1-<slug>"):
+                actions.pr_create(self.as_("ops"), args(
+                    head="test/sc-1-checks", title="test: qa4's checks (sc-1)", text=BODY,
+                    draft=False))
+            created.assert_not_called()
+            for head, title in (("ops/sc-1-checks", "test: qa4's checks (sc-1)"),
+                                ("chore/sc-2/stacks", "chore: stacks (sc-2)"),
+                                ("chore/stacks", "chore: stacks")):
+                actions.pr_create(self.as_("ops"), args(head=head, title=title, text=BODY,
+                                                        draft=False))
+            actions.pr_create(self.as_("dev2"), args(
+                head="test/sc-1-checks", title="test: a check (sc-1)", text=BODY, draft=False))
+        self.assertEqual(created.call_count, 4)
+
     def test_a_body_without_the_five_headings_does_not_open(self):
         fenced = BODY.replace("## Risks", "```\n## Risks\n```")
         with mock.patch("soirely_queue.github.create_pr") as created:
@@ -2610,3 +2658,45 @@ class DesignPullRequests(Base):
         reviews = {w["pr"] for w in store.waiting(self.db, "lead") if w["kind"] == "review"}
         # The story In Review still has no pull request of its own, and is flagged as one.
         self.assertEqual(reviews, set(range(21, 21 + len(self.STATES))) | {None})
+
+
+class CounselMarketingAndStudio(Base):
+    def may(self, role):
+        return {command for command, allowed in roles.MAY.items() if role in allowed}
+
+    def test_counsel_and_marketing_comment_and_amend_and_nothing_more(self):
+        for role in ("legal", "mkt"):
+            self.assertEqual(self.may(role), {"comment", "note", "permission-ask", "edit"})
+
+    def test_the_studio_comments_and_nothing_more(self):
+        self.assertEqual(self.may("studio"), {"comment", "note", "permission-ask"})
+
+    def test_none_of_them_moves_a_story_and_each_has_its_own_skill(self):
+        for role in ("legal", "mkt", "studio"):
+            self.assertNotIn(role, roles.MOVES)
+            self.assertEqual(roles.invoke(role), f"/{roles.ROLES[role]['skill']}")
+
+    def test_counsel_and_marketing_add_a_dated_section_and_replace_nothing(self):
+        for role in roles.DATED_ONLY:
+            with self.assertRaisesRegex(actions.Refused, "adds a dated section"):
+                actions.edit(self.as_(role), args(targets=["sc-1"], section="AC", dated=None,
+                                                  replace=None, with_=None, dry=False,
+                                                  text="x"))
+            with self.assertRaisesRegex(actions.Refused, "adds a dated section"):
+                actions.edit(self.as_(role), line_edit(["sc-1"], "a", "b"))
+
+    def test_a_dated_section_from_counsel_is_added(self):
+        self.fake.add(1, "Waiting On Owner")
+        said = actions.edit(self.as_("legal"), args(targets=["sc-1"], section=None,
+                                                    dated="Decided, 10 Dec (owner)",
+                                                    replace=None, with_=None, dry=False,
+                                                    text="The owner accepted it."))
+        self.assertIn("added Decided, 10 Dec (owner)", said)
+        self.assertIn("- works", self.fake.raw[1]["description"])
+
+    def test_the_legal_sweep_matches_whole_words(self):
+        from soirely_queue import digests
+        page = {"name": "Pricing page shows the founding offer in a message", "epic": "Site"}
+        age = {"name": "Sign-up asks for a minimum age", "epic": "Accounts"}
+        self.assertFalse(digests.mentions(page, digests.LEGAL_WORDS))
+        self.assertTrue(digests.mentions(age, digests.LEGAL_WORDS))

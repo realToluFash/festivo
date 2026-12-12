@@ -2,7 +2,14 @@ import { initials } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -24,6 +31,7 @@ import {
   ROWS_LANGUAGES,
   ROWS_NAMES,
   ROWS_SIZES,
+  labelGrowth,
   labelSize,
   rowType,
   rowsScale,
@@ -88,7 +96,7 @@ export function RowsSizeScreen({ start }: { start: RowsSizeStart }) {
             row={row}
             first={index === 0}
             dense={dense}
-            scale={scale}
+            grow={(label) => labelGrowth(size, Platform.OS, fontScale, label)}
             cap={cap}
             organisation={ORGANISATION_NAMES[name]}
           />
@@ -150,21 +158,21 @@ function DemoRow({
   row,
   first,
   dense,
-  scale,
+  grow,
   cap,
   organisation,
 }: {
   row: RowWords;
   first: boolean;
   dense: boolean;
-  scale: number;
+  grow: (label: number) => number;
   cap: number;
   organisation: string;
 }) {
   const type = rowType(dense);
   const side = rowSide(dense);
   const [room, setRoom] = useState(0);
-  const titleStart = labelStart(type.title, scale, cap);
+  const titleStart = labelStart(type.title, grow(type.title), cap);
   const [title, setTitle] = useState(titleStart);
 
   return (
@@ -204,7 +212,7 @@ function DemoRow({
         <DemoLabel
           text={row.line}
           size={type.line}
-          start={lineStart(type.line, scale, cap, title)}
+          start={lineStart(type.line, grow(type.line), cap, title)}
           room={room}
           weight="medium"
           secondary
@@ -238,7 +246,7 @@ function DemoLabel({
     widths: {},
   });
   const key = `${start}|${text}`;
-  const each = piecesIn([text]);
+  const each = piecesIn([text], Platform.OS);
   const widths = measured.key === key ? measured.widths : {};
   const widest = each.every((word) => widths[word] != null)
     ? Math.max(...each.map((word) => widths[word] ?? 0))

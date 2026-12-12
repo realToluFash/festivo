@@ -29,6 +29,7 @@ const organisation: Membership = {
   locale: 'en',
   plan: 'free',
   subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+  features: [],
   currency: 'NGN',
   timezone: 'Africa/Lagos',
   role: { id: 'role_1', seededAs: 'owner', name: null },
@@ -65,6 +66,7 @@ describe('saving the Organisation page', () => {
       id: 'org_1',
       plan: 'free' as const,
       subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
       name: 'Ìrè',
     }));
 
@@ -79,6 +81,7 @@ describe('saving the Organisation page', () => {
       id: 'org_1',
       plan: 'free' as const,
       subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
       locale: 'fr',
     }));
 
@@ -97,6 +100,7 @@ describe('saving the Organisation page', () => {
       id: 'org_1',
       plan: 'free' as const,
       subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+      features: [],
       name: 'Ìrè',
     }));
 
@@ -207,20 +211,21 @@ describe('the Organisation card', () => {
     expect(cardWords(i18n.t, details, null)).toEqual({
       says: 'Ìrè Events',
       line: 'hello@ire.events',
-      said: false,
+      read: null,
     });
   });
 
   it('says what was saved, or who owns it now, until the page is left', () => {
-    expect(cardWords(i18n.t, details, { kind: 'saved', words: 'Saved.' })).toEqual({
+    const words = savedWords(i18n.t, details, details);
+    expect(cardWords(i18n.t, details, { kind: 'saved', words })).toEqual({
       says: 'Saved',
-      line: 'Saved.',
-      said: true,
+      line: words,
+      read: words,
     });
     expect(cardWords(i18n.t, details, { kind: 'transferred', to: 'Priya Shah' })).toEqual({
       says: 'Priya Shah is now the owner',
       line: 'You are an Admin. You both have an email saying so.',
-      said: true,
+      read: 'Priya Shah is now the owner. You are an Admin. You both have an email saying so.',
     });
   });
 

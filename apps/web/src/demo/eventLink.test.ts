@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AREA_LINK_PAGE,
+  AREA_LINK_STATES,
   EVENT_IN,
   LINK_PAGE,
   LINK_STATES,
   WORKING_IN,
   answerOf,
+  areaLinkStateOf,
   eventOrgOf,
   linkStateOf,
   moveOf,
@@ -39,6 +42,23 @@ describe('an event link from another organisation at a desk', () => {
   it('links every state from the demo home', () => {
     expect(LINK_PAGE.states.map(({ to }) => to)).toEqual(
       LINK_STATES.map((state) => `/demo/events/evt-wed-4?link=${state}`),
+    );
+  });
+});
+
+describe('a link to an event’s Messages from another organisation at a desk, sc-133431', () => {
+  it('moves a role that may not open Messages, as one that may', () => {
+    expect(moveOf(answerOf('refused', 0), eventOrgOf('refused'), WORKING_IN)).toBe(EVENT_IN);
+  });
+
+  it('reads refused only as an area link', () => {
+    expect(areaLinkStateOf('refused')).toBe('refused');
+    expect(linkStateOf('refused')).toBeNull();
+  });
+
+  it('links every state from the demo home', () => {
+    expect(AREA_LINK_PAGE.states.map(({ to }) => to)).toEqual(
+      AREA_LINK_STATES.map((state) => `/demo/events/evt-wed-4/messages?link=${state}`),
     );
   });
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff;
 
 use App\Audit\Auditor;
+use App\Domain\Staff\Link\Text\StaffLinkTextWithdrawal;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\ShiftNotice\ShiftNotices;
 use App\Entity\Event;
@@ -48,6 +49,7 @@ final readonly class StaffRoster
         private ClockInterface $clock,
         private ShiftAttendanceRepository $shiftAttendanceRepository,
         private StaffRateRepository $staffRateRepository,
+        private StaffLinkTextWithdrawal $staffLinkTextWithdrawal,
     ) {
     }
 
@@ -122,6 +124,7 @@ final readonly class StaffRoster
             }
 
             $this->audit(self::REMOVED, $entry, $by);
+            $this->staffLinkTextWithdrawal->withdraw($entry);
             $this->shiftNotices->removed($entry);
             $this->staffPlan->release($entry);
             $ownRate = $this->staffRateRepository->findOneBy(['person' => $entry]);

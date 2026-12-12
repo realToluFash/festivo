@@ -10,7 +10,6 @@ import {
   normaliseDomain,
   organisationChanges,
   organisationProblem,
-  timezoneLabel,
   typedNameMatches,
   withCurrent,
 } from '@soirely/domain';
@@ -22,6 +21,7 @@ import { SAMPLE } from './rules.ts';
 import { HELD_STEPS, type HeldStep } from './security.ts';
 import { type DemoLink, VIEWERS, type Viewer, settingsPath } from './settings.ts';
 import { type Role, roleOf } from './signInRules.ts';
+import { heldZoneName, ZONE_LISTS, type ZoneLanguage } from './zoneRows.ts';
 
 export const DETAILS_WORDS = {
   details: 'Details',
@@ -182,6 +182,45 @@ export const HOLDS: Record<Hold, { line: string; step: HeldStep }> = {
   },
 };
 
+/** The time zone list's states (sc-125903): what is typed in its search, and in which language. */
+export const ZONE_STATES = {
+  zone: { typed: '', language: 'en', name: 'The list, Lagos chosen' },
+  zoneCity: { typed: 'New York', language: 'en', name: 'Found by city: “New York”' },
+  zoneCountry: { typed: 'Iran', language: 'en', name: 'Found by country: “Iran”' },
+  zoneCountryPt: { typed: 'Irão', language: 'pt', name: 'Found by country in Portuguese: “Irão”' },
+  zoneOffset: {
+    typed: '+5',
+    language: 'en',
+    name: 'Found by offset: “+5”, +05:00, +05:30 and +05:45',
+  },
+  zoneFormer: { typed: 'Calcutta', language: 'en', name: 'Found by a former name: “Calcutta”' },
+  zoneFormerPt: {
+    typed: 'Calcutta',
+    language: 'pt',
+    name: 'A former name in Portuguese: Índia · ex-Calcutta',
+  },
+  zoneUtc: { typed: 'UTC', language: 'en', name: 'UTC: the city and offset, no country' },
+  zoneNone: { typed: 'Atlantis', language: 'en', name: 'No match: “Atlantis”' },
+  zoneOffsetNone: { typed: '+13:15', language: 'en', name: 'No match: “+13:15”' },
+  zoneHeld: {
+    typed: '',
+    language: 'en',
+    name: 'A held zone the list lacks: Calcutta, its city alone',
+  },
+  zoneFr: { typed: '+5', language: 'fr', name: 'French, the longest rows: “+5”' },
+} as const satisfies Record<string, { typed: string; language: ZoneLanguage; name: string }>;
+
+type ZoneState = keyof typeof ZONE_STATES;
+
+const ZONE_STATES_LIST = Object.keys(ZONE_STATES) as ZoneState[];
+
+function isZoneState(name: string | null): name is ZoneState {
+  return name != null && Object.hasOwn(ZONE_STATES, name);
+}
+
+/** A zone held in the spelling a venue gave it, which the list does not carry. */
+export const HELD_SPELLING = 'Asia/Calcutta';
+
 export const GENERAL_STATES = [
   'edit',
   'contactError',
@@ -211,6 +250,7 @@ export const GENERAL_STATES = [
   'domainStopped',
   'deleteUncounted',
   'domainBoth',
+  ...ZONE_STATES_LIST,
 ] as const;
 
 export type GeneralState = (typeof GENERAL_STATES)[number];
@@ -284,6 +324,10 @@ export interface GeneralStart {
   leads: readonly string[];
   /** Leave's row checking what the member leads, held for the link to show it, before its Ask opens (sc-120407). */
   leaveChecking: boolean;
+  /** The time zone list open with this typed in its search (sc-125903). */
+  zone: { typed: string; language: ZoneLanguage } | null;
+  /** The zone the organisation holds, when not the sample's. */
+  timezone: string | null;
 }
 
 export const TRANSFERRED_TO = 'Priya Shah';
@@ -291,6 +335,8 @@ export const YOUR_DOMAIN = domainOf(SAMPLE.email) ?? DOMAIN;
 
 const AT_REST: Omit<GeneralStart, 'role' | 'hand' | 'leads'> = {
   leaveChecking: false,
+  zone: null,
+  timezone: null,
   hold: null,
   said: null,
   dialog: null,
@@ -329,6 +375,17 @@ export function generalStart(
       ? { ...page, hold: name === 'heldTwoFactor' ? 'twoFactor' : 'linking' }
       : page;
   if (name == null || role === 'Member') return page;
+  if (isZoneState(name)) {
+    const { typed, language } = ZONE_STATES[name];
+
+    return {
+      ...page,
+      dialog: 'details',
+      picking: 'timezone',
+      zone: { typed, language },
+      timezone: name === 'zoneHeld' ? HELD_SPELLING : null,
+    };
+  }
 
   switch (name) {
     case 'edit':
@@ -455,9 +512,10 @@ export function choicesOf(field: Picked): readonly Choice[] {
   made ??= {
     countryCode: countryChoices(SHOWN_IN),
     currency: currencyChoices(SAMPLE_DETAILS.currency, SHOWN_IN, DETAILS_WORDS.currencyRetired),
-    timezone: withCurrent(Intl.supportedValuesOf('timeZone'), SAMPLE_DETAILS.timezone).map(
-      (zone) => ({ code: zone, name: timezoneLabel(zone) }),
-    ),
+    timezone: withCurrent(
+      ZONE_LISTS.en.map((zone) => zone.id),
+      SAMPLE_DETAILS.timezone,
+    ).map((zone) => ({ code: zone, name: heldZoneName(zone, ZONE_LISTS.en) })),
     locale: languageChoices((key) => LANGUAGE_NAMES[key] ?? key),
   };
 
@@ -465,6 +523,8 @@ export function choicesOf(field: Picked): readonly Choice[] {
 }
 
 export function choiceName(field: Picked, code: string): string {
+  if (field === 'timezone') return heldZoneName(code, ZONE_LISTS.en);
+
   return choicesOf(field).find((choice) => choice.code === code)?.name ?? code;
 }
 
@@ -703,6 +763,10 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('language', 'The language list'),
       general('saved', 'Saved'),
     ],
+  },
+  {
+    name: 'The time zone list: Account’s row, search by country, offset and former name (sc-125903)',
+    states: ZONE_STATES_LIST.map((state) => general(state, ZONE_STATES[state].name)),
   },
   {
     name: 'Joining',

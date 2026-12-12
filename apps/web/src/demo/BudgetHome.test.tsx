@@ -29,8 +29,6 @@ function section(name: string): HTMLElement {
   return found;
 }
 
-const pence = (text: string) => Math.round(Number(text.replace(/[£,]/g, '')) * 100);
-
 describe('the Budget page at a desk in A (sc-31779)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(() => {
@@ -56,7 +54,7 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
   );
 
   it(
-    'shows its cost rows in the minor unit, adding up to the card’s lower figure exactly',
+    'shows each cost’s settled amount in whole units, as sc-85’s Money and language says',
     SLOW,
     async () => {
       await open(at('populated'));
@@ -64,11 +62,20 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
         (one) => one.textContent ?? '',
       );
 
-      expect(amounts).toContain('£6,528.00');
-      expect(amounts.every((one) => /\.\d{2}$/.test(one))).toBe(true);
-      expect(amounts.reduce((sum, one) => sum + pence(one), 0)).toBe(1973000);
+      expect(amounts).toContain('£6,528');
+      expect(amounts.every((one) => /^£[\d,]+$/.test(one))).toBe(true);
     },
   );
+
+  it('shows Against plan in whole units, as the product does (sc-85)', SLOW, async () => {
+    await open(at('populated'));
+    const amounts = [...section('Against plan').querySelectorAll('.bud-amount-value')].map(
+      (one) => one.textContent ?? '',
+    );
+
+    expect(amounts).toHaveLength(4);
+    expect(amounts.every((one) => /^£[\d,]+$/.test(one))).toBe(true);
+  });
 
   it(
     'opens a rate in place, refuses letters at the field, and saves with Enter',
@@ -215,7 +222,7 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(screen.getByText('Ceiling saved.')).toBeTruthy();
-    expect(section('Ceiling').textContent).toContain('Transport · £640.00');
+    expect(section('Ceiling').textContent).toContain('Transport · £640');
   });
 
   it(
@@ -237,14 +244,37 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
 
     const paid = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
     expect(paid).toContain('Client total');
-    expect(paid).toContain('Margin after payments£4,856 to £5,522');
-    expect(paid).toContain('19.2% to 18.9%');
+    expect(paid).toContain('Margin after payments£3,656 to £4,322');
+    expect(paid).toContain('14.5% to 14.8%');
+    const title = screen.getByRole('heading', { level: 1, name: 'Budget' }).parentElement;
+    expect(within(title as HTMLElement).queryByRole('link', { name: 'Who is paying' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Markup' }).textContent).toMatch(
+      /Venue.*Photography/su,
+    );
     expect(screen.getByText('Below cost: margin -£100.00.')).toBeTruthy();
+    const rows = screen.getByText('Took £360 out of the margin: £9,000 against £8,640 planned');
+    expect(rows.closest('li')?.textContent).toContain('Counted at its quote, £9,000');
+    expect(
+      screen.getByText('Took £350 out of the margin: £1,200 against £850 planned'),
+    ).toBeTruthy();
+    expect(screen.getByText('Added £100 to the margin: £800 against £900 planned')).toBeTruthy();
+    expect(screen.getByText('Took £300 out of the margin: it covers no planned cost')).toBeTruthy();
+    const unknown = screen.getByText(
+      'Not known · 1 cost not priced yet · £1,000 counted against the margin',
+    );
+    expect(unknown.closest('li')?.textContent).toContain('Counted at its quote, £1,000');
+    expect(unknown.closest('li')?.textContent).not.toContain('Took');
+    const afterPayments = screen.getByRole('region', { name: 'Margin after payments' });
+    expect(within(afterPayments).getAllByRole('listitem')).toHaveLength(5);
+    expect(afterPayments.textContent).toMatch(
+      /Savour Kitchen.*Bloom & Co.*Beat Collective.*Harbour Boats.*Delta Frames/su,
+    );
     cleanup();
     await open(at('margin_before_paid'));
     const card = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
     expect(card).toContain('Client total');
     expect(card).not.toContain('Margin after payments');
+    expect(screen.queryByRole('region', { name: 'Margin after payments' })).toBeNull();
     cleanup();
     await open(at('free', '&plan=free'));
     expect(screen.getByRole('region', { name: 'Budget' }).textContent).not.toContain(

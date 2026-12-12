@@ -6,7 +6,7 @@ export const TEMPLATES_WORDS = {
   otherEvents: 'Other events',
   startEmpty: 'Start empty',
   templates: 'Templates',
-  noType: 'This event has no type, so every earlier budget is listed, most recent first.',
+  noType: "This event's type is Other, so every earlier budget is listed, most recent first.",
   chargedAt: (price: string, percent: number) => `Charged at ${price} · ${percent}% markup`,
   atCost: 'At cost, chosen',
   calibrationLoading: 'Loading what earlier events cost…',

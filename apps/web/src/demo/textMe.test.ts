@@ -71,9 +71,10 @@ describe('the number', () => {
     expect(numberCheck('0803 555 0142', 'NG')).toEqual({ line: null, e164: '+2348035550142' });
   });
 
-  it('shows masked once sent: the country code and the last 4 digits', () => {
-    expect(maskedNumber('+2348035550142')).toBe('+234 •••• 0142');
-    expect(maskedNumber('+447400123456')).toBe('+44 •••• 3456');
+  it('shows masked once sent: the country code and the last 4 digits, never broken across lines', () => {
+    expect(maskedNumber('+2348035550142')).toBe('+234\u00a0••••\u00a00142');
+    expect(maskedNumber('+447400123456')).toBe('+44\u00a0••••\u00a03456');
+    expect(maskedNumber('+12025550142')).not.toMatch(/ /);
   });
 
   it('comes by WhatsApp first, by text where the country is SMS only', () => {

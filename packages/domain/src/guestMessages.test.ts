@@ -5,7 +5,9 @@ import type { NotSentReason } from '@soirely/api-client';
 import {
   bounceKey,
   closedOf,
+  conversationsOf,
   dayLineWords,
+  followUpBusy,
   messageDayAt,
   notSentKey,
   opensDay,
@@ -16,6 +18,7 @@ import {
   smsFailureKey,
   smsFailureLine,
   untoldKeys,
+  whatsAppFailed,
 } from './guestMessages.ts';
 
 describe('closedOf', () => {
@@ -94,6 +97,26 @@ describe('a delivery’s words', () => {
     expect(smsFailed(text('not_sent', 'provider_blocked'))).toBe(true);
     expect(smsFailed(text('bounced', null))).toBe(true);
     expect(smsFailed({ channel: 'whatsapp', state: 'bounced', reason: null })).toBe(false);
+  });
+
+  it('reads a WhatsApp message Soirely chose not to send as not sent, and any other unsent or bounced one as failed (sc-132216)', () => {
+    const whatsApp = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
+      channel: 'whatsapp' as const,
+      state,
+      reason,
+    });
+
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_whatsapp_consent'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'opted_out'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_address'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'too_late'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'failed'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', null))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'bouncing'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'provider_blocked'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('bounced', null))).toBe(true);
+    expect(whatsAppFailed({ channel: 'email', state: 'not_sent', reason: 'failed' })).toBe(false);
+    expect(whatsAppFailed({ channel: 'sms', state: 'not_sent', reason: 'failed' })).toBe(false);
   });
 
   it('gives a failed text No reason given without a code, and its own words or No reason given with one', () => {
@@ -224,5 +247,36 @@ describe('the day line (sc-124596)', () => {
         'Europe/Lisbon',
       ),
     ).toEqual([true, false, true, true]);
+  });
+});
+
+describe('conversationsOf', () => {
+  const row = (id: string, follows: string | null = null) => ({ id, follows });
+
+  it('puts each follow-up under its first message in the order written, the latest conversation first', () => {
+    const newestFirst = [row('d', 'a'), row('c'), row('b', 'a'), row('a')];
+    const conversations = conversationsOf(newestFirst);
+
+    expect(conversations.map(({ id, messages }) => [id, messages.map((one) => one.id)])).toEqual([
+      ['a', ['a', 'b', 'd']],
+      ['c', ['c']],
+    ]);
+    expect(conversations[0]?.first.id).toBe('a');
+    expect(conversations[0]?.newest.id).toBe('d');
+    expect(conversations[1]?.newest.id).toBe('c');
+  });
+});
+
+describe('followUpBusy', () => {
+  const sent = { state: 'sent', sending: false };
+  const busy = (newest: { state: string; sending: boolean }, count = 2) =>
+    followUpBusy({ messages: Array.from({ length: count }), newest });
+
+  it('is true only while a follow-up is in its ten seconds or sending', () => {
+    expect(busy({ state: 'countdown', sending: false })).toBe(true);
+    expect(busy({ state: 'sent', sending: true })).toBe(true);
+    expect(busy(sent)).toBe(false);
+    expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
+    expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
   });
 });

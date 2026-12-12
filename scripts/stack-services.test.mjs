@@ -35,4 +35,19 @@ describe('compose.yaml', () => {
 
     expect(lasting.filter((name) => stack[name].restart !== 'unless-stopped')).toEqual([]);
   });
+
+  it("keeps one image for every service built from the API's Dockerfile", () => {
+    const built = Object.values(stack).filter(
+      (service) => service.build?.context === './services/api',
+    );
+
+    expect(built.length).toBeGreaterThan(1);
+    expect(new Set(built.map((service) => service.image)).size).toBe(1);
+    expect(built[0].image).toBeDefined();
+  });
+
+  it('loads the mocks each time Smocker starts, as they are lost with the process', () => {
+    expect(stack.smocker.volumes).toContain('./infra/smocker:/mocks:ro');
+    expect(stack.smocker.command.at(-1)).toContain('--post-file /mocks/mocks.yml');
+  });
 });

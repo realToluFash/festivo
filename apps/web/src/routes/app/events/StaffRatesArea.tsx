@@ -48,6 +48,7 @@ import {
   unratedLine,
   workedLine,
 } from './staffRatesArea.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -161,6 +162,7 @@ export function StaffRatesArea({ event }: { event: OrganisationEvent }) {
             </nav>
             {desk.bell}
           </div>
+          <MovedHere />
           <div className="bt-title-row">
             <h1 className="bt-title" tabIndex={-1}>
               {t('staffRates.title')}

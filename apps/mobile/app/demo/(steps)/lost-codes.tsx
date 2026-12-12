@@ -4,10 +4,11 @@ import { StyleSheet, View } from 'react-native';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../../src/components/Buttons.tsx';
 import { Notice } from '../../../src/components/Notice.tsx';
+import { AboveKeyboardView } from '../../../src/components/Screen.tsx';
 import { Text } from '../../../src/components/Text.tsx';
 import { CodeBoxes, type CodeBoxesHandle, CodeLabel } from '../../../src/steps/CodeBoxes.tsx';
 import { DemoScreen, NavBar } from '../../../src/demo/DemoScreen.tsx';
-import { PasteCode, usePasteCode } from '../../../src/demo/PasteCode.tsx';
+import { PasteCode, PasteCodeCopied, usePasteCode } from '../../../src/demo/PasteCode.tsx';
 import {
   CODE_SHORT,
   type CodeBox,
@@ -47,7 +48,7 @@ export default function LostCodes() {
   const paste = usePasteCode((found) => {
     setCodes((now) => ({ ...now, text: found }));
     if (said?.which === 'text') setSaid(null);
-    boxes.text.current?.focusChecked();
+    boxes.text.current?.focusBeside();
   });
   const wordsFor = (which: CodeBox) =>
     boxWords(which, texted, which === 'email' ? email : SAMPLE.phoneShown);
@@ -95,7 +96,7 @@ export default function LostCodes() {
     const { label, sent } = wordsFor(which);
 
     return (
-      <View>
+      <AboveKeyboardView>
         {!emailOnly && <CodeLabel words={label} />}
         <CodeBoxes
           ref={boxes[which]}
@@ -116,8 +117,10 @@ export default function LostCodes() {
         <Text size={tokens.typeSmall.size} style={styles.small}>
           {sent}
         </Text>
-        {which === 'text' && <PasteCode nothing={paste.nothing} onText={paste.onText} />}
-      </View>
+        {which === 'text' && (
+          <PasteCode nothing={paste.nothing} onText={paste.onText} demo={false} />
+        )}
+      </AboveKeyboardView>
     );
   };
   const dead = spent == null ? null : spentWords(spent, emailOnly);
@@ -181,11 +184,15 @@ export default function LostCodes() {
           )}
         </>
       )}
+      {dead == null && !emailOnly && <PasteCodeCopied onText={paste.onText} />}
       <DemoOnly title={`Demo: nobody in ${SAMPLE.organisation} can confirm`}>
         <SecondaryButton
-          label="Nobody can confirm"
+          label="Ask to get back in, refused"
           onPress={() =>
-            router.replace({ pathname: '/demo/ending', params: { kind: 'nobody', email } })
+            router.replace({
+              pathname: '/demo/ending',
+              params: { kind: 'nobody', refused: 'ask', email },
+            })
           }
           testID="demo.nobody"
         />

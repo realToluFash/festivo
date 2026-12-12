@@ -16,7 +16,6 @@ import {
   missingRequestFields,
   openRequestsAt,
   panelRequests,
-  requestActions,
   takeAttempt,
   typedWithin,
   visibleLength,
@@ -34,6 +33,7 @@ import {
 import { dateLocale } from '../i18n/index.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import {
+  cardActions,
   type RequestLine,
   closedWords,
   dishLines,
@@ -68,6 +68,12 @@ import { readOut } from './ReadOut.tsx';
 import { AboveKeyboardView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
+import { GrownWords } from './Title.tsx';
+
+const CHIP_PAD = 10;
+const CHIP_GAP = 5;
+const CHIP_GLYPH = 13;
+const CHIP_SIDES = 2 * CHIP_PAD + CHIP_GLYPH + CHIP_GAP;
 
 /** A table's requests at the top of its view, under its flagged guests (sc-4023), then Closed at this table (sc-105569). Service's panel (sc-4026) adds none, puts an alert's request first, offers no action without service.manage, and shows Closed at this table further down. */
 export function RequestsPart({
@@ -107,6 +113,7 @@ export function RequestsPart({
   );
   const now = new Date();
   const locale = dateLocale();
+  const [headRoom, setHeadRoom] = useState(0);
   const [declining, setDeclining] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [reasonWrong, setReasonWrong] = useState(false);
@@ -161,16 +168,20 @@ export function RequestsPart({
     <>
       <View style={styles.part} testID="floor.requests">
         {room == null ? (
-          <View style={styles.head}>
-            <Text size={20} weight="bold" accessibilityRole="header">
+          <View
+            style={styles.head}
+            onLayout={(event) => setHeadRoom(event.nativeEvent.layout.width)}
+          >
+            <GrownWords size={20} weight="bold" accessibilityRole="header" room={headRoom}>
               {t('service.floor.requests.title')}
-            </Text>
-            <OpenChip count={open.length} />
-            <View style={styles.grow} />
+            </GrownWords>
+            <OpenChip count={open.length} room={headRoom} />
+            <View style={styles.push} />
             {onAdd != null && (
               <SecondaryButton
                 label={t('service.floor.requests.add')}
                 tall={phone}
+                room={headRoom}
                 ref={addRef}
                 onPress={onAdd}
                 testID="floor.requests.add"
@@ -304,6 +315,7 @@ export function RequestsPart({
                 room?.manage !== false && (
                   <RequestButtons
                     request={request}
+                    actions={cardActions(request, lines[request.id])}
                     phone={phone}
                     onTake={() => onTake(request)}
                     onDone={() => onDone(request)}
@@ -404,8 +416,8 @@ export function ClosedRequests({
   );
 }
 
-/** "{n} open" as the demo's chip: a request bubble while any is open, a tick at none. */
-function OpenChip({ count }: { count: number }) {
+/** "{n} open" as the demo's chip: a request bubble while any is open, a tick at none; it grows with its words, which wrap whole in `room` (sc-137720). */
+function OpenChip({ count, room }: { count: number; room: number }) {
   const { t } = useTranslation();
   const ink = count > 0 ? tokens.colorAttentionText : tokens.colorAccentText;
 
@@ -417,10 +429,17 @@ function OpenChip({ count }: { count: number }) {
       ]}
       testID="floor.requests.count"
     >
-      <Glyph name={count > 0 ? 'request' : 'tick'} size={13} ink={ink} />
-      <Text size={13} weight="semibold" style={{ color: ink }} numberOfLines={1}>
-        {t('service.floor.requests.open', { count })}
-      </Text>
+      <Glyph name={count > 0 ? 'request' : 'tick'} size={CHIP_GLYPH} ink={ink} />
+      <View style={styles.shrinks}>
+        <GrownWords
+          size={13}
+          weight="semibold"
+          style={{ color: ink }}
+          room={Math.max(0, room - CHIP_SIDES)}
+        >
+          {t('service.floor.requests.open', { count })}
+        </GrownWords>
+      </View>
     </View>
   );
 }
@@ -428,6 +447,7 @@ function OpenChip({ count }: { count: number }) {
 /** A card's buttons, as the API allows them: the first is the primary unless it is Decline. */
 function RequestButtons({
   request,
+  actions,
   phone,
   onTake,
   onDone,
@@ -435,6 +455,7 @@ function RequestButtons({
   declineRef,
 }: {
   request: GuestRequestRead;
+  actions: RequestAction[];
   phone: boolean;
   onTake: () => void;
   onDone: () => void;
@@ -442,7 +463,6 @@ function RequestButtons({
   declineRef: (node: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
-  const actions = requestActions(request);
   if (actions.length === 0) return null;
   const press: Record<RequestAction, () => void> = {
     take: onTake,
@@ -923,18 +943,23 @@ const styles = StyleSheet.create({
   },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   chip: {
-    height: 26,
-    paddingHorizontal: 10,
+    minHeight: 26,
+    paddingHorizontal: CHIP_PAD,
+    paddingVertical: 2,
     borderRadius: 13,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: CHIP_GAP,
+    flexShrink: 1,
   },
+  shrinks: { flexShrink: 1 },
   kicker: { color: tokens.colorInkSecondary, letterSpacing: 0.4 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm, alignItems: 'center' },
   secondary: { color: tokens.colorInkSecondary },
   refusal: { color: tokens.colorBrokenText },
   grow: { flex: 1 },
+  /** Its margin takes back the row's gap, so it never wraps onto Add request's line and pushes it right (sc-137720). */
+  push: { flex: 1, marginLeft: -tokens.spaceSm },
   decline: { gap: tokens.spaceSm },
   warn: {
     flexDirection: 'row',

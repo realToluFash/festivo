@@ -20,6 +20,13 @@ framework:
             limit: 30
             interval: '15 minutes'
 
+        sso_unanswered:
+            # Per organisation and IP: a SAML post with no sign-in of ours behind it writes an audit
+            # line, and past this a script posting in a loop writes nothing more over the real failures.
+            policy: fixed_window
+            limit: 10
+            interval: '15 minutes'
+
         address_lookup:
             # Per IP. An autocomplete field fires on keystrokes, so the budget is
             # generous — but a budget that cannot be exhausted is a provider bill
@@ -28,8 +35,16 @@ framework:
             limit: 60
             rate: { interval: '1 minute', amount: 30 }
 
-        apple_app_attempt:
-            # Per IP: an Android sign-in with Apple starts here, and each start is a row
+        pricing:
+            # Per IP: the public Pricing page (sc-131639) asks once a country chosen, and a
+            # preview the cache does not hold is a call to the payment provider with our key,
+            # whose rate limit checkout and plan changes share.
+            policy: token_bucket
+            limit: 60
+            rate: { interval: '1 minute', amount: 30 }
+
+        provider_app_attempt:
+            # Per IP: an Android run at Apple, or Google's Confirm it's you, starts here, and each start is a row
             # until it is spent or runs out.
             policy: fixed_window
             limit: 30
@@ -57,6 +72,13 @@ framework:
             limit: 5
             interval: '1 hour'
 
+        budget_share_passphrase:
+            # Per share link, spent by each wrong passphrase (sc-94): ten in 15 minutes, then every
+            # try, the right one too, is refused until the window ends (NIST 800-63B §5.2.2; RFC 6585 §4).
+            policy: fixed_window
+            limit: 10
+            interval: '15 minutes'
+
         join_request_account:
             # Per account, spent by each request made through a request link (sc-562), across every
             # organisation. Fixed, so the refusal's time holds still.
@@ -79,6 +101,14 @@ framework:
             policy: token_bucket
             limit: 20
             rate: { interval: '1 minute', amount: 10 }
+
+        assistant_tool_call:
+            # Per person, since a call needs an account. Twice the chat's, because one
+            # answer can ask for more than one call (sc-5473), and a call is a read of
+            # the person's own data rather than a provider request (sc-79).
+            policy: token_bucket
+            limit: 40
+            rate: { interval: '1 minute', amount: 20 }
 
         password_reset_address:
             # Per address, keyed on what was typed whether or not it is an account, so

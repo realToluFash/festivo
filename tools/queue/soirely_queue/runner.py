@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from . import (background, checkout, drawing, harness, leftovers, local, machine, permissions,
+from . import (background, checkout, desktop, drawing, harness, leftovers, local, machine, permissions,
                review,
                roles, runlog, runtimes, sessions, shared, store, sync, update)
 from .runtimes import codex
@@ -280,7 +280,7 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
     else:
         view, mine, elsewhere, skip = None, set(), {}, set()
     if not dry_run:
-        local.wake_docker(db, now, say)
+        desktop.wake_docker(db, now, say)
     phases.mark("update and lease")
     minute = int(now // 60)
     # A dry run previews every ready role, started or not, whatever the minute.
@@ -306,6 +306,11 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
                 break
     if not dry_run and not held and "ux" in mine and "ux" in started(db):
         drawing.tick(db, home, config, ready["ux"], platform, now, say)
+    if not dry_run:
+        # Last, because a wedged Docker holds the probe for a minute.
+        phases.mark("roles")
+        desktop.probe_docker(db, now, say)
+        phases.mark("docker probe")
     return None
 
 

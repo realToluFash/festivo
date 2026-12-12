@@ -14,6 +14,7 @@ export function Choices({
   onGoogle,
   onCreate,
   onJoinCode,
+  busy = false,
 }: {
   onEmail: () => void;
   onApple: () => void;
@@ -21,6 +22,8 @@ export function Choices({
   onCreate: () => void;
   /** The door code's way in, under Create an account (sc-31774). */
   onJoinCode?: () => void;
+  /** A provider's answer is awaited: both provider buttons fade with their words kept, as the app's do (sc-22601). */
+  busy?: boolean;
 }) {
   const bold = useBoldTextSwitch();
   const apple =
@@ -37,6 +40,7 @@ export function Choices({
         provider="apple"
         label="Continue with Apple"
         onPress={onApple}
+        busy={busy}
         testID="demo.apple"
       />
     );
@@ -46,6 +50,7 @@ export function Choices({
       provider="google"
       label="Continue with Google"
       onPress={onGoogle}
+      busy={busy}
       testID="demo.google"
     />
   );

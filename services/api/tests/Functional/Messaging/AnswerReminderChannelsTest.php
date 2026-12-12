@@ -88,6 +88,18 @@ final class AnswerReminderChannelsTest extends ApiTestCase
             $this->textTo('+447700900002'),
             'the invitation was its first text, so no stop line',
         );
+        self::assertSame(
+            [['line' => 'guests', 'texts' => 2], ['line' => 'reminders', 'texts' => 2]],
+            self::connection()->fetchAllAssociative("SELECT line, COUNT(*)::int AS texts FROM usage_records WHERE kind = 'sms' GROUP BY line ORDER BY line"),
+            'the invitations under Messages to guests, the reminders under Reminders to answer (sc-134121)',
+        );
+
+        self::connection()->executeStatement('DELETE FROM scheduled_notifications');
+        self::assertSame(
+            ['guests', 'guests', 'reminders', 'reminders'],
+            self::connection()->fetchFirstColumn("SELECT line FROM usage_records WHERE kind = 'sms' ORDER BY line"),
+            'a message keeps its line once what it was sent for is gone, never moving to Other',
+        );
     }
 
     #[Test]
@@ -206,6 +218,34 @@ final class AnswerReminderChannelsTest extends ApiTestCase
 
         $this->setCredits(100000);
         $this->remindAt('2026-12-13T00:01:00Z');
+        self::assertSame([], $this->texted());
+        self::assertSame(['too_late', null], $this->sms('2026-12-11'));
+        self::assertContains(['guestId' => $ada, 'channel' => 'sms', 'state' => 'not_sent', 'reason' => 'too_late'], Vec\map(
+            self::rows($this->send('2026-12-11')['deliveries'] ?? null),
+            static fn (array $one): array => Dict\select_keys($one, ['guestId', 'channel', 'state', 'reason']),
+        ));
+    }
+
+    #[Test]
+    public function aHeldTextLapsesWhenRepliesCloseInTheEventsZoneNotAtThatClockTimeInUtc(): void
+    {
+        $this->eventId = $this->live('Australia/Adelaide');
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001');
+        self::mockTime(new DateTimeImmutable('2026-11-21T09:00:00Z'));
+        $this->invite([$ada], ['email', 'sms']);
+        $this->setCredits(0);
+
+        $this->remindAt('2026-12-10T23:30:00Z');
+        self::assertSame(['ada@example.test'], $this->emailed(), 'the email goes at 10:00 in Adelaide');
+        $this->remindAt('2026-12-11T09:00:00Z');
+        self::assertSame(['pending', 'credits'], $this->sms('2026-12-11'));
+        self::assertSame('2026-12-12 13:29:59', self::connection()->fetchOne(
+            "SELECT to_char(send_by, 'YYYY-MM-DD HH24:MI:SS') FROM notification_deliveries WHERE type = :type AND channel = 'sms' AND source_id = :source",
+            ['type' => AnswerReminder::NAME, 'source' => $this->eventId . ':2026-12-11'],
+        ), 'replies close at 23:59:59 in Adelaide, 13:29:59 UTC');
+
+        $this->setCredits(100000);
+        $this->remindAt('2026-12-12T13:30:30Z');
         self::assertSame([], $this->texted());
         self::assertSame(['too_late', null], $this->sms('2026-12-11'));
         self::assertContains(['guestId' => $ada, 'channel' => 'sms', 'state' => 'not_sent', 'reason' => 'too_late'], Vec\map(
@@ -449,9 +489,9 @@ final class AnswerReminderChannelsTest extends ApiTestCase
         );
     }
 
-    private function live(): string
+    private function live(string $timeZone = 'Europe/London'): string
     {
-        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => "Amara and Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => 'Europe/London', 'currency' => 'NGN']);
+        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => "Amara and Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => $timeZone, 'currency' => 'NGN']);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
         self::connection()->executeStatement('UPDATE events SET hosts = :hosts, reply_by = :replyBy WHERE id = :id', ['hosts' => '["Funmi Adeyemi"]', 'replyBy' => '2026-12-12', 'id' => $id]);

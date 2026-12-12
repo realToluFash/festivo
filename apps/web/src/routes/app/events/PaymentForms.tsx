@@ -4,7 +4,16 @@ import {
   type EventQuotes,
   type ScheduledPayment,
 } from '@soirely/api-client';
-import { moneyLanguage } from '@soirely/domain';
+import {
+  type PaymentRefusal,
+  moneyLanguage,
+  paymentRefusal,
+  type MarkDraft,
+  type MarkProblems,
+  draftToMark,
+  markProblems,
+  sentAmount,
+} from '@soirely/domain';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,36 +26,19 @@ import { Amount, BudgetRow, Rows } from './QuoteParts.tsx';
 import {
   type MadeDraft,
   type MadeProblems,
-  type MarkDraft,
-  type MarkProblems,
-  draftToMark,
   focusFirstWrong,
   keptOf,
   longDay,
   madeInset,
   madeProblems,
-  markProblems,
   paidDifference,
   paidRefusedAt,
+  quoteWords,
   reasonProblem,
   refusalWords,
-  sentAmount,
   shortDay,
   todayIn,
 } from './quotesArea.ts';
-
-type Refused = 'paid' | 'cancelled' | 'currency' | 'plan';
-
-/** A refusal that no field can fix: the form gives way to it, with only Close. */
-function refusedOf(error: unknown): Refused | null {
-  if (!(error instanceof ApiError)) return null;
-  if (error.is('payment_already_paid')) return 'paid';
-  if (error.is('payment_cancelled')) return 'cancelled';
-  if (error.is('plan_required')) return 'plan';
-  if (error.fieldErrors()['currency'] != null) return 'currency';
-
-  return null;
-}
 
 /** Mark paid, 540: the amount scheduled and today to start, either corrected; a different amount says by how much. */
 export function MarkPaidDialog({
@@ -77,7 +69,7 @@ export function MarkPaidDialog({
     draftToMark(payment, language, currency, today),
   );
   const [problems, setProblems] = useState<MarkProblems>({});
-  const [refused, setRefused] = useState<{ kind: Refused; words: string } | null>(null);
+  const [refused, setRefused] = useState<{ kind: PaymentRefusal; words: string } | null>(null);
   const [top, setTop] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [told, setTold] = useState('');
@@ -90,12 +82,12 @@ export function MarkPaidDialog({
   const set = (change: Partial<MarkDraft>) => {
     const next = { ...draft, ...change };
     setDraft(next);
-    setProblems(keptOf(problems, markProblems(t, next, at)));
+    setProblems(keptOf(problems, markProblems(quoteWords(t), next, at)));
   };
 
   async function save(): Promise<void> {
     if (busy) return;
-    const found = markProblems(t, draft, at);
+    const found = markProblems(quoteWords(t), draft, at);
     const wrong = Object.keys(found).length;
     setProblems(found);
     setTop(null);
@@ -115,7 +107,7 @@ export function MarkPaidDialog({
       });
     } catch (error) {
       setBusy(false);
-      const kind = refusedOf(error);
+      const kind = paymentRefusal(error instanceof ApiError ? error : null);
       if (kind != null) {
         setRefused({ kind, words: refusedWords(kind, error) });
         return;
@@ -133,7 +125,7 @@ export function MarkPaidDialog({
     onSaved(t('quotes.markedPaid', { amount: money(amount), day: longDay(draft.paidOn, locale) }));
   }
 
-  function refusedWords(kind: Refused, error: unknown): string {
+  function refusedWords(kind: PaymentRefusal, error: unknown): string {
     switch (kind) {
       case 'paid': {
         const by = payment.paid?.by?.name;
@@ -487,7 +479,7 @@ export function MadeDialog({
         {chosen != null && (
           <MadeInsetRows
             quote={chosen}
-            amount={markProblems(t, draft, at).amount == null ? typed : null}
+            amount={markProblems(quoteWords(t), draft, at).amount == null ? typed : null}
             currency={currency}
             locale={locale}
           />

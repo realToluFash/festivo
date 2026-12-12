@@ -41,10 +41,12 @@ export interface OfflineState {
 export interface OfflineWatch {
   /** Every load of the screen goes through here, or the band never learns that Soirely answered again. */
   watch<T>(load: Promise<T>): Promise<T>;
+  /** A read the screen starts beside its watched load, the list's hosts beside Events' list: changes nothing on the band, but one a press starts, or its answer within a second, is the press's while it is out, for 20 s at most like a watched load, so its answer reloads no other screen (sc-145433). */
+  beside<T>(read: Promise<T>): Promise<T>;
   retry(): void;
   /** The screen shows what an earlier load kept, because this one never reached Soirely (sc-65646): stale as of that load, until one answers. */
   keep(at: Date): void;
-  /** Something new happened, so a screen under the band loads once; a load out is joined, and one that ends unanswered is not followed by another (sc-27673). */
+  /** Something new happened, so a screen under the band loads once; a load out is joined, and one that ends unanswered is not followed by another (sc-27673), unless Soirely answered another load meanwhile (sc-145433). */
   askAgain(): void;
   /** The screen's own reason to load, band or no band: coming back to it, or to the foreground. A load out is joined. */
   freshen(): void;
@@ -61,8 +63,11 @@ export interface Screen {
   pressAnswered: () => void;
 }
 
-/** The watches started on each connection, so one screen's load answering does not reload another screen on the same page (sc-27096). */
-const watching = new WeakMap<Connection, Set<{ asking(): boolean }>>();
+/** The watches started on each connection, so the answer to one screen's Try again does not reload another screen on the same page (sc-27096). */
+const watching = new WeakMap<Connection, Set<{ pressing(): boolean }>>();
+
+/** How long after a press is answered a read beside is still the press's: the screen's areas load again from that answer, the guest numbers from the event (sc-146314). */
+export const PRESS_ANSWER_FOLLOWS_MS = 1_000;
 
 export function createOfflineWatch({
   connection,
@@ -74,10 +79,16 @@ export function createOfflineWatch({
   let state: OfflineState = { at: null, stale: false, out: 0, unanswered: 0 };
   let screen: Screen = { loaded: false, reload: () => {}, pressAnswered: () => {} };
   let pressed = false;
-  const outLoads = new Set<{ lost: boolean }>();
+  let pressAnswer: ReturnType<typeof setTimeout> | null = null;
+  let followed = false;
+  let started = 0;
+  const outLoads = new Set<{ lost: boolean; answeredBeside: boolean }>();
+  const pressReads = new Set<{ lost: boolean }>();
   const listeners = new Set<() => void>();
-  const asking = () => [...outLoads].some((load) => !load.lost);
-  const self = { asking };
+  const pressing = () =>
+    (pressed && [...outLoads].some((load) => !load.lost)) ||
+    [...pressReads].some((read) => !read.lost);
+  const self = { pressing };
 
   const set = (change: Partial<OfflineState>) => {
     state = { ...state, ...change };
@@ -92,9 +103,16 @@ export function createOfflineWatch({
     if (state.stale) freshen();
   };
 
+  // Soirely answered another load while this one was out, so the silence was this load's alone: one more, and none after it until this screen is answered, pressed or the device is back (sc-145433). The mark is the watch's, not a load's: one reload may start several loads, now or after a render.
+  const follow = () => {
+    if (followed || started === 0 || !state.stale || state.out > 0) return;
+    followed = true;
+    screen.reload();
+  };
+
   return {
     watch<T>(load: Promise<T>): Promise<T> {
-      const heard = { lost: false };
+      const heard = { lost: false, answeredBeside: false };
       outLoads.add(heard);
       set({ out: state.out + 1 });
       const asked = screen.loaded
@@ -104,10 +122,15 @@ export function createOfflineWatch({
       return asked.then(
         (value) => {
           outLoads.delete(heard);
+          followed = false;
           set({ out: state.out - 1, at: now(), stale: false });
 
           if (pressed) {
             pressed = false;
+            if (pressAnswer != null) clearTimeout(pressAnswer);
+            pressAnswer = setTimeout(() => {
+              pressAnswer = null;
+            }, PRESS_ANSWER_FOLLOWS_MS);
             screen.pressAnswered();
           }
 
@@ -118,18 +141,37 @@ export function createOfflineWatch({
           const reached = !(heard.lost || error instanceof NotReached);
           const pressAnsweredNot = pressed && !reached;
           pressed = false;
+          if (reached) followed = false;
           set({
             out: state.out - 1,
             ...(reached ? { stale: false } : {}),
             ...(pressAnsweredNot ? { unanswered: state.unanswered + 1 } : {}),
           });
 
+          // After the screen has heard this load's failure, so the follow-up's load is not overwritten by it.
+          if (!reached && heard.answeredBeside) setTimeout(follow, 0);
+
           throw reached || error instanceof NotReached ? error : new NotReached(error);
         },
       );
     },
+    beside<T>(read: Promise<T>): Promise<T> {
+      if (!pressed && pressAnswer == null) return read;
+
+      const heard = { lost: false };
+      pressReads.add(heard);
+      const settled = () => {
+        clearTimeout(givenUp);
+        pressReads.delete(heard);
+      };
+      const givenUp = setTimeout(settled, NO_ANSWER_MS);
+      read.then(settled, settled);
+
+      return read;
+    },
     retry() {
       pressed = true;
+      followed = false;
       // A press while a load is out joins it: no second load, and its 20 s keep counting from the first.
       freshen();
     },
@@ -150,20 +192,25 @@ export function createOfflineWatch({
     start() {
       const others = watching.get(connection) ?? new Set();
       watching.set(connection, others.add(self));
+      started += 1;
       const stop = connection.subscribe((change) => {
-        if (change === 'answered' && !asking() && [...others].some((other) => other.asking())) {
-          return;
+        if (change === 'answered') {
+          if ([...others].some((other) => other !== self && other.pressing())) return;
+          for (const load of outLoads) load.answeredBeside = true;
         }
+        if (change === 'deviceBack') followed = false;
         if (change !== 'lost') {
           askAgain();
           return;
         }
 
         for (const load of outLoads) load.lost = true;
+        for (const read of pressReads) read.lost = true;
         if (screen.loaded) set({ stale: true });
       });
 
       return () => {
+        started -= 1;
         stop();
         others.delete(self);
       };

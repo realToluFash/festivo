@@ -7,10 +7,12 @@ namespace App\Domain\Organisation\Plan;
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Entity\Subscription;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use Closure;
+use Psl\Iter;
 use Psr\Clock\ClockInterface;
 
 /** What follows a plan change on any rail: it is audited, and one that switches settings off tells the administrators (sc-581, sc-3935). */
@@ -21,6 +23,7 @@ final readonly class PlanChangeEffects
         private PlanDowngradeMailer $planDowngradeMailer,
         private EnterpriseSettings $enterpriseSettings,
         private Catalogue $catalogue,
+        private GuestDataRetentions $guestDataRetentions,
         private ClockInterface $clock,
     ) {
     }
@@ -47,7 +50,13 @@ final readonly class PlanChangeEffects
             $this->auditor->record(PlanChanger::CHANGED, PlanChanger::SUBJECT, $organisation->getId(), $by->actorType, $by->actorId, $by->actorLabel, $changes);
 
             if ([] !== $switchedOff) {
-                $this->planDowngradeMailer->send($organisation, $switchedOff, $by->at ?? $this->clock->now());
+                $at = $by->at ?? $this->clock->now();
+
+                if (Iter\contains($switchedOff, PlanFeature::GuestDataDeletion)) {
+                    $this->guestDataRetentions->leftEnterprise($organisation, $at);
+                }
+
+                $this->planDowngradeMailer->send($organisation, $switchedOff, $at);
             }
         }];
     }

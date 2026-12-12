@@ -11,8 +11,19 @@ import { routes } from '../../index.tsx';
 const OKTA = {
   protocol: 'oidc' as const,
   name: 'Okta',
+  way: 'url' as const,
+  url: null,
+  file: null,
   issuer: 'https://okta.example',
   clientId: 'client',
+};
+
+const OKTA_SAML = {
+  ...OKTA,
+  protocol: 'saml' as const,
+  url: 'https://ire-events.okta.com/app/exk1/sso/saml/metadata',
+  issuer: null,
+  clientId: null,
 };
 
 const NOTHING: SingleSignOnPage = {
@@ -31,6 +42,7 @@ const NOTHING: SingleSignOnPage = {
   on: false,
   required: false,
   ours: {
+    saml: { entityId: 'urn:entity', replyUrl: 'urn:reply', metadataUrl: 'urn:metadata' },
     oidc: { redirectUrl: 'urn:o' },
   },
 };
@@ -102,8 +114,9 @@ describe('single sign-on settings', () => {
     const sent = answering({ [`GET ${PATH}`]: NOTHING, [`PUT ${PATH}/provider`]: SAVED });
     open();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Save provider' }));
-    expect(screen.queryByRole('radio')).toBeNull();
+    fireEvent.click(await screen.findByRole('radio', { name: /OpenID Connect/u }));
+    expect(screen.queryByRole('radio', { name: 'Paste its URL' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
 
     expect(screen.getByText('Enter the client secret.')).toBeDefined();
     expect(sent.some((one) => one.line.startsWith('PUT'))).toBe(false);
@@ -124,6 +137,110 @@ describe('single sign-on settings', () => {
       clientId: 'client',
       clientSecret: 'secret',
     });
+  });
+
+  it('picks SAML 2.0, checks the metadata URL before sending, then saves it', async () => {
+    const sent = answering({
+      [`GET ${PATH}`]: NOTHING,
+      [`PUT ${PATH}/provider`]: { ...NOTHING, provider: OKTA_SAML },
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('radio', { name: /SAML 2.0/u }));
+    expect(screen.getByText('Entity ID')).toBeDefined();
+    expect(screen.getByText('urn:reply')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+    expect(screen.getByText('Paste the metadata URL, or upload the metadata file.')).toBeDefined();
+
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type('Provider name', 'Okta');
+    type('Metadata URL', 'http://ire-events.okta.com/metadata');
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+    expect(screen.getByText('Enter a metadata URL that starts with https://.')).toBeDefined();
+    expect(sent.some((one) => one.line.startsWith('PUT'))).toBe(false);
+
+    type('Metadata URL', ' https://ire-events.okta.com/app/exk1/sso/saml/metadata ');
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+
+    expect(await screen.findByText('Okta · SAML 2.0')).toBeDefined();
+    expect(sent.find((one) => one.line.startsWith('PUT'))?.body).toEqual({
+      protocol: 'saml',
+      name: 'Okta',
+      metadataUrl: 'https://ire-events.okta.com/app/exk1/sso/saml/metadata',
+    });
+  });
+
+  it('uploads the SAML metadata file with its name', async () => {
+    const sent = answering({
+      [`GET ${PATH}`]: NOTHING,
+      [`PUT ${PATH}/provider`]: {
+        ...NOTHING,
+        provider: { ...OKTA_SAML, way: 'file', url: null, file: 'okta.xml' },
+      },
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('radio', { name: /SAML 2.0/u }));
+    fireEvent.change(screen.getByLabelText('Provider name'), { target: { value: 'Okta' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Upload the file' }));
+    fireEvent.change(screen.getByLabelText('Choose the metadata file'), {
+      target: { files: [new File(['<md:EntityDescriptor/>'], 'okta.xml', { type: 'text/xml' })] },
+    });
+    expect(await screen.findByText('okta.xml')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+
+    await waitFor(() =>
+      expect(sent.find((one) => one.line.startsWith('PUT'))?.body).toEqual({
+        protocol: 'saml',
+        name: 'Okta',
+        metadataXml: '<md:EntityDescriptor/>',
+        metadataFileName: 'okta.xml',
+      }),
+    );
+  });
+
+  it('puts the API refusal of metadata it could not read under the metadata', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
+      init?.method === 'PUT'
+        ? new Response(
+            JSON.stringify({
+              type: 'https://soirely.com/errors/sso_metadata_unreadable',
+              title: 'Validation failed',
+              status: 422,
+              violations: [
+                { propertyPath: 'metadata', message: 'We could not read that metadata.' },
+              ],
+            }),
+            { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+          )
+        : new Response(JSON.stringify(NOTHING), {
+            headers: { 'Content-Type': 'application/json' },
+          }),
+    );
+    open();
+
+    fireEvent.click(await screen.findByRole('radio', { name: /SAML 2.0/u }));
+    fireEvent.change(screen.getByLabelText('Provider name'), { target: { value: 'Okta' } });
+    fireEvent.change(screen.getByLabelText('Metadata URL'), {
+      target: { value: 'https://ire-events.okta.com/app/bad/sso/saml/metadata' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+
+    expect(await screen.findByText('We could not read that metadata.')).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByLabelText('Metadata URL'));
+  });
+
+  it('shows a saved SAML provider with its metadata URL and the three values to give it', async () => {
+    answering({ [`GET ${PATH}`]: { ...NOTHING, provider: OKTA_SAML } });
+    open();
+
+    expect(await screen.findByText('Okta · SAML 2.0')).toBeDefined();
+    expect(screen.getByText(OKTA_SAML.url)).toBeDefined();
+    expect(screen.getByText('Give these to your provider')).toBeDefined();
+    for (const value of ['urn:entity', 'urn:reply', 'urn:metadata'])
+      expect(screen.getByText(value)).toBeDefined();
+    expect(screen.queryByText('Redirect URL')).toBeNull();
   });
 
   it('puts the API refusal of an http issuer under Issuer URL', async () => {
@@ -149,7 +266,7 @@ describe('single sign-on settings', () => {
     );
     open();
 
-    await screen.findByRole('button', { name: 'Save provider' });
+    fireEvent.click(await screen.findByRole('radio', { name: /OpenID Connect/u }));
     const type = (label: string, value: string) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
     type('Provider name', 'Okta');
@@ -244,8 +361,62 @@ describe('single sign-on settings', () => {
     expect(screen.queryByLabelText('Issuer URL')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Change provider' }));
+    fireEvent.click(screen.getByRole('radio', { name: /OpenID Connect/u }));
 
     expect(screen.getByLabelText('Issuer URL')).toBeDefined();
+  });
+
+  it('takes the focus to the form once a change is confirmed, and back to Change after Cancel', async () => {
+    // jsdom focuses inside an `[inert]` subtree; a browser does not.
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest('[inert]') == null) focus.call(this, options);
+    });
+    answering({ [`GET ${PATH}`]: ON });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change provider…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change provider' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('radio', { name: /SAML 2.0/u })),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change provider…' })),
+    );
+  });
+
+  it('hands the focus back to Change once a changed provider is saved', async () => {
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest('[inert]') == null) focus.call(this, options);
+    });
+    answering({ [`GET ${PATH}`]: ON, [`PUT ${PATH}/provider`]: ON });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change provider…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change provider' }));
+    fireEvent.click(screen.getByRole('radio', { name: /OpenID Connect/u }));
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type('Provider name', 'Okta');
+    type('Issuer URL', 'https://o.okta.com');
+    type('Client ID', 'client');
+    type('Client secret', 'secret');
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change provider…' })),
+    );
   });
 
   it('asks before removing a provider', async () => {

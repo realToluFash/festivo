@@ -162,3 +162,96 @@ describe('Settings › Data and control at a desk (sc-560)', () => {
     });
   });
 });
+
+describe('Data and control › Control › Assistant (sc-3991)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  const control = () => within(group('Control'));
+  const assistant = () => control().getByRole('switch', { name: 'Assistant' });
+
+  it('gives an owner the third Control row, on by default, with its words, opening no page', async () => {
+    await hub(`${HUB}?state=assistant_on`);
+
+    expect(
+      control()
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('.desk-row-name')?.textContent),
+    ).toEqual(['Email domains', 'Audit log', 'Assistant']);
+    expect(assistant().getAttribute('aria-checked')).toBe('true');
+    expect(assistant().textContent).toBe('On');
+    expect(assistant().closest('a')).toBeNull();
+    expect(control().queryByRole('link', { name: /^Assistant/u })).toBeNull();
+    expect(
+      control().getByText(
+        'Your team’s questions, and the parts of an event they’re looking at, go to an AI model. Guests’ names and contact details are never sent.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('turns it off and on, the latest flip saved', async () => {
+    await hub(`${HUB}?state=assistant_off`);
+
+    expect(assistant().getAttribute('aria-checked')).toBe('false');
+    expect(assistant().textContent).toBe('Off');
+    fireEvent.click(assistant());
+    expect(assistant().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(assistant());
+    fireEvent.click(assistant());
+    await waitFor(() => expect(assistant().textContent).toBe('On'), { timeout: 2000 });
+    expect(control().queryByText(/Check your connection/u)).toBeNull();
+  });
+
+  it.each([
+    ['assistant_admin_on', 'On'],
+    ['assistant_admin_off', 'Off'],
+  ])('shows an admin %s in words, with no switch', async (state, word) => {
+    await hub(`${HUB}?state=${state}`);
+
+    expect(control().queryByRole('switch')).toBeNull();
+    expect(control().getByText('Only an owner can change this.')).toBeDefined();
+    expect(control().getByText(word)).toBeDefined();
+  });
+
+  it('keeps it a switch on the free plan, with no Enterprise tag of its own', async () => {
+    await hub(`${HUB}?state=assistant_free`);
+
+    expect(assistant()).toBeDefined();
+    expect(screen.getAllByText('Enterprise')).toHaveLength(3);
+    expect(
+      screen.getByText(
+        'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('puts the switch back where it was when the save fails, and says which way it still is', async () => {
+    await hub(`${HUB}?state=assistant_save_failed`);
+    const said = 'Not saved, so the assistant is still on. Check your connection and try again.';
+
+    expect(control().getByText(said).closest('[aria-live="polite"]')).not.toBeNull();
+    fireEvent.click(assistant());
+    expect(assistant().getAttribute('aria-checked')).toBe('false');
+    expect(control().queryByText(said)).toBeNull();
+    await waitFor(() => expect(assistant().getAttribute('aria-checked')).toBe('true'), {
+      timeout: 2000,
+    });
+    expect(control().getByText(said)).toBeDefined();
+    expect(control().queryByText('Check your connection and try again.')).toBeNull();
+    expect(assistant().getAttribute('aria-describedby')).toContain(
+      control().getByText(said).closest('p')?.id,
+    );
+  });
+
+  it('turns the row into an admin’s when the save is refused, with no connection line', async () => {
+    await hub(`${HUB}?state=assistant_save_refused`);
+
+    fireEvent.click(assistant());
+    expect(assistant().getAttribute('aria-checked')).toBe('false');
+    await waitFor(() => expect(control().queryByRole('switch')).toBeNull(), { timeout: 2000 });
+    expect(control().getByText('On')).toBeDefined();
+    const told = control().getAllByText('Only an owner can change this.');
+    expect(told).toHaveLength(2);
+    expect(told.some((line) => line.closest('[aria-live="polite"]') != null)).toBe(true);
+    expect(control().queryByText(/Check your connection/u)).toBeNull();
+  });
+});

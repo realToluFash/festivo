@@ -52,6 +52,7 @@ export function useOffline(screen: {
   event?: boolean;
 }): {
   watch: <T>(load: Promise<T>) => Promise<T>;
+  beside: <T>(read: Promise<T>) => Promise<T>;
   keep: (at: Date) => void;
   /** The band as the page sees it, for a read beside the watched load that keeps only under it (sc-98386). */
   stale: Stale | null;
@@ -59,7 +60,7 @@ export function useOffline(screen: {
 } {
   const { show } = useContext(StaleScreen);
   const [screenId] = useState(() => Symbol('screen'));
-  const { watch, keep, stale, refreshing } = useStaleWatch(screen);
+  const { watch, beside, keep, stale, refreshing } = useStaleWatch(screen);
   const at = stale == null ? undefined : (screen.since ?? stale.at);
   const unanswered = stale?.unanswered;
   const retry = stale?.retry;
@@ -74,7 +75,7 @@ export function useOffline(screen: {
 
   useLayoutEffect(() => () => show(screenId, null), [show, screenId]);
 
-  return { watch, keep, stale, refreshing };
+  return { watch, beside, keep, stale, refreshing };
 }
 
 /** A load of its own, with its own band: the bell's feed, which ages apart from the page under it (sc-27096). */
@@ -88,6 +89,7 @@ export function useStaleWatch({
   title: RefObject<HTMLElement | null>;
 }): {
   watch: <T>(load: Promise<T>) => Promise<T>;
+  beside: <T>(read: Promise<T>) => Promise<T>;
   keep: (at: Date) => void;
   stale: Stale | null;
   refreshing: boolean;
@@ -123,5 +125,11 @@ export function useStaleWatch({
     [state.stale, loaded, at, offline, unanswered],
   );
 
-  return { watch: offline.watch, keep: offline.keep, stale, refreshing: state.out > 0 && loaded };
+  return {
+    watch: offline.watch,
+    beside: offline.beside,
+    keep: offline.keep,
+    stale,
+    refreshing: state.out > 0 && loaded,
+  };
 }

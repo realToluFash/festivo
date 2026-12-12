@@ -46,7 +46,7 @@ final class BudgetMarginTest extends ApiTestCase
 
     private const array FEE = ['label' => 'Planning fee', 'category' => 'other', 'basis' => 'fixed', 'amount' => '0', 'currency' => 'GBP'];
 
-    private const array AGENCY_KEYS = ['client', 'margin', 'markup', 'markups', 'share', 'price'];
+    private const array AGENCY_KEYS = ['client', 'margin', 'markup', 'markups', 'share', 'price', 'afterPayments', 'quotes'];
 
     private User $owner;
 

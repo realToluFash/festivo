@@ -8,6 +8,7 @@ use App\Domain\Service\FloorRead;
 use App\Domain\Service\GuestRequests;
 use App\Domain\Service\Model\Expected;
 use App\Domain\Service\QuickWords;
+use App\Domain\Service\RunOuts;
 use App\Domain\Service\ServiceRead;
 use App\Domain\Service\ServiceSteps;
 use App\Domain\Service\ServiceTaps;
@@ -61,6 +62,7 @@ final readonly class ServiceController
         private KitchenStationList $kitchenStationList,
         private GuestRequests $guestRequests,
         private QuickWords $quickWords,
+        private RunOuts $runOuts,
     ) {
     }
 
@@ -185,6 +187,42 @@ final readonly class ServiceController
         });
     }
 
+    /** An item run out, marked available again: at its station, or on the choice panel with service.manage (sc-59384). */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/available', name: 'service_item_available', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function available(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'expected' => self::expectedShape()]));
+            $this->serviceSteps->markAvailable($course, $body['item'], $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course);
+        });
+    }
+
+    /** The choice panel for an item run out (sc-59384), for service.manage. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/choices', name: 'service_item_choices', methods: ['GET'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function choices(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        $this->grants($course->getEvent())->require(Permission::ServiceManage);
+
+        return new JsonResponse($this->runOuts->panel($course, $request->query->getString('item')));
+    }
+
+    /** What guests get in place of an item run out (sc-59384): `with` an item of the course or null for without; `guest` for one guest, or none for everyone it covers. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/replacements', name: 'service_item_replace', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function replace(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'with' => Type\nullable(Type\string()), 'guest' => Type\optional(Type\nullable(Type\string())), 'expected' => self::expectedShape()]));
+            $changed = $this->serviceSteps->replace($course, $body['item'], $body['with'], $body['guest'] ?? null, $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course, extra: ['changed' => $changed]);
+        });
+    }
+
     #[Route('/api/events/{eventId}/service/plates/{plateId}/choice', name: 'service_choice', methods: ['PUT'])]
     #[InEvent(Permission::ServiceWork)]
     public function choice(Request $request, string $eventId, string $plateId): JsonResponse
@@ -303,6 +341,18 @@ final readonly class ServiceController
     public function carryOn(Request $request, string $eventId, string $trayId): JsonResponse
     {
         return $this->paused($request, $eventId, $trayId, false);
+    }
+
+    /** A lead's Give to… (sc-34107): `to` is the user it goes to, `waiter` the one the lead saw on it. Never kept offline. */
+    #[Route('/api/events/{eventId}/service/trays/{trayId}/give', name: 'service_tray_give', methods: ['POST'])]
+    #[InEvent(Permission::ServiceManage)]
+    public function give(Request $request, string $eventId, string $trayId): JsonResponse
+    {
+        $tray = $this->tray($eventId, $trayId);
+        $body = Input::body($request, Type\shape(['to' => Type\string(), 'waiter' => Type\string()]));
+        $this->serviceSteps->give($tray, $body['to'], $body['waiter'], $this->grants($tray->getEvent()), $this->user());
+
+        return $this->answered($tray->getCourse());
     }
 
     /** `waiterId` is the caller's own user id: nobody sets another waiter's number (sc-1361). */

@@ -1225,6 +1225,7 @@ export type PhaseState =
 
 export type EditState =
   | 'dates'
+  | 'datesZone'
   | 'datesChanged'
   | 'datesError'
   | 'datesReplyBy'
@@ -1327,6 +1328,7 @@ export const EVENT_STATES: Record<EventStateName, string> = {
   calledOff: 'evt-off',
   photo: 'evt-wed-4',
   dates: 'evt-wed-4',
+  datesZone: 'evt-wed-4',
   datesChanged: 'evt-wed-4',
   datesError: 'evt-wed-4',
   datesReplyBy: 'evt-wed-4',
@@ -1470,6 +1472,7 @@ export type Part = 'dates' | 'replyBy' | 'venue' | 'hosts' | 'type' | 'currency'
 export function partOf(state: EventStateName | null): Part | null {
   switch (state) {
     case 'dates':
+    case 'datesZone':
     case 'datesChanged':
     case 'datesError':
     case 'datesReplyBy':
@@ -1686,6 +1689,14 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
         to: '/demo/events/new?state=photoSendLost',
         name: 'Created, its HEIC did not upload after Create event',
       },
+      {
+        to: '/demo/events/new?state=zonePicker',
+        name: 'The time zone list: Account’s row, search by country and offset (sc-125903)',
+      },
+      {
+        to: '/demo/events/new?state=zoneVenue',
+        name: 'The venue’s zone in a spelling the list lacks: its city alone (sc-125903)',
+      },
     ],
   },
   {
@@ -1748,6 +1759,10 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     name: 'Dates and venue, in place',
     states: [
       on('dates', 'Dates, opened'),
+      on(
+        'datesZone',
+        'Dates, the time zone list open: Account’s row, search by country and offset (sc-125903)',
+      ),
       {
         to: '/demo/events/evt-shower-2?state=dates',
         name: 'Dates, opened on a draft whose end has passed (sc-48602)',
@@ -1766,14 +1781,14 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     ],
   },
   {
-    name: 'The suggestions credit OpenStreetMap (sc-80918)',
+    name: 'The suggestions credit Google Maps (sc-141232)',
     states: [
-      on('venueSuggestions', 'Three suggestions, the credit at the foot of the list'),
-      on('venueOne', 'One suggestion, the credit still there'),
-      on('venueShort', 'Two letters typed: no list, no credit'),
-      on('venueNoMatch', 'Nothing matches: no credit'),
-      on('venueDown', 'Suggestions not available: no credit'),
-      on('venueFrench', 'The credit in French, whole at 320 px'),
+      on('venueSuggestions', 'Three suggestions, Google’s logo at the foot of the list'),
+      on('venueOne', 'One suggestion, the logo still there'),
+      on('venueShort', 'Two letters typed: no list, no logo'),
+      on('venueNoMatch', 'Nothing matches: no logo'),
+      on('venueDown', 'Suggestions not available: no logo'),
+      on('venueFrench', 'In French, the logo as in English, whole at 320 px'),
     ],
   },
   {

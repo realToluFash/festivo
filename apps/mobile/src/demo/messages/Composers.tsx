@@ -15,6 +15,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { FieldError, TextField, type TextFieldProps } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -28,11 +29,9 @@ import {
   MESSAGE_MOST,
   type NoticeCost,
   SUBJECT_MOST,
-  insteadOf,
+  draftChip,
   matchesNobody,
-  smsLine,
-  toChip,
-  whatsAppLine,
+  reachLines,
 } from './MessagesModel.ts';
 import { formatCount, piecesOf } from './MessagesSample.ts';
 import { fieldHint, typedBraces } from './PreviewModel.ts';
@@ -77,6 +76,23 @@ export function SendButton({
   );
 }
 
+/** A follow-up's To, the first message's audience: the chip with no mark, and nothing to open. */
+export function FixedToChip({ text, ref }: { text: string; ref?: Ref<ViewInstance> | undefined }) {
+  return (
+    <View
+      ref={ref}
+      style={styles.toChip}
+      accessible
+      accessibilityLabel={`${W.to}, ${text}`}
+      testID="messages.to"
+    >
+      <Text size={14} weight="semibold" accessible={false} style={[styles.accent, styles.figures]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 /** To's chip: the group and how many it reaches, with a mark that says it opens a choice. */
 export function ToChip({
   text,
@@ -114,16 +130,19 @@ export function ChannelTick({
   channel,
   on,
   onPress,
+  off = false,
   testID,
 }: {
   channel: ChannelKey;
   on: boolean;
   onPress: () => void;
+  off?: boolean;
   testID: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.tick,
         on ? styles.tickOn : styles.tickOff,
@@ -131,7 +150,7 @@ export function ChannelTick({
       ]}
       accessibilityRole="checkbox"
       accessibilityLabel={CHANNEL_WORD[channel]}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
       {on && <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />}
@@ -163,7 +182,9 @@ export function ToHead({
   onTo: () => void;
   onChannel: (key: ChannelKey) => void;
 }) {
-  const instead = matchesNobody(draft) ? null : insteadOf(draft);
+  const lines = reachLines(draft);
+  const instead = matchesNobody(draft) ? null : lines.instead;
+  const chip = draftChip(draft);
 
   return (
     <View style={styles.head}>
@@ -174,22 +195,9 @@ export function ToHead({
           </Text>
         </View>
         {locked ? (
-          <View
-            style={styles.toChip}
-            accessible
-            accessibilityLabel={`${W.to}, ${toChip(draft.to, draft.zero)}`}
-          >
-            <Text
-              size={14}
-              weight="semibold"
-              accessible={false}
-              style={[styles.accent, styles.figures]}
-            >
-              {toChip(draft.to, draft.zero)}
-            </Text>
-          </View>
+          <FixedToChip ref={toRef} text={chip} />
         ) : (
-          <ToChip ref={toRef} text={toChip(draft.to, draft.zero)} onPress={onTo} open={picking} />
+          <ToChip ref={toRef} text={chip} onPress={onTo} open={picking} />
         )}
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
@@ -200,6 +208,9 @@ export function ToHead({
           </View>
         )}
       </View>
+      {draft.toRefused?.at === 'to' && (
+        <ReadOutAlertLine text={draft.toRefused.words} testID="messages.toRefused" />
+      )}
       <View style={styles.headRow}>
         <View style={styles.byWord}>
           <Text size={14} weight="semibold" style={styles.secondary}>
@@ -219,9 +230,9 @@ export function ToHead({
         </View>
       </View>
       {draft.channels.sms && !matchesNobody(draft) && (
-        <ChannelReach channel="sms" line={smsLine(draft.to)} />
+        <ChannelReach channel="sms" line={lines.sms} />
       )}
-      {draft.channels.wa && <ChannelReach channel="wa" line={whatsAppLine(draft.to)} />}
+      {draft.channels.wa && <ChannelReach channel="wa" line={lines.wa} />}
       {instead != null && <InsteadLine line={instead} />}
     </View>
   );
@@ -245,9 +256,12 @@ export function NewComposer({
   previewOff,
   onSend,
   editing,
+  held = false,
 }: {
   draft: Draft;
   tools?: boolean;
+  /** sc-134695: read in full ink, not typed in, while Soirely answers the check. */
+  held?: boolean;
   autoFocus?: boolean;
   locale?: string;
   subjectRef?: RefObject<TextInputInstance | null>;
@@ -284,6 +298,7 @@ export function NewComposer({
         <TextField
           {...focus}
           ref={subjectRef}
+          submitting={held}
           wrong={subjectOver}
           value={draft.subject}
           onChangeText={onSubject}
@@ -307,6 +322,7 @@ export function NewComposer({
         wrong={bodyOver}
         text={draft.body}
         fieldRef={bodyRef}
+        submitting={held}
         onText={onBody}
         onCaret={onCaret}
         placeholder={W.writeToGuests}
@@ -336,6 +352,9 @@ export function NewComposer({
             {PW.braces}
           </Text>
         </View>
+      )}
+      {draft.toRefused?.at === 'send' && (
+        <ReadOutAlertLine text={draft.toRefused.words} testID="messages.sendRefused" />
       )}
       {tools && (
         <View style={[styles.tools, editing != null && styles.toolsWrap]}>
@@ -634,6 +653,7 @@ export function MiniComposer({
   placeholder,
   off = false,
   reason,
+  locked = false,
   onOpen,
 }: {
   to: string;
@@ -641,6 +661,8 @@ export function MiniComposer({
   off?: boolean;
   /** Why nothing can be sent from this event, shown over the composer it turns off. */
   reason?: string | null | undefined;
+  /** Write a follow-up under a sent message: To is the first message's audience and does not open. */
+  locked?: boolean;
   onOpen: (picking: boolean) => void;
 }) {
   const closed = reason != null;
@@ -652,7 +674,11 @@ export function MiniComposer({
         <Text size={13.5} weight="semibold" style={styles.secondary}>
           {W.to}
         </Text>
-        <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+        {locked ? (
+          <FixedToChip text={to} />
+        ) : (
+          <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+        )}
       </View>
       <View style={styles.miniRow}>
         <Pressable

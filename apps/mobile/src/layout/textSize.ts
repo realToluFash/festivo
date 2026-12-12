@@ -1,3 +1,4 @@
+import type { PlatformOSType } from 'react-native';
 import { tokens } from '../theme/tokens.ts';
 
 // iOS's eighth step of Larger Text draws text 1.79 times, its ninth 2.14, and Android's largest 2.
@@ -117,13 +118,20 @@ export function dotKept(line: string): string {
   return line.replaceAll(' ·', '\u00a0·');
 }
 
-/** Every distinct piece a line may wrap between: each word, split after a hyphen it already has, the hyphen kept on the first part (sc-69816). */
-export function piecesIn(texts: readonly string[]): string[] {
-  return [...new Set(wordsIn(texts).flatMap(piecesOf))];
+/** Whether a label on `os` is sized by the parts after a hyphen a word already has: not on Android, whose line may break after the hyphen or decline it and cut the word elsewhere, so only a room the whole word fits keeps it uncut there (sc-125245, sc-126524). */
+export function measuresAfterHyphens(os: PlatformOSType): boolean {
+  return os !== 'android';
 }
 
-/** A word's pieces in order, repeats kept. */
-export function piecesOf(word: string): string[] {
+/** Every distinct piece a label on `os` is sized by: each word, split after a hyphen it already has where `os` is measured there, the hyphen kept on the first part (sc-69816, sc-126524). */
+export function piecesIn(texts: readonly string[], os: PlatformOSType): string[] {
+  return [...new Set(wordsIn(texts).flatMap((word) => piecesOf(word, os)))];
+}
+
+/** A word's pieces in order on `os`, repeats kept. */
+export function piecesOf(word: string, os: PlatformOSType): string[] {
+  if (!measuresAfterHyphens(os)) return [word];
+
   return word
     .replace(/([-\u2010])/gu, '$1\n')
     .split('\n')
@@ -141,6 +149,209 @@ export function fitWidest(
   if (widest <= slot) return start;
 
   return Math.max(size, Math.floor((start * (slot - tracking)) / (widest - tracking)));
+}
+
+/** The room Android's text layout gives a word: the slot cut to whole pixels, less the pixel a width read back from layout may have been rounded down by; a word wider than that breaks though its measured width fits (sc-131074). */
+export function wholePixelRoom(slot: number, pixelRatio: number): number {
+  return slot > 0 ? Math.max(0, Math.floor(slot * pixelRatio) - 1) / pixelRatio : slot;
+}
+
+/** The room a text's drawn `lines` prove it had when one of them cut a word, the widest line, or null when every word was kept whole. A line ending after a hyphen the text has keeps its word whole, as the AC allows that break on every platform (sc-131074). */
+export function cutRoom(lines: readonly { text: string; width: number }[]): number | null {
+  const cut = lines.some(
+    (line, at) =>
+      at < lines.length - 1 &&
+      /[\p{L}\p{N}\p{M}]$/u.test(line.text) &&
+      /^[\p{L}\p{N}\p{M}]/u.test(lines[at + 1]?.text ?? ''),
+  );
+
+  return cut ? Math.max(...lines.map((line) => line.width)) : null;
+}
+
+/** Whether Android draws a text of `size × scale` smaller than that: from Android 14 its font sizes above 100% grow large text less than small (its non-linear font scaling), and React Native draws the smaller of the two (sc-131074). */
+export function drawsBelowScale(os: PlatformOSType, fontScale: number): boolean {
+  return os === 'android' && fontScale > 1;
+}
+
+// Android's non-linear font scaling, as Android 14 tables it (FontScaleConverterFactory): what each of these sizes in sp draws at in dp, at each of its font sizes.
+const ANDROID_SP = [8, 10, 12, 14, 18, 20, 24, 30, 100] as const;
+const ANDROID_STEPS: readonly (readonly [number, readonly number[]])[] = [
+  [1, ANDROID_SP],
+  [1.15, [9.2, 11.5, 13.8, 16.4, 19.8, 21.8, 25.2, 30, 100]],
+  [1.3, [10.4, 13, 15.6, 18.8, 21.6, 23.6, 26.4, 30, 100]],
+  [1.5, [12, 15, 18, 22, 24, 26, 28, 30, 100]],
+  [1.8, [14.4, 18, 21.6, 24.4, 27.6, 30.8, 32.8, 34.8, 100]],
+  [2, [16, 20, 24, 26, 30, 34, 36, 38, 100]],
+];
+const ANDROID_LINEAR_UNDER = 1.03;
+
+function androidStep(fontScale: number): readonly number[] {
+  const upper = ANDROID_STEPS.findIndex(([scale]) => scale >= fontScale);
+  if (upper === -1) return ANDROID_STEPS[ANDROID_STEPS.length - 1]![1];
+  const [high, highDp] = ANDROID_STEPS[upper]!;
+  if (upper === 0 || high === fontScale) return highDp;
+  const [low, lowDp] = ANDROID_STEPS[upper - 1]!;
+  const along = (fontScale - low) / (high - low);
+
+  return lowDp.map((dp, at) => dp + (highDp[at]! - dp) * along);
+}
+
+function alongSteps(value: number, from: readonly number[], to: readonly number[]): number {
+  const last = from.length - 1;
+  if (value >= from[last]!) return (value * to[last]!) / from[last]!;
+  const above = from.findIndex((step) => step > value);
+  const [fromLow, toLow] = above === 0 ? [0, 0] : [from[above - 1]!, to[above - 1]!];
+
+  return toLow + ((value - fromLow) * (to[above]! - toLow)) / (from[above]! - fromLow);
+}
+
+/** The dp a size of `sp` draws at on Android at `fontScale`, on its non-linear curve from 103% (sc-145604). */
+export function androidDp(sp: number, fontScale: number): number {
+  if (fontScale < ANDROID_LINEAR_UNDER) return sp * fontScale;
+
+  return alongSteps(sp, ANDROID_SP, androidStep(fontScale));
+}
+
+/** The size in sp that Android draws at `dp` at `fontScale`: `androidDp` turned round. */
+export function androidSp(dp: number, fontScale: number): number {
+  if (fontScale < ANDROID_LINEAR_UNDER) return dp / fontScale;
+
+  return alongSteps(dp, androidStep(fontScale), ANDROID_SP);
+}
+
+/** What React Native on Android draws an sp value at: on the curve, no larger than `multiplier` times it, as `maxFontSizeMultiplier` caps it (none under 1). */
+function androidScaled(sp: number, fontScale: number, multiplier?: number): number {
+  const curve = androidDp(sp, fontScale);
+
+  return multiplier != null && multiplier >= 1 ? Math.min(curve, sp * multiplier) : curve;
+}
+
+/** The sp to give a line height so React Native on Android draws it `dp` high: `androidScaled` turned round. */
+function androidLineSp(dp: number, fontScale: number, multiplier?: number): number {
+  const curve = androidSp(dp, fontScale);
+
+  return multiplier != null && multiplier >= 1 ? Math.max(curve, dp / multiplier) : curve;
+}
+
+/** The line height to give a text of `size`, grown no further than `multiplier`, so each line is `line` × the size its letters draw at, in whole points. Android above 100% draws a line height on its non-linear curve as a size of its own, and a line, larger than its letters, grows less than they do; so there the line is given in the sp that draws at its letters' line, as a text drawn unscaled has it (sc-69816, sc-140670, sc-145604). */
+export function scaledLineHeight(
+  os: PlatformOSType,
+  fontScale: number,
+  size: number,
+  multiplier?: number,
+  line = LABEL_LINE,
+): number {
+  if (!drawsBelowScale(os, fontScale))
+    return wholeLineHeight(size, drawnSize(size, fontScale, multiplier), line);
+
+  const letters = androidScaled(size, fontScale, multiplier);
+
+  return androidLineSp(Math.ceil(letters * line), fontScale, multiplier);
+}
+
+/** A line height of `lineHeight` given to a text of `size`, as a share of its size kept where the text draws: on Android above 100%, from the size its letters draw at on the curve rather than on the curve of its own (sc-145604). */
+export function lineFromLetters(
+  os: PlatformOSType,
+  fontScale: number,
+  size: number,
+  lineHeight: number,
+  multiplier?: number,
+): number {
+  if (!drawsBelowScale(os, fontScale)) return lineHeight;
+  const letters = androidScaled(size, fontScale, multiplier);
+
+  return androidLineSp((letters * lineHeight) / size, fontScale, multiplier);
+}
+
+/** Whether a text drawn at `drawn` is drawn unscaled at that size: on Android, wherever it draws under `scaledAt`, the size it draws at scaled, as Android grows a scaled line height to that size past the cap its letters keep. A label's `scaledAt` is its full `size × fontScale`, so one capped under a title draws unscaled; a title's is its own step, which draws scaled as on main (sc-131078, sc-140670). */
+export function drawsUnscaled(
+  os: PlatformOSType,
+  fontScale: number,
+  drawn: number,
+  scaledAt: number,
+): boolean {
+  return drawsBelowScale(os, fontScale) && drawn < scaledAt - 0.01;
+}
+
+/** How a text of `size` drawn at `drawn` is drawn: unscaled where `drawsUnscaled` says, and either way its lines spaced from the size its letters draw at (sc-131078, sc-140670, sc-145604). */
+export function wholeWordsDrawing(
+  os: PlatformOSType,
+  fontScale: number,
+  size: number,
+  drawn: number,
+  scaledAt: number,
+  line = LABEL_LINE,
+):
+  | { size: number; allowFontScaling: false; lineHeight: number }
+  | { size: number; maxFontSizeMultiplier: number; lineHeight: number } {
+  if (drawsUnscaled(os, fontScale, drawn, scaledAt))
+    return {
+      size: drawn,
+      allowFontScaling: false,
+      lineHeight: wholeLineHeight(drawn, drawn, line),
+    };
+
+  return {
+    size,
+    maxFontSizeMultiplier: drawn / size,
+    lineHeight: drawsBelowScale(os, fontScale)
+      ? scaledLineHeight(os, fontScale, size, drawn / size, line)
+      : wholeLineHeight(size, drawn, line),
+  };
+}
+
+export interface TextLine {
+  size: number;
+  multiplier?: number | undefined;
+  wholeLines: boolean | number;
+  scales: boolean;
+  lineAsDrawn: boolean;
+  given?: { fontSize?: number | undefined; lineHeight?: number | undefined } | null | undefined;
+}
+
+export function textLineHeight(
+  os: PlatformOSType,
+  fontScale: number,
+  { size, multiplier, wholeLines, scales, lineAsDrawn, given }: TextLine,
+): number | undefined {
+  if (given?.lineHeight != null)
+    return scales && !lineAsDrawn
+      ? lineFromLetters(os, fontScale, given.fontSize ?? size, given.lineHeight, multiplier)
+      : given.lineHeight;
+  if (wholeLines === false) return undefined;
+  const line = wholeLines === true ? undefined : wholeLines || undefined;
+
+  return scales
+    ? scaledLineHeight(os, fontScale, size, multiplier, line)
+    : wholeLineHeight(size, drawnSize(size, fontScale, multiplier), line);
+}
+
+/** As `fitWidest`, for a text drawn smaller than its start: it keeps `start` while its widest piece fits as `drawn`; otherwise it steps down from that piece's width at exactly `start`, so the size it asks for is one the platform draws (sc-131074). */
+export function fitAsDrawn(
+  size: number,
+  start: number,
+  drawn: number,
+  atStart: number,
+  slot: number,
+): number {
+  if (drawn <= slot) return start;
+
+  return fitWidest(size, start, Math.max(drawn, atStart), slot);
+}
+
+/** The size words starting at `start` fit `slot` at: `fitAsDrawn` with their widest piece as drawn there, scaled, or at exactly `start` where the start draws unscaled (sc-140670). */
+export function fitWordsAt(
+  os: PlatformOSType,
+  fontScale: number,
+  size: number,
+  start: number,
+  scaledAt: number,
+  widest: { scaled: number; atStart: number },
+  slot: number,
+): number {
+  const drawn = drawsUnscaled(os, fontScale, start, scaledAt) ? widest.atStart : widest.scaled;
+
+  return fitAsDrawn(size, start, drawn, widest.atStart, slot);
 }
 
 /** A row's title draws on one line, and so may take no more, when its width laid out unbounded is no wider than its room (sc-94683). */
@@ -181,18 +392,19 @@ export function wrapOf(
   text: string,
   widths: Readonly<Record<string, number>>,
   whole: number,
+  os: PlatformOSType,
 ): Wrap {
   const words = text.split(/\s+/u).filter((word) => word !== '');
   const width = (piece: string) => widths[piece] ?? 0;
   const gaps = Math.max(1, words.length - 1);
 
   return {
-    pieces: words.map((word) => piecesOf(word).map(width)),
+    pieces: words.map((word) => piecesOf(word, os).map(width)),
     space: Math.max(0, whole - words.reduce((sum, word) => sum + width(word), 0)) / gaps,
   };
 }
 
-/** Each line's width when words `wrap`, drawn `shrink` times their start size, break after a space or a hyphen in `inside`. */
+/** Each line's width when words `wrap`, drawn `shrink` times their start size, break between their pieces in `inside`. */
 export function wrappedLines(inside: number, { pieces, space }: Wrap, shrink: number): number[] {
   const lines: number[] = [];
   let line = Infinity;

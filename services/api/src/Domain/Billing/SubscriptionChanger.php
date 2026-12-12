@@ -6,6 +6,7 @@ namespace App\Domain\Billing;
 
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\Model\SubscriptionState;
+use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Subscription;
 use App\Entity\SubscriptionChange;
@@ -276,6 +277,19 @@ final readonly class SubscriptionChanger
         });
 
         $this->entitlements->forget($subscription->getOrganisation()->getId());
+    }
+
+    /** @param ?Closure(): void $alongside written in the same transaction, such as the credits that go with it */
+    public function moveToAccount(Subscription $subscription, BillingAccount $account, ChangedBy $by, ?Closure $alongside = null): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $account, $by, $alongside): void {
+            $this->record($subscription, SubscriptionChangeKind::BillingAccount, $subscription->getBillingAccount()->getId()->toRfc4122(), $account->getId()->toRfc4122(), $by);
+            $subscription->payBy($account);
+
+            if (null !== $alongside) {
+                $alongside();
+            }
+        });
     }
 
     private function reschedule(Subscription $subscription, ?Plan $plan, ?DateTimeImmutable $at, ChangedBy $by): void

@@ -1,5 +1,5 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
-import { ssoLiveOf } from '@soirely/domain';
+import { ssoLiveOf, ssoProviderLine } from '@soirely/domain';
 import { Redirect, router } from 'expo-router';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { type RefObject, useEffect, useRef, useState } from 'react';
@@ -153,13 +153,15 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
     const held = page.plan === 'free' || page.domains.length === 0;
     const form = page.ownerChanges && !held && (changing || provider == null);
     const says =
-      provider != null && !held ? `${provider.name} · ${t('sso.oidc')}` : status?.lines[0];
+      provider != null && !held
+        ? `${provider.name} · ${t(provider.protocol === 'saml' ? 'sso.saml' : 'sso.oidc')}`
+        : status?.lines[0];
     const lines =
       status == null
         ? []
         : provider != null && !held
           ? [
-              provider.issuer ?? '',
+              ssoProviderLine(provider),
               ...status.lines,
               ...(page.staying == null ? [] : [t('sso.staying', { provider: page.staying.name })]),
             ]
@@ -253,7 +255,14 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
                   row: (
                     <Row
                       title={provider.name}
-                      below={<Code text={provider.issuer ?? ''} size={14} />}
+                      below={
+                        <View style={styles.protocol}>
+                          <Text size={14} weight="medium" style={styles.secondary}>
+                            {t(provider.protocol === 'saml' ? 'sso.saml' : 'sso.oidc')}
+                          </Text>
+                          <Code text={ssoProviderLine(provider)} size={14} />
+                        </View>
+                      }
                     />
                   ),
                 },
@@ -343,7 +352,7 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
           </Section>
         )}
         {!form && !held && provider != null && page.ownerChanges && (
-          <OurValues ours={page.ours} tell={setToast} />
+          <OurValues ours={page.ours} protocol={provider.protocol} tell={setToast} />
         )}
         {!page.ownerChanges && (held || provider == null) && <Line text={t('sso.ownerOnly')} />}
       </>
@@ -443,4 +452,6 @@ const styles = StyleSheet.create({
   },
   refusal: { gap: tokens.spaceXxs, paddingTop: tokens.spaceSm },
   broken: { color: tokens.colorBrokenText },
+  protocol: { gap: 2 },
+  secondary: { color: tokens.colorInkSecondary },
 });

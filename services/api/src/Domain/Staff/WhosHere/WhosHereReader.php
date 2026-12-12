@@ -52,6 +52,19 @@ final readonly class WhosHereReader
         return self::placeOf($person, $this->staffShiftRepository->findOnEvent($event), $this->attendances($event), $this->clock->now());
     }
 
+    /** @return list<WhosHerePlace> everybody clocked in now (sc-36034 offers only them) */
+    public function here(Event $event): array
+    {
+        $now = $this->clock->now();
+        $shifts = $this->staffShiftRepository->findOnEvent($event);
+        $attendances = $this->attendances($event);
+
+        return Vec\filter(
+            Vec\filter_nulls(Vec\map($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $person): ?WhosHerePlace => self::placeOf($person, $shifts, $attendances, $now))),
+            static fn (WhosHerePlace $one): bool => WhosHerePlace::HERE === $one->list,
+        );
+    }
+
     /** @return array<string, mixed> */
     public function read(Event $event, WhosHereView $view): array
     {

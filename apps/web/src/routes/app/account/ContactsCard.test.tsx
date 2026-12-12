@@ -404,8 +404,8 @@ describe('email addresses and phone numbers', () => {
     });
     open();
 
-    expect(await screen.findByRole('link', { name: 'Send a code' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Send a code' }).getAttribute('href')).toBe(
+    expect(await screen.findByRole('link', { name: 'Verify…' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Verify…' }).getAttribute('href')).toBe(
       '/verify-email?address=e2',
     );
     expect(screen.queryByRole('button', { name: 'Make primary' })).toBeNull();
@@ -706,7 +706,7 @@ describe('a refusal shows the account as it is now', () => {
       press: ['Make primary'],
       after: { ...TWO_PHONES, phoneNumbers: [ME.phoneNumbers[0], { ...OTHER, verified: false }] },
       reason: 'Verify this number before making it primary.',
-      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Send a code' }),
+      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Verify…' }),
     },
     {
       code: 'primary_address',
@@ -732,7 +732,7 @@ describe('a refusal shows the account as it is now', () => {
         phoneNumbers: [{ ...ME.phoneNumbers[0], verified: false }, OTHER],
       },
       reason: 'This is your only verified number. Verify another before removing this one.',
-      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Send a code' }),
+      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Verify…' }),
     },
   ])(
     'reads the list again before saying why $code refused, and clears the done line',
@@ -970,7 +970,7 @@ describe('back from verifying an address or number', () => {
     const phones = screen.getByRole('region', { name: 'Phone numbers' });
     expect(within(phones).getAllByText('Primary')).toHaveLength(1);
     expect(within(phones).getByText('Unverified')).toBeDefined();
-    expect(within(phones).getByRole('link', { name: 'Send a code' })).toBeDefined();
+    expect(within(phones).getByRole('link', { name: 'Verify…' })).toBeDefined();
     expect(within(phones).getByRole('button', { name: 'Remove +234 803 555 0142' })).toBeDefined();
   });
 

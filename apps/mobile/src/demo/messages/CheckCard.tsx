@@ -3,16 +3,18 @@ import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
+import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
-import { OWNER, type Waits, waitsCheckOf } from './CheckWaits.ts';
+import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { ChannelTick } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
-import { type Draft, checkOf, dayWords } from './MessagesModel.ts';
+import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
 import { RESEND, formatCount, BALANCE, MOBILES } from './MessagesSample.ts';
 import type { ResendView } from './Reach.ts';
+import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { quietLineOf } from './Sms.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
@@ -23,16 +25,19 @@ export function BigButton({
   label,
   onPress,
   why = null,
+  dim = false,
   ref,
   testID,
 }: {
   label: string;
   onPress: () => void;
   why?: string | null | undefined;
+  /** sc-134137: greyed while Soirely answers, with nothing more to say than the label. */
+  dim?: boolean;
   ref?: Ref<ViewInstance> | undefined;
   testID: string;
 }) {
-  const off = why != null;
+  const off = why != null || dim;
 
   return (
     <Pressable
@@ -41,7 +46,7 @@ export function BigButton({
       disabled={off}
       style={({ pressed }) => [styles.big, off && styles.bigOff, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={off ? `${label}, ${why}` : label}
+      accessibilityLabel={why != null ? `${label}, ${why}` : label}
       accessibilityState={{ disabled: off }}
       testID={testID}
     >
@@ -137,9 +142,12 @@ export function CheckCard({
   onSeeAll: (count: number) => void;
 }) {
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
-  const check = waiting?.check ?? checkOf(draft);
+  const check = shownCheckOf(draft, waiting);
   const at = draft.at;
-  const quiet = at == null ? quietLineOf(MOBILES[draft.to], draft.channels, clock) : null;
+  const quiet = quietLineOf(MOBILES[draft.to], draft.channels, clock);
+  const answering = draft.going === 'waiting';
+  const notSent =
+    draft.going === 'offline' ? W.sendOffline : draft.going === 'refused' ? W.sendRefused : null;
 
   return (
     <Rising>
@@ -154,7 +162,7 @@ export function CheckCard({
       </Text>
       <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
         {at == null
-          ? (waiting?.told ?? W.toldHow)
+          ? (waiting?.told ?? toldLineOf(draft.channels, locale))
           : say.instead(dayWords(at.date, locale), at.time)}
       </Text>
       {at == null && (
@@ -165,6 +173,7 @@ export function CheckCard({
               channel={key}
               on={draft.channels[key]}
               onPress={() => onChannel(key)}
+              off={answering}
               testID={`messages.check.${key}`}
             />
           ))}
@@ -204,7 +213,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {waiting == null ? (
+      {check.told.length === 0 ? null : waiting == null ? (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
           {check.credits > 0
             ? say.credits(check.credits, check.after, check.whatsApp)
@@ -215,34 +224,45 @@ export function CheckCard({
           view={waiting}
           waits={waits ?? OWNER}
           onWithout={(drops) => onWithout?.(drops)}
+          off={answering}
         />
       )}
-      {quiet != null && (
-        <View style={styles.quiet} testID="messages.check.quiet">
-          <View style={styles.quietMark}>
-            <Glyph name="clock" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
-          </View>
-          <Text size={13.5} weight="semibold" style={[styles.small, styles.grow]}>
-            {quiet}
-          </Text>
-        </View>
-      )}
+      {quiet != null && <QuietLine line={quiet} testID="messages.check.quiet" />}
       <View style={styles.actions}>
         <BigButton
           ref={goRef}
           label={say.sendTo(check.count)}
           onPress={onGo}
+          dim={answering}
           testID="messages.check.go"
         />
         {at == null ? (
           <>
-            <TextAction label={W.later} onPress={onLater} testID="messages.check.later" />
-            <TextAction label={W.changeIt} onPress={onChange} testID="messages.check.change" />
+            <TextAction
+              label={W.later}
+              onPress={onLater}
+              off={answering}
+              testID="messages.check.later"
+            />
+            <TextAction
+              label={W.changeIt}
+              onPress={onChange}
+              off={answering}
+              testID="messages.check.change"
+            />
           </>
         ) : (
-          <TextAction label={W.keepScheduled} onPress={onKeep} testID="messages.check.keep" />
+          <TextAction
+            label={W.keepScheduled}
+            onPress={onKeep}
+            off={answering}
+            testID="messages.check.keep"
+          />
         )}
       </View>
+      {notSent != null && (
+        <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
+      )}
     </Rising>
   );
 }
@@ -430,9 +450,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   cant: { gap: 3 },
-  quiet: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
-  quietMark: { paddingTop: 2 },
-  grow: { flex: 1 },
   ask: {
     width: '100%',
     maxWidth: 520,

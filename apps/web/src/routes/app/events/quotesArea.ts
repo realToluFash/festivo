@@ -7,10 +7,18 @@ import {
   type ScheduledPayment,
 } from '@soirely/api-client';
 import {
+  type MarkDraft,
+  type MarkField,
+  type MoneyAt,
   type MoneyLanguage,
+  type Translate,
+  PAID_LIMITS,
+  amountProblem,
+  lengthOf,
   listFormat,
+  markProblems,
   minorDigits,
-  readAmount,
+  sentAmount,
   typedAmount,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -18,6 +26,11 @@ import type { TFunction } from 'i18next';
 import { amountOfMinor, lineState, minorMoney, minorOf, wholeMoney } from './budgetArea.ts';
 
 export const DUE_NEXT = 3;
+
+/** The web's `t` for the Mark paid checks `@soirely/domain` holds, which name their words without the `quotes.` before them. */
+export function quoteWords(t: TFunction): Translate {
+  return (key: string, values: Record<string, string | number> = {}) => t(`quotes.${key}`, values);
+}
 
 export const QUOTE_LIMITS = { covers: 500, reference: 64, description: 100 } as const;
 
@@ -208,25 +221,6 @@ export function lineLine(
   });
 }
 
-/** A typed amount as the API takes it, or null unless it is a number above 0 in the currency's minor unit. */
-export function sentAmount(
-  typed: string,
-  language: MoneyLanguage,
-  currency: string,
-): string | null {
-  const read = readAmount(typed, language, currency);
-
-  return read == null || Number(read) <= 0 ? null : read;
-}
-
-export function amountProblem(t: TFunction, language: MoneyLanguage, currency: string): string {
-  const example = typedAmount(minorDigits(currency) === 0 ? '3500' : '3500.50', language, currency);
-
-  return t('quotes.enterAmount', { example });
-}
-
-export const lengthOf = (typed: string): number => [...typed.trim()].length;
-
 export type QuoteForm = 'add' | 'revise' | 'correct';
 
 export interface QuoteDraft {
@@ -268,12 +262,6 @@ export function draftOfQuote(
   };
 }
 
-export interface MoneyAt {
-  language: MoneyLanguage;
-  currency: string;
-  today: string;
-}
-
 /** The form's own checks, before anything is sent: Revise checks the amount and the date, Correct the rest. */
 export function quoteProblems(
   t: TFunction,
@@ -296,7 +284,7 @@ export function quoteProblems(
 
   if (form !== 'correct') {
     const amount = sentAmount(draft.amount, at.language, at.currency);
-    if (amount == null) problems.amount = amountProblem(t, at.language, at.currency);
+    if (amount == null) problems.amount = amountProblem(quoteWords(t), at.language, at.currency);
     if (draft.quotedOn === '') problems.quotedOn = t('quotes.enterDateQuoted');
     else if (draft.quotedOn > at.today) problems.quotedOn = t('quotes.quotedAhead');
     if (
@@ -351,7 +339,7 @@ export function paymentProblems(
   else if (lengthOf(draft.description) > QUOTE_LIMITS.description)
     problems.description = t('quotes.whatForTooLong', { max: QUOTE_LIMITS.description });
   if (sentAmount(draft.amount, at.language, at.currency) == null)
-    problems.amount = amountProblem(t, at.language, at.currency);
+    problems.amount = amountProblem(quoteWords(t), at.language, at.currency);
   if (draft.dueOn === '') problems.dueOn = t('quotes.enterDateDue');
   else if (draft.dueOn < quote.quote.quotedOn)
     problems.dueOn = t('quotes.dueBeforeQuote', {
@@ -422,6 +410,18 @@ export function payersPath(eventId: string): string {
   return `${budgetPath(eventId)}/payers`;
 }
 
+export function againstPlanPath(eventId: string): string {
+  return `${budgetPath(eventId)}/plan`;
+}
+
+export function startFromPath(eventId: string): string {
+  return `${budgetPath(eventId)}/start`;
+}
+
+export function calibrationPath(eventId: string): string {
+  return `${budgetPath(eventId)}/calibration`;
+}
+
 export function staffRatesPath(eventId: string): string {
   return `${budgetPath(eventId)}/staff-rates`;
 }
@@ -435,6 +435,10 @@ export type BudgetView =
   | { kind: 'due' }
   | { kind: 'payers' }
   | { kind: 'staffRates' }
+  | { kind: 'plan' }
+  | { kind: 'start' }
+  | { kind: 'calibration' }
+  | { kind: 'share' }
   | { kind: 'vendor'; vendorId: string }
   | { kind: 'unknown' };
 
@@ -444,44 +448,14 @@ export function budgetView(rest: string): BudgetView {
   if (parts.length === 1 && parts[0] === 'due') return { kind: 'due' };
   if (parts.length === 1 && parts[0] === 'payers') return { kind: 'payers' };
   if (parts.length === 1 && parts[0] === 'staff-rates') return { kind: 'staffRates' };
+  if (parts.length === 1 && parts[0] === 'plan') return { kind: 'plan' };
+  if (parts.length === 1 && parts[0] === 'start') return { kind: 'start' };
+  if (parts.length === 1 && parts[0] === 'calibration') return { kind: 'calibration' };
+  if (parts.length === 1 && parts[0] === 'share') return { kind: 'share' };
   if (parts.length === 2 && parts[0] === 'vendors' && parts[1] != null)
     return { kind: 'vendor', vendorId: parts[1] };
 
   return { kind: 'unknown' };
-}
-
-export const PAID_LIMITS = { reference: 100, reason: 200, description: 100 } as const;
-
-export interface MarkDraft {
-  amount: string;
-  paidOn: string;
-  reference: string;
-}
-
-export type MarkField = keyof MarkDraft;
-export type MarkProblems = Partial<Record<MarkField, string>>;
-
-/** The amount scheduled, and today in the event's time zone. */
-export function draftToMark(
-  payment: ScheduledPayment,
-  language: MoneyLanguage,
-  currency: string,
-  today: string,
-): MarkDraft {
-  return { amount: typedAmount(payment.amount, language, currency), paidOn: today, reference: '' };
-}
-
-export function markProblems(t: TFunction, draft: MarkDraft, at: MoneyAt): MarkProblems {
-  const problems: MarkProblems = {};
-
-  if (sentAmount(draft.amount, at.language, at.currency) == null)
-    problems.amount = amountProblem(t, at.language, at.currency);
-  if (draft.paidOn === '') problems.paidOn = t('quotes.datePaidBlank');
-  else if (draft.paidOn > at.today) problems.paidOn = t('quotes.datePaidAhead');
-  if (lengthOf(draft.reference) > PAID_LIMITS.reference)
-    problems.reference = t('quotes.referenceTooLong', { count: PAID_LIMITS.reference });
-
-  return problems;
 }
 
 export interface MadeDraft extends MarkDraft {
@@ -512,7 +486,7 @@ export function madeProblems(
   if (draft.description.trim() === '') problems.description = t('quotes.enterWhatItWasFor');
   else if (lengthOf(draft.description) > PAID_LIMITS.description)
     problems.description = t('quotes.descriptionTooLong', { count: PAID_LIMITS.description });
-  const marked = markProblems(t, draft, at);
+  const marked = markProblems(quoteWords(t), draft, at);
   if (marked.amount != null) problems.amount = marked.amount;
   if (marked.paidOn != null) problems.paidOn = marked.paidOn;
   else if (quote != null && draft.paidOn < firstQuoteOn(quote))

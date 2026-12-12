@@ -82,6 +82,17 @@ final readonly class EventChangeLog
         return Type\shape(['event' => Type\string(), 'organisation' => Type\string()])->coerce(false === $row ? ['event' => '', 'organisation' => ''] : $row);
     }
 
+    /** The event's place ID while its address still reads as given, so a link never pairs one address with another's place (sc-141292). */
+    public function placeIdAt(string $eventId, string $address): ?string
+    {
+        $placeId = $this->connection->fetchOne(
+            'SELECT venue_place_id FROM events WHERE id = :id AND venue_address = :address',
+            ['id' => $eventId, 'address' => $address],
+        );
+
+        return Type\nullable(Type\string())->coerce(false === $placeId ? null : $placeId);
+    }
+
     private static function moment(mixed $stored): ?DateTimeImmutable
     {
         return null === $stored ? null : new DateTimeImmutable(Type\string()->coerce($stored), new DateTimeZone('UTC'));

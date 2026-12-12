@@ -263,6 +263,7 @@ function pausedIn(organisations: Membership[]): void {
         contactAddress,
         plan,
         subscription,
+        features: [],
         locale,
         suspension: {
           reason: 'address_gone',

@@ -153,7 +153,7 @@ function Offers({
         {offers.verify && (
           <TextAction
             ref={sendRef}
-            label={t('contacts.sendCode')}
+            label={t('contacts.verify')}
             onPress={() => onVerify(row)}
             testID={`account.${row.id}.send`}
           />

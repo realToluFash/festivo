@@ -1,6 +1,7 @@
 import {
   type FloorRead,
   type FloorTable,
+  type FloorWord,
   type RoomAlertRead,
   floorTables,
   inFloorOrder,
@@ -34,7 +35,7 @@ export function roomSections(floor: FloorRead, locale: string): RoomSection[] {
       name: table.section?.name ?? '',
       people: [],
       tables: [],
-      behind: floor.room?.sections.find((one) => one.id === id)?.behind === true,
+      behind: floor.room?.sections.find((one) => (one.id ?? '') === id)?.behind === true,
     };
     section.tables.push(table);
     for (const person of table.people)
@@ -48,6 +49,16 @@ export function roomSections(floor: FloorRead, locale: string): RoomSection[] {
   return [...sections.values()].sort(
     (a, b) => Number(a.id === '') - Number(b.id === '') || order.compare(a.name, b.name),
   );
+}
+
+/** A table's word on Plan and List (sc-4026): Waiting for a choice (sc-59384) second, after Behind, ahead of every other word. */
+export type RoomWord = FloorWord | 'waitingForChoice';
+
+export function roomWord(table: FloorTable): RoomWord {
+  if (table.word === 'behind') return 'behind';
+  const waits = table.guests.some((guest) => (guest.order?.waitingForChoice?.length ?? 0) > 0);
+
+  return waits ? 'waitingForChoice' : table.word;
 }
 
 export function planOrder(sections: readonly RoomSection[]): string[] {

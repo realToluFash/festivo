@@ -1,6 +1,3 @@
-/** sc-80918: the demo's French credit, OpenStreetMap's own wording, until the linguist's French lands in the catalogue. */
-export const FRENCH_CREDIT = 'les contributeurs d’OpenStreetMap';
-
 export type CreditLanguage = 'en' | 'fr';
 
 /** What each credit state has typed into Address. */

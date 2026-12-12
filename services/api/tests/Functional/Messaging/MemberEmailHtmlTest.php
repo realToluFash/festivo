@@ -52,6 +52,47 @@ final class MemberEmailHtmlTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aHeadingLineThatIsTheSubjectTakesTheHeadingLook(): void
+    {
+        $body = "Confirm your email address\n\nEnter this code in Soirely to show the address is yours.\n\n482913";
+        $html = $this->html(new RenderedNotification('Confirm your email address', $body, code: '482913', headed: true));
+
+        self::assertSame(1, \substr_count($html, '<h1'));
+        self::assertStringContainsString('<h1 class="heading" style="margin:0 0 18px 0;font-family:Arial, Helvetica, sans-serif;font-size:26px;line-height:32px;font-weight:bold;', $html);
+        self::assertStringContainsString('>Confirm your email address</h1>', $html);
+    }
+
+    #[Test]
+    public function aFirstLineThatIsTheSubjectOfAnEmailWithNoHeadingLineTakesTheHeadingLook(): void
+    {
+        $body = "You have used 40 of your 50 events\n\nOpen Plan and billing: https://soirely.test/app/settings/plan-and-billing";
+        $html = $this->html(new RenderedNotification('You have used 40 of your 50 events', $body));
+
+        self::assertStringContainsString('<h1 class="heading" style="margin:0 0 18px 0;font-family:Arial, Helvetica, sans-serif;font-size:26px;line-height:32px;font-weight:bold;', $html);
+        self::assertStringContainsString('>You have used 40 of your 50 events</h1>', $html);
+    }
+
+    #[Test]
+    public function aBodySentenceFirstPreviewsThatSentence(): void
+    {
+        $sentence = 'Your export of Acme is ready, and it waits in Soirely for seven days.';
+        $html = $this->html(new RenderedNotification('Your Soirely export is ready', $sentence . "\n\nDownload it: https://soirely.test/export?download=abc"));
+
+        self::assertStringNotContainsString('class="heading"', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">' . \preg_quote($sentence, '/') . '&#847;/', $html);
+        self::assertSame(2, \substr_count($html, $sentence));
+    }
+
+    #[Test]
+    public function anEmailWhoseEveryLineIsItsSubjectOrItsHeadingLineHasNoPreview(): void
+    {
+        $html = $this->html(new RenderedNotification('Set a new Soirely password', "Set a new password\n\nSet a new Soirely password", headed: true));
+
+        self::assertStringNotContainsString('aria-hidden', $html);
+        self::assertStringContainsString('>Set a new password</h1>', $html);
+    }
+
+    #[Test]
     public function aFrenchLinkLosesTheSpaceBeforeItsColon(): void
     {
         $html = $this->html(new RenderedNotification('Avertissement', "Avertissement\n\n40 sur 50\n\nOuvrir Forfait et facturation\u{a0}: https://soirely.test/app/settings/plan-and-billing"), 'fr');

@@ -659,7 +659,51 @@ describe('Settings > General at a desk (sc-30191)', () => {
     );
   });
 
-  it('offers no Leave while what the leaver leads is checked, nor once it fails to load (sc-614)', async () => {
+  it('checks what the leaver leads on the row, and opens the Ask only once it is in (sc-120407)', async () => {
+    signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
+    const answers: ((response: Response) => void)[] = [];
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/work': () => {
+        asked += 1;
+
+        return new Promise<Response>((resolve) => {
+          answers.push(resolve);
+        });
+      },
+    });
+    settings();
+
+    const leave = await screen.findByRole('button', { name: 'Leave Ìrè Events…' });
+    fireEvent.click(leave);
+    fireEvent.click(leave);
+    expect((await screen.findByRole('status')).textContent).toBe('Checking what you lead…');
+    expect(leave.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked).toBe(1);
+
+    answers[0]?.(new Response(null, { status: 500 }));
+
+    const failed = within(await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
+    expect(failed.getByRole('alert').textContent).toBe(
+      'What you lead did not load. Nothing was changed.',
+    );
+    expect(failed.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
+    expect(failed.queryByText('Checking what you lead…')).toBeNull();
+
+    fireEvent.click(failed.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect((await screen.findByRole('status')).textContent).toBe('Checking what you lead…');
+
+    answers[1]?.(json({ events: [], takers: [] }));
+
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
+    expect(ask.getByRole('button', { name: 'Stay' })).toBeDefined();
+    expect(ask.getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();
+    expect(ask.queryByText('Checking what you lead…')).toBeNull();
+  });
+
+  it('opens no Ask once the leaver has gone elsewhere while it checks (sc-120407)', async () => {
     signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
     let answer: (response: Response) => void = () => {};
     answering({
@@ -668,20 +712,17 @@ describe('Settings > General at a desk (sc-30191)', () => {
           answer = resolve;
         }),
     });
-    settings();
+    const router = settings();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
-    const ask = within(screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
-    expect((await ask.findByRole('status')).textContent).toBe('Checking what you lead…');
-    expect(ask.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
+    await screen.findByRole('status');
+    await act(() => router.navigate('/app/settings/members'));
+    await act(async () => answer(json({ events: [], takers: [] })));
+    await act(() => router.navigate('/app/settings'));
 
-    answer(new Response(null, { status: 500 }));
-
-    expect((await ask.findByRole('alert')).textContent).toBe(
-      'What you lead did not load. Nothing was changed.',
-    );
-    expect(ask.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
-    expect(ask.getByRole('button', { name: 'Try again' })).toBeDefined();
+    await screen.findByRole('button', { name: 'Leave Ìrè Events…' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByText('Checking what you lead…')).toBeNull();
   });
 
   it('keeps a failed leave in the confirm, with its words', async () => {
@@ -844,16 +885,51 @@ describe('the sign-in rules’ notices on General at a desk (sc-39471, #87594)',
   });
 });
 
-describe('the zone picker in Portuguese (sc-122966)', () => {
+describe('the shared time zone list (sc-125903)', () => {
   afterEach(async () => {
     await setLanguage(null);
   });
 
-  it('finds a zone by its English city while the row reads its pt_PT one', async () => {
-    vi.spyOn(api, 'timezones').mockResolvedValue([
-      { id: 'America/New_York', city: 'Nova Iorque' },
-      { id: 'Europe/Moscow', city: 'Moscovo' },
-    ] as TimeZoneOption[]);
+  const ZONES = [
+    {
+      id: 'America/New_York',
+      city: 'Nova Iorque',
+      ianaCity: 'New York',
+      aliases: [],
+      formerName: null,
+      country: 'Estados Unidos',
+      offset: '-05:00',
+    },
+    {
+      id: 'Asia/Tehran',
+      city: 'Teerão',
+      ianaCity: 'Tehran',
+      aliases: [],
+      formerName: null,
+      country: 'Irão',
+      offset: '+03:30',
+    },
+    {
+      id: 'Asia/Kolkata',
+      city: 'Calcutá',
+      ianaCity: 'Kolkata',
+      aliases: ['Calcutta'],
+      formerName: 'Calcutta',
+      country: 'Índia',
+      offset: '+05:30',
+    },
+    {
+      id: 'Europe/Moscow',
+      city: 'Moscovo',
+      ianaCity: 'Moscow',
+      aliases: [],
+      formerName: null,
+      country: 'Rússia',
+      offset: '+03:00',
+    },
+  ] satisfies TimeZoneOption[];
+
+  async function zoneList(): Promise<HTMLElement> {
     signedIn();
     answering();
     settings();
@@ -864,16 +940,59 @@ describe('the zone picker in Portuguese (sc-122966)', () => {
     const details = await screen.findByRole('dialog', { name: 'Dados da organização' });
     fireEvent.click(within(details).getByRole('button', { name: /^Fuso horário, / }));
     const list = await screen.findByRole('dialog', { name: 'Fuso horário' });
-    await within(list).findByRole('button', { name: /Nova Iorque/u });
+    await within(list).findByRole('button', { name: /Nova Iorque \(UTC-05:00\)/u });
 
-    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'New York' } });
+    return list;
+  }
+
+  function found(list: HTMLElement, typed: string): string[] {
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: typed } });
+
+    return within(list)
+      .queryAllByRole('button')
+      .filter((one) => one.classList.contains('desk-row'))
+      .map((one) => one.textContent ?? '');
+  }
+
+  it('finds a zone by its country, its offset and a former name, each row in Account’s words', async () => {
+    vi.spyOn(api, 'timezones').mockResolvedValue(ZONES);
+    const list = await zoneList();
+
+    expect(found(list, 'Irão')).toEqual(['Teerão (UTC+03:30)Irão']);
+    expect(found(list, 'teerao')).toEqual(['Teerão (UTC+03:30)Irão']);
+    expect(found(list, 'GMT+03:30')).toEqual(['Teerão (UTC+03:30)Irão']);
+    expect(found(list, 'Calcutta')).toEqual(['Calcutá (UTC+05:30)Índia · ex-Calcutta']);
+    expect(found(list, 'New York')).toEqual(['Nova Iorque (UTC-05:00)Estados Unidos']);
+    expect(found(list, 'America/New_York')).toEqual(['Nova Iorque (UTC-05:00)Estados Unidos']);
+    expect(found(list, 'Atlantis')).toEqual([]);
+  });
+
+  it('picks a zone found by its country, and names it as the row does', async () => {
+    vi.spyOn(api, 'timezones').mockResolvedValue(ZONES);
+    const list = await zoneList();
+
+    found(list, 'Irão');
+    fireEvent.click(within(list).getByRole('button', { name: /Teerão/u }));
+
+    const details = await screen.findByRole('dialog', { name: 'Dados da organização' });
     expect(
-      within(list)
-        .getAllByRole('button', { name: /America\/New_York/u })
-        .map((one) => one.textContent),
-    ).toEqual([expect.stringContaining('Nova Iorque')]);
+      within(details).getByRole('button', { name: 'Fuso horário, Teerão (UTC+03:30)' }),
+    ).toBeDefined();
+  });
 
-    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Moscou' } });
-    expect(within(list).queryByRole('button', { name: /Europe\/Moscow/u })).toBeNull();
+  it('opens and finds by city while the names have not come', async () => {
+    vi.spyOn(api, 'timezones').mockRejectedValue(new Error('offline'));
+    signedIn();
+    answering();
+    settings();
+    await screen.findByRole('button', { name: 'Edit details' });
+    await act(() => setLanguage('es'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar los datos' }));
+    const details = await screen.findByRole('dialog', { name: 'Datos de la organización' });
+    fireEvent.click(within(details).getByRole('button', { name: /^Zona horaria, / }));
+    const list = await screen.findByRole('dialog', { name: 'Zona horaria' });
+
+    expect(found(list, 'Tehran')).toEqual(['Tehran']);
+    expect(found(list, '+03:30')).toEqual([]);
   });
 });

@@ -161,9 +161,9 @@ describe('nothing leaves the demo', () => {
 describe('the plan and the room (sc-3998, sc-4007)', () => {
   it('links every state from the demo’s home, under page 31', SLOW, async () => {
     open('/demo');
-    const page = (
-      await screen.findByRole('heading', { level: 2, name: /^31 · Venue and seating/u }, WAIT)
-    ).parentElement as HTMLElement;
+    const toggle = await screen.findByRole('button', { name: /^31 · Venue and seating/u }, WAIT);
+    fireEvent.click(toggle);
+    const page = toggle.closest('section') as HTMLElement;
     const links = within(page).getAllByRole('link');
 
     expect(links).toHaveLength(SEATING_STATES.length);
@@ -1564,16 +1564,33 @@ describe('who else is here (sc-4719)', () => {
     async () => {
       await seating('presenceSix');
       const rings = (id: string) =>
-        [...room().querySelectorAll(`[data-item="${id}"] .st-ring`)].map(
-          (ring) => ring.textContent,
+        [...room().querySelectorAll(`[data-item="${id}"] .st-pill`)].map(
+          (pill) => pill.textContent,
         );
 
       expect(rings('t7')).toEqual(['PS', 'AS']);
+      expect(room().querySelectorAll('[data-item="t7"] .st-ring')).toHaveLength(2);
       expect(item(/chosen by Priya Shah and Ana Souza$/u)).toBeDefined();
       expect(rings('t9')).toEqual(['JM']);
       expect(item(/, seat 2 chosen by Julien Moreau$/u)).toBeDefined();
       expect(room().querySelector('[data-item="t9"] rect.st-ring-line')).toBeNull();
       expect(room().querySelector('[data-item="t9"] circle.st-ring-line')).not.toBeNull();
+    },
+  );
+
+  it(
+    'keeps five colleagues’ pills on Table 2, by the top wall, on the canvas (sc-146691)',
+    SLOW,
+    async () => {
+      await seating('presenceStackWall');
+      const pills = [...room().querySelectorAll('[data-item="t2"] .st-pill')];
+      const tops = pills.map((pill) => Number(pill.querySelector('rect')?.getAttribute('y')));
+
+      expect(pills.map((pill) => pill.textContent)).toEqual(['PS', 'AS', 'JM', 'TB', 'NE']);
+      expect(Math.min(...tops)).toBeGreaterThanOrEqual(0);
+      const steps = tops.slice(1).map((top, k) => top - tops[k]!);
+
+      expect(steps.every((step) => step >= 24) || steps.every((step) => step <= -24)).toBe(true);
     },
   );
 
@@ -1655,6 +1672,55 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
     expect(ringsOn(card('Table 2'))).toEqual([]);
     expect(card('Table 2').getAttribute('aria-label')).not.toMatch(/chosen by/u);
   });
+
+  it(
+    'rings four colleagues on a card and counts the fifth as +1, naming all five',
+    SLOW,
+    async () => {
+      await seating('presenceFiveTables');
+      const table = card('Table 4');
+
+      expect(ringsOn(table)).toEqual(['PS', 'AS', 'JM', 'TB+1']);
+      expect(table.closest('li')?.querySelector('.st-who.is-more')?.textContent).toBe('+1');
+      expect(table.getAttribute('aria-label')).toMatch(
+        /, chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+      );
+      expect(ringsOn(card('Table 3'))).toEqual(['DR', 'BC', 'ML', 'HI']);
+      expect(ringsOn(card('Table 6'))).toEqual(['LF', 'SR', 'YT', 'AH']);
+    },
+  );
+
+  it(
+    'rings two colleagues on a chair and counts the third to fifth as +3, naming all five',
+    SLOW,
+    async () => {
+      await seating('presenceChairFive');
+      const table = card('Table 6');
+      const art = table.closest('.st-card')!.querySelector('.st-card-art')!;
+
+      expect([...art.querySelectorAll('.st-ring')].map((ring) => ring.textContent)).toEqual([
+        'PS',
+        'AS',
+      ]);
+      expect(art.querySelector('.st-pill-more')?.textContent).toBe('+3');
+      expect(art.querySelector('.st-pill-more')?.closest('.st-ring')).toBeNull();
+      expect(ringsOn(table)).toEqual(['PS', 'AS', 'JM', 'TB+1']);
+      expect(ringsOn(card('Table 4'))).toEqual(['DR', 'BC']);
+      expect(table.getAttribute('aria-label')).toMatch(
+        /, seat 1 chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+      );
+      view('List');
+      const row = listRow(/^Table 6/u);
+
+      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
+        'PS',
+        'AS',
+        'JM',
+        'TB',
+        'NE',
+      ]);
+    },
+  );
 
   it('marks a colleague’s seat on the card and on its drawing', SLOW, async () => {
     await seating('presenceSeatTables');
@@ -2057,6 +2123,23 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
     ).toBeGreaterThan(0);
   });
 
+  it(
+    'says where the guest is when a colleague seated them before the seat was taken',
+    SLOW,
+    async () => {
+      await seating('raceSeated');
+      expect(
+        screen.getByText('Someone just took that seat. Lucía Ortega is now at Table 2.'),
+      ).toBeDefined();
+      expect(within(panel()).queryByRole('button', { name: /^Lucía Ortega/u })).toBeNull();
+      expect(
+        within(panel())
+          .getByRole('button', { name: /^Seat 10 Lucía Ortega/u })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    },
+  );
+
   it('says so when no other table has room for everyone at a table', SLOW, async () => {
     await seating('moveAllNone');
     const dialog = screen.getByRole('dialog', { name: /^Table 1,/u });
@@ -2288,9 +2371,11 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     await seating('print');
     const print = screen.getByRole('dialog', { name: 'Print' });
 
-    expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('US Letter is the usual size where you are.')).toBeDefined();
-    expect(within(print).getByText('AC, not yet built · sc-5031')).toBeDefined();
+    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+    expect(
+      within(print).getByText('A4 is the usual size where Ire Events is based (United Kingdom).'),
+    ).toBeDefined();
+    expect(within(print).getByRole('button', { name: 'Who sits where, PDF' })).toBeDefined();
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(within(print).getByText('Preparing Table lists…')).toBeDefined();
     expect(
@@ -2351,15 +2436,38 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     expect(within(print).queryByText(/Preparing/u)).toBeNull();
   });
 
-  it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
-    await seating('printA4');
+  it(
+    'opens on A4 for an organisation in Nigeria, and either can still be chosen',
+    SLOW,
+    async () => {
+      await seating('printA4');
+      const print = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+      expect(
+        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+      ).toBeDefined();
+      fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
+      expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty(
+        'checked',
+        true,
+      );
+      expect(
+        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+      ).toBeDefined();
+    },
+  );
+
+  it('opens on US Letter for an organisation in the United States', SLOW, async () => {
+    await seating('printLetter');
     const print = screen.getByRole('dialog', { name: 'Print' });
 
-    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
-    fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
     expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
+    expect(
+      within(print).getByText(
+        'US Letter is the usual size where Ire Events is based (United States).',
+      ),
+    ).toBeDefined();
   });
 
   it('says a document could not be made, and that read only can print', SLOW, async () => {
@@ -2398,19 +2506,16 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     ).toBeDefined();
   });
 
-  it(
-    'refuses sc-110753’s named grid, whose feature names find no place, in the same words',
-    SLOW,
-    async () => {
-      await seating('crowdedNamesRefused');
-      const print = screen.getByRole('dialog', { name: 'Print' });
+  it('refuses sc-110753’s named grid on US Letter in the same words', SLOW, async () => {
+    await seating('crowdedNamesRefused');
+    const print = screen.getByRole('dialog', { name: 'Print' });
 
-      expect(within(print).getByRole('alert').textContent).toBe(
-        'Floor plan could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.',
-      );
-      expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
-    },
-  );
+    expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
+    expect(within(print).getByRole('alert').textContent).toBe(
+      'Floor plan could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.',
+    );
+    expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
 
   it('refuses a floor plan that even 9 parts cannot label, with no Try again', SLOW, async () => {
     await seating('partsRefused');
@@ -2448,6 +2553,28 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       expect(hidden.closest('[aria-hidden="true"]')).not.toBeNull();
     }
   });
+
+  it(
+    'names on each part page the features it draws, the strip’s grey and unnamed',
+    SLOW,
+    async () => {
+      open(`${AT}?state=partsFeatures`);
+      await screen.findByRole('heading', { level: 1, name: 'Floor plan · Part A' }, WAIT);
+      const names = (letter: string) =>
+        document.querySelector(`[data-part-page="${letter}"] [data-part-names]`)?.textContent ?? '';
+
+      expect(names('A')).toBe('ExitGarden exit');
+      expect(names('B')).toBe('ExitGarden exit');
+      expect(names('C')).toBe('');
+      expect(names('D')).toContain('Bar');
+      for (const group of document.querySelectorAll('[data-part-names]')) {
+        expect(group.closest('[aria-hidden="true"]')).not.toBeNull();
+      }
+      expect(
+        document.querySelectorAll('[data-part-page="C"] .sp-grey .sp-feature.is-pillar'),
+      ).toHaveLength(1);
+    },
+  );
 
   it('explains a wheelchair space on each page that draws one', SLOW, async () => {
     open(`${AT}?state=partsSpace`);
@@ -2496,7 +2623,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
         screen.getByText('Seats proposed by Auto-seat and not yet accepted print as Empty.'),
       ).toBeDefined();
       expect(screen.getByText('Adaeze & Tunde’s wedding – Floor plan.pdf')).toBeDefined();
-      expect(screen.getByText('As of Tuesday, November 3, 16:05')).toBeDefined();
+      expect(screen.getByText('As of Tuesday 3 November, 16:05')).toBeDefined();
       expect(screen.getAllByText('Garden side')).toHaveLength(6);
     },
   );
@@ -2548,6 +2675,21 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       const corner = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
 
       expect(within(corner).getByText('Pillar').closest('[data-chip="beside"]')).not.toBeNull();
+      for (const [state, name, where] of [
+        ['paperFeaturesSpacePillar', 'Floor plan, A4', 'beside'],
+        ['paperFeaturesSpaceTaken', 'Floor plan, A4', 'beside'],
+        ['paperFeaturesSpaceLetter', 'Floor plan, US Letter', 'beside'],
+        ['paperFeaturesSpaceBoxed', 'Floor plan, A4', 'margin'],
+      ] as const) {
+        open(`${AT}?state=${state}`);
+        const sheet = await screen.findByRole('article', { name }, WAIT);
+
+        expect(
+          within(sheet).getByText('Pillar').closest(`[data-chip="${where}"]`),
+          state,
+        ).not.toBeNull();
+        expect(within(sheet).getByText('Wheelchair space'), state).toBeDefined();
+      }
       open(`${AT}?state=paperFeaturesDense`);
       expect(await screen.findByText('Photo booth', undefined, WAIT)).toBeDefined();
       expect(screen.getAllByText('Exit')).toHaveLength(6);

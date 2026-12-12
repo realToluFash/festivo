@@ -1,6 +1,8 @@
+import { type TimeZoneOption } from '@soirely/api-client';
 import {
   formattingLocale,
   listedZoneCity,
+  pickerZoneTitle,
   pickerListsCity,
   pickerZoneCity,
   zoneCityBook,
@@ -15,7 +17,14 @@ const RETRY_MS = 5000;
 const START_WAIT_MS = 1500;
 const CHANGE_WAIT_MS = 3000;
 
-const zoneCities = zoneCityBook(async (language) => api.timezones(language));
+const asked = () => zoneCityBook(async (language) => api.timezones(language));
+
+let zoneCities = asked();
+
+/** For tests: forgets every language's names, and any ask still on its way, so one suite's unanswered request never holds the next. */
+export function __forgetZoneCities(): void {
+  zoneCities = asked();
+}
 
 /** On signing in, where the lines live: asks for the cities in the language shown, and in each language before it is shown, so no line names the city in the language it left. */
 export async function startZoneCities(): Promise<void> {
@@ -79,6 +88,21 @@ export function useZoneCity(timeZone: string): ZoneLine {
     }),
     [city, timeZone, language, shown],
   );
+}
+
+/** The shared time zone list's names in the shown language, as Account's list has them (sc-125903); null until they come, while each zone shows its city alone. */
+export function useNamedZones(): { named: readonly TimeZoneOption[] | null; language: string } {
+  const shown = useShownLanguage();
+  useListedCities(shown);
+
+  return { named: zoneCities.rows(shown), language: shown };
+}
+
+/** The held zone as the closed field and General's summary name it: "Lagos (UTC+01:00)", or its city alone while the names are on their way. */
+export function useZoneTitle(held: string): string {
+  const { named } = useNamedZones();
+
+  return pickerZoneTitle(held, named);
 }
 
 /** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */

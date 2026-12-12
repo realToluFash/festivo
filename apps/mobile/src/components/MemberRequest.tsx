@@ -25,7 +25,7 @@ import { faceOf, type MembersSaid } from '../kit/membersSummary.ts';
 import { roleLines, roleNamed } from '../kit/roleChoices.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FieldError } from './Field.tsx';
-import { LimitRefusalLayer } from './LimitRefusal.tsx';
+import { useLimitRefusalOver } from './LimitRefusal.tsx';
 import { RoleChoices } from './RoleChoices.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Avatar } from './SettingsParts.tsx';
@@ -67,6 +67,15 @@ export function RequestScreen({
   const [failed, setFailed] = useState<{ on: 'approve' | 'turnDown'; words: string } | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const name = member.user.name;
+  const limitOver = useLimitRefusalOver(limited, {
+    billing: roleHolds(organisation, 'billing.manage'),
+    onMembers: () => {
+      setLimited(null);
+      onClose();
+    },
+    onBack: () => setLimited(null),
+    testID: 'members.approve.limit',
+  });
   const first = firstName(name);
   const face = faceOf(member);
   const role = offered.find((one) => one.id === picked);
@@ -186,25 +195,7 @@ export function RequestScreen({
       cancelTestID="members.approve.cancel"
       opener={opener}
       ask={ask}
-      over={
-        limited == null
-          ? null
-          : {
-              layer: (
-                <LimitRefusalLayer
-                  refusal={limited}
-                  billing={roleHolds(organisation, 'billing.manage')}
-                  onMembers={() => {
-                    setLimited(null);
-                    onClose();
-                  }}
-                  onBack={() => setLimited(null)}
-                  testID="members.approve.limit"
-                />
-              ),
-              onClose: () => setLimited(null),
-            }
-      }
+      over={limitOver}
     >
       <View style={styles.head}>
         <Avatar initials={face.initials} side={56} tone={face.tone} />

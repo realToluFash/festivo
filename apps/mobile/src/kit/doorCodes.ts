@@ -1,5 +1,19 @@
-import type { DoorCodeCard, DoorCodeRole, DoorCodeStatus, NewDoorCode } from '@soirely/api-client';
-import { formatEventClock, formatWallClock, formatWallDay, resolvedInstant } from '@soirely/domain';
+import {
+  type DoorCodeCard,
+  type DoorCodeRole,
+  type DoorCodeStatus,
+  type DoorShift,
+  type NewDoorCode,
+} from '@soirely/api-client';
+import {
+  formatEventClock,
+  formatWallClock,
+  formatWallDay,
+  keptShift,
+  placesWords,
+  resolvedInstant,
+  shiftWords,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const CAP_MOST = 500;
@@ -22,6 +36,9 @@ export interface MakeForm {
   label: string;
   cap: string;
   ends: Ends;
+  shift: DoorShift | null;
+  /** The level No shift gives back: the one chosen before a shift was picked. */
+  before: DoorCodeRole;
 }
 
 export interface MakeLines {
@@ -43,6 +60,8 @@ export const BLANK_FORM: MakeForm = {
   label: '',
   cap: '',
   ends: { kind: 'event' },
+  shift: null,
+  before: 'can_view',
 };
 
 export function shownCode(code: string): string {
@@ -123,6 +142,7 @@ export function newCode(form: MakeForm, clock: CodeClock, replaces: string | nul
     jobLabel: label === '' ? null : label,
     useCap: Number(form.cap.trim()),
     expiresAt: new Date(endsInstant(form.ends, clock)).toISOString(),
+    shiftId: form.shift?.id ?? null,
     ...(replaces == null ? {} : { replaces }),
   };
 }
@@ -145,14 +165,33 @@ export function earlierStart(clock: CodeClock): { kind: 'earlier'; date: string;
   };
 }
 
-/** A stopped or expired code is made again with its role, label and number kept, its end the event's (pm, 7 Nov). */
+/** A code is made again with its role, label and number kept, its end the event's (pm, 7 Nov), and its shift while a code can still name it, at its job's level now (sc-234). */
 export function formFrom(code: DoorCodeCard): MakeForm {
-  return {
+  const form: MakeForm = {
     role: code.role,
     label: code.jobLabel ?? '',
     cap: String(code.useCap),
     ends: { kind: 'event' },
+    shift: null,
+    before: code.role,
   };
+
+  return keptShift(form, code.shift);
+}
+
+export function shiftLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
+  return t('doorCodes.shiftNamed', shiftWords(shift, clock.timeZone, clock.locale));
+}
+
+export function placesLine(shift: DoorShift, t: TFunction): string {
+  return t('doorCodes.placesFree', placesWords(shift));
+}
+
+export function pickedLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
+  return t('doorCodes.shiftPicked', {
+    shift: shiftLine(shift, clock, t),
+    free: placesLine(shift, t),
+  });
 }
 
 /** The same role, label, cap and end as the code it replaces; an end that has passed goes to the event's. */

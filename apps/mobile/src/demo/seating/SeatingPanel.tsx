@@ -10,7 +10,7 @@ import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { Action } from './SeatingActs.ts';
-import { filled, free, overlapping } from './SeatingGeometry.ts';
+import { CHAIR_HIT, free, overlapping } from './SeatingGeometry.ts';
 import {
   type Seating,
   chairWord,
@@ -21,6 +21,7 @@ import {
   isTable,
   itemOf,
   length,
+  namedOn,
   noSectionLine,
   nobodyComing,
   partySize,
@@ -73,6 +74,34 @@ function Head({ title, right }: { title: string; right?: ReactNode }) {
       </Text>
       {right}
     </View>
+  );
+}
+
+function FoldHead({
+  title,
+  label,
+  onPress,
+}: {
+  title: string;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: true }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.head, styles.foldHead, pressed && styles.pressed]}
+      testID="seating.tray.fold"
+    >
+      <Text size={17} weight="bold" style={styles.grow}>
+        {title}
+      </Text>
+      <View style={styles.foldMark}>
+        <Glyph name="chevron" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+    </Pressable>
   );
 }
 
@@ -504,14 +533,13 @@ function fieldsOf(m: Seating, go: Go, it: Item) {
 }
 
 function Notes({ m, it }: { m: Seating; it: Item }) {
-  const ring = choicesOn(m, it.id)[0]?.who;
+  const names = namedOn(choicesOn(m, it.id));
   return (
     <>
       {m.fields.added != null && <Notice words={m.fields.added} tone="green" />}
       {m.fields.changedBy != null && <Notice words={m.fields.changedBy} tone="amber" />}
-      {ring != null && m.fields.changedBy == null && (
-        <Notice words={say.bothChose(ring.name)} tone="note" />
-      )}
+      {m.fields.changedBy == null &&
+        names.map((name) => <Notice key={name} words={say.bothChose(name)} tone="note" />)}
       {m.fields.note != null && <Notice words={m.fields.note} tone="note" />}
       {m.fields.warn != null && <Notice words={m.fields.warn} tone="amber" />}
     </>
@@ -859,49 +887,6 @@ export function ChairRow({
   );
 }
 
-function TableGuests({ m, go, it }: { m: Seating; go: Go; it: Item }) {
-  const write = editable(m);
-  if (filled(it) === 0)
-    return (
-      <>
-        <Title title={it.name} line={titleLine(m, it)} />
-        <Small text={W.nobodyHere} />
-        <Tray m={m} go={go} chips={false} />
-      </>
-    );
-  return (
-    <>
-      <Title title={it.name} line={titleLine(m, it)} />
-      <RowList
-        items={it.chairs.map((_, i) => ({
-          key: String(i),
-          inset: 34,
-          row: <ChairRow it={it} index={i} />,
-        }))}
-      />
-      {write && (
-        <View style={styles.actions}>
-          <TextAction
-            label={W.unseatEveryone}
-            onPress={() => go({ type: 'unseatAll', id: it.id })}
-            testID="seating.unseatAll"
-          />
-          <TextAction
-            label={W.moveEveryone}
-            onPress={() => go({ type: 'pop', pop: { kind: 'moveAll', id: it.id } })}
-            testID="seating.moveAll"
-          />
-          <TextAction
-            label={W.rename}
-            onPress={() => go({ type: 'tapItem', id: it.id })}
-            testID="seating.rename"
-          />
-        </View>
-      )}
-    </>
-  );
-}
-
 function PartyRow({
   m,
   go,
@@ -981,10 +966,15 @@ export function Tray({
           testID="seating.notYet"
         />
       </View>
-      <Head
-        title={phone ? say.tab(W.withoutSeat, count) : W.withoutSeat}
-        right={phone ? undefined : <Count n={count} />}
-      />
+      {phone ? (
+        <FoldHead
+          title={say.tab(W.withoutSeat, count)}
+          label={`${W.withoutSeat}, ${count}`}
+          onPress={() => go({ type: 'trayOpen' })}
+        />
+      ) : (
+        <Head title={W.withoutSeat} right={<Count n={count} />} />
+      )}
       {m.showNotYet && <Small text={say.moreNotYet(NOT_SURE_OR_NO_REPLY)} />}
       <Field label={W.searchByName}>
         <TextField
@@ -1056,10 +1046,8 @@ function Count({ n }: { n: number }) {
   );
 }
 
-/** Seat: Without a seat, or a chosen table's guests and its menu. */
+/** Seat: Without a seat; a table tapped here opens its sheet (sc-5033, 6 Dec). */
 export function SeatPanel({ m, go }: { m: Seating; go: Go }) {
-  const it = itemOf(m, m.chosen);
-  if (it != null && m.picked == null) return <TableGuests m={m} go={go} it={it} />;
   return <Tray m={m} go={go} />;
 }
 
@@ -1085,6 +1073,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
   },
+  foldHead: { minHeight: tokens.sizeHitPhonePrimary },
+  foldMark: { transform: [{ rotate: '-90deg' }] },
   close: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,
@@ -1120,9 +1110,9 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.colorBorder,
   },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 },
-  strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
+  strip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXxs },
   stripSeat: {
-    width: 44,
+    width: CHAIR_HIT,
     minHeight: 52,
     borderRadius: tokens.spaceLg,
     alignItems: 'center',

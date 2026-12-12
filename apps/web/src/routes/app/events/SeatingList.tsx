@@ -1,13 +1,22 @@
-import type { SeatingGuest, SeatingNumbers, SeatingPlan } from '@soirely/api-client';
+import {
+  type ColleagueRing,
+  type SeatingGuest,
+  type SeatingNumbers,
+  type SeatingPlan,
+  chairChosenBy,
+  chosenBy,
+  ringsOnChair,
+} from '@soirely/api-client';
 import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { sectionOf } from './seatingDraw.ts';
+import { proposedAt } from './autoSeat.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
-import { type ColleagueRing, chosenBy, useRings } from './seatingPresence.ts';
+import { sayChosen, useRings } from './seatingRings.ts';
 import { type ShapeGlyph, ShapeTile } from './SeatingParts.tsx';
 import { inReadingOrder } from './seatingSelection.ts';
 import { NotesButton } from './SeatingNotes.tsx';
@@ -132,10 +141,16 @@ function ListRows({
             <ShapeTile glyph={glyphOf(item)} size={32} />
             <span className="st-row-words">
               <span className="st-row-name">{name}</span>
-              <span className="st-row-line">{shapeWord(t, item)}</span>
+              <span className="st-row-line st-row-whos">
+                {shapeWord(t, item)}
+                <Whos rings={rings} />
+              </span>
             </span>
-            <Whos rings={rings} />
-            {rings.length > 0 && <span className="desk-unseen">{chosenBy(t, name, rings)}</span>}
+            {rings.length > 0 && (
+              <span className="desk-unseen">
+                {chosenBy(sayChosen(t), currentLocale(), name, rings)}
+              </span>
+            )}
           </button>
         </th>
         <td>{sectionOf(plan, item.one)?.name ?? t('seating.noSection')}</td>
@@ -154,16 +169,21 @@ function ListRows({
           const unusable =
             item.kind === 'seat' ? item.one.unusable : item.one.unusableSeats.includes(seat);
           const { state, guest } = chairStateOf(plan, id, seat, unusable);
-          const here = rings.filter((ring) => ring.chair === seat);
+          const here = ringsOnChair(rings, seat);
           const who = state === 'taken' ? guest : null;
           const on = who != null && who.id === picked;
-          const word = chairStateWord(t, state, guest);
+          const proposed =
+            item.kind === 'table' && state === 'empty' ? proposedAt(plan, id, seat) : null;
+          const word =
+            proposed == null
+              ? chairStateWord(t, state, guest)
+              : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
 
           return (
             <tr key={seat} className="st-chair-row">
               <td colSpan={4}>
                 <span className="st-chair-cell">
-                  <StateMark state={state} size={20} />
+                  <StateMark state={state} proposed={proposed != null} size={20} />
                   <span className="st-chair-number">{t('seating.seatN', { n: seat })}</span>
                   {!readOnly && who != null && (picking == null || on) ? (
                     <button
@@ -188,12 +208,13 @@ function ListRows({
                   <Whos rings={here} />
                   {here.length > 0 && (
                     <span className="desk-unseen">
-                      {t('seating.chosenBy', {
-                        name: t('seating.seatN', { n: seat }),
-                        by: listFormat(currentLocale(), { type: 'conjunction' }).format(
-                          here.map((ring) => ring.name),
-                        ),
-                      })}
+                      {chairChosenBy(
+                        sayChosen(t),
+                        currentLocale(),
+                        t('seating.seatN', { n: seat }),
+                        here,
+                        seat,
+                      )}
                     </span>
                   )}
                 </span>

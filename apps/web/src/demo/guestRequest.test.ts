@@ -9,10 +9,12 @@ import {
   answerOf,
   coveredLine,
   coversLine,
+  entryOf,
   erasedIn,
   erasedLine,
   findFault,
   finds,
+  foundBy,
   readyLine,
   theirStart,
   theirViewerKey,
@@ -66,12 +68,31 @@ describe('A guest’s request and Their data (sc-30193)', () => {
     );
   });
 
+  it('found from Data and control, gives every record but a companion its match line', () => {
+    expect(entryOf('emeka.nwosu@nhs.net')).toBe('email');
+    expect(entryOf('+44 7700 900231')).toBe('mobile');
+    expect(foundBy(COVERED, 'email').map((one) => coveredLine(one, LOCALE))).toEqual([
+      'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same email address',
+      'Companion of Dr Emeka Nwosu',
+      'Ireti at 40 · Friday, Nov 13 · Same email address',
+    ]);
+    expect(foundBy(COVERED, 'mobile').map((one) => coveredLine(one, LOCALE))).toEqual([
+      'Adaeze & Tunde’s wedding · Thursday, Nov 5 · Same mobile number',
+      'Companion of Dr Emeka Nwosu',
+      'Bola’s 60th · Saturday, Aug 8 · Same mobile number',
+    ]);
+    expect(foundBy(CHANGED, 'mobile').map((one) => one.event)).not.toContain('Kemi’s baby shower');
+    expect(coversLine(foundBy(COVERED, 'email'))).toBe(
+      'A request covers every record of theirs in Ire Events: 3 records, on 2 events.',
+    );
+  });
+
   it('says how long their export lasts, and when they were erased', () => {
     expect(readyLine(LOCALE, LAGOS)).toBe(
-      'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 WAT, and only for you.',
+      'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 GMT+1, and only for you.',
     );
     expect(erasedLine(LOCALE, LAGOS)).toBe(
-      'Erased on Monday, Oct 19 at 10:12 WAT. Their reply, seat and place in the counts stay.',
+      'Erased on Monday, Oct 19 at 10:12 GMT+1. Their reply, seat and place in the counts stay.',
     );
   });
 

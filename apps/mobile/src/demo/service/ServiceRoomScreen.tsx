@@ -36,7 +36,7 @@ import {
   COURSE,
   EVENT,
   FLAGGED_KEY,
-  KEY,
+  keyOf,
   LEAD,
   NO_MANAGE,
   type Request,
@@ -90,7 +90,13 @@ import {
   wordOf,
 } from './ServiceRoomModel.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
-import { type Block, columnOrder, lineInCard, panelPlace } from './serviceUprightLayout.ts';
+import {
+  type Block,
+  columnOrder,
+  lineInCard,
+  panelPlace,
+  viewWithout,
+} from './serviceUprightLayout.ts';
 
 export function ServiceRoomRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
@@ -184,6 +190,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       </Text>
       {upright && r.started && r.manage && <FireControls course={COURSE} testPrefix="room" />}
       {!upright && <RoomStrip r={r} />}
+      {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
     </View>
   );
   const views = (
@@ -193,6 +200,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       onPick={(v) => apply({ ...r, view: v })}
       upright={upright}
       testPrefix="room"
+      manage={r.manage}
     />
   );
   const loading = (
@@ -209,13 +217,17 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   );
   const middle =
     r.view === 'list' ? (
-      <List r={r} apply={apply} onOpen={toTable} target={target} />
+      r.hasPlan ? (
+        <List r={r} apply={apply} onOpen={toTable} target={target} />
+      ) : (
+        <NoPlanList />
+      )
     ) : r.hasPlan ? (
       <Plan r={r} onOpen={toTable} target={target} />
     ) : (
       <NoPlan onShow={() => apply({ ...r, view: 'list' })} />
     );
-  const alerts = <Alerts r={r} onGo={toAlert} target={target} />;
+  const alerts = <Alerts r={r} onGo={toAlert} target={target} upright={upright} />;
 
   function block(b: Block): React.ReactNode {
     switch (b) {
@@ -227,8 +239,6 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
         return <Refused key="line" words={r.refused} quiet={inCard} />;
       case 'views':
         return views;
-      case 'notStarted':
-        return <NotStarted key="notStarted" />;
       case 'course':
         return upright ? (
           <HowItsGoingInRoom
@@ -241,7 +251,9 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
           <GoingElsewhere key="going" />
         );
       case 'sections':
-        return r.view === 'going' ? null : <Sections key="sections" r={r} upright={upright} />;
+        return r.view === 'going' || !r.hasPlan ? null : (
+          <Sections key="sections" r={r} upright={upright} />
+        );
       case 'plan':
       case 'noPlan':
       case 'list':
@@ -291,10 +303,9 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
               ) : (
                 <>
                   {r.refused !== '' && <Refused words={r.refused} />}
-                  {!r.started && <NotStarted />}
                   <View style={styles.columns}>
                     <View style={[shared.grow, styles.stack]}>
-                      <Sections r={r} upright={false} />
+                      {r.hasPlan && <Sections r={r} upright={false} />}
                       {middle}
                     </View>
                     {open == null && r.manage && alerts}
@@ -318,7 +329,14 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
             />
             <SecondaryButton
               label={r.manage ? 'View without service.manage' : 'View with service.manage'}
-              onPress={() => apply({ ...r, manage: !r.manage, viewer: r.manage ? WAITER : LEAD })}
+              onPress={() =>
+                apply({
+                  ...r,
+                  manage: !r.manage,
+                  viewer: r.manage ? WAITER : LEAD,
+                  view: r.manage ? viewWithout(r.view, r.hasPlan) : r.view,
+                })
+              }
               testID="room.demo.manage"
             />
             {PENDING.map((x) => (
@@ -398,16 +416,26 @@ function NoPlan({ onShow }: { onShow: () => void }) {
   );
 }
 
+function NoPlanList() {
+  return (
+    <View style={shared.card} testID="room.noPlanList">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        No floor plan for this venue
+      </Text>
+      <Text size={15} style={shared.secondary}>
+        Tables show here once they’re added to the event’s seating plan.
+      </Text>
+    </View>
+  );
+}
+
 function RoomStrip({ r }: { r: Room }) {
   const words = stripLine(r.strip);
   return (
     <View style={styles.strip} accessible accessibilityLabel={words} testID="room.strip">
       {r.strip === 'connected' && <View style={styles.dot} />}
       {r.strip === 'offline' && <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />}
-      {r.strip === 'refreshing' && <View style={styles.spinner} />}
-      {(r.strip === 'unreachable' || r.strip === 'notStarted') && (
-        <Glyph paths={WARN} ink={tokens.colorInk} side={16} />
-      )}
+      {r.strip === 'notStarted' && <Glyph paths={WARN} ink={tokens.colorInk} side={16} />}
       <Text
         size={14}
         weight={r.strip === 'connected' ? 'medium' : 'semibold'}
@@ -419,18 +447,26 @@ function RoomStrip({ r }: { r: Room }) {
   );
 }
 
-function NotStarted() {
+function NotStarted({ manage, online }: { manage: boolean; online: boolean }) {
   const [note, setNote] = useState('');
   return (
-    <View style={shared.card}>
-      <Text size={20} weight="bold" accessibilityRole="header">
-        Service hasn’t started
-      </Text>
-      <PrimaryButton
-        label="Start service"
-        onPress={() => setNote('Starting service and firing are sc-4009’s.')}
-        testID="room.start"
-      />
+    <View style={styles.bar} testID="room.notStarted">
+      <View style={styles.barLine}>
+        <View style={styles.phase} />
+        <Text size={16} weight="semibold" style={shared.grow}>
+          Service hasn’t started
+        </Text>
+      </View>
+      {manage && (
+        <View style={styles.barControls}>
+          <PrimaryButton
+            label="Start service"
+            off={!online}
+            onPress={() => setNote('Starting service and firing are sc-4009’s.')}
+            testID="room.start"
+          />
+        </View>
+      )}
       {note !== '' && (
         <Text size={14} style={shared.secondary}>
           {note}
@@ -587,7 +623,7 @@ function Plan({
           KEY
         </Text>
         <View style={styles.keyList}>
-          {KEY.map((k) => (
+          {keyOf(r.tables).map((k) => (
             <View key={k.word} style={shared.wrap}>
               <Shape word={k.word} />
               <Text size={13}>{k.label}</Text>
@@ -702,14 +738,16 @@ function Alerts({
   r,
   onGo,
   target,
+  upright,
 }: {
   r: Room;
   onGo: (id: string) => void;
   target: (key: string) => (node: ScreenReaderTarget | null) => void;
+  upright: boolean;
 }) {
   const alerts = r.started ? alertsOf(r.tables) : [];
   return (
-    <View style={[shared.card, styles.side]} testID="room.alerts">
+    <View style={[shared.card, !upright && styles.side]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
         Alerts
       </Text>
@@ -1119,13 +1157,15 @@ const styles = StyleSheet.create({
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
-  spinner: {
+  bar: { gap: tokens.spaceSm, paddingTop: tokens.spaceXs },
+  barLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
+  barControls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  phase: {
     width: 12,
     height: 12,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: tokens.colorTrack,
-    borderTopColor: tokens.colorAccent,
+    borderColor: tokens.colorInkSecondary,
   },
   loading: { gap: tokens.spaceMd },
   skeleton: { borderRadius: 24, backgroundColor: tokens.colorInset },

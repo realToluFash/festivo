@@ -16,10 +16,11 @@ describe('To pressed with the keys up on a phone (sc-32077, on qa3’s #110088 a
   it('draws its sheet from the page, so the keys remounting To never remount a sheet as it opens', () => {
     const head = composer.slice(
       composer.indexOf('export function ToHead('),
-      composer.indexOf('export function ToPicker('),
+      composer.indexOf('export type FieldWords'),
     );
-    expect(head).not.toContain('<ToPicker');
-    expect(messages).toContain('open={picks && !gone}');
+    expect(head).not.toContain('<ToAudience');
+    expect(messages).toContain('<ToAudience');
+    expect(messages).toContain('open={picks}');
   });
 
   it('puts the keys down before the sheet opens', () => {

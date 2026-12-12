@@ -95,12 +95,32 @@ describe('the check with too few credits at a desk (sc-3963)', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: 'Send without SMS' }));
 
+    await screen.findByText(
+      'Sending in 10…',
+      { selector: '.mg-countdown-words' },
+      { timeout: 3000 },
+    );
     expect(screen.queryByRole('alertdialog', { name: 'Check it before it goes' })).toBeNull();
-    expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
     expect(document.querySelector('.mg-head-words p')?.textContent).toMatch(TOLD_BY_EMAIL);
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' })),
     );
+  });
+
+  it('keeps the way past and the ticks still while Soirely answers (sc-134137)', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const card = await check('checkWaitsSms');
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Send to 96 people' }));
+    const without = within(card).getByRole('button', { name: 'Send without SMS' });
+    const sms = within(card).getByRole('checkbox', { name: 'SMS' });
+    expect(without.getAttribute('aria-disabled')).toBe('true');
+    expect(sms.getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.click(without);
+    fireEvent.click(sms);
+    expect(sms.getAttribute('aria-checked')).toBe('true');
+    expect(within(card).getByText('31 SMS messages will wait for credits.')).toBeDefined();
   });
 
   it('opens sendWithout on the ten seconds, told by email only', SLOW, async () => {

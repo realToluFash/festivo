@@ -120,6 +120,8 @@ import {
 } from './SummaryOverlays.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { Text, type TextHandle } from './Text.tsx';
+import type { SeatingOpens } from '../kit/seatingTap.ts';
+import { GuestSeat } from './seating/GuestSeat.tsx';
 import type { ToastAction } from './Toast.tsx';
 
 /** How often the list is read again while open with no live line to the hub: changes from others show within 10 seconds. */
@@ -181,6 +183,7 @@ export function EventGuests({
   tell,
   onMessages,
   withdrawAction,
+  onSeating,
 }: {
   event: OrganisationEvent;
   /** The choice it opens on: a figure elsewhere opens the guests it counts (sc-3786). */
@@ -209,6 +212,8 @@ export function EventGuests({
   onMessages?: ((messageId: string) => void) | undefined;
   /** Takes the toast's step away and leaves its words, once the guest it was for is no longer open. */
   withdrawAction: () => void;
+  /** Opens Seating from a guest's Seat card; without it there is no Seat card. */
+  onSeating?: ((opens: SeatingOpens) => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const { account, organisation } = useSignedIn();
@@ -882,6 +887,16 @@ export function EventGuests({
         }}
         onBack={guestBack}
         onRetry={() => readGuest(open, false)}
+        seat={
+          onSeating == null ? null : (
+            <GuestSeat
+              eventId={eventId}
+              guestId={open}
+              manages={event.permissions.includes('seating.manage')}
+              onSeating={onSeating}
+            />
+          )
+        }
       />
     );
 

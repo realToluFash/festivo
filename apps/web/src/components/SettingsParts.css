@@ -44,7 +44,8 @@
   margin-block: 1em;
 }
 
-.desk :is(button, a, input, [tabindex='0']):focus-visible {
+.desk :is(button, a, input, [tabindex='0']):focus-visible,
+.desk [data-control-landing]:focus {
   outline: none;
   box-shadow: var(--deskRing);
 }
@@ -1154,8 +1155,9 @@
   }
 }
 
-/* The way back can name a person: a long name wraps inside it, centred, as sc-14816 settled for the Roles buttons. */
-.desk-text.desk-ask-keep {
+/* Both buttons of a dialog can name someone (the way back a person, the verb an organisation, the demo's delete dialog an event): a long name wraps inside its button, centred, as sc-14816 settled for the Roles buttons (sc-136204). A fitted pair's verb wraps only once stacked, below (sc-124625). */
+.desk-ask-pair:not(.is-fit) > .desk-text,
+.desk-ask-pair > .desk-text.desk-ask-keep {
   flex: 0 1 auto;
   min-width: 0;
   padding-block: var(--spaceSm);
@@ -1163,6 +1165,22 @@
   text-align: center;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* The way back keeps its longest word whole beside a long verb, so Stay never breaks letter by letter. Its floor stops at half the row, or a one-word Keep ‹name› would crush Suspend or Remove ‹role› instead; past that the word breaks. */
+.desk-ask-pair:not(.is-fit) > .desk-text.desk-ask-keep {
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  min-width: auto;
+  max-width: 50%;
+  overflow-wrap: break-word;
+}
+
+@media (width <= 40rem) {
+  .desk-ask-pair.is-two-rows > .desk-text.desk-ask-keep {
+    max-width: 100%;
+  }
 }
 
 .desk-ask-body {
@@ -1212,7 +1230,11 @@
 .desk-ask-pair.is-fit.is-stacked .desk-text {
   align-self: flex-end;
   max-width: calc(100% + 2 * var(--spaceSm));
+  padding-block: var(--spaceSm);
+  line-height: 1.3;
+  text-align: center;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (width <= 40rem) {
@@ -1221,6 +1243,20 @@
     max-width: 100%;
     margin-inline: 0;
   }
+}
+
+.desk-text.is-checking {
+  cursor: default;
+}
+
+.desk-text.is-checking:hover {
+  text-decoration: none;
+}
+
+.desk-text.is-checking.is-wraps .pending-spinner {
+  display: inline-block;
+  margin-inline-start: var(--spaceXs);
+  vertical-align: -1px;
 }
 
 /* The product's spinner, its turn and its still under reduced motion, at the board's 14 with its quarter in the verb's Ink 2. */

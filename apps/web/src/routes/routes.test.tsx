@@ -13,6 +13,7 @@ import { routes } from './index.tsx';
 import { membership } from '../test-memberships.ts';
 import { STYLES, cssRule, stylesheet } from '../test-styles.ts';
 import { atPhoneWidth } from '../test-widths.ts';
+import { __forgetZoneCities } from '../zoneCities.ts';
 
 const MEMBERSHIP = membership({ id: 'org_1', name: 'Okonkwo Events' });
 
@@ -87,6 +88,7 @@ function pausedSession(): Session {
       contactAddress,
       plan,
       subscription,
+      features: [],
       locale,
       suspension: {
         reason: 'address_gone',
@@ -530,8 +532,8 @@ describe('the application tree', () => {
       },
     );
 
-    it.each(['/app/events', '/app/calendar'])(
-      "puts the bell in %s's title row under the phone's bar, with no band (sc-57468)",
+    it.each(['/app/events', '/app/calendar', '/app/enquiries'])(
+      "puts the bell in %s's title row under the phone's bar, with no band (sc-57468, sc-42749)",
       async (place) => {
         atPhoneWidth();
         at(place);
@@ -929,6 +931,9 @@ describe('the application tree', () => {
 });
 
 describe('the guest tree', () => {
+  // A desk page above may leave its zone names asked for and unanswered; the guest's language change would wait on them.
+  beforeEach(() => __forgetZoneCities());
+
   it('serves an invitation with no account and no application navigation', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(

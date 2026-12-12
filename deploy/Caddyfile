@@ -42,3 +42,6 @@
 		}
 	}
 }
+
+# A kind of deploy's own sites, from deploy/caddy.d/<DEPLOY_KIND>.
+import /etc/caddy/extra/*.caddy

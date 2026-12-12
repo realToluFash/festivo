@@ -181,6 +181,16 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(forbidden).getByRole('alert').textContent).toBe(
         'Your role no longer includes sending messages, so nothing was sent.',
       );
+
+      cleanup();
+      open('makeLiveOfferNotAvailable');
+      const gone = await alert('The invitations cannot be sent yet.');
+
+      expect(within(gone).getByRole('alert').textContent).toBe(
+        'Nothing was sent. This event is not available.',
+      );
+      expect(buttons(gone)).toEqual(['Close']);
+      expect(within(gone).queryByText('Not sent. Try again in a moment.')).toBeNull();
     },
   );
 

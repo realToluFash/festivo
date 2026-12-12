@@ -126,6 +126,21 @@ final class ServiceTapsTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aKeptSendBackOfAPlateAlreadySentBackIsRefusedWithItsStageNowAndNoTrayAsked(): void
+    {
+        $tray = $this->trayAtDishing();
+        $this->toTheTable($tray);
+        $plate = Type\string()->coerce($tray['plates'][0]);
+        $this->post('/trays/' . self::id($tray) . '/plates/' . $plate . '/served');
+        $this->post('/plates/' . $plate . '/sent-back', ['reason' => 'wrongDish']);
+
+        $this->post('/plates/' . $plate . '/sent-back', ['reason' => 'notRight', 'expected' => ['plates' => [$plate => 'served']]]);
+
+        $this->assertRefused(409, ErrorCode::ServiceChanged->type());
+        self::assertSame([['plateId' => $plate, 'guestId' => $this->guests['Adaeze Obi']->getId()->toRfc4122(), 'table' => $this->tableKey(), 'stage' => 'toServe', 'onTray' => null, 'by' => self::LEAD]], $this->last()['changed']);
+    }
+
+    #[Test]
     public function aKeptCheckAfterThePlateWasTakenOffIsRefusedNamingThePlateOffTheTray(): void
     {
         $tray = $this->trayAtDishing('Adaeze Obi', 'Bola Ade');

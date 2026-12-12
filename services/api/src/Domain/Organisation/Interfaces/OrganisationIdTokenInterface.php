@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Interfaces;
 
-use App\Domain\Organisation\SingleSignOn\Model\OidcAnswer;
+use App\Domain\Organisation\SingleSignOn\Model\ProviderAnswer;
 use App\Entity\SsoProvider;
 use SensitiveParameter;
 
@@ -12,5 +12,5 @@ use SensitiveParameter;
 interface OrganisationIdTokenInterface
 {
     /** Null when any check fails. */
-    public function read(SsoProvider $provider, #[SensitiveParameter] string $idToken, string $nonce): ?OidcAnswer;
+    public function read(SsoProvider $provider, #[SensitiveParameter] string $idToken, string $nonce): ?ProviderAnswer;
 }

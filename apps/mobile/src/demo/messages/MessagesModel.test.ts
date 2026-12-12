@@ -7,6 +7,7 @@ import en from '../../i18n/locales/en.json';
 import { NOTICE_STATES } from './NoticeStates.ts';
 
 import {
+  ANSWER_SECONDS,
   type Action,
   COUNTDOWN_SECONDS,
   MESSAGES_STATES,
@@ -56,6 +57,7 @@ import { PREVIEW_PEOPLE } from './PreviewSample.ts';
 import { tellChange } from './TellChange.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
 import { REASON_STATES } from './TrySms.ts';
+import { HELD_STATES } from './Held.ts';
 
 const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduce, m);
 
@@ -69,16 +71,23 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three and sc-124562’s one, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(206);
-    expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
-    expect(MESSAGES_STATES.slice(-15, -12)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s four, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends, sc-31556’s 28 and sc-152467’s three invitations, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(267);
+    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 6, -6)).toEqual([...HELD_STATES]);
+    expect(MESSAGES_STATES.slice(-33, -21)).toEqual([...BELL_STATES]);
+    expect(MESSAGES_STATES.slice(-36, -33)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
+    expect(MESSAGES_STATES.slice(-40, -36)).toEqual([
+      'checkWaiting',
+      'checkOffline',
+      'checkRefused',
+      'cancelHeld',
+    ]);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
     expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 7)).toEqual([...REASON_STATES]);
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 17)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(128, 134)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(128, 135)).toEqual([...SMS_STATES]);
     expect(MESSAGES_STATES.slice(80, 83)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
@@ -156,6 +165,20 @@ describe('the states', () => {
     expect(startOf('tell', false).telling).toBe(true);
     expect(startOf('untold', false).untold).toBe(true);
     expect(startOf('invited', false).open).toEqual({ kind: 'many', key: 'invite' });
+    expect(MESSAGES_STATES.slice(-3)).toEqual(['invitedNote', 'invitedPlain', 'invitedLoading']);
+    expect(startOf('invitedNote', true)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'note',
+    });
+    expect(startOf('invitedPlain', false)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'plain',
+    });
+    expect(startOf('invitedLoading', true)).toMatchObject({
+      open: { kind: 'many', key: 'invite' },
+      inviteAs: 'loading',
+    });
+    expect(startOf('invited', false).inviteAs).toBeUndefined();
     expect(startOf('scheduled', false)).toMatchObject({
       open: { kind: 'draft' },
       thread: { id: 'sched' },
@@ -308,7 +331,9 @@ describe('the ten seconds', () => {
     run(m, ...Array.from({ length: count }, (): Action => ({ type: 'tick' })));
 
   it('count down from 10 on the message, then it sends', () => {
-    const counting = reduce(startOf('check', false), { type: 'confirm' });
+    const pressed = reduce(startOf('check', false), { type: 'confirm' });
+    expect(pressed.draft).toMatchObject({ step: 'check', going: 'waiting' });
+    const counting = ticks(pressed, ANSWER_SECONDS);
     expect(counting.draft).toMatchObject({ step: 'countdown', seconds: 10 });
     expect(draftLine(counting.draft ?? blankDraft())).toBe('Sending in 10…');
 
@@ -341,17 +366,77 @@ describe('the ten seconds', () => {
     ]);
   });
 
-  it('cancel with the words back in the box', () => {
-    const cancelled = run(
-      startOf('countdown', false),
-      { type: 'tick' },
-      { type: 'cancelCountdown' },
-    );
+  it('cancel with the words back in the box, once Soirely answers the Cancel', () => {
+    const asked = run(startOf('countdown', false), { type: 'tick' }, { type: 'cancelCountdown' });
+    expect(asked.draft).toMatchObject({ step: 'countdown', seconds: 9, cancelled: false });
+
+    const cancelled = ticks(asked, 2);
 
     expect(cancelled.draft).toMatchObject({ step: 'write', cancelled: true });
     expect(cancelled.draft?.body).toBe(sampleDraft().body);
     expect(ticks(cancelled, 3).draft?.step).toBe('write');
   });
+
+  it('hold at 1 while a Cancel is on its way, never Sending…, and a second Cancel does nothing (sc-134137)', () => {
+    const held = startOf('cancelHeld', false);
+    expect(held.draft).toMatchObject({ step: 'countdown', seconds: 1 });
+    expect(draftLine(held.draft ?? blankDraft())).toBe('Sending in 1…');
+
+    const later = run(held, { type: 'tick' }, { type: 'cancelCountdown' });
+    expect(later.draft).toMatchObject({ step: 'countdown', seconds: 1, answerIn: 1 });
+
+    expect(ticks(later, 1).draft).toMatchObject({ step: 'write', cancelled: true });
+  });
+
+  it('grey the check while Soirely answers, then count from 10 (sc-134137)', () => {
+    const waiting = startOf('checkWaiting', false);
+    expect(reduce(waiting, { type: 'changeIt' }).draft?.step).toBe('check');
+    expect(ticks(waiting, 1).draft).toMatchObject({ step: 'check', going: 'waiting' });
+    expect(ticks(waiting, 2).draft).toMatchObject({ step: 'countdown', seconds: 10 });
+    expect(ticks(waiting, 2).draft?.going).toBeUndefined();
+  });
+
+  it('hold the subject and message while Soirely answers (sc-134695)', () => {
+    const waiting = startOf('checkWaiting', false);
+    const typed = reduce(reduce(waiting, { type: 'subject', text: 'Other' }), {
+      type: 'body',
+      text: 'Other words',
+    });
+    expect(typed.draft).toEqual(waiting.draft);
+
+    const failed = startOf('checkOffline', false);
+    expect(reduce(failed, { type: 'body', text: 'Other words' }).draft?.body).toBe('Other words');
+  });
+
+  it.each(['checkOffline', 'checkRefused'] as const)(
+    'keep the check on %s with no countdown; Send again waits for the answer',
+    (state) => {
+      const failed = startOf(state, false);
+      expect(ticks(failed, 3).draft?.step).toBe('check');
+
+      const again = reduce(failed, { type: 'confirm' });
+      expect(again.draft).toMatchObject({ step: 'check', going: 'waiting' });
+      expect(ticks(again, 2).draft).toMatchObject({ step: 'countdown', seconds: 10 });
+    },
+  );
+
+  it('keep the ticks as they were while Soirely answers', () => {
+    const pressed = reduce(startOf('check', false), { type: 'confirm' });
+    const channels = pressed.draft?.channels;
+    expect(reduce(pressed, { type: 'channel', key: 'sms' }).draft?.channels).toEqual(channels);
+    expect(reduce(pressed, { type: 'channel', key: 'email' }).draft?.channels).toEqual(channels);
+  });
+
+  it.each(['checkOffline', 'checkRefused'] as const)(
+    'drop the not-sent line from %s once the check closes',
+    (state) => {
+      const changed = reduce(startOf(state, false), { type: 'changeIt' });
+      expect(changed.draft?.step).toBe('write');
+      expect(changed.draft?.going).toBeUndefined();
+      expect(reduce(changed, { type: 'send' }).draft).toMatchObject({ step: 'check' });
+      expect(reduce(changed, { type: 'send' }).draft?.going).toBeUndefined();
+    },
+  );
 
   it('try again after a failed send', () => {
     const failed = startOf('failed', false);
@@ -487,6 +572,26 @@ describe('Write a follow-up', () => {
     expect(reduce(counting, { type: 'followUp', base: null })).toBe(counting);
   });
 
+  it('opens as the ten seconds end, while the message still sends', () => {
+    const sending = ticks(startOf('countdown', false), COUNTDOWN_SECONDS);
+    expect(sending.draft?.step).toBe('sending');
+
+    const next = reduce(sending, { type: 'followUp', base: null });
+    expect(next.thread?.earlier[0]?.step).toBe('sending');
+    expect(next.draft).toMatchObject({ step: 'write', to: 'coming' });
+    expect(ticks(next, 3).thread?.earlier[0]?.step).toBe('sent');
+  });
+
+  it('starts the row with Follow-up only while the follow-up counts down or sends', () => {
+    const m = startOf('followUp', false);
+    const line = (step: 'countdown' | 'sending' | 'sent') =>
+      draftLine({ ...(m.draft ?? blankDraft()), step, seconds: 4 }, m.thread);
+
+    expect(line('countdown')).toMatch(/^Follow-up · /);
+    expect(line('sending')).toMatch(/^Follow-up · /);
+    expect(line('sent')).toBe('Reached 94 of 96');
+  });
+
   it('follows up a sample message in its own conversation', () => {
     const parking = reduce(startOf('reached', false), { type: 'back' });
     const next = reduce(parking, { type: 'followUp', base: 'parking' });
@@ -516,7 +621,7 @@ describe('Write a follow-up', () => {
 
   it('lets a kept message finish sending', () => {
     const confirmed = reduce(startOf('check', false), { type: 'confirm' });
-    const counted = ticks(confirmed, 10);
+    const counted = ticks(confirmed, ANSWER_SECONDS + 10);
     const parked = reduce(counted, { type: 'open', open: { kind: 'many', key: 'parking' } });
     const followed = reduce(parked, { type: 'followUp', base: 'parking' });
 
@@ -616,7 +721,7 @@ describe('a scheduled message', () => {
     expect(startOf('sendNow', false).draft?.step).toBe('check');
     expect(reduce(now, { type: 'keepScheduled' }).draft?.step).toBe('scheduled');
 
-    const going = reduce(now, { type: 'confirm' });
+    const going = run(now, { type: 'confirm' }, { type: 'tick' }, { type: 'tick' });
     expect(going.draft).toMatchObject({ step: 'countdown', at: null });
     expect(sectionsOf(going).top.map(nameOf)).toEqual(['sched']);
   });
@@ -673,6 +778,15 @@ describe('the check, three more ways', () => {
     const off = checkOf(startOf('checkChannels', false).draft ?? blankDraft());
     expect(off).toMatchObject({ cantTell: 4, smsOff: 2, credits: 0, seeAll: true });
     expect(off.told).toEqual([{ key: 'email', count: 92 }]);
+  });
+
+  it('with nothing ticked still sends to 96, with no counts, no can’t-be-told list and no credits', () => {
+    const none = checkOf(startOf('checkNoTicks', false).draft ?? blankDraft());
+    expect(none).toMatchObject({ count: 96, cantTell: 0, smsOff: 0, credits: 0, seeAll: false });
+    expect(none.told).toEqual([]);
+    expect(none.names).toEqual([]);
+    expect(none.smsReach).toBeUndefined();
+    expect(none.reach).toBeUndefined();
   });
 });
 
@@ -1034,6 +1148,10 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(linesOf('Pedro Santos')).toEqual([
       'Email · Delivered · 10:00',
       'SMS · Not sent: too late',
+    ]);
+    expect(linesOf('Camille Dubois')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: stopped after 24 hours',
     ]);
     expect(linesOf('Bruno Alves')?.[1]).toBe('SMS · Not sent · Stopped texts');
     expect(linesOf('Hana Sato')?.[1]).toBe('SMS · Waiting until 09:00, their time');

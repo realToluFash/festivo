@@ -5,10 +5,12 @@ import { COPIED_FROM, DUPLICATING } from '../../../src/kit/eventDuplicate.ts';
 import { choiceOf } from '@soirely/domain';
 
 import {
+  BUDGET_OPENS,
   EVENT_AREA,
   EVENT_MESSAGE,
   FROM_HAPPENING_NOW,
   GUESTS_FILTER,
+  OPENS_DUE,
   areaOf,
 } from '../../../src/kit/eventNav.ts';
 import { CHANGED, GUESTS_SINCE } from '../../../src/kit/guestChanges.ts';
@@ -24,6 +26,7 @@ export default function EventPage() {
     [COPIED_FROM]: from,
     [EVENT_AREA]: area,
     [EVENT_MESSAGE]: message,
+    [BUDGET_OPENS]: budgetOpens,
     [FROM_HAPPENING_NOW]: now,
     [GUESTS_FILTER]: filter,
     [GUESTS_SINCE]: since,
@@ -33,11 +36,13 @@ export default function EventPage() {
     [CAME_FROM]: cameFrom,
     [CHOSEN]: chosen,
     [SEARCHED_FROM]: searched,
+    [OPENS_DUE]: due,
   } = useLocalSearchParams<{
     id?: string;
     [COPIED_FROM]?: string;
     [EVENT_AREA]?: string;
     [EVENT_MESSAGE]?: string;
+    [BUDGET_OPENS]?: string;
     [FROM_HAPPENING_NOW]?: string;
     [GUESTS_FILTER]?: string;
     [GUESTS_SINCE]?: string;
@@ -47,6 +52,7 @@ export default function EventPage() {
     [CAME_FROM]?: string;
     [CHOSEN]?: string;
     [SEARCHED_FROM]?: string;
+    [OPENS_DUE]?: string;
   }>();
 
   return (
@@ -55,6 +61,7 @@ export default function EventPage() {
       eventId={id}
       area={areaOf(area)}
       opensMessage={message}
+      opensPayers={budgetOpens === 'payers'}
       filter={filter === CHANGED ? 'all' : choiceOf(filter ?? null)}
       changedSince={filter === CHANGED ? (since ?? 'all') : undefined}
       copiedFrom={from}
@@ -65,6 +72,7 @@ export default function EventPage() {
       cameFrom={cameFrom}
       chosen={chosen === '1'}
       searched={searched}
+      opensDue={due === '1'}
     />
   );
 }

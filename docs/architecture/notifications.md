@@ -219,6 +219,21 @@ read, the item stays as it was, and the next send starts a new one. `thread_from
 point the item began, for a type that renders everything since. A push on a thread goes
 only while the member's item is there, and carries it.
 
+## The bell's count
+
+Every unread count the API hands a bell, live or in an answer, comes from `UnreadCounter`
+with an `unreadVersion` (sc-21805): a number from the `notification_unread_versions`
+sequence, drawn under the member's advisory lock just before the count is read. So a count
+worked out later has the higher version and saw every write the earlier one did. The hub
+may deliver two events in the other order, so a bell keeps the highest version it has seen
+(`feedCounted` in `@soirely/domain`, `setUnread` in the app) and sets an older count aside;
+the rest of a late event (a row arriving, rising or going) still applies. A count the member
+moves here, by reading an item, keeps the version it had, and the item waits in the feed's
+`reading` until the server answers: every count taken meanwhile leaves it out, since a count
+worked out before the read landed still has it unread. The read's answer, or its live echo,
+settles it; one older than the count held means that count already left the item out, so it
+goes back in.
+
 Event changes (sc-13214, `Domain\Messaging\EventChanges`) are the first: one thread per
 event, `event-changes:{eventId}`. `EventChangeRecorder` writes each change told to members
 to `event_changes`, from the editor, the lifecycle, the deleter and the restore command, and
@@ -264,8 +279,10 @@ The prod crontab runs it hourly, at a quarter past.
 `POST /api/webhooks/mail` takes the provider's reports (sc-4332). Postmark signs nothing, so
 the request needs the basic-auth credentials in `MAIL_WEBHOOK_SECRET` (`user:password`) and
 a client address inside `MAIL_WEBHOOK_ALLOWED_RANGES` (CIDRs, commas); either unset refuses
-every report with a 401. The email carries its delivery id as `X-PM-Metadata-delivery`,
-which Postmark returns as `Metadata.delivery`. Delivered, Bounced (hard bounces only) and
+every report with a 401. The email carries its delivery id as Postmark metadata (a
+`MetadataHeader`, which the Postmark transport sends as `Metadata.delivery` and Postmark
+returns the same way), and goes on one of three message streams, Account, Notifications or
+Guests (`MailStream`, sc-557, `docs/ops/mail-credentials.md`). Delivered, Bounced (hard bounces only) and
 Complained go on the delivery's `provider_report`, whose status stays Sent, and a milder
 report never replaces a worse one. A hard bounce or a complaint adds the address to
 `email_suppressions`: from then on a non-security email to it is recorded Cancelled with

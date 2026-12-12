@@ -23,10 +23,12 @@ use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\InEvent;
 use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
+use App\Http\Exception\ShapeRefusal;
 use App\Http\Input;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\EventRepository;
 use App\Repository\SeatingPlanRepository;
+use DateTimeImmutable;
 use Psl\Type;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -459,10 +461,10 @@ final readonly class SeatingPlanController
         ]);
     }
 
-    /** What an editor has chosen, a table, row or seat, with `chair` for one of a table's chairs, or null for nothing; told to everyone with the plan open and kept nowhere (sc-4719). A viewer's choice is not shared, so this is refused them. */
+    /** What an editor has chosen, a table, row or seat, with `chair` for one of a table's chairs or a row's seats, or null for nothing; told to everyone with the plan open and kept nowhere (sc-4719). A viewer's choice is not shared, so this is refused them. `since` is when the choice was first made: absent for a new choice, and the `since` this answered when the same choice is told again, so colleagues keep the order people chose in (sc-60717). */
     #[Route('/api/events/{eventId}/seating-plan/chosen', name: 'seating_plan_choose', methods: ['PUT'])]
     #[InEvent(Permission::SeatingManage)]
-    public function choose(Request $request, string $eventId): Response
+    public function choose(Request $request, string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
         $body = Input::body($request, Type\shape([
@@ -471,11 +473,13 @@ final readonly class SeatingPlanController
                 'id' => Type\string(),
                 'chair' => Type\optional(Type\nullable(Type\uint())),
             ])),
+            'since' => Type\optional(Type\nullable(Type\string())),
         ]));
+        $since = null === ($body['since'] ?? null) ? null : self::since($body['since']);
 
-        $this->seatingPlanEditor->announceChoice($event, $this->plan($event), $this->user(), $body['chosen']);
+        $since = $this->seatingPlanEditor->announceChoice($event, $this->plan($event), $this->user(), $body['chosen'], $since);
 
-        return new Response(status: Response::HTTP_NO_CONTENT);
+        return new JsonResponse(['since' => $since?->format(\DATE_RFC3339_EXTENDED)]);
     }
 
     /** Someone with the plan open, editor or viewer, saying so every few seconds; told to everyone with it open and kept nowhere (sc-4719). */
@@ -496,6 +500,12 @@ final readonly class SeatingPlanController
             $status,
             null === $plan ? [] : ['ETag' => EntityTag::of($plan->getVersion())],
         );
+    }
+
+    /** RFC 3339 with milliseconds, as this API writes a choice's `since` and `Date.toISOString()` writes any. */
+    private static function since(string $written): DateTimeImmutable
+    {
+        return DateTimeImmutable::createFromFormat(\DATE_RFC3339_EXTENDED, $written) ?: throw new ShapeRefusal('since');
     }
 
     /** @return list<array{kind: 'table'|'row'|'seat', id: string, version: int}> */

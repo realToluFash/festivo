@@ -1,5 +1,5 @@
 import { eventAllows } from '@soirely/domain';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -119,6 +119,7 @@ export function GuestPage({
   nameRef,
   refFor,
   actions,
+  seat,
 }: {
   event: Shown;
   guest: SampleGuest | null;
@@ -142,6 +143,8 @@ export function GuestPage({
   nameRef: Ref<TextHandle>;
   refFor: (key: string) => Ref<ViewInstance>;
   actions: GuestActions;
+  /** sc-145124: the Seat card (sc-4027), where the product's details put it, before Reply. */
+  seat?: ReactNode;
 }) {
   const shows = guestPageShows(phase, g != null);
   if (shows === 'notFound') return <NotFound onBack={actions.onBack} />;
@@ -200,6 +203,7 @@ export function GuestPage({
       {unmarked === 'refused' && g.when != null && (
         <AlertLine text={say.unmarkRefused(g.name, REPLY_WORD[kind], dayWords(g.when, locale))} />
       )}
+      {seat}
       {replied && (
         <View>
           <BlockHead title={W.reply} />

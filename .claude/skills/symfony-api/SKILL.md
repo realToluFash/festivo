@@ -66,9 +66,9 @@ coordinate was sent correctly) and an enum's backing value. A query string carri
 strings, so `Input::query` still coerces.
 
 **A provider's response is input too.** Coerce it at the adapter, never at the call site —
-see `NominatimProvider::result()`. Declare the fields the adapter actually reads, and make
+see `GooglePlacesProvider::place()`. Declare the fields the adapter actually reads, and make
 _required_ the ones whose absence means the integration is broken rather than the result
-being thin. `display_name` is required there for exactly that reason: optional, a renamed
+being thin. `formattedAddress` is required there for exactly that reason: optional, a renamed
 key read as a blank address line instead of as an error.
 
 **Which Psl replaces what** — listed where it removes a footgun, not to rename a function:
@@ -157,17 +157,22 @@ Two rules follow from it:
 
 ## Response and error shape
 
-Keep one shape across every endpoint, so a client has one thing to handle:
+The rule is `docs/architecture/api-contract.md`, section **Errors**: a refusal is an RFC
+7807 problem document, sent as `application/problem+json`. Its example is the one example.
 
-```json
-{ "success": false, "error": "<english sentence>", "code": "<machine_code>" }
-```
+The `type` is the stable identifier a client branches and translates on, and every type
+comes from the enum `App\Enum\ErrorCode`.
 
-The `code` is the stable identifier clients translate against — `invalid_credentials`,
-`event_not_found`, `seat_already_taken`. The English `error` is the fallback for anything
-a client has no translation for.
+The `title` and the `detail` are catalogue sentences in the reader's language: the `title`
+from `translations/errors.*.json`, keyed by the `ErrorCode`, and the `detail` thrown as a
+key from `translations/messages.*.json` with its slots, never as a written sentence.
 
-**A new error code needs its key in all four locale files in the same change.** A client
+Two guards hold it. `ErrorCodeCatalogueTest` fails on an `ErrorCode` without its title in
+all four locales. `RefusalsAreKeyedTest` fails on a refusal that reaches the client as a
+sentence rather than a key.
+
+**A new key lands in all four locale files (en, es, fr, pt) in the same change**:
+`errors.*.json` for a new `ErrorCode`, `messages.*.json` for a new refusal key. A client
 falling back to English because the key was never added is a regression that passes every
 test. See `locale-parity`.
 

@@ -45,11 +45,16 @@ const entry = (over: Partial<StaffEntry> = {}): StaffEntry => ({
   link: 'none',
   linkBy: null,
   linkAt: null,
+  linkText: null,
+  linkVia: null,
+  linkTextNotDeliveredAt: null,
+  textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
   contactsErased: false,
   notice: null,
   inApp: false,
+  noticeReach: 'none',
   ...over,
 });
 
@@ -118,6 +123,18 @@ describe('one person’s link screen (sc-77903)', () => {
       trailLine(t, entry({ link: 'opened', linkAt: '2030-11-14T19:05:00+01:00' }), 'en-GB'),
     ).toBe('Opened 19:05');
     expect(trailLine(t, entry(), 'en-GB')).toBeNull();
+  });
+
+  it('says Sent by, not Marked as sent by, when a text made it Link sent (sc-77904)', () => {
+    const sent = {
+      link: 'sent',
+      linkBy: 'Amara Nwosu',
+      linkAt: '2030-11-14T19:12:00+01:00',
+    } as const;
+    expect(trailLine(t, entry({ ...sent, linkVia: 'text' }), 'en-GB')).toBe(
+      'Sent by Amara Nwosu · 19:12',
+    );
+    expect(trailLine(t, entry(sent), 'en-GB')).toBe('Marked as sent by Amara Nwosu · 19:12');
   });
 
   it('asks whether it was sent after a share that reads Shared, and not on Link sent or Link opened', () => {

@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -13,14 +14,17 @@ import {
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { KeptHere } from './KeptOffline.tsx';
+import { ListBones } from './MessagesBones.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
+import { ONE_PANE, useMatches } from '../phoneWidth.ts';
 import { focusWhenFree, LayersContext } from '../layers.ts';
 import {
   type Change,
   type ConvoId,
+  type GuestId,
   type Inbox,
   type MessagesState,
   type Row,
@@ -35,8 +39,10 @@ import {
   isNew,
   outReach,
   outsIn,
+  cancelledFocus,
   draftOf,
   filled,
+  guestOf,
   isGuest,
   keepInbox,
   keptInbox,
@@ -50,6 +56,7 @@ import {
   litOf,
 } from './messages.ts';
 import { ConversationPane } from './MessagesThread.tsx';
+import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
@@ -57,6 +64,12 @@ import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
+import { MessagesBell } from './MessagesBell.tsx';
+import { AssistantButton, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
+import { DraftAside } from './DraftMessage.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
+import { draftStartOf, draftStateOf, usedChipOf } from './draftMessage.ts';
+import { focusTarget } from './messagesFocus.ts';
 import { UntoldBanner } from './MessagesTell.tsx';
 import { MESSAGES_WORD } from './messagesWords.ts';
 import { resetLooked } from './changedSince.ts';
@@ -65,6 +78,9 @@ import { offButton } from '../offButton.ts';
 import { Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { AutomaticPane } from './AutomaticMessages.tsx';
+import { HeldPane, HeldRow } from './MessagesHeld.tsx';
+import { Switched } from './OrgSwitcher.tsx';
+import { heldOf, heldOpenOf, isHeldState } from './messagesHeld.ts';
 import {
   AW,
   type AutoState,
@@ -80,6 +96,8 @@ const iw = demoWords(IW);
 const ARRIVES_MS = 1200;
 const WASH_MS = 2000;
 const SENDING_MS = 3000;
+/** sc-134137: the demo's stand-in for Soirely's answer to Send to {count} people, and to a Cancel. */
+export const ANSWER_MS = 2000;
 const TOLD_MS = 900;
 
 /** Where each ?state= puts the focus when it opens. */
@@ -130,6 +148,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'check':
       return 'check';
     case 'countdown':
+    case 'notCancelledOffline':
+    case 'notCancelledRetry':
+    case 'notCancelledNew':
+    case 'notCancelledSendNow':
       return 'cancel';
     case 'failed':
       return 'try';
@@ -198,28 +220,61 @@ export function MessagesPage({
   state,
   now,
   auto = null,
+  linked = false,
 }: {
   event: SampleEvent;
   state: MessagesState | null;
   now: Date;
   /** /messages/automatic: the Automatic messages card open in the pane, at this state (sc-3974, #107681). */
   auto?: AutoStateName | null;
+  /** Opened from its link in another organisation, the account moved (sc-133431). */
+  linked?: boolean;
 }) {
   const [params] = useSearchParams();
+  const drafting = draftStateOf(params.get('assistant'));
+  const [draftStart] = useState(() =>
+    drafting == null ? null : draftStartOf(drafting, usedChipOf(params.get('chip'))),
+  );
   const [inbox, act] = useReducer(changed, null, () => {
     const start = state != null ? seedOf(state) : keptInbox();
     if (isBellState(state)) resetLooked();
     const asked = params.get('c') as ConvoId | null;
+    const opened =
+      asked != null && start.present.includes(asked)
+        ? changed(start, { kind: 'open', id: asked })
+        : start;
+    const typed = draftStart?.composer;
 
-    return asked != null && start.present.includes(asked)
-      ? changed(start, { kind: 'open', id: asked })
-      : start;
+    if (draftStart == null) return opened;
+
+    return typed == null
+      ? changed(opened, { kind: 'idle' })
+      : changed(opened, { kind: 'compose', draft: typed });
   });
 
   useEffect(() => keepInbox(inbox), [inbox]);
 
-  return (
+  const shell = (
     <EventsShell
+      renderAside={
+        draftStart == null
+          ? undefined
+          : (tell, covered) => (
+              <DraftAside
+                start={draftStart}
+                area="messages"
+                eventId={event.id}
+                eventName={event.name}
+                tell={tell}
+                inert={covered}
+                composer={{
+                  draft: inbox.pane.kind === 'compose' ? inbox.draft : null,
+                  open: (draft) => act({ kind: 'compose', draft }),
+                  set: (draft) => act({ kind: 'draft', draft }),
+                }}
+              />
+            )
+      }
       told={state === 'untoldDismissed' ? MW.dismissed : null}
       renderSide={(tell, covered) => (
         <EventSidebar
@@ -234,9 +289,23 @@ export function MessagesPage({
       )}
     >
       {(tell) => (
-        <Messages inbox={inbox} act={act} tell={tell} state={state} mesh={event.mesh} auto={auto} />
+        <Messages
+          inbox={inbox}
+          act={act}
+          tell={tell}
+          state={state}
+          mesh={event.mesh}
+          auto={auto}
+          linked={linked}
+        />
       )}
     </EventsShell>
+  );
+
+  return draftStart == null ? (
+    shell
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf('empty'))}>{shell}</AssistantProvider>
   );
 }
 
@@ -254,6 +323,7 @@ function Messages({
   state,
   mesh,
   auto,
+  linked,
 }: {
   inbox: Inbox;
   act: Dispatch<Change>;
@@ -261,6 +331,8 @@ function Messages({
   state: MessagesState | null;
   mesh: SampleEvent['mesh'];
   auto: AutoStateName | null;
+  /** Now working in ‹name›. at the head of Messages until the person moves on: across both panes, or under the title when one pane shows (sc-133431). */
+  linked: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -294,7 +366,18 @@ function Messages({
     setAutoOpen(auto != null);
   }
   const [notLoaded, setNotLoaded] = useState(state === 'notLoaded');
-  const lit = autoOpen ? null : litOf(inbox);
+  const held = heldOf(state);
+  const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
+  const lit = autoOpen || heldOn ? null : litOf(inbox);
+  /** sc-3994: with the assistant's panel open beside it, Messages takes its one-pane arrangement, as from 641 to 1023 px. */
+  const besideAssistant = useAssistantShared()?.open === true;
+  const onePane = useMatches(ONE_PANE) || besideAssistant;
+  const open = autoOpen || heldOn || inbox.pane.kind !== 'idle';
+  const [movedOn, setMovedOn] = useState(false);
+  if (linked && open && !movedOn) setMovedOn(true);
+  const linkSaid = linked && !movedOn;
+  const opened = useRef('title');
+  const listAt = useRef(0);
 
   const say = useCallback((words: string) => {
     window.setTimeout(() => setSaid(''), 0);
@@ -311,8 +394,12 @@ function Messages({
 
     if (key == null) return;
     pending.current = null;
-    focusWhenFree(() => root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`) ?? null);
+    focusWhenFree(() => (root.current == null ? null : focusTarget(root.current, key)));
   });
+
+  useLayoutEffect(() => {
+    if (onePane && !open && list.current != null) list.current.scrollTop = listAt.current;
+  }, [onePane, open]);
 
   const counting = inbox.outs.find((out) => out.stage === 'countdown');
   const sending = inbox.outs.some((out) => out.stage === 'sending');
@@ -323,12 +410,42 @@ function Messages({
   });
 
   useEffect(() => {
-    if (counting == null) return;
+    if (counting == null || counting.holding === true) return;
 
     const timer = window.setInterval(() => onTick(), 1000);
 
     return () => window.clearInterval(timer);
   }, [counting]);
+
+  const holding = counting?.holding === true;
+
+  const onCancelled = useEffectEvent(() => {
+    const next = cancelledFocus(inbox);
+
+    act({ kind: 'cancel' });
+    focus(next);
+  });
+
+  useEffect(() => {
+    if (!holding) return;
+
+    const timer = window.setTimeout(() => onCancelled(), ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [holding]);
+
+  const waiting = inbox.draft?.going === 'waiting';
+
+  useEffect(() => {
+    if (!waiting) return;
+
+    const timer = window.setTimeout(() => {
+      act({ kind: 'go' });
+      focus('cancel');
+    }, ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [waiting, act, focus]);
 
   useEffect(() => {
     if (!sending) return;
@@ -366,25 +483,45 @@ function Messages({
     answers.some((answer) => answer.stage === 'sending'),
   )?.[0];
 
+  const onTold = useEffectEvent((id: GuestId) => {
+    const answer = inbox.answers[id]?.find((one) => one.stage === 'sending');
+    const guest = guestOf(inbox, id);
+
+    act({ kind: 'told', id });
+    if (answer != null) say(answerSaid({ ...answer, stage: 'told' }, guest.name, guest.toldBy));
+  });
+
   useEffect(() => {
     if (sendingAnswer == null || !isGuest(sendingAnswer as ConvoId)) return;
 
-    const timer = window.setTimeout(
-      () => act({ kind: 'told', id: sendingAnswer as 'ines' }),
-      TOLD_MS,
-    );
+    const timer = window.setTimeout(() => onTold(sendingAnswer as GuestId), TOLD_MS);
 
     return () => window.clearTimeout(timer);
-  }, [sendingAnswer, act]);
+  }, [sendingAnswer]);
 
   function leaveCard(id: ConvoId | null): void {
+    setHeldOn(false);
     if (!autoOpen) return;
     setAutoOpen(false);
     if (auto == null) return;
-    navigate(state == null || id == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
+    if (id == null) navigate(isHeldState(state) ? `${MESSAGES_AT}?state=${state}` : MESSAGES_AT);
+    else navigate(state == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
+  }
+
+  /** What ‹ Messages comes back to: the list where it was, focus on what was opened (WCAG 2.2 SC 2.4.3). */
+  function remember(key: string): void {
+    opened.current = key;
+    if (!open) listAt.current = list.current?.scrollTop ?? 0;
+  }
+
+  function backToList(): void {
+    if (autoOpen || heldOn) leaveCard(null);
+    else act({ kind: 'idle' });
+    focus(opened.current);
   }
 
   function openRow(id: ConvoId, toHeading: boolean): void {
+    remember(`row:${id}`);
     leaveCard(id);
     const drafting = isNew(id) && outsIn(inbox, id).length === 0;
 
@@ -407,6 +544,7 @@ function Messages({
 
   function startNew(): void {
     if (closed != null || !to.manage) return;
+    remember('new');
     leaveCard(null);
     if (inbox.pane.kind !== 'compose')
       act({
@@ -424,8 +562,7 @@ function Messages({
     if (command && event.key.toLowerCase() === 'z') {
       if (counting != null) {
         event.preventDefault();
-        act({ kind: 'cancel' });
-        focus('body');
+        act({ kind: 'hold' });
       }
       return;
     }
@@ -446,7 +583,7 @@ function Messages({
       const next = at < 0 ? rows[0] : rows[key === 'j' ? at + 1 : at - 1];
 
       if (next == null) return;
-      openRow(next.id, false);
+      if (!onePane) openRow(next.id, false);
       focus(`row:${next.id}`);
     } else if (key === 'e' && to.manage && (inList || inMessages) && lit != null) {
       if (!isGuest(lit) && lit !== 'unknown') return;
@@ -500,154 +637,210 @@ function Messages({
       state: isBellState(state) ? state : 'bell',
     },
     to,
+    onePane,
+    remember,
   };
+  /** Who it reached keeps its own way back to its message, as at a desk. */
+  const oneTop = onePane && open && (autoOpen || heldOn || inbox.pane.kind !== 'reached');
   const empty = inbox.present.length === 0 && sections.top.length === 0;
+
+  const panes = (
+    <div
+      ref={root}
+      className={['mg', onePane && 'is-one', onePane && open && 'is-open']
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <section className="mg-list" aria-labelledby={titleId}>
+        <KeptHere />
+        <div className="mg-list-top">
+          <h1 id={titleId} className="mg-title" tabIndex={-1} data-focus="title">
+            {MESSAGES_WORD}
+          </h1>
+          {to.manage && (
+            <button
+              type="button"
+              className="mg-new"
+              aria-keyshortcuts={keys && closed == null ? 'C' : undefined}
+              aria-describedby={closed == null ? undefined : whyId}
+              onClick={startNew}
+              data-focus="new"
+              {...offButton(closed != null)}
+            >
+              <Glyph name="plus" size={18} weight={2.4} />
+              {MW.new}
+            </button>
+          )}
+          <AssistantButton />
+          {onePane && !open && <MessagesBell top />}
+        </div>
+        {closed != null && <WhyNot id={whyId} words={closed} />}
+        {linkSaid && onePane && <Switched />}
+        <div ref={list} className="mg-list-body">
+          <AutomaticRow
+            line={entryLine(automatic)}
+            href={automaticAt(state)}
+            on={autoOpen}
+            mesh={mesh}
+            onOpen={() => {
+              remember('row:automatic');
+              setHeldOn(false);
+              setAutoOpen(true);
+              focus('automatic');
+              if (auto == null) navigate(automaticAt(state));
+            }}
+          />
+          {held.length > 0 && (
+            <HeldRow
+              list={held}
+              on={heldOn}
+              mesh={mesh}
+              onOpen={() => {
+                remember('row:held');
+                leaveCard(null);
+                setHeldOn(true);
+                focus('heading');
+              }}
+            />
+          )}
+          {inbox.loading ? (
+            <ListBones words={MW.loading} />
+          ) : notLoaded ? (
+            <div className="mg-empty" role="alert">
+              <p>{MW.loadFailed}</p>
+              <button
+                type="button"
+                className="desk-text"
+                data-focus="list-again"
+                onClick={() => setNotLoaded(false)}
+              >
+                {MW.tryAgain}
+              </button>
+            </div>
+          ) : empty ? (
+            <div className="mg-empty">
+              <h2>{MW.noneYet}</h2>
+              <p>{MW.noneLine}</p>
+            </div>
+          ) : (
+            <>
+              {inbox.untold.length > 0 && to.manage && <UntoldBanner />}
+              {sections.top.length > 0 && <Rows rows={sections.top} lit={lit} onOpen={openRow} />}
+              <Section name={MW.needsYou} rows={sections.needs} lit={lit} onOpen={openRow} />
+              <Section name={MW.scheduled} rows={sections.scheduled} lit={lit} onOpen={openRow} />
+              <Section
+                name={MW.done}
+                rows={sections.done}
+                lit={lit}
+                onOpen={openRow}
+                counted={false}
+              />
+            </>
+          )}
+        </div>
+        <div className="mg-keys">
+          {keys ? (
+            <>
+              <p className="mg-keys-list" aria-hidden="true">
+                <span>
+                  <kbd>J</kbd>
+                  <kbd>K</kbd>
+                  {MW.move}
+                </span>
+                {to.manage && (
+                  <>
+                    <span>
+                      <kbd>E</kbd>
+                      {MW.markAsDone}
+                    </span>
+                    <span>
+                      <kbd>R</kbd>
+                      {MW.reply}
+                    </span>
+                    <span>
+                      <kbd>C</kbd>
+                      {MW.new}
+                    </span>
+                  </>
+                )}
+              </p>
+              <button
+                type="button"
+                className="desk-text mg-keys-turn"
+                aria-label={MW.turnOffName}
+                data-focus="keys-off"
+                onClick={() => turn(false)}
+              >
+                {MW.turnOff}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="mg-keys-list">{MW.keysOff}</p>
+              <button
+                type="button"
+                className="desk-text mg-keys-turn"
+                aria-label={MW.turnOnName}
+                data-focus="keys-on"
+                onClick={() => turn(true)}
+              >
+                {MW.turnOn}
+              </button>
+            </>
+          )}
+          <p className="desk-unseen" role="status">
+            {keysSaid}
+          </p>
+        </div>
+      </section>
+      {oneTop && (
+        <div className="mg-one-top">
+          <button type="button" className="desk-back" data-focus="back" onClick={backToList}>
+            <Glyph name="back" size={17} weight={2.4} />
+            {MESSAGES_WORD}
+          </button>
+          <MessagesBell top />
+        </div>
+      )}
+      {autoOpen ? (
+        <section className="mg-pane">
+          <AutomaticPane
+            s={automatic}
+            onChange={setAutomatic}
+            manage={to.manage}
+            whyOff={to.manage ? null : NO_SWITCH}
+          />
+        </section>
+      ) : heldOn ? (
+        <section className="mg-pane">
+          <HeldPane list={held} state={state} />
+        </section>
+      ) : (
+        <ConversationPane state={state} onDone={markDone} />
+      )}
+      <p className="desk-unseen" role="status">
+        {said}
+      </p>
+      <p className="desk-unseen" role="status">
+        {sendingSaid(inbox, groups)}
+      </p>
+    </div>
+  );
 
   return (
     <InboxContext value={api}>
-      <div ref={root} className="mg">
-        <section className="mg-list" aria-labelledby={titleId}>
-          <KeptHere />
-          <div className="mg-list-top">
-            <h1 id={titleId} className="mg-title" tabIndex={-1} data-focus="title">
-              {MESSAGES_WORD}
-            </h1>
-            {to.manage && (
-              <button
-                type="button"
-                className="mg-new"
-                aria-keyshortcuts={keys && closed == null ? 'C' : undefined}
-                aria-describedby={closed == null ? undefined : whyId}
-                onClick={startNew}
-                {...offButton(closed != null)}
-              >
-                <Glyph name="plus" size={18} weight={2.4} />
-                {MW.new}
-              </button>
-            )}
-          </div>
-          {closed != null && <WhyNot id={whyId} words={closed} />}
-          <div ref={list} className="mg-list-body">
-            <AutomaticRow
-              line={entryLine(automatic)}
-              href={automaticAt(state)}
-              on={autoOpen}
-              mesh={mesh}
-              onOpen={() => {
-                setAutoOpen(true);
-                focus('automatic');
-                if (auto == null) navigate(automaticAt(state));
-              }}
-            />
-            {inbox.loading ? (
-              <Loading />
-            ) : notLoaded ? (
-              <div className="mg-empty" role="alert">
-                <p>{MW.loadFailed}</p>
-                <button
-                  type="button"
-                  className="desk-text"
-                  data-focus="list-again"
-                  onClick={() => setNotLoaded(false)}
-                >
-                  {MW.tryAgain}
-                </button>
-              </div>
-            ) : empty ? (
-              <div className="mg-empty">
-                <h2>{MW.noneYet}</h2>
-                <p>{MW.noneLine}</p>
-              </div>
-            ) : (
-              <>
-                {inbox.untold.length > 0 && to.manage && <UntoldBanner />}
-                {sections.top.length > 0 && <Rows rows={sections.top} lit={lit} onOpen={openRow} />}
-                <Section name={MW.needsYou} rows={sections.needs} lit={lit} onOpen={openRow} />
-                <Section name={MW.scheduled} rows={sections.scheduled} lit={lit} onOpen={openRow} />
-                <Section
-                  name={MW.done}
-                  rows={sections.done}
-                  lit={lit}
-                  onOpen={openRow}
-                  counted={false}
-                />
-              </>
-            )}
-          </div>
-          <div className="mg-keys">
-            {keys ? (
-              <>
-                <p className="mg-keys-list" aria-hidden="true">
-                  <span>
-                    <kbd>J</kbd>
-                    <kbd>K</kbd>
-                    {MW.move}
-                  </span>
-                  {to.manage && (
-                    <>
-                      <span>
-                        <kbd>E</kbd>
-                        {MW.markAsDone}
-                      </span>
-                      <span>
-                        <kbd>R</kbd>
-                        {MW.reply}
-                      </span>
-                      <span>
-                        <kbd>C</kbd>
-                        {MW.new}
-                      </span>
-                    </>
-                  )}
-                </p>
-                <button
-                  type="button"
-                  className="desk-text mg-keys-turn"
-                  aria-label={MW.turnOffName}
-                  data-focus="keys-off"
-                  onClick={() => turn(false)}
-                >
-                  {MW.turnOff}
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="mg-keys-list">{MW.keysOff}</p>
-                <button
-                  type="button"
-                  className="desk-text mg-keys-turn"
-                  aria-label={MW.turnOnName}
-                  data-focus="keys-on"
-                  onClick={() => turn(true)}
-                >
-                  {MW.turnOn}
-                </button>
-              </>
-            )}
-            <p className="desk-unseen" role="status">
-              {keysSaid}
-            </p>
-          </div>
-        </section>
-        {autoOpen ? (
-          <section className="mg-pane">
-            <AutomaticPane
-              s={automatic}
-              onChange={setAutomatic}
-              manage={to.manage}
-              whyOff={to.manage ? null : NO_SWITCH}
-            />
-          </section>
-        ) : (
-          <ConversationPane state={state} onDone={markDone} />
-        )}
-        <p className="desk-unseen" role="status">
-          {said}
-        </p>
-        <p className="desk-unseen" role="status">
-          {sendingSaid(inbox, groups)}
-        </p>
-      </div>
+      {linked ? (
+        <div className="mg-linked">
+          {linkSaid && !onePane && (
+            <div className="mg-linked-said">
+              <Switched />
+            </div>
+          )}
+          {panes}
+        </div>
+      ) : (
+        panes
+      )}
     </InboxContext>
   );
 }
@@ -680,6 +873,7 @@ const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
 };
 
 function automaticAt(state: MessagesState | null): string {
+  if (isHeldState(state)) return `${MESSAGES_AT}/automatic?state=${state}`;
   const card = state == null ? undefined : CARD_FOR[state];
 
   return card == null ? `${MESSAGES_AT}/automatic` : `${MESSAGES_AT}/automatic?state=${card}`;
@@ -726,25 +920,6 @@ function AutomaticRow({
         </a>
       </li>
     </ul>
-  );
-}
-
-function Loading() {
-  return (
-    <div className="mg-loading" role="status">
-      <p>{MW.loading}</p>
-      <ul aria-hidden="true">
-        {[1, 2, 3, 4, 5, 6].map((one) => (
-          <li key={one} className={`mg-bones b${one}`}>
-            <span className="mg-bone-face" />
-            <span className="mg-bone-words">
-              <span className="mg-bone-title" />
-              <span className="mg-bone-line" />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

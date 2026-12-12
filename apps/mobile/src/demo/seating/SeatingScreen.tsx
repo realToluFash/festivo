@@ -5,6 +5,7 @@ import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { type Action, reduce } from './SeatingActs.ts';
 import type { SeatingState } from './SeatingModel.ts';
+import { SeatingGuest } from './SeatingGuest.tsx';
 import { SeatingPhone } from './SeatingPhone.tsx';
 import { startOf } from './SeatingStart.ts';
 import { SeatingTablet } from './SeatingTablet.tsx';
@@ -13,13 +14,15 @@ const SAVE_MS = 700;
 const PRINT_MS = 1500;
 const LOAD_MS = 1200;
 const REFRESH_MS = 1000;
+/** How long after the state opens the connection comes back, or a colleague's change lands: long enough to see the moment before. */
+const LIVE_MS = 2500;
 
 /** Each wait is its own timer, so a save landing never restarts a document being prepared. */
 function useWait(
   off: boolean,
   ms: number,
   go: (action: Action) => void,
-  type: 'saved' | 'printed' | 'loaded' | 'refreshed',
+  type: 'saved' | 'printed' | 'loaded' | 'refreshed' | 'online' | 'arrive',
 ) {
   useEffect(() => {
     if (off) return undefined;
@@ -51,7 +54,10 @@ export function SeatingScreen({
   useWait(m.held || m.preparing == null, PRINT_MS, go, 'printed');
   useWait(m.held || m.load !== 'loading', LOAD_MS, go, 'loaded');
   useWait(m.held || !m.refreshing, REFRESH_MS, go, 'refreshed');
+  useWait(!m.comingBack, LIVE_MS, go, 'online');
+  useWait(m.incoming == null, LIVE_MS, go, 'arrive');
 
   const props = { m, go, event, now, more, onMore, onArea };
-  return layout === 'phone' ? <SeatingPhone {...props} /> : <SeatingTablet {...props} />;
+  if (layout === 'phone') return <SeatingPhone {...props} />;
+  return m.guest == null ? <SeatingTablet {...props} /> : <SeatingGuest {...props} />;
 }

@@ -115,3 +115,13 @@ describe('the poll while the Menu is open (sc-3914)', () => {
     );
   });
 });
+
+describe('VoiceOver reads Menu before Kitchen sheet (sc-89255)', () => {
+  it('names the title before the pill, which iOS would otherwise read first by position', () => {
+    expect(screen).toMatch(
+      /experimental_accessibilityOrder=\{hasMenu \? \[TITLE_ID, KITCHEN_SHEET_ID\] : undefined\}/u,
+    );
+    expect(screen).toMatch(/<View nativeID=\{TITLE_ID\} style=\{parts\.flex\}>/u);
+    expect(screen).toMatch(/<View nativeID=\{KITCHEN_SHEET_ID\}>\s*<KitchenSheetPill/u);
+  });
+});

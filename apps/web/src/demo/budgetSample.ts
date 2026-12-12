@@ -139,8 +139,8 @@ export const MARGIN = {
   cost: [1973000, 2306000],
   margin: [556600, 623200],
   marginShare: ['22.0%', '21.3%'],
-  /** A quote's difference against its lines' plan, taken at the settled end and the same at both ends (sc-31468, 19 Nov): after = margin − this. */
-  quotesOver: 71000,
+  /** A quote's difference against its lines' plan, taken at the settled end and the same at both ends (sc-31468, 19 Nov): after = margin − this. A quote over a cost not priced counts at what it cost (7 Dec). */
+  quotesOver: 191000,
 } as const;
 
 export type ViewerKey = 'folake' | 'julien' | 'ana' | 'kemi';

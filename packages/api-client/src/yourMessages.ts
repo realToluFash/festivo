@@ -14,8 +14,9 @@ export interface YourMessages {
   channels: Record<MessageChannel, MessageChannelStanding>;
 }
 
-/** The email's link carries its own token; the guest's page sends the guest's link token. */
-export type YourMessagesKey = { token: string } | { textsToken: string } | { guestToken: string };
+/** The email's link carries its own token; the guest's page sends the guest's link token; a staff text's stop link names a number, not a guest, and is answered for texts alone (sc-77904). */
+export type YourMessagesKey =
+  { token: string } | { textsToken: string } | { guestToken: string } | { staffTextsToken: string };
 
 function standingOf(value: unknown): MessageChannelStanding {
   const raw = (typeof value === 'object' && value != null ? value : {}) as Record<string, unknown>;

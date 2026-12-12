@@ -5,14 +5,21 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\AuditLog;
 
 use App\Domain\Billing\StatusChangeEffects;
+use App\Domain\Guest\Reply\GuestAskAgain;
+use App\Domain\Guest\TheirData\GuestErasures;
+use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
+use App\Domain\Service\ServiceQueues;
+use App\Domain\Service\ServingPlaceNames;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\AuditEntry;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AuditType;
 use App\Enum\SeededRole;
+use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
@@ -33,10 +40,18 @@ final readonly class AuditEntryView
     /** Ids, coordinates, file keys and internal stamps: recorded for the trail, never a change a reader is shown (sc-611, #74875). */
     public const array UNSHOWN_FIELDS = ['deletedAt', 'export', 'eventId', 'membershipId', 'userId', 'organisation', 'user', 'claimant', 'duplicatedFrom', 'newOwnerRoleId', 'owner', 'venueCoordinates', 'photo', 'handedTo', 'events', 'protocol', 'test'];
 
-    /** What an entry records beside any change, each a row of its own and in this order: an export's format, filters and count, a plan change's reason (sc-76228). */
+    /** What an entry records beside any change, each a row of its own and in this order: an export's format, filters and count, a plan change's reason (sc-76228), the section and table a queue change was made in (sc-36033). */
     private const array RECORDED = [
         AuditType::EXPORTED => ['format', 'filters', 'rows'],
         PlanChanger::CHANGED => ['reason'],
+        TheirDataExports::EXPORTED => ['guestRecords', 'eventsCovered'],
+        TheirDataExports::DOWNLOADED => ['guestRecords'],
+        GuestErasures::ERASED => ['guestRecords', 'eventsCovered'],
+        ServiceQueues::MOVED => ['section', 'table'],
+        ServiceQueues::BUILT => ['section'],
+        GuestDataRetentions::HELD => ['event', 'reason'],
+        GuestDataRetentions::RELEASED => ['event', 'reason'],
+        GuestDataRetentions::RAN => ['eventCount', 'guestCount'],
     ];
 
     /** The filters in the order their menu buttons stand. */
@@ -55,9 +70,16 @@ final readonly class AuditEntryView
     /** A code that means something else in one action than in the rest, so it reads from audit.value.* under a name of its own there: an organisation's active is not a member's access (sc-121466). */
     private const array OWN_WORDS = [
         StatusChangeEffects::CHANGED => ['active' => 'billing_active'],
+        GuestAskAgain::CHOSEN => ['never' => 'ask_again_never'],
     ];
 
-    private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith'];
+    /** A day the field records as Y-m-d, written for the reader's language with its year: a guest's ask again (sc-1363). */
+    private const array DAY_FIELDS = ['askAgain'];
+
+    /** A count of days the field records as an int, read as the screen names it: guest data's period, whose null is Off (sc-30194, #144165). */
+    private const array DAYS_FIELDS = ['periodDays'];
+
+    private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith', 'askAgain'];
 
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
@@ -68,6 +90,8 @@ final readonly class AuditEntryView
         private UserMailer $userMailer,
         private Connection $connection,
         private SeededRoleLabels $seededRoleLabels,
+        private ServingPlaceNames $servingPlaceNames,
+        private LocaleNumbers $localeNumbers,
     ) {
     }
 
@@ -86,6 +110,7 @@ final readonly class AuditEntryView
                 'time' => $time,
                 'when' => $this->userMailer->stamp($entry->getOccurredAt(), $reader, $locale),
                 ...$this->facts($entry, $context, $locale, $reader),
+                'assistantProposedIn' => $entry->getAssistantProposedIn()?->toRfc4122(),
             ];
         });
     }
@@ -123,14 +148,15 @@ final readonly class AuditEntryView
                 'network_address' => Type\nullable(Type\string())->coerce($facts['address']),
                 'device' => Type\nullable(Type\string())->coerce($facts['device']),
                 'reference' => Type\string()->coerce($facts['reference']),
+                'assistant_proposed_in' => $entry->getAssistantProposedIn()?->toRfc4122(),
             ];
         });
     }
 
-    /** @return list<string> the export's columns, in order */
+    /** @return list<string> the export's columns, in order; the last names the assistant's interaction when it proposed the change (sc-3985) */
     public static function columns(): array
     {
-        return ['occurred_at', 'type', 'type_name', 'action', 'what', 'who', 'who_email', 'on', 'changes', 'network_address', 'device', 'reference'];
+        return ['occurred_at', 'type', 'type_name', 'action', 'what', 'who', 'who_email', 'on', 'changes', 'network_address', 'device', 'reference', 'assistant_proposed_in'];
     }
 
     public function whoName(string $kind, ?string $name, string $locale): string
@@ -277,11 +303,14 @@ final readonly class AuditEntryView
                 continue;
             }
 
-            $value = $changes[$field][1] ?? null;
+            [$before, $after] = $changes[$field];
+            $value = $after ?? $before;
             $words = match ($field) {
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
-                'rows' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
+                'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
+                'eventCount', 'guestCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
+                'table' => $this->servingPlaceNames->named($value, $locale),
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };
 
@@ -330,7 +359,7 @@ final readonly class AuditEntryView
     }
 
     /** "Nov 1", as the Dates button shows a day in the reader's language, so English is not en_GB's "1 Nov"; an open end reads "…". */
-    private function day(mixed $day, string $locale): string
+    private function day(mixed $day, string $locale, string $skeleton = 'MMMd'): string
     {
         if (!\is_string($day) || '' === $day) {
             return $this->translator->trans('audit.filter.open_end', [], 'messages', $locale);
@@ -341,7 +370,7 @@ final readonly class AuditEntryView
         }
 
         $dates = Str\replace($locale, '-', '_');
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('MMMd') ?: 'MMM d';
+        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern($skeleton) ?: 'MMM d';
 
         return IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, $pattern)?->format(new DateTimeImmutable($day . 'T12:00:00Z')) ?: $day;
     }
@@ -357,14 +386,17 @@ final readonly class AuditEntryView
         $coded = Iter\contains(self::CODED_FIELDS, $field);
 
         return match (true) {
+            Iter\contains(self::DAYS_FIELDS, $field) => \is_int($value) ? $this->translator->trans('audit.value.days', ['count' => $value], 'messages', $locale) : $this->translator->trans('audit.value.off', [], 'messages', $locale),
             null === $value, '' === $value, [] === $value => $this->translator->trans('audit.value.none', [], 'messages', $locale),
             true === $value => $this->translator->trans('audit.value.on', [], 'messages', $locale),
             false === $value => $this->translator->trans('audit.value.off', [], 'messages', $locale),
             \is_int($value), \is_float($value) => (string) $value,
+            ServiceQueues::BUILT === $action && 'order' === $field && \is_array($value) => Str\join(Vec\map($value, fn (mixed $place): string => $this->servingPlaceNames->named($place, $locale) ?? ''), ', '),
             \is_string($value) && Regex\matches($value, self::UUID) && $isRole => $this->role($roles[$value] ?? null, $locale),
             \is_string($value) && Regex\matches($value, self::UUID) => null,
             \is_string($value) && Regex\matches($value, self::INSTANT) => $this->instant(new DateTimeImmutable($value), $locale, $reader),
             \is_string($value) && $isRole && null !== SeededRole::tryFrom($value) => $this->role($value, $locale),
+            \is_string($value) && Iter\contains(self::DAY_FIELDS, $field) && Regex\matches($value, self::DAY) => $this->day($value, $locale, 'yMMMd'),
             \is_string($value) => $coded ? $this->code($value, $locale, self::OWN_WORDS[$action][$value] ?? $value) : $value,
             \is_array($value) && Iter\all($value, static fn (mixed $one): bool => \is_string($one)) => Str\join(Type\vec(Type\string())->coerce($value), ', '),
             default => Json\encode($value),

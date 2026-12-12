@@ -1,4 +1,10 @@
-import { ApiError, type StaffEntry, realtimeTopic } from '@soirely/api-client';
+import {
+  ApiError,
+  type StaffEntry,
+  type StaffTextCheck as TextCheck,
+  realtimeTopic,
+} from '@soirely/api-client';
+import { roleHolds } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, Share, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -19,7 +25,9 @@ import {
   staffLinkTitle,
   trailLine,
 } from '../../kit/staffRoster.ts';
+import { offersText, resultLine, showsStopped, textNote } from '../../kit/staffText.ts';
 import { useLayout } from '../../layout/useLayout.ts';
+import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Spinner } from '../CalendarControls.tsx';
@@ -33,15 +41,16 @@ import { PageToast } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { useShownTitle } from '../useShownTitle.ts';
 import { LinkMark } from './StaffParts.tsx';
+import { StaffTextCheck } from './StaffTextCheck.tsx';
 import { type Held, copyDelivered } from './copyLink.ts';
 import { openedEntry } from './openedEntry.ts';
 
 /** Under the AC's ten seconds from a change made anywhere else, while no line to the hub is open. */
 const READ_AGAIN_MS = 5_000;
 
-type Busy = 'share' | 'copy' | 'mark' | 'replace' | null;
+type Busy = 'share' | 'copy' | 'mark' | 'replace' | 'check' | 'text' | null;
 
-/** One person's own link in the app (sc-77903), as /demo/staff-link draws it: Share link first, Copy link, Mark as sent where it applies, and Replace link…. */
+/** One person's own link in the app (sc-77903, sc-77904), as /demo/staff-link draws it: Text the link first, Share link, Copy link, Mark as sent where it applies, and Replace link…. */
 export function StaffLinkScreen({
   eventId,
   staffId,
@@ -67,6 +76,10 @@ export function StaffLinkScreen({
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [toast, setToast] = useState('');
+  const [textCheck, setTextCheck] = useState<TextCheck | null>(null);
+  const [textFailed, setTextFailed] = useState(false);
+  const { organisation } = useSignedIn();
+  const textOpener = useRef<ViewInstance | null>(null);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
   const ticket = useRef(0);
   const gone = useRef(false);
@@ -84,6 +97,7 @@ export function StaffLinkScreen({
     setSeen({ kind: 'removed', entry });
     setAsking(false);
     setReplacing(false);
+    setTextCheck(null);
     setFailed(false);
     setHeld(null);
     setToast('');
@@ -256,6 +270,43 @@ export function StaffLinkScreen({
     }
   }
 
+  async function askText(entry: StaffEntry): Promise<void> {
+    if (!start('check')) return;
+    try {
+      const check = await api.checkStaffLinkText(eventId, entry.id);
+      if (gone.current) return;
+      setTextFailed(false);
+      setTextCheck(check);
+    } catch (error) {
+      refused(error, entry);
+      reader.current();
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function text(entry: StaffEntry): Promise<void> {
+    if (busy != null || gone.current) return;
+    setBusy('text');
+    setTextFailed(false);
+    try {
+      const answer = await api.textStaffLink(eventId, entry.id);
+      took(answer.staff);
+      setTextCheck(null);
+      const words = resultLine(t, answer.result, entry.fullName);
+      setToast(words);
+      announce(words);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) removed(entry);
+      else if (!gone.current) {
+        setTextFailed(true);
+        announce(t('staffLink.notIssued'));
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const back = (
     <Pressable
       onPress={onBack}
@@ -314,6 +365,7 @@ export function StaffLinkScreen({
   const trail = trailLine(t, entry, locale);
   const may = manages === true;
   const doing = !isGone && acts(entry, may);
+  const note = !may || isGone ? null : textNote(t, entry, locale);
 
   const person = (
     <View style={styles.header}>
@@ -350,6 +402,35 @@ export function StaffLinkScreen({
         <Text size={15} style={styles.secondary}>
           {trail}
         </Text>
+      )}
+      {note != null && (
+        <View style={styles.note} testID="staffLink.textNote">
+          {note.kind === 'sending' ? (
+            <Spinner />
+          ) : (
+            <Glyph
+              name={note.kind === 'notDelivered' ? 'alert' : 'clock'}
+              size={18}
+              ink={
+                note.kind === 'notDelivered' ? tokens.colorBrokenText : tokens.colorAttentionText
+              }
+            />
+          )}
+          <Text
+            size={15}
+            weight="semibold"
+            style={[
+              styles.shrink,
+              note.kind === 'sending'
+                ? styles.secondary
+                : note.kind === 'notDelivered'
+                  ? styles.broken
+                  : styles.attention,
+            ]}
+          >
+            {note.line}
+          </Text>
+        </View>
       )}
       <Text size={15} style={styles.secondary}>
         {helpLine(t, entry.link)}
@@ -422,12 +503,36 @@ export function StaffLinkScreen({
           </View>
         </View>
       )}
-      <PrimaryButton
-        label={t('staffLink.share')}
-        busy={busy === 'share'}
-        onPress={() => void share(entry)}
-        testID="staffLink.share"
-      />
+      {offersText(entry, may, asking) && (
+        <PrimaryButton
+          ref={textOpener}
+          label={t('staffText.text')}
+          busy={busy === 'check'}
+          onPress={() => void askText(entry)}
+          testID="staffLink.text"
+        />
+      )}
+      {showsStopped(entry, may) && (
+        <View style={styles.note} testID="staffLink.stopped">
+          <Glyph name="x" size={18} ink={tokens.colorInkSecondary} />
+          <Text size={15} weight="semibold" style={[styles.secondary, styles.shrink]}>
+            {t('staffText.stopped')}
+          </Text>
+        </View>
+      )}
+      <View>
+        <SecondaryButton
+          label={t('staffLink.share')}
+          off={busy === 'share'}
+          onPress={() => void share(entry)}
+          testID="staffLink.share"
+        />
+        {busy === 'share' && (
+          <View style={styles.issuing} pointerEvents="none" testID="staffLink.share.spinner">
+            <Spinner />
+          </View>
+        )}
+      </View>
       <View>
         <SecondaryButton
           label={t('staffLink.copy')}
@@ -526,6 +631,25 @@ export function StaffLinkScreen({
           </SheetActions>
         </View>
       </Sheet>
+      <StaffTextCheck
+        check={textCheck}
+        one
+        title={t('staffText.checkOne', { name: entry.fullName })}
+        goLabel={t('staffText.text')}
+        open={textCheck != null && !isGone}
+        opener={textOpener}
+        phone={phone}
+        sending={busy === 'text'}
+        failed={textFailed}
+        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+        event={organisation == null ? null : { id: eventId, organisationId: organisation.id }}
+        onGo={() => void text(entry)}
+        onCancel={() => {
+          setTextCheck(null);
+          setTextFailed(false);
+        }}
+        testID="staffLink.textCheck"
+      />
       {toast !== '' && (
         <PageToast
           words={toast}
@@ -602,6 +726,8 @@ const styles = StyleSheet.create({
   },
   held: { gap: tokens.spaceSm },
   failed: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  attention: { color: tokens.colorAttentionText },
   failedBlock: { gap: tokens.spaceMd, alignItems: 'flex-start' },
   ask: {
     gap: tokens.spaceSm,

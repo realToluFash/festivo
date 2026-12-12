@@ -6,10 +6,13 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Switch } from '../../../components/GeneralParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { can, useSessionState } from '../../../session.ts';
 import { type NoticeMark, reminderLines } from '@soirely/domain';
+import { Link } from 'react-router';
+import { AskOwner } from './MessagesWaysPast.tsx';
 import './notices.css';
 
-/** The staffing page's Reminder the day before (sc-4333), push only: its cost line and shortfall warning are sc-96965's. Read again whenever the roster changes, since who it reaches does. */
+/** The staffing page's Reminder the day before (sc-4333), with sc-96965's cost line and shortfall warning: Add credits for billing.manage, Ask an owner for anyone else. Read again whenever the roster changes, since who it reaches does. */
 export function ReminderCard({
   event,
   manage,
@@ -29,6 +32,12 @@ export function ReminderCard({
   const [card, setCard] = useState<StaffReminder | null>(null);
   const [busy, setBusy] = useState(false);
   const [notSaved, setNotSaved] = useState(false);
+  const state = useSessionState();
+  const session = state.status === 'signedIn' ? state.session : null;
+  const billing =
+    session != null &&
+    session.organisation?.id === event.organisationId &&
+    can(session, 'billing.manage');
 
   useEffect(() => {
     let live = true;
@@ -104,6 +113,25 @@ export function ReminderCard({
             {(lines.top != null || lines.left.length > 0) && (
               <div className="sv-lines">
                 {lines.top != null && <p className="sv-next">{lines.top}</p>}
+                {lines.cost != null && <p className="sv-line">{lines.cost}</p>}
+                {lines.short > 0 && (
+                  <div className="sv-short">
+                    <p className="sv-short-says">
+                      <Glyph name="warn" size={18} weight={2.3} />
+                      {t('notices.short', { count: lines.short })}
+                    </p>
+                    {billing ? (
+                      <Link
+                        to="/app/settings/plan-and-billing"
+                        className="gs-pill is-primary sv-short-act"
+                      >
+                        {t('notices.addCredits')}
+                      </Link>
+                    ) : (
+                      <AskOwner event={event} pill />
+                    )}
+                  </div>
+                )}
                 {lines.left.map((line) => (
                   <p key={line} className="sv-line">
                     {line}
@@ -138,10 +166,35 @@ export function NoticeLines({ lines }: { lines: { mark: NoticeMark | null; words
 
 const MARK_CLASS = {
   waiting: 'is-waiting',
+  quiet: 'is-quiet',
   told: 'is-told',
+  toldByText: 'is-told',
+  failed: 'is-failed',
+  unreachable: 'is-unreachable',
   called_off: 'is-called-off',
   ended: 'is-ended',
 } satisfies Record<NoticeMark, string>;
+
+const GLYPHS = {
+  waiting: 'clock',
+  quiet: 'bellOff',
+  told: 'message',
+  toldByText: 'message',
+  failed: 'clear',
+  unreachable: 'alert',
+} as const;
+
+/** A person nobody can reach: in place of their briefing word (sc-96965). */
+export function UnreachableWord() {
+  const { t } = useTranslation();
+
+  return (
+    <span className="rs-link">
+      <Mark mark="unreachable" />
+      {t('notices.unreachable')}
+    </span>
+  );
+}
 
 /** Each mark a shape of its own, so none relies on colour: a call-off struck through, an end a stop square. */
 function Mark({ mark }: { mark: NoticeMark }) {
@@ -154,7 +207,7 @@ function Mark({ mark }: { mark: NoticeMark }) {
 
   return (
     <span className={`sv-mark ${MARK_CLASS[mark]}`} aria-hidden="true">
-      <Glyph name={mark === 'waiting' ? 'clock' : 'message'} size={14} weight={2.6} />
+      <Glyph name={GLYPHS[mark]} size={mark === 'failed' ? 10 : 14} weight={2.6} />
     </span>
   );
 }

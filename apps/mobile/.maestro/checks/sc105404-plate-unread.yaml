@@ -1,4 +1,4 @@
-# sc-105404: on Floor for ${EV}, ${TBL}: the harness stops the API and the floor says No connection; Change a plate's dishes are then unread, Try again offline keeps the form's connection line; the API back, Try again shows the dishes. Waits on the harness fix for a stopped API (#112142): today the Floor stays Connected and the No connection wait times out, which is the harness, not the product. L names the layout.
+# sc-105404: on Floor for ${EV}, ${TBL}: the harness stops the API and the floor says No connection; Change a plate's dishes are then unread, Try again offline keeps the form's connection line; the API back, Try again shows the dishes. Offline stops the API and the hub, so the heartbeat stops with it. L names the layout.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -17,7 +17,7 @@ onFlowComplete:
 - runScript:
     file: ../batch/helper.js
     env:
-      ASK: /api?to=stopped
+      ASK: /api?to=offline
 - extendedWaitUntil:
     { visible: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*', timeout: 180000 }
 - takeScreenshot: offlineFloor-${L}

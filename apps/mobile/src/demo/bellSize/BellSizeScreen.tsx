@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import { StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Bell } from '../../components/BellButton.tsx';
@@ -272,7 +272,7 @@ function PanelTop({
   const { t } = useTranslation();
   const name = t('notifications.heading');
   const label = t('notifications.markAllRead');
-  const pieces = piecesOfLine(label);
+  const pieces = piecesOfLine(label, Platform.OS);
   const start = markAllStart(scale);
   const [room, setRoom] = useState(0);
   const [drawn, setDrawn] = useState<number | null>(null);

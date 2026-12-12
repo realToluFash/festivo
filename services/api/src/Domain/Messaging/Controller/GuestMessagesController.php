@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Controller;
 
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
@@ -66,6 +67,7 @@ final readonly class GuestMessagesController
         private GuestMessageChannels $guestMessageChannels,
         private AutomaticSendsInterface $automaticSends,
         private ScheduledGuestMessages $scheduledGuestMessages,
+        private WaitingForCredits $waitingForCredits,
     ) {
     }
 
@@ -80,6 +82,14 @@ final readonly class GuestMessagesController
             'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event)),
             'automatic' => $this->automaticSends->list($event),
         ]);
+    }
+
+    /** Waiting for credits (sc-3932): each text and WhatsApp message held, in the order held, with no address, cost or time. */
+    #[Route('/api/events/{eventId}/messages/waiting', name: 'guest_messages_waiting', methods: ['GET'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function waiting(string $eventId): JsonResponse
+    {
+        return new JsonResponse(['held' => $this->waitingForCredits->on($this->event($eventId))]);
     }
 
     /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
@@ -237,6 +247,7 @@ final readonly class GuestMessagesController
             'goes' => Type\optional(Type\union(Type\literal_scalar(GuestMessage::NOW), Type\literal_scalar(GuestMessage::COUNTDOWN), Type\literal_scalar(GuestMessage::LATER))),
             'at' => Type\optional(Type\nullable(Type\string())),
             'without' => Type\optional(Type\vec(Type\string())),
+            'pressedAt' => Type\optional(Type\nullable(Type\string())),
         ]));
         $event = $this->event($eventId);
         $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
@@ -244,7 +255,7 @@ final readonly class GuestMessagesController
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false);
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -252,7 +263,20 @@ final readonly class GuestMessagesController
             'queued' => (object) $sent->queued,
             'notSent' => (object) $sent->notSent,
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
+            'held' => $sent->held,
         ], Response::HTTP_ACCEPTED);
+    }
+
+    /** The countdown is on the host's screen (sc-134137): the message goes ten seconds from now, or at the time it was already due if that is sooner. 409 once it has gone, and 404 once it has been cancelled. Until then it goes twenty seconds after the press, so a page that never shows it still sends it. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_start', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function startCountdown(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $at = $this->scheduledGuestMessages->startCountdown($event, $message);
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
     }
 
     /** Cancel in the ten seconds (sc-3963): nothing is sent, and a Scheduled message's Send now waits for its time again. 409 once it has gone. */
@@ -285,9 +309,12 @@ final readonly class GuestMessagesController
     public function sendNow(Request $request, string $eventId, string $messageId): JsonResponse
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
-        $without = '' === $request->getContent() ? [] : Input::body($request, Type\shape(['without' => Type\optional(Type\vec(Type\string()))]))['without'] ?? [];
+        $body = '' === $request->getContent() ? [] : Input::body($request, Type\shape([
+            'without' => Type\optional(Type\vec(Type\string())),
+            'pressedAt' => Type\optional(Type\nullable(Type\string())),
+        ]));
         $ticked = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
-        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($without, $ticked));
+        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::instant($body['pressedAt'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
@@ -355,7 +382,8 @@ final readonly class GuestMessagesController
         return [$event, $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found')];
     }
 
-    private function moment(?string $at): ?DateTimeImmutable
+    /** A time as the pages write it, turned to UTC; null when it does not read as one, so a press left out runs its twenty seconds from now. */
+    private static function instant(?string $at): ?DateTimeImmutable
     {
         if (null === $at) {
             return null;
@@ -363,11 +391,16 @@ final readonly class GuestMessagesController
 
         $parsed = DateTimeImmutable::createFromFormat(\DATE_ATOM, $at) ?: DateTimeImmutable::createFromFormat('Y-m-d\\TH:i:s.vP', $at);
 
-        if (false === $parsed) {
-            throw ApiException::validation([$this->guestMessageSender->violation('at', 'validation.guest_message_later_required', code: 'later_required')]);
+        return false === $parsed ? null : $parsed->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    private function moment(?string $at): ?DateTimeImmutable
+    {
+        if (null === $at) {
+            return null;
         }
 
-        return $parsed->setTimezone(new DateTimeZone('UTC'));
+        return self::instant($at) ?? throw ApiException::validation([$this->guestMessageSender->violation('at', 'validation.guest_message_later_required', code: 'later_required')]);
     }
 
     /** @return Type\TypeInterface<string> */

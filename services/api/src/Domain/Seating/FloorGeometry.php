@@ -175,7 +175,9 @@ final class FloorGeometry
     }
 
     /**
-     * @param Closure(int, int): Box            $bodyAt
+     * Each spot is looked up in two marked grids rather than tested against every item, so a full room, where every spot is tried, answers in time (sc-126260).
+     *
+     * @param Closure(int, int): Box            $bodyAt    an item's box moves with it, so its x edges depend on x alone and its y edges on y alone
      * @param list<Box>                         $bodies
      * @param Closure(int, int): Box            $placingAt
      * @param list<array{0: list<Box>, 1: int}> $clearings each set of spaces with the clearance it keeps
@@ -185,6 +187,32 @@ final class FloorGeometry
     public static function nearestFreeSpot(Closure $bodyAt, array $bodies, Closure $placingAt, array $clearings, int $roomWidthCm, int $roomLengthCm, int $fromX, int $fromY, int $stepCm): ?array
     {
         $last = Math\maxva($roomWidthCm, $roomLengthCm) / $stepCm;
+        $reach = (int) Math\floor($last);
+        $columns = [];
+        $rows = [];
+
+        for ($offset = -$reach; $offset <= $reach; ++$offset) {
+            $x = $fromX + $offset * $stepCm;
+            $y = $fromY + $offset * $stepCm;
+            $body = $bodyAt($x, $y);
+            $placing = $placingAt($x, $y);
+
+            if ($body['x0'] >= -0.5 && $body['x1'] <= $roomWidthCm + 0.5) {
+                $columns[$offset] = [$body['x0'], $body['x1'], $placing['x0'], $placing['x1']];
+            }
+
+            if ($body['y0'] >= -0.5 && $body['y1'] <= $roomLengthCm + 0.5) {
+                $rows[$offset] = [$body['y0'], $body['y1'], $placing['y0'], $placing['y1']];
+            }
+        }
+
+        if ([] === $columns || [] === $rows) {
+            return null;
+        }
+
+        $grid = new FloorGrid($columns, $rows);
+        $overlapping = $grid->marked([[$bodies, 0]], 0);
+        $unclear = $grid->marked($clearings, 2);
         $free = null;
         $freeRing = 0;
 
@@ -193,23 +221,15 @@ final class FloorGeometry
                 return $free;
             }
 
-            foreach (self::ring($ring) as [$i, $j]) {
-                $x = $fromX + $i * $stepCm;
-                $y = $fromY + $j * $stepCm;
-                $body = $bodyAt($x, $y);
+            foreach (self::ring($ring, $grid) as [$i, $j]) {
+                $cell = $grid->cell($i, $j);
 
-                if (!self::inside($body, $roomWidthCm, $roomLengthCm)) {
-                    continue;
+                if ("\0" === $unclear[$cell]) {
+                    return [$fromX + $i * $stepCm, $fromY + $j * $stepCm];
                 }
 
-                $placing = $placingAt($x, $y);
-
-                if (Iter\all($clearings, static fn (array $clearing): bool => !self::nearAny($placing, $clearing[0], $clearing[1]))) {
-                    return [$x, $y];
-                }
-
-                if (null === $free && !self::nearAny($body, $bodies, 0)) {
-                    $free = [$x, $y];
+                if (null === $free && "\0" === $overlapping[$cell]) {
+                    $free = [$fromX + $i * $stepCm, $fromY + $j * $stepCm];
                     $freeRing = $ring;
                 }
             }
@@ -240,31 +260,38 @@ final class FloorGeometry
     }
 
     /**
-     * Nearest first; at equal distance below, then above, then right, then left.
+     * The ring's spots inside the grid, nearest first; at equal distance below, then above, then right, then left; then left to right, top to bottom.
      *
      * @return list<array{0: int, 1: int}>
      */
-    private static function ring(int $ring): array
+    private static function ring(int $ring, FloorGrid $grid): array
     {
-        static $rings = [];
-
-        if (isset($rings[$ring])) {
-            return $rings[$ring];
-        }
-
         $tries = [];
 
-        for ($dx = -$ring; $dx <= $ring; ++$dx) {
-            for ($dy = -$ring; $dy <= $ring; ++$dy) {
-                if (Math\maxva(Math\abs($dx), Math\abs($dy)) === $ring) {
+        for ($dx = Math\maxva(-$ring, $grid->iLo); $dx <= Math\minva($ring, $grid->iHi); ++$dx) {
+            if (Math\abs($dx) === $ring) {
+                for ($dy = Math\maxva(-$ring, $grid->jLo); $dy <= Math\minva($ring, $grid->jHi); ++$dy) {
+                    $tries[] = [$dx, $dy];
+                }
+
+                continue;
+            }
+
+            foreach ([-$ring, $ring] as $dy) {
+                if ($dy >= $grid->jLo && $dy <= $grid->jHi) {
                     $tries[] = [$dx, $dy];
                 }
             }
         }
 
-        $rings[$ring] = Vec\sort($tries, static fn (array $a, array $b): int => [$a[0] ** 2 + $a[1] ** 2, self::side($a)] <=> [$b[0] ** 2 + $b[1] ** 2, self::side($b)]);
+        $count = Iter\count($tries);
+        $keys = [];
 
-        return $rings[$ring];
+        foreach ($tries as $index => $try) {
+            $keys[] = (($try[0] ** 2 + $try[1] ** 2) * 4 + self::side($try)) * $count + $index;
+        }
+
+        return Vec\map(Vec\sort($keys), static fn (int $key): array => $tries[$key % $count]);
     }
 
     /** @param array{0: int, 1: int} $offset */
@@ -277,20 +304,5 @@ final class FloorGeometry
         }
 
         return $dx > 0 ? 2 : 3;
-    }
-
-    /**
-     * @param Box       $box
-     * @param list<Box> $taken
-     */
-    private static function nearAny(array $box, array $taken, int $clearCm): bool
-    {
-        foreach ($taken as $theirs) {
-            if ($box['x0'] < $theirs['x1'] + $clearCm && $theirs['x0'] < $box['x1'] + $clearCm && $box['y0'] < $theirs['y1'] + $clearCm && $theirs['y0'] < $box['y1'] + $clearCm) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

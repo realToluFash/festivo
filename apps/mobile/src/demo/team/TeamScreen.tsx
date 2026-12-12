@@ -1,25 +1,36 @@
 import { useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
-import type { GlyphName } from '../../components/Glyph.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { Sheet } from '../../components/Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
-import { PHONE_TAB_BAR, TabBar, TabBarFade, tabBarFoot } from '../../components/TodayCover.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { FitTabBar } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  type TabLanguage,
+  tabLanguageOf,
+  undoScale,
+} from '../undoDock/undoDockRules.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
   CHOOSE_LINE,
-  EMPTY_LINE,
   NEED_LINE,
   NOW,
   PLACES,
@@ -53,20 +64,31 @@ import {
 import { Disc, ModeChoice, MoveButton, OFFLINE_GLYPH, WarnLine } from './TeamParts.tsx';
 
 export function TeamRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; lang?: string }>();
   const state = teamStateOf(params.state);
+  const language = tabLanguageOf(params.lang);
 
-  return <Team key={state} start={state} />;
+  return <Team key={`${state}.${language}`} start={state} language={language} />;
 }
+
+const OFFERED = 'In Here, and can work it';
 
 const GROUPS: readonly { title: string; kind: PlaceKind }[] = [
   { title: 'Sections', kind: 'section' },
   { title: 'Kitchen', kind: 'kitchen' },
 ];
 
-function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
+function Team({
+  start,
+  language,
+}: {
+  start: ReturnType<typeof teamStateOf>;
+  language: TabLanguage;
+}) {
   const { kind } = useLayout();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const [bar, setBar] = useState(0);
   const [s, setS] = useState<TeamState>(() => seed(start));
   const [said, setSaid] = useState(0);
   const movers = useRef(new Map<string, ViewInstance>());
@@ -74,7 +96,6 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
   const phone = kind === 'phone';
   const docked = kind === 'tabletLandscape';
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
-  const foot = tabBarFoot(insets.bottom);
 
   function apply(next: TeamState): void {
     if (next.sheet != null) opener.current = movers.current.get(`row|${next.sheet.place}`) ?? null;
@@ -97,17 +118,13 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
   }, [said, s.say, s.focus]);
 
   const panel =
-    s.sheet == null ? null : <MovePanel s={s} apply={apply} side={side} phone={phone} />;
+    s.sheet == null ? null : (
+      <MovePanel s={s} apply={apply} side={side} phone={phone} card={docked} />
+    );
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.body,
-          phone && styles.bodyPhone,
-          phone && { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 },
-        ]}
-      >
+      <ScrollView contentContainerStyle={[styles.body, phone && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
@@ -119,14 +136,9 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
           </Text>
         </Pressable>
         <Header s={s} />
-        {!phone && <Tabs manage={s.manage} side={side} />}
         {!s.manage ? (
           <Text size={15} style={styles.secondary}>
             Without service.manage there is no Team tab: Next, Floor and Service only.
-          </Text>
-        ) : s.empty ? (
-          <Text size={16} weight="medium" testID="team.empty">
-            {EMPTY_LINE}
           </Text>
         ) : (
           <View style={docked ? styles.side : undefined}>
@@ -200,25 +212,18 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
             onPress={() => setS({ ...s, manage: !s.manage, sheet: null })}
             testID="team.demo.manage"
           />
-          <SecondaryButton
-            label={s.empty ? 'Give the event its places' : 'An event with no places'}
-            onPress={() => setS({ ...s, empty: !s.empty, sheet: null })}
-            testID="team.demo.empty"
-          />
         </DemoOnly>
       </ScrollView>
-      {phone && (
-        <>
-          <TabBarFade />
-          <TabBar
-            tabs={tabsOf(s.manage)}
-            bottom={foot}
-            at={s.manage ? 'Team' : 'Service'}
-            onTab={() => {}}
-            ids={TAB_IDS}
-          />
-        </>
-      )}
+      <View onLayout={(e) => setBar(e.nativeEvent.layout.height)}>
+        <FitTabBar
+          tabs={tabsOf(s.manage)}
+          current={s.manage ? 'team' : 'service'}
+          onPick={() => {}}
+          bottom={Math.max(insets.bottom, tokens.spaceSm)}
+          scale={undoScale('device', fontScale)}
+          language={language}
+        />
+      </View>
       {!docked && (
         <Sheet
           open={s.sheet != null}
@@ -227,18 +232,20 @@ function Team({ start }: { start: ReturnType<typeof teamStateOf> }) {
           opener={opener}
           testID="team.sheet"
         >
-          {panel}
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
+          >
+            {panel}
+          </SheetScrollView>
         </Sheet>
       )}
       {s.toast !== '' && (
         <PageToast
           words={s.toast}
           onClose={() => setS({ ...s, toast: '' })}
-          bottom={
-            phone
-              ? foot + PHONE_TAB_BAR + tokens.spaceXl + tokens.spaceHair
-              : insets.bottom + tokens.spaceXl
-          }
+          bottom={bar + tokens.spaceXl}
         />
       )}
     </View>
@@ -254,9 +261,7 @@ function Header({ s }: { s: TeamState }) {
         {s.manage ? 'Team' : 'Service'}
       </Text>
       <Text size={15} weight="medium" style={styles.secondary}>
-        {s.manage && !s.empty
-          ? `Mains · ${PLACES.length} places · ${peopleCount(s)} people on them`
-          : 'Mains'}
+        {s.manage ? `${PLACES.length} places · ${peopleCount(s)} people on them` : 'Mains'}
       </Text>
       <View style={styles.status}>
         {offline ? (
@@ -272,52 +277,11 @@ function Header({ s }: { s: TeamState }) {
   );
 }
 
-type ServiceTab = 'Next' | 'Floor' | 'Service' | 'Team';
-
-const SERVICE_TABS: readonly (readonly [ServiceTab, GlyphName])[] = [
-  ['Next', 'arrow'],
-  ['Floor', 'seating'],
-  ['Service', 'overview'],
-  ['Team', 'people'],
-];
-
-const TAB_IDS: Record<ServiceTab, string> = {
-  Next: 'team.tab.next',
-  Floor: 'team.tab.floor',
-  Service: 'team.tab.service',
-  Team: 'team.tab.team',
-};
+const SERVICE_TABS: readonly ServiceTab[] = ['next', 'floor', 'service', 'team'];
 
 /** Without service.manage there is no Team tab. */
-function tabsOf(manage: boolean): readonly (readonly [ServiceTab, GlyphName])[] {
-  return manage ? SERVICE_TABS : SERVICE_TABS.filter(([t]) => t !== 'Team');
-}
-
-/** Tablet's tab row, a segmented row under the header; the phone has the bottom tab bar. */
-function Tabs({ manage, side }: { manage: boolean; side: number }) {
-  const tabs = tabsOf(manage).map(([t]) => t);
-  const current = manage ? 'Team' : 'Service';
-
-  return (
-    <View style={styles.tabs} accessibilityRole="tablist">
-      {tabs.map((t) => (
-        <View
-          key={t}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: t === current }}
-          style={[styles.tab, { minHeight: side - 4 }, t === current && styles.tabOn]}
-        >
-          <Text
-            size={15}
-            weight={t === current ? 'semibold' : 'medium'}
-            style={t === current ? styles.accent : styles.secondary}
-          >
-            {t}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
+function tabsOf(manage: boolean): readonly ServiceTab[] {
+  return manage ? SERVICE_TABS : SERVICE_TABS.filter((t) => t !== 'team');
 }
 
 function PlaceRow({
@@ -417,11 +381,13 @@ function MovePanel({
   apply,
   side,
   phone,
+  card,
 }: {
   s: TeamState;
   apply: (next: TeamState) => void;
   side: number;
   phone: boolean;
+  card: boolean;
 }) {
   const sheet = s.sheet;
   if (sheet == null) return null;
@@ -438,7 +404,7 @@ function MovePanel({
   );
 
   return (
-    <View style={[styles.panel, !phone && styles.panelCard]} testID="team.panel">
+    <View style={[styles.panel, card && styles.panelCard]} testID="team.panel">
       <Text size={22} weight="bold" accessibilityRole="header">
         Move someone to {name}
       </Text>
@@ -450,38 +416,43 @@ function MovePanel({
       {people.length === 0 ? (
         <Text size={15}>Nobody in Here can work {name}.</Text>
       ) : (
-        <View style={styles.choices} accessibilityRole="radiogroup">
-          {people.map((p) => {
-            const chosen = sheet.who === p.name;
-            const line = candidateLine(s, p);
-            const leaves =
-              stationsOf(s, p.name).length >= 2
-                ? leavesLine(emptied(s, p.name, sheet.place, 'instead'))
-                : '';
-            return (
-              <Pressable
-                key={p.name}
-                onPress={() => apply(choose(s, p.name))}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: chosen }}
-                accessibilityLabel={`${p.name}, ${line}${leaves === '' ? '' : `. ${leaves}`}`}
-                style={[styles.choice, { minHeight: side + 8 }, chosen && styles.choiceOn]}
-                testID={`team.who.${p.name}`}
-              >
-                <Disc name={p.name} you={p.you === true} />
-                <View style={styles.grow}>
-                  <Text size={16} weight="semibold">
-                    {p.name}
-                  </Text>
-                  <Text size={14} style={styles.secondary}>
-                    {line}
-                  </Text>
-                  {leaves !== '' && <WarnLine words={leaves} />}
-                </View>
-                <View style={[styles.radio, chosen && styles.radioOn]} />
-              </Pressable>
-            );
-          })}
+        <View style={styles.choices}>
+          <Text size={14} weight="semibold" style={styles.secondary}>
+            {OFFERED}
+          </Text>
+          <View style={styles.choices} accessibilityRole="radiogroup">
+            {people.map((p) => {
+              const chosen = sheet.who === p.name;
+              const line = candidateLine(s, p);
+              const leaves =
+                stationsOf(s, p.name).length >= 2
+                  ? leavesLine(emptied(s, p.name, sheet.place, 'instead'))
+                  : '';
+              return (
+                <Pressable
+                  key={p.name}
+                  onPress={() => apply(choose(s, p.name))}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: chosen }}
+                  accessibilityLabel={`${p.name}, ${line}${leaves === '' ? '' : `. ${leaves}`}`}
+                  style={[styles.choice, { minHeight: side + 8 }, chosen && styles.choiceOn]}
+                  testID={`team.who.${p.name}`}
+                >
+                  <Disc name={p.name} you={p.you === true} />
+                  <View style={styles.grow}>
+                    <Text size={16} weight="semibold">
+                      {p.name}
+                    </Text>
+                    <Text size={14} style={styles.secondary}>
+                      {line}
+                    </Text>
+                    {leaves !== '' && <WarnLine words={leaves} />}
+                  </View>
+                  <View style={[styles.radio, chosen && styles.radioOn]} />
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       )}
       {refused && (
@@ -540,15 +511,6 @@ const styles = StyleSheet.create({
   header: { gap: tokens.spaceXs },
   status: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
-  tabs: {
-    flexDirection: 'row',
-    padding: 2,
-    gap: 2,
-    borderRadius: tokens.radiusPill,
-    backgroundColor: tokens.colorInset,
-  },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radiusPill },
-  tabOn: { backgroundColor: tokens.colorCard },
   side: { flexDirection: 'row', gap: tokens.spaceLg, alignItems: 'flex-start' },
   sideList: { flex: 1, minWidth: 0, gap: tokens.spaceLg },
   sidePanel: { width: 420 },
@@ -588,6 +550,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorAttentionBorder,
   },
+  sheetScroll: { flexShrink: 1 },
+  sheet: { padding: tokens.spaceXl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   panel: { gap: tokens.spaceMd, paddingBottom: tokens.spaceLg },
   panelCard: {
     padding: tokens.spaceXl,

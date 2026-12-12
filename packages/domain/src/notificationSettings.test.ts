@@ -13,6 +13,7 @@ const off = { on: false, switchable: true };
 const grid = [
   { category: 'account_security', push: on, email: { on: true, switchable: false } },
   { category: 'money', push: off, email: on },
+  { category: 'enquiries', push: on, email: on },
   { category: 'event_changes', push: on, email: on },
   { category: 'event_day', push: on, email: off },
   { category: 'messages', push: off, email: on },
@@ -27,6 +28,7 @@ describe('notification settings (sc-3980)', () => {
       'messages',
       'event_day',
       'event_changes',
+      'enquiries',
       'money',
       'account_security',
     ]);

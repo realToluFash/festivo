@@ -88,9 +88,9 @@ describe('the card', () => {
   });
 
   it('counts the switches that are on, each way', () => {
-    expect(cardCounts(SETTINGS, t)).toBe('5 of 6 by push · 5 of 6 by email');
+    expect(cardCounts(SETTINGS, t)).toBe('6 of 7 by push · 6 of 7 by email');
     expect(cardCounts(flipped('messages', 'email', false), t)).toBe(
-      '5 of 6 by push · 4 of 6 by email',
+      '6 of 7 by push · 5 of 7 by email',
     );
   });
 });
@@ -101,6 +101,7 @@ describe('a row’s value', () => {
       'Push and email',
       'Push and email',
       'Push only',
+      'Push and email',
       'Push and email',
       'Push and email',
       'Email only · email always on',

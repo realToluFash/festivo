@@ -43,6 +43,8 @@ export function useOffline({
 }): {
   watch: <T>(load: Promise<T>) => Promise<T>;
   freshen: () => void;
+  /** The screen shows what an earlier read kept, because this one never reached Soirely: stale as of that read, until one answers. */
+  keep: (at: Date) => void;
   stale: Stale | null;
   refreshing: boolean;
 } {
@@ -78,6 +80,7 @@ export function useOffline({
   return {
     watch: offline.watch,
     freshen: offline.freshen,
+    keep: offline.keep,
     stale,
     refreshing: state.out > 0 && loaded,
   };

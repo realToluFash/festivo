@@ -1,12 +1,16 @@
 import {
   ApiError,
+  type BriefingTextScope,
   type MyNight,
   type OrganisationEvent,
   STAFF_RULES_MAXIMUM,
   type StaffBriefing,
   type StaffEntry,
+  type StaffTextCheck,
+  type StaffTextResult,
 } from '@soirely/api-client';
 import { type ReactNode, useEffect, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -14,13 +18,24 @@ import { api } from '../../../api.ts';
 import { type CopyOutcome, copyIssued, plainItem } from '../../../copyIssued.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
+import { Dialog } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { NightLead, NightShift } from '../../public/MyNight.tsx';
 import { headingOf, weekdayOf } from '../../public/myNight.ts';
 import { StationSelect } from './StationsArea.tsx';
-import { NoticeLines, ReminderCard } from './Notices.tsx';
-import { countLine, fitRules, noteOf, tallyOf } from './briefing.ts';
-import { type NoticeClock, noticeClock, noticeLines } from '@soirely/domain';
+import { NoticeLines, ReminderCard, UnreachableWord } from './Notices.tsx';
+import { SmsWait } from './MessagesChannels.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
+import { countLine, fitRules, noteOf } from './briefing.ts';
+import {
+  type NoticeClock,
+  briefingDue,
+  cannotBeReached,
+  noticeClock,
+  noticeLines,
+  reachTally,
+  sendsAgain,
+} from '@soirely/domain';
 import { type StaffTimes, clockWords, rangeWords } from './staffTimes.ts';
 import '../../public/myNight.css';
 import './briefing.css';
@@ -41,6 +56,22 @@ function isConcluded(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'event_concluded';
 }
 
+/** What a briefing send is for: everyone Not sent, everyone Changed since sent, or Send again on one row. */
+type Target = BriefingTextScope | StaffEntry;
+
+/** The result's lines, each left out at 0 and a held or waiting person counted in their own line alone (sc-95657). */
+function resultLines(result: StaffTextResult, t: TFunction): string[] {
+  return [
+    ...(result.sending > 0 ? [t('briefing.sentTo', { count: result.sending })] : []),
+    ...(result.noMobile > 0 ? [t('roster.textNoMobile', { count: result.noMobile })] : []),
+    ...(result.stopped > 0 ? [t('roster.textStoppedCount', { count: result.stopped })] : []),
+    ...(result.held > 0 ? [t('roster.textHeldCount', { count: result.held })] : []),
+    ...(result.waits > 0
+      ? [t('roster.textWaitCount', { count: result.waits, time: result.until ?? '' })]
+      : []),
+  ];
+}
+
 /** The briefing's parts on the Roster (sc-3917): the card above it, the Briefing column, the held link under a row, and its panel. */
 
 export interface BriefingParts {
@@ -51,11 +82,13 @@ export interface BriefingParts {
   fact: (one: StaffEntry) => ReactNode;
   held: (one: StaffEntry, span: number) => ReactNode;
   panel: ReactNode;
+  /** sc-3931's check before a briefing send (sc-95657), while one is open. */
+  check: ReactNode;
   /** Closes the briefing's panel when the Roster opens one of its own. */
   dismiss: () => void;
 }
 
-/** The briefing on the Roster's own rows: a briefing copy turns the Link column to Copied, and a Link-column copy leaves Briefing alone. Sending waits for epic 36, so Copy link is the way. */
+/** The briefing on the Roster's own rows: a briefing copy turns the Link column to Copied, and a Link-column copy leaves Briefing alone. Its sends text each person their own link (sc-95657), each behind sc-3931's check. */
 export function useBriefing({
   event,
   people,
@@ -64,6 +97,7 @@ export function useBriefing({
   manage,
   finished,
   onEntry,
+  onRoster,
   onRules,
   reload,
   focus,
@@ -77,6 +111,7 @@ export function useBriefing({
   manage: boolean;
   finished: boolean;
   onEntry: (entry: StaffEntry) => void;
+  onRoster: (staff: StaffEntry[]) => void;
   onRules: (rules: string | null) => void;
   /** Reads the event and the roster again, after a refusal that says the page is stale. */
   reload: () => void;
@@ -96,10 +131,23 @@ export function useBriefing({
   const [missed, setMissed] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [handHeld, setHandHeld] = useState<{ id: string; url: string } | null>(null);
+  const [checking, setChecking] = useState<{
+    target: Target;
+    costs: StaffTextCheck | null;
+    failed: boolean;
+  } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendFailed, setSendFailed] = useState(false);
+  const [result, setResult] = useState<{
+    lines: string[];
+    held: { id: string; fullName: string }[];
+  } | null>(null);
 
   const acts = manage && !finished;
+  const unsent = briefingDue(people, 'unsent');
+  const changed = briefingDue(people, 'changed');
   const here = (id: string) => people.find((one) => one.id === id) ?? null;
-  const tally = tallyOf(people);
+  const { tally, unreachable } = reachTally(people);
 
   function open(next: Side) {
     onSide();
@@ -188,6 +236,86 @@ export function useBriefing({
     }
   }
 
+  const againId = (target: Target, place: 'row' | 'fact' = 'row') =>
+    typeof target === 'string'
+      ? target === 'unsent'
+        ? 'bf-send'
+        : 'bf-changed'
+      : place === 'fact'
+        ? `bf-fact-again-${target.id}`
+        : `bf-again-${target.id}`;
+
+  async function loadCheck(target: Target) {
+    setChecking({ target, costs: null, failed: false });
+    try {
+      const costs =
+        typeof target === 'string'
+          ? await api.checkBriefingTexts(event.id, target)
+          : await api.checkBriefingTextAgain(event.id, target.id);
+      if (costs.people === 0) {
+        focus(againId(target));
+        setChecking(null);
+        reload();
+        return;
+      }
+      setChecking({ target, costs, failed: false });
+    } catch (error) {
+      if (isConcluded(error)) {
+        setChecking(null);
+        alreadyOver();
+        return;
+      }
+      setChecking({ target, costs: null, failed: true });
+    }
+  }
+
+  function ask(target: Target) {
+    setSendFailed(false);
+    setResult(null);
+    void loadCheck(target);
+  }
+
+  function closeCheck() {
+    if (checking == null || sending) return;
+    focus(againId(checking.target));
+    setChecking(null);
+    setSendFailed(false);
+  }
+
+  async function sendNow() {
+    if (checking?.costs == null || sending) return;
+    const { target } = checking;
+    setSending(true);
+    setSendFailed(false);
+    try {
+      let sent: { result: StaffTextResult; heldPeople: { id: string; fullName: string }[] };
+      if (typeof target === 'string') {
+        const answer = await api.sendBriefingTexts(event.id, target);
+        onRoster(answer.staff);
+        sent = answer;
+      } else {
+        const answer = await api.sendBriefingTextAgain(event.id, target.id);
+        onEntry(answer.staff);
+        sent = answer;
+      }
+      setChecking(null);
+      const lines = resultLines(sent.result, t);
+      setResult({ lines, held: sent.heldPeople });
+      announce(lines.join(' '));
+      focus('bf-result');
+    } catch (error) {
+      if (isConcluded(error)) {
+        setChecking(null);
+        alreadyOver();
+        return;
+      }
+      setSendFailed(true);
+      announce(t('briefing.sendFailed'));
+    } finally {
+      setSending(false);
+    }
+  }
+
   function rulesTyped(next: string) {
     const fitted = fitRules(draft ?? '', next);
     setDraft(fitted.text);
@@ -249,9 +377,37 @@ export function useBriefing({
               <span className="bf-tally-n">{tally[briefing]}</span>
             </li>
           ))}
+          {unreachable > 0 && (
+            <li>
+              <UnreachableWord />
+              <span className="bf-tally-n">{unreachable}</span>
+            </li>
+          )}
         </ul>
         {acts && (
           <div className="bf-acts">
+            {unsent.length > 0 && (
+              <button
+                id="bf-send"
+                type="button"
+                className="gs-pill is-primary"
+                aria-haspopup="dialog"
+                onClick={() => ask('unsent')}
+              >
+                {t('briefing.sendAll', { count: unsent.length })}
+              </button>
+            )}
+            {changed.length > 0 && (
+              <button
+                id="bf-changed"
+                type="button"
+                className="gs-pill is-secondary"
+                aria-haspopup="dialog"
+                onClick={() => ask('changed')}
+              >
+                {t('briefing.sendChanged', { count: changed.length })}
+              </button>
+            )}
             <button
               id="bf-copy"
               type="button"
@@ -287,6 +443,47 @@ export function useBriefing({
             </button>
           )}
         </div>
+        {result != null && (
+          <div className="bf-result" id="bf-result" tabIndex={-1}>
+            <div className="bf-result-lines">
+              <Glyph name="tick" size={18} weight={2.6} />
+              <div>
+                {result.lines.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+            </div>
+            {result.held.length > 0 && (
+              <ul className="bf-held-list">
+                {result.held.map(({ id, fullName }) => {
+                  const one = here(id);
+
+                  return one == null ? (
+                    <li key={id} className="bf-copy-row">
+                      <p className="bf-copy-name">{fullName}</p>
+                    </li>
+                  ) : (
+                    <CopyRow
+                      key={id}
+                      one={one}
+                      times={times}
+                      acts={acts}
+                      busy={busy === id}
+                      missed={missed === id}
+                      handHeld={handHeld?.id === id ? handHeld.url : null}
+                      onCopy={() => void copy(one)}
+                      onMark={() => void mark(one)}
+                      brief={false}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+            <button type="button" className="desk-text" onClick={() => setResult(null)}>
+              {t('roster.dismiss')}
+            </button>
+          </div>
+        )}
       </section>
       {over && (
         <p id="sv-over" className="sv-over" role="status" tabIndex={-1}>
@@ -382,6 +579,7 @@ export function useBriefing({
         acts={acts}
         busy={busy === one.id}
         missed={missed === one.id}
+        onAgain={() => ask(one)}
         onCopy={() => void copy(one)}
         onMark={() => void mark(one)}
       />
@@ -396,6 +594,7 @@ export function useBriefing({
         acts={acts}
         busy={busy === one.id}
         missed={missed === one.id}
+        onAgain={() => ask(one)}
         onCopy={() => void copy(one)}
         onMark={() => void mark(one)}
       />
@@ -409,8 +608,141 @@ export function useBriefing({
         </tr>
       ) : null,
     panel,
+    check:
+      checking == null ? null : (
+        <Dialog
+          title={t('eventMessages.checkName')}
+          verb={
+            typeof checking.target === 'string'
+              ? checking.target === 'unsent'
+                ? t('briefing.sendAll', { count: checking.costs?.people ?? unsent.length })
+                : t('briefing.sendChanged', { count: checking.costs?.people ?? changed.length })
+              : t('briefing.sendAgain')
+          }
+          dismiss={t('briefing.cancel')}
+          on={checking.costs != null && !sending}
+          locked={sending}
+          onDismiss={closeCheck}
+          onConfirm={() => void sendNow()}
+        >
+          <CheckBody
+            event={event}
+            costs={checking.costs}
+            failed={checking.failed}
+            sending={sending}
+            sendFailed={sendFailed}
+            onRetry={() => void loadCheck(checking.target)}
+            onCopy={() => {
+              setChecking(null);
+              open({ kind: 'copy' });
+            }}
+          />
+        </Dialog>
+      ),
     dismiss,
   };
+}
+
+/** sc-3963's Check it before it goes, as the briefing uses it (sc-95657): SMS only, so the SMS line and the total, the credits after, and the wait lines; no Send without and no usage line. */
+function CheckBody({
+  event,
+  costs,
+  failed,
+  sending,
+  sendFailed,
+  onRetry,
+  onCopy,
+}: {
+  event: OrganisationEvent;
+  costs: StaffTextCheck | null;
+  failed: boolean;
+  sending: boolean;
+  sendFailed: boolean;
+  onRetry: () => void;
+  onCopy: () => void;
+}) {
+  const { t } = useTranslation();
+
+  if (failed)
+    return (
+      <div className="rs-check bf-check">
+        <div className="bf-check-failed" role="alert">
+          <p className="rs-missed">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {t('briefing.costFailed')}
+          </p>
+          <button type="button" className="gs-pill is-secondary" onClick={onRetry}>
+            {t('briefing.tryAgain')}
+          </button>
+        </div>
+      </div>
+    );
+
+  if (costs == null)
+    return (
+      <div className="rs-check bf-check" aria-busy="true">
+        <p className="bf-working" role="status">
+          <span className="pending-spinner desk-turning" aria-hidden="true" />
+          {t('briefing.working')}
+        </p>
+      </div>
+    );
+
+  return (
+    <div className="rs-check bf-check" aria-busy={sending || undefined}>
+      <p className="bf-check-people">{t('briefing.people', { count: costs.people })}</p>
+      {costs.noMobile > 0 && (
+        <p className="rs-check-hint">{t('roster.textNoMobile', { count: costs.noMobile })}</p>
+      )}
+      <ul className="bf-check-lines">
+        {costs.messages > 0 && (
+          <li>
+            {t('briefing.smsLine', { count: costs.messages })} ·{' '}
+            {t('briefing.credits', { count: costs.credits.used })}
+          </li>
+        )}
+        <li className="bf-check-total">{t('briefing.total', { count: costs.credits.used })}</li>
+      </ul>
+      <p className="rs-check-credits">
+        {t('eventMessages.creditsAfter', { count: costs.credits.after })}
+      </p>
+      {costs.waitForCredits > 0 && (
+        <div className="rs-check-short">
+          <p className="rs-check-wait">
+            <Glyph name="clock" size={15} weight={2.2} />
+            {t('eventMessages.smsHeld', { count: costs.waitForCredits })}
+          </p>
+          <WaysPast
+            check={{ textsHeld: costs.waitForCredits, whatsAppHeld: 0 }}
+            channels={['sms']}
+            event={event}
+            sending={sending}
+            onWithout={() => undefined}
+          />
+        </div>
+      )}
+      {costs.quiet != null && (
+        <SmsWait
+          check={{
+            textsWaiting: costs.quiet.people,
+            whatsAppWaiting: 0,
+            peopleWaiting: costs.quiet.people,
+          }}
+          sms
+          whatsApp={false}
+        />
+      )}
+      {sendFailed && (
+        <p className="rs-missed" role="alert">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {t('briefing.sendFailed')}
+        </p>
+      )}
+      <button type="button" className="desk-text bf-check-copy" onClick={onCopy}>
+        {t('roster.copyLink')}
+      </button>
+    </div>
+  );
 }
 
 function BriefWord({ briefing }: { briefing: StaffBriefing }) {
@@ -437,6 +769,7 @@ function BriefCell({
   acts,
   busy,
   missed,
+  onAgain,
   onCopy,
   onMark,
 }: {
@@ -448,24 +781,37 @@ function BriefCell({
   acts: boolean;
   busy: boolean;
   missed: boolean;
+  onAgain: () => void;
   onCopy: () => void;
   onMark: () => void;
 }) {
   const { t } = useTranslation();
   const lines = noticeLines(one, finished, clock, t);
-  const note = lines.length > 0 ? null : noteOf(one, t);
+  const note = lines.length > 0 ? null : noteOf(one, t, finished);
   const changed = one.briefing === 'changed';
   const changedActs = acts && changed && one.mobile != null && !one.contactsErased;
 
   return (
     <span className={place === 'fact' ? 'rs-link-cell bf-fact' : 'rs-link-cell'}>
-      <BriefWord briefing={one.briefing} />
-      {note != null && <span className="rs-trail">{note}</span>}
+      {cannotBeReached(one) ? <UnreachableWord /> : <BriefWord briefing={one.briefing} />}
+      <NoteLine note={note} />
       <NoticeLines lines={lines} />
       {changed && <CopiedLine one={one} times={times} />}
       {missed && changed && <Missed />}
       {changedActs && (
         <span className="rs-link-acts">
+          {sendsAgain(one) && (
+            <button
+              id={place === 'fact' ? `bf-fact-again-${one.id}` : `bf-again-${one.id}`}
+              type="button"
+              className="desk-text"
+              aria-label={t('briefing.sendAgainFor', { name: one.fullName })}
+              aria-haspopup="dialog"
+              onClick={onAgain}
+            >
+              {t('briefing.sendAgain')}
+            </button>
+          )}
           <CopyButton
             id={place === 'fact' ? `bf-fact-copy-${one.id}` : `bf-row-copy-${one.id}`}
             one={one}
@@ -477,6 +823,19 @@ function BriefCell({
           )}
         </span>
       )}
+    </span>
+  );
+}
+
+/** A stopped number reads with a slash, and a text held or waiting with a clock, as sc-77904's Link column draws them. */
+function NoteLine({ note }: { note: ReturnType<typeof noteOf> }) {
+  if (note == null) return null;
+  if (note.glyph == null) return <span className="rs-trail">{note.words}</span>;
+
+  return (
+    <span className={note.glyph === 'slash' ? 'rs-note is-stopped' : 'rs-note'}>
+      <Glyph name={note.glyph} size={15} weight={2.2} />
+      {note.words}
     </span>
   );
 }
@@ -586,6 +945,7 @@ function CopyRow({
   handHeld,
   onCopy,
   onMark,
+  brief = true,
 }: {
   one: StaffEntry;
   times: StaffTimes;
@@ -595,6 +955,7 @@ function CopyRow({
   handHeld: string | null;
   onCopy: () => void;
   onMark: () => void;
+  brief?: boolean;
 }) {
   const { t } = useTranslation();
   const note = noteOf(one, t);
@@ -605,19 +966,23 @@ function CopyRow({
     <li className="bf-copy-row">
       <div className="bf-copy-who">
         <p className="bf-copy-name">{one.fullName}</p>
-        <p className="bf-copy-shift">
-          {[
-            one.job?.name,
-            shift == null ? null : rangeWords(shift.startsAt, shift.endsAt, times, t),
-            one.station?.name,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-        <span className="bf-copy-state">
-          <BriefWord briefing={one.briefing} />
-          {note != null && <span className="rs-trail">{note}</span>}
-        </span>
+        {brief && (
+          <p className="bf-copy-shift">
+            {[
+              one.job?.name,
+              shift == null ? null : rangeWords(shift.startsAt, shift.endsAt, times, t),
+              one.station?.name,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
+        {brief && (
+          <span className="bf-copy-state">
+            <BriefWord briefing={one.briefing} />
+            <NoteLine note={note} />
+          </span>
+        )}
         <CopiedLine one={one} times={times} />
         {missed && <Missed />}
         {handHeld != null && <HandHeld one={one} url={handHeld} short />}

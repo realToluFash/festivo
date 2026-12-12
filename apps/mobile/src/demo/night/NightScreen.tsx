@@ -4,15 +4,24 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewInstance } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../../components/Buttons.tsx';
+import { NameOrBack } from '../../components/SettingsParts.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
+import { Toast } from '../../components/Toast.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useModalOpen } from '../../updateRequired.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
+import { MoveSheet } from './MoveSheet.tsx';
+import { type Change, type MoveStep, type Place, MW, choose, placesFor } from './runMove.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { BellRow, EventFrame } from '../events/EventFrame.tsx';
+import { clockOf, shownEvent } from '../events/EventsModel.ts';
+import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
+import { EventsShell } from '../events/Route.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { RUN_EVENT } from '../runView/runViewModel.ts';
 import { RunCardView } from './LockScreenCard.tsx';
@@ -33,15 +42,20 @@ import {
   type TrackView,
   NIGHT_EVENT_NAME,
   NW,
+  cakeLonger,
   dismiss,
+  fitsDay,
   headerWords,
   nextSaid,
   nightAt,
   pickerTracks,
   pressDone,
+  pressMove,
   pressSkip,
   pressStart,
+  pressUndoMove,
   queuedWords,
+  slotsOf,
   timeIn,
   trackView,
   tryNow,
@@ -70,14 +84,16 @@ export function NightRoute() {
   const locale = params.locale ?? 'en-US';
 
   return (
-    <NightBody
-      key={`${params.state ?? ''}|${params.tracks ?? ''}|${locale}|${params.as ?? ''}|${params.track ?? ''}`}
-      first={opened(
-        nightAt(params.state, { oneTrack: params.tracks === 'one', as: params.as }),
-        params.track,
-      )}
-      locale={locale}
-    />
+    <EventsShell>
+      <NightBody
+        key={`${params.state ?? ''}|${params.tracks ?? ''}|${locale}|${params.as ?? ''}|${params.track ?? ''}`}
+        first={opened(
+          nightAt(params.state, { oneTrack: params.tracks === 'one', as: params.as }),
+          params.track,
+        )}
+        locale={locale}
+      />
+    </EventsShell>
   );
 }
 
@@ -98,7 +114,13 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [night, setNight] = useState<Night>(first.night);
   const [trackId, setTrackId] = useState(first.trackId);
   const [chosen, setChosen] = useState<string | null>(first.chosen);
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState(first.moving);
+  const [staleNext, setStaleNext] = useState(first.staleNext);
+  const [moved, setMoved] = useState<{ trackId: string; changes: Change[] } | null>(
+    first.moved == null ? null : { trackId: 'hall', changes: first.moved },
+  );
+  const [changedSince, setChangedSince] = useState(first.changedSince);
+  const [notUndone, setNotUndone] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(first.menuOpen);
   const tracks = pickerTracks(night);
   const track = tracks.find((one) => one.id === trackId) ?? tracks[0];
@@ -109,6 +131,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [back, setBack] = useState<{ id: string } | null>(null);
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
   const [pushOn, setPushOn] = useState(true);
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     if (back == null) return;
@@ -125,24 +148,77 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     setHeld(afterPress(held, track?.id ?? '', night, next));
     setNight(next);
     setChosen(null);
-    setMoving(false);
+    setMoving(null);
   };
   const close = () => {
     if (chosen != null) setBack({ id: chosen });
     setChosen(null);
-    setMoving(false);
+    setMoving(null);
   };
   const id = track?.id ?? '';
+  const slots = track == null ? [] : slotsOf(track);
+  const places = chosen == null ? [] : placesFor(slots, chosen);
+  const moveStep: MoveStep | null =
+    moving == null || chosen == null || track == null
+      ? null
+      : moving.place == null
+        ? { kind: 'places' }
+        : choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale);
+  const leaveMove = () => setMoving(null);
+  const backOut = () => (moveStep == null ? close() : leaveMove());
+  const applyMove = () => {
+    if (moving == null || moveStep?.kind !== 'changes') return;
+    if (staleNext) {
+      setNight({ ...night, tracks: cakeLonger(night.tracks) });
+      setStaleNext(false);
+      setMoving({ ...moving, stale: true });
+      return;
+    }
+    setMoved({ trackId: id, changes: moveStep.changes });
+    setNotUndone(null);
+    setChangedSince(null);
+    if (chosen != null) setBack({ id: chosen });
+    press(pressMove(night, id, moveStep.changes));
+  };
+  const undoMove = () => {
+    if (moved == null) return;
+    if (changedSince != null) {
+      setNotUndone(changedSince);
+      setChangedSince(null);
+      return;
+    }
+    setNight(pressUndoMove(night, moved.trackId, moved.changes));
+  };
+  const move: ChosenMove = {
+    places,
+    step: moveStep,
+    time: (minutes) => timeIn(locale, minutes),
+    onOpen: () => setMoving({ place: null, stale: false }),
+    onPlace: (place) => setMoving({ place, stale: false }),
+    onMove: applyMove,
+    onLeave: leaveMove,
+  };
+  const touch = (item: string) => {
+    const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
+    if (change != null) setChangedSince((was) => was ?? change.title);
+  };
   const acts: Acts = {
-    done: (item) => press(pressDone(night, id, item)),
+    done: (item) => {
+      touch(item);
+      press(pressDone(night, id, item));
+    },
     skip: (item) => {
       if (item === chosen) setBack({ id: item });
+      touch(item);
       press(pressSkip(night, id, item));
     },
-    start: (item) => press(pressStart(night, id, item)),
+    start: (item) => {
+      touch(item);
+      press(pressStart(night, id, item));
+    },
     choose: (item) => {
       setChosen(item);
-      setMoving(false);
+      setMoving(null);
     },
     row: (item, node) => {
       if (node == null) rows.current.delete(item);
@@ -150,28 +226,37 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     },
   };
   const phone = kind === 'phone';
+  const bottom = phone
+    ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl
+    : insets.bottom + tokens.space4xl;
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <EventFrame
+      event={RUN_SHOWN}
+      now={RUN_NOW}
+      area="schedule"
+      onArea={toArea}
+      more={more}
+      onMore={setMore}
+      fill
+      phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
+    >
       <View style={styles.split}>
         <ScrollView
           style={styles.grow}
           contentContainerStyle={[
             styles.body,
-            phone ? styles.bodyPhone : styles.bodyTablet,
-            { paddingBottom: insets.bottom + tokens.space4xl },
+            phone
+              ? styles.bodyPhone
+              : kind === 'tabletPortrait'
+                ? styles.bodyUpright
+                : styles.bodyTablet,
+            { paddingBottom: bottom },
           ]}
         >
-          <Pressable
-            onPress={goBack}
-            accessibilityRole="button"
-            style={styles.back}
-            testID="night.back"
-          >
-            <Text size={15} weight="semibold" style={styles.accent}>
-              Back
-            </Text>
-          </Pressable>
+          {!phone && (
+            <NameOrBack place={null} plain={NW.backToEvent} onPress={goBack} testID="night.back" />
+          )}
           <Head
             night={night}
             view={first.loading ? null : view}
@@ -229,6 +314,18 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
               <Text size={14} style={[styles.secondary, styles.grow]}>
                 {NW.viewOnlyLine}
               </Text>
+            </View>
+          )}
+          {notUndone != null && (
+            <View style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
+              <Text size={14} weight="semibold" style={[styles.attention, styles.grow]}>
+                {MW.undoRefused(notUndone)}
+              </Text>
+              <SecondaryButton
+                label={NW.dismiss}
+                onPress={() => setNotUndone(null)}
+                testID="night.move.notUndone.dismiss"
+              />
             </View>
           )}
           {night.lost != null && (
@@ -307,8 +404,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
               row={chosenRow}
               view={view}
               manage={night.manage}
-              moving={moving}
-              onMove={setMoving}
+              move={move}
               onClose={close}
               acts={acts}
             />
@@ -323,13 +419,13 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           statusBarTranslucent
           navigationBarTranslucent
           supportedOrientations={['landscape', 'portrait']}
-          onRequestClose={close}
+          onRequestClose={backOut}
         >
           <EscapeAsBack />
           <View
             style={[styles.scrim, phone ? styles.scrimPhone : styles.scrimDialog]}
             accessibilityViewIsModal
-            onAccessibilityEscape={close}
+            onAccessibilityEscape={backOut}
           >
             <Pressable
               style={StyleSheet.absoluteFill}
@@ -348,8 +444,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
                   row={chosenRow}
                   view={view}
                   manage={night.manage}
-                  moving={moving}
-                  onMove={setMoving}
+                  move={move}
                   onClose={close}
                   acts={acts}
                 />
@@ -358,8 +453,31 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           </View>
         </Modal>
       )}
-    </View>
+      {moved != null && (
+        <Toast
+          key={moved.changes.map((one) => `${one.id}${one.to}`).join()}
+          words={MW.moved(moved.changes.length)}
+          onUndo={undoMove}
+          onClose={() => setMoved(null)}
+        />
+      )}
+    </EventFrame>
   );
+}
+
+/** The run event as Schedule shows it while it is happening, the frame the product's night sits in (sc-3898). */
+export const RUN_NOW = clockOf('now');
+export const RUN_SHOWN = shownEvent(sampleEvent(RUN_EVENT)!, RUN_NOW);
+
+/** Schedule is the page the night was pushed from, so it goes back to it; any other area opens over it, as the product's goToArea. */
+export function toArea(area: AreaKey) {
+  if (area === 'schedule') goBack();
+  else
+    router.push(
+      area === 'overview'
+        ? `/demo/events/${RUN_EVENT}?state=now`
+        : `/demo/events/${RUN_EVENT}?state=now&area=${area}`,
+    );
 }
 
 interface Acts {
@@ -386,18 +504,19 @@ function Head({
   onMenu: () => void;
 }) {
   const words = view == null ? null : headerWords(view.header);
+  const { kind } = useLayout();
 
   return (
-    <View style={styles.head}>
+    <View style={[styles.head, kind === 'phone' && styles.headPhone]}>
+      <BellRow>
+        <Text size={28} weight="bold" accessibilityRole="header">
+          {NW.title}
+        </Text>
+      </BellRow>
       <View style={styles.headTop}>
-        <View style={styles.grow}>
-          <Text size={28} weight="bold" accessibilityRole="header">
-            {NW.title}
-          </Text>
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {`${NIGHT_EVENT_NAME} · ${timeIn(locale, night.clock)}`}
-          </Text>
-        </View>
+        <Text size={15} weight="medium" style={[styles.secondary, styles.grow]}>
+          {`${NIGHT_EVENT_NAME} · ${timeIn(locale, night.clock)}`}
+        </Text>
         {words != null && view != null && (
           <View
             style={[styles.pill, view.header.kind === 'behind' ? styles.behind : styles.onTime]}
@@ -853,36 +972,45 @@ function LaterLine({
   );
 }
 
+interface ChosenMove {
+  places: readonly Place[];
+  step: MoveStep | null;
+  time: (minutes: number) => string;
+  onOpen: () => void;
+  onPlace: (place: Place) => void;
+  onMove: () => void;
+  onLeave: () => void;
+}
+
 function Chosen({
   row,
   view,
   manage,
-  moving,
-  onMove,
+  move,
   onClose,
   acts,
 }: {
   row: LaterRow;
   view: TrackView | null;
   manage: boolean;
-  moving: boolean;
-  onMove: (moving: boolean) => void;
+  move: ChosenMove;
   onClose: () => void;
   acts: Acts;
 }) {
   const { item } = row;
 
-  if (moving)
+  if (move.step != null)
     return (
       <Panel title={`${NW.move}: ${item.title}`} onClose={onClose}>
-        <DemoOnly title={NW.moveStub}>
-          <SecondaryButton
-            label={NW.leaveIt}
-            onPress={() => onMove(false)}
-            testID="night.leaveIt"
-            stacked
-          />
-        </DemoOnly>
+        <MoveSheet
+          title={item.title}
+          places={move.places}
+          step={move.step}
+          time={move.time}
+          onPlace={move.onPlace}
+          onMove={move.onMove}
+          onLeave={move.onLeave}
+        />
       </Panel>
     );
 
@@ -909,13 +1037,15 @@ function Chosen({
         testID={`night.chosen.skip.${item.id}`}
         outlined
       />
-      <Big
-        label={NW.move}
-        said={`${NW.move}: ${item.title}`}
-        onPress={() => onMove(true)}
-        testID={`night.chosen.move.${item.id}`}
-        outlined
-      />
+      {manage && move.places.length > 0 && (
+        <Big
+          label={NW.move}
+          said={`${NW.move}: ${item.title}`}
+          onPress={move.onOpen}
+          testID={`night.chosen.move.${item.id}`}
+          outlined
+        />
+      )}
     </Panel>
   );
 }
@@ -1026,7 +1156,6 @@ function CourseTag({ item }: { item: NightItem }) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: tokens.colorPage },
   titleLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1047,8 +1176,7 @@ const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
   bodyPhone: { paddingHorizontal: tokens.spaceLg },
   bodyTablet: { paddingHorizontal: tokens.space3xl },
-  back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
-  accent: { color: tokens.colorAccent },
+  bodyUpright: { paddingHorizontal: tokens.space5xl },
   accentText: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
@@ -1066,6 +1194,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   struck: { textDecorationLine: 'line-through' },
   head: { gap: tokens.spaceSm },
+  headPhone: { paddingHorizontal: tokens.spaceSm },
   headTop: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   headLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
   pill: {

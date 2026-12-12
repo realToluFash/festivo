@@ -45,7 +45,7 @@ final class JoinRequestsTest extends ApiTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
-    /** Monday 12 Oct at 09:40 WAT: the AC's own ask. */
+    /** Monday 12 Oct at 09:40 GMT+1: the AC's own ask. */
     private const string ASKED = '2026-10-12 08:40:00';
 
     #[Test]
@@ -234,7 +234,7 @@ final class JoinRequestsTest extends ApiTestCase
         self::assertSame(MembershipStatus::PendingApproval, $this->membershipOf($asker, $organisation)->getStatus());
     }
 
-    /** The AC's instant: asked Monday 12 Oct at 09:40 WAT, removed 30 × 24 h later, read in each reader's zone. */
+    /** The AC's instant: asked Monday 12 Oct at 09:40 GMT+1, removed 30 × 24 h later, read in each reader's zone. */
     #[Test]
     public function theRemovalIsOneInstantInEveryReadersZone(): void
     {
@@ -245,7 +245,7 @@ final class JoinRequestsTest extends ApiTestCase
         $removes = fn (): mixed => Iter\first(Vec\filter($this->listed($organisation, 'waiting'), static fn (array $member): bool => 'pending_approval' === $member['status']))['removesAt'] ?? null;
 
         $this->fresh($owner)->setTimezone('Africa/Lagos');
-        self::assertSame(['at' => '2026-11-11T08:40:00+00:00', 'written' => 'Wednesday 11 Nov at 09:40 WAT'], $removes());
+        self::assertSame(['at' => '2026-11-11T08:40:00+00:00', 'written' => 'Wednesday 11 Nov at 09:40 GMT+1'], $removes());
         $this->fresh($owner)->setTimezone('Europe/London');
         self::assertSame('Wednesday 11 Nov at 08:40 GMT', Type\shape(['written' => Type\string()], true)->coerce($removes())['written']);
         $this->fresh($owner)->setTimezone(null);
@@ -291,12 +291,12 @@ final class JoinRequestsTest extends ApiTestCase
     /** @return iterable<string, array{string, string, string}> */
     public static function devices(): iterable
     {
-        yield 'en-US' => ['en-US', '', 'Wednesday, Nov 11 at 09:40 WAT'];
-        yield 'en-GB' => ['en-GB', '', 'Wednesday 11 Nov at 09:40 WAT'];
-        yield 'English alone' => ['en', '', 'Wednesday 11 Nov at 09:40 WAT'];
-        yield 'a picker switch keeps the region' => ['en-US', '&locale=en', 'Wednesday, Nov 11 at 09:40 WAT'];
-        yield 'a device in another language' => ['fr-FR', '&locale=en', 'Wednesday 11 Nov at 09:40 WAT'];
-        yield 'a malformed tag' => ['en-x', '', 'Wednesday 11 Nov at 09:40 WAT'];
+        yield 'en-US' => ['en-US', '', 'Wednesday, Nov 11 at 09:40 GMT+1'];
+        yield 'en-GB' => ['en-GB', '', 'Wednesday 11 Nov at 09:40 GMT+1'];
+        yield 'English alone' => ['en', '', 'Wednesday 11 Nov at 09:40 GMT+1'];
+        yield 'a picker switch keeps the region' => ['en-US', '&locale=en', 'Wednesday, Nov 11 at 09:40 GMT+1'];
+        yield 'a device in another language' => ['fr-FR', '&locale=en', 'Wednesday 11 Nov at 09:40 GMT+1'];
+        yield 'a malformed tag' => ['en-x', '', 'Wednesday 11 Nov at 09:40 GMT+1'];
     }
 
     #[Test]
@@ -335,7 +335,7 @@ final class JoinRequestsTest extends ApiTestCase
         self::assertSame('2026-11-11 08:40:00', $this->lastStep($membership)->getOccurredAt()->format('Y-m-d H:i:s'));
         self::assertNull($this->lastStep($membership)->getActor());
         self::assertSame('membership.request_expired', $this->audited($membership)->getAction());
-        self::assertStringContainsString('mercredi 11 nov. à 09:40 WAT', $this->mailTo('ada@okeke.ng', self::service(UserMailer::class)->line('joinRequest.expired.subject', 'fr', ['{organisation}' => 'Ìrè Events'])));
+        self::assertStringContainsString('mercredi 11 nov. à 09:40 UTC+1', $this->mailTo('ada@okeke.ng', self::service(UserMailer::class)->line('joinRequest.expired.subject', 'fr', ['{organisation}' => 'Ìrè Events'])));
     }
 
     #[Test]

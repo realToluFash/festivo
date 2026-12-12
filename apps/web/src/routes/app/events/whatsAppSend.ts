@@ -1,5 +1,5 @@
 import type { GuestDetails, OrganisationEvent } from '@soirely/api-client';
-import { copyLocale, hostsLine, narrowLocale } from '@soirely/domain';
+import { copyLocale, hostsLine, narrowLocale, whatsAppSend } from '@soirely/domain';
 import i18next from 'i18next';
 
 export type InvitationEvent = Pick<OrganisationEvent, 'name' | 'hosts' | 'startsAt' | 'timeZone'>;
@@ -32,11 +32,7 @@ export function whatsAppHref(
   event: InvitationEvent,
   link: string,
 ): string | null {
-  const digits = guest.mobile?.replace(/\D/gu, '') ?? '';
-
-  if (digits === '') return null;
-
-  return `whatsapp://send?phone=${digits}&text=${encodeURIComponent(whatsAppMessage(guest, event, link))}`;
+  return whatsAppSend(guest.mobile, whatsAppMessage(guest, event, link));
 }
 
 const KEPT = 'soirely:whatsapp-asked';

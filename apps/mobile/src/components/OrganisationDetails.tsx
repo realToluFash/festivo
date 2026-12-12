@@ -49,6 +49,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { ZoneSearchList } from './ZoneLists.tsx';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -83,7 +84,7 @@ export function OrganisationCard({
   const { t } = useTranslation();
   const words = cardWords(t, details, said);
 
-  useReadOut(words.said ? `${words.says}. ${words.line}` : null, { quietAtMount: true });
+  useReadOut(words.read, { quietAtMount: true });
 
   return (
     <SummaryCard
@@ -100,7 +101,7 @@ export function OrganisationCard({
       }
       testID="organisation.card"
     >
-      {words.said ? (
+      {words.read != null ? (
         <>
           <CardSays text={words.says} size={pane ? 26 : 24} heading />
           <OnCard text={words.line} />
@@ -421,13 +422,23 @@ export function DetailsScreen({
         opener={opener}
         fills
       >
-        <PickerList
-          choices={choices[picking]}
-          search={pickers[picking].search}
-          testID={pickers[picking].testID}
-          value={picked[picking]}
-          onChoose={(code) => backFrom(picking, code)}
-        />
+        {picking === 'timezone' ? (
+          <ZoneSearchList
+            held={saved.timezone}
+            value={picked.timezone}
+            search={pickers.timezone.search}
+            testID={pickers.timezone.testID}
+            onChoose={(code) => backFrom('timezone', code)}
+          />
+        ) : (
+          <PickerList
+            choices={choices[picking]}
+            search={pickers[picking].search}
+            testID={pickers[picking].testID}
+            value={picked[picking]}
+            onChoose={(code) => backFrom(picking, code)}
+          />
+        )}
       </FocusedScreen>
     );
 

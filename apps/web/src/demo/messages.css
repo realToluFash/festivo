@@ -868,6 +868,23 @@
   margin-top: 3px;
 }
 
+.mg-not-cancelled {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  max-width: min(86%, 500px);
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.mg-not-cancelled svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--colorAttention);
+}
+
 .mg-goes {
   max-width: min(86%, 500px);
   color: var(--colorInkSecondary);
@@ -1721,6 +1738,10 @@
   overflow-y: auto;
 }
 
+.mg-reached-said:empty {
+  margin-bottom: calc(-1 * var(--spaceSm));
+}
+
 .mg-reached-sum {
   font: 700 22px/1.2 var(--fontFamily);
 }
@@ -2361,4 +2382,69 @@
   color: var(--colorInk);
   font-weight: 600;
   font-size: 15px;
+}
+
+/* The bell at the right end of the pane's top row, where an open conversation's header puts it (sc-125908). */
+.mg-bell-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceLg);
+  min-height: var(--sizeHit);
+}
+
+.mg-pane.is-loading > .mg-bell-row {
+  margin-bottom: auto;
+}
+
+.mg-bell-row > .mg-bell-at,
+.mg-to-row > .mg-bell-at {
+  margin-inline-start: auto;
+}
+
+/* 641 to 1023 px (sc-131250): the event's sidebar and one pane beside it, the list or what is open in its place, with ‹ Messages back. From 1024 the three columns are as on main. */
+.mg.is-one {
+  flex-direction: column;
+}
+
+.mg.is-one > .mg-list {
+  flex: 1;
+  width: auto;
+  border-right: 0;
+}
+
+.mg.is-one.is-open > .mg-list,
+.mg.is-one:not(.is-open) > .mg-pane {
+  display: none;
+}
+
+.mg-one-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  padding: 22px var(--spaceXxl) 0;
+}
+
+.mg.is-one .mg-in {
+  padding-inline: var(--spaceXxl);
+}
+
+.mg-one-top + .mg-pane .mg-in {
+  padding-top: 14px;
+}
+
+/* sc-133431: a link that moved the account says so across both panes, above their tops, as Overview says it under its crumb. */
+.mg-linked {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mg-linked-said {
+  flex: none;
+  padding: 22px var(--spaceXxl) 0;
 }

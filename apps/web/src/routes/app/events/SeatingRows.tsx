@@ -1,5 +1,6 @@
 import {
   SEATING_LIMITS,
+  chosenBy,
   type SeatingPlan,
   type SeatingRow,
   type SeatingRowChanges,
@@ -24,8 +25,8 @@ import { TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { Added, BackHead, Field, Line, type PlanApi, Said, Select } from './SeatingParts.tsx';
 import { Overlaps, PositionFields } from './SeatingArrange.tsx';
-import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
-import { chosenBy, useRings } from './seatingPresence.ts';
+import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.tsx';
+import { sayChosen, usePills, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
 import {
   CHAIRS_FROM_SCALE,
@@ -150,6 +151,7 @@ export function RowDrawing({
   const r = CHAIR_RADIUS_CM * s;
   const section = sectionOf(plan, row);
   const rings = useRings(row.id);
+  const pills = usePills();
   const broken = useBrokenAt(row.id);
   const name = t('seating.rowName', { label: row.label });
   const box = (pad: number, className: string) => (
@@ -250,7 +252,8 @@ export function RowDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
+        sayChosen(t),
+        currentLocale(),
         namedWithNotes(
           t,
           section == null ? said : t('seating.inSection', { name: said, section: section.name }),
@@ -316,8 +319,10 @@ export function RowDrawing({
           ey={ey * s}
           rotation={row.rotation}
           pad={lit ? 10 : 2}
+          pill={pills == null}
         />
       ))}
+      {pills != null && <StackPills rings={rings} at={pills.get(row.id)} />}
       <NoteTag
         x={cx + Math.max(ex * s, 16) * 0.72}
         y={cy - Math.max(ey * s, 16) * 0.72 - 6}
@@ -355,6 +360,7 @@ export function SingleSeatDrawing({
   const r = Math.max(5, CHAIR_RADIUS_CM * s);
   const section = sectionOf(plan, seat);
   const rings = useRings(seat.id);
+  const pills = usePills();
   const broken = useBrokenAt(seat.id);
   const { state, guest } = chairStateOf(plan, seat.id, 1, seat.unusable);
   const said = t('seating.singleSeatName', {
@@ -368,7 +374,8 @@ export function SingleSeatDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
+        sayChosen(t),
+        currentLocale(),
         namedWithNotes(
           t,
           section == null ? said : t('seating.inSection', { name: said, section: section.name }),
@@ -408,8 +415,10 @@ export function SingleSeatDrawing({
           ey={r}
           rotation={0}
           pad={chosen ? 10 : 2}
+          pill={pills == null}
         />
       ))}
+      {pills != null && <StackPills rings={rings} at={pills.get(seat.id)} />}
       <NoteTag
         x={cx + Math.max(r, 16) * 0.72}
         y={cy - Math.max(r, 16) * 0.72 - 6}

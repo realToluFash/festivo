@@ -103,7 +103,7 @@ function Waiting({
   return (
     <>
       <SeatsFullSheet
-        outcome={outcome}
+        outcome={answer}
         testID={`noOrganisation.invitation.${invitation.id}.seatsFull`}
       />
       <NoOrgInvitationRow

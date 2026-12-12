@@ -24,6 +24,8 @@ final readonly class RenderedNotification
      * @param ?MailAttachment          $attachment   a file an email carries: a contract invoice's PDF (sc-613)
      * @param ?string                  $html         an email's HTML part beside `body`, its plain-text part, when written by the type: the invitation's (sc-3971); a member's is written from `body` (sc-99470)
      * @param ?string                  $code         the one-time code an account email carries on a line of its own
+     * @param bool                     $headed       an email's first line is the heading Soirely writes for it, worded apart from its subject (sc-125138)
+     * @param bool                     $accountMail  an account or security email, which goes on the Account stream (sc-557)
      */
     public function __construct(
         public string $subject,
@@ -43,6 +45,8 @@ final readonly class RenderedNotification
         public ?MailAttachment $attachment = null,
         public ?string $html = null,
         public ?string $code = null,
+        public bool $headed = false,
+        public bool $accountMail = false,
     ) {
     }
 }

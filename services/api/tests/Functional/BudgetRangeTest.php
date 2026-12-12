@@ -77,6 +77,7 @@ final class BudgetRangeTest extends ApiTestCase
                 'fixed' => ['count' => 1, 'source' => 'fixed', 'reason' => null],
             ],
             'lines' => [],
+            'ceiling' => ['whole' => null, 'categories' => []],
         ], $this->budget());
         self::assertSame(200, $this->statusCode());
     }

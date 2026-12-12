@@ -398,9 +398,25 @@ def read_checks(number, want=None):
 
 
 def cmd_runs(s, a):
-    for run in store.get_meta(s.db, "main_runs") or []:
+    runs = store.get_meta(s.db, "main_runs") or []
+    if a.run:
+        run = next((r for r in runs if str(r["databaseId"]) == a.run), None)
+        lines = payloads.run_failures(a.run) if run else []
+        if not run:
+            print(f"run {a.run}: not a run on main")
+        elif not lines:
+            print(f"run {a.run}: no failed job")
+        else:
+            print(f"{run['databaseId']} {run['headSha'][:7]} {run['workflowName']} "
+                  f"{run['conclusion'] or run['status']} · {run['displayTitle']}")
+            print("\n".join(lines))
+        return
+    for run in runs:
         print(f"{run['databaseId']} {run['headSha'][:7]} {run['workflowName']} "
               f"{run['conclusion'] or run['status']} · {run['displayTitle']}")
+        if run.get("status") == "completed" and run.get("conclusion") not in payloads.PASSED:
+            for line in payloads.run_failures(run["databaseId"], logs=False):
+                print("  " + line)
 
 
 def cmd_find(s, a):
@@ -495,7 +511,8 @@ TAKES_BODY = {actions.comment, actions.note, actions.to_draw, actions.report, ac
 
 def write(fn):
     def run(s, a):
-        if fn in TAKES_BODY and a.text is None and getattr(a, "replace", None) is None:
+        if fn in TAKES_BODY and a.text is None and getattr(a, "replace", None) is None \
+                and getattr(a, "summary", None) is None:
             a.text = sys.stdin.read()
             if not a.text.strip():
                 sys.exit("nothing to send: pass --text or pipe the body in")
@@ -544,7 +561,8 @@ READS = [
                 p.add_argument("--head", help="with --wait, first wait for the head to be this sha"),
                 p.add_argument("--timeout", type=int, default=20,
                                help="minutes --wait gives up after, exiting 1"))),
-    ("runs", cmd_runs, "the last runs on main", None),
+    ("runs", cmd_runs, "the last runs on main and their failed jobs; a run id for its logs",
+     lambda p: p.add_argument("run", nargs="?")),
     ("find", cmd_find, "Shortcut search, one line per story",
      lambda p: (p.add_argument("query"), p.add_argument("--limit", type=int, default=20))),
     ("epics", cmd_epics, "epics, one line each",
@@ -653,12 +671,13 @@ WRITES = [
     ("pr-create", actions.pr_create, "open a pull request from a pushed branch",
      lambda p: (p.add_argument("--head", required=True), p.add_argument("--title", required=True),
                 p.add_argument("--draft", action="store_true"), body(p))),
-    ("review", actions.review, "post the review: summary on stdin, inline --findings file",
+    ("review", actions.review, "post the review: a --summary file, inline --findings file",
      lambda p: (p.add_argument("pr", type=int),
                 p.add_argument("--pass", dest="verdict", action="store_const", const="pass"),
                 p.add_argument("--back", dest="verdict", action="store_const", const="back"),
                 p.add_argument("--findings", help="`## path:line blocking|should|nit` blocks"),
                 p.add_argument("--qa", help="on a pass, what QA should look at hard"),
+                p.add_argument("--summary", help="the summary's file, in place of stdin"),
                 body(p))),
     ("pr-reply", actions.pr_reply, "reply in the review thread holding a comment",
      lambda p: (p.add_argument("pr", type=int), p.add_argument("comment", type=int), body(p))),
@@ -733,8 +752,18 @@ def control(platform, path, asked, by):
         return controls.undo(home(), asked, by)
     db = open_db()
     try:
+        if path in controls.QUEUE:
+            return controls.queue_act(db, home(), path, asked, by)
         return controls.act(db, home(), platform, str(asked.get("action") or ""),
                             asked.get("role") and str(asked["role"]), by)
+    finally:
+        db.close()
+
+
+def queue_view(role):
+    db = open_db()
+    try:
+        return controls.queue(db, role)
     finally:
         db.close()
 
@@ -974,7 +1003,7 @@ def admin(argv):
                         peers=lambda: remote.peers(remote.config()), config=remote.config,
                         usage=logins.Usage(remote.config),
                         control=lambda path, asked, by: control(platform, path, asked, by),
-                        settings=settings_view)
+                        settings=settings_view, queue=queue_view)
     elif a.command == "run":
         try:
             runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)

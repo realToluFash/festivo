@@ -42,7 +42,6 @@ export interface TeamState {
   say: string;
   toast: string;
   manage: boolean;
-  empty: boolean;
   rival: boolean;
   lines: Record<string, string>;
   disher: string;
@@ -54,7 +53,6 @@ export const LEAD = 'Ifeoma Nduka';
 export const RIVAL = 'Tobi Adeyemi';
 export const NOW = '20:41';
 export const NEED_LINE = 'Needs a connection to move anyone.';
-export const EMPTY_LINE = 'No sections or kitchen stations at this event.';
 export const CHOOSE_LINE = 'Choose who to move.';
 
 export const PLACES: readonly Spot[] = [
@@ -278,7 +276,6 @@ export function fresh(): TeamState {
     say: '',
     toast: '',
     manage: true,
-    empty: false,
     rival: false,
     lines: {},
     disher: 'Tayo Bamidele',
@@ -399,7 +396,6 @@ export const TEAM_STATES = [
   'offlineTried',
   'conflict',
   'fromAlert',
-  'empty',
   'noManage',
 ] as const;
 
@@ -452,8 +448,6 @@ export function seed(name: TeamStateName): TeamState {
         opened: 'A',
         focus: 'row|A',
       };
-    case 'empty':
-      return { ...s, empty: true };
     case 'noManage':
       return { ...s, manage: false };
   }

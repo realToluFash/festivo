@@ -48,6 +48,8 @@ const sunday = weeksAround(NOVEMBER, 0, all);
 function title(item: Item | null): string | null {
   if (item == null) return null;
 
+  if (item.kind === 'consultation') return item.consultation.clientName;
+
   return item.kind === 'event' ? item.event.name : item.milestone.title;
 }
 

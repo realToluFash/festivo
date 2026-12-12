@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
+use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
@@ -28,6 +29,7 @@ use App\Enum\GuestMessageKind;
 use App\Enum\GuestReply;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
+use App\Enum\NotificationHold;
 use App\Http\Exception\ApiException;
 use App\Locale\GuestLanguage;
 use App\Locale\VisibleText;
@@ -58,6 +60,9 @@ final readonly class GuestMessageSender
     public const string SENT = 'guest_message.sent';
 
     public const string COUNTDOWN = 'PT10S';
+
+    /** Until a page shows its countdown, a message in its ten seconds waits this long from the press: the ten seconds and ten more for a slow answer (sc-134137). */
+    public const string COUNTDOWN_UNSHOWN = 'PT20S';
 
     public const int LATER_AHEAD_MINUTES = 5;
 
@@ -185,6 +190,28 @@ final readonly class GuestMessageSender
         );
     }
 
+    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one more than ten seconds back is ten seconds back, so a wrong clock never takes the host's own ten seconds (sc-134137). */
+    public static function unshownUntil(DateTimeImmutable $now, ?DateTimeImmutable $pressedAt): DateTimeImmutable
+    {
+        $earliest = $now->sub(new DateInterval(self::COUNTDOWN));
+        $pressed = match (true) {
+            null === $pressedAt, $pressedAt > $now => $now,
+            $pressedAt < $earliest => $earliest,
+            default => $pressedAt,
+        };
+
+        return $pressed->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
+    }
+
+    /** Rounded up, because due_at keeps whole seconds: cut down, it would take up to a second of the host's ten, and a Cancel in the last one would come too late (sc-134137). */
+    public static function shownUntil(DateTimeImmutable $now): DateTimeImmutable
+    {
+        $until = $now->add(new DateInterval(self::COUNTDOWN));
+        $second = $until->setTime((int) $until->format('G'), (int) $until->format('i'), (int) $until->format('s'));
+
+        return $second < $until ? $second->modify('+1 second') : $second;
+    }
+
     /** @return array<string, mixed> the check's figures, as the check answers them */
     public static function checkOf(GuestMessagePlan $plan): array
     {
@@ -211,8 +238,9 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                           $dropped        paid channels a Send without took off $channels: their people are told on no other instead (sc-114844)
      * @param GuestMessageKind                             $kind           an invitation's $message is the hosts' optional note, and it has no subject (sc-3971)
      * @param bool                                         $again          an invitation that goes to its guests already invited too
+     * @param ?DateTimeImmutable                           $pressedAt      when the host pressed Send, on Soirely's clock as their page reads it: a countdown no page shows goes twenty seconds after it (sc-134137)
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null): GuestMessageSent
     {
         $invitation = GuestMessageKind::Invitation === $kind;
         $subject = $invitation ? null : $subject;
@@ -245,7 +273,7 @@ final readonly class GuestMessageSender
 
         try {
             if (GuestMessage::NOW !== $goes) {
-                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again);
+                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt);
             }
 
             return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again);
@@ -298,6 +326,7 @@ final readonly class GuestMessageSender
                 $id,
                 self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts(), $plan->toldByWhatsApp()),
                 self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts()), Iter\count($plan->cantBeToldByWhatsApp())),
+                held: ['sms' => $plan->textsHeld(), 'whatsapp' => $plan->whatsAppHeld(), 'guests' => $plan->guestsHeld()],
             );
         });
     }
@@ -308,12 +337,12 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                           $channels
      * @param list<GuestChannel>                           $dropped
      */
-    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again): GuestMessageSent
+    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again): GuestMessageSent {
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt): GuestMessageSent {
             $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again), $kind);
             $now = $this->clock->now();
-            $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : $now->add(new DateInterval(self::COUNTDOWN));
+            $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : self::unshownUntil($now, $pressedAt);
             $due = $this->notificationScheduler->schedule(
                 GuestMessage::LATER === $goes ? GuestMessageDue::LATER : GuestMessageDue::COUNTDOWN,
                 self::dueKey($id->toRfc4122()),
@@ -468,23 +497,34 @@ final readonly class GuestMessageSender
             <<<'SQL'
                 SELECT channel,
                        COUNT(*) FILTER (WHERE not_sent_reason IS NULL) AS queued,
-                       COUNT(*) FILTER (WHERE not_sent_reason IS NOT NULL) AS not_sent
+                       COUNT(*) FILTER (WHERE not_sent_reason IS NOT NULL) AS not_sent,
+                       COUNT(*) FILTER (WHERE held = :credits AND status = 'pending') AS held
                 FROM notification_deliveries
                 WHERE type = :type AND source_id = :message AND channel IN (:email, :sms, :whatsapp)
                 GROUP BY channel
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value, 'whatsapp' => NotificationChannel::WhatsApp->value],
+            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value, 'whatsapp' => NotificationChannel::WhatsApp->value, 'credits' => NotificationHold::Credits->value],
         );
         $queued = [];
         $notSent = [];
+        $held = ['sms' => 0, 'whatsapp' => 0];
 
         foreach ($rows as $row) {
             $channel = Type\string()->coerce($row['channel']);
             $queued[$channel] = Type\int()->coerce($row['queued']);
             $notSent[$channel] = Type\int()->coerce($row['not_sent']);
+
+            if (Iter\contains_key($held, $channel)) {
+                $held[$channel] = Type\int()->coerce($row['held']);
+            }
         }
 
-        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent);
+        $guestsHeld = Type\int()->coerce($this->connection->fetchOne(
+            'SELECT COUNT(DISTINCT recipient_id) FROM notification_deliveries WHERE type = :type AND source_id = :message AND held = :credits AND status = \'pending\'',
+            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'credits' => NotificationHold::Credits->value],
+        ));
+
+        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent, held: [...$held, 'guests' => $guestsHeld]);
     }
 
     /** @return array<string, int> the figure for each channel that was ticked */
@@ -601,7 +641,7 @@ final readonly class GuestMessageSender
     }
 
     /**
-     * Each queued text and WhatsApp message is priced as its guest will get it, texts first, each in the guests' order, against what the credits cover (sc-3946, sc-110578): the ones they cannot cover are held, never dropped, and the send is not refused.
+     * Each queued text and WhatsApp message is priced as its guest will get it, in one pass in the order the guests were added to the event, a guest's text before their WhatsApp message, against what the credits cover (sc-3946, sc-110578, sc-3932): the ones they cannot cover are held, never dropped, and the send is not refused.
      *
      * @param list<PlannedDelivery> $texts
      * @param list<PlannedDelivery> $whatsApp
@@ -614,8 +654,7 @@ final readonly class GuestMessageSender
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($texts, static fn (PlannedDelivery $text): Uuid => $text->recipientId)])),
             static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
         ));
-        $uses = [];
-        $at = [];
+        $priced = [];
 
         foreach ($texts as $index => $text) {
             $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
@@ -623,8 +662,7 @@ final readonly class GuestMessageSender
             $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts);
 
             if (null !== $use) {
-                $uses[] = $use;
-                $at[] = ['sms', $index];
+                $priced[] = ['order' => $text->recipientId->toRfc4122() . '/0', 'use' => $use, 'at' => ['sms', $index]];
             }
         }
 
@@ -632,10 +670,14 @@ final readonly class GuestMessageSender
             $use = $message->isQueued() ? WhatsAppMeteredUse::of($message->address, $this->whatsAppNoticeTemplate->category) : null;
 
             if (null !== $use) {
-                $uses[] = $use;
-                $at[] = ['whatsapp', $index];
+                $priced[] = ['order' => $message->recipientId->toRfc4122() . '/1', 'use' => $use, 'at' => ['whatsapp', $index]];
             }
         }
+
+        // A guest's id is time-ordered (v7), so it sorts guests in the order they were added, as the audience lists them.
+        $priced = Vec\sort_by($priced, static fn (array $one): string => $one['order']);
+        $uses = Vec\map($priced, static fn (array $one): MeteredUse => $one['use']);
+        $at = Vec\map($priced, static fn (array $one): array => $one['at']);
 
         $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), $uses);
 

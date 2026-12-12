@@ -39,6 +39,10 @@ export const KEY: readonly { word: Word; label: string }[] = WORD_ORDER.map((w) 
     w === 'behind' ? `Behind: waiting ${BEHIND_AFTER} min or more, nothing on its way` : WORD[w],
 }));
 
+export function keyOf(tables: readonly RoomTable[]): readonly { word: Word; label: string }[] {
+  return KEY.filter((k) => k.word !== 'choice' || tables.some((t) => t.has.choice === true));
+}
+
 export const FLAGGED_KEY = 'Flagged: the number of guests with a flag still to serve';
 
 export type Stage = 'To serve' | 'Dishing' | 'Checked' | 'On its way' | 'Served';
@@ -606,7 +610,7 @@ export function alertsOf(tables: readonly RoomTable[]): Alert[] {
 }
 
 export type View = 'going' | 'plan' | 'list';
-export type Strip = 'connected' | 'offline' | 'notStarted' | 'refreshing' | 'unreachable';
+export type Strip = 'connected' | 'offline' | 'notStarted';
 
 export function stripLine(strip: Strip): string {
   switch (strip) {
@@ -616,10 +620,6 @@ export function stripLine(strip: Strip): string {
       return `No connection · as of ${AS_OF}`;
     case 'notStarted':
       return 'Not started yet';
-    case 'refreshing':
-      return 'Refreshing';
-    case 'unreachable':
-      return `As of ${AS_OF} · couldn’t refresh, trying again`;
   }
 }
 
@@ -649,8 +649,6 @@ export const ROOM_STATES = [
   'notStarted',
   'offline',
   'loading',
-  'refreshing',
-  'unreachable',
   'runOutPlan',
 ] as const;
 
@@ -688,8 +686,6 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   notStarted: 'Before service starts',
   offline: 'No connection: request buttons refused',
   loading: 'Loading',
-  refreshing: 'Refreshing',
-  unreachable: 'Couldn’t refresh, trying again',
   runOutPlan:
     'Chicken run out (sc-59384): tables 3, 9, 12 and 14 read Waiting for a choice; held guests add no wait toward Behind, so table 9 is not Behind and Section B is Behind on table 8',
 };
@@ -816,17 +812,13 @@ export function roomSeed(name: RoomStateName): Room {
     case 'earlier':
       return { ...base, open: 5 };
     case 'noPlan':
-      return { ...base, view: 'list', hasPlan: false };
+      return { ...base, view: 'list', hasPlan: false, tables: [] };
     case 'notStarted':
       return { ...base, tables: notStartedRoom(), strip: 'notStarted', started: false };
     case 'offline':
       return { ...t9, strip: 'offline' };
     case 'loading':
       return { ...base, loading: true };
-    case 'refreshing':
-      return { ...base, strip: 'refreshing' };
-    case 'unreachable':
-      return { ...base, strip: 'unreachable' };
     case 'runOutPlan':
       return {
         ...base,

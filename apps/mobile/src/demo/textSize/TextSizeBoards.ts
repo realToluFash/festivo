@@ -91,4 +91,24 @@ export const TEXT_SIZE_BOARDS: readonly TextSizeBoard[] = [
     what: 'qa3’s state (#78429): from the accessibility sizes on, Indicatif over Numéro de portable, each full width, so +44 Royaume-Uni stays whole; below them, side by side as on main. Royaume-Uni, 12, Envoyer un code à ce numéro: the refusal line under both boxes, the number box red. Set the size on the phone itself: iOS Larger Text at its eighth step or over, or Android’s font size at 200%',
     href: '/demo/text-size?part=phone&lang=fr',
   },
+  {
+    title: 'Settings card chip · 320 dp Android · default size · English',
+    what: 'sc-134573: Owner · Adeyemi-Okonkwo Celebrations at 13, each word whole on as many lines as it needs; a line may end right after Adeyemi-, never inside a word',
+    href: '/demo/text-size?size=default&tab=Settings&org=hyphen&width=320',
+  },
+  {
+    title: 'Settings card chip · 320 dp Android · default size · Portuguese',
+    what: 'sc-134573: Proprietário · Adeyemi-Okonkwo Celebrations, each word by the same rule',
+    href: '/demo/text-size?size=default&lang=pt&tab=Settings&org=hyphen&width=320',
+  },
+  ...(['a115', 'a130', 'a150', 'a180'] as const).map((size) => ({
+    title: `Settings card chip · 320 dp Android · ${size.slice(1)}% · English`,
+    what: 'sc-134573: the chip at the Font size step’s own size, stepping down only where a word would break against the rule, never under 13; the chevron whole and on screen',
+    href: `/demo/text-size?size=${size}&tab=Settings&org=hyphen&width=320`,
+  })),
+  {
+    title: 'Settings card chip · 320 dp Android · default size · 50 letters, no hyphen',
+    what: 'sc-134573: at 13, Owner · whole, and the 50-letter name alone breaks where each line ends; every letter shown, no …',
+    href: '/demo/text-size?size=default&tab=Settings&org=unbroken&width=320',
+  },
 ];

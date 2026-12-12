@@ -9,4 +9,5 @@ enum PrintDocument: string
     case TableLists = 'table-lists';
     case TableCards = 'table-cards';
     case FloorPlan = 'floor-plan';
+    case WhoSitsWhere = 'who-sits-where';
 }

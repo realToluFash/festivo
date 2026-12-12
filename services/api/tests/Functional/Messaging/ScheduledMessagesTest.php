@@ -66,10 +66,11 @@ final class ScheduledMessagesTest extends ApiTestCase
         $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
 
         self::assertSame(202, $this->statusCode(), Json\encode($sent));
-        self::assertSame('2026-11-21T13:20:10+00:00', $sent['goesAt']);
         self::assertSame([], $sent['queued']);
         self::assertSame(0, $this->deliveryCount());
         self::assertSame('countdown', $this->shown($this->id($sent))['state']);
+
+        $this->startCountdown($this->id($sent));
         self::assertSame('2026-11-21T13:20:10+00:00', $this->shown($this->id($sent))['sendsAt']);
 
         $this->work();
@@ -82,6 +83,160 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(1, $this->shown($this->id($sent))['check']['toldByEmail'] ?? null);
     }
 
+    /** sc-134137: the ten seconds run from when the host's page shows the countdown, however long Soirely's answer took to reach it. */
+    #[Test]
+    public function theTenSecondsRunFromWhenThePageShowsTheCountdown(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        $this->at('2026-11-21T13:20:03+00:00');
+        self::assertSame('2026-11-21T13:20:13+00:00', $this->startCountdown($this->id($sent)));
+        self::assertSame('2026-11-21T13:20:13+00:00', $this->shown($this->id($sent))['sendsAt']);
+
+        $this->at('2026-11-21T13:20:12+00:00');
+        self::assertSame([0, 'countdown'], [$this->deliveryCount(), $this->shown($this->id($sent))['state']]);
+
+        $this->at('2026-11-21T13:20:13+00:00');
+        self::assertSame([1, 'sent'], [$this->deliveryCount(), $this->shown($this->id($sent))['state']]);
+    }
+
+    /** sc-134137: due_at keeps whole seconds, so a countdown shown part way through one goes at the next, never the one before. */
+    #[Test]
+    public function aCountdownShownPartWayThroughASecondKeepsAllTenSeconds(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        $this->at('2026-11-21T13:20:03.590+00:00');
+        self::assertSame('2026-11-21T13:20:14+00:00', $this->startCountdown($this->id($sent)));
+
+        $this->at('2026-11-21T13:20:13.590+00:00');
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
+
+        self::assertSame([204, 0], [$this->statusCode(), $this->deliveryCount()]);
+    }
+
+    #[Test]
+    public function aCountdownShownAgainNeverGoesLater(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        $this->at('2026-11-21T13:20:02+00:00');
+        $this->startCountdown($this->id($sent));
+        $this->at('2026-11-21T13:20:06+00:00');
+
+        self::assertSame('2026-11-21T13:20:12+00:00', $this->startCountdown($this->id($sent)));
+    }
+
+    #[Test]
+    public function aCountdownShownLateStillGoesTwentySecondsAfterThePress(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        $this->at('2026-11-21T13:20:15+00:00');
+
+        self::assertSame('2026-11-21T13:20:20+00:00', $this->startCountdown($this->id($sent)));
+    }
+
+    /** A page closed before it showed the countdown never cancels the message (sc-3963): it goes twenty seconds after the press. */
+    #[Test]
+    public function aMessageNoPageShowedGoesTwentySecondsAfterThePress(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        self::assertSame('2026-11-21T13:20:20+00:00', $sent['goesAt']);
+
+        $this->at('2026-11-21T13:20:19+00:00');
+        self::assertSame(0, $this->deliveryCount());
+
+        $this->at('2026-11-21T13:20:20+00:00');
+        self::assertSame(1, $this->deliveryCount());
+    }
+
+    /** sc-134137: the twenty seconds run from the press the page says, not from when its send reached Soirely over a slow network. */
+    #[Test]
+    public function aMessageNoPageShowedGoesTwentySecondsAfterThePressThePageSays(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown', 'pressedAt' => '2026-11-21T13:19:56.500Z']);
+
+        self::assertSame('2026-11-21T13:20:16+00:00', $sent['goesAt']);
+
+        $this->at('2026-11-21T13:20:15+00:00');
+        self::assertSame(0, $this->deliveryCount());
+
+        $this->at('2026-11-21T13:20:17+00:00');
+        self::assertSame(1, $this->deliveryCount());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function pressesOutOfReach(): iterable
+    {
+        yield 'later than Soirely\'s now' => ['2026-11-21T13:20:05+00:00', '2026-11-21T13:20:20+00:00'];
+        yield 'more than ten seconds back' => ['2026-11-21T13:19:30+00:00', '2026-11-21T13:20:10+00:00'];
+        yield 'not a time' => ['just now', '2026-11-21T13:20:20+00:00'];
+    }
+
+    /** A page's clock is never trusted past now, nor to take the ten seconds themselves. */
+    #[Test]
+    #[DataProvider('pressesOutOfReach')]
+    public function aPressOutOfReachGoesNoLaterThanTwentySecondsFromNowNorSoonerThanTen(string $pressedAt, string $goesAt): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown', 'pressedAt' => $pressedAt]);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame($goesAt, $sent['goesAt']);
+    }
+
+    #[Test]
+    public function sendNowGoesTwentySecondsAfterThePressThePageSays(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER]);
+
+        $now = $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($sent) . '/send-now', ['pressedAt' => '2026-11-21T13:19:57+00:00']);
+
+        self::assertSame('2026-11-21T13:20:17+00:00', $now['sendsAt'] ?? null);
+    }
+
+    #[Test]
+    public function cancelInTheLastSecondOfACountdownShownLateSendsNothing(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+        $this->at('2026-11-21T13:20:03+00:00');
+        $this->startCountdown($this->id($sent));
+
+        $this->at('2026-11-21T13:20:12+00:00');
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
+        self::assertSame(204, $this->statusCode());
+
+        $this->at('2026-11-21T13:20:30+00:00');
+        self::assertSame(0, $this->deliveryCount());
+    }
+
+    #[Test]
+    public function aCountdownThatHasEndedCannotBeShown(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $cancelled = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($cancelled) . '/countdown');
+        $gone = $this->send(['audience' => 'all', 'message' => 'Dinner at eight.', 'goes' => 'countdown']);
+        $this->at('2026-11-21T13:20:20+00:00');
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($cancelled) . '/countdown');
+        self::assertSame(404, $this->statusCode());
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($gone) . '/countdown');
+        self::assertSame(409, $this->statusCode());
+    }
+
     #[Test]
     public function theHeadCountsTheCheckInTheTenSecondsAndTheRecordOnceItHasGone(): void
     {
@@ -91,7 +246,7 @@ final class ScheduledMessagesTest extends ApiTestCase
 
         self::assertSame(2, $this->shown($this->id($sent))['people']);
 
-        $this->at('2026-11-21T13:20:11+00:00');
+        $this->at('2026-11-21T13:20:21+00:00');
 
         self::assertSame(2, $this->shown($this->id($sent))['people']);
         self::assertSame(2, $this->row($this->id($sent))['deliveries']);
@@ -164,7 +319,7 @@ final class ScheduledMessagesTest extends ApiTestCase
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
         $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'goes' => 'countdown']);
-        $this->at('2026-11-21T13:20:11+00:00');
+        $this->at('2026-11-21T13:20:21+00:00');
 
         $refused = $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
 
@@ -180,7 +335,7 @@ final class ScheduledMessagesTest extends ApiTestCase
         $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'goes' => 'countdown']);
         $this->add('Kemi Bello', 'kemi@example.test');
 
-        $this->at('2026-11-21T13:20:11+00:00');
+        $this->at('2026-11-21T13:20:21+00:00');
 
         self::assertSame(['Emeka Nwosu', 'Kemi Bello'], $this->names($this->id($sent)));
     }
@@ -326,13 +481,31 @@ final class ScheduledMessagesTest extends ApiTestCase
         $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER]);
 
         $now = $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($sent) . '/send-now');
-        self::assertSame('2026-11-21T13:20:10+00:00', $now['sendsAt'] ?? null);
+        self::assertSame('2026-11-21T13:20:20+00:00', $now['sendsAt'] ?? null);
+        self::assertSame('2026-11-21T13:20:10+00:00', $this->startCountdown($this->id($sent)));
         self::assertSame('countdown', $this->shown($this->id($sent))['state']);
 
         $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
         self::assertSame(204, $this->statusCode());
         $this->at('2026-11-21T13:20:30+00:00');
 
+        self::assertSame(['scheduled', self::LATER], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['goesAt']]);
+        self::assertSame(0, $this->deliveryCount());
+    }
+
+    /** sc-134174: a second Cancel of Send now whose first reached Soirely and lost its answer is answered yes, never as sent. */
+    #[Test]
+    public function aSecondCancelOfSendNowIsAnsweredAsTheFirst(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER]);
+        $path = $this->messages() . '/' . $this->id($sent);
+        $this->as($this->owner, 'POST', $path . '/send-now');
+        $this->as($this->owner, 'DELETE', $path . '/countdown');
+
+        $again = $this->as($this->owner, 'DELETE', $path . '/countdown');
+
+        self::assertSame(204, $this->statusCode(), Json\encode($again));
         self::assertSame(['scheduled', self::LATER], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['goesAt']]);
         self::assertSame(0, $this->deliveryCount());
     }
@@ -383,7 +556,7 @@ final class ScheduledMessagesTest extends ApiTestCase
         $this->pause();
 
         $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($sent) . '/send-now');
-        $this->at('2026-11-21T13:20:11+00:00');
+        $this->at('2026-11-21T13:20:21+00:00');
 
         self::assertSame('sent', $this->shown($this->id($sent))['state']);
         self::assertSame(1, $this->deliveryCount());
@@ -549,6 +722,14 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(202, $this->statusCode());
         self::assertSame(['email' => 1], $sent['queued']);
         self::assertSame('sent', $this->shown($this->id($sent))['state']);
+    }
+
+    private function startCountdown(string $id): string
+    {
+        $started = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/countdown');
+        self::assertSame(200, $this->statusCode(), Json\encode($started));
+
+        return Type\string()->coerce($started['sendsAt'] ?? null);
     }
 
     private function pause(): void

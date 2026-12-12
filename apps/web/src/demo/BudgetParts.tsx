@@ -540,12 +540,14 @@ export function AskInRow({
   return (
     <div className="bud-ask" role="group" aria-label={question}>
       <p>{question}</p>
-      <button ref={first} type="button" className="desk-text" onClick={onKeep}>
-        {keep}
-      </button>
-      <button ref={goRef} type="button" className="desk-text is-red" onClick={onGo}>
-        {go}
-      </button>
+      <span className="bud-ask-acts">
+        <button ref={first} type="button" className="desk-text" onClick={onKeep}>
+          {keep}
+        </button>
+        <button ref={goRef} type="button" className="desk-text is-red" onClick={onGo}>
+          {go}
+        </button>
+      </span>
       {problem != null && (
         <p className="desk-error bud-ask-problem" role="alert">
           <Glyph name="alert" size={15} weight={2.2} />

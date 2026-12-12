@@ -334,6 +334,50 @@ final class PaymentRemindersTest extends ApiTestCase
     }
 
     #[Test]
+    public function oneMissedWhileVendorsWasLostIsNeverSentLateAndOneStillAheadGoes(): void
+    {
+        $this->payment('Deposit', '2027-03-10');
+        $first = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-10-19') ?? self::fail('no catalogue');
+        $terms = Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($first->getTerms());
+        $keeper = self::service(CatalogueKeeper::class);
+        $without = $terms;
+        $without['free']['features'] = Vec\values(Vec\filter(Type\vec(Type\string())->coerce($terms['free']['features']), static fn (string $feature): bool => 'vendors' !== $feature));
+        $keeper->moveSubscribers($keeper->publish(CataloguePart::Plans, '2027-03-01', $without, 'Vendors off Free, for a test', 'Ada at Soirely'), null, 'A downgrade, for a test', 'Ada at Soirely');
+        self::em()->clear();
+
+        self::mockTime(new DateTimeImmutable('2027-03-07T10:00:00Z'));
+        self::runUntilIdle();
+        self::mockTime(new DateTimeImmutable('2027-03-08T10:00:00Z'));
+        $keeper->moveSubscribers($keeper->publish(CataloguePart::Plans, '2027-03-08', $terms, 'Vendors back on Free, for a test', 'Ada at Soirely'), null, 'An upgrade, for a test', 'Ada at Soirely');
+        self::em()->clear();
+        self::runUntilIdle();
+        self::assertSame([], $this->inApp());
+
+        self::mockTime(new DateTimeImmutable('2027-03-11T10:00:00Z'));
+        self::runUntilIdle();
+        self::assertSame([$this->owner->getId()->toRfc4122() => ['1 payment overdue on Summer wedding']], $this->inApp());
+    }
+
+    #[Test]
+    public function oneComingDueWhileTheEventIsLiveGoesThoughVendorsWasLostThatMorning(): void
+    {
+        $this->live($this->eventId);
+        self::mockTime(new DateTimeImmutable('2027-06-12T15:00:00Z'));
+        $first = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-10-19') ?? self::fail('no catalogue');
+        $terms = Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($first->getTerms());
+        $terms['free']['features'] = Vec\values(Vec\filter(Type\vec(Type\string())->coerce($terms['free']['features']), static fn (string $feature): bool => 'vendors' !== $feature));
+        $keeper = self::service(CatalogueKeeper::class);
+        $keeper->moveSubscribers($keeper->publish(CataloguePart::Plans, '2027-06-12', $terms, 'Vendors off Free, for a test', 'Ada at Soirely'), null, 'A downgrade, for a test', 'Ada at Soirely');
+        self::em()->clear();
+
+        $this->payment('Band', '2027-06-10');
+        self::mockTime(new DateTimeImmutable('2027-06-12T15:20:00Z'));
+        self::runUntilIdle();
+
+        self::assertSame([$this->owner->getId()->toRfc4122() => ['1 payment overdue on Summer wedding']], $this->inApp());
+    }
+
+    #[Test]
     public function nothingGoesWhileTheEventIsPausedOrOnceItIsCalledOff(): void
     {
         $paused = $this->newEvent();

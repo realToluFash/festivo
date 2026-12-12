@@ -114,6 +114,7 @@ const ME = {
 let sent: string[] = [];
 let now: FloorRead = FLOOR;
 let refusal: object | null = null;
+let refuses: RegExp | null = null;
 
 function twoCourses(): FloorRead {
   const floor = structuredClone(FLOOR);
@@ -165,7 +166,12 @@ function open(floor: FloorRead = FLOOR, status = 200, address = '/floor/e1') {
     if (init?.method === 'PUT' || init?.method === 'POST')
       sent.push(`${path} ${String(init.body ?? '')}`);
 
-    if (refusal != null && init?.method !== undefined && init.method !== 'GET')
+    if (
+      refusal != null &&
+      init?.method !== undefined &&
+      init.method !== 'GET' &&
+      (refuses == null || refuses.test(`${path} ${String(init.body ?? '')}`))
+    )
       return new Response(JSON.stringify(refusal), {
         status: 409,
         headers: { 'Content-Type': 'application/problem+json' },
@@ -188,6 +194,7 @@ describe('Floor in the browser (sc-4021)', () => {
   beforeEach(() => {
     sent = [];
     refusal = null;
+    refuses = null;
     tokens.clear();
     localStorage.clear();
     __setSessionState({ status: 'signedIn', session: ME });
@@ -351,6 +358,15 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByText('On it · Section B · Bisi Lawal')).toBeTruthy();
   });
 
+  it('names a flagged guest with their seat, as the seats do', async () => {
+    open(twoCourses());
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+
+    const flagged = screen.getByRole('heading', { name: 'Flagged guests' }).parentElement!;
+    expect(within(flagged).getByText('Kemi Oke')).toBeTruthy();
+    expect(within(flagged).getByText('Seat 1')).toBeTruthy();
+  });
+
   it('marks a choice as made and then changed, each waiting to send', async () => {
     const floor = structuredClone(FLOOR);
     floor.courses[0]!.tables[1]!.guests[0]!.order!.items.push({
@@ -467,6 +483,109 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(card.nextElementSibling?.classList.contains('flr-undo')).toBe(true);
   });
 
+  describe('a kept step the server refuses offers no Undo (sc-126043)', () => {
+    const changed = (plateId: string, guestId: string) => ({
+      type: 'https://soirely.com/errors/service_changed',
+      title: 'Changed',
+      status: 409,
+      changed: [{ plateId, guestId, table: 'Table 2', stage: 'served', onTray: true, by: 'Tomi' }],
+    });
+    const bar = () => document.querySelector<HTMLElement>('.flr-undo')!;
+    const sendBack = (seat: HTMLElement) => {
+      fireEvent.click(within(seat).getByRole('button', { name: 'Send back' }));
+      const sheet = screen.getByRole('dialog');
+      fireEvent.click(within(sheet).getByRole('radio', { name: /Dropped/ }));
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Send back' }));
+    };
+    const withBola = () => {
+      const floor = structuredClone(FLOOR);
+      floor.courses[0]!.tables[1]!.guests.push(guest('b', 2, 'Bola Ade', 'served'));
+
+      return floor;
+    };
+
+    it('takes the bar of a kept Send back refused with a 409 away, and it stays away', async () => {
+      open(withBola());
+      fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+      lose();
+      sendBack(screen.getByText('Bola Ade').closest('li')!);
+      await within(bar()).findByText('Waiting to send');
+      expect(within(bar()).getByRole('button', { name: /^Undo / })).toBeTruthy();
+
+      refusal = changed('plate-b', 'b');
+      act(() => hub.gap());
+
+      expect(await screen.findByText('Bola Ade is now Served, marked by Tomi.')).toBeTruthy();
+      expect(bar().textContent).toBe('');
+      expect(screen.queryByRole('button', { name: /^Undo / })).toBeNull();
+      refusal = null;
+      act(() => hub.message({ type: 'patch' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      await waitFor(() => expect(document.querySelector('.flr-notsent')).toBeNull());
+      expect(bar().textContent).toBe('');
+    });
+
+    it('takes the bar of a kept tap dropped with a refused one on the same plate away', async () => {
+      const floor = structuredClone(FLOOR);
+      floor.courses[0]!.tables[1]!.guests[0]!.order!.items.push({
+        key: 'rice',
+        name: 'Rice',
+        state: 'ready',
+      });
+      open(floor);
+      fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+      lose();
+      press('What’s ready, now');
+      await within(bar()).findByText('Waiting to send');
+      press('Wait for all');
+      await within(bar()).findByText('Kemi Oke: Wait for all');
+
+      refusal = changed('plate-k', 'k');
+      act(() => hub.gap());
+
+      await screen.findByText('Kemi Oke is now Served, marked by Tomi.');
+      expect(sent).toHaveLength(1);
+      expect(bar().textContent).toBe('');
+    });
+
+    it('leaves the bar when a tap on another plate is refused', async () => {
+      open(withBola());
+      fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+      lose();
+      sendBack(screen.getByText('Bola Ade').closest('li')!);
+      await within(bar()).findByText('Waiting to send');
+      press('Wait for all');
+      await within(bar()).findByText('Kemi Oke: Wait for all');
+
+      refusal = changed('plate-b', 'b');
+      refuses = /plate-b/;
+      act(() => hub.gap());
+
+      await screen.findByText('Bola Ade is now Served, marked by Tomi.');
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(
+        within(bar()).getByRole('button', { name: 'Undo Kemi Oke: Wait for all' }),
+      ).toBeTruthy();
+    });
+
+    it('keeps the bar of a kept Send back the server accepts until its time, without Waiting to send', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+      open(withBola());
+      fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+      lose();
+      sendBack(screen.getByText('Bola Ade').closest('li')!);
+      await within(bar()).findByText('Waiting to send');
+
+      act(() => hub.gap());
+
+      await waitFor(() => expect(within(bar()).queryByText('Waiting to send')).toBeNull());
+      expect(within(bar()).getByText('Undo until 19:07')).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(121_000));
+      expect(bar().textContent).toBe('');
+    });
+  });
+
   it('takes an owed plate away at once on an offline Undo of a sent send-back', async () => {
     open();
     await screen.findByRole('button', { name: /^Table 10,/ });
@@ -560,6 +679,33 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByRole('heading', { name: 'Table 2' })).toBeTruthy();
   });
 
+  it('offers no Undo for a kept step the server refused', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
+    press('Wait for all');
+    await screen.findByText(/^Undo until/);
+    refusal = {
+      type: 'https://soirely.com/errors/service_changed',
+      title: 'Changed',
+      status: 409,
+      changed: [
+        {
+          plateId: 'plate-k',
+          guestId: 'k',
+          table: 'Table 2',
+          stage: 'served',
+          onTray: null,
+          by: 'Tomi',
+        },
+      ],
+    };
+    act(() => hub.gap());
+
+    await screen.findByText('Kemi Oke is now Served, marked by Tomi.');
+    expect(screen.queryByText(/^Undo until/)).toBeNull();
+  });
+
   it('says a kept undo was too late', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
@@ -607,14 +753,14 @@ describe('Floor in the browser (sc-4021)', () => {
       ...table('block', 'B', [guest('s', 1, 'Sade Ojo', 'served')]),
       kind: 'block',
       name: null,
-      seats: ['S1', 'S2'],
+      seats: ['Seat 1', 'Seat 2'],
     });
     open(floor);
     await screen.findByRole('heading', { name: 'Yours · Section B' });
 
     expect(
       screen.getAllByRole('button', { name: /, \d+ covers?/ })[2]!.getAttribute('aria-label'),
-    ).toBe('Seats S1 to S2, Served, 1 of 1 served, 1 cover');
+    ).toBe('Seats 1 to 2, Served, 1 of 1 served, 1 cover');
   });
 
   it('shows a plate sent back under its guest, and Undo says what it saw', async () => {
@@ -833,6 +979,23 @@ describe('Floor that never loaded (sc-123011)', () => {
       });
       expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
     });
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('reads Floor once a Try again restores the session while the first ask never answers', async () => {
+    __setSessionState({ status: 'unknown' });
+    unanswered();
+    visit();
+    await silence();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(waiting.filter((asked) => !asked.floor)).toHaveLength(2));
+    const [, second] = waiting.filter((asked) => !asked.floor);
+    await act(async () => second!.resolve(new Response(JSON.stringify(ACCOUNT), JSON_OK)));
+
+    await waitFor(() => expect(waiting.filter((asked) => asked.floor)).toHaveLength(1));
+    await act(async () => answer(floorAnswer));
+
+    expect(await screen.findByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 

@@ -74,23 +74,33 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     async () => {
       await open(at('ceiling_live_set'));
       expect(
-        screen.getByText('Julien Moreau set a ceiling of £22,000 for the whole event.'),
+        screen.getByText('The ceiling for the whole event was set in another tab at £22,000.'),
       ).toBeTruthy();
+      expect(screen.queryByText(/Julien Moreau/u)).toBeNull();
       cleanup();
 
       await open(at('ceiling_live_changed'));
       expect(section('Ceiling').textContent).toContain('Close');
+      expect(
+        screen.getByText('The ceiling for the whole event was changed in another tab to £24,000.'),
+      ).toBeTruthy();
       cleanup();
 
       await open(at('ceiling_live_cleared'));
-      expect(screen.getByText('Julien Moreau cleared the ceilings.')).toBeTruthy();
+      expect(screen.getByText('The ceilings were cleared in another tab.')).toBeTruthy();
       expect(
         within(section('Ceiling')).getByRole('button', { name: 'Set a ceiling' }),
       ).toBeTruthy();
       cleanup();
 
+      await open(at('ceiling_over'));
+      expect(section('Ceiling').textContent).toContain('Whole event · £19,000');
+      expect(section('Ceiling').textContent).not.toContain('£19,000.00');
+      cleanup();
+
       await open(at('ceiling_categories_only'));
-      expect(section('Ceiling').textContent).toContain('Catering · £13,000.00');
+      expect(section('Ceiling').textContent).toContain('Catering · £13,000');
+      expect(section('Ceiling').textContent).not.toContain('£13,000.00');
       expect(section('Ceiling').textContent).not.toContain('Whole event');
       cleanup();
 
@@ -122,6 +132,15 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     await open(at('rate_down_while_over'));
     expect(screen.getByLabelText('Rate for Dinner')).toHaveProperty('value', '66');
     expect(screen.queryByText(/over its ceiling\./)).toBeNull();
+  });
+
+  it('warns on a first price, an upward edit from no price (8 Dec)', SLOW, async () => {
+    await open(at('rate_first_price'));
+    expect(screen.getByLabelText('Amount for Aisle arch')).toHaveProperty('value', '1000');
+    expect(screen.getByText('£1,000 takes Flowers over its ceiling.')).toBeTruthy();
+    expect(
+      screen.getByText(/Settled, it would be £1,850 against £1,500\. You can still save it\./),
+    ).toBeTruthy();
   });
 
   it('adds Catering’s line to the decision’s answer', SLOW, async () => {
@@ -226,8 +245,8 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     expect(section('Costs').textContent).toContain('no markup set0.0%');
     expect(section('Markup').textContent).toContain('No markup set');
     const card = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
-    expect(card).toContain('Margin after payments£2,290');
-    expect(card).toContain('10.1% to 8.8%');
+    expect(card).toContain('Margin after payments£1,090');
+    expect(card).toContain('4.8% to 4.2%');
   });
 
   it(
@@ -288,7 +307,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       expect(markup().textContent).toContain('No markup set');
       expect(section('Costs').textContent).toContain('no markup set0.0%');
       expect(screen.getByRole('region', { name: 'Budget' }).textContent).toContain(
-        'Margin after payments£2,290',
+        'Margin after payments£1,090',
       );
 
       fireEvent.click(within(section('Costs')).getByRole('button', { name: /^DJ/ }));
@@ -498,7 +517,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
   );
 
   it(
-    'loads Calibration, fails and tries again, and lists sources for an event with no type',
+    'loads Calibration, fails and tries again, and lists sources for an event of type Other',
     SLOW,
     async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -521,7 +540,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       await open(at('start_no_type'));
       expect(
         screen.getByText(
-          'This event has no type, so every earlier budget is listed, most recent first.',
+          "This event's type is Other, so every earlier budget is listed, most recent first.",
         ),
       ).toBeTruthy();
       expect(screen.queryByText('Weddings')).toBeNull();
@@ -655,7 +674,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
         return row;
       };
       expect(within(fee()).getByText('Planning fee')).toBeTruthy();
-      expect(within(fee()).getAllByText('£0.00').length).toBeGreaterThan(0);
+      expect(within(fee()).getAllByText('£0').length).toBeGreaterThan(0);
       expect(within(fee()).queryByText('Not priced')).toBeNull();
       expect(within(main()).queryByText(/[1-9]\d* costs? not priced yet/)).toBeNull();
       expect(within(main()).queryByRole('button', { name: 'Add a price' })).toBeNull();

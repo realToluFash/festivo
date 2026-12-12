@@ -22,6 +22,12 @@ RUN install-php-extensions \
 # stacks and production cannot differ on it.
 RUN echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
 
+# Caddy stamps each request with the millisecond it read it, before the request
+# waits for a PHP thread, replacing any value the client sent. A print counts its
+# 25 seconds from there (App\Pdf\Deadline, sc-144347): a container short of CPU
+# kept requests waiting a second or more before PHP's own clock started.
+ENV CADDY_SERVER_EXTRA_DIRECTIVES="request_header X-Request-Start {time.now.unix_ms}"
+
 # WeasyPrint makes the kitchen sheet's PDF (sc-3911, sc-5821). trixie packages
 # 62.3 and the sheet needs at least 63, so it comes from PyPI at the versions in
 # the lock, every file checked against its hash. Pango and HarfBuzz are what it
@@ -54,10 +60,30 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY composer.json composer.lock symfony.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction
 
+# --- supercronic ------------------------------------------------------------
+# One download for both images: production's scheduler and a QA stack's (compose.yaml).
+FROM base AS supercronic
+ARG TARGETARCH
+ARG SUPERCRONIC_VERSION=v0.2.49
+RUN case "$TARGETARCH" in \
+      amd64) sum=a53ae236602c7338aba3fbaff40bda6300eae3b9fedb8261eb06cfe3724430c1 ;; \
+      arm64) sum=02aa0cb229ba09050cba6638059dadb9eedc2276632ea43d6a57a2f8c1629dd5 ;; \
+      *) echo "No supercronic for $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSLo /usr/local/bin/supercronic \
+      "https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH}" \
+    && echo "${sum}  /usr/local/bin/supercronic" | sha256sum -c - \
+    && chmod +x /usr/local/bin/supercronic
+
 # --- development ------------------------------------------------------------
 FROM base AS dev
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV APP_ENV=dev
+# The image has no php.ini, so the CLI runs at PHP's 128M default, and a cold
+# container compile of the test environment needs just under that: it passes at
+# 128M locally and the CI runner tips it over (sc-127977). Here and not in base,
+# so production keeps 128M as the bound on one request.
+RUN echo 'memory_limit = 256M' > "$PHP_INI_DIR/conf.d/zz-soirely-dev.ini"
 # veraPDF checks the kitchen sheet against PDF/UA-1 in the tests
 # (KitchenSheetTest), and CI builds this stage. Here and not in base, so the
 # prod image carries no JVM. The installer asks its questions through the
@@ -83,6 +109,7 @@ COPY composer.json composer.lock symfony.lock ./
 # them, and a container you cannot run the tests in is a container that makes
 # everyone install PHP locally after all.
 RUN composer install --no-scripts --prefer-dist --no-interaction
+COPY --from=supercronic /usr/local/bin/supercronic /usr/local/bin/supercronic
 COPY . .
 
 # A non-root user, because a container that runs as root is one bug away from
@@ -110,19 +137,8 @@ FROM base AS prod
 ENV APP_ENV=prod
 COPY --from=autoload /app /app
 RUN php bin/console cache:warmup --no-interaction
-# The daily prunes in config/crontab: run a second container from this image
-# with `supercronic /app/config/crontab` as its command.
-ARG TARGETARCH
-ARG SUPERCRONIC_VERSION=v0.2.49
-RUN case "$TARGETARCH" in \
-      amd64) sum=a53ae236602c7338aba3fbaff40bda6300eae3b9fedb8261eb06cfe3724430c1 ;; \
-      arm64) sum=02aa0cb229ba09050cba6638059dadb9eedc2276632ea43d6a57a2f8c1629dd5 ;; \
-      *) echo "No supercronic for $TARGETARCH" >&2; exit 1 ;; \
-    esac \
-    && curl -fsSLo /usr/local/bin/supercronic \
-      "https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH}" \
-    && echo "${sum}  /usr/local/bin/supercronic" | sha256sum -c - \
-    && chmod +x /usr/local/bin/supercronic
+# The scheduler runs config/crontab from this image: `supercronic /app/config/crontab`.
+COPY --from=supercronic /usr/local/bin/supercronic /usr/local/bin/supercronic
 RUN mkdir -p /app/var /data/caddy /config/caddy \
     && chown -R 1000:1000 /app/var /data /config
 USER 1000:1000

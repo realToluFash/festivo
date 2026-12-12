@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  androidDp,
+  androidSp,
   dayLineShares,
   bandPlace,
   capChipInDisc,
@@ -9,6 +11,15 @@ import {
   dotKept,
   drawnLine,
   drawnSize,
+  drawsBelowScale,
+  drawsUnscaled,
+  cutRoom,
+  fitAsDrawn,
+  fitWordsAt,
+  lineFromLetters,
+  scaledLineHeight,
+  textLineHeight,
+  wholePixelRoom,
   besideGlyph,
   besideGlyphInPill,
   fitWidest,
@@ -27,10 +38,13 @@ import {
   titleSize,
   wordsIn,
   windowAt,
+  wrapOf,
+  wrappedLines,
   wordsRoomKey,
   wordsSlot,
   titleOnOneLine,
   wholeLineHeight,
+  wholeWordsDrawing,
 } from './textSize.ts';
 
 const AX1 = 1.786;
@@ -166,8 +180,8 @@ describe('dotKept', () => {
 });
 
 describe('piecesIn', () => {
-  it('splits a word after the hyphen it already has, keeping the hyphen on the first part', () => {
-    expect(piecesIn(['Password, two-factor, signed-in devices'])).toEqual([
+  it('splits a word after the hyphen it already has on iOS, keeping the hyphen on the first part', () => {
+    expect(piecesIn(['Password, two-factor, signed-in devices'], 'ios')).toEqual([
       'Password,',
       'two-',
       'factor,',
@@ -178,11 +192,34 @@ describe('piecesIn', () => {
   });
 
   it('keeps a word with no hyphen whole, and lists each piece once across the texts', () => {
-    expect(piecesIn(['Notifications', 'e-mail Notifications'])).toEqual([
+    expect(piecesIn(['Notifications', 'e-mail Notifications'], 'ios')).toEqual([
       'Notifications',
       'e-',
       'mail',
     ]);
+  });
+
+  it('measures a hyphenated word whole on Android, which may decline the break after its hyphen (sc-126524)', () => {
+    expect(piecesIn(['Palavra-passe, two-factor, signed-in devices'], 'android')).toEqual([
+      'Palavra-passe,',
+      'two-factor,',
+      'signed-in',
+      'devices',
+    ]);
+  });
+});
+
+describe('wrapOf on Android (sc-126524)', () => {
+  it('wraps a hyphenated word as one piece, so a line that cannot hold it whole breaks only where it ends', () => {
+    const widths = { 'Adeyemi-Okonkwo': 150, Celebrations: 110 };
+
+    expect(wrapOf('Adeyemi-Okonkwo Celebrations', widths, 264, 'android')).toEqual({
+      pieces: [[150], [110]],
+      space: 4,
+    });
+    expect(
+      wrappedLines(140, wrapOf('Adeyemi-Okonkwo Celebrations', widths, 264, 'android'), 1),
+    ).toEqual([150, 110]);
   });
 });
 
@@ -222,6 +259,198 @@ describe('fitWidest', () => {
 
   it('never steps below the default size', () => {
     expect(fitWidest(12, 25.7, 400, 118)).toBe(12);
+  });
+});
+
+describe('fitAsDrawn, Settings’ rows on a 320 dp Android phone at 200% (sc-131074)', () => {
+  // Android 14 draws a 17 sp title near 29 at 200%, though React Native is told it may draw 34.
+  it('steps a title down from its width at the start, so the size asked for is under the one Android draws', () => {
+    const size = fitAsDrawn(17, 34, 230, 270, 200);
+
+    expect(size).toBe(25);
+    expect(size).toBeLessThan(29);
+  });
+
+  it('keeps the start while the widest piece fits as Android draws it, as on main', () => {
+    expect(fitAsDrawn(17, 34, 190, 223, 200)).toBe(34);
+  });
+
+  it('is fitWidest where the text draws at its start, as on iOS', () => {
+    expect(fitAsDrawn(17, 34, 270, 270, 200)).toBe(fitWidest(17, 34, 270, 200));
+  });
+
+  it('never steps below the default size: a word too wide even there breaks at the line’s end', () => {
+    expect(fitAsDrawn(17, 34, 600, 700, 200)).toBe(17);
+  });
+});
+
+describe('wholePixelRoom, Notificações on a 320 dp Android phone at 200% (sc-131074)', () => {
+  // 540 dpi is 3.375 pixels a point; a 200.2 room is 675.675 pixels, which Android lays out in 675, and one more is the rounding a word's width read back may hide.
+  it('cuts the room to whole pixels less one, so a word measured a fraction under the room steps down', () => {
+    expect(wholePixelRoom(200.2, 3.375)).toBeCloseTo(674 / 3.375, 6);
+    expect(fitAsDrawn(17, 34, 200, 236, wholePixelRoom(200.2, 3.375))).toBeLessThan(34);
+  });
+
+  it('keeps the start for a word clear of the room by more than a pixel', () => {
+    expect(fitAsDrawn(17, 34, 198, 233, wholePixelRoom(200.2, 3.375))).toBe(34);
+  });
+
+  it('leaves an unknown room unknown', () => {
+    expect(wholePixelRoom(0, 3.375)).toBe(0);
+  });
+});
+
+describe('cutRoom, Notificações drawn on two lines on Android at 200% (sc-131074)', () => {
+  const cut = [
+    { text: 'Notificaçõe', width: 176.3 },
+    { text: 's', width: 14.1 },
+  ];
+
+  it('gives the widest line when a line ends inside a word', () => {
+    expect(cutRoom(cut)).toBe(176.3);
+  });
+
+  it('steps a word the lines cut down to the size it fits whole in the lines it was drawn in', () => {
+    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(200.2, 3.375))).toBe(32);
+    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(176.3, 3.375))).toBe(26);
+  });
+
+  it('is null when every line ends between words', () => {
+    expect(
+      cutRoom([
+        { text: 'Push e e-mail, para cada ', width: 190 },
+        { text: 'tipo de notificação', width: 150 },
+      ]),
+    ).toBeNull();
+    expect(cutRoom([{ text: 'Notificações', width: 190 }])).toBeNull();
+  });
+
+  it('keeps a word whole when its line ends after a hyphen it already has', () => {
+    expect(
+      cutRoom([
+        { text: 'Palavra-', width: 120 },
+        { text: 'passe', width: 80 },
+      ]),
+    ).toBeNull();
+    expect(
+      cutRoom([
+        { text: 'Password, ways to sign in, two-', width: 196 },
+        { text: 'factor, signed-', width: 120 },
+        { text: 'in devices', width: 90 },
+      ]),
+    ).toBeNull();
+  });
+
+  it('counts only the cut word when a hyphen break follows it', () => {
+    expect(
+      cutRoom([
+        { text: 'Notificaçõe', width: 176.3 },
+        { text: 's Palavra-', width: 150 },
+        { text: 'passe', width: 80 },
+      ]),
+    ).toBe(176.3);
+  });
+});
+
+describe('drawsBelowScale (sc-131074)', () => {
+  it('holds on Android above 100% only', () => {
+    expect(drawsBelowScale('android', 2)).toBe(true);
+    expect(drawsBelowScale('android', 1.8)).toBe(true);
+    expect(drawsBelowScale('android', 1)).toBe(false);
+    expect(drawsBelowScale('ios', 2)).toBe(false);
+  });
+});
+
+describe('wholeWordsDrawing (sc-131078, sc-140670)', () => {
+  it("draws a host's name stepped down to 16 at 200% on Android unscaled, its lines 20 apart", () => {
+    expect(wholeWordsDrawing('android', 2, 16, 16, 32)).toEqual({
+      size: 16,
+      allowFontScaling: false,
+      lineHeight: 20,
+    });
+  });
+
+  // Settings' organisation line, 13, capped under its title's 17 at 200% on a 320 dp Android phone.
+  it('draws a line capped under its title on Android unscaled, its lines spaced from the capped size', () => {
+    expect(wholeWordsDrawing('android', 2, 13, 17, 26)).toEqual({
+      size: 17,
+      allowFontScaling: false,
+      lineHeight: Math.ceil(17 * LABEL_LINE),
+    });
+  });
+
+  // A 34 page title at 200% starts at iOS's step, 43, under its full 68.
+  it('keeps a title drawn at its own step scaled on Android, its lines spaced from its letters, and draws one stepped down from it unscaled', () => {
+    expect(wholeWordsDrawing('android', 2, 34, 43, 43)).toEqual({
+      size: 34,
+      maxFontSizeMultiplier: 43 / 34,
+      lineHeight: scaledLineHeight('android', 2, 34, 43 / 34),
+    });
+    expect(wholeWordsDrawing('android', 2, 34, 40, 43)).toEqual({
+      size: 40,
+      allowFontScaling: false,
+      lineHeight: wholeLineHeight(40, 40),
+    });
+  });
+
+  // Settings' Security line, 14 at its full 28 at 200%, which Android draws at 26.
+  it('keeps a text at its full scale scaled on Android, its lines spaced from the size its letters draw at, as a stepped-down line has them', () => {
+    const full = wholeWordsDrawing('android', 2, 14, 28, 28);
+
+    expect(full).toEqual({ size: 14, maxFontSizeMultiplier: 2, lineHeight: 19 });
+    expect(androidDp(full.lineHeight, 2)).toBe(
+      wholeWordsDrawing('android', 2, 14, 26, 28).lineHeight,
+    );
+  });
+
+  it('keeps the scale, and its line height, for a text at the full scale, at 100%, and on iOS', () => {
+    for (const [os, fontScale, drawn] of [
+      ['android', 1, 16],
+      ['ios', 2, 16],
+      ['ios', 2, 24],
+    ] as const) {
+      expect(wholeWordsDrawing(os, fontScale, 16, drawn, 16 * fontScale)).toEqual({
+        size: 16,
+        maxFontSizeMultiplier: drawn / 16,
+        lineHeight: wholeLineHeight(16, drawn),
+      });
+    }
+  });
+});
+
+describe('drawsUnscaled (sc-140670)', () => {
+  it('is true on Android above 100% for a text under the size it draws at scaled, stepped down or capped', () => {
+    expect(drawsUnscaled('android', 2, 17, 26)).toBe(true);
+    expect(drawsUnscaled('android', 1.8, 16, 16 * 1.8)).toBe(true);
+    expect(drawsUnscaled('android', 2, 40, 43)).toBe(true);
+  });
+
+  it("is false at that size, a title's own step among them, at 100% and on iOS", () => {
+    expect(drawsUnscaled('android', 2, 32, 32)).toBe(false);
+    expect(drawsUnscaled('android', 2, 43, 43)).toBe(false);
+    expect(drawsUnscaled('android', 1.3, 15 * 1.3, 15 * 1.3)).toBe(false);
+    expect(drawsUnscaled('android', 1, 16, 16)).toBe(false);
+    expect(drawsUnscaled('ios', 2, 17, 26)).toBe(false);
+  });
+});
+
+describe('fitWordsAt, a 13 line capped under its 17 title at 200% on a 320 dp Android phone (sc-140670)', () => {
+  // Scaled, Android draws the widest word 180 wide; unscaled at exactly 17, as the capped line draws, it is 210.
+  const widest = { scaled: 180, atStart: 210 };
+
+  it('fits a capped start by its width at that size, and steps down where only the scaled width fits', () => {
+    const size = fitWordsAt('android', 2, 13, 17, 26, widest, 200);
+
+    expect(size).toBe(fitWidest(13, 17, 210, 200));
+    expect(size).toBeLessThan(17);
+  });
+
+  it("keeps a title's own start while its scaled width fits, as on main", () => {
+    expect(fitWordsAt('android', 2, 13, 17, 17, widest, 200)).toBe(17);
+  });
+
+  it('fits by the scaled width on iOS, where the start draws scaled', () => {
+    expect(fitWordsAt('ios', 2, 13, 17, 26, widest, 200)).toBe(17);
   });
 });
 
@@ -556,5 +785,114 @@ describe('titleOnOneLine', () => {
     expect(titleOnOneLine(300, 300)).toBe(true);
     expect(titleOnOneLine(300.5, 300)).toBe(false);
     expect(titleOnOneLine(10, 0)).toBe(false);
+  });
+});
+
+describe("Android's non-linear font scaling (sc-145604)", () => {
+  it('draws a size on its table at 200% and 180%, and between its steps along a straight line', () => {
+    expect(androidDp(14, 2)).toBe(26);
+    expect(androidDp(16, 2)).toBe(28);
+    expect(androidDp(18, 1.8)).toBeCloseTo(27.6);
+    expect(androidDp(16, 1.65)).toBeCloseTo((22 + 24) / 2 / 2 + (24.4 + 27.6) / 2 / 2);
+  });
+
+  it('scales linearly at 100%, under 103%, and past its largest step', () => {
+    expect(androidDp(16, 1)).toBe(16);
+    expect(androidDp(16, 1.02)).toBeCloseTo(16.32);
+    expect(androidDp(200, 2)).toBe(200);
+    expect(androidDp(4, 2)).toBe(8);
+  });
+
+  it('turns round: the sp that draws at a dp draws at exactly it', () => {
+    for (const fontScale of [1, 1.15, 1.3, 1.65, 1.8, 2])
+      for (const sp of [9, 13, 14, 15, 17.5, 22, 31])
+        expect(androidDp(androidSp(androidDp(sp, fontScale), fontScale), fontScale)).toBeCloseTo(
+          androidDp(sp, fontScale),
+        );
+  });
+});
+
+describe('scaledLineHeight (sc-145604)', () => {
+  it("on iOS and at 100% is main's whole line at the size drawn", () => {
+    expect(scaledLineHeight('ios', 2, 16, 2)).toBe(wholeLineHeight(16, 32));
+    expect(scaledLineHeight('ios', 2, 16, 1.5)).toBe(wholeLineHeight(16, 24));
+    expect(scaledLineHeight('android', 1, 16)).toBe(wholeLineHeight(16, 16));
+  });
+
+  it('on Android above 100% draws the line at the share of its letters as Android draws them', () => {
+    for (const [fontScale, size, multiplier, line] of [
+      [2, 14, 2, LABEL_LINE],
+      [2, 16, undefined, LABEL_LINE],
+      [1.8, 15, 1.8, LABEL_LINE],
+      [2, 13, 1.4, LABEL_LINE],
+      [2, 34, 43 / 34, 1.1],
+    ] as const) {
+      const letters = Math.min(androidDp(size, fontScale), size * (multiplier ?? Infinity));
+      const sp = scaledLineHeight('android', fontScale, size, multiplier, line);
+      const drawn = Math.min(androidDp(sp, fontScale), sp * (multiplier ?? Infinity));
+
+      expect(drawn).toBeCloseTo(Math.ceil(letters * line));
+    }
+  });
+});
+
+describe('lineFromLetters (sc-145604)', () => {
+  it('keeps a line height as it is on iOS and at 100%', () => {
+    expect(lineFromLetters('ios', 2, 15, 15 * 1.45)).toBe(15 * 1.45);
+    expect(lineFromLetters('android', 1, 15, 15 * 1.45)).toBe(15 * 1.45);
+  });
+
+  it('on Android above 100% keeps its share of the size the letters draw at', () => {
+    const sp = lineFromLetters('android', 2, 15, 15 * 1.45);
+
+    expect(androidDp(sp, 2)).toBeCloseTo(androidDp(15, 2) * 1.45);
+    expect(sp).toBeGreaterThan(15 * 1.45);
+  });
+
+  it('caps the letters and the line at the multiplier, as React Native does', () => {
+    const sp = lineFromLetters('android', 2, 15, 15 * 1.45, 1.2);
+
+    expect(Math.min(androidDp(sp, 2), sp * 1.2)).toBeCloseTo(15 * 1.2 * 1.45);
+  });
+});
+
+describe('textLineHeight, the line a Text draws with (sc-145604)', () => {
+  const label = { size: 15, wholeLines: false, scales: true, lineAsDrawn: false } as const;
+
+  it("on Android at 200% spaces a style's line height from the size its letters draw at", () => {
+    const given = { lineHeight: 15 * 1.45 };
+
+    expect(textLineHeight('android', 2, { ...label, given })).toBe(
+      lineFromLetters('android', 2, 15, 15 * 1.45),
+    );
+    expect(textLineHeight('android', 2, { ...label, given })).toBeGreaterThan(15 * 1.45);
+    expect(
+      textLineHeight('android', 2, { ...label, size: 16, given: { fontSize: 15, ...given } }),
+    ).toBe(lineFromLetters('android', 2, 15, 15 * 1.45));
+  });
+
+  it('keeps a style line height as given where it says it is drawn already, or does not scale, or on iOS', () => {
+    const given = { lineHeight: 15 * 1.45 };
+
+    expect(textLineHeight('android', 2, { ...label, lineAsDrawn: true, given })).toBe(15 * 1.45);
+    expect(textLineHeight('android', 2, { ...label, scales: false, given })).toBe(15 * 1.45);
+    expect(textLineHeight('ios', 2, { ...label, given })).toBe(15 * 1.45);
+  });
+
+  it('on Android at 200% gives whole lines the line Android draws from its letters, over a style without one', () => {
+    expect(textLineHeight('android', 2, { ...label, wholeLines: true, given: {} })).toBe(
+      scaledLineHeight('android', 2, 15),
+    );
+    expect(textLineHeight('android', 2, { ...label, wholeLines: 1.4, multiplier: 1.5 })).toBe(
+      scaledLineHeight('android', 2, 15, 1.5, 1.4),
+    );
+    expect(scaledLineHeight('android', 2, 15)).not.toBe(wholeLineHeight(15, 30));
+  });
+
+  it('draws whole lines unscaled at the size drawn, and no line where none is asked for', () => {
+    expect(textLineHeight('android', 2, { ...label, wholeLines: true, scales: false })).toBe(
+      wholeLineHeight(15, 30),
+    );
+    expect(textLineHeight('android', 2, label)).toBeUndefined();
   });
 });

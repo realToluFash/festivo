@@ -30,6 +30,6 @@ export function checkFrom(start: LeadsCheckStart): LeadsCheck {
   return start ?? 'idle';
 }
 
-/** As Organisation's sends; a state link that opens checking holds as long as its loading states do. */
+/** As Organisation's sends. A state link that opens checking holds 30 s so the flow's scroll reaches the row before the Ask opens. */
 export const CHECK_MS = 1200;
-export const CHECK_HELD_MS = 8000;
+export const CHECK_HELD_MS = 30000;

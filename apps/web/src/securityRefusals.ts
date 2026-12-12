@@ -110,6 +110,17 @@ export function forgotRefusal(error: unknown, t: TFunction): string {
     : t('recovery.limitedBody', { time: formatTimeOfDay(until, dateLocale()) });
 }
 
+/** Sign out everywhere else, refused: a limit states when it lifts, anything else that it did not go. */
+export function everywhereRefusal(error: unknown, t: TFunction): string {
+  if (!(error instanceof ApiError) || !error.is('too_many_attempts'))
+    return t('devices.everywhereFailedBody');
+  const until = liftsAt(error);
+
+  return until == null
+    ? t('devices.everywhereLimitedSoon')
+    : t('devices.everywhereLimitedBody', { time: formatTimeOfDay(until, dateLocale()) });
+}
+
 /** Set up two-factor's first code, refused. */
 export function setupRefusal(error: unknown, t: TFunction): string {
   if (error instanceof ApiError && error.is('too_many_attempts')) return twoFactorPaused(error, t);

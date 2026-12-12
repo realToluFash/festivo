@@ -13,6 +13,7 @@ import {
   cardOf,
   delivered,
   leftOutOf,
+  reachTallyOf,
   remindedOf,
   rowLines,
   sendsOffered,
@@ -98,6 +99,14 @@ describe('the roster’s Briefing lines', () => {
     const lines = rowLines(person('no_credits', 'kelechi'));
 
     expect(lines).toEqual([{ mark: 'failed', words: 'Not delivered: no credits left.' }]);
+  });
+
+  it('reads a country with no SMS price in its own words, never no reason given', () => {
+    const lines = rowLines(person('no_country_price', 'kelechi'));
+
+    expect(lines).toEqual([
+      { mark: 'failed', words: 'Not delivered: texts cannot be sent to this country.' },
+    ]);
   });
 
   it('gives every line kind its own mark', () => {
@@ -359,5 +368,21 @@ describe('the boards', () => {
       ),
     ];
     for (const one of shown) expect(one).not.toMatch(/[—→]/u);
+  });
+});
+
+describe('the Briefing tally (sc-96965, qa7 #142941)', () => {
+  it("counts a briefed person nothing can reach under Can't be reached, not under their briefing word", () => {
+    const people = [
+      { brief: 'changed' as const, notice: null },
+      { brief: 'changed' as const, notice: { kind: 'unreachable' as const } },
+      { brief: 'none' as const, notice: { kind: 'unreachable' as const } },
+      { brief: 'read' as const, notice: null },
+    ];
+
+    expect(reachTallyOf(people)).toEqual({
+      tally: { read: 1, sent: 0, changed: 1, none: 0 },
+      unreachable: 2,
+    });
   });
 });

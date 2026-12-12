@@ -1,0 +1,224 @@
+import { useEffect } from 'react';
+
+/** sc-3894's Move on one track: the places an item may go, the ripple a place causes, and what refuses it. Times are whole minutes on any one clock. */
+export interface Slot {
+  id: string;
+  title: string;
+  start: number;
+  length: number | null;
+  fixed: boolean;
+  /** Done, running or skipped. */
+  started: boolean;
+}
+
+export type Place =
+  { kind: 'after'; id: string; title: string } | { kind: 'start' } | { kind: 'end' };
+
+export interface Change {
+  id: string;
+  title: string;
+  from: number;
+  to: number;
+}
+
+export interface Collision {
+  before: string;
+  fixed: string;
+  at: number;
+}
+
+export type MoveStep =
+  | { kind: 'places' }
+  | {
+      kind: 'changes';
+      place: Place;
+      changes: Change[];
+      collisions: Collision[];
+      stale: boolean;
+    }
+  | { kind: 'outside'; place: Place; changes: Change[]; outside: Change[] };
+
+export const MW = {
+  move: 'Move',
+  moveOf: (title: string) => `Move ${title}`,
+  head: (title: string) => `Move ${title}`,
+  lead: (title: string) =>
+    `Move ‘${title}’. Everything after it shifts with it. Nothing starts on its own.`,
+  places: 'Where it goes',
+  after: (title: string) => `After ${title}`,
+  toStart: 'To the start',
+  toEnd: 'To the end',
+  leaveIt: 'Leave it',
+  moves: (n: number) => `Moves ${n} ${n === 1 ? 'item' : 'items'}:`,
+  changeSaid: (title: string, from: string, to: string) => `${title}, ${from} to ${to}`,
+  confirm: 'Move',
+  cancel: 'Cancel · Esc',
+  stale:
+    'Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.',
+  outside: (n: number) =>
+    n === 1
+      ? 'Not moved. 1 item would start outside the event’s times:'
+      : `Not moved. ${n} items would start outside the event’s times:`,
+  outsideWhy: (window: string | null) =>
+    window == null
+      ? 'A day’s items start before 05:00 the next morning. Nothing was moved.'
+      : `Starts have to be between ${window}, and before 05:00 the next morning. Nothing was moved.`,
+  collision: (before: string, fixed: string, at: string) =>
+    `${before} would run into ${fixed} at ${at}`,
+  fixedStays: 'Fixed time: it keeps its start.',
+  moved: (n: number) => `${n} ${n === 1 ? 'item' : 'items'} moved.`,
+  undoOpen: 'Undo is open for 10 seconds.',
+  undone: 'Move undone. Every time is back as it was.',
+  undoRefused: (title: string) =>
+    `Not undone. ${title} changed after the move, so the move stands.`,
+  placeAfter: 'Move after this',
+  placeFirst: 'To the start',
+  status: { done: 'Done', running: 'Now', skipped: 'Skipped' },
+} as const;
+
+const endOf = (slot: Slot, start = slot.start): number => start + (slot.length ?? 0);
+
+function lastStarted(track: readonly Slot[]): number {
+  let last = -1;
+  track.forEach((slot, at) => {
+    if (slot.started) last = at;
+  });
+
+  return last;
+}
+
+/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. An item an out-of-order start passed over has none: every place would take the started item into the ripple. */
+export function placesFor(track: readonly Slot[], id: string): Place[] {
+  const at = track.findIndex((slot) => slot.id === id);
+  const moved = track[at];
+
+  if (moved == null || moved.started) return [];
+
+  const last = lastStarted(track);
+  if (at < last) return [];
+  const from = Math.max(last, 0);
+  const after: Place[] = track
+    .slice(from)
+    .filter((_, k) => from + k !== at && from + k !== at - 1 && from + k !== track.length - 1)
+    .map((slot) => ({ kind: 'after', id: slot.id, title: slot.title }));
+
+  return [
+    ...(last === -1 && at !== 0 ? [{ kind: 'start' } as const] : []),
+    ...after,
+    ...(at !== track.length - 1 ? [{ kind: 'end' } as const] : []),
+  ];
+}
+
+export function canMove(track: readonly Slot[], id: string): boolean {
+  return placesFor(track, id).length > 0;
+}
+
+export function samePlace(a: Place, b: Place): boolean {
+  return a.kind === b.kind && (a.kind !== 'after' || (b.kind === 'after' && a.id === b.id));
+}
+
+export function placeWords(place: Place): string {
+  return place.kind === 'start'
+    ? MW.toStart
+    : place.kind === 'end'
+      ? MW.toEnd
+      : MW.after(place.title);
+}
+
+/** The ripple: the item starts when the one it is placed after ends (To the start: at the first item's start), and every item between its old and new places moves by its length. Fixed-time items never move. */
+export function changesFor(track: readonly Slot[], id: string, place: Place): Change[] {
+  const at = track.findIndex((slot) => slot.id === id);
+  const moved = track[at];
+
+  if (moved == null) return [];
+
+  const to =
+    place.kind === 'start'
+      ? -1
+      : place.kind === 'end'
+        ? track.length - 1
+        : track.findIndex((slot) => slot.id === place.id);
+  const by = moved.length ?? 0;
+  const next = new Map<string, number>();
+
+  if (to > at) {
+    for (const slot of track.slice(at + 1, to + 1))
+      if (!slot.fixed) next.set(slot.id, slot.start - by);
+    const before = track[to] as Slot;
+    next.set(moved.id, endOf(before, next.get(before.id) ?? before.start));
+  } else {
+    for (const slot of track.slice(to + 1, at)) if (!slot.fixed) next.set(slot.id, slot.start + by);
+    const before = track[to];
+    next.set(moved.id, before == null ? (track[0] as Slot).start : endOf(before));
+  }
+
+  return track
+    .flatMap((slot) => {
+      const time = next.get(slot.id);
+
+      return time == null || time === slot.start
+        ? []
+        : [{ id: slot.id, title: slot.title, from: slot.start, to: time }];
+    })
+    .sort((a, b) => a.to - b.to);
+}
+
+export function applied(track: readonly Slot[], changes: readonly Change[]): Slot[] {
+  return track
+    .map((slot) => {
+      const change = changes.find((one) => one.id === slot.id);
+
+      return change == null ? slot : { ...slot, start: change.to };
+    })
+    .sort((a, b) => a.start - b.start);
+}
+
+export function undone(changes: readonly Change[]): Change[] {
+  return changes.map((change) => ({ ...change, from: change.to, to: change.from }));
+}
+
+/** sc-1404's flag on the planned times: a fixed-time item the item before it would still be running at. */
+export function collisionsOf(track: readonly Slot[]): Collision[] {
+  return track.flatMap((slot, at) => {
+    const before = track[at - 1];
+
+    return slot.fixed && before != null && endOf(before) > slot.start
+      ? [{ before: before.title, fixed: slot.title, at: slot.start }]
+      : [];
+  });
+}
+
+/** What choosing a place shows: the list of changes, or, when a start would fall where `fits` refuses it, the refusal naming each item. */
+export function choose(
+  track: readonly Slot[],
+  id: string,
+  place: Place,
+  fits: (start: number) => boolean,
+  stale = false,
+): MoveStep {
+  const changes = changesFor(track, id, place);
+  const outside = changes.filter((change) => !fits(change.to));
+
+  if (outside.length > 0) return { kind: 'outside', place, changes, outside };
+
+  return {
+    kind: 'changes',
+    place,
+    changes,
+    collisions: collisionsOf(applied(track, changes)),
+    stale,
+  };
+}
+
+/** The night's panel has no dialog around it, so Esc is listened for here. */
+export function useEscape(on: boolean, onEscape: () => void): void {
+  useEffect(() => {
+    if (!on) return;
+    const keys = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onEscape();
+    };
+    document.addEventListener('keydown', keys);
+
+    return () => document.removeEventListener('keydown', keys);
+  }, [on, onEscape]);
+}

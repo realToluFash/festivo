@@ -327,6 +327,8 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
       members('found', 'Record found', VIEWERS.julien),
       members('lapsed', 'A claim lapsed', VIEWERS.julien),
       members('stopped', 'The claim was stopped', VIEWERS.julien),
+      members('claimManaged', 'Become the owner refused: managed elsewhere', VIEWERS.julien),
+      members('claimManagedNoReference', 'Managed elsewhere, refused with no id', VIEWERS.julien),
     ],
   },
 ];

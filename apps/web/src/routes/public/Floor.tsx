@@ -26,6 +26,7 @@ import {
   roomCourse,
   sectionsMoved,
   stageLeftBy,
+  undoStanding,
   listFormat,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -41,6 +42,7 @@ import { restoreSession, retrySession, useSessionState } from '../../session.ts'
 import { NotSignedIn } from './DoorCheckIn.tsx';
 import { shiftAddress } from './doorCheckIn.ts';
 import { useFloor } from './useFloor.ts';
+import { servingTableName as tableName } from '../app/events/servingTableName.ts';
 import './floor.css';
 
 /** Tablet landscape keeps the list beside the open table; floor.css draws the same width. */
@@ -80,6 +82,8 @@ interface SendingBack {
 
 interface Undoable {
   subject: string;
+  /** The step's kept tap: refused or dropped, it takes the Undo with it (sc-126043). */
+  tapKey: string;
   /** The stage the step left its plate at, which the Undo says it saw (sc-4028). */
   stage: PlateStage;
   line: string;
@@ -107,14 +111,6 @@ function itemsInSentence(t: TFunction, plate: ServicePlateRead): string {
   return listFormat(dateLocale(), { type: 'conjunction' }).format(
     plate.items.map((one) => one.name ?? t('service.floor.chefsChoiceInSentence')),
   );
-}
-
-function tableName(t: TFunction, { name, seats }: FloorTable): string {
-  if (name != null) return name;
-
-  return seats.length === 1
-    ? t('service.floor.seat', { seat: seats[0] })
-    : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
 }
 
 function listLine(t: TFunction, read: FloorRead): string {
@@ -196,12 +192,13 @@ function Floor({ eventId }: { eventId: string }) {
   const wide = useWide();
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
-  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [offered, setOffered] = useState<Undoable | null>(null);
   const [heard, setHeard] = useState('');
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const [yours, setYours] = useState<{ ids: string[]; moved: string | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const undo = undoStanding(offered, floor.unsaved);
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
 
   if (read != null) {
@@ -240,7 +237,10 @@ function Floor({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     if (undo == null) return;
-    const timer = setTimeout(() => setUndo(null), Math.max(0, undo.until.getTime() - Date.now()));
+    const timer = setTimeout(
+      () => setOffered(null),
+      Math.max(0, undo.until.getTime() - Date.now()),
+    );
 
     return () => clearTimeout(timer);
   }, [undo]);
@@ -266,10 +266,11 @@ function Floor({ eventId }: { eventId: string }) {
     line: string,
     reverses: FloorReversed,
   ) => {
-    void floor.tap(step, { plates: { [plate.id]: plate.stage } }).then((ok) => {
-      if (!ok) return;
-      setUndo({
+    void floor.tap(step, { plates: { [plate.id]: plate.stage } }).then((tapKey) => {
+      if (tapKey == null) return;
+      setOffered({
         subject: plate.id,
+        tapKey,
         stage: stageLeftBy(plate, reverses),
         reverses,
         line,
@@ -300,7 +301,7 @@ function Floor({ eventId }: { eventId: string }) {
                 { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
                 { plates: { [undo.subject]: undo.stage } },
               );
-              setUndo(null);
+              setOffered(null);
               setHeard(t('service.floor.undone'));
             }}
           >
@@ -331,7 +332,12 @@ function Floor({ eventId }: { eventId: string }) {
             <Strip freshness={floor.freshness} />
           </div>
           <p className="flr-moved" role="status">
-            {yours?.moved}
+            {yours?.moved != null && (
+              <>
+                <Glyph name="user" className="flr-moved-glyph" />
+                <span>{yours.moved}</span>
+              </>
+            )}
           </p>
           <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
           {!wide && undoLine}
@@ -502,7 +508,13 @@ function Group({
 }) {
   const { t } = useTranslation();
 
-  if (group.kind === 'noSection') return <p className="flr-none">{noSectionLine(t, group.lead)}</p>;
+  if (group.kind === 'noSection')
+    return (
+      <p className="flr-none">
+        <Glyph name="user" className="flr-quiet" />
+        <span>{noSectionLine(t, group.lead)}</span>
+      </p>
+    );
 
   return (
     <section className="flr-part">
@@ -660,7 +672,12 @@ function TableView({
           <h3>{t('service.floor.flaggedGuests')}</h3>
           {flagged.map((guest) => (
             <div key={guest.id} className="flr-flagged">
-              <p className="flr-strong">{seatName(t, guest)}</p>
+              <p className="flr-wrap">
+                <span className="flr-strong">{seatName(t, guest)}</span>
+                {guest.name != null && (
+                  <span className="flr-quiet">{t('service.floor.seat', { seat: guest.seat })}</span>
+                )}
+              </p>
               <FlagWords guest={guest} />
               {guest.order != null && <p>{itemsOf(t, guest.order)}</p>}
               <WordLine {...stageOf(t, guest)} />
@@ -868,7 +885,7 @@ function SendBackSheet({
         <p className="flr-quiet">
           {t('service.floor.sendBackWho', { guest: sending.guest, table: sending.table })}
         </p>
-        <div role="radiogroup" aria-labelledby="flr-sheet-title">
+        <div role="radiogroup" aria-labelledby="flr-sheet-title" className="flr-reasons">
           {SENT_BACK_REASONS.map((one) => (
             <label key={one} className="flr-reason">
               <input

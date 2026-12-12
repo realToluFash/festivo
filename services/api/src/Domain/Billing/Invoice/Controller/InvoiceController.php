@@ -55,6 +55,8 @@ final readonly class InvoiceController
         $limit = Math\clamp($query['limit'] ?? self::PAGE, 1, 200);
         // One more than asked says whether there is more, without counting them.
         $found = $this->invoiceRepository->findPageOf($account, $statuses, $query['offset'] ?? 0, $limit + 1);
+        // Three lines reading Enterprise can't be told apart once the account pays for several organisations (sc-3944).
+        $named = $this->invoiceRepository->countOrganisationsOn($account) > 1;
 
         return new JsonResponse([
             'invoices' => Vec\map(Vec\take($found, $limit), static fn (Invoice $invoice): array => [
@@ -62,6 +64,7 @@ final readonly class InvoiceController
                 'number' => $invoice->getNumber(),
                 'issuedAt' => $invoice->getIssuedAt()->format(\DATE_ATOM),
                 'whatFor' => self::whatFor($invoice),
+                'organisation' => $named && null !== $invoice->getPlan() ? $invoice->getOrganisation()?->getName() : null,
                 'total' => ['amount' => $invoice->getTotal(), 'currency' => $invoice->getCurrency()],
                 'status' => $invoice->getStatus()?->value,
             ]),

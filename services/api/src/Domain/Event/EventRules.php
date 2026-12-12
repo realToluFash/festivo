@@ -8,6 +8,7 @@ use App\Domain\Event\Model\Venue;
 use App\Domain\Organisation\Regions;
 use App\Domain\User\TimeZone\AccountTimeZone;
 use App\Entity\Event;
+use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
 use App\Http\Exception\ApiException;
@@ -36,10 +37,11 @@ final readonly class EventRules
      * @param array{name: ?string, type: ?string, startsAt: ?string, endsAt: ?string, timeZone: string, currency: string, venue?: array{name?: ?string, address?: ?string, addressId?: ?string}|null, arrivalNote?: ?string, hosts?: list<string>, replyBy?: ?string} $fields
      * @param ?string                                                                                                                                                                                                                                                 $held      the event's currency on an edit, which may stay although no longer offered
      * @param ?Venue                                                                                                                                                                                                                                                  $heldVenue the event's venue on an edit, whose address keeps its parts when sent back unchanged
+     * @param User                                                                                                                                                                                                                                                    $by        the planner saving, whose pick alone the venue may be saved with
      *
      * @return array{name: string, type: EventType, startsAt: DateTimeImmutable, endsAt: DateTimeImmutable, currency: string, venue?: ?Venue, arrivalNote?: ?string, hosts?: list<string>, replyBy?: ?DateTimeImmutable}
      */
-    public function check(array $fields, ?string $held = null, ?Venue $heldVenue = null): array
+    public function check(array $fields, User $by, ?string $held = null, ?Venue $heldVenue = null): array
     {
         $name = Str\trim($fields['name'] ?? '');
         $currency = Str\uppercase(Str\trim($fields['currency']));
@@ -69,7 +71,7 @@ final readonly class EventRules
             $violations[] = $this->violation('currency', 'validation.currency_invalid');
         }
 
-        $venue = Iter\contains_key($fields, 'venue') ? $this->venueResolver->resolve($fields['venue'], $heldVenue) : null;
+        $venue = Iter\contains_key($fields, 'venue') ? $this->venueResolver->resolve($fields['venue'], $heldVenue, $by) : null;
 
         if (null !== $venue?->name && VisibleText::tooLong($venue->name, Venue::NAME_MAXIMUM)) {
             $violations[] = $this->violation('venueName', 'validation.event_venue_name_too_long', ['{count}' => (string) Venue::NAME_MAXIMUM]);

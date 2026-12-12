@@ -104,7 +104,7 @@ final readonly class OwnerClaimMailer
                 $this->userMailer->line($linkKey, $locale, $words),
                 '--',
                 $this->userMailer->line(OwnerClaimHandler::TOLD_AS_OWNER === $told['as'] ? 'ownerClaim.footer.owner' : 'ownerClaim.footer.administrator', $locale, $words),
-            ], $words);
+            ], $words, headed: true);
         }
     }
 }

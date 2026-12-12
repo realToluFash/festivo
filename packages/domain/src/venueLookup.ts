@@ -15,9 +15,8 @@ export interface PickedAddressInput {
 
 export const ASK_AFTER_MS = 250;
 
-/** sc-80918: where the suggestions' credit links, as Stadia's terms and OpenStreetMap's licence ask. */
-export const STADIA_ATTRIBUTION = 'https://stadiamaps.com/attribution/';
-export const OSM_COPYRIGHT = 'https://www.openstreetmap.org/copyright';
+/** sc-141232: Google's logo under the suggestions, at the asset's own 98:18 and its native height, named in English in every language as Google asks. */
+export const GOOGLE_MAPS_CREDIT = { name: 'Google Maps', width: 98, height: 18 } as const;
 
 /** What the address field shows beside itself: the suggestions, the outage line, and the venue's zone offered. */
 export interface LookupSeen {

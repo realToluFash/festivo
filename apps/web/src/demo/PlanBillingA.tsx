@@ -16,9 +16,11 @@ import {
 } from '../components/SettingsParts.tsx';
 import { billingAt, methodLine, money } from './billing.ts';
 import { bannerWords, contractStart, standingOf } from './contract.ts';
-import type { Lang } from './credits.ts';
+import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
+import type { Talk } from './ComparePlans.tsx';
+import { COMPARE_WORDS, answerTalk, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
 import {
   A_WORDS,
@@ -42,6 +44,7 @@ import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
+import './supportTrial.css';
 
 const LOAD_MS = 900;
 
@@ -64,7 +67,7 @@ export function PlanBillingA({
   const w = A_WORDS[lang];
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale(lang, navigator.language), [lang]);
-  const [sample] = useState(() => sampleOf(state));
+  const [sample, setSample] = useState(() => sampleOf(state));
   const [page, setPage] = useState(sample.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
   const [refreshing, setRefreshing] = useState(false);
@@ -224,6 +227,7 @@ export function PlanBillingA({
               place={addPlace(sample)}
               method={methodName(sample, lang)}
               onCount={setShared}
+              onAlone={() => setSample(sampleOf('ba-free-left-self'))}
             />
 
             <section className="desk-block pb-card" aria-labelledby="pb-credits">
@@ -244,6 +248,16 @@ export function PlanBillingA({
                         )}
                   </p>
                   {sample.rise && <Rise lang={lang} locale={locale} />}
+                  {manages && sample.sold && (
+                    <button
+                      type="button"
+                      className="desk-text pb-disclosure"
+                      onClick={() => void navigate(billingAt('packs'))}
+                    >
+                      {CREDITS_WORDS[lang].addCredits}
+                      <Glyph name="chevdown" size={16} weight={2.4} className="pb-chevron" />
+                    </button>
+                  )}
                 </>
               )}
             </section>
@@ -351,19 +365,36 @@ function PlanCard({
   const buyerAt = (state: 'compare' | 'compare_enterprise' | 'yearly_ask') =>
     `${billingAt(state)}${taxId ? '&taxid=1' : ''}`;
   const contract = sample.source === 'invoice';
+  const trial = sample.trialEnds;
   const status = statusOf(sample, lang);
-  const talk = () => tell('Talk to us sends a request to Soirely (sc-3935).');
+  const [talked, setTalked] = useState<Talk>({ lastAt: null, say: null });
+  const talk = () => {
+    if (trial == null) {
+      tell('Talk to us sends a request to Soirely (sc-3935).');
+      return;
+    }
+    const at = Date.now();
+    const answer = answerTalk(talked.lastAt, at);
+    setTalked(
+      'sent' in answer
+        ? { lastAt: answer.sent, say: 'thanks' }
+        : { lastAt: talked.lastAt, say: { already: answer.already, at } },
+    );
+  };
+  const said = talked.say;
   const line =
     sample.plan === 'free'
       ? sample.sold
         ? null
         : w.notSold
-      : contract
-        ? w.contractUntil(shortDate(sample.renews, locale))
-        : (sample.period === 'year' ? w.yearly : w.monthly)(
-            money(PRICE[sample.period], 'USD', locale),
-            shortDate(sample.renews, locale),
-          );
+      : trial != null
+        ? w.trialEnds(shortDate(trial, locale))
+        : contract
+          ? w.contractUntil(shortDate(sample.renews, locale))
+          : (sample.period === 'year' ? w.yearly : w.monthly)(
+              money(PRICE[sample.period], 'USD', locale),
+              shortDate(sample.renews, locale),
+            );
 
   return (
     <Card>
@@ -371,9 +402,9 @@ function PlanCard({
       <div className="pb-plan-name">
         <Says>{sample.plan === 'free' ? w.free : w.enterprise}</Says>
         {status != null && (
-          <span className="pb-status">
-            {status.shape === 'lock' ? (
-              <Glyph name="lock" size={13} weight={2.4} />
+          <span className={status.shape === 'hourglass' ? 'pb-status is-trial' : 'pb-status'}>
+            {status.shape === 'lock' || status.shape === 'hourglass' ? (
+              <Glyph name={status.shape} size={13} weight={2.4} />
             ) : (
               <span className="pb-diamond" aria-hidden="true" />
             )}
@@ -382,10 +413,12 @@ function PlanCard({
         )}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
+      {trial != null && <OnCard>{w.trialAfter}</OnCard>}
       {contract && manages && <OnCard>{w.contractTalk}</OnCard>}
+      {trial != null && manages && <OnCard>{w.trialTalk}</OnCard>}
       {manages && (
         <div className="pb-steps">
-          {contract || !sample.sold ? (
+          {contract || !sample.sold || trial != null ? (
             <button type="button" className="desk-step" onClick={talk}>
               {w.talk}
             </button>
@@ -412,15 +445,30 @@ function PlanCard({
           )}
         </div>
       )}
+      {trial != null && manages && (
+        <div role="status" aria-live="polite">
+          {said != null && (
+            <OnCard>
+              {said === 'thanks'
+                ? COMPARE_WORDS[lang].thanks
+                : COMPARE_WORDS[lang].already(sentWhen(said.already, said.at, locale, lang))}
+            </OnCard>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
 
-function statusOf(sample: Sample, lang: Lang): { shape: 'diamond' | 'lock'; word: string } | null {
+function statusOf(
+  sample: Sample,
+  lang: Lang,
+): { shape: 'diamond' | 'lock' | 'hourglass'; word: string } | null {
   const words = A_WORDS[lang].status;
   if (sample.standing === 'read_only') return { shape: 'lock', word: words.readOnly };
   if (sample.standing === 'past_due')
     return { shape: 'diamond', word: sample.source === 'invoice' ? words.overdue : words.failed };
+  if (sample.trialEnds != null) return { shape: 'hourglass', word: words.trial };
 
   return null;
 }
@@ -445,6 +493,16 @@ function UsageRow({ row, lang }: { row: Row; lang: Lang }) {
           {line}
         </span>
       ))}
+      {row.parts != null && row.parts.length > 0 && (
+        <ul className="pb-parts">
+          {row.parts.map((part) => (
+            <li key={part.key} className="pb-part">
+              <span className="pb-part-name">{part.name}</span>
+              <span className="pb-part-count">{part.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {row.meter != null && (
         <span className={row.over == null ? 'pb-meter' : 'pb-meter is-over'} aria-hidden="true">
           <span className={`pb-fill w${fillStep(row.meter.used, row.meter.of)}`} />
@@ -500,6 +558,7 @@ function MethodLines({ sample, lang }: { sample: Sample; lang: Lang }) {
       </>
     );
   if (!sample.sold) return <p className="desk-line">{w.freeNeedsNone}</p>;
+  if (sample.trialEnds != null) return <p className="desk-line">{w.trialNeedsNone}</p>;
   if (sample.method == null) return <p className="desk-line">{w.noMethod}</p>;
   const line = methodLine(sample.method, lang);
 

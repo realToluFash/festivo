@@ -111,21 +111,41 @@ interface Formatter {
 /** i18next writes `{{count, number}}` in the bare language, so each client routes it through pluralLocale too (sc-15361). */
 export function followNumberLocales(formatter: Formatter): void {
   formatter.addCached('number', (lng, options) => {
-    const format = numberFormat(lng, numberOptions(options));
+    const format = numberFormat(lng, numberOptions(options as Record<string, unknown>));
 
     return (value) => format.format(value as number);
   });
 }
 
-/** i18next hands the formatter every value of the sentence too, so a `{{unit}}` beside a number became its Intl unit, which threw and left the number ungrouped (sc-114679). */
-function numberOptions(options: Intl.NumberFormatOptions): Intl.NumberFormatOptions {
-  const { unit, currency, ...rest } = options;
+const NUMBER_OPTIONS = [
+  'style',
+  'currencyDisplay',
+  'currencySign',
+  'unitDisplay',
+  'minimumIntegerDigits',
+  'minimumFractionDigits',
+  'maximumFractionDigits',
+  'minimumSignificantDigits',
+  'maximumSignificantDigits',
+  'useGrouping',
+  'notation',
+  'compactDisplay',
+  'signDisplay',
+  'roundingMode',
+  'roundingPriority',
+  'roundingIncrement',
+  'trailingZeroDisplay',
+  'numberingSystem',
+] as const;
 
-  return {
-    ...rest,
-    ...(rest.style === 'unit' ? { unit } : {}),
-    ...(rest.style === 'currency' ? { currency } : {}),
-  };
+/** i18next hands the formatter every value of the sentence and its own options too. A `{{unit}}` beside a number became its Intl unit (sc-114679), and Hermes on Android refused the rest, leaving a plural line's count ungrouped (sc-34107), so Intl gets only the options it knows. */
+function numberOptions(options: Record<string, unknown>): Intl.NumberFormatOptions {
+  const known: Record<string, unknown> = {};
+  for (const key of NUMBER_OPTIONS) if (options[key] !== undefined) known[key] = options[key];
+  if (known.style === 'unit') known.unit = options.unit;
+  if (known.style === 'currency') known.currency = options.currency;
+
+  return known as Intl.NumberFormatOptions;
 }
 
 function language(locale: string): string {

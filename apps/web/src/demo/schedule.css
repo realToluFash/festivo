@@ -110,6 +110,18 @@
   background: var(--colorAccentTint);
 }
 
+.ro-table tr.is-dragged td {
+  opacity: 0.5;
+}
+
+.ro-table tr.is-drop td {
+  box-shadow: inset 0 -3px 0 var(--colorAccent);
+}
+
+.ro-table thead tr.is-drop th {
+  box-shadow: inset 0 -3px 0 var(--colorAccent);
+}
+
 .ro-table tr.is-lit td:first-child {
   box-shadow: inset 3px 0 0 var(--colorAccent);
 }
@@ -617,6 +629,17 @@
   margin: 0;
 }
 
+.ro-unlinked:focus,
+.ro-tables h2:focus {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+/* A Dismiss that did not go through, under the notice it was for (sc-128276). */
+.ro-not-dismissed {
+  margin: var(--spaceXs) 0 0;
+}
+
 .ro-panel .mn-panel-acts {
   width: 100%;
 }
@@ -827,5 +850,70 @@
 
   .ro-course-x {
     display: inline-flex;
+  }
+}
+
+/* sc-3894's Move column: the grip and the word, the word hidden at 40rem and under where the button keeps its name. */
+.ro-table .ro-handle {
+  width: 1%;
+  padding-left: var(--spaceXs);
+  white-space: nowrap;
+}
+
+.ro-grip {
+  display: inline-flex;
+  gap: var(--spaceXxs);
+  align-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: var(--spaceXxs) var(--spaceXs);
+  border: 1px solid var(--colorControlBorder);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: 600 13px/1 var(--fontFamily);
+  cursor: grab;
+  touch-action: none;
+}
+
+.ro-grip:hover {
+  background: var(--colorRowHover);
+}
+
+.ro-grip:active {
+  cursor: grabbing;
+}
+
+.ro-mark {
+  display: inline-flex;
+  gap: var(--spaceXxs);
+  align-items: center;
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.3 var(--fontFamily);
+}
+
+.ro-drop {
+  display: inline-flex;
+  margin-left: var(--spaceXs);
+  padding: 2px var(--spaceXs);
+  border-radius: var(--radiusPill);
+  background: var(--colorAccentHover);
+  color: var(--colorInkOnDark);
+  font: 600 12px/1.3 var(--fontFamily);
+}
+
+@media (width <= 40rem) {
+  .ro-grip-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ro-grip {
+    min-width: var(--sizeHit);
+    min-height: var(--sizeHit);
+    justify-content: center;
   }
 }

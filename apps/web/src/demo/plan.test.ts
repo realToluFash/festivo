@@ -43,16 +43,17 @@ describe('Against plan (sc-89, Budget-A-Plan)', () => {
     ]);
   });
 
-  it('words each category as the board does, in the minor unit', () => {
+  it('words each category as the board does, in whole units', () => {
     expect(said()).toEqual([
-      ['Catering', 'Savour Kitchen · committed £9,000.00 · paid £0.00 · still to pay £7,500.00'],
-      ['Venue', 'The Landmark · committed £6,300.00 · paid £3,150.00 · still to pay £3,150.00'],
-      ['Flowers', 'Bloom & Co · committed £1,200.00 · £350.00 over, 41.2% · 1 cost not priced yet'],
-      ['Photography', 'Lens & Light · committed £2,400.00 · paid £800.00 · matches'],
+      ['Catering', 'Savour Kitchen · committed £9,000 · paid £0 · still to pay £7,500'],
+      ['Venue', 'The Landmark · committed £6,300 · paid £3,150 · still to pay £3,150'],
+      ['Flowers', '1 quote'],
+      ['Photography', 'Lens & Light · committed £2,400 · paid £800 · matches'],
       ['Music', 'No quote'],
-      ['Transport', 'No quote · 1 cost not priced yet'],
+      ['Transport', 'No quote'],
     ]);
-    expect(planRows().map((row) => row.vendorId)).toEqual(['v4', 'v5', 'v3', 'v6', null, null]);
+    expect(planRows().map((row) => row.vendorId)).toEqual(['v4', 'v5', null, 'v6', null, null]);
+    expect(planRows().map((row) => row.notPriced)).toEqual([0, 0, 1, 0, 0, 1]);
   });
 
   it('adds the category rows up exactly to the planned total', () => {
@@ -74,10 +75,10 @@ describe('Against plan (sc-89, Budget-A-Plan)', () => {
   });
 
   it('tells over, under and level apart in words', () => {
-    expect(varianceWords(120000, 85000)).toBe('£350.00 over, 41.2%');
-    expect(varianceWords(80000, 100000)).toBe('£200.00 under, 20.0%');
+    expect(varianceWords(120000, 85000)).toBe('£350 over, 41.2%');
+    expect(varianceWords(80000, 100000)).toBe('£200 under, 20.0%');
     expect(varianceWords(240000, 240000)).toBe('matches');
-    expect(varianceWords(5000, 0)).toBe('£50.00 over');
+    expect(varianceWords(5000, 0)).toBe('£50 over');
   });
 
   it('sets the planned per head beside what was paid to vendors per head of those who came', () => {
@@ -90,13 +91,13 @@ describe('Against plan (sc-89, Budget-A-Plan)', () => {
     expect(Math.round(AFTER.paidToVendors / AFTER.came)).toBe(22115);
   });
 
-  it('prints the client’s figures only, in the minor unit, on the 24-hour clock', () => {
+  it('prints the client’s figures only, in whole units, on the 24-hour clock', () => {
     expect(printedLine()).toBe('Printed Tue, Nov 3, 2026 at 09:41 · client figures only');
     expect(sheetFigures()).toEqual([
-      { label: 'Planned', amount: '£19,730.00' },
-      { label: 'Committed', amount: '£18,900.00' },
-      { label: 'Paid', amount: '£4,310.00' },
-      { label: 'Still to pay', amount: '£13,090.00' },
+      { label: 'Planned', amount: '£19,730' },
+      { label: 'Committed', amount: '£18,900' },
+      { label: 'Paid', amount: '£4,310' },
+      { label: 'Still to pay', amount: '£13,090' },
     ]);
   });
 
@@ -143,14 +144,14 @@ describe('Quotes not wholly in one category (sc-89, plan_across)', () => {
         'Glow Lighting',
         'Covers no budget line',
         null,
-        'committed £1,500.00 · paid £500.00 · still to pay £1,000.00',
+        'committed £1,500 · paid £500 · still to pay £1,000',
         'Nothing planned against it',
       ],
       [
         'Savour Kitchen',
         'Catering · Staffing · Hire',
         984000,
-        'committed £9,000.00 · paid £0.00 · still to pay £7,500.00',
+        'committed £9,000 · paid £0 · still to pay £7,500',
         'Not known · 1 cost not priced yet',
       ],
     ]);
@@ -185,11 +186,84 @@ describe('Quotes not wholly in one category (sc-89, plan_across)', () => {
   });
 });
 
+describe('A category with nothing priced (sc-89, plan_unpriced)', () => {
+  const sample = sampleOf('plan_unpriced');
+  const transport = () => planRows(sample).find((row) => row.category === 'transport');
+
+  it('marks the row as not priced and keeps its count, the others as priced', () => {
+    expect(transport()?.unpriced).toBe(true);
+    expect(transport()?.planned).toBe(0);
+    expect(said('plan_unpriced')[5]).toEqual(['Transport', 'No quote']);
+    expect(transport()?.notPriced).toBe(2);
+    expect(planRows(sample).filter((row) => row.unpriced)).toHaveLength(1);
+    expect(planRows().some((row) => row.unpriced)).toBe(false);
+  });
+
+  it('adds the rows up to the event, figures and counts', () => {
+    const rows = planRows(sample);
+
+    expect(rows.reduce((sum, row) => sum + row.planned, 0)).toBe(fourOf(sample).planned);
+    expect(fourOf(sample).notPriced).toBe(3);
+  });
+});
+
+describe('Two quotes wholly in one category (sc-89, plan_two_quotes)', () => {
+  const sample = sampleOf('plan_two_quotes');
+  const flowers = () => planRows(sample).find((row) => row.category === 'flowers');
+
+  it('says how many quotes the category holds, and opens none of them from its row', () => {
+    expect(said('plan_two_quotes')[2]).toEqual(['Flowers', '2 quotes']);
+    expect(flowers()?.notPriced).toBe(1);
+    expect(flowers()?.vendorId).toBeNull();
+  });
+
+  it('gives each quote its own row, by vendor name, with its figures and its Against plan', () => {
+    expect(
+      flowers()?.quotes.map((row) => [
+        row.vendor,
+        row.planned,
+        row.unpriced,
+        row.figures,
+        row.against.map((fact) => fact.words).join(' · '),
+      ]),
+    ).toEqual([
+      [
+        'Bloom & Co',
+        85000,
+        false,
+        'committed £1,200 · paid £360 · still to pay £840',
+        '£350 over, 41.2%',
+      ],
+      [
+        'Stem & Petal',
+        0,
+        true,
+        'committed £700 · paid £200 · still to pay £500',
+        'Not known · 1 cost not priced yet',
+      ],
+    ]);
+  });
+
+  it('adds the quote rows up to the category, and the rows up to the event', () => {
+    const four = fourOf(sample);
+    const rows = planRows(sample);
+    const quotes = flowers()?.quotes ?? [];
+
+    expect(quotes.reduce((sum, row) => sum + (row.planned ?? 0), 0)).toBe(flowers()?.planned);
+    expect(quotes.reduce((sum, row) => sum + row.notPriced, 0)).toBe(1);
+    expect(rows.reduce((sum, row) => sum + row.planned, 0)).toBe(four.planned);
+    expect(four.committed).toBe(fourOf(sampleOf('plan')).committed + 70000);
+    expect(
+      rows.filter((row) => row.category !== 'flowers').every((row) => row.quotes.length === 0),
+    ).toBe(true);
+  });
+});
+
 describe('Nobody has said yes (sc-89)', () => {
   it('words a quote over a plan of £0 as the amount alone, with no proportion', () => {
     expect(said('plan_zero_heads')[0]).toEqual([
       'Catering',
-      'Savour Kitchen · committed £9,000.00 · paid £0.00 · still to pay £7,500.00 · £9,000.00 over',
+      'Savour Kitchen · committed £9,000 · paid £0 · still to pay £7,500 · £9,000 over',
     ]);
   });
 

@@ -1,6 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, type RefObject, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
@@ -45,8 +52,6 @@ import {
   Initials,
   PATHS,
   Strip,
-  TabBar,
-  type TabId,
   TextAction,
   shared,
 } from './HowItsGoingParts.tsx';
@@ -62,12 +67,31 @@ import {
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
 import { GOING_ORDER } from './serviceUprightLayout.ts';
+import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  TAB_WORDS,
+  type TabLanguage,
+  tabLanguageOf,
+  undoScale,
+  undoSizeOf,
+} from '../undoDock/undoDockRules.ts';
 
+/** ?size= stands in for the device's text size on the title and the tabs, ?lang=fr for their words (sc-126439, sc-135108). */
 export function HowItsGoingRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; size?: string; lang?: string }>();
   const state = serviceStateOf(params.state);
+  const size = undoSizeOf(params.size);
+  const language = tabLanguageOf(params.lang);
 
-  return <ServiceLead key={state} start={state} />;
+  return (
+    <ServiceLead
+      key={`${state}:${size}:${language}`}
+      start={state}
+      size={size}
+      language={language}
+    />
+  );
 }
 
 const TEAM_PLACE: Partial<Record<Alert['kind'], string>> = {
@@ -125,14 +149,25 @@ export function HowItsGoingInRoom({
   );
 }
 
-function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
+function ServiceLead({
+  start,
+  size,
+  language,
+}: {
+  start: ReturnType<typeof serviceStateOf>;
+  size: ReturnType<typeof undoSizeOf>;
+  language: TabLanguage;
+}) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const scale = undoScale(size, fontScale);
+  const [titleRoom, setTitleRoom] = useState(0);
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
   const upright = kind === 'tabletPortrait';
   const [s, setS] = useState<ServiceState>(() => seed(start));
   const [said, setSaid] = useState(0);
-  const [tab, setTab] = useState<TabId>(() => (seed(start).manage ? 'service' : 'next'));
+  const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [note, setNote] = useState<{ id: string; words: string } | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const runOpener = useRef<ViewInstance | null>(null);
@@ -155,7 +190,7 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
     applyRunOut(openPanel(s.runOut, can));
   }
 
-  const tabs: TabId[] = s.manage
+  const tabs: ServiceTab[] = s.manage
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
@@ -173,16 +208,13 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
             Back
           </Text>
         </Pressable>
-        <View style={styles.header}>
-          <Text size={30} weight="bold" accessibilityRole="header">
-            {shown === 'service'
-              ? 'Service'
-              : shown === 'next'
-                ? 'Next'
-                : shown === 'floor'
-                  ? 'Floor'
-                  : 'Team'}
-          </Text>
+        <View style={styles.header} onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}>
+          <WholeTitle
+            words={TAB_WORDS[language][shown]}
+            scale={scale}
+            room={titleRoom}
+            testID="service.title"
+          />
           <Text size={15} weight="medium" style={shared.secondary}>
             {s.started ? `Mains · ${EVENT}` : EVENT}
           </Text>
@@ -289,11 +321,13 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
           )}
         </DemoOnly>
       </ScrollView>
-      <TabBar
+      <FitTabBar
         tabs={tabs}
         current={shown}
         onPick={setTab}
         bottom={Math.max(insets.bottom, tokens.spaceSm)}
+        scale={scale}
+        language={language}
       />
       <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
       <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
@@ -329,7 +363,7 @@ function Blocks({
         Sections
       </Text>
       <Text size={14} style={shared.secondary}>
-        Nobody on it first, then the most left each.
+        Sections with nobody first, then the most left for each person.
       </Text>
       {sum.sections.map((sec, i) => (
         <SectionRow key={sec.id} s={s} sec={sec} first={i === 0} apply={apply} />
@@ -414,7 +448,7 @@ function Blocks({
       ))}
     </View>
   );
-  const earlier = (
+  const earlier = sum.earlier.length > 0 && (
     <View style={shared.card}>
       <Text size={20} weight="bold" accessibilityRole="header">
         Earlier courses

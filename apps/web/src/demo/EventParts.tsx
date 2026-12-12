@@ -40,9 +40,12 @@ export function EventsShell({
   renderSide,
   told: first = null,
   fit = false,
+  renderAside,
   children,
 }: {
   renderSide: (tell: Tell, covered: boolean) => ReactNode;
+  /** sc-3982: the assistant panel, a card beside the page's own on the right. */
+  renderAside?: ((tell: Tell, covered: boolean) => ReactNode) | undefined;
   told?: string | Told | null;
   /** Fits a phone's window at 40rem and under (sc-57468): Events and Calendar. */
   fit?: boolean;
@@ -71,6 +74,7 @@ export function EventsShell({
           <main id="content" className="desk-main" inert={covered}>
             {children(tell, show)}
           </main>
+          {renderAside?.(tell, covered)}
           <div ref={setHost} className="desk-layers" />
         </DeskSearch>
         {told?.action != null ? (

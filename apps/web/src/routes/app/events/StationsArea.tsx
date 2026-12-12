@@ -32,6 +32,7 @@ import { StaffTabs } from './StaffTabs.tsx';
 import { stationLabel } from './stationWords.ts';
 import { clockWords, rangeWords, staffTimes } from './staffTimes.ts';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -128,6 +129,7 @@ export function StationsArea({ event }: { event: OrganisationEvent }) {
           </nav>
           {desk.bell}
         </div>
+        <MovedHere />
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{t('roster.title')}</h1>

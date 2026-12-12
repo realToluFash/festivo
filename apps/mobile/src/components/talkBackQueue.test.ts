@@ -13,6 +13,7 @@ vi.mock('react-native', () => ({
   AccessibilityInfo: {
     announceForAccessibility: (words: string) => native.said.push(words),
     announceForAccessibilityWithOptions: (words: string) => native.said.push(words),
+    addEventListener: () => ({ remove: () => {} }),
   },
   View: () => null,
 }));

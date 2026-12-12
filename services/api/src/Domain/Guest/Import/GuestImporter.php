@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Import;
 
 use App\Audit\Auditor;
+use App\Doctrine\BulkInserter;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Guest\Group\GuestGroupEditor;
@@ -13,19 +14,22 @@ use App\Domain\Guest\GuestEditor;
 use App\Domain\Guest\GuestListPublisher;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\GuestRules;
-use App\Domain\Guest\Model\GroupChoice;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
+use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestGroup;
+use App\Entity\GuestNeed;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\GuestSource;
 use App\Enum\NeedKind;
+use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Repository\GuestRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -34,13 +38,16 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /**
- * A spreadsheet import, every row or none, under the event's lock (sc-3781). While the organisation is read-only an event that is not live takes none of it, before anything else is checked (sc-3937). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, or an earlier row to create, as `rows.<n>.listed`; a group is settled only for a row to create or a guest who has none; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468).
+ * A spreadsheet import, every row or none, under the event's lock (sc-3781). While the organisation is read-only an event that is not live takes none of it, before anything else is checked (sc-3937). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, or an earlier row to create, as `rows.<n>.listed`; a group is settled only for a row to create or a guest who has none; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468). Created is answered as created: the live update to other open lists goes after the answer (sc-127076).
  */
 final readonly class GuestImporter
 {
     public const string IMPORTED = 'guests.imported';
+
+    private const int BATCH = 500;
 
     public function __construct(
         private GuestRepository $guestRepository,
@@ -53,21 +60,26 @@ final readonly class GuestImporter
         private GuestRules $guestRules,
         private HardLimitsInterface $hardLimits,
         private BillingReadOnlyInterface $billingReadOnly,
+        private AfterResponse $afterResponse,
+        private GuestImports $guestImports,
+        private BulkInserter $bulkInserter,
     ) {
     }
 
     /**
-     * @param non-empty-list<ImportedRow>                              $rows
-     * @param array{fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry
+     * @param non-empty-list<ImportedRow>                                                       $rows
+     * @param array{file: string, read: int, fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry and the run (sc-3783)
+     * @param IdempotencyKey                                                                    $sent   kept with what was created, in the same transaction, so a created import is never without its key
      *
      * @return array{created: list<string>, updated: int}
      */
-    public function import(Event $event, array $rows, array $counts, User $by): array
+    public function import(Event $event, array $rows, array $counts, User $by, IdempotencyKey $sent): array
     {
-        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by): array {
+        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
-            $listed = $this->guestRepository->findOnList($event);
+            $listed = $this->guestRepository->findContactsOnList($event);
+            $creatingContacts = ['emails' => [], 'mobiles' => []];
             $violations = [];
             $updates = [];
             $creating = [];
@@ -90,7 +102,7 @@ final readonly class GuestImporter
                     continue;
                 }
 
-                if (null !== self::match($listed, $row->guest) || self::twinned($creating, $row->guest)) {
+                if (self::matches($listed, $row->guest) || self::matches($creatingContacts, $row->guest)) {
                     $violations[] = $this->rowRefused(
                         $row,
                         'listed',
@@ -99,10 +111,12 @@ final readonly class GuestImporter
                     );
                 }
 
+                $creatingContacts = self::noted($creatingContacts, $row->guest);
                 $creating[] = $row;
             }
 
             $groups = [];
+            $settled = [];
             $grouping = [
                 ...$creating,
                 ...Vec\map(
@@ -112,12 +126,17 @@ final readonly class GuestImporter
             ];
 
             foreach ($grouping as $row) {
-                if (null === $row->guest->group) {
+                $choice = $row->guest->group;
+
+                if (null === $choice) {
                     continue;
                 }
 
+                $key = null !== $choice->id ? 'id ' . $choice->id : 'name ' . GuestGroupEditor::key($choice->name ?? '');
+
                 try {
-                    $groups[$row->row] = $this->guestGroupEditor->settle($event, $row->guest->group, $by);
+                    $settled[$key] ??= $this->guestGroupEditor->settle($event, $choice, $by);
+                    $groups[$row->row] = $settled[$key];
                 } catch (ApiException $refused) {
                     if (ErrorCode::ValidationFailed !== $refused->errorCode) {
                         throw $refused;
@@ -149,15 +168,6 @@ final readonly class GuestImporter
                 )) + Math\sum(Vec\values($companionsAdded)),
             );
 
-            $created = Vec\map($creating, fn (ImportedRow $row): string => $this->guestAdder
-                ->listWithin(
-                    $event,
-                    self::grouped($row->guest, $groups[$row->row] ?? null),
-                    $by,
-                    GuestSource::Spreadsheet,
-                )
-                ->getId()
-                ->toRfc4122());
             $updated = Iter\count(Vec\filter($updates, fn (array $update): bool => $this->update(
                 $update[1],
                 $update[0]->guest,
@@ -165,6 +175,19 @@ final readonly class GuestImporter
                 $companionsAdded[$update[0]->row] ?? 0,
                 $by,
             )));
+
+            $created = [];
+
+            foreach (Vec\chunk($creating, self::BATCH) as $batch) {
+                foreach ($batch as $row) {
+                    $created[] = $this->guestAdder
+                        ->listWithin($event, $row->guest, $groups[$row->row] ?? null, $by, GuestSource::Spreadsheet)
+                        ->getId()
+                        ->toRfc4122();
+                }
+
+                $this->letGo();
+            }
 
             $this->auditor->record(
                 self::IMPORTED,
@@ -182,61 +205,77 @@ final readonly class GuestImporter
                     'kept' => [null, $counts['kept']],
                 ],
             );
+            $this->guestImports->keep(
+                $event,
+                $by,
+                $sent,
+                $counts['file'],
+                ['read' => $counts['read'], 'fixed' => $counts['fixed'], 'leftOut' => $counts['skipped'] + $counts['dropped'] + $counts['kept']],
+                ['created' => $created, 'updated' => $updated],
+            );
             $this->entityManager->flush();
 
             return ['created' => $created, 'updated' => $updated];
         });
 
-        $this->guestListPublisher->publish($event);
+        $this->afterResponse->defer(fn () => $this->publish($event->getId()));
 
         return $done;
     }
 
-    /** @param list<Guest> $listed */
-    private static function match(array $listed, NewGuest $new): ?Guest
+    /** Once the host has their answer, which nothing here can change (sc-127076), and with the import's memory given back first: reading a list at the ceiling needs the room. */
+    private function publish(Uuid $eventId): void
     {
-        $email = null === $new->email ? null : Str\lowercase($new->email);
+        $this->entityManager->clear();
+        \gc_collect_cycles();
+        \gc_mem_caches();
+        $event = $this->entityManager->find(Event::class, $eventId);
 
-        return Iter\search($listed, static function (Guest $guest) use ($email, $new): bool {
-            $theirs = $guest->getEmail();
-
-            return
-                null !== $email
-                && null !== $theirs
-                && Str\lowercase($theirs) === $email
-                || null !== $new->mobile
-                && $guest->getMobile() === $new->mobile
-            ;
-        });
+        if (null !== $event) {
+            $this->guestListPublisher->publishChanged($event);
+        }
     }
 
-    /** @param list<ImportedRow> $earlier */
-    private static function twinned(array $earlier, NewGuest $new): bool
+    /** @param array{emails: array<string, true>, mobiles: array<string, true>} $contacts */
+    private static function matches(array $contacts, NewGuest $new): bool
     {
-        $email = null === $new->email ? null : Str\lowercase($new->email);
-
-        return Iter\any($earlier, static fn (ImportedRow $row): bool => (
-            null !== $email
-            && null !== $row->guest->email
-            && Str\lowercase($row->guest->email) === $email
+        return
+            null !== $new->email
+            && isset($contacts['emails'][Str\lowercase($new->email)])
             || null !== $new->mobile
-            && $row->guest->mobile === $new->mobile
-        ));
+            && isset($contacts['mobiles'][$new->mobile])
+        ;
     }
 
-    private static function grouped(NewGuest $new, ?GuestGroup $group): NewGuest
+    /**
+     * @param array{emails: array<string, true>, mobiles: array<string, true>} $contacts
+     *
+     * @return array{emails: array<string, true>, mobiles: array<string, true>}
+     */
+    private static function noted(array $contacts, NewGuest $new): array
     {
-        return new NewGuest(
-            $new->fullName,
-            $new->nameKey,
-            $new->email,
-            $new->mobile,
-            $new->companions,
-            $new->language,
-            $new->needs,
-            $new->companionNeeds,
-            null === $group ? null : new GroupChoice($group->getId()->toRfc4122(), null),
-        );
+        if (null !== $new->email) {
+            $contacts['emails'][Str\lowercase($new->email)] = true;
+        }
+
+        if (null !== $new->mobile) {
+            $contacts['mobiles'][$new->mobile] = true;
+        }
+
+        return $contacts;
+    }
+
+    /** Writes what is held so far, the new people, their needs and the audit entries many rows to a statement, so a file at the row limit is answered in time (sc-134129); then lets go of them, so it fits in a request's memory. The event, the host and the groups stay held. */
+    private function letGo(): void
+    {
+        $this->bulkInserter->insertHeld([Guest::class, GuestNeed::class, AuditEntry::class]);
+        $held = $this->entityManager->getUnitOfWork()->getIdentityMap();
+
+        foreach ([Guest::class, GuestNeed::class, AuditEntry::class] as $class) {
+            foreach ($held[$class] ?? [] as $entity) {
+                $this->entityManager->detach($entity);
+            }
+        }
     }
 
     private function companionsAdded(Guest $guest, NewGuest $new): int

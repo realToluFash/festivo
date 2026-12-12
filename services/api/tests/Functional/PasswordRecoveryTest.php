@@ -258,6 +258,21 @@ final class PasswordRecoveryTest extends ApiTestCase
         self::assertStringContainsString('>' . $words . '</a>', $html);
     }
 
+    #[Test]
+    #[DataProvider('locales')]
+    public function itsHeadingLineTakesTheHeadingLookAndThePreviewSkipsIt(string $locale, string $words, string $colon, string $body): void
+    {
+        $this->account('folake@example.com');
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $locale);
+
+        $this->requestLink('folake@example.com');
+        $html = (string) $this->lastEmail()->getHtmlBody();
+
+        self::assertSame(1, \substr_count($html, '<h1'));
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;line-height:32px;font-weight:bold;[^"]*">' . \preg_quote($words, '/') . '<\/h1>/u', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">' . \preg_quote(\htmlspecialchars($body, \ENT_QUOTES | \ENT_HTML5), '/') . '&#847;/u', $html);
+    }
+
     /** @return iterable<string, array{string, string, string, string, string, string}> */
     public static function locales(): iterable
     {

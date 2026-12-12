@@ -36,16 +36,15 @@ final readonly class KitchenStationList
         $places = Dict\from_entries(Vec\map($this->staffStationRepository->findPlaces($event), static fn (StaffStation $one): array => [$one->getId()->toRfc4122(), $one]));
         $people = Dict\map($places, $this->staffMemberRepository->findOnStation(...));
         $isTheirs = fn (StaffMember $one): bool => $this->serviceTables->isTheirs($one, $viewer);
-        $yours = null;
+        $yours = [];
         $entry = null;
 
         foreach ($served['stops'] as $stop) {
-            $entry = Iter\search($people[$stop['id']] ?? [], $isTheirs);
+            $theirs = Iter\search($people[$stop['id']] ?? [], $isTheirs);
 
-            if (null !== $entry) {
-                $yours = $stop['id'];
-
-                break;
+            if (null !== $theirs) {
+                $entry ??= $theirs;
+                $yours[] = $stop['id'];
             }
         }
 
@@ -63,7 +62,8 @@ final readonly class KitchenStationList
                 'name' => $stop['name'],
                 'people' => Vec\map($people[$stop['id']] ?? [], static fn (StaffMember $one): array => ['id' => $one->getId()->toRfc4122(), 'name' => $one->getFullName(), 'you' => $one === $entry]),
             ]),
-            'yours' => $yours,
+            'yours' => $yours[0] ?? null,
+            'allYours' => $yours,
             'fired' => Vec\filter_nulls(Vec\map($served['courses'], static function (array $one) use ($firedAt): ?array {
                 $id = $one['course']->getId()->toRfc4122();
                 $at = $firedAt[$id] ?? null;

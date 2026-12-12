@@ -45,6 +45,7 @@ final readonly class EventEditor
 
     public function __construct(
         private EventRules $eventRules,
+        private VenueResolver $venueResolver,
         private EventAmounts $eventAmounts,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -75,11 +76,17 @@ final readonly class EventEditor
             throw new ApiException(ErrorCode::PreconditionRequired, 'event.version_required');
         }
 
-        return $this->entityManager->wrapInTransaction(function () use ($event, $ifMatch, $by, $fields): Event {
+        $edited = $this->entityManager->wrapInTransaction(function () use ($event, $ifMatch, $by, $fields): Event {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
 
             return $this->finishedBriefings->keeping($event, fn (): Event => $this->editLocked($event, $ifMatch, $by, $fields));
         });
+
+        if (Iter\contains_key($fields, 'venue')) {
+            $this->venueResolver->saved(EventVenue::of($edited), $by);
+        }
+
+        return $edited;
     }
 
     /** @param array{name?: string, type?: ?string, startsAt?: string, endsAt?: string, timeZone?: string, currency?: string, venue?: array{name?: ?string, address?: ?string, addressId?: ?string}|null, arrivalNote?: ?string, hosts?: list<string>, replyBy?: ?string} $fields */
@@ -105,7 +112,7 @@ final readonly class EventEditor
             ...Iter\contains_key($fields, 'arrivalNote') ? ['arrivalNote' => $fields['arrivalNote']] : [],
             ...Iter\contains_key($fields, 'hosts') ? ['hosts' => $fields['hosts']] : [],
             ...Iter\contains_key($fields, 'replyBy') ? ['replyBy' => $fields['replyBy']] : [],
-        ], $event->getCurrency(), EventVenue::of($event));
+        ], $by, $event->getCurrency(), EventVenue::of($event));
         $wasClosed = ReplyDeadline::of($event)?->passedAt($this->clock->now()) ?? false;
 
         if ($checked['currency'] !== $event->getCurrency()) {

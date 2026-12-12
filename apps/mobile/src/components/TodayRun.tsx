@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -9,7 +9,7 @@ import { Glass } from './Glass.tsx';
 import { Glyph } from './Glyph.tsx';
 import { readOut } from './ReadOut.tsx';
 import { tokens } from '../theme/tokens.ts';
-import { LABEL_LINE, dotKept, wholeLineHeight } from '../layout/textSize.ts';
+import { LABEL_LINE, dotKept } from '../layout/textSize.ts';
 import { dayChipRoom, liveChipRoom, openRoom } from '../layout/liveCoverFit.ts';
 import type { Now } from '../kit/today.ts';
 import { railLabels, type RunNow } from '../kit/todayRun.ts';
@@ -92,15 +92,6 @@ export function CoverLine({
   onDrawn?: ((size: number) => void) | undefined;
   children: string;
 }) {
-  const [drawn, setDrawn] = useState<number | null>(null);
-  const report = useCallback(
-    (at: number) => {
-      setDrawn(at);
-      onDrawn?.(at);
-    },
-    [onDrawn],
-  );
-
   return (
     <CappedWholeWords
       {...look}
@@ -108,8 +99,8 @@ export function CoverLine({
       room={room}
       under={under}
       breakAfterHyphens
-      onDrawn={report}
-      style={[look.style, drawn != null && { lineHeight: wholeLineHeight(size, drawn, line) }]}
+      line={line}
+      onDrawn={onDrawn}
     >
       {children}
     </CappedWholeWords>

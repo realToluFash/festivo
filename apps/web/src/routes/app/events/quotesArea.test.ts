@@ -4,6 +4,7 @@ import {
   type EventQuote,
   type OfferedVendor,
 } from '@soirely/api-client';
+import { markProblems, sentAmount } from '@soirely/domain';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -25,7 +26,6 @@ import {
   keptOf,
   madeInset,
   madeProblems,
-  markProblems,
   paidDifference,
   paidLine,
   reasonProblem,
@@ -35,9 +35,9 @@ import {
   paymentProblems,
   quoteProblems,
   quoteRefusedAt,
+  quoteWords,
   paymentRefusedAt,
   scheduleOf,
-  sentAmount,
   todayIn,
   vendorLine,
   vendorPagePath,
@@ -386,7 +386,7 @@ describe('marking paid', () => {
 
   it('refuses a blank or zero amount, a day ahead and a reference over 100', () => {
     const problems = markProblems(
-      t,
+      quoteWords(t),
       { amount: '0', paidOn: '2026-11-20', reference: 'r'.repeat(101) },
       AT,
     );
@@ -397,7 +397,7 @@ describe('marking paid', () => {
     );
     expect(problems.reference).toBe('Shorten the reference to 100 characters or fewer.');
     expect(
-      markProblems(t, { amount: '3,200.50', paidOn: '2026-11-19', reference: '' }, AT),
+      markProblems(quoteWords(t), { amount: '3,200.50', paidOn: '2026-11-19', reference: '' }, AT),
     ).toEqual({});
   });
 

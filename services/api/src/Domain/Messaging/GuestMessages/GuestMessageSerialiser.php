@@ -11,6 +11,7 @@ use App\Enum\EventPhase;
 use App\Enum\MailProviderReport;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\NotificationHold;
 use App\Enum\ScheduledNotificationStatus;
 use App\Enum\SmsFailureReason;
 use DateInterval;
@@ -164,7 +165,7 @@ final readonly class GuestMessageSerialiser
                 SELECT source_id,
                        COUNT(DISTINCT recipient_id) AS total,
                        COUNT(DISTINCT recipient_id) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
-                       COUNT(*) FILTER (WHERE status = :pending) AS queued
+                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
                 GROUP BY source_id
@@ -173,6 +174,7 @@ final readonly class GuestMessageSerialiser
                 'sent' => NotificationDeliveryStatus::Sent->value,
                 'bounced' => MailProviderReport::Bounced->value,
                 'pending' => NotificationDeliveryStatus::Pending->value,
+                'credits' => NotificationHold::Credits->value,
                 'type' => $type,
                 'ids' => $sourceIds,
                 'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
@@ -217,10 +219,14 @@ final readonly class GuestMessageSerialiser
         return Iter\count(Vec\unique(Vec\map($arrived, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))));
     }
 
-    /** @param list<array<string, mixed>> $deliveries */
+    /**
+     * A delivery held for credits waits on a person, possibly for days, so it is not sending (sc-3932).
+     *
+     * @param list<array<string, mixed>> $deliveries
+     */
     public static function sending(array $deliveries): bool
     {
-        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state']);
+        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state'] && NotificationHold::Credits->value !== $delivery['held']);
     }
 
     /**

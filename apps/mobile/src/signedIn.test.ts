@@ -1,4 +1,4 @@
-import type { InvitationPreview } from '@soirely/api-client';
+import { ApiError, type InvitationPreview } from '@soirely/api-client';
 import { rememberedEntry } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   myInvitations: vi.fn(async (): Promise<InvitationPreview[]> => []),
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
+  event: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const shown = vi.hoisted(() => ({ language: 'en' }));
@@ -54,6 +55,7 @@ const { HOME_TAPPED } = await import('./kit/appNav.ts');
 const { useInvitationAnswers, useWaitingInvitations } = await import('./invitations.ts');
 const { waitingInvitations } = await import('@soirely/domain');
 const { default: i18next } = await import('i18next');
+const { holdScreen, takeHeldScreen } = await import('./heldScreen.ts');
 
 const account = {
   id: 'usr_1',
@@ -72,6 +74,7 @@ const organisation = {
   locale: 'en',
   plan: 'free' as const,
   subscription: { status: 'active' as const, periodEnd: null, retryAt: null, readOnlyAt: null },
+  features: [],
   currency: 'NGN',
   timezone: 'Africa/Lagos',
   role: { id: 'role_1', seededAs: 'owner', name: null },
@@ -127,6 +130,24 @@ describe('"Sign out" on the Settings list and the "This device" row', () => {
     await settle();
 
     expect(storage.multiRemove).toHaveBeenCalledWith(['door.list.evt_1', 'door.waiting.evt_1']);
+  });
+
+  it("leaves no event's budget figures for the next person on this device (sc-93)", async () => {
+    storage.getAllKeys.mockResolvedValue([
+      'budget.figures.evt_1',
+      'budget.figures.evt_2',
+      'soirely.organisation',
+    ]);
+
+    signOutHere();
+    await settle();
+    storage.getAllKeys.mockResolvedValue([]);
+
+    expect(storage.multiRemove).toHaveBeenCalledWith([
+      'budget.figures.evt_1',
+      'budget.figures.evt_2',
+    ]);
+    expect(storage.multiRemove.mock.calls.flat(2)).not.toContain('soirely.organisation');
   });
 
   it('opens welcome with no "You were signed out" banner', async () => {
@@ -198,9 +219,11 @@ describe('opening the signed-in home at launch', () => {
     const doorCode = { ...account, verified: false };
     api.me.mockResolvedValue(doorCode);
     api.organisationsWithPaused.mockRejectedValue(new Error('account_unverified'));
+    holdScreen('/calendar');
 
     await expect(launchSignedIn()).resolves.toBe(true);
     expect(useSignedIn()).toMatchObject({ account: doorCode, organisation: null });
+    expect(takeHeldScreen()).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
 
     api.organisationsWithPaused.mockClear();
@@ -837,5 +860,64 @@ describe('a phone shared by several accounts (sc-86373)', () => {
     await signsIn('usr_x', [beta], [pausedAlpha]);
     const paused = useSignedIn();
     expect(paused.pausedIn?.id).toBe('org_a');
+  });
+});
+
+describe('a budget kept for reading with no connection (sc-93)', () => {
+  const keptFor = (organisationId: string) => {
+    storage.getAllKeys.mockResolvedValue(['budget.figures.evt_9', 'soirely.organisation']);
+    storage.getItem.mockImplementation((async (key: string) =>
+      key === 'budget.figures.evt_9' ? JSON.stringify({ organisationId }) : null) as never);
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    api.me.mockResolvedValue(account);
+    api.organisationsWithPaused.mockResolvedValue({ organisations: [organisation], paused: [] });
+    await reloadSignedIn();
+    await settle();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    storage.getAllKeys.mockResolvedValue([]);
+    storage.getItem.mockImplementation(async () => null);
+  });
+
+  it('goes at launch when its organisation is no longer the person’s', async () => {
+    keptFor('org_gone');
+    await reloadSignedIn();
+    await settle();
+
+    expect(storage.removeItem).toHaveBeenCalledWith('budget.figures.evt_9');
+  });
+
+  it('goes at the next organisations read once the person can no longer read the event, its page never opened again', async () => {
+    keptFor('org_1');
+    api.organisationsWithPaused.mockResolvedValue({
+      organisations: [{ ...organisation, permissions: ['events.read'] }],
+      paused: [],
+    });
+    api.event.mockRejectedValue(
+      new ApiError({ type: 'about:blank', title: 'Not found', status: 404 }),
+    );
+    await rereadOrganisations();
+    await settle();
+
+    expect(api.event).toHaveBeenCalledWith('evt_9');
+    expect(storage.removeItem).toHaveBeenCalledWith('budget.figures.evt_9');
+  });
+
+  it('stays while the person still reads the event', async () => {
+    keptFor('org_1');
+    api.organisationsWithPaused.mockResolvedValue({
+      organisations: [{ ...organisation, permissions: ['events.read'] }],
+      paused: [],
+    });
+    api.event.mockResolvedValue({ permissions: ['budget.read'] });
+    await rereadOrganisations();
+    await settle();
+
+    expect(storage.removeItem).not.toHaveBeenCalledWith('budget.figures.evt_9');
   });
 });

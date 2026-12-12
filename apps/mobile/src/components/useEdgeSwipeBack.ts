@@ -26,7 +26,7 @@ function edgeSwipe(onDrag: (dragging: boolean) => void): {
   const shift = new Animated.Value(0);
   let latest = { onBack: () => {}, width: 0 };
   const settle = () =>
-    Animated.spring(shift, { toValue: 0, useNativeDriver: false, bounciness: 0 }).start(() =>
+    Animated.spring(shift, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start(() =>
       onDrag(false),
     );
   const { panHandlers } = PanResponder.create({

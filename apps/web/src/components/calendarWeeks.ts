@@ -1,5 +1,6 @@
 import {
   type CalendarCell,
+  type CalendarConsultation,
   type CalendarEvent,
   type CalendarItem,
   type CalendarMonth,
@@ -42,10 +43,11 @@ export interface CalEvent extends CalendarEvent {
   photo: CardPhoto | null;
 }
 
-export type Item = CalendarItem<CalEvent>;
+export type Item = CalendarItem<CalEvent, CalendarConsultation>;
 export type EventItem = Extract<Item, { kind: 'event' }>;
 export type MarkItem = Extract<Item, { kind: 'milestone' }>;
-export type Cell = CalendarCell<CalEvent>;
+export type MeetingItem = Extract<Item, { kind: 'consultation' }>;
+export type Cell = CalendarCell<CalEvent, CalendarConsultation>;
 
 export function readKept(kept: string): CalendarPlace | null {
   try {
@@ -66,6 +68,8 @@ export function keep(kept: string, place: string): boolean {
 }
 
 export function itemKey(item: Item): string {
+  if (item.kind === 'consultation') return `consultation|${item.consultation.id}`;
+
   return item.kind === 'event'
     ? `event|${item.event.id}`
     : `mark|${item.event.id}|${item.milestone.at}|${item.milestone.title}`;
@@ -98,7 +102,7 @@ export interface Bar {
 export interface Mark {
   kind: 'mark';
   key: string;
-  item: MarkItem;
+  item: MarkItem | MeetingItem;
   row: number;
   from: number;
 }
@@ -134,7 +138,7 @@ export function weekOf(cells: readonly Cell[]): Week {
   fits.forEach(({ slots }, at) => {
     slots.forEach((item, row) => {
       if (item == null) return;
-      if (item.kind === 'milestone') {
+      if (item.kind !== 'event') {
         pieces.push({ kind: 'mark', key: itemKey(item), item, row, from: at });
         return;
       }
@@ -378,7 +382,7 @@ export function weekdayShort(day: string, locale: string): string {
 
 export function timeOf(
   t: TFunction,
-  event: CalEvent,
+  event: { timeZone: string },
   moment: string,
   zone: string,
   locale: string,
@@ -399,6 +403,8 @@ export function daysOf(t: TFunction, item: EventItem, locale: string, now: Date)
 }
 
 export function rowLine(t: TFunction, item: Item, zone: string, locale: string, now: Date): string {
+  if (item.kind === 'consultation')
+    return timeOf(t, item.consultation, item.consultation.startsAt, zone, locale);
   if (item.kind === 'milestone') return timeOf(t, item.event, item.milestone.at, zone, locale);
 
   const time = timeOf(t, item.event, item.event.startsAt, zone, locale);
@@ -434,6 +440,30 @@ export function barLabel(
 
 export function markWords(item: MarkItem, locale: string): string {
   return `${formatEventClock(item.milestone.at, item.event.timeZone, locale)} ${item.milestone.title}`;
+}
+
+export function meetingTitle(t: TFunction, item: MeetingItem): string {
+  return t('calendar.consultationLine', {
+    client: item.consultation.clientName ?? t('enquiries.erase.erasedEnquiry'),
+  });
+}
+
+export function meetingWords(t: TFunction, item: MeetingItem, locale: string): string {
+  const { startsAt, timeZone } = item.consultation;
+
+  return `${formatEventClock(startsAt, timeZone, locale)} ${meetingTitle(t, item)}`;
+}
+
+export function meetingLabel(
+  t: TFunction,
+  item: MeetingItem,
+  zone: string,
+  locale: string,
+): string {
+  return t('calendar.markLabel', {
+    title: meetingTitle(t, item),
+    time: timeOf(t, item.consultation, item.consultation.startsAt, zone, locale),
+  });
 }
 
 export function markLabel(t: TFunction, item: MarkItem, zone: string, locale: string): string {

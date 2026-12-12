@@ -2,18 +2,28 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { useCurrentPlace, useLinkMove } from '../OrgSwitcher.tsx';
 import { EventGone } from './EventGone.tsx';
-import { type LinkState, type Load, LOAD_MS, answerOf, eventOrgOf, moveOf } from './EventLink.ts';
+import {
+  type AreaLinkState,
+  type Load,
+  LOAD_MS,
+  WORKING_IN,
+  answerOf,
+  eventOrgOf,
+  moveOf,
+} from './EventLink.ts';
 import { EventScreen } from './EventPage.tsx';
 import type { Opened } from './opener.ts';
 
-/** /demo/events/[id]?link=: the event opened from its link while working in Ire Events; the account moves only once it has loaded (sc-80863). */
+/** /demo/events/[id]?link=: the event opened from its link while working in Ire Events; the account moves only once it has loaded (sc-80863). With ?area=messages the link opens Messages, as every area's does (sc-133431). */
 export function EventLinkPage({
   id,
   state,
+  area = null,
   opened,
 }: {
   id: string | undefined;
-  state: LinkState;
+  state: AreaLinkState;
+  area?: 'messages' | null;
   opened?: Opened | undefined;
 }) {
   const { start, move } = useLinkMove();
@@ -44,7 +54,7 @@ export function EventLinkPage({
         key="failed"
         id={id}
         state={null}
-        area={null}
+        area={area}
         opened={opened}
         failed={() => {
           setAttempt((count) => count + 1);
@@ -58,9 +68,10 @@ export function EventLinkPage({
       key={load}
       id={id}
       state={load === 'loading' ? 'loading' : null}
-      area={null}
+      area={area}
+      messages={state === 'refused' ? 'forbidden' : null}
       opened={opened}
-      linked={load === 'loaded'}
+      linked={load === 'loaded' && eventOrgOf(state) !== WORKING_IN}
     />
   );
 }

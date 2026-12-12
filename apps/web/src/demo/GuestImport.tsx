@@ -9,6 +9,7 @@ import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { CLOCKS, type SampleEvent, sampleEvent } from './events.ts';
 import {
+  type Bulks,
   COLUMNS,
   COMPANIONS_IN_FILE,
   type Column,
@@ -22,29 +23,48 @@ import {
   type Import,
   type ImportStart,
   KEPT_CREATED,
+  type Like,
   MEANINGS,
   type Meaning,
   type Problem,
   SHEETS,
   STEPS,
   type Step,
+  applyLike,
+  type Summary,
+  type Verb,
   choose,
   columnCounts,
   decide,
   decidedFix,
   firstMissing,
   fixesOf,
+  forgetRow,
   importStart,
   importStateOf,
+  likeCounts,
+  likeOffer,
+  likeRows,
   limitRefusal,
   missingOf,
+  refuseGone,
+  refuseGoneTwo,
+  refuseValue,
   sampleImport,
   shown,
+  shownHeld,
   summaryOf,
+  verbOf,
   undo,
+  undoPress,
+  type Will,
+  willOf,
 } from './guestImport.ts';
 import { WEDDING } from './guests.ts';
 import { GW } from './guestsWords.ts';
+import { ImportsSoFar, RunsLayers } from './ImportRuns.tsx';
+import { type RunsStart, runsStart } from './importRuns.ts';
+import { type Runs, useRuns } from './useImportRuns.ts';
 import { LimitRefusal } from './LimitReached.tsx';
 import type { Role } from './limitReached.ts';
 import './guests.css';
@@ -59,12 +79,13 @@ const KEPT_UNTIL = '8 December';
 /** sc-3781: /demo/guests/import, the four steps at a desk inside the event, by ?state=. */
 export function GuestImport() {
   const [params] = useSearchParams();
-  const state = importStateOf(params.get('state'));
+  const raw = params.get('state') ?? '';
+  const state = importStateOf(raw);
 
-  return <ImportAt key={state} start={importStart(state)} />;
+  return <ImportAt key={raw} start={importStart(state)} runs={runsStart(raw, CLOCKS.rest)} />;
 }
 
-function ImportAt({ start }: { start: ImportStart }) {
+function ImportAt({ start, runs }: { start: ImportStart; runs: RunsStart }) {
   const [event] = useState(() => sampleEvent(WEDDING));
 
   if (event == null) return null;
@@ -75,7 +96,7 @@ function ImportAt({ start }: { start: ImportStart }) {
         <EventSidebar event={event} area="guests" now={CLOCKS.rest} tell={tell} inert={covered} />
       )}
     >
-      {(tell) => <ImportPage event={event} start={start} tell={tell} />}
+      {(tell) => <ImportPage event={event} start={start} runsAt={runs} tell={tell} />}
     </EventsShell>
   );
 }
@@ -83,12 +104,15 @@ function ImportAt({ start }: { start: ImportStart }) {
 function ImportPage({
   event,
   start,
+  runsAt,
   tell,
 }: {
   event: SampleEvent;
   start: ImportStart;
+  runsAt: RunsStart;
   tell: Tell;
 }) {
+  const runs = useRuns(runsAt, event, CLOCKS.rest, tell);
   const [step, setStep] = useState<Step>(start.step);
   const [file, setFile] = useState<FileView>(start.file);
   const [columns, setColumns] = useState<readonly Column[]>(start.columns);
@@ -103,6 +127,9 @@ function ImportPage({
   const [on, setOn] = useState<Import>(start.on);
   const [reopened, setReopened] = useState(start.reopened);
   const [discarding, setDiscarding] = useState(start.discarding);
+  const [said, setSaid] = useState(start.said);
+  const [held, setHeld] = useState(start.held);
+  const [bulks, setBulks] = useState<Bulks>(start.bulks);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -133,6 +160,7 @@ function ImportPage({
   function openRows(to: Filter, rows: readonly Problem[]): void {
     setStep('fix');
     setFilter(to);
+    setHeld(null);
     const first = rows[0];
     if (first == null) return;
     window.setTimeout(() => {
@@ -140,11 +168,48 @@ function ImportPage({
     }, 0);
   }
 
+  function fixOf(row: number, key: string): string {
+    const problem = on.problems.find((one) => one.row === row);
+
+    return problem == null ? '' : (fixesOf(problem).find((fix) => fix.key === key)?.label ?? '');
+  }
+
+  function decideRow(row: number, key: string): void {
+    const next = decide(decisions, row, key);
+    setDecisions(next);
+    setHeld(likeRows(on.problems, next, row).length > 0 ? row : null);
+  }
+
+  function undoRow(row: number): void {
+    setDecisions((was) => undo(was, row));
+    setBulks((was) => forgetRow(was, row));
+    tell(IW.undone(row));
+  }
+
+  function applyRows(row: number): void {
+    const key = decisions[row];
+    if (key == null) return;
+    const rows = likeRows(on.problems, decisions, row);
+    const next = applyLike(decisions, rows, key);
+    setDecisions(next);
+    setBulks((was) => ({ ...was, [row]: { key, rows } }));
+    setSaid(IW.liked(fixOf(row, key), rows.length, summaryOf(on, next).open));
+  }
+
+  function undoAll(row: number): void {
+    const next = undoPress(decisions, bulks, row);
+    setDecisions(next.decisions);
+    setBulks(next.bulks);
+    setSaid(IW.undoneAll(next.back.length, summaryOf(on, next.decisions).open));
+  }
+
   function discardKept(): void {
     setDiscarding(false);
     setOn(sampleImport());
     setReopened(false);
     setDecisions({});
+    setBulks({});
+    setHeld(null);
     setFilter('all');
     setColumns(COLUMNS);
     setKept(0);
@@ -160,9 +225,25 @@ function ImportPage({
     }
     setBusy(true);
     setFailed(false);
+    setSaid('');
     timer.current = window.setTimeout(() => {
       setBusy(false);
-      if (outcome === 'fails') setFailed(true);
+      const verb = verbOf(summary) === 'update' ? 'update' : 'create';
+      const refused =
+        outcome === 'value'
+          ? refuseValue(on, decisions, verb)
+          : outcome === 'several'
+            ? (refuseGoneTwo(on, decisions) ?? refuseGone(on, decisions, 'nobody'))
+            : outcome === 'nobody' || outcome === 'other'
+              ? refuseGone(on, decisions, outcome)
+              : null;
+      if (refused != null) {
+        setOn(refused.on);
+        setDecisions(refused.decisions);
+        setOutcome('ok');
+        setSaid(IW.reopened(refused.rows, verb));
+        openRows('open', shown(refused.on.problems, refused.decisions, 'open'));
+      } else if (outcome === 'fails') setFailed(true);
       else if (outcome === 'plan' || outcome === 'ceiling') setRefusing(true);
       else {
         setKept(keep ? summary.open : 0);
@@ -200,10 +281,14 @@ function ImportPage({
           </nav>
           <DemoBell tell={tell} />
         </div>
-        <StepBar step={step} created={step === 'file' ? null : summary.created} />
+        <StepBar step={step} will={step === 'file' ? null : willOf(summary)} />
+        <p className="visually-hidden" role="status">
+          {said}
+        </p>
         {step === 'file' && (
           <FileStep
             file={file}
+            runs={runs}
             heading={heading}
             onRead={readFile}
             onStop={stopReading}
@@ -224,7 +309,7 @@ function ImportPage({
               setStep('file');
               setFile({ kind: 'drop' });
             }}
-            onNext={() => setStep('fix')}
+            onNext={() => setStep(on.problems.length === 0 ? 'create' : 'fix')}
           />
         )}
         {step === 'fix' && (
@@ -233,16 +318,26 @@ function ImportPage({
             reopened={reopened}
             onChooseAnother={() => setDiscarding(true)}
             decisions={decisions}
+            bulks={bulks}
+            held={held}
             filter={filter}
             heading={heading}
-            onFilter={setFilter}
-            onDecide={(row, key) => setDecisions((was) => decide(was, row, key))}
-            onUndo={(row) => {
-              setDecisions((was) => undo(was, row));
-              tell(IW.undone(row));
+            onFilter={(to) => {
+              setFilter(to);
+              setHeld(null);
             }}
-            onBack={() => setStep('columns')}
-            onNext={() => setStep('create')}
+            onDecide={decideRow}
+            onUndo={undoRow}
+            onApply={applyRows}
+            onUndoAll={undoAll}
+            onBack={() => {
+              setHeld(null);
+              setStep('columns');
+            }}
+            onNext={() => {
+              setHeld(null);
+              setStep('create');
+            }}
           />
         )}
         {step === 'create' && (
@@ -263,6 +358,7 @@ function ImportPage({
         {step === 'created' && (
           <CreatedStep
             created={summary.created}
+            updated={summary.updated}
             skipped={summary.skipped}
             dropped={summary.dropped}
             kept={kept}
@@ -272,6 +368,7 @@ function ImportPage({
           />
         )}
       </div>
+      <RunsLayers runs={runs} />
       {discarding && (
         <Ask
           title={IW.discardTitle(on.problems.length, on.file)}
@@ -298,7 +395,7 @@ function ImportPage({
   );
 }
 
-function StepBar({ step, created }: { step: Step; created: number | null }) {
+function StepBar({ step, will }: { step: Step; will: Will }) {
   const at = step === 'created' ? STEPS.length : STEPS.indexOf(step);
 
   return (
@@ -323,10 +420,10 @@ function StepBar({ step, created }: { step: Step; created: number | null }) {
           );
         })}
       </ol>
-      {created != null && (
+      {will != null && (
         <p className="gi-will" aria-live="polite">
-          <span className="gi-will-word">{IW.willBeCreated}</span>
-          <span className="gi-will-count">{created.toLocaleString('en-GB')}</span>
+          <span className="gi-will-word">{IW.will[will.verb]}</span>
+          <span className="gi-will-count">{will.count.toLocaleString('en-GB')}</span>
         </p>
       )}
     </div>
@@ -359,6 +456,7 @@ function StepHead({
 
 function FileStep({
   file,
+  runs,
   heading,
   onRead,
   onStop,
@@ -366,6 +464,7 @@ function FileStep({
   onSheet,
 }: {
   file: FileView;
+  runs: Runs;
   heading: HeadingRef;
   onRead: () => void;
   onStop: () => void;
@@ -439,6 +538,7 @@ function FileStep({
           </div>
         </div>
       )}
+      <ImportsSoFar runs={runs} />
       {file.kind === 'reading' ? (
         <div className="gi-drop is-reading" role="status">
           <span className="pending-spinner desk-turning" aria-hidden="true" />
@@ -567,7 +667,11 @@ function ColumnsStep({
                 ?.focus();
           }}
         >
-          {missing == null ? IW.nextFix(on.problems.length) : IW.missing(missing)}
+          {missing != null
+            ? IW.missing(missing)
+            : on.problems.length === 0
+              ? IW.nextCreate
+              : IW.nextFix(on.problems.length)}
         </button>
       </div>
     </section>
@@ -578,11 +682,15 @@ function FixStep({
   on,
   reopened,
   decisions,
+  bulks,
+  held,
   filter,
   heading,
   onFilter,
   onDecide,
   onUndo,
+  onApply,
+  onUndoAll,
   onBack,
   onNext,
   onChooseAnother,
@@ -590,17 +698,22 @@ function FixStep({
   on: Import;
   reopened: boolean;
   decisions: Decisions;
+  bulks: Bulks;
+  held: number | null;
   filter: Filter;
   heading: HeadingRef;
   onFilter: (filter: Filter) => void;
   onDecide: (row: number, key: string) => void;
   onUndo: (row: number) => void;
+  onApply: (row: number) => void;
+  onUndoAll: (row: number) => void;
   onBack: () => void;
   onNext: () => void;
   onChooseAnother: () => void;
 }) {
   const open = summaryOf(on, decisions).open;
-  const rows = shown(on.problems, decisions, filter);
+  const rows = shownHeld(on.problems, decisions, filter, held);
+  const likes = likeCounts(on.problems, decisions);
   const count = (one: Filter) => shown(on.problems, decisions, one).length;
 
   return (
@@ -644,8 +757,12 @@ function FixStep({
               key={problem.row}
               problem={problem}
               decisions={decisions}
+              like={likeOffer(problem, decisions, bulks, likes)}
               onDecide={onDecide}
               onUndo={onUndo}
+              onLike={(like) =>
+                like.kind === 'apply' ? onApply(problem.row) : onUndoAll(problem.row)
+              }
             />
           ))}
         </ul>
@@ -667,13 +784,17 @@ function FixStep({
 function ProblemRow({
   problem,
   decisions,
+  like,
   onDecide,
   onUndo,
+  onLike,
 }: {
   problem: Problem;
   decisions: Decisions;
+  like: Like;
   onDecide: (row: number, key: string) => void;
   onUndo: (row: number) => void;
+  onLike: (like: NonNullable<Like>) => void;
 }) {
   const done = decidedFix(problem, decisions);
 
@@ -723,9 +844,35 @@ function ProblemRow({
             <Glyph name="undo" size={15} weight={2.4} />
             {IW.undo}
           </button>
+          {like != null && <LikeButton like={like} fix={done.label} onLike={onLike} />}
         </div>
       )}
     </li>
+  );
+}
+
+/** sc-147758: one button that turns into its own way back, so focus stays where it was pressed. */
+function LikeButton({
+  like,
+  fix,
+  onLike,
+}: {
+  like: NonNullable<Like>;
+  fix: string;
+  onLike: (like: NonNullable<Like>) => void;
+}) {
+  const words = like.kind === 'apply' ? IW.like(like.count) : IW.undoAll(like.count);
+
+  return (
+    <button
+      type="button"
+      className="desk-text gi-like"
+      aria-label={IW.likeName(words, fix)}
+      onClick={() => onLike(like)}
+    >
+      <Glyph name={like.kind === 'apply' ? 'copy' : 'undo'} size={15} weight={2.4} />
+      {words}
+    </button>
   );
 }
 
@@ -755,6 +902,7 @@ function CreateStep({
   onCreate: (keep: boolean) => void;
 }) {
   const s = summaryOf(on, decisions);
+  const verb = verbOf(s);
   const decidedAs = (...outcomes: string[]) =>
     on.problems.filter((problem) => {
       const fix = decidedFix(problem, decisions);
@@ -792,7 +940,12 @@ function CreateStep({
     {
       key: 'open',
       title: IW.summary.open(s.open),
-      line: IW.summary.openLine,
+      line:
+        s.open === 0
+          ? IW.summary.openLineDone
+          : s.created === 0
+            ? IW.summary.openLineNone
+            : IW.summary.openLine,
       rows: shown(on.problems, decisions, 'open'),
       filter: 'open' as const,
     },
@@ -804,7 +957,7 @@ function CreateStep({
       {failed && (
         <p className="gi-failed" role="alert">
           <Glyph name="alert" size={18} weight={2.2} />
-          {IW.failed}
+          {verb === 'update' ? IW.failedUpdate : IW.failed}
         </p>
       )}
       <ul className="desk-rows gi-summary">
@@ -827,85 +980,165 @@ function CreateStep({
           </li>
         ))}
       </ul>
-      <p className="gi-note">
-        <Glyph name="info" size={16} weight={2.2} />
-        {IW.nobodyInvited}
-      </p>
-      <div className="gi-foot">
-        {s.open > 0 && (
-          <button
-            type="button"
-            className="gs-pill is-secondary gi-pill"
-            {...offButton(busy, { dim: false })}
-            onClick={() => onCreate(true)}
-          >
-            {IW.createKeep(s.created, s.open)}
-          </button>
-        )}
+      {verb === 'create' && (
+        <p className="gi-note">
+          <Glyph name="info" size={16} weight={2.2} />
+          {IW.nobodyInvited}
+        </p>
+      )}
+      {verb === 'nothing' ? (
+        <>
+          <p className="gi-nothing" role="status">
+            {IW.nothingToAdd}
+          </p>
+          <div className="gi-foot">
+            <Link to="/demo/guests" className="gs-pill is-primary gi-pill">
+              {IW.seeThem}
+            </Link>
+          </div>
+          <div className="gi-demo-only">
+            <p>
+              In the demo only. See them in Guests sends nothing and writes no audit entry. It
+              clears this import’s kept rows, and the next Import opens on the drop area.
+            </p>
+          </div>
+        </>
+      ) : (
+        <CreateFoot s={s} verb={verb} busy={busy} onCreate={onCreate} />
+      )}
+      {verb !== 'nothing' && (
+        <CreateDemo
+          outcome={outcome}
+          role={role}
+          updates={s.updated}
+          onOutcome={onOutcome}
+          onRole={onRole}
+        />
+      )}
+    </section>
+  );
+}
+
+function CreateFoot({
+  s,
+  verb,
+  busy,
+  onCreate,
+}: {
+  s: Summary;
+  verb: Verb;
+  busy: boolean;
+  onCreate: (keep: boolean) => void;
+}) {
+  const count = verb === 'update' ? s.updated : s.created;
+  const words =
+    verb === 'update'
+      ? s.open > 0
+        ? IW.updateOpen(count, s.open)
+        : IW.updateAll(count)
+      : s.open > 0
+        ? IW.createOpen(count, s.open)
+        : IW.createAll(count);
+
+  return (
+    <div className="gi-foot">
+      {s.open > 0 && s.created > 0 && (
         <button
           type="button"
-          className="gs-pill is-primary gi-pill"
-          aria-busy={busy || undefined}
+          className="gs-pill is-secondary gi-pill"
           {...offButton(busy, { dim: false })}
-          onClick={() => onCreate(false)}
+          onClick={() => onCreate(true)}
         >
-          {busy && <span className="pending-spinner desk-turning" aria-hidden="true" />}
-          {busy
-            ? IW.creating
-            : s.open > 0
-              ? IW.createOpen(s.created, s.open)
-              : IW.createAll(s.created)}
+          {IW.createKeep(s.created, s.open)}
         </button>
+      )}
+      <button
+        type="button"
+        className="gs-pill is-primary gi-pill"
+        aria-busy={busy || undefined}
+        {...offButton(busy, { dim: false })}
+        onClick={() => onCreate(false)}
+      >
+        {busy && <span className="pending-spinner desk-turning" aria-hidden="true" />}
+        {busy ? (verb === 'update' ? IW.updating : IW.creating) : words}
+      </button>
+    </div>
+  );
+}
+
+function CreateDemo({
+  outcome,
+  role,
+  updates,
+  onOutcome,
+  onRole,
+}: {
+  outcome: CreateOutcome;
+  role: Role;
+  updates: number;
+  onOutcome: (outcome: CreateOutcome) => void;
+  onRole: (role: Role) => void;
+}) {
+  return (
+    <div className="gi-demo-only">
+      <p>In the demo only: what Create meets next.</p>
+      <div className="gi-demo-pills">
+        {(
+          [
+            ['ok', 'Creates them'],
+            ['fails', 'Fails'],
+            ['plan', 'Over people per event (sc-3930)'],
+            ['ceiling', 'Over the 10,000 ceiling'],
+            ['value', 'A mobile the API refuses (sc-130913)'],
+            ...(updates > 0
+              ? ([
+                  ['nobody', 'A guest to update was deleted (sc-129650)'],
+                  ['other', 'Deleted, and another guest has their email or mobile'],
+                ] as const)
+              : []),
+            ...(updates >= 2
+              ? ([['several', 'Two deleted: one matches nobody, one another guest']] as const)
+              : []),
+          ] as const
+        ).map(([key, words]) => (
+          <button
+            key={key}
+            type="button"
+            className="gi-filter"
+            aria-pressed={outcome === key}
+            onClick={() => onOutcome(key)}
+          >
+            {words}
+          </button>
+        ))}
       </div>
-      <div className="gi-demo-only">
-        <p>In the demo only: what Create meets next.</p>
+      {outcome === 'plan' && (
         <div className="gi-demo-pills">
           {(
             [
-              ['ok', 'Creates them'],
-              ['fails', 'Fails'],
-              ['plan', 'Over people per event (sc-3930)'],
-              ['ceiling', 'Over the 10,000 ceiling'],
+              ['manage', 'billing.manage'],
+              ['other', 'Anyone else'],
             ] as const
           ).map(([key, words]) => (
             <button
               key={key}
               type="button"
               className="gi-filter"
-              aria-pressed={outcome === key}
-              onClick={() => onOutcome(key)}
+              aria-pressed={role === key}
+              onClick={() => onRole(key)}
             >
               {words}
             </button>
           ))}
         </div>
-        {outcome === 'plan' && (
-          <div className="gi-demo-pills">
-            {(
-              [
-                ['manage', 'billing.manage'],
-                ['other', 'Anyone else'],
-              ] as const
-            ).map(([key, words]) => (
-              <button
-                key={key}
-                type="button"
-                className="gi-filter"
-                aria-pressed={role === key}
-                onClick={() => onRole(key)}
-              >
-                {words}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
+      )}
+    </div>
   );
 }
 
 function CreatedStep({
   created,
+  updated,
   skipped,
   dropped,
   kept,
@@ -914,6 +1147,7 @@ function CreatedStep({
   tell,
 }: {
   created: number;
+  updated: number;
   skipped: number;
   dropped: number;
   kept: number;
@@ -921,6 +1155,9 @@ function CreatedStep({
   heading: HeadingRef;
   tell: Tell;
 }) {
+  const onlyUpdated = created === 0 && updated > 0;
+  const invite = invites && !onlyUpdated;
+
   return (
     <section className="gi-step-body">
       <div className="gi-created">
@@ -929,8 +1166,8 @@ function CreatedStep({
         </span>
         <StepHead
           heading={heading}
-          title={IW.createdTitle(created)}
-          line={IW.createdLine(skipped, dropped)}
+          title={onlyUpdated ? IW.updatedTitle(updated) : IW.createdTitle(created)}
+          line={onlyUpdated ? IW.updatedLine(skipped, dropped) : IW.createdLine(skipped, dropped)}
         />
       </div>
       {kept > 0 && (
@@ -942,11 +1179,11 @@ function CreatedStep({
       <div className="gi-foot is-start">
         <Link
           to="/demo/guests"
-          className={invites ? 'gs-pill is-secondary gi-pill' : 'gs-pill is-primary gi-pill'}
+          className={invite ? 'gs-pill is-secondary gi-pill' : 'gs-pill is-primary gi-pill'}
         >
           {IW.seeThem}
         </Link>
-        {invites && (
+        {invite && (
           <button
             type="button"
             className="gs-pill is-primary gi-pill"
@@ -962,8 +1199,9 @@ function CreatedStep({
       </div>
       <div className="gi-demo-only">
         <p>
-          In the demo only. Invite the new guests shows to messages.manage while the event invites
-          (Live or Happening now).
+          {onlyUpdated
+            ? 'In the demo only. Invite the new guests never shows after an import that only updated guests: nobody is new.'
+            : 'In the demo only. Invite the new guests shows to messages.manage while the event invites (Live or Happening now).'}
         </p>
         {kept > 0 && <Link to="/demo/guests/import?state=kept">Press Import again</Link>}
       </div>

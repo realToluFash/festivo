@@ -10,6 +10,7 @@ use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\TwoFactor\SecretBox;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\PhoneCodeChannels;
 use App\Entity\EmailAddress;
 use App\Entity\EmailDomain;
 use App\Entity\Membership;
@@ -30,6 +31,7 @@ use App\Enum\SeededRole;
 use App\Enum\SsoProtocol;
 use App\Http\RefreshTokenCookies;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Traits\InvitesPeople;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
@@ -47,6 +49,7 @@ use Psl\Vec;
 use SensitiveParameter;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /** Signing in at the end of a staff link with one code to the roster entry's number (sc-4235). */
 final class StaffLinkSignInTest extends ApiTestCase
@@ -426,6 +429,27 @@ final class StaffLinkSignInTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame($before, self::em()->getConnection()->fetchOne('SELECT SUM(credit_balance) FROM billing_accounts'));
+    }
+
+    /** sc-143318: a phone sign-in's poll that meets a final refusal answers as before, and Twilio is asked once. */
+    #[Test]
+    public function aSignInPollThatMeetsAFinalTextRefusalAsksTwilioOnce(): void
+    {
+        self::getContainer()->set(PhoneCodeChannels::class, new PhoneCodeChannels(true, 'US'));
+        $twilio = self::service(AnsweringTextMessageSender::class);
+        $twilio->answerWith(new MockResponse('{"code":21211,"message":"Invalid \'To\' Phone Number"}', ['http_code' => 400]), new MockResponse('{"code":21211,"message":"Invalid \'To\' Phone Number"}', ['http_code' => 400]));
+        $token = $this->link($this->ada);
+        $handle = $this->send($token);
+        self::em()->getConnection()->executeStatement('UPDATE verification_challenges SET created_at = :at', ['at' => new DateTimeImmutable('-31 seconds')->format('Y-m-d H:i:s')]);
+
+        $this->post('/api/auth/phone-sign-in/state', ['handle' => $handle]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->post('/api/auth/phone-sign-in/state', ['handle' => $handle]);
+        self::assertSame(200, $this->statusCode());
+
+        self::assertSame(1, $twilio->asked());
+        $this->signIn($token, $handle, $this->codeTo(self::NUMBER));
+        self::assertSame(200, $this->statusCode(), 'the code still signs in');
     }
 
     #[Test]

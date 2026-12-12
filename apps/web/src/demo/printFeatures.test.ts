@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BESIDE_MOST,
   type Box,
+  boxedPillar,
+  type Fit,
   CHIP_MOST,
   apart,
   besideClear,
@@ -19,6 +21,8 @@ import {
   edgePillar,
   featureBox,
   floorFit,
+  furnitureOf,
+  hits,
   grown,
   hasMarks,
   hemmedPillar,
@@ -27,12 +31,17 @@ import {
   lowExits,
   uncovered,
   meets,
+  overrun,
   placeChips,
+  plainPillar,
   printFit,
   printLayout,
   printedRoom,
   scaleBar,
   segmentsOf,
+  spacePillar,
+  SECTION_PITCH,
+  spacedRoom,
   spacesOf,
   textWidth,
   turnedOval,
@@ -40,6 +49,7 @@ import {
   widePlan,
   withSpaces,
 } from './printFeatures.ts';
+import { sheetLayout } from './printKey.ts';
 import { CHAIR_R, type Plan, isTable, samplePlan } from './seating.ts';
 
 const A4: readonly [number, number] = [842, 595];
@@ -56,6 +66,10 @@ const PLANS: Readonly<Record<string, () => Plan>> = {
   densePlan,
   widePlan,
   lowExits,
+  spacePillar,
+  spaceTaken: () => spacePillar(undefined, true),
+  plainPillar,
+  boxedPillar,
 };
 
 function chipBox(chip: { x: number; y: number; w: number; h: number }): Box {
@@ -409,6 +423,25 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(fit).toEqual(floorFit(plan.room!, A4));
   });
 
+  it('keeps a hemmed pillar’s margin name level with it, its line running under Table 10’s name, as the build does', () => {
+    for (const plan of [hemmedPillar(), edgePillar()]) {
+      const fit = printFit(plan, A4);
+      const pillar = placeChips(plan, fit).find((chip) => chip.id === 'f6')!;
+      const own = featureBox(
+        plan.features!.find((one) => one.id === 'f6')!,
+        fit,
+      );
+      const table10 = labelsOf(plan, fit).find((label) => label.id === 't10')!.box;
+      const under = pillar.leader!.filter(([, y]) => y > table10.y1);
+
+      expect(pillar.y).toBeCloseTo((own.y0 + own.y1) / 2, 6);
+      expect(pillar.leader!).toHaveLength(5);
+      expect(under).toHaveLength(2);
+      expect(Math.min(...under.map(([x]) => x))).toBeLessThan(table10.x0);
+      expect(Math.max(...under.map(([x]) => x))).toBeGreaterThan(table10.x1);
+    }
+  });
+
   it('puts an Exit’s name on the room’s side of its wall', () => {
     const plan = printedRoom();
     const fit = printFit(plan, A4);
@@ -429,15 +462,33 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(Math.abs(bar.y - (fit.oy + 1200 * fit.s))).toBeLessThan(0.01);
   });
 
-  it('keeps a turned oval’s name upright on it', () => {
-    const chip = chipsOn(turnedOval()).find((one) => one.id === 'f7')!;
+  it('sets a turned oval’s name upright above it, as on it the name would cover the Interpreter’s (sc-126590)', () => {
+    const plan = turnedOval();
+    const fit = printFit(plan, A4);
+    const chip = placeChips(plan, fit).find((one) => one.id === 'f7')!;
+    const interpreter = labelsOf(plan, fit)[plan.items.findIndex((item) => item.id === 'interp')]!;
 
-    expect(turnedOval().features?.find((one) => one.id === 'f7')).toMatchObject({
+    expect(plan.features?.find((one) => one.id === 'f7')).toMatchObject({
       shape: 'oval',
       rot: 45,
     });
-    expect(chip.where).toBe('on');
+    expect(chip.where).toBe('beside');
     expect(chip.lines).toEqual(['Cake table']);
+    expect(chip.y).toBeLessThan(fit.oy + 320 * fit.s);
+    expect(hits(chipBox(chip), { round: false, ...interpreter.box })).toBe(false);
+  });
+
+  it('measures a name in the build’s Instrument Sans SemiBold and sets a single seat’s name where the build does', () => {
+    const plan = turnedOval();
+    const fit = printFit(plan, A4);
+    const chip = placeChips(plan, fit).find((one) => one.id === 'f7')!;
+    const at = plan.items.findIndex((item) => item.id === 'interp');
+    const seat = plan.items[at]!;
+    const name = labelsOf(plan, fit)[at]!;
+
+    expect(chip.w).toBeCloseTo(68.5, 1);
+    expect(name.x).toBeCloseTo(fit.ox + (seat.x + 28) * fit.s, 6);
+    expect(name.y).toBeCloseTo(fit.oy + (seat.y - 14) * fit.s + 6.9, 6);
   });
 
   it('prints a long name exactly as typed, wrapped at its spaces and never cut', () => {
@@ -480,5 +531,191 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(chips).toHaveLength(20);
     for (const chip of chips.filter((one) => one.where === 'margin'))
       expect(chip.leader).not.toBeNull();
+  });
+
+  it('sends a keyed name whose margin line is blocked to a band, though nothing overruns', () => {
+    const cake = {
+      id: 'k1',
+      kind: 'area' as const,
+      name: 'Cake table',
+      shape: 'rect' as const,
+      x: 600,
+      y: 300,
+      w: 120,
+      l: 60,
+      rot: 0,
+    };
+    const plan: Plan = {
+      room: { name: 'Hall', w: 2000, l: 600 },
+      items: [],
+      sections: [],
+      features: [cake],
+    };
+    const marks = (fit: Fit): Box[] => {
+      const own = featureBox(cake, fit);
+      const walls = wallsOf(plan.room!, fit);
+      const mid = (own.x0 + own.x1) / 2;
+
+      return [
+        { x0: walls.x0 + 2, y0: fit.oy - 2, x1: own.x0 - 4, y1: fit.h },
+        { x0: own.x1 + 4, y0: own.y0 - 12, x1: own.x1 + 12, y1: own.y1 + 12 },
+        { x0: own.x0 - 12, y0: own.y1 + 4, x1: own.x1 + 12, y1: own.y1 + 12 },
+        { x0: own.x0 - 12, y0: own.y0 - 12, x1: mid - 3, y1: own.y0 - 4 },
+        { x0: mid + 3, y0: own.y0 - 12, x1: own.x1 + 12, y1: own.y0 - 4 },
+      ];
+    };
+    const start: Fit = { ...floorFit(plan.room!, A4), s: 0.3, ox: 120, mid: 420 };
+    const [stuck] = placeChips(plan, start, marks(start));
+
+    expect(stuck).toMatchObject({ where: 'margin', fits: false });
+    expect(overrun([stuck!], start)).toBe(0);
+
+    const { fit, chips } = printLayout(plan, A4, start, marks);
+    const [chip] = chips;
+
+    expect(fit.s).toBe(start.s);
+    expect(chip).toMatchObject({ where: 'band', fits: true });
+    for (const line of segmentsOf(chip!.leader))
+      for (const box of marks(fit)) expect(cuts(line, box)).toBe(false);
+  });
+});
+
+describe('a feature’s name never hides a wheelchair space (sc-126585)', () => {
+  const pillarOf = (plan: Plan, size: readonly [number, number]) =>
+    placeChips(plan, printFit(plan, size)).find((chip) => chip.id === 'f6')!;
+  const spaceBoxes = (plan: Plan, size: readonly [number, number]) =>
+    spacesOf(plan, printFit(plan, size), CHAIR_R).map(({ x, y, r }) =>
+      grown({ x0: x, y0: y, x1: x, y1: y }, r),
+    );
+
+  it('covers no wheelchair space, empty or taken, on A4 or Letter', () => {
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER]) {
+        const plan = make();
+        const spaces = spaceBoxes(plan, size);
+
+        for (const chip of chipsOn(plan, size))
+          for (const space of spaces)
+            expect(crosses(chipBox(chip), space), `${name} ${chip.id}`).toBe(false);
+      }
+  });
+
+  it('moves a pillar’s name off Table 7’s wheelchair space to the next spot beside it', () => {
+    for (const taken of [false, true])
+      for (const size of [A4, LETTER]) {
+        const plan = spacePillar(undefined, taken);
+        const [space] = spaceBoxes(plan, size).filter((_, index) => index === 1);
+        const before = pillarOf(plainPillar(), size);
+        const after = pillarOf(plan, size);
+        const pillar = featureBox(
+          plan.features!.find((one) => one.id === 'f6')!,
+          printFit(plan, size),
+        );
+
+        expect(spacesOf(plan, printFit(plan, size), CHAIR_R)[1]).toMatchObject({
+          id: 't7-9',
+          taken,
+        });
+        expect(crosses(chipBox(before), space!)).toBe(true);
+        expect(after.where).toBe('beside');
+        expect(crosses(chipBox(after), space!)).toBe(false);
+        expect(after.y).toBeCloseTo((pillar.y0 + pillar.y1) / 2, 5);
+        expect(after.x + after.w / 2).toBeLessThan(pillar.x0);
+        expect(apart(chipBox(after), pillar)).toBeLessThanOrEqual(BESIDE_MOST);
+      }
+  });
+
+  it('keeps the same pillar’s name where it prints when the chair is not a wheelchair space', () => {
+    for (const size of [A4, LETTER]) {
+      const plan = plainPillar();
+      const chip = pillarOf(plan, size);
+      const fit = printFit(plan, size);
+      const pillar = featureBox(
+        plan.features!.find((one) => one.id === 'f6')!,
+        fit,
+      );
+
+      expect(chip.where).toBe('beside');
+      expect(chip.y).toBeCloseTo((pillar.y0 + pillar.y1) / 2, 5);
+      expect(chip.x - chip.w / 2).toBeGreaterThan(pillar.x1);
+    }
+  });
+
+  it('sends a pillar to the margin when every spot within 44 pt covers a wheelchair space or a name', () => {
+    for (const size of [A4, LETTER]) {
+      const chip = pillarOf(boxedPillar(), size);
+
+      expect(chip.where).toBe('margin');
+      expect(chip.fits).toBe(true);
+      expect(chip.leader).not.toBeNull();
+    }
+  });
+
+  it('draws these rooms without sections, as the build prints them unkeyed', () => {
+    for (const plan of [
+      spacePillar(),
+      spacePillar(undefined, true),
+      plainPillar(),
+      boxedPillar(),
+    ]) {
+      expect(plan.sections).toEqual([]);
+      expect(plan.items.every((item) => item.sec == null)).toBe(true);
+    }
+  });
+
+  it('keeps the boxed pillar beside when its chair is not a wheelchair space', () => {
+    const boxed = boxedPillar();
+    const plain: Plan = {
+      ...boxed,
+      items: boxed.items.map((item) =>
+        item.id === 't5'
+          ? {
+              ...item,
+              chairs: item.chairs.map((one, i) => (i === 7 ? { ...one, space: false } : one)),
+            }
+          : item,
+      ),
+    };
+
+    for (const size of [A4, LETTER]) expect(pillarOf(plain, size).where).toBe('beside');
+  });
+});
+
+describe('sc-5032’s floor sheet prints named in the demo and the build (pm #133593)', () => {
+  const SLACK = 3;
+
+  function buildTouches(plan: Plan, size: readonly [number, number]): boolean {
+    const fit = printLayout(plan, size).fit;
+    const solids = furnitureOf(plan, fit);
+
+    return labelsOf(plan, fit).some((label, at) => {
+      if (plan.items[at]!.kind === 'single' || plan.items[at]!.kind === 'row') return false;
+      const top = label.box.y0;
+      const ink = {
+        x0: label.box.x0 - 3,
+        x1: label.box.x1 + 3,
+        y0: top + SLACK,
+        y1: top + (label.section ? 2 : 1) * SECTION_PITCH - SLACK,
+      };
+
+      return solids.some((solid, other) => other !== at && hits(ink, solid));
+    });
+  }
+
+  it('keeps every name clear of the next row at the build’s spacing, which the sample room does not', () => {
+    for (const size of [A4, LETTER]) {
+      expect(buildTouches(samplePlan(), size)).toBe(true);
+      expect(buildTouches(spacedRoom(), size)).toBe(false);
+      expect(sheetLayout(spacedRoom(), size).key).toBeNull();
+    }
+  });
+
+  it('keeps every named features sheet named in the build too', () => {
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER])
+        if (sheetLayout(make(), size).key === null)
+          expect(`${name} ${size.join('x')} ${buildTouches(make(), size)}`).toBe(
+            `${name} ${size.join('x')} false`,
+          );
   });
 });

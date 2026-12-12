@@ -30,6 +30,7 @@ final class EventVenue
             countryCode: $event->getVenueCountryCode(),
             latitude: $event->getVenueLatitude(),
             longitude: $event->getVenueLongitude(),
+            placeId: $event->getVenuePlaceId(),
         ));
     }
 
@@ -48,6 +49,7 @@ final class EventVenue
             $address?->countryCode,
             $address?->latitude,
             $address?->longitude,
+            $address?->placeId,
         );
     }
 }

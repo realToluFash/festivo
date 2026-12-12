@@ -7,22 +7,30 @@ import {
   type RoomSection,
   type RoomSort,
   type RoomSortKey,
-  type RoomView,
+  type RoomWord,
+  type ServiceGuestRead,
   type ServicePhase,
   type ServicePlateRead,
+  alertButton,
+  alertTeamPlace,
+  openingServiceView,
+  PHASE_LOOK,
   ariaSort,
   hasOpenRequest,
+  planOrder,
   listFormat,
-  openingView,
   pressSort,
   roomAlerts,
   roomSections,
+  roomWord,
   sortedRows,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  findNodeHandle,
+  Platform,
   Pressable,
   ScrollView,
   type StyleProp,
@@ -42,10 +50,32 @@ import {
   peopleOf,
   sectionName,
 } from '../kit/floorRequestWords.ts';
-import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
+import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
+import { SETTLED_MS } from '../kit/keyboard.ts';
+import {
+  PAGE_TOP,
+  PANEL_CLOSE,
+  focusChain,
+  planStops,
+  roomViews,
+  strayed,
+  topStops,
+  viewStop,
+} from '../kit/planFocus.ts';
+import {
+  type RoomBlock,
+  type RoomView,
+  type RoomShape,
+  alertsWidth,
+  columnFloor,
+  columnOrder,
+  offlineLines,
+  viewsA11y,
+} from '../kit/serviceUpright.ts';
+import { wordsIn } from '../layout/textSize.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
-import { SecondaryButton } from './Buttons.tsx';
+import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
 import {
   FlagWords,
@@ -62,9 +92,17 @@ import {
 } from './FloorScreen.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { StatusChip } from './StatusChip.tsx';
+import { moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
+import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
+import { flagWords } from '../kit/flagWords.ts';
+import { alertWords, itemName } from '../kit/goingWords.ts';
+import { Refusal, RunOutPanel, useRunOutChoice } from './RunOutPanel.tsx';
+import { type RunOutAlert, ServiceGoing } from './ServiceGoing.tsx';
+import { ServiceQueue } from './ServiceQueue.tsx';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
 
@@ -74,6 +112,12 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'request',
   behind: 'behind',
   allergy: 'undo',
+  nobody: 'userX',
+  heldUp: 'hourglass',
+  leftBehind: 'flag',
+  stationNobody: 'userX',
+  paused: 'pause',
+  runOut: 'slash',
 };
 
 const hidden = {
@@ -83,12 +127,13 @@ const hidden = {
 
 /** The whole sentence a screen reader reads for a tile or a row, each part its own catalogue entry. */
 function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
+  const word = roomWord(table);
   const parts = [
     blockName(t, table),
     ...(table.earlierCourse == null ? [] : [table.earlierCourse]),
-    ...(table.word === 'behind'
+    ...(word === 'behind'
       ? [t('service.room.behind'), t('service.room.said.minutes', { count: table.wait ?? 0 })]
-      : [t(`service.floor.word.${table.word}`)]),
+      : [roomWordSaid(t, word)]),
     ...(request ? [t('service.room.said.request')] : []),
     t('service.floor.covers', { count: table.covers }),
     ...(table.flagged.length > 0
@@ -99,15 +144,27 @@ function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
   return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(parts);
 }
 
-function alertTitle(t: TFunction, alert: RoomAlertRead): string {
-  if (alert.kind === 'behind')
-    return t('service.room.alerts.behind', { section: alert.section.name });
-
-  return t(`service.room.alerts.${alert.kind}`);
+function roomWordSaid(t: TFunction, word: Exclude<RoomWord, 'behind'>): string {
+  return word === 'waitingForChoice'
+    ? t('service.room.waitingForChoice')
+    : t(`service.floor.word.${word}`);
 }
 
-/** The view last chosen on this device (sc-4026); without it, Plan, or List with no floor plan. */
-function useChosenView(hasPlan: boolean): [RoomView, (view: RoomView) => void] {
+function waitsForChoice(guest: ServiceGuestRead): boolean {
+  return (guest.order?.waitingForChoice?.length ?? 0) > 0;
+}
+
+/** A seat waiting for a choice still reads To serve (sc-59384); only its table says Waiting for a choice. */
+function seatSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said: string } {
+  return waitsForChoice(guest)
+    ? { shape: 'ring', said: t('service.stage.toServe') }
+    : stageSaid(t, guest);
+}
+
+const NIGHT_MS = 16 * 60 * 60 * 1000;
+
+/** The view last chosen on this device, kept for the night (sc-4026, sc-34107); without it, How it's going with service.manage, then Plan, or List with no floor plan. */
+function useChosenView(hasPlan: boolean, manage: boolean): [RoomView, (view: RoomView) => void] {
   const [stored, setStored] = useState<string | null>(null);
   const [chosen, setChosen] = useState<RoomView | null>(null);
 
@@ -115,7 +172,9 @@ function useChosenView(hasPlan: boolean): [RoomView, (view: RoomView) => void] {
     let live = true;
     AsyncStorage.getItem(VIEW_KEY)
       .then((value) => {
-        if (live) setStored(value);
+        const [view, at] = (value ?? '').split('@');
+        const fresh = at == null || Date.now() - Number(at) < NIGHT_MS;
+        if (live) setStored(view == null || view === '' || !fresh ? null : view);
       })
       .catch(() => undefined);
 
@@ -126,24 +185,34 @@ function useChosenView(hasPlan: boolean): [RoomView, (view: RoomView) => void] {
 
   function choose(view: RoomView): void {
     setChosen(view);
-    AsyncStorage.setItem(VIEW_KEY, view).catch(() => undefined);
+    AsyncStorage.setItem(VIEW_KEY, `${view}@${Date.now()}`).catch(() => undefined);
   }
 
-  return [hasPlan ? (chosen ?? openingView(stored, hasPlan)) : 'list', choose];
+  const opened = openingServiceView(stored, hasPlan, manage);
+  const view = chosen ?? (opened === 'team' ? 'going' : opened);
+
+  return [view === 'plan' && !hasPlan ? 'list' : view, choose];
 }
 
-/** Service's whole room on a tablet in landscape (sc-4026): the section cards over Plan or List, and beside them Alerts, or the open table's panel docked at the side. */
+/** Service's whole room on a tablet (sc-4026): on its side the section cards over Plan or List, and beside them Alerts, or the open table's panel docked at the side; upright the same in one column, the panel in the app's sheet (sc-114849). */
 export function ServiceWholeRoom({
   eventId,
   phase,
+  shape,
   top,
+  topRefs,
   contentStyle,
+  onTeam,
 }: {
   eventId: string;
   phase: ServicePhase;
+  shape: Exclude<RoomShape, 'phone'>;
+  /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order: Tab goes on to Back from the plan's last stop, and through them. */
+  topRefs?: readonly RefObject<ViewInstance | null>[];
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const floor = useFloor(eventId);
@@ -161,17 +230,7 @@ export function ServiceWholeRoom({
 
   if (floor.seen.kind === 'loading')
     return (
-      <Page
-        top={top}
-        contentStyle={contentStyle}
-        docked={null}
-        body={
-          <View accessible accessibilityLabel={t('service.room.loading')} testID="room.loading">
-            <View style={[styles.skeleton, { height: 88 }]} />
-            <View style={[styles.skeleton, { height: 360 }]} />
-          </View>
-        }
-      />
+      <Page top={top} contentStyle={contentStyle} docked={null} body={<Loading shape={shape} />} />
     );
   if (floor.seen.kind !== 'shown')
     return (
@@ -190,7 +249,73 @@ export function ServiceWholeRoom({
       />
     );
 
-  return <Room read={floor.seen.floor} floor={floor} phase={phase} page={{ top, contentStyle }} />;
+  return (
+    <Room
+      eventId={eventId}
+      read={floor.seen.floor}
+      floor={floor}
+      phase={phase}
+      shape={shape}
+      page={{ top, contentStyle }}
+      topRefs={topRefs ?? []}
+      onTeam={onTeam}
+    />
+  );
+}
+
+function Loading({ shape }: { shape: RoomShape }) {
+  const { t } = useTranslation();
+  const [view, choose] = useChosenView(true, false);
+
+  return (
+    <View style={styles.room}>
+      <Views view={view} manage={false} shape={shape} onChoose={choose} />
+      <View accessible accessibilityLabel={t('service.room.loading')} testID="room.loading">
+        <View style={[styles.skeleton, { height: 88 }]} />
+        <View style={[styles.skeleton, { height: 360 }]} />
+      </View>
+    </View>
+  );
+}
+
+function Views({
+  view,
+  manage,
+  shape,
+  onChoose,
+  stopRef,
+}: {
+  view: RoomView;
+  manage: boolean;
+  shape: RoomShape;
+  onChoose: (view: RoomView) => void;
+  stopRef?: (key: string) => (node: ViewInstance | null) => void;
+}) {
+  const { t } = useTranslation();
+  const views = roomViews(manage);
+
+  return (
+    <View
+      style={[styles.views, shape === 'column' && styles.viewsWrap]}
+      accessibilityRole={viewsA11y(shape, false).row}
+    >
+      {views.map((one) => (
+        <Pressable
+          key={one}
+          ref={stopRef?.(viewStop(one))}
+          onPress={() => onChoose(one)}
+          accessibilityRole={viewsA11y(shape, view === one).role}
+          accessibilityState={viewsA11y(shape, view === one).state}
+          style={[styles.view, view === one && styles.viewOn]}
+          testID={`room.view.${one}`}
+        >
+          <Text size={15} weight={view === one ? 'bold' : 'semibold'}>
+            {t(`service.room.view.${one}`)}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 interface PageProps {
@@ -220,36 +345,66 @@ interface Opened {
 }
 
 function Room({
+  eventId,
   read,
   floor,
   phase,
+  shape,
   page,
+  topRefs,
+  onTeam,
 }: {
+  eventId: string;
   read: FloorRead;
   floor: Floor;
   phase: ServicePhase;
+  shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
+  topRefs: readonly RefObject<ViewInstance | null>[];
+  onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const sections = roomSections(read, locale);
   const tables = sections.flatMap((section) => section.tables);
   const hasPlan = tables.length > 0;
-  const [view, choose] = useChosenView(hasPlan);
+  const [view, choose] = useChosenView(hasPlan, read.manage);
+  const [giveFirst, setGiveFirst] = useState<string | null>(null);
   const [open, setOpen] = useState<Opened | null>(null);
   const [sort, setSort] = useState<RoomSort>({ key: 'table', reversed: false });
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [offline, setOffline] = useState(false);
+  const [refusedInCard, setRefusedInCard] = useState(false);
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
   const tiles = useRef(new Map<string, ViewInstance | null>());
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<'panel' | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
+  const openedBy = useRef<string | null>(null);
+  const cardBack = useRef<ViewInstance | null>(null);
+  const column = shape === 'column';
   const started = phase !== 'notStarted';
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
   const online = floor.freshness.state !== 'noConnection';
+  const [queueChosen, setQueueChosen] = useState<string | null>(null);
+  const [runOutRefused, setRunOutRefused] = useState('');
+  const choice = useRunOutChoice({
+    eventId,
+    freshness: floor.freshness,
+    onRefused: (line) => {
+      setRunOutRefused(line);
+      announce(line);
+    },
+    onSaid: announce,
+    onChanged: floor.retry,
+  });
+  const queues = read.queues ?? [];
+  const queueSection =
+    queues.find((one) => one.section.id === queueChosen)?.section.id ??
+    queues.find((one) => one.places.length > 0)?.section.id ??
+    null;
 
   useReadOut(say, { answer: said });
 
@@ -257,8 +412,23 @@ function Room({
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    moveScreenReaderFocus(to === 'panel' ? heading.current : (tiles.current.get(to) ?? null));
+    if (to === 'panel') moveScreenReaderFocus(heading.current);
+    else moveKeysBack(tiles.current.get(to) ?? null);
   });
+
+  const openKey = open?.key ?? null;
+  const shapeBefore = useRef(shape);
+  // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
+  useEffect(() => {
+    const turned = shapeBefore.current !== shape;
+    shapeBefore.current = shape;
+    if (openKey == null) return;
+    cardBack.current = null;
+    if (shape !== 'column' && !turned) return;
+    const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+
+    return () => clearTimeout(focus);
+  }, [shape, openKey]);
 
   const alertIds = alerts.map((one) => one.id).join(' ');
   useEffect(() => {
@@ -267,7 +437,7 @@ function Room({
     heard.current = new Set(ids);
     if (before == null) return;
     const fresh = alerts.find((one) => !before.has(one.id));
-    if (fresh != null) announce(alertTitle(t, fresh));
+    if (fresh != null) announce(alertWords(t, fresh, () => '').title);
     // Only a change in which alerts are listed is announced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertIds]);
@@ -277,19 +447,28 @@ function Room({
     setSaid((n) => n + 1);
   }
 
-  function openPanel(key: string, top: string | null = null): void {
+  function openPanel(key: string, top: string | null = null, from: string = key): void {
     setOpen({ key, top });
+    setRefusedInCard(false);
+    openedBy.current = from;
     focusTo.current = 'panel';
   }
 
   function closePanel(): void {
     const key = open?.key ?? null;
     setOpen(null);
-    focusTo.current = key;
+    setRefusedInCard(false);
+    if (!column) {
+      focusTo.current = key;
+      return;
+    }
+    // The sheet hands focus back to what opened the card once it has gone.
+    cardBack.current = tiles.current.get(openedBy.current ?? key ?? '') ?? null;
   }
 
   function refusedOffline(): void {
     setOffline(true);
+    setRefusedInCard(column && open != null);
     announce(t('service.room.offline'));
   }
 
@@ -310,129 +489,270 @@ function Room({
   const tileRef = (key: string) => (node: ViewInstance | null) => {
     tiles.current.set(key, node);
   };
+  const order = planOrder(sections);
+  const docked = !column && openTable != null;
+  const afterPlan = read.manage && !docked ? alerts.flatMap(alertStops) : [];
+  const stops =
+    view === 'plan' && hasPlan
+      ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : PAGE_TOP)
+      : [];
+  const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
+  const stopNode = (stop: string) => {
+    const at = pageTop.indexOf(stop);
 
-  const body = (
-    <View style={styles.room} testID="room">
-      {offline && !online && (
-        <View accessibilityRole="alert" style={styles.notice} testID="room.offline">
-          <Glyph name="wifiOff" ink={tokens.colorInk} />
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {t('service.room.offline')}
-          </Text>
-        </View>
-      )}
-      <View style={styles.views} accessibilityRole="tablist">
-        {(['plan', 'list'] as const).map((one) => (
-          <Pressable
-            key={one}
-            onPress={() => choose(one)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: view === one }}
-            style={[styles.view, view === one && styles.viewOn]}
-            testID={`room.view.${one}`}
-          >
-            <Text size={15} weight={view === one ? 'bold' : 'semibold'}>
-              {t(`service.room.view.${one}`)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <View style={styles.columns}>
-        <View style={[styles.grow, styles.stack]}>
-          <Sections sections={sections} />
-          {view === 'plan' ? (
-            hasPlan ? (
-              <Plan
-                read={read}
-                sections={sections}
-                open={open?.key ?? null}
-                tileRef={tileRef}
-                onOpen={(key) => openPanel(key)}
-              />
-            ) : (
-              <View style={styles.card} testID="room.noPlan">
-                <Text size={20} weight="bold" accessibilityRole="header">
-                  {t('service.room.noPlan')}
-                </Text>
-                <View style={styles.start}>
-                  <SecondaryButton
-                    label={t('service.room.showList')}
-                    onPress={() => choose('list')}
-                    testID="room.showList"
+    return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
+  };
+  useFocusChain([stops, pageTop], stopNode);
+  const left = useRef<{ stop: string; at: number } | null>(null);
+
+  function tileBlurred(key: string): void {
+    left.current = { stop: key, at: Date.now() };
+  }
+
+  function tileFocused(key: string): void {
+    const from =
+      left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
+    left.current = null;
+    const drawn = stops.filter((stop) => stopNode(stop)?.isConnected === true);
+    if (strayed(drawn, from, key)) moveKeysBack(stopNode(drawn.at(-1)!));
+  }
+
+  const offlineAt = offlineLines(
+    shape,
+    offline && !online,
+    column && openTable != null && refusedInCard,
+  );
+  const views = (
+    <>
+      {view !== 'going' && <Refusal words={runOutRefused} offline={!online} />}
+      <Views view={view} manage={read.manage} shape={shape} onChoose={choose} stopRef={tileRef} />
+    </>
+  );
+  const layout = column ? 'portrait' : 'landscape';
+  const going = (
+    <>
+      <ServiceGoing
+        eventId={eventId}
+        freshness={floor.freshness}
+        wide={!column}
+        giveFirst={giveFirst}
+        onGiveOpened={() => setGiveFirst(null)}
+        onTeam={onTeam}
+        onGoToTable={(alert) => {
+          choose(hasPlan ? 'plan' : 'list');
+          openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
+        }}
+        queue={
+          read.manage && started
+            ? {
+                selected: queueSection,
+                sections: queues.map((one) => one.section.id),
+                onSelect: setQueueChosen,
+                panel: (
+                  <ServiceQueue
+                    eventId={eventId}
+                    manage={read.manage}
+                    online={online}
+                    layout={layout}
+                    picked={{ section: queueSection }}
                   />
-                </View>
-              </View>
-            )
-          ) : (
-            <List
-              read={read}
-              tables={sortedRows(tables, sort, locale)}
-              sort={sort}
-              open={open?.key ?? null}
-              tileRef={tileRef}
-              onSort={(key) => setSort(pressSort(sort, key))}
-              onOpen={(key) => openPanel(key)}
-            />
-          )}
-        </View>
-        {openTable == null && read.manage && (
-          <Alerts
-            alerts={alerts}
-            tables={tables}
-            read={read}
-            onGo={(alert) =>
-              openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
-            }
-          />
-        )}
+                ),
+              }
+            : undefined
+        }
+      />
+      {read.manage && !started && (
+        <ServiceQueue eventId={eventId} manage={read.manage} online={online} layout={layout} />
+      )}
+    </>
+  );
+  const sectionCards = <Sections sections={sections} column={column} />;
+  const plan = hasPlan ? (
+    <Plan
+      read={read}
+      sections={sections}
+      order={order}
+      open={open?.key ?? null}
+      tileRef={tileRef}
+      onOpen={(key) => openPanel(key)}
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
+    />
+  ) : (
+    <View style={styles.card} testID="room.noPlan">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        {t('service.room.noPlan')}
+      </Text>
+      <View style={styles.start}>
+        <SecondaryButton
+          label={t('service.room.showList')}
+          onPress={() => choose('list')}
+          testID="room.showList"
+        />
       </View>
     </View>
   );
+  const list = hasPlan ? (
+    <List
+      read={read}
+      tables={sortedRows(tables, sort, locale)}
+      sort={sort}
+      open={open?.key ?? null}
+      tileRef={tileRef}
+      onSort={(key) => setSort(pressSort(sort, key))}
+      onOpen={(key) => openPanel(key)}
+    />
+  ) : (
+    <View style={styles.card} testID="room.noPlanList">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        {t('service.room.noPlan')}
+      </Text>
+      <Text size={15} style={styles.secondary}>
+        {t('service.room.noPlanLine')}
+      </Text>
+    </View>
+  );
+  const alertsCard = (
+    <Alerts
+      alerts={alerts}
+      width={alertsWidth(shape)}
+      tables={tables}
+      read={read}
+      tileRef={tileRef}
+      onGo={(alert) =>
+        openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
+      }
+      onGive={(alert) => {
+        setGiveFirst(alert.id);
+        choose('going');
+      }}
+      onTeam={onTeam}
+      onChoose={(alert, from) => {
+        setRunOutRefused('');
+        void choice.open(
+          alert.course.id,
+          { key: alert.item.key, name: itemName(t, alert.item.name) },
+          from,
+        );
+      }}
+    />
+  );
+  const blocks: Record<RoomBlock, ReactNode> = {
+    offline: offlineAt.page != null && (
+      <OfflineLine said={offlineAt.page === 'said'} testID="room.offline" />
+    ),
+    views,
+    going,
+    sections: sectionCards,
+    plan,
+    list,
+    alerts: alertsCard,
+  };
 
-  const docked =
-    openTable == null ? null : (
-      <View style={styles.docked} testID="room.docked">
-        <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
-          <Panel
-            read={read}
-            table={openTable}
-            top={open?.top ?? null}
-            floor={floor}
-            lines={lines}
-            heading={heading}
-            onClose={closePanel}
-            onTake={(request) => {
-              void floor.takeRequest(request.id).then((answer) => {
-                if (answer === 'offline') refusedOffline();
-                else lineFor(request.id, answer === 'taken' ? null : answer);
-                if (answer === 'taken')
-                  announce(t('service.room.said.taken', { words: request.words }));
-              });
-            }}
-            onDone={(request) => {
-              void floor
-                .finishRequest(request.id)
-                .then((answer) => closed(request, answer, 'service.room.said.done'));
-            }}
-            onDecline={async (request, reason) => {
-              const answer = await floor.declineRequest(request.id, reason);
-              closed(request, answer, 'service.room.said.declined');
+  const body = column ? (
+    <View style={styles.room} testID="room">
+      {columnOrder(view, { offline: offlineAt.page != null, hasPlan, manage: read.manage }).map(
+        (block) => (
+          <Fragment key={block}>{blocks[block]}</Fragment>
+        ),
+      )}
+    </View>
+  ) : (
+    <View style={styles.room} testID="room">
+      {offlineAt.page != null && <OfflineLine said testID="room.offline" />}
+      {views}
+      {view === 'going' ? (
+        going
+      ) : (
+        <View style={styles.columns}>
+          <View style={[styles.grow, styles.stack]}>
+            {hasPlan && sectionCards}
+            {view === 'plan' ? plan : list}
+          </View>
+          {openTable == null && read.manage && alertsCard}
+        </View>
+      )}
+    </View>
+  );
 
-              return answer;
-            }}
-            onRefused={(request, line) => {
-              if (line === 'offline') refusedOffline();
-              else lineFor(request.id, line);
-            }}
-          />
-        </ScrollView>
-      </View>
-    );
+  const panel = openTable != null && (
+    <Panel
+      read={read}
+      inCard={column}
+      closeRef={tileRef(PANEL_CLOSE)}
+      cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
+      table={openTable}
+      top={open?.top ?? null}
+      floor={floor}
+      lines={lines}
+      heading={heading}
+      onClose={closePanel}
+      onTake={(request) => {
+        void floor.takeRequest(request.id).then((answer) => {
+          if (answer === 'offline') refusedOffline();
+          else lineFor(request.id, answer === 'taken' ? null : answer);
+          if (answer === 'taken') announce(t('service.room.said.taken', { words: request.words }));
+        });
+      }}
+      onDone={(request) => {
+        void floor
+          .finishRequest(request.id)
+          .then((answer) => closed(request, answer, 'service.room.said.done'));
+      }}
+      onDecline={async (request, reason) => {
+        const answer = await floor.declineRequest(request.id, reason);
+        closed(request, answer, 'service.room.said.declined');
 
-  return <Page {...page} body={body} docked={docked} />;
+        return answer;
+      }}
+      onRefused={(request, line) => {
+        if (line === 'offline') refusedOffline();
+        else lineFor(request.id, line);
+      }}
+    />
+  );
+  const dockedPanel = !docked ? null : (
+    <View style={styles.docked} testID="room.docked">
+      <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
+        {panel}
+      </ScrollView>
+    </View>
+  );
+
+  return (
+    <>
+      <Page {...page} body={body} docked={dockedPanel} />
+      <RunOutPanel {...choice.panel} stamp={read} />
+      {column && (
+        <Sheet
+          open={openTable != null}
+          onClose={closePanel}
+          scrimLabel={t('service.room.close')}
+          opener={cardBack}
+          testID="room.sheet"
+        >
+          {panel}
+        </Sheet>
+      )}
+    </>
+  );
 }
 
-function Sections({ sections }: { sections: readonly RoomSection[] }) {
+/** A request action refused with no connection; only the copy a screen reader is given is an alert. */
+function OfflineLine({ said, testID }: { said: boolean; testID: string }) {
+  const { t } = useTranslation();
+
+  return (
+    <View accessibilityRole={said ? 'alert' : undefined} style={styles.notice} testID={testID}>
+      <Glyph name="wifiOff" ink={tokens.colorInk} />
+      <Text size={15} weight="semibold" style={styles.grow}>
+        {t('service.room.offline')}
+      </Text>
+    </View>
+  );
+}
+
+function Sections({ sections, column }: { sections: readonly RoomSection[]; column: boolean }) {
   const { t } = useTranslation();
 
   return (
@@ -444,7 +764,7 @@ function Sections({ sections }: { sections: readonly RoomSection[] }) {
         return (
           <View
             key={section.id}
-            style={[styles.card, styles.section]}
+            style={[styles.card, styles.section, column && styles.sectionColumn]}
             testID={`room.section.${section.id}`}
           >
             <View style={[styles.tile, nobody && styles.tileNobody]} {...hidden}>
@@ -492,8 +812,30 @@ function StateLine({ table, size = 13 }: { table: FloorTable; size?: number }) {
   const { t } = useTranslation();
   if (table.word === 'behind' && table.earlierCourse == null)
     return <BehindChip words={wordSaid(t, table)} />;
+  if (roomWord(table) === 'waitingForChoice') {
+    const word = t('service.room.waitingForChoice');
+
+    return (
+      <View style={styles.wrap}>
+        <ChoiceMark />
+        <Text size={size} weight="semibold" style={styles.grow}>
+          {table.earlierCourse == null
+            ? word
+            : t('service.floor.earlier', { course: table.earlierCourse, word })}
+        </Text>
+      </View>
+    );
+  }
 
   return <WordLine shape={SHAPE_OF_WORD[table.word]} said={wordSaid(t, table)} size={size} />;
+}
+
+function ChoiceMark() {
+  return (
+    <View {...hidden}>
+      <Glyph name="slash" ink={tokens.colorInk} size={14} />
+    </View>
+  );
 }
 
 function Extras({ table, request }: { table: FloorTable; request: boolean }) {
@@ -521,24 +863,70 @@ function Extras({ table, request }: { table: FloorTable; request: boolean }) {
   );
 }
 
+const NO_ID = -1;
+/** A blur and the focus that follows it arrive together; one further apart was not a single Tab. */
+const STRAY_MS = 500;
+
+const tileId = (key: string) => `room.plan.${key}`;
+
+/** Android's Tab goes by where views sit on screen, so each stop names the next by its native tag (sc-146603). */
+function useFocusChain(
+  runs: readonly (readonly string[])[],
+  nodeOf: (stop: string) => ViewInstance | null,
+): void {
+  const named = useRef(new Map<ViewInstance, number>());
+
+  // A turn of the tablet draws the tiles again under new tags, so the chain is checked after every render.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const drawn = new Map<string, ViewInstance>();
+    const tags = new Map<string, number>();
+    for (const stop of runs.flat()) {
+      const node = nodeOf(stop);
+      const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
+      if (node == null || tag == null) continue;
+      drawn.set(stop, node);
+      tags.set(stop, tag);
+    }
+    const chain = new Map(runs.flatMap((run) => [...focusChain(run, tags)]));
+    const now = new Map<ViewInstance, number>();
+    for (const [stop, node] of drawn) now.set(node, chain.get(stop) ?? NO_ID);
+    for (const [node] of named.current)
+      if (!now.has(node) && node.isConnected) now.set(node, NO_ID);
+    for (const [node, to] of now)
+      if ((named.current.get(node) ?? NO_ID) !== to) node.setNativeProps({ nextFocusForward: to });
+    named.current = new Map([...now].filter(([, to]) => to !== NO_ID));
+  });
+}
+
 /** One focusable button per table, in the plan's order; the app adds no key handling (Decided, 12 Nov). */
 function Plan({
   read,
   sections,
+  order,
   open,
   tileRef,
   onOpen,
+  onFocus,
+  onBlur,
 }: {
   read: FloorRead;
   sections: readonly RoomSection[];
+  order: readonly string[];
   open: string | null;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onOpen: (key: string) => void;
+  onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
 
   return (
-    <View style={styles.card} testID="room.plan">
+    <View
+      style={styles.card}
+      experimental_accessibilityOrder={order.map(tileId)}
+      testID="room.plan"
+    >
       <View style={styles.zones}>
         {sections.map((section) => (
           <View key={section.id} style={styles.zone}>
@@ -553,7 +941,10 @@ function Plan({
                   <Pressable
                     key={table.key}
                     ref={tileRef(table.key)}
+                    nativeID={tileId(table.key)}
                     onPress={() => onOpen(table.key)}
+                    onFocus={() => onFocus(table.key)}
+                    onBlur={() => onBlur(table.key)}
                     accessibilityRole="button"
                     accessibilityLabel={tableSaid(t, table, request)}
                     accessibilityState={{ expanded: open === table.key }}
@@ -582,9 +973,13 @@ function Plan({
           {t('service.room.key.title').toLocaleUpperCase(dateLocale())}
         </Text>
         <View style={styles.keyList}>
-          {KEY_WORDS.map((word) => (
+          {keyWords(sections.flatMap((section) => section.tables)).map((word) => (
             <View key={word} style={styles.wrap}>
-              <ShapeMark shape={SHAPE_OF_WORD[word]} />
+              {word === 'waitingForChoice' ? (
+                <ChoiceMark />
+              ) : (
+                <ShapeMark shape={SHAPE_OF_WORD[word]} />
+              )}
               <Text size={13} accessible={false}>
                 {keyLine(t, word, read.room?.behindAfter)}
               </Text>
@@ -608,6 +1003,19 @@ function Plan({
   );
 }
 
+const LIST_COLUMNS = ['table', 'section', 'covers', 'state', 'wait', 'onIt'] as const;
+type ListColumn = (typeof LIST_COLUMNS)[number];
+
+function keyed(widths: Readonly<Record<string, number>>, look: string): Record<string, number> {
+  const prefix = `${look}|`;
+
+  return Object.fromEntries(
+    Object.entries(widths)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, width]) => [key.slice(prefix.length), width]),
+  );
+}
+
 function List({
   read,
   tables,
@@ -626,9 +1034,39 @@ function List({
   onOpen: (key: string) => void;
 }) {
   const { t } = useTranslation();
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
+  const measured = (look: string) => (word: string, width: number) =>
+    setWidths((now) =>
+      now[`${look}|${word}`] === width ? now : { ...now, [`${look}|${word}`]: width },
+    );
+  const headWord = (key: ListColumn) => t(`service.room.column.${key}`);
+  const waitWord = (table: FloorTable) =>
+    table.wait == null
+      ? t('service.room.nothingWaiting')
+      : t('service.room.minutes', { count: table.wait });
+  const onItWord = (table: FloorTable) =>
+    table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people, dateLocale());
+  const body: Record<ListColumn, { look: 'row' | 'rowBold'; texts: string[] }> = {
+    table: { look: 'rowBold', texts: tables.map((table) => blockName(t, table)) },
+    section: { look: 'row', texts: tables.map((table) => sectionName(t, table.section)) },
+    covers: { look: 'row', texts: tables.map((table) => String(table.covers)) },
+    state: { look: 'row', texts: [] },
+    wait: { look: 'row', texts: tables.map(waitWord) },
+    onIt: { look: 'row', texts: tables.map(onItWord) },
+  };
+  const floors = Object.fromEntries(
+    LIST_COLUMNS.map((key) => [
+      key,
+      Math.max(
+        columnFloor(wordsIn([headWord(key)]), keyed(widths, 'head')),
+        columnFloor(wordsIn(body[key].texts), keyed(widths, body[key].look)),
+      ),
+    ]),
+  ) as Record<ListColumn, number>;
+  const floor = (key: ListColumn) => floors[key];
   const head = (key: RoomSortKey, flex: number) => {
     const said = ariaSort(sort, key);
-    const word = t(`service.room.column.${key}`);
+    const word = headWord(key);
 
     return (
       <Pressable
@@ -637,7 +1075,7 @@ function List({
         accessibilityLabel={
           said === 'none' ? word : t(`service.room.said.sorted.${said}`, { column: word })
         }
-        style={[styles.headCell, { flex }]}
+        style={[styles.headCell, { flex, minWidth: floor(key) }]}
         testID={`room.sort.${key}`}
       >
         <Text size={12} weight="bold" style={styles.accent}>
@@ -647,13 +1085,34 @@ function List({
     );
   };
   const plain = (key: 'covers' | 'state' | 'onIt', flex: number) => (
-    <Text size={12} weight="bold" style={[styles.cell, styles.secondary, { flex }]}>
-      {t(`service.room.column.${key}`)}
+    <Text
+      size={12}
+      weight="bold"
+      style={[styles.cell, styles.secondary, { flex, minWidth: floor(key) }]}
+    >
+      {headWord(key)}
     </Text>
   );
 
   return (
     <View style={styles.card} testID="room.list">
+      <MeasuredWords
+        words={wordsIn(LIST_COLUMNS.map(headWord))}
+        size={12}
+        weight="bold"
+        onWidth={measured('head')}
+      />
+      <MeasuredWords
+        words={wordsIn(body.table.texts)}
+        size={14}
+        weight="bold"
+        onWidth={measured('rowBold')}
+      />
+      <MeasuredWords
+        words={wordsIn(LIST_COLUMNS.flatMap((key) => (key === 'table' ? [] : body[key].texts)))}
+        size={14}
+        onWidth={measured('row')}
+      />
       <View style={styles.listRow}>
         {head('table', 1)}
         {head('section', 1.1)}
@@ -676,28 +1135,28 @@ function List({
             style={[styles.listRow, styles.sep, open === table.key && styles.tableTileOn]}
             testID={`room.row.${table.key}`}
           >
-            <Text size={14} weight="bold" style={[styles.cell, styles.accent, { flex: 1 }]}>
+            <Text
+              size={14}
+              weight="bold"
+              style={[styles.cell, styles.accent, { flex: 1, minWidth: floor('table') }]}
+            >
               {blockName(t, table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.1 }]}>
+            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('section') }]}>
               {sectionName(t, table.section)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 0.7 }]}>
+            <Text size={14} style={[styles.cell, { flex: 0.7, minWidth: floor('covers') }]}>
               {table.covers}
             </Text>
-            <View style={[styles.cell, styles.tight, { flex: 2 }]}>
+            <View style={[styles.cell, styles.tight, { flex: 2, minWidth: floor('state') }]}>
               <StateLine table={table} />
               <Extras table={table} request={request} />
             </View>
-            <Text size={14} style={[styles.cell, { flex: 1.1 }]}>
-              {table.wait == null
-                ? t('service.room.nothingWaiting')
-                : t('service.room.minutes', { count: table.wait })}
+            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('wait') }]}>
+              {waitWord(table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.6 }]}>
-              {table.people.length === 0
-                ? t('service.room.nobody')
-                : peopleOf(table.people, dateLocale())}
+            <Text size={14} style={[styles.cell, { flex: 1.6, minWidth: floor('onIt') }]}>
+              {onItWord(table)}
             </Text>
           </Pressable>
         );
@@ -706,16 +1165,31 @@ function List({
   );
 }
 
+/** Every button an alert in Alerts may show; the Tab chain keeps the one Alerts drew. */
+function alertStops(alert: RoomAlertRead): string[] {
+  return ['give', 'choose', 'team', 'go'].map((kind) => `${kind}.${alert.id}`);
+}
+
 function Alerts({
   alerts,
+  width,
   tables,
   read,
+  tileRef,
   onGo,
+  onGive,
+  onTeam,
+  onChoose,
 }: {
   alerts: readonly RoomAlertRead[];
+  width: number | undefined;
   tables: readonly FloorTable[];
   read: FloorRead;
-  onGo: (alert: RoomAlertRead) => void;
+  tileRef: (key: string) => (node: ViewInstance | null) => void;
+  onGo: (alert: RoomAlertRead & { table: string }) => void;
+  onGive: (alert: RoomAlertRead) => void;
+  onTeam?: ((place: string) => void) | undefined;
+  onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
   const nameOf = (key: string) => {
@@ -728,13 +1202,7 @@ function Alerts({
       .flatMap((course) => course.tables.flatMap((table) => table.guests))
       .find((one) => one.id === id);
   const sub = (alert: RoomAlertRead): string => {
-    if (alert.kind === 'behind')
-      return t('service.room.alerts.behindLine', { table: nameOf(alert.table), count: alert.wait });
-    if (alert.kind === 'request')
-      return t('service.room.alerts.requestLine', {
-        table: nameOf(alert.table),
-        words: alert.words,
-      });
+    if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
     const guest = guestOf(alert.guestId);
 
     return t('service.room.alerts.allergyLine', {
@@ -744,7 +1212,7 @@ function Alerts({
   };
 
   return (
-    <View style={[styles.card, styles.side]} testID="room.alerts">
+    <View style={[styles.card, { width }]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
         {t('service.room.alerts.title')}
       </Text>
@@ -773,19 +1241,59 @@ function Alerts({
               </View>
               <View style={[styles.grow, styles.tight]}>
                 <Text size={15} weight="bold">
-                  {alertTitle(t, alert)}
+                  {alertWords(t, alert, nameOf).title}
                 </Text>
                 <Text size={14} style={styles.secondary}>
                   {sub(alert)}
                 </Text>
                 {guest != null && <FlagWords guest={guest} />}
-                <View style={styles.start}>
-                  <SecondaryButton
-                    label={t('service.room.alerts.go')}
-                    onPress={() => onGo(alert)}
-                    testID={`room.go.${alert.id}`}
-                  />
-                </View>
+                {alert.kind === 'leftBehind' &&
+                  flagWords(t, alert.guest.flags, 'meal').map((word) => (
+                    <Text key={word} size={14} weight="semibold" style={styles.flagged}>
+                      {word}
+                    </Text>
+                  ))}
+                {alert.kind === 'paused' ? (
+                  <View style={styles.start}>
+                    <PrimaryButton
+                      ref={tileRef(`give.${alert.id}`)}
+                      label={t('service.room.alerts.giveTo')}
+                      onPress={() => onGive(alert)}
+                      testID={`room.give.${alert.id}`}
+                    />
+                  </View>
+                ) : alert.kind === 'runOut' ? (
+                  <View style={styles.start}>
+                    <ChooseButton
+                      alert={alert}
+                      stopRef={tileRef(`choose.${alert.id}`)}
+                      onChoose={onChoose}
+                    />
+                  </View>
+                ) : alertButton(alert, onTeam != null) === 'team' &&
+                  onTeam != null &&
+                  alertTeamPlace(alert, '') != null ? (
+                  <View style={styles.start}>
+                    <SecondaryButton
+                      ref={tileRef(`team.${alert.id}`)}
+                      label={t('service.team.title')}
+                      onPress={() => onTeam(alertTeamPlace(alert, '') ?? '')}
+                      testID={`room.team.${alert.id}`}
+                    />
+                  </View>
+                ) : (
+                  alertButton(alert) === 'goToTable' &&
+                  'table' in alert && (
+                    <View style={styles.start}>
+                      <SecondaryButton
+                        ref={tileRef(`go.${alert.id}`)}
+                        label={t('service.room.alerts.go')}
+                        onPress={() => onGo(alert)}
+                        testID={`room.go.${alert.id}`}
+                      />
+                    </View>
+                  )
+                )}
               </View>
             </View>
           );
@@ -798,6 +1306,9 @@ function Alerts({
 /** The table's panel (sc-4026): it acts on requests and nothing else. */
 function Panel({
   read,
+  inCard,
+  closeRef,
+  cardLine,
   table,
   top,
   floor,
@@ -810,6 +1321,10 @@ function Panel({
   onRefused,
 }: {
   read: FloorRead;
+  /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
+  inCard: boolean;
+  closeRef: (node: ViewInstance | null) => void;
+  cardLine: ReactNode;
   table: FloorTable;
   top: string | null;
   floor: Floor;
@@ -839,21 +1354,27 @@ function Panel({
     ].join(' · ');
   };
 
-  return (
-    <View style={styles.panel} testID={`room.panel.${table.key}`}>
-      <View style={styles.panelHead}>
-        <View ref={heading} accessible style={[styles.grow, styles.tight]}>
-          <Text size={24} weight="bold" accessibilityRole="header">
-            {blockName(t, table)}
-          </Text>
-          <StateLine table={table} size={15} />
-          <Text size={14} style={styles.secondary}>
-            {headerWords(t, table)}
-          </Text>
-        </View>
-        <SecondaryButton label={t('service.room.close')} onPress={onClose} testID="room.close" />
+  const head = (
+    <View style={styles.panelHead}>
+      <View ref={heading} accessible style={[styles.grow, styles.tight]}>
+        <Text size={24} weight="bold" accessibilityRole="header">
+          {blockName(t, table)}
+        </Text>
+        <StateLine table={table} size={15} />
+        <Text size={14} style={styles.secondary}>
+          {headerWords(t, table)}
+        </Text>
       </View>
-
+      <SecondaryButton
+        ref={closeRef}
+        label={t('service.room.close')}
+        onPress={onClose}
+        testID="room.close"
+      />
+    </View>
+  );
+  const body = (
+    <>
       {table.flagged.length > 0 && (
         <Part title={t('service.floor.flaggedGuests')}>
           {table.flagged.map((guest) => (
@@ -864,7 +1385,7 @@ function Panel({
               <FlagWords guest={guest} />
               {guest.order != null && (
                 <Text size={14} style={styles.secondary}>
-                  {`${itemsOf(guest.order, t)} · ${stageSaid(t, guest).said}`}
+                  {`${itemsOf(guest.order, t)} · ${seatSaid(t, guest).said}`}
                 </Text>
               )}
               {guest.owed.map((plate) => (
@@ -893,13 +1414,22 @@ function Panel({
       {table.trays.length > 0 && (
         <Part title={t('service.floor.trays')}>
           {table.trays.map((tray) => (
-            <Text key={tray.id} size={14}>
-              {t('service.floor.tray', {
-                waiter: tray.waiter,
-                plates: t('service.floor.plates', { count: tray.plates }),
-                stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
-              })}
-            </Text>
+            <View key={tray.id} style={styles.wrap}>
+              <Text size={14}>
+                {t('service.floor.tray', {
+                  waiter: tray.waiter,
+                  plates: t('service.floor.plates', { count: tray.plates }),
+                  stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
+                })}
+              </Text>
+              {tray.paused && (
+                <StatusChip
+                  look={PHASE_LOOK.paused}
+                  word={t('service.floor.trayPaused')}
+                  testID={`room.tray.${tray.id}.paused`}
+                />
+              )}
+            </View>
           ))}
         </Part>
       )}
@@ -907,7 +1437,7 @@ function Panel({
       <Part title={t('service.floor.seats')}>
         <SeatRing guests={table.guests} />
         {table.guests.map((guest, at) => {
-          const stage = stageSaid(t, guest);
+          const stage = seatSaid(t, guest);
           const held = guest.order?.held === true ? guest.order : null;
           const readyIn = held?.holding
             .map((key) => course?.items.find((one) => one.key === key)?.readyIn)
@@ -970,6 +1500,26 @@ function Panel({
       <View style={[styles.sep, styles.onIt]}>
         <Text size={14}>{onItWords(t, table, dateLocale())}</Text>
       </View>
+    </>
+  );
+
+  if (inCard)
+    return (
+      <View style={styles.cardPanel} testID={`room.panel.${table.key}`}>
+        <View style={styles.cardHead}>
+          {head}
+          {cardLine}
+        </View>
+        <SheetScrollView contentContainerStyle={styles.cardBody} testID="room.card.scroll">
+          {body}
+        </SheetScrollView>
+      </View>
+    );
+
+  return (
+    <View style={styles.panel} testID={`room.panel.${table.key}`}>
+      {head}
+      {body}
     </View>
   );
 }
@@ -997,7 +1547,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
         </Defs>
         <Circle cx={c} cy={c} r={52} fill={tokens.colorInset} stroke={tokens.colorBorder} />
         {guests.map((guest, i) => {
-          const shape = stageSaid(t, guest).shape;
+          const shape = seatSaid(t, guest).shape;
           const { x, y } = at(i);
           const fill = RING_FILL[shape] ?? tokens.colorCard;
 
@@ -1025,7 +1575,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
               fontSize={13}
               fontWeight="700"
               textAnchor="middle"
-              fill={stageSaid(t, guest).shape === 'filled' ? tokens.colorCard : tokens.colorInk}
+              fill={seatSaid(t, guest).shape === 'filled' ? tokens.colorCard : tokens.colorInk}
             >
               {String(guest.seat)}
             </SvgText>
@@ -1037,6 +1587,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
 }
 
 const styles = StyleSheet.create({
+  flagged: { color: tokens.colorBrokenText },
   grow: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row' },
   room: { gap: tokens.spaceMd },
@@ -1051,9 +1602,11 @@ const styles = StyleSheet.create({
   label: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
   sep: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   card: {
-    gap: tokens.spaceMd,
+    gap: tokens.spaceSm,
     padding: tokens.spaceLg,
-    borderRadius: 24,
+    borderRadius: tokens.radiusCardPhone,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
   },
   skeleton: { borderRadius: 24, backgroundColor: tokens.colorInset, marginBottom: tokens.spaceMd },
@@ -1081,9 +1634,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   viewOn: { backgroundColor: tokens.colorCard },
-  side: { width: 320 },
+  viewsWrap: { flexWrap: 'wrap' },
   sections: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   section: { flexDirection: 'row', flexGrow: 1, flexBasis: 170, padding: tokens.spaceMd },
+  sectionColumn: { flexBasis: 300 },
   tile: {
     width: 44,
     height: 44,
@@ -1167,6 +1721,16 @@ const styles = StyleSheet.create({
   dockedBody: { padding: tokens.spaceLg, paddingTop: tokens.spaceXl },
   panel: { gap: tokens.spaceLg },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  cardPanel: { flexShrink: 1 },
+  cardHead: {
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceMd,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  cardBody: { gap: tokens.spaceLg, padding: tokens.spaceXxl, paddingTop: tokens.spaceMd },
   ring: { alignSelf: 'center' },
   seat: { gap: 4, paddingVertical: 10 },
   seatHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
@@ -1177,3 +1741,31 @@ const styles = StyleSheet.create({
   },
   onIt: { paddingTop: tokens.spaceMd },
 });
+
+function ChooseButton({
+  alert,
+  stopRef,
+  onChoose,
+}: {
+  alert: RunOutAlert;
+  stopRef: (node: ViewInstance | null) => void;
+  onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<ViewInstance | null>(null);
+
+  return (
+    <PrimaryButton
+      ref={(node) => {
+        ref.current = node;
+        stopRef(node);
+      }}
+      label={t('service.going.runOut.choose')}
+      accessibilityLabel={t('service.going.runOut.chooseLabel', {
+        item: itemName(t, alert.item.name),
+      })}
+      onPress={() => onChoose(alert, ref.current)}
+      testID={`room.choose.${alert.id}`}
+    />
+  );
+}

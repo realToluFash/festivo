@@ -79,20 +79,52 @@ export function watchFocusedFieldReshaped(reshaped: () => void): () => void {
   return () => reshapes.delete(reshaped);
 }
 
-const listers = new Set<(first: ViewInstance, fresh: boolean) => void>();
+const listers = new Set<(box: ViewInstance, first: ViewInstance, fresh: boolean) => void>();
 
-/** Suggestions have arrived under the focused field, `first` the first of them; `fresh` when none showed before (sc-123666). */
-export function fieldListed(first: ViewInstance | null, fresh: boolean): void {
-  if (first != null && focused != null) listers.forEach((listed) => listed(first, fresh));
+/** Suggestions have arrived under the focused field, `box` its box and `first` the first of them; `fresh` when none showed before (sc-123666). */
+export function fieldListed(
+  box: ViewInstance | null,
+  first: ViewInstance | null,
+  fresh: boolean,
+): void {
+  if (box != null && first != null && focused != null)
+    listers.forEach((listed) => listed(box, first, fresh));
 }
 
 /** Calls `listed` each time suggestions arrive under the focused field. Returns the unsubscribe. */
 export function watchFocusedFieldListed(
-  listed: (first: ViewInstance, fresh: boolean) => void,
+  listed: (box: ViewInstance, first: ViewInstance, fresh: boolean) => void,
 ): () => void {
   listers.add(listed);
 
   return () => listers.delete(listed);
+}
+
+const unlisters = new Set<() => void>();
+
+/** The suggestions under the focused field have gone, as it is deleted back (sc-123666). */
+export function fieldUnlisted(): void {
+  if (focused != null) unlisters.forEach((unlisted) => unlisted());
+}
+
+/** Calls `unlisted` each time the suggestions under the focused field go. Returns the unsubscribe. */
+export function watchFocusedFieldUnlisted(unlisted: () => void): () => void {
+  unlisters.add(unlisted);
+
+  return () => unlisters.delete(unlisted);
+}
+
+/** How long a tap on a suggestion picks nothing after a set arrives, or after the scroll bringing it comes to rest (sc-123666, decided 4 Dec). */
+export const PICKS_HELD_MS = 500;
+let picksHeldUntil = 0;
+
+/** A set of suggestions arrived, or the scroll bringing one moved: a tap on a suggestion picks nothing for PICKS_HELD_MS from now. */
+export function holdPicks(): void {
+  picksHeldUntil = Date.now() + PICKS_HELD_MS;
+}
+
+export function picksHeld(): boolean {
+  return Date.now() < picksHeldUntil;
 }
 
 const typers = new Set<() => void>();

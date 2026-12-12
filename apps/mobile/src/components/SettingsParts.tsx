@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode, type Ref, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   type LayoutChangeEvent,
   Pressable,
   type StyleProp,
@@ -62,12 +63,18 @@ export function Card({
   children,
   gap = 14,
   style,
+  testID,
 }: {
   children: ReactNode;
   gap?: number;
   style?: StyleProp<ViewStyle>;
+  testID?: string;
 }) {
-  return <View style={[styles.card, { gap }, style]}>{children}</View>;
+  return (
+    <View style={[styles.card, { gap }, style]} testID={testID}>
+      {children}
+    </View>
+  );
 }
 
 export function CardHead({
@@ -240,7 +247,7 @@ export function useGrownLabel({
   const cap = useContext(TitleCap);
   const start = size * capUnderTitle(cap ?? Infinity, size, fontScale);
   const key = `${start}|${label}`;
-  const words = [...new Set([...wordsIn([label]), ...piecesIn([label])])];
+  const words = [...new Set([...wordsIn([label]), ...piecesIn([label], Platform.OS)])];
   const [measured, setMeasured] = useState<{ key: string; widths: Record<string, number> }>({
     key: '',
     widths: {},
@@ -263,7 +270,7 @@ export function useGrownLabel({
       : besideGlyphInPill({
           size,
           start,
-          wrap: wrapOf(label, widths, whole),
+          wrap: wrapOf(label, widths, whole, Platform.OS),
           glyph,
           beside,
           width,

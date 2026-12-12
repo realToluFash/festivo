@@ -37,6 +37,7 @@ import { focusWhereSent, offField } from '../../offField.ts';
 import { useOneAtATime } from '../../oneAtATime.ts';
 import { useResendCountdown } from '../../resendCountdown.ts';
 import { Pending } from '../../components/Pending.tsx';
+import { SupportReference } from '../../components/SupportReference.tsx';
 import { dropRecovery, heldRecovery, holdRecovery } from '../../heldRecovery.ts';
 import { currentLocale } from '../../i18n/index.ts';
 
@@ -52,7 +53,8 @@ type View =
       sending: boolean;
       asked?: Asked;
     }
-  | { kind: 'nobody'; supportAddress: string }
+  /** `reference` only when Soirely refused a press, never on arriving here (sc-138902). */
+  | { kind: 'nobody'; supportAddress: string; reference: string | null }
   | ({ kind: 'request'; opening?: RecoveryOpening } & Asked)
   | { kind: 'replaced' }
   | { kind: 'signIn' }
@@ -94,7 +96,7 @@ export function LostTwoFactor() {
       }
 
       return opening.nobody
-        ? { kind: 'nobody', supportAddress: opening.supportAddress }
+        ? { kind: 'nobody', supportAddress: opening.supportAddress, reference: null }
         : { kind: 'start', opening, limitedUntil: null, sending: false };
     } catch (refusal) {
       return refusal instanceof ApiError && refusal.is('two_factor_challenge_invalid')
@@ -167,7 +169,11 @@ export function LostTwoFactor() {
           sending: false,
         });
       } else if (refusal instanceof ApiError && refusal.is('recovery_nobody_to_approve')) {
-        setView({ kind: 'nobody', supportAddress: opening.supportAddress });
+        setView({
+          kind: 'nobody',
+          supportAddress: opening.supportAddress,
+          reference: refusal.reference,
+        });
       } else if (refusal instanceof ApiError && refusal.is('two_factor_challenge_invalid')) {
         setView({ kind: 'timedOut' });
       } else {
@@ -195,7 +201,9 @@ export function LostTwoFactor() {
           onBack={() => void navigate('/sign-in/code', { state: signingIn })}
         />
       )}
-      {view.kind === 'nobody' && <Nobody supportAddress={view.supportAddress} />}
+      {view.kind === 'nobody' && (
+        <Nobody supportAddress={view.supportAddress} reference={view.reference} />
+      )}
       {view.kind === 'replaced' && <Replaced onStartAgain={() => void startAgain()} />}
       {view.kind === 'request' && (
         <Request
@@ -214,9 +222,9 @@ export function LostTwoFactor() {
                     asked: { recovery: view.recovery, state: view.state },
                   })
           }
-          onNobody={() => {
+          onNobody={(reference) => {
             dropRecovery();
-            setView({ kind: 'nobody', supportAddress: view.state.supportAddress });
+            setView({ kind: 'nobody', supportAddress: view.state.supportAddress, reference });
           }}
           onAskAgain={() => {
             dropRecovery();
@@ -401,10 +409,12 @@ function Start({
 export function Nobody({
   supportAddress,
   intro,
+  reference = null,
   onBack,
 }: {
   supportAddress: string;
   intro?: string;
+  reference?: string | null;
   onBack?: () => void;
 }) {
   const { t } = useTranslation();
@@ -415,7 +425,9 @@ export function Nobody({
       <Heading
         title={t('lostTwoFactor.nobodyTitle')}
         intro={intro ?? t('lostTwoFactor.nobodyIntro')}
-      />
+      >
+        <SupportReference reference={reference} />
+      </Heading>
       <a className="button button-primary" href={`mailto:${supportAddress}`}>
         {t('lostTwoFactor.emailSupport', { address: supportAddress })}
       </a>
@@ -450,7 +462,7 @@ function Request({
   recovery: string;
   state: RecoveryState;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onAskAgain: () => void;
   onReplaced: () => void;
   onBack: (() => void) | undefined;
@@ -665,7 +677,7 @@ function Codes({
   recovery: string;
   state: RecoveryState;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onReplaced: () => void;
   onBack: (() => void) | undefined;
 }) {
@@ -763,7 +775,7 @@ function Codes({
 
       // The last approver left while the codes were out: the request is cancelled, nobody is told.
       if (refusal instanceof ApiError && refusal.is('recovery_nobody_to_approve')) {
-        onNobody();
+        onNobody(refusal.reference);
         return;
       }
 
@@ -946,9 +958,9 @@ function Codes({
                       {sent}
                     </span>
                   )}
-                  {field !== 'emailCode' && <PasteCode field={field} />}
                 </div>
               ))}
+              {hasPhone && <PasteCode field="phoneCode" />}
             </div>
 
             <button className="button button-primary" type="submit" aria-busy={asking}>

@@ -144,7 +144,8 @@ Two things to know before changing it:
   `storage-init` puts a CORS rule on the private bucket allowing `PUT` with `Content-Type`
   from `CORS_WEB_ORIGIN` alone, never `*`. A deployed store needs the same rule on its
   private bucket, for that deployment's web origin, or every cover upload fails its
-  preflight.
+  preflight: in production, `deploy/storage/buckets.sh` puts it there
+  (`docs/ops/storage-credentials.md`).
 
 `Strict-Transport-Security` is deliberately absent. TLS terminates upstream, so it belongs
 on the terminator where its `max-age` sits beside the certificate it depends on.
@@ -384,12 +385,44 @@ Google and Apple sign-up are unchanged: the provider vouches for the address.
 
 ## Signing in with Google
 
-`POST /api/auth/oauth/google` answers as password sign-in does. Both clients run the
+`POST /api/auth/oauth/google` answers as password sign-in does. The web and the iPhone run the
 provider's authorization-code flow with PKCE, sending the provider the nonce's SHA-256 (hex)
 and keeping the nonce itself, which they give the API. What they send differs:
 
-- **The app** redeems its own code, as a native client may without a secret, and sends the
-  ID token with the raw nonce.
+- **The iPhone** redeems its own code, as a native client may without a secret, and sends the
+  ID token with the raw nonce. Google's iOS client comes back only on its own id reversed as
+  the scheme (`com.googleusercontent.apps.<id>:/oauth2redirect/google`), so a real id gets
+  that redirect; the sandbox's `soirely-app` keeps `soirely://`.
+- **Android** uses no browser and no PKCE: Google's own account chooser opens over the app
+  through Credential Manager (`GetSignInWithGoogleOption`, the `google-credential` module), and
+  its ID token goes to the same endpoint with the raw nonce (sc-554). The app asks with the
+  **web** client's id as the server client id (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`), so the
+  token's `aud` is the web client and the Android client appears only as `azp`; Google
+  matches the Android client by package and signing certificate, and its id is in neither the
+  app nor the API. The nonce's hash is set on every request, always. Dismissing the chooser,
+  or leaving its Add account with nothing, is a cancellation; anything else that ends it,
+  missing Google Play services included, is a failure. With no web client id configured,
+  Android keeps the browser and the sandbox.
+- **Confirm it's you with Google on Android** cannot use the chooser, which has no `prompt=login`
+  or `max_age`, and Google refuses the app's scheme. So it runs as Apple does on Android (below):
+  `POST /api/auth/oauth/google/attempts` answers with the redirect URI, `OAUTH_GOOGLE_RETURN_URI`,
+  and the app opens Google's own sign-in page in Custom Tabs with the web client, `prompt=login`
+  and `max_age=0`. Google answers `GET /api/auth/oauth/google/return`, which 303s to
+  `OAUTH_GOOGLE_APP_LINK` with a one-time handle, `error=cancelled` (Google's Cancel,
+  `access_denied`) or `error=expired` (past the attempt's ten minutes, or a state it never
+  held; the app shows it as a failure). The handle goes to `POST /api/auth/proof` as the
+  `providerSignIn`, and the API redeems the code with `OAUTH_GOOGLE_APP_CLIENT_ID` (the web
+  client's id when it is empty), the web secret and `OAUTH_GOOGLE_APP_TOKEN_URI`: in production the web client and Google's token
+  endpoint, and on development and QA stacks the testing web client and the real Google
+  while the web keeps the sandbox. A Google handle never signs in. In production the App
+  Link is `https://<web origin>/oauth/google/app`; a build without `EXPO_PUBLIC_GOOGLE_APP_LINK`
+  comes back on `soirely://oauth/google/app`, the API's hop to the app, never Google's
+  redirect (sc-135116).
+- **Development and QA trust the real Google beside the sandbox**, as they trust the real
+  Apple for the iPhone: `OAUTH_GOOGLE_ISSUERS` adds `https://accounts.google.com,accounts.google.com`
+  and `OAUTH_GOOGLE_JWKS_URI` adds `https://www.googleapis.com/oauth2/v3/certs`, so Android
+  signs in against Google with the testing clients. `OAUTH_GOOGLE_CLIENT_IDS` adds the testing
+  web client's id, never an Android id. The web secret and token URI stay the sandbox's.
 - **The web** sends the code, its PKCE verifier and the redirect URI with the raw nonce, and
   the API redeems the code with the client secret (`HttpCodeRedeemer`). A browser is a
   public client and cannot keep a secret (RFC 6749 §2.1); PKCE binds the code to the
@@ -398,6 +431,8 @@ and keeping the nonce itself, which they give the API. What they send differs:
   `OAUTH_GOOGLE_JWKS_URI` is `https://www.googleapis.com/oauth2/v3/certs`,
   `OAUTH_GOOGLE_TOKEN_URI` is `https://oauth2.googleapis.com/token`, and the client ids and
   the web client's secret come from the owner's Google Cloud project.
+  `OAUTH_GOOGLE_CLIENT_IDS` lists the web and iOS ids. Which id goes where, and how the
+  secret is rotated, is in [`docs/ops/google-sign-in-credentials.md`](../ops/google-sign-in-credentials.md).
 
 - **The token is checked in full** (`OpenIdTokenVerifier`): RS256 only, the signature
   against the provider's published keys, the issuer, an audience that is one of our client
@@ -451,10 +486,11 @@ the same checks, nonce binding and account paths. What differs is what Apple sen
   (`POST /api/auth/oauth/apple/attempts`, its state and PKCE challenge), then opens Apple in
   Custom Tabs. Apple posts to `/api/auth/oauth/apple/return`, which recognises the app's
   state, keeps Apple's code, and 303s to the verified App Link `OAUTH_APPLE_APP_LINK` with a
-  one-time handle (60 seconds, `AppleAppAttempt::HANDLE_SECONDS`). The app trades the handle
+  one-time handle (60 seconds, `ProviderAppAttempt::HANDLE_SECONDS`). The app trades the handle
   and its PKCE verifier at `POST /api/auth/oauth/apple/handle`, and the API redeems the code
   at `OAUTH_APPLE_RETURN_URI`, its own return route; a different `redirectUri` from the client
-  is refused. Neither the code nor tokens travel in the App Link URL. An app state already
+  is refused. Neither the code nor tokens travel in the App Link URL. The attempt is
+  `ProviderAppAttempt`, shared with Google's Confirm it's you. An app state already
   spent or expired goes back to the App Link with `error=expired` and no code; only a state
   the API never saw is the web's.
 

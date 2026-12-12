@@ -20,13 +20,19 @@ import {
   HANDLE_DRAWN,
   HANDLE_HIT,
   type Detail,
+  type Box,
   type Point,
   type View as Shown,
   bounds,
   chairPoints,
   cardNames,
-  clearCorner,
   ringPlaces,
+  ringOut,
+  ROOM_RING_STEP,
+  stackOn,
+  clearStack,
+  ringPills,
+  stackPlaces,
   detailOf,
   extent,
   filled,
@@ -48,22 +54,27 @@ import {
   litAbout,
   outWords,
   roomWords,
+  platedNames,
+  plateLabels,
+  tipPlace,
 } from './SeatingGeometry.ts';
 import {
+  type Choice,
   type Seating,
   accName,
   arrangeable,
-  choicesOn,
   chairWord,
+  onChair,
   handlesLive,
   hexOf,
   itemOf,
   length,
   ofWords,
+  ringsOf,
   roomLine,
   sectionOf,
 } from './SeatingModel.ts';
-import { NO_SECTION_EDGE, type Item, type Person } from './SeatingSample.ts';
+import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
 import { PROPOSED } from './SeatingTokens.ts';
 import { say } from './SeatingWords.ts';
@@ -80,22 +91,21 @@ const NAME_LINE = 18;
 
 export interface Look {
   lit?: boolean;
-  ring?: Person;
+  rings?: readonly Choice[];
   overlap?: boolean;
   faint?: boolean;
   handles?: number;
 }
 
-/** A colleague's initials on the table they have chosen, placed once every word in the room is known (sc-31783). */
+/** The colleagues' initials on one item or chair, a pill for each ring in the order they chose it, placed together once every word in the room is known (sc-31783, sc-140932). */
 interface Badge {
   key: string;
-  corners: Point[];
-  colour: string;
-  words: string;
+  pills: { corners: Point[]; colour: string; words: string }[];
 }
 
 const BADGE_W = 30;
 const BADGE_H = 22;
+const ROOM_STEP = ROOM_RING_STEP;
 
 interface Label {
   key: string;
@@ -106,6 +116,7 @@ interface Label {
   bold: boolean;
   ink: string;
   start?: boolean;
+  plate?: boolean;
 }
 
 function colourOf(m: Seating, it: Item): string {
@@ -288,57 +299,125 @@ function itemShape({
       {body}
     </G>,
   );
-  const ring = look.ring == null ? null : ringAbout(it, s, detail, look.lit === true);
+  const stack = stackOn(look.rings ?? [], detail);
+  const ring = stack.length === 0 ? null : ringAbout(it, s, detail, look.lit === true);
   if (look.faint !== true)
-    addWords(it, cx, cy, s, v.oy + m.room.l * s, detail, labels, ring?.hy ?? 0);
-  if (look.ring != null && ring != null) {
-    const c = look.ring.colour;
-    const words = initials(look.ring.name);
-    const badge = (corners: Point[]) => {
-      badges.push({ key: `${it.id}.ring`, corners, colour: c, words });
-    };
-    if (circle) {
-      const rr = ring.r;
-      out.push(
-        <Circle
-          key="gap"
-          cx={cx}
-          cy={cy}
-          r={rr}
-          fill="none"
-          stroke={tokens.colorCard}
-          strokeWidth={4}
-        />,
-      );
-      out.push(
-        <Circle key="ring" cx={cx} cy={cy} r={rr + 1.5} fill="none" stroke={c} strokeWidth={3} />,
-      );
-      badge(ringPlaces(cx, cy, rr + 1.5, BADGE_W, BADGE_H));
-    } else {
-      const { gw, gh } = ring;
+    addWords(
+      it,
+      cx,
+      cy,
+      s,
+      v.oy + m.room.l * s,
+      detail,
+      labels,
+      ring == null ? 0 : ringOut(ring, stack.length - 1).hy,
+    );
+  if (ring != null) {
+    const pills = stack.map((one, k) => {
+      const size = ringOut(ring, k);
+      const c = one.who.colour;
+      const pill = {
+        corners: ringPills(it, cx, cy, ring, k, BADGE_W, BADGE_H),
+        colour: c,
+        words: initials(one.who.name),
+      };
+      if (circle) {
+        const rr = size.r;
+        out.push(
+          <Circle
+            key={`gap${k}`}
+            cx={cx}
+            cy={cy}
+            r={rr}
+            fill="none"
+            stroke={tokens.colorCard}
+            strokeWidth={4}
+          />,
+          <Circle
+            key={`ring${k}`}
+            cx={cx}
+            cy={cy}
+            r={rr + 1.5}
+            fill="none"
+            stroke={c}
+            strokeWidth={3}
+          />,
+        );
+        return pill;
+      }
+      const { gw, gh } = size;
+      const at = `translate(${cx} ${cy}) rotate(${it.rot})`;
+      if (k > 0)
+        out.push(
+          <Rect
+            key={`gap${k}`}
+            x={-gw}
+            y={-gh}
+            width={2 * gw}
+            height={2 * gh}
+            rx={9 + ROOM_STEP * k}
+            fill="none"
+            stroke={tokens.colorCard}
+            strokeWidth={4}
+            transform={at}
+          />,
+        );
       out.push(
         <Rect
-          key="ring"
+          key={`ring${k}`}
           x={-gw - 1.5}
           y={-gh - 1.5}
           width={2 * gw + 3}
           height={2 * gh + 3}
-          rx={10}
+          rx={10 + ROOM_STEP * k}
           fill="none"
           stroke={c}
           strokeWidth={3}
-          transform={`translate(${cx} ${cy}) rotate(${it.rot})`}
+          transform={at}
         />,
       );
-      badge([
-        { x: cx - gw - 4, y: cy - gh - 11 },
-        { x: cx + gw + 4 - BADGE_W, y: cy - gh - 11 },
-        { x: cx - gw - 4, y: cy + gh - 11 },
-        { x: cx + gw + 4 - BADGE_W, y: cy + gh - 11 },
-        { x: cx + gw + 1.5 - BADGE_W / 2, y: cy - BADGE_H / 2 },
-        { x: cx - gw - 1.5 - BADGE_W / 2, y: cy - BADGE_H / 2 },
-      ]);
-    }
+      return pill;
+    });
+    badges.push({ key: `${it.id}.ring`, pills });
+  }
+  if (detail !== 'out' && look.faint !== true) {
+    const r0 = CHAIR_R * s + 2 + 3.5;
+    chairPoints(it).forEach((p0, i) => {
+      const seated = onChair(look.rings ?? [], i);
+      if (seated.length === 0) return;
+      const p = turn(p0, it.rot);
+      const x = cx + p.x * s;
+      const y = cy + p.y * s;
+      const pills = seated.map((one, k) => {
+        const rr = r0 + ROOM_STEP * k;
+        out.push(
+          <Circle
+            key={`gap${i}.${k}`}
+            cx={x}
+            cy={y}
+            r={rr}
+            fill="none"
+            stroke={tokens.colorCard}
+            strokeWidth={4}
+          />,
+          <Circle
+            key={`ring${i}.${k}`}
+            cx={x}
+            cy={y}
+            r={rr + 1.5}
+            fill="none"
+            stroke={one.who.colour}
+            strokeWidth={3}
+          />,
+        );
+        return {
+          corners: ringPlaces(x, y, rr + 1.5, BADGE_W, BADGE_H),
+          colour: one.who.colour,
+          words: initials(one.who.name),
+        };
+      });
+      badges.push({ key: `${it.id}.${i}.ring`, pills });
+    });
   }
   if (look.overlap === true)
     out.push(
@@ -499,7 +578,7 @@ function addWords(
     return;
   }
   if (it.kind === 'row') return;
-  labels.push({ ...name, x: cx, y: nameAt(it, cy, s, floor) });
+  labels.push({ ...name, x: cx, y: nameAt(it, cy, s, floor, clear) });
 }
 
 function Bars({
@@ -516,7 +595,8 @@ function Bars({
   if (detailOf(v.s) !== 'out') return null;
   const clear = (it: Item) => {
     const look = looks[it.id];
-    return look?.ring == null ? 0 : ringAbout(it, v.s, 'out', look.lit === true).hy;
+    const deep = stackOn(look?.rings ?? [], 'out').length;
+    return deep === 0 ? 0 : ringOut(ringAbout(it, v.s, 'out', look?.lit === true), deep - 1).hy;
   };
   return (
     <>
@@ -544,7 +624,7 @@ function Bars({
   );
 }
 
-/** The room drawn to scale: a white floor with a 1 m grid (5 m a touch darker), walls 2.5 Ink, then each item, its words laid over it in the app's face. Below 50%, where its words would meet each other or a colleague's ring, it keeps only the names, placed as the iPhone's card places them, and none where even those would meet (sc-31783). */
+/** The room drawn to scale: a white floor with a 1 m grid (5 m a touch darker), walls 2.5 Ink, then each item, its words laid over it in the app's face. Below 50%, where its words would meet, each item keeps what is clear: its name at its place or the iPhone card's, then its count and bar, a row's tab letter always (sc-31783, sc-5033). */
 export function RoomDrawing({
   m,
   v,
@@ -555,6 +635,7 @@ export function RoomDrawing({
   grid = true,
   floor = true,
   names,
+  keepOut = [],
   children,
 }: {
   m: Seating;
@@ -566,6 +647,8 @@ export function RoomDrawing({
   grid?: boolean;
   floor?: boolean;
   names?: readonly { id: string; x: number; y: number }[];
+  /** What floats over the canvas, which a stack of pills keeps out from under as it does a word (#144101). */
+  keepOut?: readonly Box[];
   children?: ReactNode;
 }) {
   const detail = detailOf(v.s);
@@ -599,10 +682,10 @@ export function RoomDrawing({
       );
   }
   const words = names == null ? roomWords(items, looks, v, m.room, ofWords) : null;
-  const placed =
-    names ?? (words?.says === 'names' ? words.names : words?.says === 'none' ? [] : null);
+  const some = words?.says === 'some' ? words.words : null;
+  const placed = names ?? some?.map((w) => ({ id: w.id, ...w.name })) ?? null;
   const labels: Label[] = [];
-  const unsaid: Label[] = [];
+  const drawn: Label[] = [];
   const badges: Badge[] = [];
   const shapes = items.map((it) => (
     <G key={it.id}>
@@ -613,11 +696,14 @@ export function RoomDrawing({
         detail,
         look: looks[it.id] ?? {},
         chosenChair: m.chosen === it.id ? m.chair : null,
-        labels: placed == null ? labels : unsaid,
+        labels: drawn,
         badges,
       })}
     </G>
   ));
+  labels.push(
+    ...(placed == null ? drawn : some == null ? [] : drawn.filter((l) => l.key.endsWith('.tab'))),
+  );
   placed?.forEach((n) => {
     const it = items.find((one) => one.id === n.id);
     if (it != null && looks[it.id]?.faint !== true)
@@ -631,30 +717,56 @@ export function RoomDrawing({
         ink: tokens.colorInk,
       });
   });
-  const taken = labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true));
-  const pills = badges.map((b) => {
-    const at = clearCorner(b.corners, BADGE_W, BADGE_H, taken);
-    taken.push({ x: at.x, y: at.y, w: BADGE_W, h: BADGE_H });
-    labels.push({
-      key: b.key,
-      x: at.x + BADGE_W / 2,
-      y: at.y + BADGE_H / 2,
-      words: b.words,
-      size: 12,
-      bold: true,
-      ink: tokens.colorInkOnDark,
-    });
-    return (
-      <Rect
-        key={b.key}
-        x={at.x}
-        y={at.y}
-        width={BADGE_W}
-        height={BADGE_H}
-        rx={BADGE_H / 2}
-        fill={b.colour}
-      />
+  some?.forEach((w) => {
+    const it = items.find((one) => one.id === w.id);
+    if (it != null && w.count != null)
+      labels.push({
+        key: `${it.id}.of`,
+        ...w.count,
+        words: ofWords(it),
+        size: 12,
+        bold: false,
+        ink: tokens.colorInkSecondary,
+      });
+  });
+  if (placed == null) plateLabels(labels, platedNames(items, looks, v, m.room));
+  const taken = [
+    ...keepOut,
+    ...labels.map((l) => wordsBox(l.x, l.y, l.words, l.size, l.start === true)),
+  ];
+  const canvas = { x: 0, y: 0, w: width, h: height };
+  const pills = badges.flatMap((b) => {
+    const corners = b.pills.map((one) => one.corners);
+    const placed = stackPlaces(
+      corners,
+      clearStack(corners, BADGE_W, BADGE_H, taken, canvas),
+      BADGE_H,
     );
+    return b.pills.flatMap((one, k) => {
+      const at = placed[k];
+      if (at == null) return [];
+      taken.push({ x: at.x, y: at.y, w: BADGE_W, h: BADGE_H });
+      labels.push({
+        key: `${b.key}${k}`,
+        x: at.x + BADGE_W / 2,
+        y: at.y + BADGE_H / 2,
+        words: one.words,
+        size: 12,
+        bold: true,
+        ink: tokens.colorInkOnDark,
+      });
+      return [
+        <Rect
+          key={`${b.key}${k}`}
+          x={at.x}
+          y={at.y}
+          width={BADGE_W}
+          height={BADGE_H}
+          rx={BADGE_H / 2}
+          fill={one.colour}
+        />,
+      ];
+    });
   });
   return (
     <>
@@ -663,11 +775,15 @@ export function RoomDrawing({
         {lines}
         {shapes}
         {pills}
-        {placed == null && (
+        {(placed == null || some != null) && (
           <Bars
             v={v}
             floor={v.oy + rl}
-            items={items.filter((it) => looks[it.id]?.faint !== true)}
+            items={items.filter(
+              (it) =>
+                looks[it.id]?.faint !== true &&
+                (some == null || some.some((w) => w.id === it.id && w.count != null)),
+            )}
             looks={looks}
           />
         )}
@@ -711,7 +827,7 @@ export function RoomDrawing({
               allowFontScaling={false}
               numberOfLines={1}
               accessible={false}
-              style={[{ color: label.ink }, styles.figures]}
+              style={[{ color: label.ink }, styles.figures, label.plate === true && styles.plate]}
             >
               {label.words}
             </Text>
@@ -737,10 +853,7 @@ export function looksOf(
       lit: true,
       ...(handles != null && handlesLive(m) ? { handles } : {}),
     });
-  Object.keys(m.rings).forEach((id) => {
-    const first = choicesOn(m, id)[0];
-    if (first != null) add(id, { ring: first.who });
-  });
+  Object.entries(ringsOf(m)).forEach(([id, rings]) => add(id, { rings }));
   m.outside.forEach((id) => add(id, { overlap: true }));
   const chosen = itemOf(m, m.chosen);
   if (chosen != null) {
@@ -912,7 +1025,10 @@ function roomGestures(dispatch: (action: Action) => void, show: (live: Live | nu
     const across = round ? next.d : next.w;
     setLive({
       item: next,
-      tip: { words: say.widthTip(sizeOf(mm, across)), at: { x: it.x + across / 2, y: it.y } },
+      tip: {
+        words: (round ? say.diameterTip : say.widthTip)(sizeOf(mm, across)),
+        at: { x: it.x + across / 2, y: it.y },
+      },
     });
   };
   const end = (_: GestureResponderEvent, g: PanResponderGestureState) => {
@@ -990,7 +1106,7 @@ export function RoomSurface({
   const [hover, setHover] = useState<string | null>(null);
   const [gestures] = useState(() => roomGestures(dispatch, setLive));
   useEffect(() => gestures.sync(m), [gestures, m]);
-  const measure = () => box.current?.measureInWindow((x, y) => gestures.place({ x, y }));
+  const measure = () => box.current?.measure((_x, _y, _w, _h, x, y) => gestures.place({ x, y }));
   const v = live?.view ?? m.shown;
 
   if (v == null) return <View ref={box} style={styles.fill} onLayout={measure} />;
@@ -1021,7 +1137,15 @@ export function RoomSurface({
     : { left: v.ox, top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop };
   return (
     <View ref={box} style={styles.fill} onLayout={measure} {...gestures.panHandlers}>
-      <RoomDrawing m={m} v={v} width={width} height={height} items={items} looks={looks}>
+      <RoomDrawing
+        m={m}
+        v={v}
+        width={width}
+        height={height}
+        items={items}
+        looks={looks}
+        keepOut={toolsOver(width, viewsEnd, printStart)}
+      >
         {drawCaption && (
           <Text
             size={12.5}
@@ -1088,27 +1212,59 @@ export function RoomSurface({
             }),
           )}
         {tip != null && (
-          <View
-            pointerEvents="none"
-            {...hidden}
-            style={[
-              styles.tip,
-              { left: v.ox + tip.at.x * v.s + 26, top: v.oy + tip.at.y * v.s + 30 },
-            ]}
-          >
-            <Text
-              size={13}
-              weight="semibold"
-              accessible={false}
-              style={[styles.tipText, styles.figures]}
-            >
-              {tip.words}
-            </Text>
-          </View>
+          <DragTip
+            words={tip.words}
+            at={{ x: v.ox + tip.at.x * v.s, y: v.oy + tip.at.y * v.s }}
+            area={{
+              x: 0,
+              y: bar == null ? 0 : bar.bottom,
+              w: width,
+              h: height - (bar?.bottom ?? 0),
+            }}
+          />
         )}
       </RoomDrawing>
     </View>
   );
+}
+
+function DragTip({ words, at, area }: { words: string; at: Point; area: Box }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const place = tipPlace(at, size?.w ?? 0, size?.h ?? 0, area);
+  return (
+    <View
+      pointerEvents="none"
+      {...hidden}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      style={[
+        styles.tip,
+        size == null && styles.unmeasured,
+        { transform: [{ translateX: place.x }, { translateY: place.y }] },
+      ]}
+      testID="seating.dragTip"
+    >
+      <Text size={13} weight="semibold" accessible={false} style={[styles.tipText, styles.figures]}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/** The view switch at the canvas's top left and Print at its top right, over the room (#144101). */
+function toolsOver(width: number, viewsEnd: number, printStart: number): Box[] {
+  return [
+    ...(viewsEnd > 0 ? [{ x: 0, y: 0, w: viewsEnd + tokens.spaceXs, h: VIEWS_BAND }] : []),
+    ...(printStart > 0
+      ? [
+          {
+            x: printStart - tokens.spaceXs,
+            y: 0,
+            w: width - printStart + tokens.spaceXs,
+            h: VIEWS_BAND,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** The small map at 200% and up: the whole room, the view's rectangle in Violet. */
@@ -1210,6 +1366,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   figures: { fontVariant: ['tabular-nums'] },
+  plate: { backgroundColor: tokens.colorCard, paddingHorizontal: 3, borderRadius: 2 },
   roomLine: { position: 'absolute', color: tokens.colorInkSecondary },
   roomLineOver: {
     paddingHorizontal: tokens.spaceSm,
@@ -1222,12 +1379,15 @@ const styles = StyleSheet.create({
   chair: { width: CHAIR_HIT, height: CHAIR_HIT, borderRadius: CHAIR_HIT / 2 },
   tip: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     paddingHorizontal: tokens.spaceMd,
     paddingVertical: tokens.spaceXs,
     borderRadius: tokens.spaceMd,
     backgroundColor: tokens.colorInk,
   },
   tipText: { color: tokens.colorInkOnDark },
+  unmeasured: { opacity: 0 },
   minimap: {
     padding: tokens.spaceXs,
     borderRadius: 14,

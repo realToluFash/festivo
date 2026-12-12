@@ -16,6 +16,7 @@ import {
   canMark,
   cardThing,
   categoryState,
+  ceilingRowOf,
   ceilingState,
   canMarkDue,
   dueNowLocked,
@@ -27,6 +28,7 @@ import {
   dueItemOf,
   dueNowSettled,
   eventsOf,
+  figureLine,
   ledgerFor,
   linkWords,
   money,
@@ -43,6 +45,7 @@ import {
   referenceTooLong,
   reminderRows,
   reminderSheet,
+  roomSharedWords,
   shareOf,
   startOf,
   stillToCome,
@@ -108,6 +111,11 @@ describe('the costs add up exactly to the total', () => {
     expect(whole(2306000)).toBe('£23,060');
   });
 
+  it('reads the ceiling row in whole units, as the product does', () => {
+    expect(ceilingRowOf(1_900_000)).toBe('Whole event · £19,000');
+    expect(ceilingRowOf(2_500_050)).toBe('Whole event · £25,001');
+  });
+
   it('keeps Not priced and Nothing yet apart and out of the total', () => {
     const kinds = Object.fromEntries(LINES.map((line) => [line.key, amountOf(line).kind]));
 
@@ -121,6 +129,24 @@ describe('the costs add up exactly to the total', () => {
     expect(money(head.ifAll)).toBe('£173.38');
     expect(whole(head.settled)).toBe('£206');
     expect(whole(head.ifAll)).toBe('£173');
+  });
+});
+
+describe('one figure, with no Per head cost (sc-149071)', () => {
+  it('prints settled and if everybody comes as the same amount', () => {
+    const totals = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+
+    expect(whole(totals.settled)).toBe(whole(totals.ifAll));
+    expect(say.range(whole(totals.settled), whole(totals.ifAll))).toBe(whole(totals.settled));
+    expect(whole(totalsOf().settled)).not.toBe(whole(totalsOf().ifAll));
+  });
+
+  it('says replies do not change one figure, and which is which of two', () => {
+    const one = totalsOf(startOf('one_figure', REMOVED_PAYER).lines);
+    const two = totalsOf();
+
+    expect(figureLine(whole(one.settled), whole(one.ifAll))).toBe(W.fixedShare);
+    expect(figureLine(whole(two.settled), whole(two.ifAll))).toBe(W.rangeLine);
   });
 });
 
@@ -342,6 +368,32 @@ describe('Mark paid (sc-88): the form, sending, marked with Undo, refused', () =
       'live',
     );
   });
+
+  it('keeps the figures after a server error, and Try again gets them before Mark paid returns', () => {
+    const failed = startOf('not_updated', REMOVED_PAYER);
+    expect(failed).toMatchObject({ figures: 'shown', link: 'failed' });
+    expect(canMark(failed)).toBe(false);
+    expect(say.notUpdated('09:32', 4)).toBe(
+      'The budget did not update. Figures as of 09:32, 4 minutes ago.',
+    );
+
+    const retrying = reduce(failed, { type: 'retry' });
+    expect(retrying.link).toBe('retrying');
+    expect(canMark(retrying)).toBe(false);
+    expect(reduce(startOf('not_live', REMOVED_PAYER), { type: 'retry' }).link).toBe('offline');
+
+    const back = reduce(retrying, { type: 'reconnected' });
+    expect(back.link).toBe('live');
+    expect(canMark(back)).toBe(true);
+  });
+
+  it('locks Due now after a server error until its payments are current', () => {
+    const due = startOf('due_not_updated', REMOVED_PAYER);
+    expect(due.link).toBe('failed');
+    expect(due.dueNow != null && dueNowLocked(due.dueNow, due.link)).toBe(true);
+    const back = reduce(reduce(due, { type: 'retry' }), { type: 'reconnected' });
+    expect(back.dueNow != null && dueNowLocked(back.dueNow, back.link)).toBe(false);
+  });
 });
 
 describe('Due now (sc-1331): one tap each, no total', () => {
@@ -529,6 +581,15 @@ describe('Due now (sc-1331): one tap each, no total', () => {
 });
 
 describe('Who is paying (sc-30200): every share adds up', () => {
+  it('hears Has a payer once, and Their share as two sentences', () => {
+    expect(say.outOfNoPayer('£19,730 to £23,060', '£900', 4)).toBe(
+      'Out of £19,730 to £23,060. £900 across 4 costs has no payer yet.',
+    );
+    expect([say.notPricedLine(1), W.rangeLine].join(' ')).toMatch(
+      /^1 cost not priced yet\. The lower/,
+    );
+  });
+
   it('splits the range between the payers and no payer yet', () => {
     const totals = totalsOf();
     const payers = payersOf();
@@ -609,13 +670,11 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(cardThing(ledgerFor('nothing_due'), totals, m.ceilings)).toEqual({ kind: 'nothing' });
   });
 
-  it('takes another person’s ceiling as it arrives, washing what it moved', () => {
+  it('takes a ceiling set elsewhere as it arrives, washing what it moved with no sentence', () => {
     const totals = totalsOf();
     const set = startOf('ceiling_live_set', REMOVED_PAYER);
-    const words = say.ceilingChanged('Julien Moreau', '£24,000', 'close');
     const changed = reduce(startOf('ceiling_live_changed', REMOVED_PAYER), {
       type: 'ceilingChanged',
-      words,
     });
     const cleared = ceilingsAfter('cleared');
 
@@ -623,7 +682,8 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(wholeState(ceilingsAfter('set'), totals)).toBe('overIf');
     expect(changed).toMatchObject({
       wash: 'ceiling',
-      news: words,
+      news: null,
+      told: null,
       ceilingLive: null,
       showLive: true,
     });
@@ -634,9 +694,6 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
       washes(changed, 'payer'),
     ]).toEqual([false, true, false]);
     expect(wholeState(changed.ceilings, totals)).toBe('close');
-    expect(words).toBe(
-      'Julien Moreau changed the whole event’s ceiling to £24,000, so it is now Close.',
-    );
     expect(wholeState(cleared, totals)).toBeNull();
     expect(categoryState('Catering', LINES, cleared)).toBeNull();
   });
@@ -699,7 +756,7 @@ describe('the gaps of 8 Nov on Who is paying (sc-30200, sc-1300)', () => {
   it('re-splits Room hire from the web and washes the two shares it moved', () => {
     const live = reduce(startOf('payers_live', REMOVED_PAYER), {
       type: 'payersChanged',
-      words: say.whoPaysChanged('Julien Moreau', 'Room hire'),
+      words: roomSharedWords('en-GB'),
     });
     const share = (key: 'obi' | 'bakare') =>
       shareOf(payerOf(key, live.payerList), live.lines, live.payerList);
@@ -710,7 +767,7 @@ describe('the gaps of 8 Nov on Who is paying (sc-30200, sc-1300)', () => {
       false,
       true,
     ]);
-    expect(live.news).toBe('Julien Moreau changed who pays for Room hire.');
+    expect(live.news).toBe('Mr and Mrs Obi’s share went down by £3,150.00.');
     expect(share('obi')).toEqual({ settled: 747000, ifAll: 913500 });
     expect(share('bakare')).toEqual({ settled: 747000, ifAll: 913500 });
     expect(payersOf(live.lines, live.payerList).has).toEqual(payersOf().has);
@@ -843,6 +900,11 @@ const SPEC_STATES = [
   'due_failed',
   'due_offline',
   'due_reconnecting',
+  // sc-93 #136134, 7 Dec: figures on screen, and Soirely answers a refresh with an error.
+  'not_updated',
+  'due_not_updated',
+  // sc-149071, 11 Dec: the two figures are one amount, so the card prints one.
+  'one_figure',
 ] as const;
 
 describe('every state the spec names has a link on the demo home', () => {

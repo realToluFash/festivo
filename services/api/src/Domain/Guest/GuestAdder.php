@@ -14,6 +14,7 @@ use App\Domain\Guest\Model\NewGuest;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\GuestGroup;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
@@ -56,7 +57,7 @@ final readonly class GuestAdder
             }
 
             $this->hardLimits->requirePeopleRoom($event, 1 + Iter\count($new->companions));
-            $guest = $this->list($event, $new, $by, GuestSource::Typed);
+            $guest = $this->list($event, $new, $this->groupOf($event, $new, $by), $by, GuestSource::Typed);
             $this->entityManager->flush();
 
             return $guest;
@@ -80,7 +81,7 @@ final readonly class GuestAdder
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
             $this->hardLimits->requirePeopleRoom($event, Math\sum(Vec\map($news, static fn (NewGuest $new): int => 1 + Iter\count($new->companions))));
-            $guests = Vec\map($news, fn (NewGuest $new): Guest => $this->list($event, $new, $by, $source));
+            $guests = Vec\map($news, fn (NewGuest $new): Guest => $this->list($event, $new, $this->groupOf($event, $new, $by), $by, $source));
             $this->entityManager->flush();
 
             return $guests;
@@ -97,29 +98,42 @@ final readonly class GuestAdder
         return $auditor->record(self::ADDED, 'Guest', $guest->getId(), Actor::User, $by->getId(), $by->getName(), null === $source ? [] : ['source' => [null, $source->value]]);
     }
 
-    /** One guest and their companions inside the caller's transaction, which holds the event's lock and has checked the plan (sc-3781); the caller publishes the list. */
-    public function listWithin(Event $event, NewGuest $new, User $by, GuestSource $source): Guest
+    /** One guest and their companions, in a group the caller has settled, inside the caller's transaction, which holds the event's lock and has checked the plan (sc-3781); the caller publishes the list. */
+    public function listWithin(Event $event, NewGuest $new, ?GuestGroup $group, User $by, GuestSource $source): Guest
     {
-        return $this->list($event, $new, $by, $source);
+        return $this->list($event, $new, $group, $by, $source);
     }
 
-    private function list(Event $event, NewGuest $new, User $by, GuestSource $source): Guest
+    private function groupOf(Event $event, NewGuest $new, User $by): ?GuestGroup
+    {
+        return null === $new->group ? null : $this->guestGroupEditor->settle($event, $new->group, $by);
+    }
+
+    /** Someone new has no needs to read or replace, so none are written unless they have some. */
+    private function list(Event $event, NewGuest $new, ?GuestGroup $group, User $by, GuestSource $source): Guest
     {
         $guest = Guest::listed($event, $new->fullName, $new->nameKey, $new->email, $new->mobile, $by, InvitationLinks::token(), InvitationLinks::token());
         $guest->setLanguage($new->language);
         $guest->setGreetAs($new->greetAs);
-        $guest->setGroup(null === $new->group ? null : $this->guestGroupEditor->settle($event, $new->group, $by));
+        $guest->setGroup($group);
         $this->entityManager->persist($guest);
         self::recordAdded($this->auditor, $guest, $by, $source);
-        $this->guestNeedsRecord->write($guest, $new->needs ?? GuestNeeds::none(), $by);
+        $this->writeNeeds($guest, $new->needs, $by);
 
         foreach ($new->companions as $index => $name) {
             $companion = Guest::companionOf($guest, $name, null === $name ? null : NameNormaliser::key($name), $index + 1, $by);
             $this->entityManager->persist($companion);
             self::recordAdded($this->auditor, $companion, $by, $source);
-            $this->guestNeedsRecord->write($companion, $new->companionNeeds[$index] ?? GuestNeeds::none(), $by);
+            $this->writeNeeds($companion, $new->companionNeeds[$index] ?? null, $by);
         }
 
         return $guest;
+    }
+
+    private function writeNeeds(Guest $person, ?GuestNeeds $needs, User $by): void
+    {
+        if (null !== $needs && !$needs->equals(GuestNeeds::none())) {
+            $this->guestNeedsRecord->write($person, $needs, $by);
+        }
     }
 }

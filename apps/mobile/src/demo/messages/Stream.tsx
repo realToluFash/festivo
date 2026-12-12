@@ -18,6 +18,7 @@ import {
 } from './MessageMarks.tsx';
 import { type MarkKey, REACH, type ReachPart, type Where } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { ReachMark } from './ReachLineRow.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -195,15 +196,21 @@ export function SoirelyCard({
   mark,
   lines,
   bits,
+  loading,
 }: {
   title?: string;
   mark?: MarkName;
   lines: readonly string[];
   bits: readonly Bit[];
+  loading?: boolean;
 }) {
   return (
     <View style={styles.right}>
-      <View style={[styles.hostAt, styles.soirely]}>
+      <View
+        style={[styles.hostAt, styles.soirely, loading === true && styles.soirelyLoading]}
+        accessibilityState={loading === true ? { busy: true } : undefined}
+        testID={loading === true ? 'messages.soirelyCard.loading' : undefined}
+      >
         <View style={styles.markTop}>
           {mark == null ? (
             <Glyph name="mail" size={16} ink={INK2} />
@@ -211,18 +218,30 @@ export function SoirelyCard({
             <MessageGlyph name={mark} size={16} ink={INK2} />
           )}
         </View>
-        <View style={[styles.grow, styles.soirelyWords]}>
-          {title != null && title !== '' && (
-            <Text size={15} weight="semibold" style={styles.soirelyTitle}>
-              {title}
-            </Text>
-          )}
-          {lines.map((line) => (
-            <Text key={line} size={14} weight="medium" style={[styles.secondary, styles.body14]}>
-              {line}
-            </Text>
-          ))}
-        </View>
+        {loading === true ? (
+          <View
+            style={[styles.grow, styles.soirelyWords]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View style={[styles.bone, styles.boneTitle]} />
+            <View style={[styles.bone, styles.boneLong]} />
+            <View style={[styles.bone, styles.boneShort]} />
+          </View>
+        ) : (
+          <View style={[styles.grow, styles.soirelyWords]}>
+            {title != null && title !== '' && (
+              <Text size={15} weight="semibold" style={styles.soirelyTitle}>
+                {title}
+              </Text>
+            )}
+            {lines.map((line) => (
+              <Text key={line} size={14} weight="medium" style={[styles.secondary, styles.body14]}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        )}
       </View>
       <MetaLine bits={bits} end />
     </View>
@@ -339,7 +358,7 @@ export function Legend({ parts = REACH }: { parts?: readonly ReachPart[] }) {
           accessible
           accessibilityLabel={`${part.count} ${part.word}`}
         >
-          <DeliveryMark mark={part.mark} side={14} />
+          <ReachMark mark={part.mark} held={part.held} side={14} />
           <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
             {part.count}
           </Text>
@@ -517,6 +536,30 @@ export function FailedLine({
   );
 }
 
+const NOT_CANCELLED = {
+  offline: W.notCancelledOffline,
+  retry: W.notCancelledRetry,
+  went: W.notCancelledWent,
+} as const;
+
+/** sc-134174: a Cancel that did not stop it, under the message where the countdown is: the attention mark and one line, said once, politely, with no focus move. */
+export function NotCancelledLine({ line }: { line: keyof typeof NOT_CANCELLED }) {
+  const words = NOT_CANCELLED[line];
+
+  return (
+    <View style={styles.right}>
+      <ReadOut words={words} style={styles.failed}>
+        <View style={styles.markTop}>
+          <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
+        </View>
+        <Text size={14} weight="medium" style={[styles.body14, styles.shrink]}>
+          {words}
+        </Text>
+      </ReadOut>
+    </View>
+  );
+}
+
 export function StreamParts({ children }: { children: ReactNode }) {
   return <View style={styles.stream}>{children}</View>;
 }
@@ -592,6 +635,11 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   soirelyWords: { gap: 3 },
+  soirelyLoading: { width: '86%' },
+  bone: { height: 14, borderRadius: 7, backgroundColor: tokens.colorInset },
+  boneTitle: { width: '70%', marginBottom: tokens.spaceXs },
+  boneLong: { width: '86%' },
+  boneShort: { width: '45%' },
   soirelyTitle: { lineHeight: 15 * 1.35 },
   markTop: { paddingTop: tokens.spaceHair },
   body14: { lineHeight: 14 * 1.45 },
@@ -622,6 +670,7 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   receipt: { width: '86%', maxWidth: 500 },
   rightText: { textAlign: 'right' },
+  shrink: { flexShrink: 1 },
   countdown: {
     flexDirection: 'row',
     alignItems: 'center',

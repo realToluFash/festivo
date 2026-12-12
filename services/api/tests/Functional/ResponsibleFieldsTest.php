@@ -6,14 +6,23 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
+use App\Entity\BudgetShareLink;
 use App\Entity\CalendarFeed;
+use App\Entity\Consultation;
+use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
+use App\Entity\Enquiry;
+use App\Entity\EnquiryNote;
 use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
 use App\Entity\Guest;
+use App\Entity\GuestDataExport;
+use App\Entity\GuestDataHold;
+use App\Entity\GuestErasure;
+use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
@@ -51,6 +60,8 @@ use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\ServiceFiring;
 use App\Entity\ServiceItem;
+use App\Entity\ServiceQueue;
+use App\Entity\ServiceReplacement;
 use App\Entity\ServiceRun;
 use App\Entity\ServiceStep;
 use App\Entity\ServiceTap;
@@ -58,6 +69,7 @@ use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
 use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
+use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
 use App\Entity\SupportGrant;
@@ -90,13 +102,24 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     private const string REQUEST = 'who asked for it: a request answered or not, not something to look after';
 
+    private const string UNASSIGNED = 'an enquiry to follow up, which goes to Not assigned when they leave rather than to someone else (sc-31226)';
+
+    private const string UNLED = 'a consultation to lead, which is led by nobody when they leave until someone is given it (sc-31228)';
+
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
+        BudgetShareLink::class . '::createdBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
+        Consultation::class . '::bookedBy' => self::HISTORY,
+        Consultation::class . '::ledBy' => self::UNLED,
+        CreditPackPurchase::class . '::openedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,
+        Enquiry::class . '::assignedTo' => self::UNASSIGNED,
+        Enquiry::class . '::createdBy' => self::HISTORY,
+        EnquiryNote::class . '::author' => self::HISTORY,
         EventChange::class . '::actor' => self::HISTORY,
         EventMute::class . '::user' => self::ACCOUNT,
         EventPerson::class . '::grantedBy' => self::HISTORY,
@@ -105,6 +128,11 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Guest::class . '::arrivedBy' => self::HISTORY,
         Guest::class . '::invitedBy' => self::HISTORY,
         Guest::class . '::removedBy' => self::HISTORY,
+        GuestDataExport::class . '::askedBy' => self::REQUEST,
+        GuestDataHold::class . '::heldBy' => self::HISTORY,
+        GuestErasure::class . '::askedBy' => self::REQUEST,
+        GuestImport::class . '::importedBy' => self::HISTORY,
+        GuestImport::class . '::reversedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
@@ -149,6 +177,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SeatingTable::class . '::changedBy' => self::HISTORY,
         ServiceFiring::class . '::firedBy' => self::HISTORY,
         ServiceItem::class . '::changedBy' => self::HISTORY,
+        ServiceQueue::class . '::changedBy' => self::HISTORY,
+        ServiceReplacement::class . '::by' => self::HISTORY,
         ServiceRun::class . '::endedBy' => self::HISTORY,
         ServiceRun::class . '::startedBy' => self::HISTORY,
         ServiceStep::class . '::by' => self::HISTORY,
@@ -160,8 +190,11 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,
+        StaffLinkText::class . '::beforeBy' => self::HISTORY,
+        StaffLinkText::class . '::sentBy' => self::HISTORY,
         StaffMember::class . '::member' => self::ROSTER,
         StaffMember::class . '::walkOnBy' => self::HISTORY,
+        StaffMember::class . '::stationsBy' => self::HISTORY,
         StaffRate::class . '::setBy' => self::HISTORY,
         SupportGrant::class . '::user' => self::ACCOUNT,
         TwoFactorChallenge::class . '::user' => self::ACCOUNT,

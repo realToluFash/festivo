@@ -19,6 +19,10 @@ enum DeliveryNotSentReason: string
     case ProviderBlocked = 'provider_blocked';
     /** Held for credits 48 hours, or past the start of its event (sc-3946). */
     case TooLate = 'too_late';
+    /** Its credits were set aside 24 hours before it could go, and given back (sc-127811). */
+    case StoppedAfter24Hours = 'stopped_after_24h';
+    /** A shift notice's text found no credits, and is never queued to go late (sc-96965). */
+    case NoCredits = 'no_credits';
     /** Out of retries. */
     case Failed = 'failed';
 }

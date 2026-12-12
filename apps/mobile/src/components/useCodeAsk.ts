@@ -1,4 +1,5 @@
 import type { DoorCodeCard, OrganisationEvent } from '@soirely/api-client';
+import { newOpensForm } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useRef, useState } from 'react';
 
@@ -19,11 +20,12 @@ export function codeClock(event: OrganisationEvent, now: Date): CodeClock {
   return { endsAt: event.endsAt, timeZone: event.timeZone, locale: dateLocale(), now };
 }
 
-/** Make a new code and Stop this code, the same Ask from People and from Show the code; each answer replaces the card it was about. */
+/** Make a new code and Stop this code, the same Ask from People and from Show the code; each answer replaces the card it was about. A code naming a shift opens Make a door code from the Ask instead, making nothing yet (sc-234). */
 export function useCodeAsk(
   eventId: string,
   clock: CodeClock,
   onAnswer: (was: string, card: DoorCodeCard, kind: CodeAsk['kind']) => void,
+  onOpenForm?: (code: DoorCodeCard) => void,
 ): {
   asking: CodeAsk | null;
   askAbout: (kind: CodeAsk['kind'], code: DoorCodeCard) => void;
@@ -43,6 +45,11 @@ export function useCodeAsk(
 
   async function answer(code: DoorCodeCard, kind: CodeAsk['kind']): Promise<void> {
     if (going.current) return;
+    if (kind === 'new' && onOpenForm != null && newOpensForm(code)) {
+      setAsking((now) => (now == null ? now : { ...now, open: false }));
+      onOpenForm(code);
+      return;
+    }
     going.current = true;
     setAsking((now) => (now == null ? now : { ...now, sending: true, failed: false }));
 

@@ -48,8 +48,10 @@ export const BUDGET_STATES = [
   'not_live',
   'reconnecting',
   'never_loaded',
+  'not_updated',
   'no_lines',
   'nothing_due',
+  'one_figure',
   'mark_paid_open',
   'mark_paid_earlier',
   'marked_paid',
@@ -107,6 +109,7 @@ export const DUE_NOW_STATES = [
   'due_failed',
   'due_offline',
   'due_reconnecting',
+  'due_not_updated',
 ] as const;
 
 export const BUDGET_DEMO_STATES = [...BUDGET_STATES, ...PAYERS_STATES, ...DUE_NOW_STATES] as const;
@@ -139,6 +142,15 @@ export function whole(pence: number, locale = 'en-US'): string {
     maximumFractionDigits: 0,
     minimumFractionDigits: 0,
   }).format(pence / 100);
+}
+
+/** Under the card's figure: one printed figure says replies do not change it, two say which is which (sc-149071). */
+export function figureLine(low: string, high: string): string {
+  return low === high ? W.fixedShare : W.rangeLine;
+}
+
+export function ceilingRowOf(limit: number, locale = 'en-US'): string {
+  return say.ceilingRow(whole(limit, locale));
 }
 
 function at(day: string): Date {
@@ -631,7 +643,7 @@ export interface DueNowSheet {
 
 export interface BudgetModel {
   figures: 'loading' | 'shown' | 'never';
-  link: 'live' | 'offline' | 'reconnecting';
+  link: 'live' | 'offline' | 'reconnecting' | 'failed' | 'retrying';
   wash: Washing | null;
   showLive: boolean;
   lines: readonly Line[];
@@ -704,6 +716,15 @@ export function roomShared(): { payers: Payer[]; vendorPayers: VendorPayers } {
     }),
     vendorPayers: { ...VENDOR_PAYERS, landmark: { obi: 0.5, bakare: 0.5 } },
   };
+}
+
+/** sc-91's live line: the payers' read names no colleague, so it says whose share moved and by how much. */
+export function roomSharedWords(locale: string): string {
+  const after = roomShared().payers;
+  const was = shareOf(payerOf('obi', PAYERS), LINES, PAYERS).settled;
+  const now = shareOf(payerOf('obi', after), LINES, after).settled;
+  const obi = payerOf('obi', PAYERS).name;
+  return say.shareMoved(obi, money(Math.abs(now - was), locale), now > was);
 }
 
 /** Only what an arriving change moved washes Tint (sc-85, sc-93); a rate also moves the ceiling's sentence. */
@@ -812,6 +833,8 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
   switch (state) {
     case 'scrolled':
       return { ...base, scrolled: true };
+    case 'one_figure':
+      return { ...base, lines: LINES.filter((line) => line.basis !== 'perHead') };
     case 'loading':
       return { ...base, figures: 'loading' };
     case 'live_update':
@@ -822,6 +845,8 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return { ...base, link: 'reconnecting' };
     case 'never_loaded':
       return { ...base, figures: 'never', link: 'offline' };
+    case 'not_updated':
+      return { ...base, link: 'failed' };
     case 'no_lines':
       return { ...base, costs: false, payers: 'none' };
     case 'mark_paid_open':
@@ -923,9 +948,15 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return { ...base, dueNow: sheet(REMINDER.payments, { load: 'failed' }) };
     case 'due_offline':
     case 'due_reconnecting':
+    case 'due_not_updated':
       return {
         ...base,
-        link: state === 'due_offline' ? 'offline' : 'reconnecting',
+        link:
+          state === 'due_offline'
+            ? 'offline'
+            : state === 'due_reconnecting'
+              ? 'reconnecting'
+              : 'failed',
         ledger: paidBy(base.ledger, bloom, 'Folake Adeyemi', TODAY, amountDue(bloom)),
         dueNow: sheet(REMINDER.payments, { marked: [bloom] }),
       };
@@ -1029,6 +1060,7 @@ export type BudgetAction =
   | { type: 'duePaid'; id: string; reader: string; words: string }
   | { type: 'dueUndo'; id: string; words: string }
   | { type: 'reconnected' }
+  | { type: 'retry' }
   | { type: 'dueLoaded' }
   | { type: 'dueRetry' }
   | { type: 'washed' }
@@ -1036,7 +1068,7 @@ export type BudgetAction =
   | { type: 'send'; key: PayerKey }
   | { type: 'linkMade'; key: PayerKey }
   | { type: 'told'; words: string | null }
-  | { type: 'ceilingChanged'; words: string }
+  | { type: 'ceilingChanged' }
   | { type: 'payersChanged'; words: string }
   | { type: 'openReminder' };
 
@@ -1053,6 +1085,34 @@ export function dueNowLocked(sheet: DueNowSheet, link: BudgetModel['link']): boo
 
 export function canMarkDue(m: BudgetModel): boolean {
   return m.dueNow != null && !dueNowLocked(m.dueNow, m.link);
+}
+
+export interface Stale {
+  words: string;
+  tryAgain: boolean;
+  working: string | null;
+}
+
+/** What every view with figures says while they are not live: never a figure without its age (sc-93). */
+export function staleOf(link: BudgetModel['link'], of: 'figures' | 'payments'): Stale | null {
+  if (link === 'live') return null;
+  const failed = link === 'failed' || link === 'retrying';
+  const words =
+    of === 'figures'
+      ? (failed ? say.notUpdated : say.asOf)(AS_OF.time, AS_OF.minutes)
+      : (failed ? say.paymentsNotUpdated : say.paymentsAsOf)(AS_OF.time, AS_OF.minutes);
+  const working =
+    link === 'reconnecting' || link === 'retrying'
+      ? of === 'figures'
+        ? W.reconnecting
+        : W.reconnectingPayments
+      : null;
+  return { words, tryAgain: link === 'failed', working };
+}
+
+/** Send needs a connection, not current figures: a link changes no figure, and a refused one says so (sc-1300). */
+export function canSend(m: BudgetModel): boolean {
+  return m.link !== 'offline';
 }
 
 /** Mark paid shows only with a connection, the figures current and `vendors` on (sc-93). */
@@ -1140,6 +1200,8 @@ export function reduce(m: BudgetModel, action: BudgetAction): BudgetModel {
           };
     case 'reconnected':
       return { ...m, link: 'live', showLive: true };
+    case 'retry':
+      return m.link === 'failed' ? { ...m, link: 'retrying' } : m;
     case 'dueLoaded':
       return m.dueNow == null ? m : { ...m, dueNow: { ...m.dueNow, load: undefined } };
     case 'dueRetry':
@@ -1181,8 +1243,6 @@ export function reduce(m: BudgetModel, action: BudgetAction): BudgetModel {
             ceilingLive: null,
             wash: 'ceiling',
             showLive: true,
-            news: action.words,
-            told: told(action.words),
           };
     case 'payersChanged': {
       const shared = roomShared();

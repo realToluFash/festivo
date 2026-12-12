@@ -2,12 +2,11 @@ import {
   COVER_MIDDLE,
   EVENT_TYPES,
   type EventType,
+  GOOGLE_MAPS_CREDIT,
   HOSTS_MAXIMUM,
   type HostFocus,
   type HostRow,
   type HostsChange,
-  OSM_COPYRIGHT,
-  STADIA_ATTRIBUTION,
   foldedName,
   hostCalled,
   movedHost,
@@ -24,16 +23,17 @@ import {
   useState,
 } from 'react';
 import {
-  Linking,
   Pressable,
   StyleSheet,
   type TextInputInstance,
   View,
   type ViewInstance,
 } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { type EditPart } from '../kit/eventNav.ts';
+import { NOTE_LINE, NOTE_SHORTEST, NOTE_TALLEST } from '../kit/noteBox.ts';
 import { meshFor } from '../kit/today.ts';
 import { weight } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -43,12 +43,13 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
-import { fieldListed } from './focusedField.ts';
+import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { BoxField, MomentBox, type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { ZoneChoices } from './ZoneLists.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { hostTarget } from './hostTarget.ts';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -65,6 +66,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { GOOGLE_MAPS_LOGO } from './googleMapsLogo.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 
 export const EDIT_PARTS: readonly EditPart[] = [
@@ -434,6 +436,7 @@ export interface Wall {
 export function DatesView({
   from,
   to,
+  held,
   zone,
   locale,
   startError = null,
@@ -441,7 +444,7 @@ export function DatesView({
   endError = null,
   moved = null,
   endLine = null,
-  zones,
+  zoneTitle,
   zonesOpen,
   onZonesOpen,
   onZone,
@@ -452,6 +455,8 @@ export function DatesView({
 }: {
   from: Wall;
   to: Wall;
+  /** The zone the event holds, kept in the list after another is chosen. */
+  held: string;
   zone: string;
   locale: string;
   startError?: string | null;
@@ -461,7 +466,8 @@ export function DatesView({
   moved?: string | null;
   /** Under Ends instead of its hint: a time the clocks skip. */
   endLine?: string | null;
-  zones: readonly string[];
+  /** The closed field's words, as the list's row names the zone; the zone itself until given. */
+  zoneTitle?: string | undefined;
   zonesOpen: boolean;
   onZonesOpen: (open: boolean) => void;
   onZone: (zone: string) => void;
@@ -507,7 +513,7 @@ export function DatesView({
       <Labelled label={t('eventForm.timeZone')}>
         <SelectBox
           label={t('eventForm.timeZone')}
-          value={zone}
+          value={zoneTitle ?? zone}
           expanded={zonesOpen}
           onPress={() => onZonesOpen(!zonesOpen)}
           testID="event.edit.dates.zone"
@@ -515,9 +521,9 @@ export function DatesView({
         <Hint words={t('eventForm.timesIn', { zone })} />
       </Labelled>
       {zonesOpen && (
-        <Choices
-          items={zones.map((one) => ({ key: one, title: one }))}
-          on={zone}
+        <ZoneChoices
+          held={held}
+          value={zone}
           onPick={(one) => {
             onZone(one);
             onZonesOpen(false);
@@ -578,7 +584,7 @@ export function VenueFieldsView({
   addressRef?: RefObject<TextInputInstance | null>;
   autoFocus?: boolean;
   off?: boolean;
-  /** Suggestions arriving with the keys up come into view under the address (sc-123666). */
+  /** Suggestions arriving with the keys up come into view under the address, and a tap on one picks nothing as they arrive (sc-123666). Each answer is a new `suggestions`, the same set again included. */
   listInSight?: boolean;
   testID: string;
 }) {
@@ -589,14 +595,19 @@ export function VenueFieldsView({
       ? t('eventForm.venueSuggestionsBelow', { count: suggestions.length })
       : null;
   const firstSuggestion = useRef<ViewInstance>(null);
-  const listed = useRef<string | null>(null);
-  const set = suggestions.map((one) => one.key).join('\n');
+  const listed = useRef(false);
   useLayoutEffect(() => {
-    const fresh = listed.current == null;
-    listed.current = set === '' ? null : set;
-    if (listInSight && set !== '' && addressRef?.current?.isFocused() === true)
-      fieldListed(firstSuggestion.current, fresh);
-  }, [set, listInSight, addressRef]);
+    if (!listInSight) return;
+    const fresh = !listed.current;
+    listed.current = suggestions.length > 0;
+    const box = addressRef?.current ?? null;
+    if (!listed.current) {
+      if (!fresh && box?.isFocused() === true) fieldUnlisted();
+      return;
+    }
+    holdPicks();
+    if (box?.isFocused() === true) fieldListed(box, firstSuggestion.current, fresh);
+  }, [suggestions, listInSight, addressRef]);
 
   return (
     <>
@@ -646,7 +657,9 @@ export function VenueFieldsView({
                     title={one.title}
                     line={one.line}
                     lead={<LineIcon name="pin" />}
-                    onPress={() => onSuggestion(one.key)}
+                    onPress={() => {
+                      if (!listInSight || !picksHeld()) onSuggestion(one.key);
+                    }}
                     testID={`${testID}.suggestion.${one.title}`}
                   />
                 </View>
@@ -680,35 +693,24 @@ export function VenueFieldsView({
   );
 }
 
-/** sc-80918: the credit Stadia's terms and OpenStreetMap's licence ask for wherever their data shows, under the last suggestion and not one of them; each link is its own 48pt target and opens in the device's browser. */
+/** sc-141232: Google's logo under the last suggestion, neither a link nor a suggestion: a tap on it does nothing, and a screen reader reads Google Maps. */
 function AddressCredit({ testID }: { testID: string }) {
-  const { t } = useTranslation();
-  const link = (url: string, name: string, id: string) => (
-    <Pressable
-      accessibilityRole="link"
-      onPress={() => void Linking.openURL(url)}
-      style={({ pressed }) => [styles.creditLink, pressed && styles.pressed]}
-      testID={`${testID}.${id}`}
-    >
-      <Text size={13} weight="medium" style={styles.creditWords}>
-        {name}
-      </Text>
-    </Pressable>
-  );
-
   return (
     <>
       <RowRule inset={40} />
       <View style={styles.credit} testID={testID}>
-        <Text size={13} weight="medium" style={styles.creditSign}>
-          ©{' '}
-        </Text>
-        {link(STADIA_ATTRIBUTION, t('eventForm.creditStadia'), 'stadia')}
-        <Text size={13} weight="medium" style={styles.creditSign}>
-          {' '}
-          ©{' '}
-        </Text>
-        {link(OSM_COPYRIGHT, t('eventForm.creditOsm'), 'osm')}
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={GOOGLE_MAPS_CREDIT.name}
+          testID={`${testID}.logo`}
+        >
+          <SvgXml
+            xml={GOOGLE_MAPS_LOGO}
+            width={GOOGLE_MAPS_CREDIT.width}
+            height={GOOGLE_MAPS_CREDIT.height}
+          />
+        </View>
       </View>
     </>
   );
@@ -1297,8 +1299,13 @@ function PositionSlider({
 export function NoteBox({
   wrong = false,
   accessibilityLabel,
+  tallest,
   ...rest
-}: TextFieldProps & { accessibilityLabel: string }) {
+}: TextFieldProps & {
+  accessibilityLabel: string;
+  /** Shorter than its ten lines where what sits under it must share the space above the keys: `noteBoxTallest`. */
+  tallest?: number | null;
+}) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -1310,12 +1317,14 @@ export function NoteBox({
       wrong={wrong}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.noteBox, (focused || wrong) && styles.noteBoxLit]}
+      style={[
+        styles.noteBox,
+        (focused || wrong) && styles.noteBoxLit,
+        tallest != null && { maxHeight: tallest },
+      ]}
     />
   );
 }
-
-const NOTE_LINE = 24;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
@@ -1325,8 +1334,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   figures: { fontVariant: ['tabular-nums'] },
   noteBox: {
-    minHeight: NOTE_LINE * 4 + tokens.spaceSm * 2,
-    maxHeight: NOTE_LINE * 10 + tokens.spaceSm * 2,
+    minHeight: NOTE_SHORTEST,
+    maxHeight: NOTE_TALLEST,
     paddingLeft: 14.5,
     paddingRight: 10.5,
     borderWidth: 1.5,
@@ -1355,15 +1364,7 @@ const styles = StyleSheet.create({
   },
   selectWrong: { borderWidth: 2, borderColor: tokens.colorBroken, paddingLeft: 14 },
   offer: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxl },
-  credit: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingLeft: 40 },
-  creditSign: { color: tokens.colorInkSecondary },
-  creditLink: {
-    minWidth: tokens.sizeHitPhonePrimary,
-    minHeight: tokens.sizeHitPhonePrimary,
-    flexShrink: 1,
-    justifyContent: 'center',
-  },
-  creditWords: { color: tokens.colorInkSecondary, textDecorationLine: 'underline' },
+  credit: { flexDirection: 'row', paddingLeft: 40, paddingTop: 10, paddingBottom: 5 },
   host: { gap: tokens.spaceHair },
   noHosts: {
     flexDirection: 'row',

@@ -2,25 +2,18 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { tokens } from '../theme/tokens.ts';
 import { keysOver } from './keyboard.ts';
 
-/** On an Android phone the card itself runs on under the keys; everywhere else the avoiding view lifts it. */
-export function sheetUnderKeys(os: string, phone: boolean): boolean {
-  return phone && os === 'android';
-}
-
-/** How far the keys reach up into the sheet's window: null while they are down, 0 where the avoiding view lifts it. */
+/** How far the keys reach up into the sheet's window, or null while they are down. Every sheet, an iPhone's too, pads itself clear of them: the avoiding view's layout animation could leave an iPad card undrawn (sc-103134) and an iPhone's scroll stopped at the keys' top with nothing left to drag (sc-138190). */
 export function sheetKeysCover({
-  underKeys,
   keysUp,
   windowHeight,
   keysTop,
 }: {
-  underKeys: boolean;
   keysUp: boolean;
   windowHeight: number | null;
   keysTop: number | null;
 }): number | null {
   if (!keysUp) return null;
-  if (!underKeys || windowHeight == null) return 0;
+  if (windowHeight == null) return 0;
 
   return keysOver({ y: 0, height: windowHeight }, keysTop);
 }
@@ -29,6 +22,9 @@ export const SHEET_FOOT = 34;
 
 /** A tablet dialog over a focused screen, and any refusal drawn as one (sc-3937). */
 export const LAYER_WIDTH = 540;
+
+/** The app's dialog card on a tablet, and a limit refusal over a focused screen drawn as that card (sc-3930). */
+export const DIALOG_WIDTH = 480;
 export const NAV_BAR_CLEAR = 16;
 
 /** The space under a layer sheet's last control: iOS keeps 34; on an Android phone it is never less, and clears the navigation bar by 16 (sc-7579, sc-108769). */
@@ -52,13 +48,15 @@ export interface SheetPadding {
   frameBottom: number;
 }
 
-/** A phone's sheet is flush with the bottom and the side insets, a tablet's card clear of every edge (sc-8606). */
+/** A phone's sheet is flush with the bottom and the side insets, a docked panel with the bottom, a tablet's card clear of every edge (sc-8606). */
 export function sheetPadding({
   phone,
+  docks = false,
   keysCover,
   insets,
 }: {
   phone: boolean;
+  docks?: boolean;
   /** How far the keys reach up into the sheet's window, or null while they are down. */
   keysCover: number | null;
   insets: EdgeInsets;
@@ -74,18 +72,29 @@ export function sheetPadding({
     };
   }
 
+  if (docks) {
+    // With no avoiding view on a tablet, the panel's own foot is all that keeps its last field above the keys (sc-103134).
+    return {
+      scrimTop: 0,
+      scrimLeft: 0,
+      scrimRight: 0,
+      scrimBottom: 0,
+      frameBottom: keysCover ?? insets.bottom,
+    };
+  }
+
   const card = tabletSheetScrim({ keysUp: keysCover != null, insets });
 
   return {
     scrimTop: card.paddingTop,
     scrimLeft: card.paddingLeft,
     scrimRight: card.paddingRight,
-    scrimBottom: card.paddingBottom,
+    scrimBottom: card.paddingBottom + (keysCover ?? 0),
     frameBottom: 0,
   };
 }
 
-/** Every tablet sheet, modal or a task screen's, sits 20 clear of the system bars on every side; with the keys up the avoiding view's padding already holds the bottom bar's strip (sc-112050). */
+/** Every tablet sheet, modal or a task screen's, sits 20 clear of the system bars on every side; with the keys up the keys' own padding already holds the bottom bar's strip (sc-112050). */
 export function tabletSheetScrim({ keysUp, insets }: { keysUp: boolean; insets: EdgeInsets }): {
   paddingTop: number;
   paddingLeft: number;

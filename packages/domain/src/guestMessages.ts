@@ -104,7 +104,7 @@ export function untoldKeys(one: {
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
 }
 
-/** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, or too late. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
+/** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, too late, or stopped after 24 hours. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
 export function smsFailed(delivery: {
   channel: GuestMessageChannel;
   state: DeliveryState;
@@ -117,7 +117,27 @@ export function smsFailed(delivery: {
     delivery.state === 'not_sent' &&
     delivery.reason !== 'opted_out' &&
     delivery.reason !== 'no_address' &&
-    delivery.reason !== 'too_late'
+    delivery.reason !== 'too_late' &&
+    delivery.reason !== 'stopped_after_24h'
+  );
+}
+
+/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
+export function whatsAppFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  if (delivery.channel !== 'whatsapp') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'no_whatsapp_consent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late' &&
+    delivery.reason !== 'stopped_after_24h'
   );
 }
 
@@ -210,4 +230,42 @@ export function dayLineWords(
   if (day === today) return null;
 
   return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
+}
+
+export interface MessageConversation<R> {
+  id: string;
+  first: R;
+  newest: R;
+  /** Oldest first: the first message, then its follow-ups in the order they were written. */
+  messages: R[];
+}
+
+/** The API's messages, newest written first, as conversations: a follow-up under the message it continues, the latest conversation first (sc-3942). */
+export function conversationsOf<R extends { id: string; follows: string | null }>(
+  rows: readonly R[],
+): MessageConversation<R>[] {
+  const byId = new Map<string, R[]>();
+
+  for (const row of rows) {
+    const id = row.follows ?? row.id;
+    byId.set(id, [row, ...(byId.get(id) ?? [])]);
+  }
+
+  return [...byId].flatMap(([id, messages]) => {
+    const first = messages[0];
+    const newest = messages.at(-1);
+
+    return first == null || newest == null ? [] : [{ id, first, newest, messages }];
+  });
+}
+
+/** "Follow-up" starts a conversation's row only while its newest message, a follow-up, is in its ten seconds or still sending; once sent it reads as any row. */
+export function followUpBusy(conversation: {
+  messages: readonly unknown[];
+  newest: { state: string; sending: boolean };
+}): boolean {
+  return (
+    conversation.messages.length > 1 &&
+    (conversation.newest.state === 'countdown' || conversation.newest.sending)
+  );
 }

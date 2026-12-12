@@ -58,15 +58,14 @@ export function linkFromIn(
   return link;
 }
 
-/** A link to the Overview of an event in another of the account's organisations moves the account there, only from the organisation it was opened in; a link to any other area, or a read after the move or a pick, reads as not found, as on main, since only Overview says the move (sc-80863). */
+/** A link to any area of an event in another of the account's organisations moves the account there, only from the organisation it was opened in; a read after the move or a pick reads as not found (sc-80863, sc-133431). */
 export function openedOrMoved(
   event: OrganisationEvent,
   holder: string | null,
   memberships: readonly { id: string }[],
-  overview: boolean,
   linkFrom: string | null | undefined,
 ): { moves: string } | { opened: Opened } {
-  const into = overview && linkFrom === holder ? eventMovesInto(event, holder, memberships) : null;
+  const into = linkFrom === holder ? eventMovesInto(event, holder, memberships) : null;
 
   return into == null ? { opened: openedOf({ event }, holder) } : { moves: into };
 }

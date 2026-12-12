@@ -333,7 +333,7 @@ final class ClockingTest extends ApiTestCase
             [['clockedInAt' => '', 'clockedOutAt' => '2027-03-07T01:15'], 'clockedInAt', 'Enter the time they started.'],
             [['clockedInAt' => '2027-03-06T15:52', 'clockedOutAt' => null], 'clockedOutAt', 'Enter the time they finished.'],
             [['clockedInAt' => '2027-03-06T15:52', 'clockedOutAt' => '2027-03-06T01:15'], 'clockedOutAt', 'The end must be after the start.'],
-            [['clockedInAt' => '2027-03-06T15:52', 'clockedOutAt' => '2027-03-08T01:15'], 'clockedOutAt', "A shift can't be longer than 24 hours. Check the dates."],
+            [['clockedInAt' => '2027-03-06T15:52', 'clockedOutAt' => '2027-03-08T01:15'], 'clockedOutAt', 'A shift cannot be longer than 24 hours. Check the dates.'],
         ] as [$body, $field, $message]) {
             $refused = $this->as($this->owner, 'PUT', $path, $body);
             self::assertSame(422, $this->statusCode(), Json\encode($refused));
@@ -487,8 +487,8 @@ final class ClockingTest extends ApiTestCase
         $shiftId = $this->shiftOf($this->grace);
         $made = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/door-codes', ['role' => 'can_work_floor', 'useCap' => 5, 'expiresAt' => '2027-03-07T00:00:00+00:00', 'shiftId' => $shiftId]);
         self::assertSame(201, $this->statusCode(), Json\encode($made));
-        $code = Type\shape(['code' => Type\string(), 'shiftId' => Type\string()], true)->coerce($made['doorCode'] ?? null);
-        self::assertSame($shiftId, $code['shiftId']);
+        $code = Type\shape(['code' => Type\string(), 'shift' => Type\shape(['id' => Type\string(), 'job' => Type\string(), 'level' => Type\string(), 'startsAt' => Type\string(), 'status' => Type\string()], true)], true)->coerce($made['doorCode'] ?? null);
+        self::assertSame([$shiftId, 'Waiter', 'can_work_floor', '2027-03-06T17:00:00+01:00', 'open'], [$code['shift']['id'], $code['shift']['job'], $code['shift']['level'], $code['shift']['startsAt'], $code['shift']['status']]);
 
         self::mockTime(new DateTimeImmutable('2027-03-06T15:10:00Z'));
         $tunde = $this->account('tunde@example.com', 'Tunde Bakare');
@@ -552,11 +552,13 @@ final class ClockingTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($full));
         self::assertSame(['landsOn' => 'in', 'notJoined' => 'full', 'job' => 'Waiter'], $full['shift'] ?? null);
         self::assertSame('can_work_floor', $full['role'] ?? null, 'still in, at the code\'s level');
+        self::assertSame(['full', []], $this->codeShift(), 'the card says Shift full, and Make a door code no longer offers it');
 
         $this->as($this->owner, 'DELETE', $this->path('shifts/' . $this->shiftOf($this->grace) . '/people/' . $this->grace));
         self::mockTime(new DateTimeImmutable('2027-03-07T00:10:00Z'));
         $ended = $this->as($this->account('chidi@example.com', 'Chidi Eze'), 'POST', '/api/door-codes/' . $code . '/redeem', []);
         self::assertSame(['landsOn' => 'in', 'notJoined' => 'ended', 'job' => 'Waiter'], $ended['shift'] ?? null, 'a free place, but past its end');
+        self::assertSame(['ended', []], $this->codeShift(), 'the card says Shift over');
         $rows = $this->rows($this->as($this->owner, 'GET', $this->path('hours')));
         self::assertArrayNotHasKey('Bola Ade', $rows);
         self::assertArrayNotHasKey('Chidi Eze', $rows);
@@ -589,10 +591,42 @@ final class ClockingTest extends ApiTestCase
     }
 
     #[Test]
+    public function makeADoorCodeOffersOnlyTheShiftsACodeCanFill(): void
+    {
+        $this->onShift($this->grace, '2027-03-06T17:00', '2027-03-07T01:00');
+        $shiftId = $this->shiftOf($this->grace);
+        self::assertSame([[$shiftId, 'Waiter', 'can_work_floor', 3, 1]], $this->offered(), 'a free place, before its end, at a level a code may give');
+
+        $this->as($this->owner, 'PUT', $this->path('jobs/' . $this->jobId), ['name' => 'Waiter', 'access' => 'run']);
+        self::assertSame([], $this->offered(), 'never a shift that runs the floor');
+
+        $this->as($this->owner, 'PUT', $this->path('jobs/' . $this->jobId), ['name' => 'Waiter', 'access' => 'floor']);
+        self::mockTime(new DateTimeImmutable('2027-03-07T00:00:00Z'));
+        self::assertSame([], $this->offered(), 'nor one at its scheduled end');
+    }
+
+    #[Test]
     public function aJoinCodeCannotNameAShiftOnAnotherEvent(): void
     {
         $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/door-codes', ['role' => 'can_view', 'useCap' => 5, 'expiresAt' => '2027-03-07T00:00:00+00:00', 'shiftId' => '0190a0a0-0000-7000-8000-000000000000']);
         self::assertSame(404, $this->statusCode());
+    }
+
+    /** @return list<array{string, string, string, int, int}> */
+    private function offered(): array
+    {
+        $shifts = Type\vec(Type\shape(['id' => Type\string(), 'job' => Type\string(), 'level' => Type\string(), 'places' => Type\int(), 'taken' => Type\int()], true))->coerce($this->as($this->owner, 'GET', $this->codes())['shifts'] ?? null);
+
+        return Vec\map($shifts, static fn (array $one): array => [$one['id'], $one['job'], $one['level'], $one['places'], $one['taken']]);
+    }
+
+    /** @return array{string, list<mixed>} the first code's shift status, and the shifts Make a door code offers */
+    private function codeShift(): array
+    {
+        $listed = $this->as($this->owner, 'GET', $this->codes());
+        $card = Type\vec(Type\shape(['shift' => Type\shape(['status' => Type\string()], true)], true))->coerce($listed['doorCodes'] ?? null)[0] ?? self::fail('no code');
+
+        return [$card['shift']['status'], Type\vec(Type\mixed())->coerce($listed['shifts'] ?? null)];
     }
 
     /** @return array<string, mixed> */

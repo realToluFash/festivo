@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./ServiceWholeRoom.tsx', import.meta.url), 'utf8');
 const requests = readFileSync(new URL('./FloorRequests.tsx', import.meta.url), 'utf8');
+const tab = readFileSync(new URL('./ServiceTab.tsx', import.meta.url), 'utf8');
+const sheet = readFileSync(new URL('./Sheet.tsx', import.meta.url), 'utf8');
 
 describe("Service's whole room on the tablet (sc-4026)", () => {
   it('lays the plan out in the sorted sections, never in the order the read arrived in', () => {
@@ -21,8 +23,89 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).not.toMatch(/onKey(Down|Press|Up)/u);
   });
 
+  it('chains the views and every table for Tab, and names the plan’s order to VoiceOver and Full Keyboard Access (sc-146603)', () => {
+    const plan = source.slice(source.indexOf('function Plan('), source.indexOf('function List('));
+    const views = source.slice(
+      source.indexOf('function Views('),
+      source.indexOf('interface PageProps'),
+    );
+    const chain = source.slice(
+      source.indexOf('function useFocusChain('),
+      source.indexOf('function Plan('),
+    );
+
+    expect(source).toMatch(
+      /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : PAGE_TOP\)/u,
+    );
+    expect(source).toMatch(/useFocusChain\(\[stops, pageTop\], stopNode\);/u);
+    expect(chain).toMatch(/focusChain\(run, tags\)/u);
+    expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
+    expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
+    expect(plan).toMatch(/ref=\{tileRef\(table\.key\)\}\s*nativeID=\{tileId\(table\.key\)\}/u);
+    expect(views).toMatch(/ref=\{stopRef\?\.\(viewStop\(one\)\)\}/u);
+  });
+
+  it('runs Tab on through Alerts’ buttons to the page’s Back, or to the docked panel’s Close, and sends a focus the ScrollView strayed back into the plan on to it (sc-146603)', () => {
+    const alerts = source.slice(
+      source.indexOf('function Alerts('),
+      source.indexOf('function Panel('),
+    );
+
+    expect(source).toMatch(/alerts\.flatMap\(alertStops\)/u);
+    for (const stop of ['give', 'choose', 'team', 'go'])
+      expect(alerts).toMatch(new RegExp(`tileRef\\(\`${stop}\\.\\$\\{alert\\.id\\}\`\\)`, 'u'));
+    expect(source).toMatch(/closeRef=\{tileRef\(PANEL_CLOSE\)\}/u);
+    expect(source).toMatch(
+      /const pageTop = stops\.length > 0 \? topStops\(topRefs\.length\) : \[\];/u,
+    );
+    expect(source).toMatch(/at >= 0 \? \(topRefs\[at\]\?\.current \?\? null\)/u);
+    expect(tab).toMatch(
+      /topRefs=\{\[backRef, startRef, fireRef, nextRef, endRef, thresholdsRef\]\}/u,
+    );
+    expect(source).toMatch(
+      /if \(strayed\(drawn, from, key\)\) moveKeysBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
+    );
+    expect(source).toMatch(
+      /onFocus=\{\(\) => onFocus\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,
+    );
+  });
+
+  it('gives a table the keyboard’s focus back once its panel closes on its side, and the card hands it back upright (sc-146603)', () => {
+    const close = source.slice(
+      source.indexOf('function closePanel('),
+      source.indexOf('function refusedOffline('),
+    );
+
+    expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = key;/u);
+    expect(source).toMatch(/else moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u);
+    expect(sheet).toMatch(/setTimeout\(\(\) => moveFocusBack\(opener\.current\), SETTLED_MS\)/u);
+  });
+
+  it('keeps Plan and List while the first read is out', () => {
+    const loading = source.slice(
+      source.indexOf('function Loading('),
+      source.indexOf('function Views('),
+    );
+
+    expect(source).toMatch(
+      /floor\.seen\.kind === 'loading'\)[\s\S]*?body=\{\s*<Loading shape=\{shape\} \/>/u,
+    );
+    expect(loading).toMatch(/useChosenView\(true, false\)/u);
+    expect(loading).toMatch(
+      /<Views view=\{view\} manage=\{false\} shape=\{shape\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
+    );
+  });
+
+  it('lists no tables and no section card with no floor plan, only the one card', () => {
+    expect(source).toMatch(/\{hasPlan && sectionCards\}/u);
+    expect(source).toMatch(
+      /const list = hasPlan \? \(\s*<List[\s\S]*?testID="room\.noPlanList"[\s\S]*?t\('service\.room\.noPlan'\)[\s\S]*?t\('service\.room\.noPlanLine'\)/u,
+    );
+  });
+
   it('offers no Alerts and no request action without service.manage', () => {
-    expect(source).toMatch(/openTable == null && read\.manage && \(\s*<Alerts/u);
+    expect(source).toMatch(/openTable == null && read\.manage && alertsCard/u);
+    expect(source).toMatch(/columnOrder\(view, \{[^}]*manage: read\.manage \}\)/u);
     expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
     expect(source).toMatch(/room=\{\{ top, manage: read\.manage \}\}/u);
   });

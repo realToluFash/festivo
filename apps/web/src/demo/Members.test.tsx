@@ -638,3 +638,31 @@ describe('People a page at a time at 12,345 (sc-49170)', () => {
     expect(peopleRows()).toBe(50);
   });
 });
+
+describe('The first person opened at a desk keeps the focus on their row (sc-128630)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.restoreAllMocks());
+
+  function open(name: RegExp): void {
+    const row = screen.getByRole('button', { name });
+    row.focus();
+    fireEvent.click(row);
+  }
+
+  it('lights and focuses the row on the first open, and keeps it there on the next', async () => {
+    atDesk();
+    await members('/demo/settings/members?state=recovery');
+
+    open(/^Ana Souza/u);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Ana Souza/u })),
+    );
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+
+    open(/^Julien/u);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Julien/u })),
+    );
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+  });
+});

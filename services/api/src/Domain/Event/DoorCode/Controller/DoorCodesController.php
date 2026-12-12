@@ -6,6 +6,8 @@ namespace App\Domain\Event\DoorCode\Controller;
 
 use App\Domain\Event\DoorCode\DoorCodeLink;
 use App\Domain\Event\DoorCode\DoorCodes;
+use App\Domain\Staff\Attendance\JoinCodeShift;
+use App\Domain\Staff\ShiftClock;
 use App\Entity\DoorCode;
 use App\Entity\Event;
 use App\Entity\StaffShift;
@@ -21,8 +23,11 @@ use App\Repository\DoorCodeRedemptionRepository;
 use App\Repository\DoorCodeRepository;
 use App\Repository\EventRepository;
 use App\Repository\StaffShiftRepository;
+use DateTimeZone;
+use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -41,6 +46,7 @@ final readonly class DoorCodesController
         private DoorCodes $doorCodes,
         private DoorCodeLink $doorCodeLink,
         private StaffShiftRepository $staffShiftRepository,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -48,10 +54,18 @@ final readonly class DoorCodesController
     #[InEvent(Permission::PeopleManage)]
     public function list(string $eventId): JsonResponse
     {
-        $codes = $this->doorCodeRepository->findInPlayOnEvent($this->event($eventId)->getId());
+        $event = $this->event($eventId);
+        $codes = $this->doorCodeRepository->findInPlayOnEvent($event->getId());
         $used = $this->doorCodeRedemptionRepository->countsFor($codes);
+        $offered = Vec\filter(
+            $this->staffShiftRepository->findOnEvent($event),
+            fn (StaffShift $shift): bool => null === JoinCodeShift::notJoinable($shift, $this->clock->now()) && Iter\contains(DoorCode::ROLES, $shift->getJob()->getAccess()->eventRole()),
+        );
 
-        return new JsonResponse(['doorCodes' => Vec\map($codes, fn (DoorCode $code): array => $this->card($code, $used[$code->getId()->toRfc4122()] ?? 0))]);
+        return new JsonResponse([
+            'doorCodes' => Vec\map($codes, fn (DoorCode $code): array => $this->card($code, $used[$code->getId()->toRfc4122()] ?? 0)),
+            'shifts' => Vec\map($offered, $this->shift(...)),
+        ]);
     }
 
     /** `useCap` from 1 to 500 and `expiresAt`, an instant with its offset, are both required; `role` is can_view or can_check_in. `replaces`, a code's id on the same event, is Make a new code: that code stops and leaves the list. */
@@ -88,6 +102,8 @@ final readonly class DoorCodesController
     /** @return array<string, mixed> */
     private function card(DoorCode $code, int $used): array
     {
+        $shift = $code->getShift();
+
         return [
             'id' => $code->getId()->toRfc4122(),
             'code' => $code->getCode(),
@@ -95,13 +111,35 @@ final readonly class DoorCodesController
             'qrSvg' => $this->doorCodeLink->qrSvgOf($code),
             'role' => $code->getRole()->value,
             'jobLabel' => $code->getJobLabel(),
-            'shiftId' => $code->getShift()?->getId()->toRfc4122(),
+            'shift' => null === $shift ? null : $this->shift($shift),
             'useCap' => $code->getUseCap(),
             'used' => $used,
             'status' => $this->doorCodes->statusOf($code, $used)->value,
             'expiresAt' => $code->getExpiresAt()->format(\DATE_ATOM),
             'stoppedAt' => $code->getStoppedAt()?->format(\DATE_ATOM),
             'createdAt' => $code->getCreatedAt()->format(\DATE_ATOM),
+        ];
+    }
+
+    /**
+     * A shift as Make a door code offers it and a code's card names it (sc-234): its job and that job's level now, its times on the event's clock, its places, and whether a redeemer would join it.
+     *
+     * @return array<string, mixed>
+     */
+    private function shift(StaffShift $shift): array
+    {
+        $event = $shift->getJob()->getEvent();
+        $zone = new DateTimeZone($event->getTimeZone());
+
+        return [
+            'id' => $shift->getId()->toRfc4122(),
+            'job' => $shift->getJob()->getName(),
+            'level' => $shift->getJob()->getAccess()->eventRole()->value,
+            'startsAt' => ShiftClock::instant($shift->getStartsAt(), $event)->setTimezone($zone)->format(\DATE_ATOM),
+            'endsAt' => ShiftClock::instant($shift->getEndsAt(), $event)->setTimezone($zone)->format(\DATE_ATOM),
+            'places' => $shift->getNeeded(),
+            'taken' => Iter\count($shift->getPeople()),
+            'status' => JoinCodeShift::notJoinable($shift, $this->clock->now()) ?? 'open',
         ];
     }
 

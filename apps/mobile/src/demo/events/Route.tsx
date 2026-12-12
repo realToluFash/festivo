@@ -8,6 +8,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
 import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
+import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
 import { useCoverStatusBar } from '../Welcome.tsx';
@@ -19,7 +20,7 @@ import { type Opened, openerOf } from './opener.ts';
 import { backToEvents } from './EventFrame.tsx';
 import { EventsList } from './EventsList.tsx';
 import { EventGone } from './EventGone.tsx';
-import { linkStateOf } from './EventLink.ts';
+import { areaLinkStateOf, linkStateOf } from './EventLink.ts';
 import { EventLinkPage } from './EventLinkPage.tsx';
 import { eventStateBeside, listStateOf } from './EventsModel.ts';
 import { AT_READ, refusedStartOf } from './DeleteRefusal.ts';
@@ -44,7 +45,6 @@ import {
 } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 import { type WayInState, wayInOf, wayInStateOf } from '../enquiries/WayInModel.ts';
-import { WayInRow } from '../enquiries/WayInRow.tsx';
 
 const OWNER = lookingAs('owner');
 
@@ -153,7 +153,15 @@ function WayInRoute({ state }: { state: WayInState }) {
   return (
     <I18nextProvider i18n={words}>
       <EventsShell key={state}>
-        <EventsList state={way.list} deleted={null} wayIn={way.enterprise && <WayInRow />} />
+        <EventsList
+          state={way.list}
+          deleted={null}
+          wayIn={
+            way.enterprise && (
+              <EnquiriesWayIn onPress={() => router.push('/demo/enquiries' as Href)} />
+            )
+          }
+        />
       </EventsShell>
     </I18nextProvider>
   );
@@ -178,7 +186,7 @@ function ListRoute({
   );
 }
 
-/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
+/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
 export function EventRoute() {
   const params = useLocalSearchParams<{
     id?: string;
@@ -200,7 +208,8 @@ export function EventRoute() {
     bell?: string;
     auto?: string;
   }>();
-  const link = linkStateOf(params.link);
+  const linksTo = params.area === 'messages' ? 'messages' : null;
+  const link = linksTo == null ? linkStateOf(params.link) : areaLinkStateOf(params.link);
   const opened: Opened = {
     opener: openerOf(params.from),
     pushed: params.pushed === '1',
@@ -235,7 +244,7 @@ export function EventRoute() {
   if (link != null)
     return (
       <EventsShell key={link}>
-        <EventLinkPage id={params.id} state={link} opened={opened} />
+        <EventLinkPage id={params.id} state={link} area={linksTo} opened={opened} />
       </EventsShell>
     );
 

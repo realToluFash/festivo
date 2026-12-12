@@ -7,6 +7,7 @@ namespace App\Domain\Guest\Link;
 use App\Audit\Auditor;
 use App\Domain\Guest\GuestListPublisher;
 use App\Domain\Guest\Invitation\GuestInvitations;
+use App\Domain\Messaging\GuestMessages\InvitationWording;
 use App\Domain\Messaging\GuestReplies\GuestReplyRecorder;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -65,7 +66,7 @@ final readonly class InvitationLinks
     /** One of the invitation email's three answers (sc-1291): the guest's own link with `?answer=` and the reply's value. Opening it records nothing; the guest confirms on the page. */
     public function answerLink(Guest $guest, GuestReply $answer): string
     {
-        return $this->url($guest) . '?answer=' . $answer->value;
+        return $this->url($guest) . InvitationWording::answerQuery($answer);
     }
 
     /** Never limited by the phase: ending a link that has leaked is always possible. The audit holds who and when, never the token. */

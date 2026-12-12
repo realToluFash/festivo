@@ -55,7 +55,7 @@ import { readOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
-import { LimitRefusalLayer } from './LimitRefusal.tsx';
+import { useLimitRefusalOver } from './LimitRefusal.tsx';
 import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -345,6 +345,16 @@ export function GuestForm({
     setLimited(null);
     focus('fullName');
   };
+  const limitOver = useLimitRefusalOver(limited, {
+    billing: organisation != null && roleHolds(organisation, 'billing.manage'),
+    eventId,
+    onGuestList: () => {
+      setLimited(null);
+      cancel();
+    },
+    onBack: backFromLimit,
+    testID: 'guest.form.limit',
+  });
   const backFromReadOnly = () => {
     setRefusedReadOnly(null);
     focus('fullName');
@@ -420,23 +430,8 @@ export function GuestForm({
               ),
               onClose: backFromReadOnly,
             }
-          : limited != null
-            ? {
-                layer: (
-                  <LimitRefusalLayer
-                    refusal={limited}
-                    billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-                    eventId={eventId}
-                    onGuestList={() => {
-                      setLimited(null);
-                      cancel();
-                    }}
-                    onBack={backFromLimit}
-                    testID="guest.form.limit"
-                  />
-                ),
-                onClose: backFromLimit,
-              }
+          : limitOver != null
+            ? limitOver
             : picking
               ? {
                   layer: (

@@ -1,5 +1,5 @@
 import { type Ref, useEffect, useState } from 'react';
-import { type StyleProp, StyleSheet, type TextStyle } from 'react-native';
+import { Platform, type StyleProp, StyleSheet, type TextStyle } from 'react-native';
 
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
@@ -41,7 +41,7 @@ export function FitWords({
 }) {
   const start = wordsStart(size, scale, cap);
   const key = `${start}|${weight}|${text}`;
-  const pieces = given ?? piecesOfLine(text);
+  const pieces = given ?? piecesOfLine(text, Platform.OS);
   const [measured, setMeasured] = useState<{ key: string; widths: Record<string, number> }>({
     key: '',
     widths: {},

@@ -13,7 +13,7 @@ const rule = thread.slice(
 
 describe('the day line in an open conversation (sc-124596)', () => {
   it('sits above an open message, in the event’s zone', () => {
-    expect(page).toContain('<DayRule message={message} now={now} timeZone={event.timeZone} />');
+    expect(page).toContain('<DayRule message={shown} now={now} timeZone={event.timeZone} />');
   });
 
   it('reads Today from the catalogue and any other day from the domain’s words', () => {

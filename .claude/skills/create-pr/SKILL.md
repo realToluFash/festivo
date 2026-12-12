@@ -150,9 +150,11 @@ How you verified it, concretely enough to repeat — **results, not the route to
 commands and their numbers, what each new suite holds, what was checked by hand. Not the
 order you discovered things in.
 
-- The exact commands you ran and their results — `vendor/bin/phpunit --testsuite Feature`,
-  `npx jest <path>`, `npx tsc --noEmit`, with the numbers
-- Which tests are new, and which existing suites you ran for regressions
+- The exact commands you ran and their results — `just test-api <Class>`,
+  `npm test -w apps/web -- <path>`, `npx tsc --noEmit`, with the numbers
+- Which tests are new, and which existing tests you ran for regressions. Do not run a whole
+  suite to have a number to quote: CI runs the suites on the pushed head, and its checks
+  are on the pull request
 - Anything needing a migration or re-seed first, because a reviewer running against a
   stale database will see failures unrelated to the diff
 - For visual changes, **before and after screenshots** — images, not descriptions, and all

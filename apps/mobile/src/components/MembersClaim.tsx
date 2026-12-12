@@ -9,6 +9,7 @@ import { useShownLanguage } from '../i18n/index.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { RecordRows, useCopied } from './RecordRows.tsx';
+import { SupportReference } from './SupportReference.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Ask, type AskProps, FocusedScreen, Line, Section, TextAction } from './Summary.tsx';
 
@@ -25,8 +26,8 @@ export interface OwnerClaimState {
   screen: boolean;
   check: Check;
   busy: boolean;
-  /** Why starting a claim was refused, under the card; `at` says it again at each press. */
-  refusal: { words: string; at: number } | null;
+  /** Why starting a claim was refused, under the card; `at` says it again at each press, and `reference` is for one that sends the person to Soirely support (sc-138902). */
+  refusal: { words: string; at: number; reference: string | null } | null;
   asking: Asking | null;
   /** Withdrawn, and whether everybody who was told is emailed: on the card until the viewer moves on. */
   withdrew: { told: boolean } | null;
@@ -102,6 +103,8 @@ export function useOwnerClaim(organisationId: string | undefined, shown: boolean
                 ? (error as ApiError).problem.title
                 : t(key, { domain: banner.domain }),
           at: Date.now(),
+          reference:
+            error instanceof ApiError && error.is('owner_claim_managed') ? error.reference : null,
         });
       }
     } finally {
@@ -372,12 +375,13 @@ function Said({ text }: { text: string }) {
 }
 
 /** Why Become the owner was refused, under the card and said again at each press. */
-export function ClaimRefused({ text }: { text: string }) {
+export function ClaimRefused({ text, reference }: { text: string; reference: string | null }) {
   useReadOut(text);
 
   return (
     <View testID="ownerClaim.refused">
       <AlertLine text={text} />
+      <SupportReference reference={reference} testID="ownerClaim.reference" />
     </View>
   );
 }

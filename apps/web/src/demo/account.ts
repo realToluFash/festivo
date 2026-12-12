@@ -30,6 +30,7 @@ export interface Contact {
 export const PHONE_COUNTRY = SAMPLE.country;
 export const FIRST_PHONE = formatPhone(`${callingCode(SAMPLE.country) ?? ''}${SAMPLE.number}`);
 export const SECOND_PHONE = '+44 7700 900461';
+const SECOND_PHONE_TYPED = '7700 900461';
 export const WRONG_CODE = '482170';
 export const WRONG_FACTOR = '714 320';
 export const SEND_MS = 500;
@@ -40,7 +41,7 @@ export const ACCOUNT_WORDS = {
   about: 'About you',
   yourName: 'Your name',
   zoneLine: (id: string) => `Time zone · ${id.replace(/_/g, ' ')}`,
-  sendCode: 'Send a code',
+  verify: 'Verify…',
   notYet: (shown: string) => `${shown} is not verified yet.`,
   unverified: 'Unverified',
   makePrimary: 'Make primary',
@@ -75,6 +76,7 @@ export const KIND_WORDS = {
     otherLine: 'Can reach you, cannot sign you in',
     removeTitle: 'Remove this address?',
     linked: 'That address is already linked to an account.',
+    loading: 'Loading your email addresses…',
     madePrimary: (shown: string) =>
       `${shown} is now your primary address. Sign in with it from now on.`,
   },
@@ -87,6 +89,7 @@ export const KIND_WORDS = {
     otherLine: 'Can reach you',
     removeTitle: 'Remove this number?',
     linked: 'That number is already linked to an account.',
+    loading: 'Loading your phone numbers…',
     madePrimary: (shown: string) => `${shown} is now your primary number.`,
   },
 } as const;
@@ -315,6 +318,11 @@ export function afterSending<T>(answer: () => T): Promise<T> {
   );
 }
 
+/** An answer that never comes, for a moment drawn while it sends. */
+export function held(): Promise<string | null> {
+  return new Promise(() => undefined);
+}
+
 /** What a save does in the sample: it goes after a moment, or the server's reason comes back. */
 export function sampleSave(refusal: string | null, saved: () => void): Promise<string | null> {
   return afterSending(() => {
@@ -374,6 +382,8 @@ export interface DialogStart {
   contact: string | null;
   channel: Channel;
   expired: boolean;
+  /** Add already pressed and its answer held, so the step stays on its sending moment (sc-149967). */
+  held: boolean;
 }
 
 export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): DialogStart {
@@ -386,6 +396,7 @@ export function opening(kind: DialogKind, more: Partial<DialogStart> = {}): Dial
     contact: null,
     channel: 'email',
     expired: false,
+    held: false,
     ...more,
   };
 }
@@ -445,8 +456,10 @@ export const WEB_MOMENTS = [
   'addEmailShape',
   'addEmailLinked',
   'addEmailDiscard',
+  'addEmailSending',
   'added',
   'addPhoneShort',
+  'addPhoneSending',
   'verifyPhoneTexted',
   'languageSaved',
 ] as const;
@@ -552,12 +565,22 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
         ...onlyPrimary,
         dialog: opening('addEmail', { typed: 'folake@lumen.studio', discarding: true }),
       };
+    case 'addEmailSending':
+      return {
+        ...onlyPrimary,
+        dialog: opening('addEmail', { typed: 'folake@lumen.studio', tried: true, held: true }),
+      };
     case 'added':
       return { ...REST, said: ACCOUNT_WORDS.added };
     case 'addPhone':
       return { ...REST, dialog: opening('addPhone') };
     case 'addPhoneShort':
       return { ...REST, dialog: opening('addPhone', { typed: '7400 12', tried: true }) };
+    case 'addPhoneSending':
+      return {
+        ...REST,
+        dialog: opening('addPhone', { typed: SECOND_PHONE_TYPED, tried: true, held: true }),
+      };
     case 'verifyEmail':
       return { ...REST, dialog: verify('email') };
     case 'verifyEmailWrong':
@@ -644,9 +667,11 @@ export const ACCOUNT_PAGES: readonly { name: string; states: readonly DemoLink[]
       account('addEmailShape', 'Add, not an address'),
       account('addEmailLinked', 'Add, already linked'),
       account('addEmailDiscard', 'Add, Cancel after typing'),
+      account('addEmailSending', 'Add, while it sends'),
       account('added', 'Added'),
       account('addPhone', 'Add a phone number'),
       account('addPhoneShort', 'Add, too short'),
+      account('addPhoneSending', 'Add a number, while it sends'),
     ],
   },
   {

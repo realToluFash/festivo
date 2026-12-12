@@ -34,6 +34,7 @@ export const W = {
   markingNeedsConnection:
     'Marking paid needs a connection. It comes back once the figures are up to date.',
   reconnecting: 'Getting the latest figures…',
+  markingWhenCurrent: 'Marking paid comes back once the figures are up to date.',
   neverLoaded:
     'No connection. The budget needs a connection to load the first time, then stays readable without one.',
   noCostsYet: 'No costs yet',
@@ -41,7 +42,6 @@ export const W = {
   noCostsLine: 'No costs yet. Costs are added on a computer and show here as soon as they are.',
   readOnly:
     'Quotes and payment schedules are read-only because this organisation’s plan no longer includes them. Nothing has been removed.',
-  seePlans: 'See plans',
   scheduled: 'Scheduled',
   amountPaid: 'Amount paid',
   datePaid: 'Date paid',
@@ -67,6 +67,7 @@ export const W = {
   paidNeedsConnection:
     'Marking paid needs a connection. It comes back once these payments are up to date.',
   reconnectingPayments: 'Getting the latest payments…',
+  paidWhenCurrent: 'Marking paid comes back once these payments are up to date.',
   goToEvents: 'Go to your events',
   hasAPayer: 'Has a payer',
   noPayerYet: 'No payer yet',
@@ -127,6 +128,10 @@ export const say = {
     `No connection. Payments as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
   asOf: (time: string, minutes: number) =>
     `No connection. Figures as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
+  paymentsNotUpdated: (time: string, minutes: number) =>
+    `The payments did not update. Payments as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
+  notUpdated: (time: string, minutes: number) =>
+    `The budget did not update. Figures as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
   ceilingRow: (amount: string) => `${W.wholeEvent} · ${amount}`,
   within: (ifAll: string, ceiling: string) =>
     `If everyone comes, it would be ${ifAll} against ${ceiling}.`,
@@ -141,8 +146,8 @@ export const say = {
   payersLine: (count: number, noPayer: string) =>
     `${count === 1 ? '1 payer' : `${count} payers`} · ${noPayer} has no payer yet`,
   payers: (count: number) => (count === 1 ? '1 payer' : `${count} payers`),
-  hasAPayer: (range: string, noPayer: string, costs: number) =>
-    `Has a payer, out of ${range}. ${noPayer} across ${costs === 1 ? '1 cost' : `${costs} costs`} has no payer yet.`,
+  outOfNoPayer: (range: string, noPayer: string, costs: number) =>
+    `Out of ${range}. ${noPayer} across ${costs === 1 ? '1 cost' : `${costs} costs`} has no payer yet.`,
   outOf: (range: string) => `Out of ${range}`,
   costCount: (count: number) => (count === 1 ? '1 cost' : `${count} costs`),
   rate: (rate: string, basis: 'perHead' | 'perDay' | 'perTable') =>
@@ -168,17 +173,12 @@ export const say = {
     `${amount} more than scheduled. The difference stays visible; nothing absorbs it.`,
   less: (amount: string) =>
     `${amount} less than scheduled. The difference stays visible; nothing absorbs it.`,
-  ownDesign: (what: string) => `${what} has its own design.`,
   paymentFor: (vendor: string, what: string, event: string) => `${vendor} · ${what} · ${event}`,
   due: (date: string) => `Due ${date}`,
   rateChanged: (who: string, cost: string, rate: string, amount: string, up: boolean) =>
     `${who} changed ${cost} to ${rate}, so the settled total went ${up ? 'up' : 'down'} by ${amount}.`,
-  ceilingSet: (who: string, amount: string) =>
-    `${who} set a ceiling of ${amount} for the whole event.`,
-  ceilingChanged: (who: string, amount: string, state: CeilingState) =>
-    `${who} changed the whole event’s ceiling to ${amount}, so it is now ${STATE_WORD[state]}.`,
-  ceilingsCleared: (who: string) => `${who} cleared the ceilings.`,
-  whoPaysChanged: (who: string, cost: string) => `${who} changed who pays for ${cost}.`,
+  shareMoved: (name: string, amount: string, up: boolean) =>
+    `${name}’s share went ${up ? 'up' : 'down'} by ${amount}.`,
   reminderOverdue: (count: number, event: string) =>
     `${count === 1 ? '1 payment' : `${count} payments`} overdue on ${event}`,
   reminderMixed: (overdue: number, due: number, days: number) =>

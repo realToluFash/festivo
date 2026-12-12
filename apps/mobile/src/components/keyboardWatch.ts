@@ -6,15 +6,22 @@ import {
   Keyboard,
   type KeyboardEvent,
   Platform,
+  TextInput,
+  type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
 
 import {
+  ANDROID_RAISE_LOOK_MS,
+  ANDROID_RAISE_LOOKS,
+  barOver,
   endRaiseWatch,
+  holdKeysForAsk,
   keyboardInWindow,
   keyboardLift,
   keysDownThen,
   keysOnScreen,
+  keysOrBarTop,
   keysOver,
   SETTLED_MS,
 } from '../kit/keyboard.ts';
@@ -32,25 +39,28 @@ export function keyboardTopNow(origin: number): number | null {
   return screenY == null ? null : keyboardInWindow(screenY, origin);
 }
 
-/** Calls `changed` with the keyboard's new top edge each time the keys go up, move or go down. Returns the unsubscribe. */
+/** Calls `changed` with the keyboard's new top edge each time the keys go up, move or go down. `ahead` hears them as iOS's avoiding view does, on the Will events, so what it pads clears the keys as they rise; there a screenY of 0 is Prefer Cross-Fade Transitions' report, which places no keys. Returns the unsubscribe. */
 export function watchKeyboardTop(
   origin: () => number,
   changed: (top: number | null) => void,
+  { ahead = false }: { ahead?: boolean } = {},
 ): () => void {
+  const ios = Platform.OS === 'ios';
+  const will = ahead && ios;
   let up = Keyboard.isVisible();
   const keysAt = (event: KeyboardEvent) => {
     up = true;
-    changed(keyboardInWindow(event.endCoordinates.screenY, origin()));
+    const { screenY } = event.endCoordinates;
+    changed(will && screenY <= 0 ? null : keyboardInWindow(screenY, origin()));
   };
-  const shown = Keyboard.addListener('keyboardDidShow', keysAt);
+  const shown = Keyboard.addListener(will ? 'keyboardWillShow' : 'keyboardDidShow', keysAt);
   // The iPad's hide key shrinks the keys to their bar and says so only as a frame change (sc-67886).
-  const moved =
-    Platform.OS === 'ios'
-      ? Keyboard.addListener('keyboardDidChangeFrame', (event) => {
-          if (up) keysAt(event);
-        })
-      : null;
-  const hidden = Keyboard.addListener('keyboardDidHide', () => {
+  const moved = ios
+    ? Keyboard.addListener(will ? 'keyboardWillChangeFrame' : 'keyboardDidChangeFrame', (event) => {
+        if (up) keysAt(event);
+      })
+    : null;
+  const hidden = Keyboard.addListener(will ? 'keyboardWillHide' : 'keyboardDidHide', () => {
     up = false;
     changed(null);
   });
@@ -71,6 +81,15 @@ export function useKeyboardTop(): number | null {
   return top;
 }
 
+/** `useKeyboardTop` heard `ahead`, as `watchKeyboardTop` has it. */
+export function useKeyboardTopAhead(): number | null {
+  const [top, setTop] = useState(() => keyboardTopNow(0));
+
+  useEffect(() => watchKeyboardTop(() => 0, setTop, { ahead: true }), []);
+
+  return top;
+}
+
 /** What the keys cover of `ref`'s view from its bottom up, and the room left above them (null while they are down). Not KeyboardAvoidingView, which reads the view's frame from its parent: wrong below a header, beside a list or in a sheet (sc-31370). `measure` is the view's onLayout. */
 export function useKeysCover(
   ref: RefObject<ViewInstance | null>,
@@ -79,17 +98,25 @@ export function useKeysCover(
   {
     on = true,
     offset = 0,
+    bar = 0,
   }: {
     on?: boolean;
     /** Where the view starts on screen beyond what it measures: inside a sheet it measures from the sheet's own top. */
     offset?: number;
+    /** How far iOS's bar over a hardware keyboard reaches up the screen, as useBarOver hears it: covered while iOS reports the keys down or no higher than the bar, which holds through a refusal's blur only because useBarOver keeps the bar for BAR_GONE_MS while a field takes the focus again (sc-121298). */
+    bar?: number;
   } = {},
 ): { cover: number; room: number | null; measure: () => void } {
   const top = useRef<number | null>(null);
   const [cover, setCover] = useState(0);
   const [room, setRoom] = useState<number | null>(null);
   const measure = useCallback(() => {
-    const keys = top.current;
+    const keys = keysOrBarTop(
+      top.current,
+      bar,
+      Dimensions.get('screen').height,
+      typeof origin === 'number' ? origin : origin.current,
+    );
     if (keys == null) {
       setCover(0);
       setRoom(null);
@@ -99,7 +126,7 @@ export function useKeysCover(
       setCover(keysOver({ y: y + offset, height }, keys));
       setRoom(keys - y - offset);
     });
-  }, [ref, offset]);
+  }, [ref, offset, bar, origin]);
 
   useEffect(() => {
     if (!on) return undefined;
@@ -170,6 +197,63 @@ export function useOnScreenKeysUp(): boolean {
   }, []);
 
   return up;
+}
+
+let barNow = 0;
+let barHeard = false;
+let barGoing: ReturnType<typeof setTimeout> | undefined;
+const barHearers = new Set<(over: number) => void>();
+
+/** How long a bar heard going off the screen waits for a field to take focus again before it counts as gone. */
+export const BAR_GONE_MS = 250;
+
+function barIs(over: number): void {
+  clearTimeout(barGoing);
+  barNow = over;
+  barHearers.forEach((hear) => hear(barNow));
+}
+
+// Heard for the app's life, so a step that opens with the bar already up starts above it.
+function hearBar(): void {
+  if (barHeard || Platform.OS !== 'ios') return;
+  barHeard = true;
+  const barAt = (event: KeyboardEvent) => {
+    const screen = Dimensions.get('screen').height;
+    const over = barOver(event.endCoordinates, screen);
+    // A refused field is blurred and focused again at once, and iOS reports the blur's hide but no frame for the bar that stays.
+    if (over === 0 && barNow > 0 && !keysOnScreen(event.endCoordinates, screen)) {
+      clearTimeout(barGoing);
+      barGoing = setTimeout(() => {
+        if (TextInput.State.currentlyFocusedInput() == null) barIs(0);
+      }, BAR_GONE_MS);
+      return;
+    }
+    barIs(over);
+  };
+  (['keyboardWillShow', 'keyboardWillChangeFrame', 'keyboardWillHide'] as const).forEach((name) =>
+    Keyboard.addListener(name, barAt),
+  );
+}
+
+/** How far up from the screen's foot iOS's bar over a hardware keyboard reaches, 0 with no bar: read from every Will event's end frame, as the bar comes in a hide (sc-121298). */
+export function useBarOver(): number {
+  const [over, setOver] = useState(() => {
+    hearBar();
+
+    return barNow;
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    hearBar();
+    barHearers.add(setOver);
+
+    return () => {
+      barHearers.delete(setOver);
+    };
+  }, []);
+
+  return over;
 }
 
 export interface SettledLift {
@@ -251,6 +335,36 @@ export function focusKeysDown(field: HostInstance): void {
       if (connected()) field.setNativeProps({ showSoftInputOnFocus: true });
     }, INERT_LANDED_MS);
   }, INERT_LANDED_MS);
+}
+
+/** An ask or a refusal opening over a form holds the keys as `holdKeysForAsk` has it, here with the app's own keyboard and Android's inert field, its focus under keys down and its raise retried until the keys show. Returns what it calls as it closes, `kept` when the person went back to the form. */
+export function holdKeysUnderLayer(): (kept: boolean) => TextInputInstance | null {
+  return holdKeysForAsk<TextInputInstance>({
+    focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
+    up: () => Keyboard.isVisible(),
+    putDown: () => putKeysAway(),
+    raise: (field) => raiseKeysOn(field),
+    inert: Platform.OS === 'android' ? inertUnderAsk : undefined,
+    focusKeysDown: Platform.OS === 'android' ? focusKeysDown : undefined,
+    retry:
+      Platform.OS === 'android'
+        ? {
+            everyMs: ANDROID_RAISE_LOOK_MS,
+            times: ANDROID_RAISE_LOOKS,
+            later: (run, afterMs) => {
+              const timer = setTimeout(run, afterMs);
+
+              return () => clearTimeout(timer);
+            },
+            onShown: (shown) => {
+              const listener = Keyboard.addListener('keyboardDidShow', shown);
+
+              return () => listener.remove();
+            },
+            mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
+          }
+        : undefined,
+  });
 }
 
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */

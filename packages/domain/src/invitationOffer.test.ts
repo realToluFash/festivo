@@ -83,7 +83,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(await invitationOfferOf(refusing, 'ev')).toEqual({ kind: 'nobody', count: 3 });
   });
 
-  it('tells a 403, a refusal when nobody can be reached, and a send that never arrived apart', async () => {
+  it('tells a 403, a 404, a refusal when nobody can be reached, and a send that never arrived apart', async () => {
     const answer = async (error: unknown) =>
       sendInvitationOffer(
         calls({
@@ -96,6 +96,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
       );
 
     expect(await answer(problem(403, 'permission_required'))).toEqual({ kind: 'forbidden' });
+    expect(await answer(problem(404, 'not_found'))).toEqual({ kind: 'notAvailable' });
     expect(await answer(unreachable(2))).toEqual({
       kind: 'nobody',
       count: 2,

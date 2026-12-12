@@ -6,6 +6,7 @@ import {
   CURRENCY_CODES,
   cityWords,
   countryChoices,
+  countryName,
   currencyChoices,
   currencyLabel,
   heldFirstCurrencyChoices,
@@ -369,5 +370,17 @@ describe('the event zone’s city (sc-120018)', () => {
   it('takes the city as it is in any other language', () => {
     expect(cityWords('Amsterdam', 'en', 'Europe/Amsterdam')).toEqual({ city: 'Amsterdam' });
     expect(cityWords('Le Caire', 'es', 'Africa/Cairo')).toEqual({ city: 'Le Caire' });
+  });
+});
+
+describe('countryName', () => {
+  it('names the country in the reader’s language', () => {
+    expect(countryName('GB', 'en')).toBe('United Kingdom');
+    expect(countryName('us', 'en')).toBe('United States');
+    expect(countryName('GB', 'fr')).toBe('Royaume-Uni');
+  });
+
+  it('shows a code it cannot name as the settings hold it', () => {
+    expect(countryName('not a code', 'en')).toBe('not a code');
   });
 });

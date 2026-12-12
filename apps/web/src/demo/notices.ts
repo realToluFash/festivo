@@ -51,6 +51,7 @@ export interface Reachable {
 
 export const REMINDER_AT = '10:00';
 export const NO_CREDITS = 'no credits left';
+export const NO_COUNTRY_PRICE = 'texts cannot be sent to this country';
 
 const people = (n: number, one: string, other: string) =>
   (n === 1 ? one : other).replace('{count}', String(n));
@@ -124,6 +125,21 @@ export function stateOf(one: Reachable): Brief | 'unreachable' {
   if (one.shift != null && !reachable(one)) return 'unreachable';
 
   return one.brief;
+}
+
+/** The Briefing tally counts each person once, under the word their row shows: a row reading Can't be reached counts there, whatever its briefing word was. */
+export function reachTally(
+  people: readonly Reachable[],
+  notices: boolean,
+): { tally: Record<Brief, number>; unreachable: number } {
+  const tally: Record<Brief, number> = { read: 0, sent: 0, changed: 0, none: 0 };
+  let unreachable = 0;
+  for (const one of people) {
+    if (notices && stateOf(one) === 'unreachable') unreachable += 1;
+    else tally[one.brief] += 1;
+  }
+
+  return { tally, unreachable };
 }
 
 /** The lines under the state word in the Briefing column, each with its own mark; a change still waiting once the event is Finished sends nothing, so it is not shown. */

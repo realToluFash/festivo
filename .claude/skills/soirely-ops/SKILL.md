@@ -74,7 +74,7 @@ Read this, then check it is still true. It is a snapshot, and the repository is 
 - **Local stack**: `compose.yaml`, project `soirely`, managed with `just up`, `just down` and
   the rest. **QA stack**: `../soirely-qa`, project `soirely-qa`, ports moved up by 10000, run
   through `.qa/bin/qa-env.mjs` (`CONTRIBUTING.md`). **Role stacks**: `../soirely-<role>` for
-  `dev2`, `dev3`, `dev4`, `lead`, `ops` and `l10n`, made by `just dev-env setup --role <role>`,
+  `dev2`, `dev3`, `dev4`, `dev5`, `lead`, `ops` and `l10n`, made by `just dev-env setup --role <role>`,
   on the offsets in `STACKS` in `scripts/dev-env.mjs`. All of these belong to other roles day
   to day. You keep them working.
 - **CI**: `.github/workflows/pull-request.yml`, which runs on pull requests, decides which
@@ -98,7 +98,7 @@ next run", "awaiting checks" or "waiting on qa3" leaves the pull request in limb
 push, comment or state change will make a new item. Before `done`, name what brings the PR
 back: your own push (a new head), a comment tagged `[ops]`, a role that runs on this machine
 and holds the next step, or a red check that `sq` reopens on its own. If it is none of
-those, do the step yourself (a tester's check on an `ops/` or `test/` branch is yours to fix
+those, do the step yourself (a tester's check on an `ops/` branch is yours to fix
 and push) or tag the owner on the story, saying what you are waiting for. A red check whose
 log you cannot read yet: `sq ops checks N --wait --head <sha>` as a background command,
 then act on what it prints, rather than `done`.
@@ -147,8 +147,11 @@ no argument, in this order:
   demo and in production. Only the environment differs, as `.env.example` already shows.
 - **Test the script, not just the config.** A `scripts/*.mjs` change carries a test beside
   it (`writing-tests`), and `test:scripts` runs it.
-- **Locally, run only what the change touches**: its tests (`test:scripts`, `test:queue`),
-  and lint and format on the changed files. CI green on the pushed head proves it. Logs go
+- **Locally, run only what the change touches**: the test file beside it
+  (`npx vitest run <file>` for a script, `python3 -m unittest tests.test_<module>` from
+  `tools/queue` for sq), never the whole of `test:scripts` or `test:queue`, and lint and
+  format on the changed files. Then push: CI green on the pushed head proves it, and sq
+  wakes you when it is red. Logs go
   to `"${SQ_RUN_DIR:?export SQ_RUN_DIR=\$(mktemp -d) first}/<check>.out"`, never a fixed name in `/tmp`, and never through a pipe
   into `tail` or `grep`, which reports the pipe's status rather than the check's.
 

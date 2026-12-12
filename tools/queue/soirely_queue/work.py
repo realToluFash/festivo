@@ -13,7 +13,9 @@ DAY = 24 * 60 * 60
 # has waiting, its comments included; so does a pull request waiting on the lead's review,
 # one passed and waiting to merge, and one that conflicts with main.
 FINISHING_STATES = ("Passed Code Review", "Failed QA", "Failed Code Review")
-FINISHING_KINDS = ("to-qa", "review", "threads", "merge", "conflict")
+# A role's own pull request that is red, reviewed or passed comes before any comment.
+FINISHING_KINDS = ("to-qa", "review", "threads", "merge", "conflict", "checks-red",
+                   "answer-threads", "to-review", "findings")
 
 
 def threads(story):
@@ -654,6 +656,9 @@ def developer_items(stories, prs):
                 and not covered and not linguists(story) and not design and not side:
             add("to-review", f"PR #{number} is green at {sha}: move sc-{story['id']} "
                              "to In Review")
+        elif (side or follow or design) and covered and verdict["verdict"] == "back":
+            # Its story is not in Failed Code Review, so no queue offers the findings.
+            add("findings", f"PR #{number} failed review at {sha}: fix the findings and push")
         elif pr["checks"] == "green" and (side or follow or design
                                           or story["state"] in R.MERGING
                                           and not linguists(story)) \

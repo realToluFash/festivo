@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { LABEL_LINE } from '../../layout/textSize.ts';
 import {
   cardTileShown,
+  HYPHEN_ORGANISATION,
+  organisationName,
+  organisationOf,
+  UNBROKEN_ORGANISATION,
+  widthOf,
   languageOf,
   LONG_ORGANISATION,
   partOf,
@@ -86,6 +91,10 @@ describe('the board’s choices', () => {
     expect(scaleFor('android', 1)).toBe(2);
     expect(scaleFor('iphone', 1)).toBe(2.14);
     expect(scaleFor('phone', 1.3)).toBe(1.3);
+    expect(['a115', 'a130', 'a150', 'a180'].map((size) => scaleFor(textSizeOf(size), 1))).toEqual([
+      1.15, 1.3, 1.5, 1.8,
+    ]);
+    expect(languageOf('pt')).toBe('pt');
   });
 
   it('uses sc-13280’s 100-character organisation', () => {
@@ -131,5 +140,20 @@ describe('a phone number’s two boxes at a text size (qa3, #78429)', () => {
     expect(phoneCountryOverNumber(scaleFor('android', 1))).toBe(true);
     expect(phoneCountryOverNumber(scaleFor('iphone', 1))).toBe(true);
     expect(phoneCountryOverNumber(scaleFor('twelfth', 1))).toBe(true);
+  });
+});
+
+describe('the Settings card’s chip on its boards (sc-134573)', () => {
+  it('takes the organisation and the phone from the link', () => {
+    expect(organisationName(organisationOf('hyphen'))).toBe(HYPHEN_ORGANISATION);
+    expect(organisationName(organisationOf('unbroken'))).toBe(UNBROKEN_ORGANISATION);
+    expect(organisationOf(undefined)).toBe('qa');
+    expect(widthOf('320')).toBe('narrow');
+    expect(widthOf(undefined)).toBe('phone');
+  });
+
+  it('names a 50-letter organisation with no hyphen', () => {
+    expect(UNBROKEN_ORGANISATION).toHaveLength(50);
+    expect(UNBROKEN_ORGANISATION).not.toMatch(/-/u);
   });
 });

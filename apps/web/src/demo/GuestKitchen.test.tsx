@@ -74,7 +74,10 @@ describe('the kitchen step in the demo home (sc-3778)', () => {
   it('is linked from the home, every state once, under its own heading', SLOW, async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/demo'] });
     render(<RouterProvider router={router} />);
-    const head = await screen.findByRole('heading', { level: 3, name: /^The kitchen step/u }, SLOW);
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }, SLOW),
+    );
+    const head = screen.getByRole('heading', { level: 3, name: /^The kitchen step/u });
     const links = within(head.nextElementSibling as HTMLElement)
       .getAllByRole('link')
       .map((one) => one.getAttribute('href'));
@@ -135,7 +138,7 @@ describe('the step: after Yes, before Check and send', () => {
     expect(
       document.getElementById(heading().getAttribute('aria-describedby') ?? '')?.textContent,
     ).toBe(
-      'Only Adaeze Obi and Tunde Bakare and the people who cook and serve your meal will see this.',
+      'This helps Adaeze Obi and Tunde Bakare plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event.',
     );
     expect(
       screen.getByText('Choose anything that applies to you and to each person coming with you.'),

@@ -27,6 +27,7 @@ import {
 } from '../kit/doorScan.ts';
 import { keepList, keepWaiting, keptList, keptWaiting } from '../kit/doorStore.ts';
 import { sidebarCardOf } from '../kit/eventTop.ts';
+import { breakableName } from '../kit/nameBreaks.ts';
 import { cardTags } from '../kit/eventsList.ts';
 import { type Person, peopleOf, saidOf } from '../kit/scanPeople.ts';
 import { useServerNow } from '../kit/serverNow.ts';
@@ -306,8 +307,13 @@ function Result({
             <View style={[styles.indent, styles.row]}>
               <MarkSlot kind={p.mark} side={22} />
               <View style={styles.grow}>
-                <Text size={16} weight="semibold" style={styles.compName}>
-                  {p.name}
+                <Text
+                  size={16}
+                  weight="semibold"
+                  accessibilityLabel={p.name}
+                  style={styles.compName}
+                >
+                  {breakableName(p.name)}
                 </Text>
                 {p.seat != null && (
                   <Text
@@ -331,8 +337,14 @@ function Result({
                 <MarkSlot kind={p.mark} side={24} />
               </View>
               <View style={styles.grow}>
-                <Text size={20} weight="bold" accessibilityRole="header" style={styles.name}>
-                  {p.name}
+                <Text
+                  size={20}
+                  weight="bold"
+                  accessibilityRole="header"
+                  accessibilityLabel={p.name}
+                  style={styles.name}
+                >
+                  {breakableName(p.name)}
                 </Text>
                 {p.seat != null && (
                   <Text

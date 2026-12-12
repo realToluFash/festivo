@@ -1,6 +1,7 @@
 import {
   type AddableMember,
   type DoorCodeCard,
+  type DoorShift,
   EVENT_LEVELS,
   EVENT_ROLES,
   type EventPerson,
@@ -69,6 +70,8 @@ type Load =
       addable: AddableMember[] | null;
       /** Null for whoever may not change People, and when its read failed; in the order they were made. */
       doorCodes: DoorCodeCard[] | null;
+      /** The shifts a new door code may name (sc-234), read with the codes. */
+      doorShifts: DoorShift[];
     };
 
 const LIT_MS = 2000;
@@ -209,13 +212,18 @@ export function EventPeople({
     const addableRead = manages
       ? api.addableEventMembers(event.id).catch(() => null)
       : Promise.resolve(null);
-    const codesRead = manages
-      ? api.doorCodes(event.id).then(inMadeOrder, () => null)
-      : Promise.resolve(null);
+    const codesRead = manages ? api.doorCodes(event.id).catch(() => null) : Promise.resolve(null);
 
     Promise.all([api.eventPeople(event.id), addableRead, codesRead]).then(
-      ([read, addable, doorCodes]) =>
-        live && setLoad({ kind: 'loaded', ...read, addable, doorCodes }),
+      ([read, addable, board]) =>
+        live &&
+        setLoad({
+          kind: 'loaded',
+          ...read,
+          addable,
+          doorCodes: board == null ? null : inMadeOrder(board.codes),
+          doorShifts: board?.shifts ?? [],
+        }),
       () => live && setLoad({ kind: 'failed' }),
     );
 
@@ -241,10 +249,14 @@ export function EventPeople({
       const before = loadNow.current;
       // Codes before people, so the list is never behind a code's count.
       (async () => {
-        const doorCodes = manages ? inMadeOrder(await api.doorCodes(event.id)) : null;
+        const board = manages ? await api.doorCodes(event.id) : null;
         const read = await api.eventPeople(event.id);
 
-        return { ...read, doorCodes };
+        return {
+          ...read,
+          doorCodes: board == null ? null : inMadeOrder(board.codes),
+          doorShifts: board?.shifts ?? [],
+        };
       })().then(
         (fresh) => {
           if (!live) return;
@@ -372,6 +384,7 @@ export function EventPeople({
         <DoorCodes
           event={event}
           codes={load.doorCodes}
+          shifts={load.doorShifts}
           onCodes={(change) =>
             setLoad((was) =>
               was.kind === 'loaded' ? { ...was, doorCodes: change(was.doorCodes ?? []) } : was,

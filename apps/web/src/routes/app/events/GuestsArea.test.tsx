@@ -1238,14 +1238,25 @@ describe('Finding a guest (sc-3772)', () => {
     );
     await onGuests({ 'GET /api/events/ev_1/guests': () => json(listOf(many)) });
     const rows = () => [...document.querySelectorAll('.gs-rows > li')];
-
-    fireEvent.change(await screen.findByRole('searchbox', { name: 'Find a guest' }), {
-      target: { value: 'guest' },
+    const search = await screen.findByRole('searchbox', { name: 'Find a guest' });
+    const frames = new Map<number, FrameRequestCallback>();
+    let frameIds = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frames.set(++frameIds, frame);
+      return frameIds;
     });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => frames.delete(id));
+
+    fireEvent.change(search, { target: { value: 'guest' } });
 
     expect(rows()).toHaveLength(100);
     expect(screen.getByText('1,000 of 1,000 shown')).toBeDefined();
-    await waitFor(() => expect(rows()).toHaveLength(1000));
+    for (let drawn = 200; drawn <= 1000; drawn += 100) {
+      const due = [...frames.values()];
+      frames.clear();
+      act(() => due.forEach((frame) => frame(performance.now())));
+      expect(rows()).toHaveLength(drawn);
+    }
     expect(rows().at(-1)?.textContent).toContain('Guest 0999');
   });
 
@@ -4740,6 +4751,62 @@ describe('Remove from the list, with a short undo (sc-3774)', () => {
   });
 });
 
+describe('An erased guest’s details (sc-30193)', () => {
+  const ERASED_AT = '2026-11-05T14:20:07+00:00';
+  const ERASED = { ...NGOZI, fullName: 'Erased guest', email: null, mobile: null };
+
+  async function openErased(erasedAt = ERASED_AT, name = 'Erased guest') {
+    signedIn();
+    const sent = await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...ERASED, fullName: name }, AMAKA])),
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...DETAILS, ...ERASED, fullName: name, erasedAt }, '"1"'),
+      'GET /api/orgs/org_1/their-data': () =>
+        json({ erased: true, erasing: false, erasedAt, records: [], events: 0 }),
+    });
+    fireEvent.click(await screen.findByRole('link', { name: new RegExp(`^${name}`, 'u') }));
+    const heading = await screen.findByRole('heading', { level: 2, name });
+
+    return { sent, details: heading.closest('.gs-guest') as HTMLElement };
+  }
+
+  it('says when they were erased and what stays, under their name', async () => {
+    const { details } = await openErased();
+
+    expect(
+      within(details).getByText(
+        /^Erased on .+Nov 5 at 14:20 UTC\. Their reply, seat and place in the counts stay\.$/u,
+      ),
+    ).toBeDefined();
+  });
+
+  it('says a la for an erasure at one o’clock, in Spanish', async () => {
+    await i18next.changeLanguage('es');
+    try {
+      const { details } = await openErased('2026-11-05T01:05:07+00:00', 'Invitado borrado');
+
+      expect(within(details).getByText(/^Datos borrados el .+ a la 01:05 UTC\./u)).toBeDefined();
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+
+  it('offers nothing to change and draws no contact rows, as the demo’s erased state has it', async () => {
+    const { details, sent } = await openErased();
+
+    expect([
+      within(details).queryByRole('button', { name: 'Edit' }),
+      within(details).queryByRole('button', { name: 'Remove from the list' }),
+      within(details).queryByRole('button', { name: /^Replace link…/u }),
+      within(details).queryByRole('button', { name: /^Copy invitation link/u }),
+      within(details).queryByText('Email address'),
+      within(details).queryByText('Mobile number'),
+    ]).toEqual([null, null, null, null, null, null]);
+    expect(within(details).getByText('Coming')).toBeDefined();
+    expect(sent.some(({ line }) => line.endsWith('/link'))).toBe(false);
+  });
+});
+
 describe('Select many guests, then Add to group or Remove from the list (sc-3776)', () => {
   const BRIDE = {
     id: 'gr_1',
@@ -6749,6 +6816,7 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
         singleSeats: [],
         withoutSection: none,
         guests,
+        proposal: null,
         counts: { sections: 0, tables: tables.length, rows: 0, singleSeats: 0, seatedGuests: 2 },
       },
     };

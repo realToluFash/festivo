@@ -335,7 +335,7 @@ export function GuestsTitle({
   refreshing?: { node: ReactNode; row: boolean } | null;
 }) {
   const size = layout === 'landscape' ? 26 : 30;
-  const titleStyle = { lineHeight: size * 1.12, letterSpacing: size * -0.02 };
+  const titleStyle = { letterSpacing: size * -0.02 };
   const label = usePrimaryLabel({
     title,
     size,
@@ -437,6 +437,7 @@ export function GuestsTitle({
           <BodyTitle
             size={size}
             accessibilityRole="header"
+            line={1.12}
             style={titleStyle}
             room={titleRoom}
             onTextLayout={onTitleLines}

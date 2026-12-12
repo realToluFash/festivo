@@ -403,7 +403,7 @@
   font: var(--typeSmallStrong);
 }
 
-.sf-status[data-offline] {
+.sf-status:is([data-offline], [data-not-started]) {
   background: var(--colorNeutralFill);
   color: var(--colorInk);
 }

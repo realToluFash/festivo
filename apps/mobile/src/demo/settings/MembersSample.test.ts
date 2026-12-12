@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { SAMPLE_CORRELATION_ID } from '../supportReference.ts';
 import { endedByRemoval, JULIEN, KOFI, PRIYA } from './MembersRecoverySample.ts';
 import {
   approvalRoles,
@@ -279,6 +280,12 @@ describe('Members in the demo', () => {
     expect(refused.viewer.id.endsWith('@ire.events')).toBe(false);
     expect(refused.people.find((one) => one.id === refused.viewer.id)?.role).toBe('Admin');
     expect(membersStart('claimManaged').refusal).toBe('managed');
+    expect(membersStart('claimManaged').refusalId).toBe(SAMPLE_CORRELATION_ID);
+    expect(membersStart('claimManagedNoReference')).toMatchObject({
+      refusal: 'managed',
+      refusalId: null,
+    });
+    expect(membersStart('claimRefused').refusalId).toBeNull();
     expect(at('claimRefused').step).toEqual({ label: 'Become the owner', does: 'becomeOwner' });
   });
 
@@ -390,6 +397,7 @@ describe('Requests to get back in, in the app’s Members (sc-30893)', () => {
       'claimClosed',
       'claimRefused',
       'claimManaged',
+      'claimManagedNoReference',
       'waitingTwo',
       'recovery',
       'recoveryApprove',

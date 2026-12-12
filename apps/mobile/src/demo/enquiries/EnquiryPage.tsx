@@ -44,7 +44,7 @@ import {
   pageStartOf,
   visibleEnquiry,
 } from './EnquiryPageModel.ts';
-import { Fact, PagePart, StatusLine, StatusShape } from './EnquiryParts.tsx';
+import { Fact, PagePart, StatusLine, StatusShape } from '../../components/EnquiryParts.tsx';
 import {
   NOTE_COUNTER_FROM,
   NOTE_MOST,

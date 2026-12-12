@@ -57,6 +57,7 @@ import { TRAY_SAID } from './autoSeat.ts';
 import { FeaturePanel } from './RoomFeatures.tsx';
 import { FW, brokenNeeds, chosenOf, toggledSpace } from './roomFeatures.ts';
 import { outsideProposal } from './autoSeatUi.ts';
+import { assistPending } from './seatAssist.ts';
 import { Mark, TextAction } from '../components/SettingsParts.tsx';
 
 export function Line({
@@ -1424,7 +1425,8 @@ function Tray({ chips = true }: { chips?: boolean }) {
   const unsure = unsureLeft(ui.tray);
   const nobodySeated = ui.plan.items.every((item) => filled(item) === 0);
   const matching = shownParties(ui);
-  const shown = chips ? outsideProposal(ui, matching) : matching;
+  const proposal = chips && !ui.readOnly && !assistPending(ui);
+  const shown = proposal ? outsideProposal(ui, matching) : matching;
   const inProposal = matching.length - shown.length;
   const groups = [...GROUP_ORDER, SW.noGroup]
     .map((group) => ({
@@ -1504,7 +1506,7 @@ function Tray({ chips = true }: { chips?: boolean }) {
               ))}
             </div>
           )}
-          {chips && <AutoSeatTray matching={matching} />}
+          {proposal && <AutoSeatTray matching={matching} />}
           {shown.length === 0 && inProposal > 0 ? null : shown.length === 0 ? (
             <div className="st-block">
               <p className="st-strong">{SW.noMatch}</p>

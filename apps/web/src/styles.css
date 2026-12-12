@@ -889,7 +889,7 @@ span {
   height: 16px;
 }
 
-/* Today, Events and Calendar fill the window under the bar, their bell in their own top and no card frame (sc-57468); their parts are `components/phoneFit.css`. */
+/* Today, Events, Calendar and Enquiries (sc-42749) fill the window under the bar, their bell in their own top and no card frame (sc-57468); their parts are `components/phoneFit.css`. */
 @media (width <= 40rem) {
   .shell.fits-phone .shell-sidebar {
     grid-column: 1 / -1;
@@ -2402,7 +2402,13 @@ span {
   margin-bottom: var(--space3xl);
 }
 
-[data-notice-landing] {
+[data-notice-landing],
+[data-control-landing] {
+  scroll-margin-block: var(--spaceLg);
+}
+
+/* A heading opening a page scrolls to rests where a notice does, its ring clear of the edge (sc-126196). */
+[data-arrival-landing] {
   scroll-margin-block: var(--spaceLg);
 }
 
@@ -6373,6 +6379,10 @@ button.members-row {
   gap: var(--space3xl);
   width: 100%;
   max-width: 440px;
+}
+
+.auth-column-wide {
+  max-width: 960px;
 }
 
 .auth-column h1 {

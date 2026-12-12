@@ -1,0 +1,282 @@
+/* sc-4329: Before you come as the guest gets it, in a mail client's 600 px column or on a phone */
+
+.byc {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: var(--space4xl) var(--space5xl);
+  background: var(--colorPage);
+  color: var(--colorInk);
+  font-family: var(--fontFamily);
+}
+
+.byc-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  max-width: 760px;
+  margin-bottom: var(--space3xl);
+}
+
+.byc-head h1 {
+  margin: 0;
+  font: var(--typeTitlePage);
+  letter-spacing: var(--typeTitlePageTracking);
+}
+
+.byc-head p {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+}
+
+.byc-back {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  min-height: var(--sizeHit);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.byc-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+  margin: var(--spaceSm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.byc-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceMd);
+  border: var(--borderInset);
+  border-radius: var(--radiusPill);
+  color: var(--colorInk);
+  font: var(--typeSmall);
+  text-decoration: none;
+}
+
+.byc-state[aria-current='page'] {
+  border-color: var(--colorAccent);
+  background: var(--colorAccentTint);
+  font: var(--typeSmallStrong);
+}
+
+.byc-mail {
+  max-width: 760px;
+  overflow: hidden;
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.byc-mail-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  padding: var(--spaceLg) var(--spaceXl);
+  border-bottom: var(--borderDivider);
+}
+
+.byc-mail-top p {
+  margin: 0;
+}
+
+.byc-mail-subject {
+  font: 700 17px/1.3 var(--fontFamily);
+}
+
+.byc-mail-from,
+.byc-mail-preview {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.byc-mail-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  box-sizing: border-box;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: var(--spaceXl);
+  font: 500 15px/1.5 var(--fontFamily);
+}
+
+.byc-mail-column p {
+  margin: 0;
+}
+
+.byc-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXxs);
+}
+
+.byc-block h2 {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+.byc-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  color: var(--colorAccentText);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.byc-button {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--sizeHit);
+  margin-top: var(--spaceXs);
+  padding: 0 var(--spaceXl);
+  border-radius: var(--radiusRow);
+  box-shadow: inset 0 0 0 1.5px var(--colorInk);
+  font: 600 14.5px/1.2 var(--fontFamily);
+}
+
+.byc-button.is-strong {
+  background: var(--colorInk);
+  color: var(--colorCard);
+}
+
+.byc-quiet,
+.byc-mail-foot {
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.byc-mail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding-top: var(--spaceLg);
+  border-top: var(--borderDivider);
+}
+
+.byc-stop {
+  text-decoration: underline;
+}
+
+.byc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space3xl);
+}
+
+.byc-col {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  gap: var(--spaceSm);
+}
+
+.byc-count {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.byc-phone {
+  box-sizing: border-box;
+  width: 402px;
+  max-width: 100%;
+  min-height: 560px;
+  overflow: hidden;
+  border: var(--borderCard);
+  border-radius: 36px;
+  background: var(--colorInset);
+}
+
+.byc-phone-top {
+  margin: 0;
+  padding: var(--spaceLg);
+  border-bottom: var(--borderDivider);
+  background: var(--colorCard);
+  font: var(--typeSmallStrong);
+  text-align: center;
+}
+
+.byc-phone-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: var(--spaceLg);
+}
+
+.byc-bubble {
+  box-sizing: border-box;
+  max-width: 300px;
+  margin: 0;
+  padding: var(--spaceMd) 14px;
+  border-radius: 20px 20px 20px 6px;
+  background: var(--colorCard);
+  font: 500 15px/1.45 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.byc-bubble.is-wa {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--spaceXl);
+}
+
+.byc-bubble.is-wa p {
+  margin: 0;
+  padding: var(--spaceMd) 14px;
+}
+
+.byc-wa-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceXs);
+  min-height: var(--sizeHit);
+  border-top: var(--borderDivider);
+  color: var(--colorAccentText);
+  font: 600 14.5px/1 var(--fontFamily);
+}
+
+.byc-parts {
+  border-collapse: collapse;
+  font: var(--typeSmall);
+  font-variant-numeric: tabular-nums;
+}
+
+.byc-parts caption {
+  margin-bottom: var(--spaceSm);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+  text-align: start;
+}
+
+.byc-parts th,
+.byc-parts td {
+  padding: var(--spaceSm) var(--spaceLg) var(--spaceSm) 0;
+  border-bottom: var(--borderDivider);
+  text-align: start;
+}
+
+@media (width <= 40rem) {
+  .byc {
+    padding: var(--spaceXl) var(--spaceLg);
+  }
+
+  .byc-mail-column {
+    padding: var(--spaceLg);
+  }
+}

@@ -2,7 +2,6 @@ import {
   ApiError,
   type ClockAction,
   type ClockOutcome,
-  type ClockPhase,
   type MyNight,
   type MyNightTable,
   type OwnShift,
@@ -32,7 +31,14 @@ import {
   updatedAfter,
   weekdayOf,
 } from '../kit/myNight.ts';
-import { type ClockLine, actionOf, answerOf, recordedWords } from '../kit/shiftClock.ts';
+import {
+  type ClockTap,
+  actionOf,
+  afterAnswer,
+  answerOf,
+  recordedWords,
+  shownClock,
+} from '../kit/shiftClock.ts';
 import { openStationOf } from '../kit/stationWayIn.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { signOutHere, useSignedIn } from '../signedIn.ts';
@@ -477,15 +483,6 @@ function Night({
   );
 }
 
-type Tapped = {
-  /** The card as the tap's answer had it, until a later read of the night. */
-  clock: ClockCard | null;
-  line: ClockLine;
-  /** The phase the line was said in: it goes once the card has moved on. */
-  phase: ClockPhase;
-  at: number;
-};
-
 /** Clock in and Clock out send at once and show what the server recorded; nothing is kept on the phone to send later. */
 function Clock({
   eventId,
@@ -501,36 +498,38 @@ function Clock({
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(0);
-  const [tapped, setTapped] = useState<Tapped | null>(null);
-  const clock = tapped?.clock != null && tapped.at > now ? tapped.clock : night.clock;
-  if (clock == null) return null;
-  const line = tapped != null && tapped.phase === clock.phase ? tapped.line : null;
+  const [tapped, setTapped] = useState<ClockTap | null>(null);
+  const shown = shownClock(night.clock, tapped, now);
+  if (shown == null) return null;
+  const { clock, line } = shown;
   const { timeZone } = night.event;
 
-  function answered(action: ClockAction, result: { outcome: ClockOutcome } | { error: unknown }) {
-    const answer = answerOf(action, result);
+  function answered(
+    action: ClockAction,
+    tappedCard: ClockCard,
+    result: { outcome: ClockOutcome } | { error: unknown },
+  ) {
+    const answer = answerOf(action, tappedCard, result);
     const at = Date.now();
+    const next = afterAnswer(answer, at);
     setBusy(false);
     setSaid((n) => n + 1);
-    if (answer.kind === 'reread') {
-      setTapped(null);
-      reread();
-    } else if (answer.kind === 'offline') {
-      setTapped({ clock: null, line: answer.line, phase: clock?.phase ?? 'ready', at });
-    } else {
-      setTapped({ clock: answer.clock, line: answer.line, phase: answer.clock.phase, at });
+    setTapped(next.tap);
+    if (next.reread) reread();
+    if (answer.kind === 'shown') {
       const words = recordedWords(t, answer.clock, new Date(at), timeZone, dateLocale());
       if (answer.line == null && words != null) readOut(words);
     }
   }
 
   function press() {
-    const action = clock == null ? null : actionOf(clock);
+    const action = actionOf(clock);
     if (action == null || busy) return;
+    const tappedCard = clock;
     setBusy(true);
     api.myNightClock(eventId, action).then(
-      (outcome) => answered(action, { outcome }),
-      (error: unknown) => answered(action, { error }),
+      (outcome) => answered(action, tappedCard, { outcome }),
+      (error: unknown) => answered(action, tappedCard, { error }),
     );
   }
 

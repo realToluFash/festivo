@@ -40,11 +40,12 @@ export async function invitationOfferOf(
   }
 }
 
-/** Send them's answer: a 403 means the member's messages.manage went while the offer was open; anything that did not reach the server leaves the offer open to try again. */
+/** Send them's answer: a 403 means the member's messages.manage went while the offer was open, a 404 that they lost the event (sc-125680); anything that did not reach the server, or a server error, leaves the offer open to try again. */
 export type InvitationSend =
   | { kind: 'sent'; id: string }
   | { kind: 'nobody'; count: number }
   | { kind: 'forbidden' }
+  | { kind: 'notAvailable' }
   | { kind: 'failed' };
 
 export async function sendInvitationOffer(
@@ -61,6 +62,7 @@ export async function sendInvitationOffer(
 
     if (count != null) return { kind: 'nobody', count };
     if (error instanceof ApiError && error.status === 403) return { kind: 'forbidden' };
+    if (error instanceof ApiError && error.status === 404) return { kind: 'notAvailable' };
 
     return { kind: 'failed' };
   }

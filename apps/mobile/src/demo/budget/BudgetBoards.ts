@@ -11,14 +11,19 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   not_live: ['not live', 'Figures as of 09:32; Mark paid needs a connection'],
   reconnecting: ['reconnecting', 'Getting the latest figures…'],
   never_loaded: ['never loaded', 'No figures and no zeros'],
+  not_updated: [
+    'not updated, a server error',
+    'Figures as of 09:32 with Try again; Mark paid back once current',
+  ],
   no_lines: ['no costs yet', 'Costs are added on a computer; Who is paying opens'],
   nothing_due: ['nothing due, near the end', 'The card says the ceiling, no step; Nothing is due.'],
+  one_figure: ['one figure', 'No Per head cost: one figure, Replies do not change this.'],
   mark_paid_open: ['Mark paid', 'sc-88’s form, £840.00 filled in'],
   mark_paid_earlier: ['Mark paid, an earlier date', 'Date paid Mon, Nov 2, from the calendar'],
   marked_paid: ['marked paid', 'The row stays with Undo; the card moves on'],
   refused_paid: ['refused, already paid', 'Julien Moreau has already marked this paid'],
   refused_cancelled: ['refused, cancelled', 'This payment has been cancelled'],
-  read_only: ['read only', 'After losing vendors: no Mark paid, See plans'],
+  read_only: ['read only', 'After losing vendors: no Mark paid, one line'],
   no_budget: ['no budget (as kemi)', 'Can edit: More has no Budget'],
   refused_currency: ['refused, another currency', 'Enter the amount in British Pound'],
   refused_plan: ['refused, the plan', 'Payments cannot be marked paid on this plan'],
@@ -28,9 +33,12 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   ],
   ceiling_live_set: [
     'a ceiling set on the web',
-    'Julien Moreau sets £22,000; the tag and rows wash',
+    '£22,000 arrives; the tag and rows wash, no sentence',
   ],
-  ceiling_live_changed: ['a ceiling changed on the web', 'Now £24,000, so it is now Close'],
+  ceiling_live_changed: [
+    'a ceiling changed on the web',
+    'Now £24,000 and Close; it washes, no sentence',
+  ],
   ceiling_live_cleared: [
     'the ceilings cleared on the web',
     'No tag, no Ceiling row, no category states',
@@ -83,6 +91,10 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   due_offline: [
     'Due now, no connection',
     'Payments as of 09:32; no Paid, no Paid a different amount, no Undo',
+  ],
+  due_not_updated: [
+    'Due now, not updated',
+    'The payments did not update, Try again; Paid back once current',
   ],
   due_reconnecting: [
     'Due now, reconnecting',

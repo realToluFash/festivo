@@ -44,6 +44,7 @@ import { deviceNow } from './CreateWalkWindow.tsx';
 import { SingleSignOnContinue } from './SingleSignOnContinue.tsx';
 import { ProviderButtons, failedOver } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { ShapeMark } from './StatusMark.tsx';
 import { type CodeLeave, NumberFields, PhoneCodeScreen, shownNumber } from './RedeemPhone.tsx';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
@@ -564,6 +565,7 @@ function EventStep({
         return;
       }
       setJoining(false);
+      setTrouble(null);
       setNameSaid(said.name ?? null);
       setNumberSaid(said.number ?? null);
       focusChecked(said.name == null ? numberField : field);
@@ -793,12 +795,44 @@ function InStep({
         intro={t('redeem.endsLine')}
         answer={step}
       />
+      {redeemed.shift?.landsOn === 'in' && (
+        <NotOnShift job={redeemed.shift.job} why={redeemed.shift.notJoined} />
+      )}
     </StepScreen>
+  );
+}
+
+/** The code's shift was full or over, so they joined without it (sc-234). */
+function NotOnShift({ job, why }: { job: string; why: 'full' | 'ended' }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.notOn} testID={`redeem.in.${why}`}>
+      {why === 'full' ? (
+        <ShapeMark kind="ended" side={18} ink={tokens.colorInkSecondary} />
+      ) : (
+        <Glyph name="clock" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+      )}
+      <Text size={15} weight="medium" style={styles.grow}>
+        {t(why === 'full' ? 'redeem.notOnFull' : 'redeem.notOnEnded', { job })}
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  notOn: {
+    marginTop: tokens.spaceLg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+  },
   signedOut: {
     flexDirection: 'row',
     alignItems: 'center',

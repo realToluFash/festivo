@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Enum\TextPayer;
 use App\Integrations\Twilio\TwilioSignature;
 use App\Tests\ApiTestCase;
 use Doctrine\DBAL\Connection;
@@ -87,6 +88,15 @@ final class SmsStatusWebhookTest extends ApiTestCase
     }
 
     #[Test]
+    public function aReportSignedByTheCodesAccountIsKeptToo(): void
+    {
+        $this->report('delivered', payer: TextPayer::Soirely);
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame('delivered', $this->column('provider_report'));
+    }
+
+    #[Test]
     public function anUnsignedReportIsRefusedAndChangesNothing(): void
     {
         $this->client->request(Request::METHOD_POST, self::PATH, [
@@ -98,7 +108,7 @@ final class SmsStatusWebhookTest extends ApiTestCase
         self::assertNull($this->column('provider_report'));
     }
 
-    private function report(string $status, ?string $errorCode = null): void
+    private function report(string $status, ?string $errorCode = null, TextPayer $payer = TextPayer::Organisation): void
     {
         $fields =
             ['MessageSid' => self::SID, 'MessageStatus' => $status]
@@ -109,7 +119,7 @@ final class SmsStatusWebhookTest extends ApiTestCase
             self::PATH,
             $fields,
             [],
-            ['HTTP_X_TWILIO_SIGNATURE' => $signature->of($signature->url(self::PATH), $fields)],
+            ['HTTP_X_TWILIO_SIGNATURE' => $signature->of($signature->url(self::PATH), $fields, $payer)],
         );
     }
 

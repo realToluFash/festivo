@@ -37,7 +37,9 @@ describe('Data and control › Email domains (sc-560, sc-563)', () => {
     expect(screen.getByRole('button', { name: 'Data and control' })).toBeDefined();
     expect(screen.getByText('ireevents.com is waiting for its record')).toBeDefined();
     expect(within(row('ire.events')).getByText('Proved')).toBeDefined();
-    expect(within(row('ire.events')).getByText('Proved Tuesday, Oct 6 at 11:02 WAT')).toBeDefined();
+    expect(
+      within(row('ire.events')).getByText('Proved Tuesday, Oct 6 at 11:02 GMT+1'),
+    ).toBeDefined();
     expect(within(row('ireevents.com')).getByText('Waiting for the record')).toBeDefined();
     expect(
       within(row('ire.events')).getByRole('button', { name: 'Remove ire.events' }).textContent,
@@ -88,7 +90,7 @@ describe('Data and control › Email domains (sc-560, sc-563)', () => {
     expect(within(record).getByText('_soirely-verify.acme.org')).toBeDefined();
     expect(within(record).getByText('k7q2m9x4c8rt5bn3wd6jp1hz0ys5gfa')).toBeDefined();
     expect(
-      within(record).getByText('We check every hour until Monday, Oct 26 at 10:12 WAT.'),
+      within(record).getByText('We check every hour until Monday, Oct 26 at 10:12 GMT+1.'),
     ).toBeDefined();
     expect(within(record).getByRole('button', { name: 'Copy Value' })).toBeDefined();
     expect(within(row('acme.org')).getByText('Waiting for the record')).toBeDefined();
@@ -150,16 +152,16 @@ describe('Data and control › Email domains (sc-560, sc-563)', () => {
 
     expect(
       within(ask).getByText(
-        'From Monday, Nov 2 at 10:12 WAT, 14 days from now, an account whose main email address is at ire.events can only be a member of Ire Events.',
+        'From Monday, Nov 2 at 10:12 GMT+1, 14 days from now, an account whose main email address is at ire.events can only be a member of Ire Events.',
       ),
     ).toBeDefined();
     expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(within(ask).getByRole('button', { name: 'Schedule it' }));
 
     expect(
-      screen.getByText('Only our organisation starts on Monday, Nov 2 at 10:12 WAT'),
+      screen.getByText('Only our organisation starts on Monday, Nov 2 at 10:12 GMT+1'),
     ).toBeDefined();
-    expect(within(onlyRow()).getByText('Starts Monday, Nov 2 at 10:12 WAT')).toBeDefined();
+    expect(within(onlyRow()).getByText('Starts Monday, Nov 2 at 10:12 GMT+1')).toBeDefined();
     fireEvent.click(
       within(onlyRow()).getByRole('button', {
         name: 'Cancel Only our organisation for ire.events',
@@ -218,7 +220,7 @@ describe('Data and control › Email domains (sc-560, sc-563)', () => {
     ['ed_lapsing', 'The record for ire.events is missing', 'Record missing'],
     ['ed_removed', 'ire.events was removed', 'Waiting for the record'],
     ['ed_proved', 'ireevents.com is proved', 'Proved'],
-    ['oo_scheduled', 'Only our organisation starts on Monday, Nov 2 at 10:12 WAT', 'Proved'],
+    ['oo_scheduled', 'Only our organisation starts on Monday, Nov 2 at 10:12 GMT+1', 'Proved'],
     ['oo_cancelled', 'Only our organisation was cancelled', 'Proved'],
     ['oo_turned_off', 'Only our organisation is off', 'Proved'],
   ])('opens %s with its card and tags', async (state, says, tag) => {
@@ -255,7 +257,7 @@ describe('Data and control › Email domains (sc-560, sc-563)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'See the record' }));
 
     expect(screen.getByRole('dialog', { name: 'Prove ire.events' })).toBeDefined();
-    expect(screen.getByText('Put it back by Saturday, Oct 31 at 14:20 WAT.')).toBeDefined();
+    expect(screen.getByText('Put it back by Saturday, Oct 31 at 14:20 GMT+1.')).toBeDefined();
   });
 
   it('opens the Ask over the page from its own link', async () => {

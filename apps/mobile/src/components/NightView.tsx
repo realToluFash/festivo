@@ -18,16 +18,8 @@ import {
   zonedAt,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AppState,
-  Modal,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  type ViewStyle,
-} from 'react-native';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -47,7 +39,7 @@ import {
   trackLabel,
 } from '../kit/night.ts';
 import { nightPressQueue, storedPresses } from '../kit/nightPresses.ts';
-import { runOfShowCardOf } from '../kit/runOfShowCard.ts';
+import { pressedCardsOf, runOfShowCardOf } from '../kit/runOfShowCard.ts';
 import {
   isFromCard,
   leftNight,
@@ -78,7 +70,8 @@ import { useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS, Screen } from './Screen.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { Text } from './Text.tsx';
+import { PushedTitle, pushedBody } from './PushedTop.tsx';
+import { Text, type TextHandle } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const READ_AGAIN_MS = 10_000;
@@ -259,17 +252,19 @@ export function useNight(eventId: string) {
 export function NightView({
   eventId,
   kind,
-  top,
-  contentStyle,
+  back,
+  title,
+  titleRef,
   onEvent,
   onEndNow,
   track,
 }: {
   eventId: string;
   kind: LayoutKind;
-  /** Above the night, at the top of what scrolls: a tablet's Back. */
-  top: ReactNode;
-  contentStyle: ViewStyle;
+  /** Above the title, at the top of what scrolls: a tablet's Back. */
+  back: ReactNode;
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
   onEvent: (event: OrganisationEvent) => void;
   onEndNow: () => void;
   /** The track shown first, as Today's Open run of show names it (sc-29875). */
@@ -285,11 +280,13 @@ export function NightView({
 
   if (night.load.kind === 'failed')
     return (
-      <Screen edges={bodyEdges(kind)} contentStyle={contentStyle}>
-        {top}
-        <Text size={15} style={styles.secondary} accessibilityRole="alert" testID="night.failed">
-          {t('runView.failed')}
-        </Text>
+      <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>
+        {back}
+        <PushedTitle kind={kind} title={title} titleRef={titleRef}>
+          <Text size={15} style={styles.secondary} accessibilityRole="alert" testID="night.failed">
+            {t('runView.failed')}
+          </Text>
+        </PushedTitle>
       </Screen>
     );
 
@@ -298,8 +295,9 @@ export function NightView({
       night={night}
       schedule={night.load.kind === 'loaded' ? night.load.schedule : null}
       kind={kind}
-      top={top}
-      contentStyle={contentStyle}
+      back={back}
+      title={title}
+      titleRef={titleRef}
       onEndNow={onEndNow}
       track={track}
     />
@@ -310,16 +308,18 @@ function Shown({
   night,
   schedule,
   kind,
-  top,
-  contentStyle,
+  back: backTop,
+  title,
+  titleRef,
   onEndNow,
   track: first,
 }: {
   night: ReturnType<typeof useNight>;
   schedule: Schedule | null;
   kind: LayoutKind;
-  top: ReactNode;
-  contentStyle: ViewStyle;
+  back: ReactNode;
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
   onEndNow: () => void;
   track?: string | undefined;
 }) {
@@ -378,19 +378,18 @@ function Shown({
   useEffect(() => {
     const base = pressedOn.current;
     if (base == null || event == null || recipient == null) return;
-    const cardShown = withPresses(base, night.waiting);
-    const cardNow = zonedAt(serverClock.now(), cardShown.timeZone);
-    const cardTracks = nightTracks(nightItemsOf(cardShown), cardNow);
-
-    for (const key of carded.current) {
-      const one = cardTracks.find((each) => each.key === key);
-      if (one == null) continue;
+    for (const { track: one, view: cardView, asOf, ends } of pressedCardsOf(
+      base,
+      night.waiting,
+      carded.current,
+      serverClock.now(),
+    )) {
       const words = runOfShowCardOf(
         event.name,
-        trackLabel(one, nightDayOf(cardNow), locale, t),
+        trackLabel(one, nightDayOf(asOf), locale, t),
         one,
-        nightView(one, cardNow, cardShown.timeZone),
-        cardNow,
+        cardView,
+        asOf,
         night.waiting.length,
         locale,
         t,
@@ -400,6 +399,7 @@ function Shown({
         { eventId: event.id, day: one.day, place: one.place, recipient },
         words,
       ).catch(() => undefined);
+      if (ends) carded.current.delete(one.key);
     }
   }, [night.waiting, event, recipient, locale, t]);
 
@@ -460,21 +460,23 @@ function Shown({
 
   return (
     <View style={styles.split}>
-      <Screen edges={bodyEdges(kind)} style={styles.grow} contentStyle={contentStyle}>
-        {top}
-        <NightHead
-          subtitle={
-            event == null
-              ? null
-              : t('night.eventAt', { name: event.name, ...timeSlot(now, locale) })
-          }
-          view={view}
-          label={label}
-          sub={view == null ? '' : subWords(view, locale, t)}
-          many={tracks.length > 1}
-          menuOpen={menuOpen}
-          onMenu={() => setMenuOpen(!menuOpen)}
-        />
+      <Screen edges={bodyEdges(kind)} style={styles.grow} contentStyle={pushedBody(kind)}>
+        {backTop}
+        <PushedTitle kind={kind} title={title} titleRef={titleRef}>
+          <NightHead
+            subtitle={
+              event == null
+                ? null
+                : t('night.eventAt', { name: event.name, ...timeSlot(now, locale) })
+            }
+            view={view}
+            label={label}
+            sub={view == null ? '' : subWords(view, locale, t)}
+            many={tracks.length > 1}
+            menuOpen={menuOpen}
+            onMenu={() => setMenuOpen(!menuOpen)}
+          />
+        </PushedTitle>
         {menuOpen && view != null && track != null && tracks.length > 1 && (
           <TrackMenu
             tracks={tracks.map((one) => ({

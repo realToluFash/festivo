@@ -61,7 +61,8 @@ export function nightDayOf(now: string): string {
   return eventDayOf(wallOfZoned(now));
 }
 
-function tracksOf<I extends NightItem>(items: readonly I[]): NightTrack<I>[] {
+/** Every track the items make, a day's whether or not the picker shows it. */
+export function tracksOf<I extends NightItem>(items: readonly I[]): NightTrack<I>[] {
   const tracks = new Map<string, NightTrack<I>>();
 
   for (const item of inPlannedOrder(items)) {

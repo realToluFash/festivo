@@ -12,9 +12,12 @@ import {
 } from './roomSize.ts';
 
 describe('a room side in metres', () => {
-  it.each(['12.5', '12,5', ' 12.5 '])('reads %s as 12.5 m in every language', (typed) => {
-    expect(readRoomSide(typed, 'metric', 'fr')).toEqual({ kind: 'cm', cm: 1250 });
-  });
+  it.each(['12.5', '12,5', ' 12.5 ', '12,5 m', '12.5m'])(
+    'reads %s as 12.5 m in every language',
+    (typed) => {
+      expect(readRoomSide(typed, 'metric', 'fr')).toEqual({ kind: 'cm', cm: 1250 });
+    },
+  );
 
   it('is refused blank, unreadable, or outside 2 m to 500 m', () => {
     expect(readRoomSide('  ', 'metric', 'en')).toEqual({ kind: 'blank' });
@@ -23,6 +26,7 @@ describe('a room side in metres', () => {
     expect(readRoomSide('500.01', 'metric', 'en')).toEqual({ kind: 'outOfRange' });
     expect(readRoomSide('2', 'metric', 'en')).toEqual({ kind: 'cm', cm: 200 });
     expect(readRoomSide('500', 'metric', 'en')).toEqual({ kind: 'cm', cm: 50_000 });
+    expect(readRoomSide('1250 cm', 'metric', 'en')).toEqual({ kind: 'unreadable' });
   });
 });
 

@@ -19,8 +19,9 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, Chevron, Dialog, Field, Head, RowWords } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { replaceOrganisation } from '../../../session.ts';
-import { currencyChoices, timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
-import { usePickerZoneCity } from '../../../zoneCities.ts';
+import { ZonePicker } from '../../../components/ZonePicker.tsx';
+import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { useZoneTitle } from '../../../zoneCities.ts';
 import {
   checkBeforeSending,
   languageNameInSentence,
@@ -28,15 +29,15 @@ import {
 } from './organisationDetails.ts';
 
 type Picked = Exclude<OrganisationField, 'name' | 'contactAddress'>;
+type Listed = Exclude<Picked, 'timezone'>;
 type Errors = Partial<Record<OrganisationField, string>>;
 type Refusal = 'refused' | 'refusedByRule';
 
 const DEFAULTS: readonly Picked[] = ['currency', 'timezone'];
 
-const SEARCH: Record<Picked, string> = {
+const SEARCH: Record<Listed, string> = {
   countryCode: 'generalDesk.searchCountryCode',
   currency: 'generalDesk.searchCurrency',
-  timezone: 'generalDesk.searchTimezone',
   locale: 'generalDesk.searchLocale',
 };
 
@@ -59,7 +60,6 @@ export function DetailsDialog({
 }) {
   const { t } = useTranslation();
   const locale = currentLocale();
-  const zoneCity = usePickerZoneCity();
   const [saved] = useState(() => ({
     name: organisation.name,
     countryCode: organisation.countryCode,
@@ -81,20 +81,16 @@ export function DetailsDialog({
   const alertRef = useRef<HTMLParagraphElement>(null);
   const changes = Object.keys(organisationChanges(saved, values)).length;
 
-  const choices = useMemo<Record<Picked, readonly PickerChoice[]>>(
+  const zoneTitle = useZoneTitle(values.timezone);
+  const choices = useMemo<Record<Listed, readonly PickerChoice[]>>(
     () => ({
       countryCode: countryChoices(locale),
       currency: currencyChoices(saved.currency, values.currency, locale, t)
         .filter((one) => one.value !== '')
         .map(({ value, label }) => ({ code: value, name: label })),
-      timezone: timeZoneChoices([saved.timezone], zoneCity).map(({ value, label, words }) => ({
-        code: value,
-        name: label,
-        words,
-      })),
       locale: languageChoices(t),
     }),
-    [locale, saved.currency, saved.timezone, values.currency, t, zoneCity],
+    [locale, saved.currency, values.currency, t],
   );
 
   function focusFirst(found: Errors): void {
@@ -171,10 +167,12 @@ export function DetailsDialog({
 
   const pickerRow = (field: Picked) => {
     const chosen =
-      choices[field].find((choice) => choice.code === values[field])?.name ??
-      (field === 'currency' && values.currency === ''
-        ? t('orgGeneral.currencyPlaceholder')
-        : values[field]);
+      field === 'timezone'
+        ? zoneTitle
+        : (choices[field].find((choice) => choice.code === values[field])?.name ??
+          (field === 'currency' && values.currency === ''
+            ? t('orgGeneral.currencyPlaceholder')
+            : values[field]));
     const error = errors[field];
 
     return (
@@ -256,7 +254,16 @@ export function DetailsDialog({
           <p className="desk-note">{t('orgGeneral.languageHint')}</p>
         </div>
       </Dialog>
-      {picking != null && (
+      {picking === 'timezone' && (
+        <ZonePicker
+          back={t('generalDesk.editTitle')}
+          held={saved.timezone}
+          value={values.timezone}
+          onBack={() => back(picking)}
+          onChoose={(code) => back(picking, code)}
+        />
+      )}
+      {picking != null && picking !== 'timezone' && (
         <Picker
           back={t('generalDesk.editTitle')}
           title={t(LABEL[picking])}

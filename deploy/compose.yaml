@@ -24,6 +24,8 @@ x-api-environment: &api-environment
   # alone: the mail webhook's IP ranges are checked against it (sc-4332).
   SYMFONY_TRUSTED_PROXIES: 172.30.0.2
   SERVER_NAME: ':80'
+  # What each critical line's Sentry event names as its environment (sc-86645).
+  SENTRY_ENVIRONMENT: ${API_HOST:?}
 
 x-api-volumes: &api-volumes
   - ../locales.json:/locales.json:ro
@@ -32,12 +34,14 @@ x-api-volumes: &api-volumes
   - ../guest-language.json:/guest-language.json:ro
   - ./secrets/jwt:/app/config/jwt:ro
 
-# The JSON lines on stderr are what the log shipper reads; capped so they cannot fill the disk.
+# Every line stays here, capped so it cannot fill the disk, whatever Sentry and the log shipper do.
 x-logging: &logging
   driver: json-file
   options:
     max-size: 50m
     max-file: '5'
+    # Written into each line, so the log shipper knows whose line it is.
+    labels: com.docker.compose.project,com.docker.compose.service
 
 services:
   proxy:
@@ -47,12 +51,15 @@ services:
       API_HOST: ${API_HOST:?}
       RP_HOST: ${RP_HOST:-}
       ACME_EMAIL: ${ACME_EMAIL:?}
+      INBOX_HOST: ${INBOX_HOST:-}
     ports:
       - '80:80'
       - '443:443'
       - '443:443/udp'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Sites a kind of deploy adds: caddy.d/none holds none, caddy.d/qa the inbox.
+      - ./caddy.d/${DEPLOY_KIND:-none}:/etc/caddy/extra:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:
@@ -130,7 +137,9 @@ services:
       target: prod
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: api
     volumes: *api-volumes
     depends_on:
       postgres:
@@ -151,7 +160,9 @@ services:
   notification-worker:
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: notification-worker
     volumes: *api-volumes
     command:
       - sh
@@ -182,7 +193,9 @@ services:
   service-heartbeat:
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: service-heartbeat
     volumes: *api-volumes
     command:
       - sh
@@ -197,10 +210,9 @@ services:
         condition: service_healthy
     healthcheck:
       test:
-        [
-          'CMD-SHELL',
-          "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
-        ]
+        - CMD-SHELL
+        - >-
+          test $$(( $$(date +%s) - $$(stat -c %Y /app/var/service-heartbeat.heartbeat) )) -lt 30
       interval: 10s
       timeout: 3s
       retries: 3
@@ -213,7 +225,9 @@ services:
   scheduler:
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: scheduler
     volumes: *api-volumes
     command: ['supercronic', '-json', '/app/config/crontab']
     # The FrankenPHP image's own check probes :2019, which supercronic never opens.
@@ -239,11 +253,56 @@ services:
       PGUSER: ${POSTGRES_USER:?}
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
       PGDATABASE: ${POSTGRES_DB:?}
+      SENTRY_DSN: ${SENTRY_DSN:?}
+      SENTRY_ENVIRONMENT: ${API_HOST:?}
     depends_on:
       postgres:
         condition: service_healthy
     logging: *logging
     restart: unless-stopped
+
+  # QA only (the "qa" profile, which deploy.sh turns on): catches every email the API
+  # sends and relays none, as no relay is configured. Behind the proxy, with a password.
+  mailpit:
+    profiles: [qa]
+    image: axllent/mailpit:v1.21.8
+    environment:
+      MP_UI_AUTH: inbox:${INBOX_PASSWORD:-}
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 5000
+    volumes:
+      - mailpit-data:/data
+    logging: *logging
+    restart: unless-stopped
+
+  # Off until the owner turns Axiom on (AXIOM_ENABLED=true, the "axiom" profile deploy.sh
+  # turns on): every line the API's containers and the backup write, to AXIOM_URL.
+  log-shipper:
+    profiles: [axiom]
+    image: timberio/vector:0.54.0-alpine
+    environment:
+      AXIOM_URL: ${AXIOM_URL:-}
+      AXIOM_TOKEN: ${AXIOM_TOKEN:-}
+      SHIPPER_ENVIRONMENT: ${API_HOST:?}
+    volumes:
+      - ./log-shipper/vector.yaml:/etc/vector/vector.yaml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - log-shipper-data:/var/lib/vector
+    logging: *logging
+    restart: unless-stopped
+
+  # To prove the log shipper on a QA server without Axiom: records what it is sent
+  # (deploy/README.md, "Proving the shipper"). Started by hand, never by deploy.sh.
+  axiom-stand-in:
+    profiles: [axiom-stand-in]
+    image: python:3.13-alpine
+    command: ['python', '/stand-in.py']
+    environment:
+      AXIOM_TOKEN: ${AXIOM_TOKEN:-}
+    volumes:
+      - ./log-shipper/stand-in.py:/stand-in.py:ro
+      - axiom-stand-in-data:/records
+    logging: *logging
 
   web:
     build:
@@ -254,12 +313,12 @@ services:
     environment:
       SOIRELY_API_URL: https://${API_HOST}
       SOIRELY_MERCURE_URL: https://${API_HOST}/.well-known/mercure
-      SOIRELY_STORAGE_URL: ${STORAGE_PUBLIC_ENDPOINT:?}
+      SOIRELY_STORAGE_URL: ${STORAGE_PUBLIC_ENDPOINT:-}
       SOIRELY_ENVIRONMENT: prod
       SOIRELY_GOOGLE_AUTHORIZE_URL: https://accounts.google.com/o/oauth2/v2/auth
-      SOIRELY_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:?}
+      SOIRELY_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:-}
       SOIRELY_APPLE_AUTHORIZE_URL: https://appleid.apple.com/auth/authorize
-      SOIRELY_APPLE_CLIENT_ID: ${OAUTH_APPLE_WEB_CLIENT_ID:?}
+      SOIRELY_APPLE_CLIENT_ID: ${OAUTH_APPLE_WEB_CLIENT_ID:-}
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:?}
       SOIRELY_ANDROID_CERT_SHA256: ${SOIRELY_ANDROID_CERT_SHA256:-}
@@ -289,3 +348,6 @@ volumes:
   mercure-config:
   caddy-data:
   caddy-config:
+  mailpit-data:
+  log-shipper-data:
+  axiom-stand-in-data:

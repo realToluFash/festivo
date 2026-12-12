@@ -40,10 +40,11 @@ import {
   fillStep,
   money,
   periodRange,
-  riseLines,
   rowsOf,
   shortDate,
 } from './planAndBilling.ts';
+import { BillingAccountCard } from './BillingAccountCard.tsx';
+import { CreditsCard } from './CreditsCard.tsx';
 import { type PlanChange, PlanChangeLayers, PlanSteps, usePlanChange } from './PlanChangeSteps.tsx';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import '../../../components/SettingsParts.css';
@@ -144,7 +145,11 @@ function BillingDesk({
   const [pending, setPending] = useState(0);
   const [forbidden, setForbidden] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
+  const [packNotOpened, setPackNotOpened] = useState(false);
+  const [onAccount, setOnAccount] = useState<number | null>(null);
   const usageHead = useRef<HTMLSpanElement>(null);
+  const creditsHead = useRef<HTMLSpanElement>(null);
+  const [creditsRetried, setCreditsRetried] = useState(0);
   const live = useRef(true);
   const { layers, covered, setHost } = useDeskLayers();
 
@@ -168,9 +173,11 @@ function BillingDesk({
           (error: unknown) => {
             if (!live.current) return;
             if (error instanceof ApiError && error.status === 403) setForbidden(true);
-            // A figure on screen stays when a later read fails; only a card with none says it did not load.
+            // A figure on screen stays when a later read fails; only a card with none says it did not load. Credits is the exception: a balance never stands beside a list that did not load with it (sc-99054).
             setCards((before) =>
-              before[card].kind === 'loaded' ? before : { ...before, [card]: { kind: 'failed' } },
+              before[card].kind === 'loaded' && card !== 'credits'
+                ? before
+                : { ...before, [card]: { kind: 'failed' } },
             );
             settled();
           },
@@ -189,6 +196,9 @@ function BillingDesk({
 
   useEffect(() => fetchCards(KEYS), [fetchCards]);
 
+  const refreshCredits = useCallback(() => fetchCards(['credits']), [fetchCards]);
+  const refreshAll = useCallback(() => fetchCards(KEYS), [fetchCards]);
+
   useEffect(() => {
     const back = () => load(KEYS);
     window.addEventListener('online', back);
@@ -202,6 +212,11 @@ function BillingDesk({
     () => fetchCards(['usage', 'credits']),
     () => fetchCards(['usage', 'credits']),
   );
+
+  // Try again on Credits says Refreshing… in the title row and puts focus on the card's heading.
+  useEffect(() => {
+    if (creditsRetried > 0) creditsHead.current?.focus();
+  }, [creditsRetried]);
 
   const usageLoaded = cards.usage.kind === 'loaded';
   useEffect(() => {
@@ -228,11 +243,25 @@ function BillingDesk({
 
   if (forbidden) return <Forbidden line={t('planAndBilling.askOwner')} />;
 
+  const sharedBy = (read: number) => {
+    const count = onAccount ?? read;
+
+    return count > 1 ? (
+      <p className="desk-line">{t('planAndBilling.account.shared', { count })}</p>
+    ) : null;
+  };
+
   const shown = KEYS.some((card) => cards[card].kind === 'loaded');
   const first = !shown && KEYS.some((card) => cards[card].kind === 'loading');
   const nothing = KEYS.every((card) => cards[card].kind === 'failed');
   const failure = (card: CardKey) => (
-    <Failed words={t(`planAndBilling.didNotLoad.${card}`)} onRetry={() => load([card])} />
+    <Failed
+      words={t(`planAndBilling.didNotLoad.${card}`)}
+      onRetry={() => {
+        load([card]);
+        if (card === 'credits') setCreditsRetried((count) => count + 1);
+      }}
+    />
   );
 
   return (
@@ -312,11 +341,38 @@ function BillingDesk({
                 )}
               </section>
 
+              <BillingAccountCard
+                organisationId={organisation.id}
+                account={cards.method.kind === 'loaded' ? cards.method.value : null}
+                locale={locale}
+                onCount={setOnAccount}
+                onAlone={refreshAll}
+              />
+
               <section className="desk-block pb-card" aria-labelledby="pb-credits">
-                <Head title={<span id="pb-credits">{t('planAndBilling.credits')}</span>} />
+                <Head
+                  title={
+                    <span id="pb-credits" ref={creditsHead} tabIndex={-1}>
+                      {t('planAndBilling.credits')}
+                    </span>
+                  }
+                />
                 {cards.credits.kind === 'failed' && failure('credits')}
                 {cards.credits.kind === 'loaded' && (
-                  <CreditsLines credits={cards.credits.value} locale={locale} />
+                  <>
+                    {sharedBy(cards.credits.value.organisations)}
+                    <CreditsCard
+                      organisationId={organisation.id}
+                      organisation={organisation.name}
+                      sharedBy={onAccount ?? cards.credits.value.organisations}
+                      credits={cards.credits.value}
+                      manages={manages}
+                      locale={locale}
+                      refresh={refreshCredits}
+                      onNotOpened={setPackNotOpened}
+                    />
+                    {packNotOpened && <NotOpened />}
+                  </>
                 )}
               </section>
 
@@ -342,6 +398,7 @@ function BillingDesk({
                 {cards.method.kind === 'failed' && failure('method')}
                 {cards.method.kind === 'loaded' && (
                   <>
+                    {sharedBy(cards.method.value.organisations)}
                     <MethodLines
                       account={cards.method.value}
                       plan={cards.plan.kind === 'loaded' ? cards.plan.value : null}
@@ -502,6 +559,16 @@ function UsageRow({ row }: { row: Row }) {
           {line}
         </span>
       ))}
+      {row.parts != null && row.parts.length > 0 && (
+        <ul className="pb-parts">
+          {row.parts.map((part) => (
+            <li key={part.key} className="pb-part">
+              <span className="pb-part-name">{part.name}</span>
+              <span className="pb-part-count">{part.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {row.meter != null && (
         <span className={row.over == null ? 'pb-meter' : 'pb-meter is-over'} aria-hidden="true">
           <span className={`pb-fill w${String(fillStep(row.meter.used, row.meter.of))}`} />
@@ -527,30 +594,6 @@ function RuleLine({ rule }: { rule: Rule }) {
       </span>
       {t(`planAndBilling.rules.${rule}`)}
     </span>
-  );
-}
-
-function CreditsLines({ credits, locale }: { credits: BillingCredits; locale: string }) {
-  const { t } = useTranslation();
-  const rise = riseLines(credits, t, locale);
-
-  return (
-    <>
-      <p className="pb-balance">{t('planAndBilling.balance', { count: credits.balance })}</p>
-      <p className="desk-line">
-        {t('planAndBilling.eachPeriod', { count: credits.includedEachPeriod })}
-      </p>
-      {rise != null && (
-        <div className="pb-rise">
-          <p>{rise.head}</p>
-          <ul>
-            {rise.units.map((unit) => (
-              <li key={unit}>{unit}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </>
   );
 }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
+use App\Domain\Messaging\Interfaces\NumberTextsInterface;
 use App\Domain\Messaging\Model\WhatsAppAgreement;
 use App\Entity\Guest;
 use App\Entity\User;
@@ -25,6 +26,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -38,6 +40,9 @@ final readonly class WhatsAppConsents
         private GuestSuppressions $guestSuppressions,
         private ClockInterface $clock,
         private TranslatorInterface $translator,
+        /** @var iterable<NumberTextsInterface> */
+        #[AutowireIterator(NumberTextsInterface::TAG)]
+        private iterable $numberTexts,
     ) {
     }
 
@@ -114,6 +119,10 @@ final readonly class WhatsAppConsents
 
         foreach ($organisations as $organisation) {
             $this->guestSuppressions->suppress(Uuid::fromString($organisation), GuestChannel::WhatsApp, $number, GuestSuppressionReason::OptedOut);
+        }
+
+        foreach ($this->numberTexts as $texts) {
+            $texts->stopped($number);
         }
     }
 

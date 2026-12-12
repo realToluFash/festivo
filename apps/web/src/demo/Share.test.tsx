@@ -319,7 +319,14 @@ describe('the share a link opens, signed out (sc-94, sc-1300)', () => {
   it('is linked from the demo home under its own heading', SLOW, async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/demo'] });
     render(<RouterProvider router={router} />);
-    await screen.findByRole('heading', { level: 3, name: /^Share links/u }, SLOW);
+    fireEvent.click(
+      await screen.findByRole(
+        'button',
+        { name: '81 · Budget and costs · Budget in A · Summary first' },
+        SLOW,
+      ),
+    );
+    screen.getByRole('heading', { level: 3, name: /^Share links/u });
     const hrefs = screen.getAllByRole('link').map((one) => one.getAttribute('href'));
 
     for (const state of SHARE_PAGES.flatMap((page) => page.states))

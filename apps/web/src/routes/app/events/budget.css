@@ -163,6 +163,16 @@
   margin-top: 0;
 }
 
+.bt-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  color: var(--colorInkOnDark);
+  font: 600 15px/1.2 var(--fontFamily);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .bt-dashed,
 .bt-open {
   display: inline-block;

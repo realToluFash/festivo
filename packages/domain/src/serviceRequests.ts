@@ -144,9 +144,13 @@ export function openSlotsAt(
 
 export type RequestAction = 'take' | 'done' | 'decline';
 
-/** The buttons a card offers, in the order it shows them: the API says which the reader may press. */
-export function requestActions(request: GuestRequestRead): RequestAction[] {
+/** The buttons a card offers, in the order it shows them: the API says which the reader may press, and a change of plate that can't be made, as read or as `refused` on a Done, offers Decline only (sc-4026, Decided 7 Dec). */
+export function requestActions(
+  request: GuestRequestRead,
+  refused: PlateBlocked | null = null,
+): RequestAction[] {
   if (request.closed != null) return [];
+  if ((refused ?? request.plate?.blocked) != null) return request.canDecline ? ['decline'] : [];
   const actions: RequestAction[] = [];
   if (request.canTake) actions.push('take');
   if (request.canDone) actions.push('done');

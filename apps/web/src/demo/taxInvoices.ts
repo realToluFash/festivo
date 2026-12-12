@@ -73,8 +73,17 @@ export function rowOf(code: string): Omit<CountryRow, 'code'> {
   return COUNTRY_ROWS.find((row) => row.code === code) ?? DEFAULT_ROW;
 }
 
+/** A country's name in the reader's language (CLDR), read case-blind as usualPaper reads it, or the code as the organisation's settings hold it. */
 export function countryName(code: string, locale: string): string {
-  return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code;
+  try {
+    return (
+      new Intl.DisplayNames([locale], { type: 'region', fallback: 'code' }).of(
+        code.toUpperCase(),
+      ) ?? code
+    );
+  } catch {
+    return code;
+  }
 }
 
 /** Every country whose row offers a tax ID, by its name in the reader's language, in that language's order. */

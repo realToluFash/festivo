@@ -228,6 +228,7 @@ describe('the unsubscribe page the daily summary’s link opens, signed out (sc-
     const router = createMemoryRouter(routes, { initialEntries: ['/demo'] });
     render(<RouterProvider router={router} />);
     await screen.findByRole('heading', { name: 'Design demo' }, { timeout: 8000 });
+    fireEvent.click(screen.getByRole('button', { name: '36 · Messaging · Messages on an event' }));
 
     const rows = ['on', 'off', 'backOn', 'saving', 'failed', 'unknown'].map((key) =>
       document.querySelector(`a[href="/demo/unsubscribe?state=${key}"]`),

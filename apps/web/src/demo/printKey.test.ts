@@ -15,6 +15,8 @@ import {
   printedRoom,
   rightOf,
   segmentsOf,
+  spacedRoom,
+  spacesOf,
   wallsOf,
 } from './printFeatures.ts';
 import {
@@ -44,7 +46,17 @@ import {
   smallHall,
 } from './printKeyPlans.ts';
 import { LINE_PT, apart, partsOf, toSegment } from './printLines.ts';
-import { type Item, type Plan, isTable, keepsClear, samplePlan } from './seating.ts';
+import { withSpace } from './roomFeatures.ts';
+import {
+  CHAIR_R,
+  type Item,
+  type Plan,
+  chairsOf,
+  isTable,
+  keepsClear,
+  samplePlan,
+  turn,
+} from './seating.ts';
 
 const A4: readonly [number, number] = [842, 595];
 const LETTER: readonly [number, number] = [792, 612];
@@ -75,9 +87,9 @@ function keyed(make: () => Plan, size: readonly [number, number]) {
 }
 
 describe('the crowded floor plan: references and a key (sc-111738)', () => {
-  it('leaves the sample plan, whose names fit, exactly as sc-5032 and sc-110753 drew it', () => {
+  it('leaves the spaced sample room, whose names fit, exactly as sc-5032 and sc-110753 drew it', () => {
     for (const size of [A4, LETTER]) {
-      const plan = samplePlan();
+      const plan = spacedRoom();
       const plain = printLayout(plan, size);
       const layout = sheetLayout(plan, size);
 
@@ -200,9 +212,13 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
     expect(refused(keyChoice(keyChoice(null, at8), at75).layout)).toBe(false);
   });
 
-  it('refuses the plan the crowdedNamesRefused state draws, on A4', { timeout: 180000 }, () => {
-    expect(refused(sheetLayout(namedGrid(), A4))).toBe(true);
-  });
+  it(
+    'refuses the plan the crowdedNamesRefused state draws, on US Letter',
+    { timeout: 180000 },
+    () => {
+      expect(refused(sheetLayout(namedGrid(), LETTER))).toBe(true);
+    },
+  );
 
   it.each(LINED)(
     '%s joins each reference off its item to it by a line ending in a dot on that item',
@@ -417,5 +433,54 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
 
     expect(firstOf('Stage side')).toBeLessThan(firstOf('Garden side'));
     expect(firstOf('Garden side')).toBeLessThan(firstOf('No section'));
+  });
+});
+
+describe('a keyed sheet’s feature names and the wheelchair spaces (sc-126585)', () => {
+  /** The chair nearest each pillar made a wheelchair space, so each pillar's name is placed beside one. */
+  function spacedHall(): Plan {
+    const plan = featuredHall();
+    const chairs = plan.items.filter(isTable).flatMap((item) =>
+      chairsOf(item).map((at, index) => {
+        const [x, y] = turn(at, item.rot);
+
+        return { id: item.id, index, x: item.x + x, y: item.y + y };
+      }),
+    );
+
+    return (plan.features ?? [])
+      .filter((one) => one.kind === 'pillar')
+      .reduce((spaced, pillar) => {
+        const near = chairs.reduce((a, b) =>
+          Math.hypot(b.x - pillar.x, b.y - pillar.y) < Math.hypot(a.x - pillar.x, a.y - pillar.y)
+            ? b
+            : a,
+        );
+
+        return withSpace(spaced, near.id, near.index);
+      }, plan);
+  }
+
+  it('sets no feature’s name over a wheelchair space on the keyed sheet', () => {
+    const plan = spacedHall();
+    const layout = sheetLayout(plan, A4);
+    const spaces = spacesOf(plan, layout.fit, CHAIR_R);
+
+    expect(layout.key).not.toBeNull();
+    expect(spaces).toHaveLength(6);
+    for (const chip of layout.chips)
+      for (const { x, y, r } of spaces)
+        expect(
+          crosses(
+            {
+              x0: chip.x - chip.w / 2,
+              y0: chip.y - chip.h / 2,
+              x1: chip.x + chip.w / 2,
+              y1: chip.y + chip.h / 2,
+            },
+            grown({ x0: x, y0: y, x1: x, y1: y }, r),
+          ),
+          chip.id,
+        ).toBe(false);
   });
 });

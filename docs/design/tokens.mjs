@@ -95,8 +95,17 @@ export const tokens = {
   optionPurple: '#8B6CD6',
   optionTeal: '#2A9D8F',
   optionRose: '#D96C8A',
+  sectionPlum: '#B0479A', // SETTLED (sc-4027): sc-3998's eight section colours are Blue, Purple, Plum, Wine, Rose, Brown, Olive, Teal; four are the option colours above
+  sectionWine: '#8E3B5E',
+  sectionBrown: '#8A5A3C',
+  sectionOlive: '#6B8E23',
   coverParty: '#5A3DF0', // SETTLED (sc-89272, sc-89932): a party event's own colour on every screen and its link card, and a party organisation tile's, whatever scheme the person looking picked. Violet's base
   optionNone: '#D6D9E0', // "no pick". SETTLED: deliberately the same hex as colorTrack — both mean absence, and changing one does not imply changing the other
+  // ── Colour · seating chairs (sc-4027). Always with a shape. ──────────────────
+  seatTaken: '#34343F',
+  seatEdge: '#8B8B9A',
+  seatUnusable: '#D3D3DB',
+  seatUnusableEdge: '#6E6E7E',
   // ── Colour · scrims (web: rgba; native: same rgba on a full-screen View) ───
   scrimSheet: 'rgba(21,23,28,0.35)', // bottom sheets. Screens also use 0.25 and 0.3 – accidents
   scrimDialog: 'rgba(21,23,28,0.4)', // centred dialogs

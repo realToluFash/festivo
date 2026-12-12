@@ -18,7 +18,7 @@ describe("a field tapped on the app's New event opens above the keys and Create 
   });
 
   it("hands the in-sight hook's scroll, offset and resize to a body that brings its own scroller", () => {
-    expect(screen).toContain('useFocusedFieldInSight(scroll, offset, origin);');
+    expect(screen).toContain('} = useFocusedFieldInSight(scroll, offset, origin);');
     expect(screen).toMatch(/useState<BodyScroll>\(\(\) => \(\{\s*ref: scroll,/u);
     expect(screen).toMatch(/onLayout: \(\) => resized\(\),/u);
     expect(screen).toMatch(
@@ -39,11 +39,39 @@ describe("the app's New event brings Address suggestions into view as they arriv
     expect(read('EventPartEdits.tsx')).not.toMatch(/listInSight/u);
   });
 
-  it('signals each set laid out under the address while the address has focus, with its first suggestion, new after none', () => {
-    expect(venue).toMatch(/const fresh = listed\.current == null;/u);
+  it('signals each answer laid out under the address while it has focus, the same set again included, with its box and first suggestion, new after none', () => {
+    expect(newEvent).toMatch(
+      /const suggestions = useMemo<Suggested\[\]>\([\s\S]*?\[seen\.suggestions\],/u,
+    );
+    expect(venue).toMatch(/\}, \[suggestions, listInSight, addressRef\]\);/u);
+    expect(venue).toMatch(/const fresh = !listed\.current;/u);
     expect(venue).toMatch(
-      /if \(listInSight && set !== '' && addressRef\?\.current\?\.isFocused\(\) === true\)\s+fieldListed\(firstSuggestion\.current, fresh\);/u,
+      /if \(box\?\.isFocused\(\) === true\) fieldListed\(box, firstSuggestion\.current, fresh\);/u,
     );
     expect(venue).toMatch(/ref=\{index === 0 \? firstSuggestion : undefined\}/u);
+  });
+
+  it('says the suggestions have gone when a shown set empties under the focused address', () => {
+    expect(venue).toMatch(
+      /if \(!listed\.current\) \{\s+if \(!fresh && box\?\.isFocused\(\) === true\) fieldUnlisted\(\);/u,
+    );
+  });
+
+  it('holds the picks as each set arrives, and a tap on a suggestion while they are held picks nothing', () => {
+    expect(venue).toMatch(/return;\s+\}\s+holdPicks\(\);/u);
+    expect(venue).toMatch(/if \(!listInSight \|\| !picksHeld\(\)\) onSuggestion\(one\.key\);/u);
+  });
+
+  it("tells the in-sight hook of the form's own scrolls, and of a finger on it, touching or dragging, and of the glide after a swipe", () => {
+    expect(screen).toMatch(
+      /offset\.current = event\.nativeEvent\.contentOffset\.y;\s+scrolled\(\);/u,
+    );
+    expect(screen).toContain('onTouchStart: () => touched(true),');
+    expect(screen).toContain('onTouchEnd: () => touched(false),');
+    expect(screen).toContain('onTouchCancel: () => touched(false),');
+    expect(screen).toContain('onScrollBeginDrag: () => dragged(true),');
+    expect(screen).toContain('onScrollEndDrag: () => dragged(false),');
+    expect(screen).toContain('onMomentumScrollBegin: () => glided(true),');
+    expect(screen).toContain('onMomentumScrollEnd: () => glided(false),');
   });
 });

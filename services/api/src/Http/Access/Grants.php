@@ -79,6 +79,11 @@ final readonly class Grants
         return new self($this->everything, $this->permissions, $this->withheld, $this->readOnly, $this->heldForTwoFactor, $this->eventRole, $unlocks);
     }
 
+    public function alsoUnlocking(PlanFeature $feature): self
+    {
+        return $this->onPlan(Vec\unique([...$this->unlocks, $feature]));
+    }
+
     /** 403 `plan_required` for a change to a setting the organisation's plan does not unlock; reading it stays open, so it can be shown locked. */
     public function requirePlanFor(PlanFeature $feature): void
     {

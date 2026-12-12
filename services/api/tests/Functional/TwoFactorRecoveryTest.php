@@ -23,6 +23,7 @@ use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\TextPayer;
 use App\Repository\TwoFactorFactorRepository;
 use App\Repository\TwoFactorRecoveryRepository;
 use App\Tests\ApiTestCase;
@@ -223,6 +224,9 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         self::assertSame(204, $this->statusCode());
         self::assertCount(1, $this->mailsTo(self::ADDRESS, 'Your request was approved'));
         self::assertCount(1, $this->mailsTo(self::ADDRESS, 'Two-factor is off for your Soirely account'));
+        $off = $this->htmlTo(self::ADDRESS, 'Two-factor is off for your Soirely account');
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;[^"]*">Two-factor is off<\\/h1>/', $off);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">Your recovery codes no longer work\\./', $off, 'the preview skips the heading line');
 
         self::assertNull(self::service(TwoFactorFactorRepository::class)->findActiveFor($this->fresh($this->person)));
         self::assertSame($sessions, $this->revoked(), 'every session ended');
@@ -320,6 +324,12 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         $this->call('POST', '/api/auth/two-factor/recovery', ['challenge' => $challenge]);
         self::assertSame(ErrorCode::RecoveryNobodyToApprove->type(), $this->last()['type']);
         self::assertSame([], self::getMailerMessages());
+
+        $row = $this->foundByReference($this->last());
+        self::assertSame('two_factor_recovery.start_refused', $row->getAction());
+        self::assertSame('User', $row->getSubjectType());
+        self::assertTrue($this->person->getId()->equals($row->getSubjectId()), 'support sees whose press was refused');
+        self::assertNull($row->getOrganisationId(), 'no organisation\'s Audit log shows it');
     }
 
     #[Test]
@@ -445,11 +455,13 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         $this->leaves($this->approver);
 
         $this->prove($handle, $code);
+        $refused = $this->last();
 
-        self::assertSame(ErrorCode::RecoveryNobodyToApprove->type(), $this->last()['type']);
+        self::assertSame(ErrorCode::RecoveryNobodyToApprove->type(), $refused['type']);
         self::assertSame([], $this->mailsTo('bisi@example.com', 'Folake Adeyemi asked to get back into their account'));
         self::assertSame('cancelled', $this->state($handle)['status']);
         self::assertSame(['two_factor_recovery.started', 'two_factor_recovery.nobody_to_approve'], $this->audited());
+        self::assertSame('two_factor_recovery.nobody_to_approve', $this->foundByReference($refused)->getAction());
     }
 
     #[Test]
@@ -493,7 +505,7 @@ final class TwoFactorRecoveryTest extends ApiTestCase
 
         $this->fresh($this->person)->setTimezone('Africa/Lagos');
         self::em()->flush();
-        self::assertSame('Saturday 24 Oct at 14:20 WAT', $ends($this->state($handle)));
+        self::assertSame('Saturday 24 Oct at 14:20 GMT+1', $ends($this->state($handle)));
         $this->fresh($this->person)->setTimezone('Europe/London');
         self::em()->flush();
         self::assertSame('Saturday 24 Oct at 14:20 BST', $ends($this->state($handle)));
@@ -810,6 +822,19 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         return Vec\map($ended, static fn (RefreshToken $session): string => $session->getId()->toRfc4122());
     }
 
+    /**
+     * The one row support finds by a refusal's correlation id, which its reference quotes (sc-138902).
+     *
+     * @param array<string, mixed> $refusal
+     */
+    private function foundByReference(array $refusal): AuditEntry
+    {
+        $rows = self::em()->getRepository(AuditEntry::class)->findBy(['correlationId' => Type\string()->coerce($refusal['correlationId'] ?? null)]);
+        self::assertCount(1, $rows);
+
+        return $rows[0];
+    }
+
     /** @return list<string> */
     private function audited(): array
     {
@@ -829,6 +854,7 @@ final class TwoFactorRecoveryTest extends ApiTestCase
     private function textedCode(): string
     {
         $text = Iter\last(self::service(RecordingTextMessageSender::class)->sent) ?? self::fail('nothing was texted');
+        self::assertSame(TextPayer::Soirely, $text['payer'], 'from the codes account (sc-556)');
 
         return Regex\first_match($text['body'], '/(\d{6})/')[1] ?? self::fail('the text carries no code');
     }
@@ -847,6 +873,16 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         );
 
         return Vec\map($mails, static fn (Email $mail): string => Type\string()->coerce($mail->getTextBody()));
+    }
+
+    private function htmlTo(string $address, string $subject): string
+    {
+        $mail = Iter\last(Vec\filter(
+            Type\vec(Type\instance_of(Email::class))->coerce(self::getMailerMessages()),
+            static fn (Email $mail): bool => $mail->getSubject() === $subject && Iter\any($mail->getTo(), static fn ($to): bool => $to->getAddress() === $address),
+        )) ?? self::fail('no "' . $subject . '" to ' . $address);
+
+        return Type\string()->coerce($mail->getHtmlBody());
     }
 
     /** @return list<string> */

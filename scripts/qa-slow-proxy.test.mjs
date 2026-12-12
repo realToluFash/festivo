@@ -36,6 +36,12 @@ describe('which requests the proxy holds', () => {
     expect(holds('POST', '/api/events/ev1/guests', guests, 'POST')).toBe(true);
     expect(holds('GET', '/api/events/ev1/guests', guests, 'POST')).toBe(false);
   });
+
+  it('holds every method for --method *', () => {
+    for (const method of ['GET', 'POST', 'DELETE']) {
+      expect(holds(method, '/api/orgs/o1/messages', /./, '*')).toBe(true);
+    }
+  });
 });
 
 describe('what the options ask the proxy to do', () => {

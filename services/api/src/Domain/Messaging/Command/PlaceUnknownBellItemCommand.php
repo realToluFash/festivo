@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Command;
 
 use App\Domain\Messaging\Http\NotificationItemSerialiser;
-use App\Domain\Messaging\NotificationItemPruner;
+use App\Domain\Messaging\UnreadCounter;
 use App\Entity\NotificationItem;
 use App\Entity\User;
 use App\Enum\RealtimeTopic;
@@ -40,7 +40,7 @@ final readonly class PlaceUnknownBellItemCommand
         private EntityManagerInterface $entityManager,
         private UserRepository $userRepository,
         private NotificationItemRepository $notificationItemRepository,
-        private NotificationItemPruner $notificationItemPruner,
+        private UnreadCounter $unreadCounter,
         private RealtimePublisher $realtimePublisher,
         private ClockInterface $clock,
     ) {
@@ -88,8 +88,7 @@ final readonly class PlaceUnknownBellItemCommand
 
         $item = Type\instance_of(NotificationItem::class)->coerce($this->notificationItemRepository->find($id));
         $published = NotificationItemSerialiser::item($item, null !== $named);
-        $published['unreadCount'] = $this->notificationItemRepository->countUnreadFor($user, $this->notificationItemPruner->keptSince());
-        $this->realtimePublisher->publishOrFail(RealtimeTopic::UserNotifications, $user->getId()->toRfc4122(), $published);
+        $this->realtimePublisher->publishOrFail(RealtimeTopic::UserNotifications, $user->getId()->toRfc4122(), [...$published, ...$this->unreadCounter->count($user)->toArray()]);
         $this->entityManager->clear();
 
         $io->writeln(Str\format('Placed %s in %s\'s bell, category %s.', $id, $email, self::CATEGORY));

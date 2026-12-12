@@ -12,9 +12,11 @@ use App\Domain\Guest\Model\PageReply;
 use App\Domain\Guest\Model\RecordedReply;
 use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Messaging\EventMuter;
+use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestReplies\GuestRepliesSummary;
 use App\Domain\Messaging\GuestReplies\GuestRepliesUnsubscribe;
 use App\Domain\Messaging\GuestReplies\GuestReplyLog;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Model\Trigger;
@@ -39,11 +41,18 @@ use App\Enum\GuestReply;
 use App\Enum\GuestReplyHow;
 use App\Enum\MealAnswerKind;
 use App\Enum\NeedKind;
+use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationChannel;
+use App\Enum\NotificationDeliveryStatus;
+use App\Enum\NotificationHold;
+use App\Enum\NotificationPriority;
 use App\Enum\Permission;
+use App\Enum\ScheduledNotificationStatus;
 use App\Enum\SeededRole;
 use App\Enum\TableShape;
 use App\Repository\GuestRepository;
 use App\Tests\Double\Messaging\RecordingPushSender;
+use App\Tests\Double\WithholdingMembershipDirectory;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Types\Types;
@@ -290,6 +299,10 @@ final class GuestRepliesTest extends MessagingTestCase
             'Turn off guest reply emails: ' . self::service(GuestRepliesUnsubscribe::class)->url($this->ada->getId()),
             'Notification settings: https://app.soirely.test/app/account/notifications',
         ], "\n"), $email->body);
+
+        $html = self::service(MemberEmailHtml::class)->of($email, 'en');
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;[^"]*">Your guest summary<\\/h1>/', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">What changed since 2 November 2026\\./', $html, 'the preview skips the heading line');
     }
 
     #[Test]
@@ -497,6 +510,90 @@ final class GuestRepliesTest extends MessagingTestCase
         self::assertSame(['1 coming'], $this->titles($this->ada));
         self::assertSame([], $this->pushes($this->ada));
         self::assertSame([], $this->emails($this->ada));
+    }
+
+    #[Test]
+    public function messagesToGuestsHeldForCreditsAreCountedAfterTheWrongPersonLinesAndBeforeEventWeek(): void
+    {
+        self::connection()->insert('seating_plans', ['id' => Uuid::v7()->toRfc4122(), 'event_id' => $this->eventId(), 'width_cm' => 1000, 'length_cm' => 1000, 'created_at' => '2026-11-01 00:00:00', 'updated_at' => '2026-11-01 00:00:00']);
+        self::at('2026-11-06 10:00');
+        $tomi = $this->guest('Tomi Bello');
+        $this->reply($tomi, GuestReply::Coming);
+        $this->flag($bisi = $this->guest('Bisi Oke'));
+        $this->held($tomi);
+        $this->held($tomi, NotificationChannel::WhatsApp);
+        $this->held($bisi);
+        $this->held($bisi, status: NotificationDeliveryStatus::Sent);
+        $this->held($bisi, status: NotificationDeliveryStatus::TooLate);
+        $this->held($tomi, kind: NotificationAudienceKind::Staff);
+
+        self::at('2026-11-07 08:00');
+        self::runUntilIdle();
+
+        self::assertStringContainsString(
+            "Replace their link from the guest list.\nWaiting for credits: 3\nMessages to guests that go when credits are added.\nNot seated: 1\n",
+            ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body,
+            'Sent when credits arrived, marked Not sent: too late, and a staff briefing text to Tomi are not counted.',
+        );
+    }
+
+    #[Test]
+    public function anEventWhoseOnlyHeldTextsAreToStaffHasNoCreditsLine(): void
+    {
+        $tomi = $this->guest('Tomi Bello');
+        $this->reply($tomi, GuestReply::Coming);
+        $this->held($tomi, kind: NotificationAudienceKind::Staff);
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+
+        self::assertStringNotContainsString('Waiting for credits', ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body);
+    }
+
+    #[Test]
+    public function aMemberWithoutMessagesReadGetsTheSummaryWithoutTheCreditsLine(): void
+    {
+        self::service(WithholdingMembershipDirectory::class)->withhold(Permission::MessagesRead);
+        $tomi = $this->guest('Tomi Bello');
+        $this->reply($tomi, GuestReply::Coming);
+        $this->held($tomi);
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+
+        $body = ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body;
+        self::assertStringNotContainsString('credits', $body);
+        self::assertStringContainsString("Coming: 1\nTomi Bello\nOpen the guest list: ", $body);
+    }
+
+    #[Test]
+    public function heldMessagesSendNoSummaryWhenNothingIsUnread(): void
+    {
+        $tomi = $this->guest('Tomi Bello');
+        $this->reply($tomi, GuestReply::Coming);
+        self::at('2026-11-02 10:01');
+        $this->open($this->ada);
+        $this->held($tomi);
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+
+        self::assertSame([], $this->emails($this->ada));
+    }
+
+    #[Test]
+    public function anEventWithHeldMessagesAndNothingUnreadHasNoSectionInASummarySentForAnother(): void
+    {
+        $dinner = $this->wedding('Dinner');
+        $this->held($this->guest('Tomi Bello'));
+        $this->reply($this->guest('Kemi Ade', $dinner), GuestReply::Coming);
+
+        self::at('2026-11-03 08:00');
+        self::runUntilIdle();
+
+        $body = ($this->emails($this->ada)[0] ?? self::fail('No summary.'))->body;
+        self::assertStringNotContainsString('Gala', $body);
+        self::assertStringNotContainsString('Waiting for credits', $body);
     }
 
     #[Test]
@@ -717,6 +814,27 @@ final class GuestRepliesTest extends MessagingTestCase
     {
         self::service(InvitationLinks::class)->flag($guest);
         self::runUntilIdle();
+    }
+
+    /** A text or WhatsApp message to the event as sc-3932 leaves it: held for credits while pending, and no longer held once it went or was too late. */
+    private function held(Guest $guest, NotificationChannel $channel = NotificationChannel::Sms, NotificationDeliveryStatus $status = NotificationDeliveryStatus::Pending, NotificationAudienceKind $kind = NotificationAudienceKind::Guest): void
+    {
+        $scheduled = Uuid::v7()->toRfc4122();
+        $now = self::now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $pending = NotificationDeliveryStatus::Pending === $status;
+        self::connection()->insert('scheduled_notifications', [
+            'id' => $scheduled, 'type' => GuestMessageNotice::NAME, 'cancellation_key' => $scheduled, 'source_id' => $scheduled,
+            'event_id' => $guest->getEvent()->getId()->toRfc4122(), 'organisation_id' => $this->organisation->getId()->toRfc4122(),
+            'trigger' => '{}', 'audience' => '{}', 'payload' => '{}', 'due_at' => $now, 'priority' => NotificationPriority::Normal->value,
+            'status' => ScheduledNotificationStatus::FannedOut->value, 'created_at' => $now,
+        ]);
+        self::connection()->insert('notification_deliveries', [
+            'id' => Uuid::v7()->toRfc4122(), 'scheduled_notification_id' => $scheduled, 'event_id' => $guest->getEvent()->getId()->toRfc4122(),
+            'type' => GuestMessageNotice::NAME, 'source_id' => $scheduled, 'recipient_kind' => $kind->value, 'recipient_id' => $guest->getId()->toRfc4122(),
+            'channel' => $channel->value, 'priority' => NotificationPriority::Normal->value, 'status' => $status->value,
+            'held' => $pending ? NotificationHold::Credits->value : null, 'due_at' => $now, 'next_attempt_at' => '2027-01-01 00:00:00',
+            'finished_at' => $pending ? null : $now, 'attempts' => 0, 'created_at' => $now,
+        ]);
     }
 
     /** @param list<string> $codes */

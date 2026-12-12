@@ -18,6 +18,8 @@ import {
   waitingParties,
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
+import { TRAY_SAID } from './autoSeat.ts';
+import { type AutoSeatActs, ProposalTray } from './AutoSeat.tsx';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
 import { NotesButton, TraySwitch, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
@@ -32,6 +34,8 @@ export function SeatTray({
   onPick,
   readOnly,
   chips = true,
+  leaveOut,
+  proposalTray,
 }: {
   plan: SeatingPlan;
   filter: TrayFilter;
@@ -40,6 +44,8 @@ export function SeatTray({
   onPick: (id: string | null) => void;
   readOnly: boolean;
   chips?: boolean;
+  leaveOut?: ReadonlySet<string> | undefined;
+  proposalTray?: AutoSeatActs | undefined;
 }) {
   const { t } = useTranslation();
   const notes = useNotes();
@@ -51,15 +57,19 @@ export function SeatTray({
     .filter((party) => party.lead.reply !== 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
   const groupRank = (party: WaitingParty) => groupOf(party) ?? '';
-  const shown = shownParties(parties, filter).sort(
-    (a, b) =>
-      (groupRank(a) === ''
-        ? 1
-        : groupRank(b) === ''
-          ? -1
-          : groupRank(a).localeCompare(groupRank(b))) ||
-      (a.lead.fullName ?? '').localeCompare(b.lead.fullName ?? ''),
-  );
+  const matching = shownParties(parties, filter);
+  const shown = matching
+    .filter((party) => leaveOut?.has(party.lead.id) !== true)
+    .sort(
+      (a, b) =>
+        (groupRank(a) === ''
+          ? 1
+          : groupRank(b) === ''
+            ? -1
+            : groupRank(a).localeCompare(groupRank(b))) ||
+        (a.lead.fullName ?? '').localeCompare(b.lead.fullName ?? ''),
+    );
+  const inProposal = matching.length - shown.length;
   const searching = filter.search.trim() !== '' || filter.groups.length > 0;
   const nobodySeated = plan.guests.every((guest) => guest.seat == null);
   const groups = [
@@ -120,7 +130,9 @@ export function SeatTray({
         <p className="st-line is-strong">{t('seating.moreUnsure', { count: unsure })}</p>
       )}
       {count === 0 && (!filter.unsure || unsure === 0) && !searching ? (
-        <Line>{nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}</Line>
+        <p className="st-line" id={TRAY_SAID}>
+          {nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}
+        </p>
       ) : (
         <>
           <div className="st-search">
@@ -159,7 +171,16 @@ export function SeatTray({
               ))}
             </div>
           )}
-          {shown.length === 0 ? (
+          {proposalTray != null && (
+            <ProposalTray
+              plan={plan}
+              matching={new Set(matching.map((party) => party.lead.id))}
+              acts={proposalTray}
+              picked={picked}
+              onPick={onPick}
+            />
+          )}
+          {shown.length === 0 && inProposal > 0 ? null : shown.length === 0 ? (
             <div className="st-stack is-tight">
               <p className="st-strong">{t('seating.noMatch')}</p>
               <div className="st-acts">

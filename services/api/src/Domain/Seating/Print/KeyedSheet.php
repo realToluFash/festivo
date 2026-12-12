@@ -14,12 +14,13 @@ use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
+use App\Pdf\Deadline;
 use Closure;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 
-/** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
+/** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and every feature's name a place clear of tables and chairs, and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
 final readonly class KeyedSheet
 {
     private ReferencePlacement $marks;
@@ -49,8 +50,9 @@ final readonly class KeyedSheet
         private float $top,
         private float $under,
         private Closure $chipsAt,
+        ?Deadline $deadline = null,
     ) {
-        $this->marks = new ReferencePlacement($items, $refs, $solids, $roomL, $top);
+        $this->marks = new ReferencePlacement($items, $refs, $solids, $roomL, $top, deadline: $deadline);
     }
 
     /**
@@ -84,6 +86,16 @@ final readonly class KeyedSheet
      */
     public function layout(Closure $keyAt, float $w, float $h): array
     {
+        return $this->tryLayout($keyAt, $w, $h) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
+    }
+
+    /**
+     * @param Closure(float): Key $keyAt the key at a size
+     *
+     * @return ?array{Frame, list<Chip>, list<Ref>, Key} null when some reference or feature's name finds no place on one page
+     */
+    public function tryLayout(Closure $keyAt, float $w, float $h): ?array
+    {
         $tables = Vec\filter($this->items, static fn (PlanItem $item): bool => $item->isTable());
         $best = null;
         $most = -1;
@@ -113,7 +125,7 @@ final readonly class KeyedSheet
                 }
             }
             $inside = Iter\count(Vec\filter($refs, static fn (Ref $ref): bool => $ref->inside));
-            $misses = $missed($refs);
+            $misses = $missed($refs) + Iter\count(Vec\filter($chips, fn (Chip $one): bool => $this->unplaced($fit, $one)));
 
             if (null === $best || ($key->fits && ($misses < $fewest || ($misses === $fewest && $inside > $most)))) {
                 $best = [$fit, $chips, $refs, $key];
@@ -126,7 +138,7 @@ final readonly class KeyedSheet
         }
 
         if (null === $best || 0 < $fewest || $this->unplaced($best[0], ...$best[1])) {
-            throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
+            return null;
         }
 
         return $best;
@@ -242,11 +254,11 @@ final readonly class KeyedSheet
         )));
     }
 
-    /** @return array{float, float} how far the names, and the room's own walls, run past the paper's 12 pt edge on the left and the names' reach beside the key on the right */
+    /** @return array{float, float} how far the names, and the room's own walls drawn outside it, run past the paper's 12 pt edge on the left and the names' reach beside the key on the right */
     private function over(Frame $fit, Chip ...$chips): array
     {
-        $left = Sheet::PRINTABLE - $fit->ox;
-        $right = $fit->ox + $this->roomW * $fit->s - $fit->right();
+        $left = Sheet::PRINTABLE - ($fit->ox - FloorPlanPaper::WALL_PT);
+        $right = $fit->ox + $this->roomW * $fit->s + FloorPlanPaper::WALL_PT - $fit->right();
         foreach ($chips as $one) {
             $left = Math\maxva($left, Sheet::PRINTABLE - ($fit->ox + $one->box()->x0));
             $right = Math\maxva($right, $fit->ox + $one->box()->x1 - $fit->right());

@@ -10,8 +10,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { api } from '../../../api.ts';
 import { cssRule } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
+
+vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
 
 const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
 
@@ -107,6 +110,7 @@ function floorRead(manage = true): FloorRead {
 
 const floor = vi.hoisted(() => ({
   read: null as unknown,
+  loading: false,
   online: true,
   takeRequest: vi.fn(),
   finishRequest: vi.fn(),
@@ -115,7 +119,7 @@ const floor = vi.hoisted(() => ({
 
 vi.mock('../../public/useFloor.ts', () => ({
   useFloor: () => ({
-    seen: { kind: 'shown', floor: floor.read },
+    seen: floor.loading ? { kind: 'loading' } : { kind: 'shown', floor: floor.read },
     freshness: floor.online
       ? { state: 'connected', asOf: null }
       : { state: 'noConnection', asOf: new Date('2026-11-27T19:30:00Z') },
@@ -128,12 +132,14 @@ vi.mock('../../public/useFloor.ts', () => ({
 
 beforeEach(() => {
   floor.read = floorRead();
+  floor.loading = false;
   floor.online = true;
   floor.takeRequest.mockReset();
   floor.finishRequest.mockReset();
   floor.declineRequest.mockReset();
   try {
     localStorage.clear();
+    localStorage.setItem('soirely.serviceRoom.view', 'plan');
   } catch {
     // Storage is optional here.
   }
@@ -224,6 +230,36 @@ describe('Service room', () => {
     expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('lists no tables and no section card with no floor plan, only the one card (Decided, 6 Dec)', () => {
+    floor.read = { ...floorRead(), courses: [] };
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const card = screen.getByRole('region', { name: 'No floor plan for this venue' });
+    expect(card.textContent).toContain(
+      'Tables show here once they’re added to the event’s seating plan.',
+    );
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+    expect(screen.getByRole('button', { name: 'Show the list' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+  });
+
+  it('keeps Plan and List while the first read is out', () => {
+    floor.loading = true;
+    localStorage.setItem('soirely.serviceRoom.view', 'list');
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('Loading the room').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('keeps a table’s name and its Behind chip on one line in List', () => {
+    expect(cssRule('.sr-table .sr-row-button,\n.sr-table .sr-state', ROOM_CSS)).toMatch(
+      /white-space: nowrap/u,
+    );
+  });
+
   it('remembers List and sorts Wait longest first', () => {
     render(<ServiceRoomView eventId="e1" phase="on" />);
     fireEvent.click(screen.getByRole('button', { name: 'List' }));
@@ -234,7 +270,7 @@ describe('Service room', () => {
       .slice(1)
       .map((one) => within(one).getAllByRole('cell')[0]?.textContent);
     expect(rows).toEqual(['Table 10', 'Table 1', 'Table 2']);
-    expect(localStorage.getItem('soirely.serviceRoom.view')).toBe('list');
+    expect(localStorage.getItem('soirely.serviceRoom.view')).toMatch(/^list@/u);
   });
 
   it('shows no Alerts and no request buttons without service.manage', () => {
@@ -247,6 +283,32 @@ describe('Service room', () => {
       screen.getByText('Only someone who can run the floor handles requests on any table.'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+  });
+
+  it('draws each section’s Queue on How it’s going with service.manage (sc-36033)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    vi.spyOn(api, 'howItsGoing').mockRejectedValue(new Error('not here'));
+    const board = vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'notStarted',
+      sections: [{ id: 'a', name: 'Section A', version: 1, places: [], people: [] }],
+    });
+    render(<ServiceRoomView eventId="e1" phase="notStarted" />);
+
+    expect(await screen.findByText('No tables in Section A yet.', { exact: false })).toBeTruthy();
+    expect(board).toHaveBeenCalledWith('e1');
+    vi.restoreAllMocks();
+  });
+
+  it('never reads the queues without service.manage (sc-36033)', async () => {
+    floor.read = floorRead(false);
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    const board = vi.spyOn(api, 'queueBoard');
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+
+    expect(board).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Queue' })).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it('refuses a take while offline and keeps nothing to send', async () => {
@@ -605,6 +667,51 @@ describe('Service room, each request action from the panel', () => {
       expect(within(requests).getByRole('button', { name: 'Decline' })).toBeTruthy();
     },
   );
+
+  it('says why Done is gone when the read already has the plate blocked (sc-4026)', () => {
+    floor.read = withRequest({
+      kind: 'plate',
+      seat: '1',
+      words: 'Jollof instead',
+      canDone: false,
+      plate: {
+        course: { id: 'main', name: 'Mains' },
+        now: { name: 'Goat curry', variant: null },
+        next: { name: 'Jollof rice', variant: null },
+        flags: NO_FLAGS,
+        blocked: 'stage',
+      },
+    } as Partial<GuestRequestRead>);
+    openTable2();
+
+    const requests = screen.getByRole('heading', { name: 'Requests · 1' }).parentElement!;
+    expect(
+      within(requests).getByText(/^Not changed\. Seat 1’s Mains became Dishing before Done/u),
+    ).toBeTruthy();
+    expect(within(requests).queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(within(requests).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('marks a tray its waiter paused as Paused (sc-4026)', () => {
+    const read = floorRead();
+    read.courses[0]!.tables[1]!.guests[0]!.order!.trayId = 'tray-1';
+    read.courses[0]!.trays = [
+      {
+        id: 'tray-1',
+        courseId: 'main',
+        table: 'Table 2',
+        waiter: { id: 'staff', name: 'Ifeoma Owner' },
+        plates: ['plate-g-Table 2'],
+        done: false,
+        paused: { at: '2026-11-27T19:20:00Z', by: { id: 'staff', name: 'Ifeoma Owner' } },
+      },
+    ];
+    floor.read = read;
+    openTable2();
+
+    const trays = screen.getByRole('heading', { name: 'Trays' }).parentElement!;
+    expect(within(trays).getByText('Paused')).toBeTruthy();
+  });
 
   it('moves a request somebody closed first to Closed at this table, and keeps why over a close and reopen', async () => {
     floor.finishRequest.mockImplementation(async () => {

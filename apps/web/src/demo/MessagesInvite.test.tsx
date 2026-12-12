@@ -61,6 +61,10 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     SLOW,
     async () => {
       open('/demo');
+      fireEvent.click(
+        await screen.findByRole('button', { name: '36 · Messaging · Messages on an event' }, WAIT),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '30 · Guests · the planner’s side' }));
       const groups = (
         await screen.findAllByRole(
           'heading',
@@ -193,6 +197,8 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
 
     await seconds(3);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'z', metaKey: true });
+    expect(screen.getByText('Sending in 7…', { selector: '.mg-countdown-words' })).toBeDefined();
+    await seconds(2);
 
     expect(screen.getByText('Cancelled. No invitation was sent.')).toBeDefined();
     expect(note().value).toContain('We would love you there with us.');

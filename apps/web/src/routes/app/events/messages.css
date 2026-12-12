@@ -238,6 +238,55 @@
   font: 500 14px/1.4 var(--fontFamily);
 }
 
+.mg-bones {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+  height: 64px;
+}
+
+.mg-bone-face {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--colorInset);
+}
+
+.mg-bone-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  min-width: 0;
+}
+
+.mg-bone-title,
+.mg-bone-line {
+  border-radius: 7px;
+  background: var(--colorInset);
+}
+
+.mg-bone-title {
+  width: 55%;
+  height: 14px;
+}
+
+.mg-bone-line {
+  width: 75%;
+  height: 12px;
+}
+
+.mg-bones.b2 .mg-bone-title,
+.mg-bones.b5 .mg-bone-title {
+  width: 70%;
+}
+
+.mg-bones.b3 .mg-bone-line,
+.mg-bones.b6 .mg-bone-line {
+  width: 90%;
+}
+
 .mg-pane {
   position: relative;
   display: flex;
@@ -287,6 +336,11 @@
   justify-content: flex-end;
 }
 
+.mg-follow,
+.mg-stream-end {
+  display: contents;
+}
+
 .mg .mg-idle-line {
   margin: auto 0;
   text-align: center;
@@ -315,19 +369,20 @@
   font: 500 13.5px/1.35 var(--fontFamily);
 }
 
-.mg-stream,
 .mg-compose-body,
 .mg-reached-body {
   margin: -6px calc(-1 * var(--spaceSm));
   padding: 6px var(--spaceSm);
 }
 
-.mg-stream {
+.mg .mg-stream {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 14px;
   min-height: 0;
+  margin: -6px calc(-1 * var(--spaceSm));
+  padding: 6px var(--spaceSm);
   overflow-y: auto;
 }
 
@@ -1124,6 +1179,11 @@ textarea.mg-field::placeholder {
   outline: none;
 }
 
+.mg .mg-bubble[tabindex='-1']:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
 .mg-radio-row.is-person {
   display: grid;
   grid-template-columns: 22px 1fr;
@@ -1135,6 +1195,20 @@ textarea.mg-field::placeholder {
 .mg-radio-row.is-person .desk-radio {
   grid-row: span 2;
   align-self: center;
+}
+
+/* sc-133431: Now working in, above both panes, its edges on the Messages title and the reading pane's content, as the demo's .mg-linked-said; the panes keep their own top. */
+.ev-msgs:has(> .mg-moved) {
+  flex-direction: column;
+}
+
+.mg-moved {
+  flex: none;
+  padding: 22px var(--spaceXxl) 0;
+}
+
+.shell-content.is-card > .ev-msgs > .desk-page {
+  padding: var(--space3xl) var(--space6xl) 48px;
 }
 
 /* At a phone the conversations stand above the open one, as the demo's reflow has them at 320 (WCAG 2.2 1.4.10); the shell already pads the page 16 px, so neither pane adds its own. */
@@ -1522,6 +1596,24 @@ textarea.mg-field::placeholder {
   color: var(--colorInkSecondary);
   font: 500 13.5px/1.45 var(--fontFamily);
   text-align: right;
+}
+
+.mg-not-cancelled {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  max-width: min(86%, 500px);
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.mg-not-cancelled svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--colorAttention);
 }
 
 .mg-conds {
@@ -2247,4 +2339,110 @@ textarea.mg-field::placeholder {
   flex: none;
   margin-top: 1px;
   color: var(--colorAccent);
+}
+
+.mg-bell-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceLg);
+  min-height: var(--sizeHit);
+}
+
+.mg-pane.is-loading > .mg-bell-row {
+  margin-bottom: auto;
+}
+
+.mg-bell-row > .notifications,
+.mg-to-row > .notifications,
+.mg-reached-top > .notifications {
+  margin-inline-start: auto;
+}
+
+/* 641 to 1023 px (sc-131250): the event's sidebar and one pane beside it, the list or what is open in its place, with ‹ Messages back. From 1024 the three columns are as on main. */
+.mg.is-one {
+  flex-direction: column;
+}
+
+.mg.is-one > .mg-list {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+  border-right: 0;
+}
+
+.mg.is-one.is-open > .mg-list,
+.mg.is-one:not(.is-open) > .mg-pane {
+  display: none;
+}
+
+.mg-one-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  padding: 22px var(--spaceXxl) 0;
+}
+
+.mg.is-one .mg-in,
+.mg.is-one .mg-pane.is-loading {
+  padding-inline: var(--spaceXxl);
+}
+
+.mg-one-top + .mg-pane .mg-in {
+  padding-top: 14px;
+}
+
+.mg .mg-held-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mg .mg-held-row:hover {
+  background: var(--colorNeutralFill);
+}
+
+.mg .mg-held-row.is-on {
+  background: var(--colorAccentTint);
+}
+
+.mg-held-past {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) 18px;
+}
+
+.mg .mg-held-add {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceXxl);
+  border-radius: var(--radiusPill);
+  font: 600 15px/1 var(--fontFamily);
+  text-decoration: none;
+}
+
+.mg .mg-held-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: var(--spaceXs) 0 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mg-held-line .mg-mark {
+  flex: none;
+  margin-top: 3px;
+}
+
+.mg-held-line strong {
+  color: var(--colorInk);
+  font-weight: 600;
 }

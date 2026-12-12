@@ -150,7 +150,7 @@ import {
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
 import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
-import { decideRow, repliesOf } from './guestReplyBy.ts';
+import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
   CompanionField,
   GreetAsField,
@@ -179,6 +179,7 @@ import '../../../components/EventsList.css';
 import '../../../components/eventPage.css';
 import { DecisionAnswer } from './DecisionAnswer.tsx';
 import { useWhatAddingCosts } from './whatAddingCosts.ts';
+import { MovedHere } from './MovedHere.tsx';
 import './guests.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: GuestList };
@@ -1237,6 +1238,7 @@ export function GuestsArea({
             </nav>
             {desk.bell}
           </div>
+          <MovedHere />
           <header className="gs-top">
             <h1 ref={heading} className="gs-title" tabIndex={-1} data-focus="title">
               {t('eventPage.guests')}
@@ -2058,6 +2060,7 @@ function RowsFrom({
   seatPlan: SeatingPlan | null;
 }) {
   const { t } = useTranslation();
+  const locale = dateLocale();
 
   return (
     <>
@@ -2066,15 +2069,15 @@ function RowsFrom({
         const { guest, companion } = person;
         const noReply = choice === 'noReply';
         const change = 'change' in row ? (row as ChangedRow).change : null;
-        const words = rowWords(t, person, indent, timeZone, dateLocale(), {
+        const words = rowWords(t, person, indent, timeZone, locale, {
           places: noReply ? null : 'named',
           contact: true,
           invitation:
             companion != null
               ? null
               : noReply
-                ? invitationLine(t, guest, timeZone, dateLocale())
-                : decideRow(t, guest, replyBy, dateLocale()),
+                ? invitationLine(t, guest, timeZone, locale)
+                : (askAgainRow(t, guest, locale) ?? decideRow(t, guest, replyBy, locale)),
         });
         const name = words.name;
         const line =
@@ -2082,7 +2085,7 @@ function RowsFrom({
             ? words.line
             : t('guestList.changed.line', {
                 answer: changeAnswer(t, change, person),
-                when: changeWhen(t, change, readerZone, dateLocale(), new Date()),
+                when: changeWhen(t, change, readerZone, locale, new Date()),
               });
 
         if (companion == null)

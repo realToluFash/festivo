@@ -33,6 +33,10 @@ veraPDF in the dev stage, and set in a font copied from the app.
 - **veraPDF**: `VERAPDF_VERSION` in the dev stage of `services/api/Dockerfile`, and the
   sha256 beside it, which is the installer zip's:
   `curl -fsSL https://software.verapdf.org/releases/<major.minor>/verapdf-greenfield-<version>-installer.zip | sha256sum`.
+  CI's PDF/UA-1 check in `.github/workflows/pull-request.yml` runs the `ghcr.io/verapdf/cli`
+  image pinned by digest, a second pin. Find a digest's version with
+  `docker buildx imagetools inspect ghcr.io/verapdf/cli:<tag>`, and move the two together on
+  the next bump (CI is on 1.31.253, the Dockerfile on 1.30.4 until then).
 - **Instrument Sans**: `services/api/docker/fonts/instrument-sans/` is a copy of
   `apps/mobile/assets/fonts/instrument-sans/`, because the API's build context is
   `services/api`. A font update on the app lands in both in the same pull request;

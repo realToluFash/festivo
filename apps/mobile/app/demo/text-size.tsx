@@ -4,16 +4,19 @@ import { TABS } from '../../src/components/TodayCover.tsx';
 import { TextSizeScreen } from '../../src/demo/textSize/TextSizeScreen.tsx';
 import {
   languageOf,
+  organisationOf,
   partOf,
   textSizeOf,
   weekStateOf,
+  widthOf,
 } from '../../src/demo/textSize/textSizeRules.ts';
 
 export default function DemoTextSize() {
-  const { size, lang, org, email, bold, tab, part, week } = useLocalSearchParams<{
+  const { size, lang, org, width, email, bold, tab, part, week } = useLocalSearchParams<{
     size?: string;
     lang?: string;
     org?: string;
+    width?: string;
     email?: string;
     bold?: string;
     tab?: string;
@@ -23,7 +26,8 @@ export default function DemoTextSize() {
   const start = {
     size: textSizeOf(size),
     language: languageOf(lang),
-    longOrganisation: org === 'long',
+    organisation: organisationOf(org),
+    width: widthOf(width),
     longEmail: email === 'long',
     bold: bold === 'on',
     at: TABS.find(([name]) => name === tab)?.[0] ?? 'Today',

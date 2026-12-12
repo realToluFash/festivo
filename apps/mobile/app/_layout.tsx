@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { navigatorReady } from '../src/api.ts';
 import { showPushInForeground } from '../src/appPush.ts';
 import { LandingToast } from '../src/components/LandingToast.tsx';
 import { WindowOrigin } from '../src/components/Screen.tsx';
@@ -49,7 +50,9 @@ export default function RootLayout() {
     Promise.all([
       initI18n().then(startZoneCities),
       loadInstallId().then((newInstall) => startAfresh(newInstall)),
-      loadAsync(FONT_FACES).then(facesLoaded, () => {}),
+      loadAsync(FONT_FACES).then(facesLoaded, (error: unknown) => {
+        console.warn('A bundled face did not load, so the platform font draws:', error);
+      }),
       loadBoldText().catch(() => {}),
     ])
       .then(() => {
@@ -71,6 +74,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (state !== 'loading') void SplashScreen.hideAsync();
+    if (state === 'ready') navigatorReady();
   }, [state]);
 
   if (state === 'loading') {
@@ -105,13 +109,14 @@ export default function RootLayout() {
                 ...(reduced && { animation: 'fade', animationDuration: tokens.motionBase }),
               }}
             >
-              {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). */}
+              {/* On an iPad, email sign-in opens as a sheet over welcome and rises with the keys (sc-29076). Otherwise no presentation: Reset your password, opened from a step shown as a modal, would be a card pushed behind it (sc-82164). */}
               <Stack.Screen
                 name="(sign-in)"
-                options={({ route }) => ({
-                  presentation:
-                    sheet && route.key != null && opensOver(route.key) ? 'formSheet' : 'card',
-                })}
+                options={({ route }) =>
+                  sheet && route.key != null && opensOver(route.key)
+                    ? { presentation: 'formSheet' }
+                    : {}
+                }
               />
               {/* On a tablet Search is a palette over the page it was opened from (sc-39534). */}
               <Stack.Screen
@@ -121,6 +126,11 @@ export default function RootLayout() {
                     ? {}
                     : { presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }
                 }
+              />
+              {/* A reminder's Due now is a sheet over the screen that was open when its push or bell item was tapped (sc-102309). */}
+              <Stack.Screen
+                name="due/[reminderId]"
+                options={{ presentation: 'transparentModal', animation: 'none' }}
               />
             </Stack>
             <LandingToast />

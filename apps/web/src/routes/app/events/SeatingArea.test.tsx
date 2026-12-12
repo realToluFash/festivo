@@ -40,6 +40,7 @@ const EVENT = {
       countryCode: null,
       latitude: null,
       longitude: null,
+      placeId: null,
     },
   },
   arrivalNote: null,
@@ -4358,12 +4359,131 @@ describe('Who else is on the plan (sc-4719)', () => {
     expect(document.querySelector('.st-ring')).toBeNull();
   });
 
+  it('moves a colleague’s pill off a tool that comes over it, and back once the tool goes (sc-146691)', async () => {
+    let tool = { left: 0, top: 0, width: 0, height: 0 };
+    const measured = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const { left, top, width, height } = this.classList.contains('st-test-tool')
+          ? tool
+          : { left: 0, top: 0, width: 0, height: 0 };
+
+        return {
+          width,
+          height,
+          left,
+          top,
+          right: left + width,
+          bottom: top + height,
+          x: left,
+          y: top,
+        } as DOMRect;
+      });
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { source } = await onPlanWith([ME, PRIYA]);
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
+      const at = () => {
+        const pill = document.querySelector('[data-table="t1"] .st-pill rect')!;
+
+        return [Number(pill.getAttribute('x')), Number(pill.getAttribute('y'))] as const;
+      };
+      const [x, y] = at();
+      const float = document.createElement('div');
+
+      float.className = 'st-float st-test-tool';
+      tool = { left: x - 10, top: y - 10, width: 50, height: 42 };
+      act(() => document.querySelector('.st-canvas.is-plan')!.append(float));
+      await waitFor(() => expect(at()).not.toEqual([x, y]));
+      const [mx, my] = at();
+      const clear =
+        mx + 30 <= tool.left ||
+        mx >= tool.left + tool.width ||
+        my + 22 <= tool.top ||
+        my >= tool.top + tool.height;
+      expect(clear).toBe(true);
+
+      act(() => float.remove());
+      await waitFor(() => expect(at()).toEqual([x, y]));
+    } finally {
+      measured.mockRestore();
+    }
+  });
+
+  it('keeps a colleague’s pill where a column of tools is only empty canvas (sc-146691)', async () => {
+    let column = { left: 0, top: 0, width: 0, height: 0 };
+    let tool = { left: 0, top: 0, width: 0, height: 0 };
+    const measured = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const { left, top, width, height } = this.classList.contains('st-test-tool')
+          ? tool
+          : this.classList.contains('st-under-views')
+            ? column
+            : { left: 0, top: 0, width: 0, height: 0 };
+
+        return {
+          width,
+          height,
+          left,
+          top,
+          right: left + width,
+          bottom: top + height,
+          x: left,
+          y: top,
+        } as DOMRect;
+      });
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { source } = await onPlanWith([ME, PRIYA]);
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
+      const at = () => {
+        const pill = document.querySelector('[data-table="t1"] .st-pill rect')!;
+
+        return [Number(pill.getAttribute('x')), Number(pill.getAttribute('y'))] as const;
+      };
+      const [x, y] = at();
+      const holder = document.querySelector('.st-canvas.is-plan .st-under-views')!;
+      const part = document.createElement('div');
+
+      column = { left: x - 200, top: y - 200, width: 520, height: 400 };
+      tool = { left: x - 10, top: y - 10, width: 50, height: 42 };
+      part.className = 'st-test-tool';
+      act(() => holder.append(part));
+      await waitFor(() => expect(at()).not.toEqual([x, y]));
+
+      tool = { left: x - 200, top: y - 200, width: 60, height: 40 };
+      act(() => part.classList.add('is-moved'));
+      await waitFor(() => expect(at()).toEqual([x, y]));
+    } finally {
+      measured.mockRestore();
+    }
+  });
+
   it('rings two colleagues on one table in the order they chose it, and a chosen seat on its chair (#60871)', async () => {
     const KEMI = tab('urn:uuid:k1', 'u_kemi', 'Kemi Adeyemi');
     const JULIEN = tab('urn:uuid:j1', 'u_julien', 'Julien Moreau');
     const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN]);
     const pills = () =>
-      [...document.querySelectorAll('[data-table="t1"] .st-ring .st-initials')].map(
+      [...document.querySelectorAll('[data-table="t1"] .st-pill .st-initials')].map(
         (one) => one.textContent,
       );
 
@@ -4374,6 +4494,17 @@ describe('Who else is on the plan (sc-4719)', () => {
       name: `${TABLE_1}, chosen by Kemi Adeyemi and Priya Shah, seat 2 chosen by Julien Moreau`,
     });
     expect(pills()).toEqual(['KA', 'PS', 'JM']);
+    const drawn = [
+      ...document.querySelectorAll('[data-table="t1"] .st-ring, [data-table="t1"] .st-pill'),
+    ];
+    expect(drawn.map((one) => one.classList[0])).toEqual([
+      'st-ring',
+      'st-ring',
+      'st-ring',
+      'st-pill',
+      'st-pill',
+      'st-pill',
+    ]);
     const [inner, outer] = [...document.querySelectorAll('[data-table="t1"] .st-ring-gap')].map(
       (one) => Number(one.getAttribute('r')),
     );
@@ -4401,7 +4532,7 @@ describe('Who else is on the plan (sc-4719)', () => {
         seating(withTables(table(), table({ id: 't2', name: 'Table 2', xCm: 400 }))),
     });
     const pills = () =>
-      [...document.querySelectorAll('[data-table="t1"] .st-ring .st-initials')].map(
+      [...document.querySelectorAll('[data-table="t1"] .st-pill .st-initials')].map(
         (one) => one.textContent,
       );
 
@@ -4497,6 +4628,29 @@ describe('Who else is on the plan (sc-4719)', () => {
     await waitFor(() => expect(chosenSent(sent).at(-1)).toEqual({ chosen: null }));
   });
 
+  it('tells a choice whose send failed again at the next beat (sc-60716)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let refuse = true;
+    const { sent } = await onPlanWith([ME], OWNER_PERMISSIONS, {
+      'PUT /api/events/ev_1/seating-plan/chosen': () =>
+        refuse
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : new Response(null, { status: 204 }),
+    });
+
+    await chooseTable(TABLE_1);
+    await waitFor(() => expect(chosenSent(sent)).toHaveLength(1));
+    refuse = false;
+    act(() => vi.advanceTimersByTime(6_000));
+
+    await waitFor(() =>
+      expect(chosenSent(sent)).toEqual([
+        { chosen: { kind: 'table', id: 't1', chair: null } },
+        { chosen: { kind: 'table', id: 't1', chair: null } },
+      ]),
+    );
+  });
+
   it('never tells anyone what a viewer chooses', async () => {
     const { sent } = await onPlanWith([ME, PRIYA], ['events.read', 'seating.read']);
 
@@ -4531,6 +4685,352 @@ describe('Who else is on the plan (sc-4719)', () => {
     expect(screen.getByRole('button', { name: TABLE_1 })).toBeDefined();
     expect(document.querySelector('.st-ring')).toBeNull();
     expect(source.readyState).toBe(StubSource.CLOSED);
+  });
+
+  describe('on Tables and in the List (sc-60717)', () => {
+    afterEach(() => localStorage.clear());
+
+    const CARD_1 = 'Table 1, 0 of 10';
+    const KEMI = tab('urn:uuid:k1', 'u_kemi', 'Kemi Adeyemi');
+    const JULIEN = tab('urn:uuid:j1', 'u_julien', 'Julien Moreau');
+    const cardPills = (id = 't1') =>
+      [...document.querySelectorAll(`[data-card="${id}"] > .st-card-ring .st-who`)].map(
+        (one) => one.textContent,
+      );
+    const toView = (name: 'Floor plan' | 'Tables' | 'List') =>
+      fireEvent.click(screen.getByRole('button', { name }));
+
+    it('rings a card a colleague chose, in their colour with their initials, until they clear it', async () => {
+      const { source } = await onPlanWith([ME, PRIYA]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      const card = await screen.findByRole('button', { name: `${CARD_1}, chosen by Priya Shah` });
+      expect(card.closest('.st-card')?.classList.contains('is-marked')).toBe(true);
+      expect(document.querySelector('[data-card="t1"] > .st-card-ring.is-k0.p0')).not.toBeNull();
+      expect(cardPills()).toEqual(['PS']);
+
+      source.publish({ userId: 'u_priya', chosen: null });
+      await screen.findByRole('button', { name: CARD_1 });
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+      expect(document.querySelector('.st-card.is-marked')).toBeNull();
+    });
+
+    it('rings the card and the chair on its drawing for a chosen seat, and names the seat', async () => {
+      const { source } = await onPlanWith([ME, JULIEN]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_julien', chosen: { kind: 'table', id: 't1', chair: 2 } });
+      await screen.findByRole('button', { name: `${CARD_1}, seat 2 chosen by Julien Moreau` });
+      expect(cardPills()).toEqual(['JM']);
+      const seat = document.querySelector('[data-card="t1"] .st-card-art .st-ring circle');
+      const chair = document.querySelectorAll('[data-card="t1"] .st-card-art .st-chair')[1];
+      expect(seat?.getAttribute('cx')).toBe(chair?.getAttribute('cx'));
+      expect(
+        document.querySelector('[data-card="t1"] .st-card-art .st-initials')?.textContent,
+      ).toBe('JM');
+    });
+
+    it('rings two and three colleagues in the order they chose, and joins their names', async () => {
+      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_kemi', chosen: { kind: 'table', id: 't1', chair: null } });
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Kemi Adeyemi and Priya Shah`,
+      });
+      expect(cardPills()).toEqual(['KA', 'PS']);
+
+      source.publish({ userId: 'u_julien', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Kemi Adeyemi, Priya Shah and Julien Moreau`,
+      });
+      expect(
+        [...document.querySelectorAll('[data-card="t1"] > .st-card-ring')].map(
+          (one) => one.className,
+        ),
+      ).toEqual(['st-card-ring is-k0 p1', 'st-card-ring is-k1 p0', 'st-card-ring is-k2 p2']);
+
+      toView('List');
+      const row = await screen.findByRole('button', {
+        name: /chosen by Kemi Adeyemi, Priya Shah and Julien Moreau/,
+      });
+      expect(
+        [...row.querySelectorAll('.st-row-line > .st-whos > .st-who')].map(
+          (one) => one.textContent,
+        ),
+      ).toEqual(['KA', 'PS', 'JM']);
+    });
+
+    it('rings four colleagues on a card and counts a fifth as +1 on the fourth, naming all five', async () => {
+      const TOM = tab('urn:uuid:t1', 'u_tom', 'Tom Baker');
+      const NGOZI = tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze');
+      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, TOM, NGOZI]);
+      toView('Tables');
+
+      for (const userId of ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi']) {
+        source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: null } });
+      }
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker and Ngozi Eze`,
+      });
+      expect(
+        [...document.querySelectorAll('[data-card="t1"] > .st-card-ring')].map((one) =>
+          one.className.split(' ').slice(0, 2).join(' '),
+        ),
+      ).toEqual([
+        'st-card-ring is-k0',
+        'st-card-ring is-k1',
+        'st-card-ring is-k2',
+        'st-card-ring is-k3',
+      ]);
+      expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+1']);
+      expect(
+        document.querySelector('[data-card="t1"] > .st-card-ring.is-k3 .st-who.is-more')
+          ?.textContent,
+      ).toBe('+1');
+    });
+
+    it('counts seven on a card as +3, and rings the fifth when one of the first four clears', async () => {
+      const others = [
+        tab('urn:uuid:t1', 'u_tom', 'Tom Baker'),
+        tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze'),
+        tab('urn:uuid:a1', 'u_ade', 'Ade Okafor'),
+        tab('urn:uuid:l1', 'u_lena', 'Lena Park'),
+      ];
+      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, ...others]);
+      toView('Tables');
+
+      const order = ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi', 'u_ade', 'u_lena'];
+      for (const userId of order) {
+        source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: null } });
+      }
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker, Ngozi Eze, Ade Okafor and Lena Park`,
+      });
+      expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+3']);
+
+      for (const userId of ['u_ade', 'u_lena']) {
+        source.publish({ userId, chosen: null });
+      }
+      source.publish({ userId: 'u_kemi', chosen: null });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah, Julien Moreau, Tom Baker and Ngozi Eze`,
+      });
+      expect(cardPills()).toEqual(['PS', 'JM', 'TB', 'NE']);
+      expect(document.querySelector('.st-who.is-more')).toBeNull();
+    });
+
+    it('keeps a card’s four rings and the +n inside its own slot, clear of the next card’s', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const px = (body: string, prop: string) =>
+        (new RegExp(`(?:^|\\s)${prop}: ([^;]+);`, 'u').exec(body)?.[1] ?? '')
+          .match(/\d+(?=px)/gu)
+          ?.map(Number) ?? [];
+      const [top = 0, side = 0, bottom = 0] = px(cssRule('.st-card-slot', sheet), 'padding');
+      const [fourth = 0] = px(cssRule('.st-card-ring.is-k3', sheet), '--out');
+      const [pillTop = 0] = px(cssRule('.st-card-ring .st-who', sheet), 'top');
+      const [track = 0] = px(cssRule('.st-cards', sheet), 'grid-template-columns');
+      const [card = 0] = px(cssRule('.st-card', sheet), 'width');
+
+      expect(fourth).toBe(20);
+      expect(Math.min(side, bottom)).toBeGreaterThanOrEqual(fourth);
+      expect(top).toBeGreaterThanOrEqual(fourth + pillTop);
+      expect(px(cssRule('.st-card-ring', sheet), 'inset').slice(0, 3)).toEqual([top, side, bottom]);
+      expect(track).toBe(card + 2 * side);
+    });
+
+    describe('four or more on one chair of a card (sc-139836)', () => {
+      const TOM = tab('urn:uuid:t1', 'u_tom', 'Tom Baker');
+      const NGOZI = tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze');
+      const chairMarks = () =>
+        [...document.querySelectorAll('[data-card="t1"] .st-card-art .st-initials')].map(
+          (one) => `${one.classList.contains('is-more') ? 'more ' : ''}${one.textContent}`,
+        );
+      const chairRings = () =>
+        document.querySelectorAll('[data-card="t1"] .st-card-art .st-ring').length;
+      const onChair = async (userIds: readonly string[], names: string) => {
+        const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, TOM, NGOZI]);
+        toView('Tables');
+        for (const userId of userIds) {
+          source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: 2 } });
+        }
+        await screen.findByRole('button', { name: `${CARD_1}, seat 2 chosen by ${names}` });
+
+        return source;
+      };
+
+      it('rings three on one chair, with no +n', async () => {
+        await onChair(
+          ['u_priya', 'u_kemi', 'u_julien'],
+          'Priya Shah, Kemi Adeyemi and Julien Moreau',
+        );
+        expect(chairMarks()).toEqual(['PS', 'KA', 'JM']);
+        expect(chairRings()).toBe(3);
+      });
+
+      it('rings two of four and counts the others as +2 in the third pill’s place', async () => {
+        await onChair(
+          ['u_priya', 'u_kemi', 'u_julien', 'u_tom'],
+          'Priya Shah, Kemi Adeyemi, Julien Moreau and Tom Baker',
+        );
+        expect(chairMarks()).toEqual(['PS', 'KA', 'more +2']);
+        expect(chairRings()).toBe(2);
+      });
+
+      it('rings two of five as +3, names all five, and shows every one in the List row', async () => {
+        await onChair(
+          ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi'],
+          'Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker and Ngozi Eze',
+        );
+        expect(chairMarks()).toEqual(['PS', 'KA', 'more +3']);
+        expect(chairRings()).toBe(2);
+        expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+1']);
+
+        toView('List');
+        const row = await screen.findByRole('button', { name: /^Table 1.*Ngozi Eze/ });
+        expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
+          'PS',
+          'KA',
+          'JM',
+          'TB',
+          'NE',
+        ]);
+      });
+
+      it('rings all three left when one of the first two of four clears', async () => {
+        const source = await onChair(
+          ['u_priya', 'u_kemi', 'u_julien', 'u_tom'],
+          'Priya Shah, Kemi Adeyemi, Julien Moreau and Tom Baker',
+        );
+        source.publish({ userId: 'u_priya', chosen: null });
+        await screen.findByRole('button', {
+          name: `${CARD_1}, seat 2 chosen by Kemi Adeyemi, Julien Moreau and Tom Baker`,
+        });
+        expect(chairMarks()).toEqual(['KA', 'JM', 'TB']);
+        expect(chairRings()).toBe(3);
+      });
+    });
+
+    it('keeps every colleague’s choice across the views, with no reload', async () => {
+      const { source } = await onPlanWith([ME, PRIYA]);
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
+      toView('Tables');
+      expect(screen.getByRole('button', { name: `${CARD_1}, chosen by Priya Shah` })).toBeDefined();
+      toView('List');
+      expect(screen.getByRole('button', { name: /Table 1.*chosen by Priya Shah/ })).toBeDefined();
+      toView('Floor plan');
+      expect(
+        await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` }),
+      ).toBeDefined();
+    });
+
+    it('tells colleagues a card chosen on Tables, as one chosen on the plan', async () => {
+      const { sent } = await onPlanWith([ME, PRIYA]);
+      toView('Tables');
+
+      fireEvent.click(screen.getByRole('button', { name: CARD_1 }));
+      await waitFor(() =>
+        expect(chosenSent(sent)).toEqual([{ chosen: { kind: 'table', id: 't1', chair: null } }]),
+      );
+    });
+
+    it('tells nobody when a List row is opened', async () => {
+      const { sent } = await onPlanWith([ME, PRIYA]);
+      toView('List');
+
+      fireEvent.click(screen.getByRole('button', { name: /^Table 1/ }));
+      await screen.findByText('Seat 1');
+      expect(chosenSent(sent)).toEqual([]);
+    });
+
+    it('shows no viewer’s choice, and an editor’s to a viewer', async () => {
+      const { source } = await onPlanWith([ME, PRIYA, SADE], ['events.read', 'seating.read']);
+      toView('Tables');
+
+      source.publish({ userId: 'u_sade', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: 'Sade Bello, can view' });
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      expect(
+        await screen.findByRole('button', { name: `${CARD_1}, chosen by Priya Shah` }),
+      ).toBeDefined();
+      expect(cardPills()).toEqual(['PS']);
+    });
+
+    it('drops the marks when a colleague leaves, and while its own connection is down', async () => {
+      const { source } = await onPlanWith([ME, PRIYA, KEMI]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      source.publish({ userId: 'u_kemi', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah and Kemi Adeyemi`,
+      });
+      source.publish({ ...PRIYA, active: false });
+      await screen.findByRole(
+        'button',
+        { name: `${CARD_1}, chosen by Kemi Adeyemi` },
+        { timeout: 2_000 },
+      );
+
+      act(() => source.onerror?.());
+      await screen.findByText('Can’t see who else is here. Reconnecting…');
+      expect(screen.getByRole('button', { name: CARD_1 })).toBeDefined();
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+      toView('List');
+      expect(document.querySelector('.st-who')).toBeNull();
+    });
+
+    it('hides a mark with its card behind a Section chip, and shows it again with the card', async () => {
+      const sectioned = {
+        ...withTables(table(), table({ id: 't2', name: 'Table 2', xCm: 400, sectionId: 's1' })),
+        sections: plan([{ id: 's1', name: 'Stage', colour: 'blue' }]).sections,
+      };
+      const { source } = await onPlanWith([ME, PRIYA], OWNER_PERMISSIONS, {
+        'GET /api/events/ev_1/seating-plan': () => seating(sectioned),
+      });
+      toView('Tables');
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${CARD_1}, chosen by Priya Shah` });
+      fireEvent.click(screen.getByRole('button', { name: 'Stage' }));
+      expect(document.querySelector('[data-card="t1"]')).toBeNull();
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+      expect(cardPills()).toEqual(['PS']);
+    });
+
+    it('hides a mark with its row behind With space, and shows it again on Full', async () => {
+      const oneFull = {
+        ...withGuests(
+          [guest({ seat: { kind: 'table', id: 't2', seat: 1 } })],
+          table(),
+          table({ id: 't2', name: 'Table 2', xCm: 400, seats: 1 }),
+        ),
+        sections: [],
+      };
+      const { source } = await onPlanWith([ME, PRIYA], OWNER_PERMISSIONS, {
+        'GET /api/events/ev_1/seating-plan': () => seating(oneFull),
+      });
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't2', chair: null } });
+      await screen.findByRole('button', { name: /^Table 2, .*chosen by Priya Shah$/ });
+      toView('List');
+      expect(
+        screen.getByRole('button', { name: 'With space · 1' }).getAttribute('aria-pressed'),
+      ).toBe('true');
+      expect(screen.queryByRole('button', { name: /^Table 2/ })).toBeNull();
+      expect(document.querySelector('.st-who')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Full · 1' }));
+      const row = screen.getByRole('button', { name: /^Table 2.*chosen by Priya Shah/ });
+      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual(['PS']);
+    });
   });
 
   const seatingSources = () =>
@@ -5117,6 +5617,24 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     );
   });
 
+  it('keeps the pick and says nothing when the seat answer moved nobody (sc-145124)', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([guest()], table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests([guest()], table()), []),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+
+    await waitFor(() => expect(sent.some((one) => one.line.endsWith('/guests/seat'))).toBe(true));
+    expect(await screen.findByRole('button', { name: /Ada Obi/, pressed: true })).toBeDefined();
+    expect(screen.queryByText(/are at|is at/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('says a full table and a short one, keeping the pick, and seats just the guest when asked', async () => {
     signedIn();
     const sent = await onSeating({
@@ -5176,6 +5694,51 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
     expect(
       await screen.findByText('Someone just took that seat. Ada Obi is still without a seat.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it.each([
+    [{ kind: 'table', id: 't9', seat: 2, name: 'Table 9' }, 'Table 9'],
+    [{ kind: 'row', id: 'r1', seat: 3, name: 'B' }, 'Row B'],
+  ])('says where a colleague has seated the picked guest (sc-145506)', async (nowAt, place) => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([guest()], table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        problem('seating_seat_taken', 409, { nowAt }),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+    expect(
+      await screen.findByText(`Someone just took that seat. Ada Obi is now at ${place}.`),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('says on a refused Swap with where a colleague has seated the picked guest (sc-145506)', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 3 } }), funmi], table()),
+        ),
+      'POST /api/events/ev_1/seating-plan/guests/swap': () =>
+        problem('seating_seat_taken', 409, {
+          nowAt: { kind: 'row', id: 'r1', seat: 3, name: 'B' },
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/ }));
+    press('Zoom in', 6);
+    fireEvent.click(screen.getByRole('button', { name: 'Table 1, Seat 3, Ada Obi, Coming' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Swap with Ada Obi' }));
+    expect(
+      await screen.findByText('Someone just took that seat. Funmi Adeyemi is now at Row B.'),
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
@@ -5642,7 +6205,10 @@ describe('An item moved by keys stays clear of the keys strip (sc-61042)', () =>
       below = 520 - was;
       act(() => {
         for (const show of shows)
-          show([{ addedNodes: [strip] as unknown as NodeList } as MutationRecord], {} as never);
+          show(
+            [{ addedNodes: [strip], removedNodes: [] } as unknown as MutationRecord],
+            {} as never,
+          );
       });
       await nextFrame();
       expect(floorTop()).toBeCloseTo(was - 28, 0);
@@ -5664,7 +6230,10 @@ describe('An item moved by keys stays clear of the keys strip (sc-61042)', () =>
       below = 520 - was;
       act(() => {
         for (const show of shows)
-          show([{ addedNodes: [small] as unknown as NodeList } as MutationRecord], {} as never);
+          show(
+            [{ addedNodes: [small], removedNodes: [] } as unknown as MutationRecord],
+            {} as never,
+          );
       });
       await nextFrame();
       expect(floorTop()).toBe(was);
@@ -7302,7 +7871,8 @@ describe('the save line beside the switch (sc-91971)', () => {
   it('steps the save line one line down, and what stood on that line a line further', () => {
     const SHEET = stylesheet(import.meta.dirname, 'seating.css');
 
-    expect(cssRule('.is-row-down > .st-top-right', SHEET)).toContain('top: 72px;');
+    expect(cssRule('.st-top-right', SHEET)).toContain('top: var(--stPrintTop);');
+    expect(cssRule('.is-row-down', SHEET)).toContain('--stPrintTop: 72px;');
     expect(
       cssRule('.is-row-down > :is(.st-bar:not(.is-floor), .st-under-views, .st-view-wrap)', SHEET),
     ).toContain('top: 132px;');
@@ -8339,6 +8909,52 @@ describe('Print (sc-4024), as its demo draws it', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(open);
   });
+
+  it.each([
+    ['in the middle', false, () => plan()],
+    [
+      'at the top right',
+      true,
+      () => ({
+        ...plan(),
+        features: [
+          {
+            id: 'f_stage',
+            kind: 'stage',
+            name: null,
+            shape: 'rectangle',
+            widthCm: 600,
+            lengthCm: 300,
+            rotation: 0,
+            xCm: 1200,
+            yCm: 900,
+            version: 1,
+            changedBy: null,
+          },
+        ],
+      }),
+    ],
+  ])(
+    'draws the open panel above the empty room’s hint %s, the two side by side in the canvas (sc-146637)',
+    async (_, top, room) => {
+      const SHEET = stylesheet(import.meta.dirname, 'seating.css');
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room()) });
+      const hint = (
+        await screen.findByText('Add your first table, row or seat from the bar below.')
+      ).parentElement!;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+      const panel = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(panel.parentElement).toBe(hint.parentElement);
+      expect(panel.parentElement!.classList.contains('st-canvas')).toBe(true);
+      expect(cssRule('.st-print', SHEET)).toContain('z-index: 8;');
+      expect(cssRule('.st-bar', SHEET)).toContain('z-index: 5;');
+      expect(hint.textContent).toBe('Add your first table, row or seat from the bar below.');
+      expect(hint.classList.contains('is-top')).toBe(top);
+    },
+  );
 
   it('has one Print button in each view', async () => {
     localStorage.clear();

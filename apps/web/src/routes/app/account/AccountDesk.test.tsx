@@ -174,7 +174,7 @@ describe('Your account at a desk, summary first (sc-30411)', () => {
     expect(card().closest('.settings-desk-page .desk')).not.toBeNull();
   });
 
-  it('says what is not verified yet on the card, with Send a code as its one step', async () => {
+  it('says what is not verified yet on the card, with Verify… as its one step', async () => {
     answering({
       'GET /api/auth/me': () =>
         json({ ...ME, emailAddresses: [PRIMARY, { ...OTHER, verified: false }] }),
@@ -184,7 +184,7 @@ describe('Your account at a desk, summary first (sc-30411)', () => {
     expect(
       await within(card()).findByText('folake.adeyemi@gmail.com is not verified yet.'),
     ).toBeDefined();
-    expect(within(card()).getByRole('button', { name: 'Send a code' })).toBeDefined();
+    expect(within(card()).getByRole('button', { name: 'Verify…' })).toBeDefined();
     expect(screen.getByText('Unverified')).toBeDefined();
   });
 
@@ -393,7 +393,7 @@ describe('Your account at a desk, summary first (sc-30411)', () => {
     });
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     expect(within(dialog()).getByRole('heading', { name: 'Check your email' })).toBeDefined();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Verify' }));
     expect(within(dialog()).getByText('Enter the 6-digit code from the email.')).toBeDefined();
@@ -414,6 +414,22 @@ describe('Your account at a desk, summary first (sc-30411)', () => {
     });
   });
 
+  it('opens the code dialog from an unverified row’s Verify… without sending a code', async () => {
+    const sent = answering({
+      'GET /api/auth/me': () =>
+        json({ ...ME, emailAddresses: [PRIMARY, { ...OTHER, verified: false }] }),
+      'GET /api/auth/verify/resend': () => json({ cooldownSeconds: 30, codeState: 'live' }),
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: /folake\.adeyemi@gmail\.com/ }));
+    const offers = screen.getByRole('group', { name: 'folake.adeyemi@gmail.com' });
+    fireEvent.click(within(offers).getByRole('button', { name: 'Verify…' }));
+
+    expect(within(dialog()).getByRole('heading', { name: 'Check your email' })).toBeDefined();
+    expect(sent.some((one) => one.call === 'POST /api/auth/verify/resend')).toBe(false);
+  });
+
   it('says a wrong code on the field, and a spent one in its place', async () => {
     let tries = 0;
     answering({
@@ -430,7 +446,7 @@ describe('Your account at a desk, summary first (sc-30411)', () => {
     });
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const field = within(dialog()).getByLabelText('Code from the email');
     fireEvent.change(field, { target: { value: '111111' } });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Verify' }));
@@ -552,7 +568,7 @@ describe('codes and proofs at a desk (sc-30411)', () => {
   it('rewords a blank code already showing when the code is texted instead (sc-36468)', async () => {
     handingOverToAText();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     await within(dialog()).findByLabelText('Code from WhatsApp');
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Verify' }));
     expect(within(dialog()).getByText('Enter the 6-digit code from WhatsApp.')).toBeDefined();
@@ -566,7 +582,7 @@ describe('codes and proofs at a desk (sc-30411)', () => {
   it('rewords a wrong code with the label when the code is texted instead (sc-36468)', async () => {
     handingOverToAText();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const field = await within(dialog()).findByLabelText<HTMLInputElement>('Code from WhatsApp');
     fireEvent.change(field, { target: { value: '000000' } });
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Verify' }));
@@ -605,7 +621,7 @@ describe('codes and proofs at a desk (sc-30411)', () => {
     });
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     expect(within(dialog()).getByRole('heading', { name: 'Check your messages' })).toBeDefined();
     expect(await within(dialog()).findByLabelText('Code from WhatsApp')).toBeDefined();
 
@@ -649,7 +665,7 @@ describe('codes and proofs at a desk (sc-30411)', () => {
     });
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const field = await within(dialog()).findByLabelText('Code from WhatsApp');
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Text it to me instead' }));
     field.focus();
@@ -672,7 +688,7 @@ describe('codes and proofs at a desk (sc-30411)', () => {
     });
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const resend = await within(dialog()).findByRole('button', { name: 'Send a new code' });
     fireEvent.click(resend);
     fireEvent.click(resend);
@@ -774,7 +790,7 @@ describe('a Verify dialog opened on a spent code (sc-38970)', () => {
     spentNumber('expired');
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const notice = await within(dialog()).findByRole('alert');
     expect(within(notice).getByText('That code has expired')).toBeDefined();
     expect(within(dialog()).queryByLabelText(/^Code from/)).toBeNull();
@@ -787,7 +803,7 @@ describe('a Verify dialog opened on a spent code (sc-38970)', () => {
     spentNumber('exhausted');
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const notice = await within(dialog()).findByRole('alert');
     expect(within(notice).getByText('Too many wrong tries')).toBeDefined();
     expect(document.activeElement).toBe(
@@ -803,7 +819,7 @@ describe('a Verify dialog opened on a spent code (sc-38970)', () => {
     });
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     expect(await within(dialog()).findByText('That code has expired')).toBeDefined();
     expect(document.activeElement).toBe(
       within(dialog()).getByRole('button', { name: 'Send a new code' }),
@@ -814,7 +830,7 @@ describe('a Verify dialog opened on a spent code (sc-38970)', () => {
     const sent = spentNumber('expired', 42);
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const waiting = await within(dialog()).findByRole('button', { name: /^Send a new code in / });
     expect(document.activeElement).toBe(waiting);
     fireEvent.click(waiting);
@@ -832,7 +848,7 @@ describe('a Verify dialog opened on a spent code (sc-38970)', () => {
     });
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     const cancel = within(dialog()).getByRole('button', { name: 'Cancel' });
     cancel.focus();
     await waitFor(() =>
@@ -848,7 +864,7 @@ describe('a Verify dialog opened on a spent code (sc-38970)', () => {
     const sent = spentNumber('expired');
     open();
 
-    fireEvent.click(await within(card()).findByRole('button', { name: 'Send a code' }));
+    fireEvent.click(await within(card()).findByRole('button', { name: 'Verify…' }));
     await within(dialog()).findByText('That code has expired');
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Send a new code' }));
 

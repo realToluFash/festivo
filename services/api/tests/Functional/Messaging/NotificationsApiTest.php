@@ -79,7 +79,7 @@ final class NotificationsApiTest extends ApiTestCase
         );
 
         $theirs = $this->as($stranger, 'GET', '/api/notifications');
-        self::assertSame(['items' => [], 'unreadCount' => 0, 'next' => null], $theirs);
+        self::assertSame(['items' => [], 'unreadCount' => 0, 'next' => null], self::uncounted($theirs));
     }
 
     #[Test]
@@ -109,7 +109,7 @@ final class NotificationsApiTest extends ApiTestCase
         $this->notify('one', null);
         $this->notify('two', null);
 
-        self::assertSame(['unreadCount' => 0], $this->as($this->owner, 'POST', '/api/notifications/read-all'));
+        self::assertSame(['unreadCount' => 0], self::uncounted($this->as($this->owner, 'POST', '/api/notifications/read-all')));
         self::assertSame([true, true], Vec\map(self::items($this->as($this->owner, 'GET', '/api/notifications')), static fn (array $item): mixed => $item['read']));
         self::assertSame(2, $this->as($member, 'GET', '/api/notifications')['unreadCount']);
     }
@@ -133,7 +133,7 @@ final class NotificationsApiTest extends ApiTestCase
             ['category' => 'venue_news', 'title' => 'Ana Souza added a note to the event', 'lines' => [], 'eventId' => $event->getId()->toRfc4122(), 'eventName' => 'Gala', 'eventAvailable' => true, 'muted' => true, 'place' => '/app/events/' . $event->getId()->toRfc4122(), 'read' => false],
             Dict\filter_keys($item, static fn (string $key): bool => !Iter\contains(['id', 'createdAt'], $key)),
         );
-        self::assertSame([...$item, 'unreadCount' => 1], $published);
+        self::assertSame([...$item, 'unreadCount' => 1], self::uncounted($published));
 
         $read = $this->as($this->owner, 'POST', '/api/notifications/' . Type\string()->coerce($item['id']) . '/read');
         self::assertSame(0, $read['unreadCount']);
@@ -141,7 +141,7 @@ final class NotificationsApiTest extends ApiTestCase
 
         $tester->execute(['email' => 'folake@ire.events']);
         self::assertSame(1, $this->as($this->owner, 'GET', '/api/notifications')['unreadCount']);
-        self::assertSame(['unreadCount' => 0], $this->as($this->owner, 'POST', '/api/notifications/read-all'));
+        self::assertSame(['unreadCount' => 0], self::uncounted($this->as($this->owner, 'POST', '/api/notifications/read-all')));
     }
 
     #[Test]
@@ -152,10 +152,10 @@ final class NotificationsApiTest extends ApiTestCase
         $id = Type\string()->coerce(self::items($this->as($this->owner, 'GET', '/api/notifications'))[0]['id']);
 
         $this->as($this->owner, 'POST', '/api/notifications/' . $id . '/read');
-        self::assertSame(['readId' => $id, 'unreadCount' => 1], $this->lastPublished());
+        self::assertSame(['readId' => $id, 'unreadCount' => 1], self::uncounted($this->lastPublished()));
 
         $this->as($this->owner, 'POST', '/api/notifications/read-all');
-        self::assertSame(['readAll' => true, 'unreadCount' => 0], $this->lastPublished());
+        self::assertSame(['readAll' => true, 'unreadCount' => 0], self::uncounted($this->lastPublished()));
     }
 
     #[Test]
@@ -176,7 +176,25 @@ final class NotificationsApiTest extends ApiTestCase
         $this->notify('old', null);
         self::connection()->executeStatement("UPDATE notification_items SET created_at = NOW() - INTERVAL '91 days'");
 
-        self::assertSame(['items' => [], 'unreadCount' => 0, 'next' => null], $this->as($this->owner, 'GET', '/api/notifications'));
+        self::assertSame(['items' => [], 'unreadCount' => 0, 'next' => null], self::uncounted($this->as($this->owner, 'GET', '/api/notifications')));
+    }
+
+    #[Test]
+    public function everyCountTheBellIsSentIsVersionedAfterEveryCountWorkedOutBeforeIt(): void
+    {
+        $versions = [Type\int()->coerce($this->as($this->owner, 'GET', '/api/notifications')['unreadVersion'])];
+        $this->notify('one', null);
+        $arrival = $this->lastPublished();
+        $versions[] = Type\int()->coerce($arrival['unreadVersion']);
+        $read = $this->as($this->owner, 'POST', '/api/notifications/' . Type\string()->coerce($arrival['id']) . '/read');
+        $versions[] = Type\int()->coerce($read['unreadVersion']);
+        self::assertSame($read['unreadVersion'], $this->lastPublished()['unreadVersion']);
+        $this->notify('two', null);
+        $versions[] = Type\int()->coerce($this->lastPublished()['unreadVersion']);
+        $versions[] = Type\int()->coerce($this->as($this->owner, 'POST', '/api/notifications/read-all')['unreadVersion']);
+
+        self::assertSame(Vec\sort($versions), $versions);
+        self::assertCount(5, Vec\unique($versions));
     }
 
     #[Test]
@@ -224,7 +242,7 @@ final class NotificationsApiTest extends ApiTestCase
     }
 
     #[Test]
-    public function settingsAreTheSixCategoriesWithTheProductDefaults(): void
+    public function settingsAreTheSevenCategoriesWithTheProductDefaults(): void
     {
         $settings = $this->as($this->owner, 'GET', '/api/auth/notification-settings');
 
@@ -235,6 +253,7 @@ final class NotificationsApiTest extends ApiTestCase
             ['category' => 'event_changes', 'push' => ['on' => true, 'switchable' => true], 'email' => ['on' => true, 'switchable' => true]],
             ['category' => 'money', 'push' => ['on' => true, 'switchable' => true], 'email' => ['on' => true, 'switchable' => true]],
             ['category' => 'account_security', 'push' => ['on' => false, 'switchable' => true], 'email' => ['on' => true, 'switchable' => false]],
+            ['category' => 'enquiries', 'push' => ['on' => true, 'switchable' => true], 'email' => ['on' => true, 'switchable' => true]],
         ], $settings['categories']);
     }
 
@@ -324,6 +343,18 @@ final class NotificationsApiTest extends ApiTestCase
         $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => SeededRole::Admin]) ?? self::fail('no role');
         self::em()->persist(new Membership($organisation, $user, $role, MembershipStatus::Active, new DateTimeImmutable()));
         self::em()->flush();
+    }
+
+    /**
+     * @param array<array-key, mixed> $counted
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function uncounted(array $counted): array
+    {
+        self::assertIsInt($counted['unreadVersion'] ?? null);
+
+        return Dict\filter_keys($counted, static fn (int|string $key): bool => 'unreadVersion' !== $key);
     }
 
     /** @return array<string, mixed> */

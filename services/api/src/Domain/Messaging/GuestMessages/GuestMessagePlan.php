@@ -199,7 +199,14 @@ final readonly class GuestMessagePlan
         return Iter\contains($this->channels, GuestChannel::Email);
     }
 
-    /** @param list<PlannedDelivery> $deliveries */
+    /** The guests with a text or WhatsApp message held for credits, each counted once: the email sentence after a send takes its form from them (sc-3932). */
+    public function guestsHeld(): int
+    {
+        $held = Vec\filter([...$this->texts(), ...$this->whatsApp()], static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->held);
+
+        return Iter\count(Dict\unique(Vec\map($held, static fn (PlannedDelivery $delivery): string => $delivery->recipientId->toRfc4122())));
+    }
+
     private static function held(array $deliveries): int
     {
         return Iter\count(Vec\filter($deliveries, static fn (PlannedDelivery $delivery): bool => $delivery->isQueued() && null !== $delivery->held));

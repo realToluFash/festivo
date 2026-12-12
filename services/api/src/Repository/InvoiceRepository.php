@@ -57,4 +57,15 @@ final class InvoiceRepository extends ServiceEntityRepository
         /** @var list<Invoice> */
         return $query->getQuery()->getResult();
     }
+
+    public function countOrganisationsOn(BillingAccount $account): int
+    {
+        return (int) $this->createQueryBuilder('i')
+            ->select('COUNT(DISTINCT IDENTITY(i.organisation))')
+            ->andWhere('i.billingAccount = :account')
+            ->andWhere('i.status IS NOT NULL')
+            ->setParameter('account', $account->getId(), 'uuid')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
 }

@@ -206,6 +206,15 @@ export interface ServiceTapsSent {
   refetch: boolean;
 }
 
+/** The keys of taps that never landed, with this send's refused and dropped ones added: a step whose tap is among them offers no Undo (sc-97571, sc-126043). */
+export function goneAfter(gone: ReadonlySet<string>, sent: ServiceTapsSent): ReadonlySet<string> {
+  return new Set([
+    ...gone,
+    ...sent.refused.map((one) => one.tap.key),
+    ...sent.dropped.map((tap) => tap.key),
+  ]);
+}
+
 export interface SendServiceTapsOptions {
   wait?: (seconds: number) => Promise<void>;
   /** The view's freshness, told of each send and whether it was answered, so a send with no answer turns its strip (sc-106642). */

@@ -29,6 +29,8 @@ export interface Invoice {
   /** With tax, in the currency's minor unit. */
   total: { amount: number; currency: string };
   status: InvoiceStatus;
+  /** The organisation a subscription's invoice is for, named only on a list holding more than one organisation's (sc-3944). */
+  organisation: string | null;
 }
 
 /** A page of the list, newest first; `any` is false only when the account has no invoice at all. */
@@ -130,6 +132,7 @@ export function asInvoicePage(raw: unknown): InvoicePage {
           whatFor,
           total: { amount: total.amount, currency: total.currency },
           status,
+          organisation: typeof invoice.organisation === 'string' ? invoice.organisation : null,
         },
       ];
     }),

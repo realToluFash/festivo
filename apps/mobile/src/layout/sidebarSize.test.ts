@@ -117,14 +117,14 @@ describe('the sidebar at the largest text sizes', () => {
       party: 35,
     };
 
-    expect(wrapOf('Ire Events end-of-year party', widths, 182)).toEqual({
+    expect(wrapOf('Ire Events end-of-year party', widths, 182, 'ios')).toEqual({
       pieces: [[20], [45], [28, 16, 26], [35]],
       space: 4,
     });
   });
 
   it('gives a one-word name no space', () => {
-    expect(wrapOf('Gala', { Gala: 30 }, 30)).toEqual({ pieces: [[30]], space: 0 });
+    expect(wrapOf('Gala', { Gala: 30 }, 30, 'ios')).toEqual({ pieces: [[30]], space: 0 });
   });
 
   it('draws a two-line name at the default size when it still runs past two lines there', () => {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation;
 
 use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\EventEntitlements;
 use App\Domain\Organisation\SignInRules\SignInRules;
 use App\Domain\Staff\Link\OutsideEvent;
 use App\Domain\Staff\Link\StaffLinkGrants;
@@ -16,6 +17,7 @@ use App\Http\Access\EventScope;
 use App\Http\Access\Grants;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Repository\EventPersonRepository;
+use App\Repository\EventRepository;
 use App\Repository\MembershipRepository;
 use Psl\Iter;
 use Psl\Vec;
@@ -31,6 +33,8 @@ final readonly class MembershipDirectory implements MembershipDirectoryInterface
         private ClockInterface $clock,
         private Entitlements $entitlements,
         private StaffLinkGrants $staffLinkGrants,
+        private EventEntitlements $eventEntitlements,
+        private EventRepository $eventRepository,
     ) {
     }
 
@@ -42,7 +46,7 @@ final readonly class MembershipDirectory implements MembershipDirectoryInterface
         return null === $membership ? null : $this->signInRules->narrow($this->grantsOf($membership), $membership);
     }
 
-    /** Read on every request, so a change applies on the next one. A member reaches the event through the membership alone, never a grant from outside (sc-71) or a staff link (sc-4235). */
+    /** Read on every request, so a change applies on the next one. A member reaches the event through the membership alone, never a grant from outside (sc-71) or a staff link (sc-4235). The plan is the event's own, which a live event keeps (sc-97). */
     public function grantsOnEvent(User $user, Uuid $organisationId, Uuid $eventId): ?Grants
     {
         $membership = $this->membershipRepository->findActive($user, $organisationId);
@@ -54,13 +58,16 @@ final readonly class MembershipDirectory implements MembershipDirectoryInterface
             return null === $role ? null : Grants::fromOutside($role);
         }
 
+        $event = $this->eventRepository->find($eventId);
+        $plan = null === $event ? $this->planOf($membership) : $this->eventEntitlements->of($event);
+
         if (SeededRole::Member !== $membership->getRole()->getSeededAs()) {
-            return $this->signInRules->narrow($this->grantsOf($membership), $membership);
+            return $this->signInRules->narrow($this->grantsOf($membership, $plan), $membership);
         }
 
         $person = $this->eventPersonRepository->findOneOn($eventId, $membership);
 
-        return null === $person ? null : $this->signInRules->narrow(Grants::onEvent($person->getRole())->onPlan($this->planOf($membership)), $membership);
+        return null === $person ? null : $this->signInRules->narrow(Grants::onEvent($person->getRole())->onPlan($plan), $membership);
     }
 
     /** Null unless an active member; for a Member, their roles on events in one query rather than one per event. */
@@ -120,10 +127,11 @@ final readonly class MembershipDirectory implements MembershipDirectoryInterface
         return $this->entitlements->of($membership->getOrganisation()->getId())->terms->features();
     }
 
-    private function grantsOf(Membership $membership): Grants
+    /** @param ?list<PlanFeature> $plan what the plan switches on where these grants apply, the organisation's when null */
+    private function grantsOf(Membership $membership, ?array $plan = null): Grants
     {
         $role = $membership->getRole();
 
-        return ($role->isOwner() ? Grants::everything() : Grants::only($role->getPermissions()))->onPlan($this->planOf($membership));
+        return ($role->isOwner() ? Grants::everything() : Grants::only($role->getPermissions()))->onPlan($plan ?? $this->planOf($membership));
     }
 }

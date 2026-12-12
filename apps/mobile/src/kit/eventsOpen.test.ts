@@ -130,18 +130,12 @@ describe('the pane beside the list on a tablet on its side', () => {
 describe("a link to another of the account's organisations", () => {
   const memberships = [{ id: 'org_a' }, { id: 'org_b' }];
 
-  it("moves the account into the event's organisation from Overview", () => {
-    expect(openedOrMoved(gala, 'org_b', memberships, true, 'org_b')).toEqual({ moves: 'org_a' });
-  });
-
-  it('reads as not found from Guests, and stays where it is', () => {
-    expect(openedOrMoved(gala, 'org_b', memberships, false, 'org_b')).toEqual({
-      opened: { kind: 'notFound' },
-    });
+  it("moves the account into the event's organisation, whichever area the link opens (sc-133431)", () => {
+    expect(openedOrMoved(gala, 'org_b', memberships, 'org_b')).toEqual({ moves: 'org_a' });
   });
 
   it('reads as not found where the account is no member', () => {
-    expect(openedOrMoved(gala, 'org_b', [{ id: 'org_b' }], true, 'org_b')).toEqual({
+    expect(openedOrMoved(gala, 'org_b', [{ id: 'org_b' }], 'org_b')).toEqual({
       opened: { kind: 'notFound' },
     });
   });
@@ -151,11 +145,11 @@ describe("a link to another of the account's organisations", () => {
     const moved = linkFromIn(opened, 'ev_gala', 'org_a');
     const picked = linkFromIn(moved, 'ev_gala', 'org_b');
 
-    expect(openedOrMoved(gala, 'org_b', memberships, true, opened.from)).toEqual({
+    expect(openedOrMoved(gala, 'org_b', memberships, opened.from)).toEqual({
       moves: 'org_a',
     });
     expect(picked.from).toBeNull();
-    expect(openedOrMoved(gala, 'org_b', memberships, true, picked.from)).toEqual({
+    expect(openedOrMoved(gala, 'org_b', memberships, picked.from)).toEqual({
       opened: { kind: 'notFound' },
     });
   });
@@ -164,12 +158,12 @@ describe("a link to another of the account's organisations", () => {
     const cold = linkFromIn({ eventId: 'ev_gala', from: undefined }, 'ev_gala', 'org_b');
     const another = linkFromIn({ eventId: 'ev_gala', from: null }, 'ev_other', 'org_b');
 
-    expect(openedOrMoved(gala, 'org_b', memberships, true, cold.from)).toEqual({ moves: 'org_a' });
+    expect(openedOrMoved(gala, 'org_b', memberships, cold.from)).toEqual({ moves: 'org_a' });
     expect(another.from).toBe('org_b');
   });
 
   it('opens the event where it is held, from any area', () => {
-    expect(openedOrMoved(gala, 'org_a', memberships, false, 'org_b')).toEqual({
+    expect(openedOrMoved(gala, 'org_a', memberships, 'org_b')).toEqual({
       opened: { kind: 'loaded', event: gala },
     });
   });

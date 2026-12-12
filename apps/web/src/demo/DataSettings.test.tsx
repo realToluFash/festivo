@@ -93,7 +93,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(
       within(dialog).getByText(
-        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 WAT, so their guests are in it\.$/u,
+        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 GMT\+1, so their guests are in it\.$/u,
       ),
     ).toBeDefined();
     expect(within(dialog).getByText('Owners and admins are emailed now.')).toBeDefined();
@@ -129,7 +129,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
 
     expect(screen.getByRole('button', { name: /event: 90 days$/u })).toBeDefined();
-    expect(block(/^Next run · .* at 14:20 WAT$/u)).toBeDefined();
+    expect(block(/^Next run · .* at 14:20 GMT\+1$/u)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Hold back Lumen Studio launch' })).toBeDefined();
   });
 
@@ -311,7 +311,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(within(held).getByText('Tola & Seun’s wedding')).toBeDefined();
     expect(
-      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 WAT$/u),
+      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 GMT\+1$/u),
     ).toBeDefined();
     expect(within(held).getByText('Reason: The caterer’s claim is still open.')).toBeDefined();
 
@@ -376,6 +376,60 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     expect(screen.getByRole('button', { name: 'Turn on' }).getAttribute('aria-disabled')).toBe(
       'true',
     );
+  });
+
+  it('says a refused Turn off on the card, over the page as it now is, and clears it on the next change', async () => {
+    await data(`${AT}?state=rt_refused_owner_page`);
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Only an owner can change this.');
+    expect(alert.textContent).toContain('Nothing changed.');
+    expect(
+      screen.queryByRole('button', { name: /^Delete guest data after an event: /u }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Release Tola & Seun’s wedding' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says a refused Turn off or Release on the card once the organisation has left Enterprise', async () => {
+    await data(`${AT}?state=rt_refused_plan_page`);
+
+    expect(screen.getByRole('alert').textContent).toContain('Available on Enterprise');
+    expect(screen.queryByRole('button', { name: /^Release /u })).toBeNull();
+  });
+
+  it('says a Release already made elsewhere on the card, the hold gone', async () => {
+    await data(`${AT}?state=rt_release_gone`);
+
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Tola & Seun’s wedding is no longer held back.',
+    );
+    expect(screen.queryByRole('heading', { level: 2, name: 'Held back' })).toBeNull();
+  });
+
+  it('says a refused Hold back in its dialog, with no field and the verb off', async () => {
+    await data(`${AT}?state=rt_hold_gone`);
+
+    const dialog = screen.getByRole('dialog', { name: 'Hold back?' });
+    expect(within(dialog).getByRole('alert').textContent).toContain(
+      'Adunni & Femi’s wedding is no longer in the next run, so nothing was held back.',
+    );
+    expect(within(dialog).queryByLabelText('Reason')).toBeNull();
+    expect(
+      within(dialog).getByRole('button', { name: 'Hold back' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hold back Adunni & Femi’s wedding' })).toBeNull();
+  });
+
+  it('says a Hold back refused off Enterprise in its dialog', async () => {
+    await data(`${AT}?state=rt_hold_refused_plan`);
+
+    const dialog = screen.getByRole('dialog', { name: 'Hold back?' });
+    expect(within(dialog).getByRole('alert').textContent).toContain('Nothing was held back.');
   });
 
   it('loads, and fails with a way to try again', async () => {

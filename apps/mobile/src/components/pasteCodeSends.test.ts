@@ -83,7 +83,16 @@ describe('a found paste on Lost your two-factor leaves Paste above the keys (sc-
     expect(beside).toContain(
       'if (input == null || (input.isFocused() && Keyboard.isVisible())) return;',
     );
-    expect(beside.indexOf('return;')).toBeLessThan(beside.indexOf('focusChecked(field)'));
+    expect(beside).not.toMatch(/focusChecked|fieldChecked/u);
+  });
+
+  it('raises the keys on boxes without them with no check, so the group lift places Paste and the sent line', () => {
+    const field = source('src', 'components', 'Field.tsx');
+    const beside = field.slice(
+      field.indexOf('export function focusBeside('),
+      field.indexOf('\n}\n', field.indexOf('export function focusBeside(')),
+    );
+    expect(beside).toContain('input.focus();');
   });
 });
 

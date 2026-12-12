@@ -445,14 +445,6 @@
   font: var(--typeSmall);
 }
 
-.sr-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--colorTrack);
-  border-top-color: var(--colorAccent);
-  border-radius: 50%;
-}
-
 .sr-skeleton {
   border-radius: var(--radiusCardDesktop);
   background: var(--colorNeutralFill);

@@ -11,6 +11,7 @@ use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\PhoneNumber;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\TextPayer;
 use App\Repository\MembershipRepository;
 use App\Repository\PhoneNumberRepository;
 use App\Tests\ApiTestCase;
@@ -418,7 +419,7 @@ final class OnboardingGateTest extends ApiTestCase
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
     }
 
-    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null}> */
+    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null, payer: TextPayer}> */
     private function texts(): array
     {
         return self::service(RecordingTextMessageSender::class)->sent;

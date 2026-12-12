@@ -231,6 +231,49 @@ describe('Your messages (sc-3969)', () => {
   });
 });
 
+describe('Your messages from a staff text’s stop link (sc-77904)', () => {
+  const AT = '/your-messages/staff#tok_staff';
+  const texts = (on: boolean) => ({
+    organisation: ORG,
+    channels: { texts: { onRecord: true, on } },
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opening it changes nothing, shows Stop texts and the Text messages row alone, and Undo turns texts on', async () => {
+    const asked = open(
+      [() => answer(texts(true)), () => answer(texts(false)), () => answer(texts(true))],
+      AT,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: `Stop texts from ${ORG}` }));
+    expect(await screen.findByText(`You won’t get texts from ${ORG} any more.`)).toBeTruthy();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(screen.getByText('Text messages')).toBeTruthy();
+    expect(screen.queryByText('Email')).toBeNull();
+    expect(screen.queryByText('WhatsApp')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(`Texts from ${ORG} are on again.`)).toBeTruthy();
+    expect(asked).toEqual([
+      'POST /api/your-messages {"staffTextsToken":"tok_staff"}',
+      'PUT /api/your-messages {"staffTextsToken":"tok_staff","channel":"texts","on":false}',
+      'PUT /api/your-messages {"staffTextsToken":"tok_staff","channel":"texts","on":true}',
+    ]);
+  });
+
+  it('already off, shows the switch Off and no button', async () => {
+    open([() => answer(texts(false))], AT);
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(1));
+    expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(false);
+    expect(screen.queryByRole('button', { name: `Stop texts from ${ORG}` })).toBeNull();
+  });
+
+  it('a tampered link says it does not work, with the body for a text', async () => {
+    open([() => answer({}, 404)], AT);
+    expect(await screen.findByText(/most recent text you were sent/)).toBeTruthy();
+  });
+});
+
 describe('Your messages, WhatsApp (sc-3950)', () => {
   afterEach(() => vi.restoreAllMocks());
 

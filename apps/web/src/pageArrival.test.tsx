@@ -11,6 +11,7 @@ import { __setSessionState, forgetSession, type Session } from './session.ts';
 import { OWNER_PERMISSIONS, membership } from './test-memberships.ts';
 import { pageTitle, usePageTitle } from './pageTitle.ts';
 import { routes } from './routes/index.tsx';
+import { cssRule } from './test-styles.ts';
 
 function Page({ heading, to }: { heading: string; to?: string }) {
   return (
@@ -70,6 +71,27 @@ function Failed() {
   );
 }
 
+function Loading() {
+  const [rows, setRows] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <main>
+      <h1>Security</h1>
+      {Array.from({ length: rows }, (_, row) => (
+        <p key={row}>Row {row}</p>
+      ))}
+      {!loaded && <div className="desk-loading" role="status" aria-label="Loading" />}
+      <button type="button" onClick={() => setRows((count) => count + 1)}>
+        Grow
+      </button>
+      <button type="button" onClick={() => setLoaded(true)}>
+        Load
+      </button>
+    </main>
+  );
+}
+
 function site(initial = '/one') {
   const router = createMemoryRouter(
     [
@@ -83,6 +105,7 @@ function site(initial = '/one') {
           { path: '/named', element: <Named /> },
           { path: '/failed', element: <Failed /> },
           { path: '/plain', element: <p>Nothing to name it</p> },
+          { path: '/loading', element: <Loading /> },
         ],
       },
     ],
@@ -202,6 +225,137 @@ describe('opening another page (sc-11370)', () => {
     expect(
       pageTitle(i18next.t, [i18next.t('settings.sectionMembers'), i18next.t('nav.settings')]),
     ).toBe('Membres – Paramètres – Soirely');
+  });
+});
+
+describe('a heading opening a page scrolls to (sc-126196)', () => {
+  let scrolled: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'getAnimations');
+  });
+
+  function headingBelowTheWindow(): void {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const top = this.tagName === 'H1' ? window.innerHeight + 100 : 0;
+
+      return DOMRect.fromRect({ x: 0, y: top, width: 300, height: 40 });
+    });
+  }
+
+  async function openLoading(): Promise<HTMLElement> {
+    const router = site();
+
+    await clickThen(router, '/loading');
+    const heading = screen.getByRole('heading', { name: 'Security' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+
+    return heading;
+  }
+
+  it("rests 12px below the window's top, as a notice focus lands on does", async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(true);
+    expect(cssRule('[data-arrival-landing]')).toContain('scroll-margin-block: var(--spaceLg);');
+  });
+
+  it('does not scroll to a heading already in view', async () => {
+    const heading = await openLoading();
+
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(false);
+  });
+
+  it('scrolls back to it as the page grows while it loads, and stops once it has loaded', async () => {
+    headingBelowTheWindow();
+    await openLoading();
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 1');
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a scroll of the wheel', (): void => void fireEvent.wheel(document.body)],
+    ['a touch', (): void => void fireEvent.touchStart(document.body)],
+    ['a press of a key', (): void => void fireEvent.keyDown(document.body, { key: 'ArrowDown' })],
+    ['a click', (): void => void fireEvent.pointerDown(document.body)],
+  ])(
+    'leaves the window where the person put it after %s before the page loads',
+    async (_, move) => {
+      headingBelowTheWindow();
+      await openLoading();
+      move();
+      scrolled.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+      await screen.findByText('Row 0');
+      expect(scrolled).not.toHaveBeenCalled();
+    },
+  );
+
+  it('leaves the window where the person put it once they move focus on the page', async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+    screen.getByRole('button', { name: 'Load' }).focus();
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 0');
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(false);
+  });
+
+  it('settles the heading again once the page has risen in, after it has loaded', async () => {
+    let risen = (): void => undefined;
+    const rise = {
+      effect: { target: document.body },
+      finished: new Promise<void>((done) => (risen = done)),
+    };
+    Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [rise] });
+    headingBelowTheWindow();
+    await openLoading();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    scrolled.mockClear();
+    risen();
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+
+    scrolled.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 0');
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('keeps holding the heading while the window itself is away, as in the developer tools', async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    heading.dispatchEvent(new FocusEvent('blur'));
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(true);
   });
 });
 
@@ -346,6 +500,7 @@ describe('the pages Soirely has, signed in', () => {
           contactAddress,
           plan,
           subscription,
+          features: [],
           locale,
           suspension: {
             reason: 'address_gone',

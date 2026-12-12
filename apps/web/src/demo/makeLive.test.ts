@@ -67,6 +67,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       'makeLiveOfferNobody',
       'makeLiveOfferRefused',
       'makeLiveOfferForbidden',
+      'makeLiveOfferNotAvailable',
       'makeLiveEndPassed',
       'makeLiveNoOffer',
       'madeLive',
@@ -80,7 +81,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
         key,
       ).toHaveLength(1);
     }
-    expect(MAKE_LIVE_STATES).toHaveLength(24);
+    expect(MAKE_LIVE_STATES).toHaveLength(25);
     expect(isMakeLive('makeLiveOfferRefused')).toBe(true);
     expect(isMakeLive('draft')).toBe(false);
   });
@@ -94,6 +95,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
     expect(seeded('makeLiveOfferNotYet').status).toBe('live');
     expect(seeded('makeLiveOfferEmail').status).toBe('live');
     expect(seeded('makeLiveOfferRefused').status).toBe('live');
+    expect(seeded('makeLiveOfferNotAvailable').status).toBe('live');
     expect(seeded('madeLive')).toMatchObject({ hosts: ['Fundación Lucía'], status: 'live' });
     expect(seeded('makeLiveNoOffer')).toMatchObject({
       hosts: ['Fundación Lucía'],
@@ -231,6 +233,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
     expect(phaseOf('makeLiveOfferNotSent')).toEqual({ at: 'offer', failed: true });
     expect(phaseOf('makeLiveOfferNobody')).toEqual({ at: 'cannot', why: 'nobody' });
     expect(phaseOf('makeLiveOfferForbidden')).toEqual({ at: 'cannot', why: 'forbidden' });
+    expect(phaseOf('makeLiveOfferNotAvailable')).toEqual({ at: 'cannot', why: 'notAvailable' });
     expect(phaseOf('makeLiveOfferSent')).toBeNull();
     expect(phaseOf('makeLiveOfferNotYet')).toBeNull();
     expect(phaseOf('madeLive')).toBeNull();

@@ -4,19 +4,25 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Controller;
 
+use App\Domain\Budget\CeilingEditor;
+use App\Domain\Budget\CeilingRules;
 use App\Domain\Budget\Http\BudgetSerialiser;
 use App\Domain\Budget\QuantityResolver;
 use App\Domain\Budget\WhatIfRules;
+use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\PlanFeature;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Repository\EventRepository;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** An event's budget as a range and a cost per head (sc-84): a view computed from the lines and the head counts, never stored. */
+/** An event's budget as a range and a cost per head (sc-84), a view computed from the lines and the head counts, with the ceilings it is held against (sc-90). */
 final readonly class BudgetController
 {
     public function __construct(
@@ -24,6 +30,8 @@ final readonly class BudgetController
         private BudgetSerialiser $budgetSerialiser,
         private QuantityResolver $quantityResolver,
         private WhatIfRules $whatIfRules,
+        private CeilingEditor $ceilingEditor,
+        private Security $security,
     ) {
     }
 
@@ -46,5 +54,17 @@ final readonly class BudgetController
         $changes = $this->whatIfRules->changes(Input::body($request, WhatIfRules::sent()), $facts);
 
         return new JsonResponse($this->budgetSerialiser->whatIf($event, $facts, $changes));
+    }
+
+    /** Every ceiling at once, as the form saves them (sc-90): `whole`, and `categories` by sc-82's nine; an empty or missing field has none. Answers the budget as GET does. */
+    #[Route('/api/events/{eventId}/budget/ceiling', name: 'budget_ceiling', methods: ['PUT'])]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
+    public function ceiling(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->eventRepository->find($eventId) ?? throw ApiException::notFound('access.not_found');
+        $user = $this->security->getUser();
+        $this->ceilingEditor->set($event, Input::body($request, CeilingRules::sent()), $user instanceof User ? $user : throw new ApiException(ErrorCode::Unauthenticated, 'access.sign_in'));
+
+        return new JsonResponse($this->budgetSerialiser->range($event));
     }
 }

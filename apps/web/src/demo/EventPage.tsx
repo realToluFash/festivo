@@ -1,4 +1,8 @@
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
+import { OverviewAside } from './OverviewAssistant.tsx';
+import { type OverviewState, overviewStart, overviewStateOf } from './overviewAnswers.ts';
 import { EventNotLoaded, KeptBox, KeptProvider } from './KeptOffline.tsx';
 import { type Kept, type TabStart, clockWords, tabStartOf, useKept } from './tabKept.ts';
 import { calledOff, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
@@ -132,6 +136,7 @@ import {
 import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
 import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
+import { isHeldState } from './messagesHeld.ts';
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 function autoInboxState(auto: AutoStateName): string | null {
@@ -157,18 +162,14 @@ import {
 import { JustForYou } from '../components/JustForYou.tsx';
 import { GuestsCanWrite } from './GuestsCanWrite.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
-import { linkStart, switchTo, useSwitcherStart, useWhere } from './switcher.ts';
+import { useSwitcherStart } from './switcher.ts';
 import { Switched } from './OrgSwitcher.tsx';
 import { EventLoading, EventUnavailable } from './EventLinkStates.tsx';
-import {
-  type LinkState,
-  type Load,
-  LOAD_MS,
-  answerOf,
-  eventOrgOf,
-  linkStateOf,
-  moveOf,
-} from './eventLink.ts';
+import { MessagesEventLoad, MessagesWaiting } from './MessagesEventLoad.tsx';
+import { MessagesRefused } from './MessagesLinkStates.tsx';
+import { useLinkLoad } from './useLinkLoad.ts';
+import { eventLoadOf } from './messagesEventLoad.ts';
+import { type AreaLinkState, type LinkState, areaLinkStateOf, linkStateOf } from './eventLink.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 import { MakeLiveAsk } from './EventMakeLive.tsx';
 import { FromEnquiryRow } from './EventFromEnquiry.tsx';
@@ -276,15 +277,24 @@ export function EventPage({
 }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const auto = automatic ? autoStateOf(params.get('state')) : null;
-  const raw = auto == null ? params.get('state') : autoInboxState(auto);
+  const asked = params.get('state');
+  const heldBeside = automatic && isHeldState(asked);
+  const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
+  const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
   const tabStart = params.get('tab');
+  /** sc-3992: ?assistant=<state> opens sc-3982's panel beside Overview with its two questions. */
+  const assistant = dates || messages ? null : overviewStateOf(params.get('assistant'));
   useSwitcherStart();
   const noOrg = noOrgStateOf(raw);
   const outside = outsidePageOf(raw);
   const link = dates || messages ? null : linkStateOf(params.get('link'));
 
   if (link != null && id != null) return <EventLink key={`${id}|${link}`} id={id} state={link} />;
+
+  const areaLink = messages && !automatic ? areaLinkStateOf(params.get('link')) : null;
+
+  if (areaLink != null && id != null)
+    return <MessagesLink key={`${id}|${areaLink}`} id={id} state={areaLink} />;
 
   if (outside != null && id != null && isOutsideId(id))
     return (
@@ -299,9 +309,9 @@ export function EventPage({
 
   if (noOrg != null && id === DOOR_EVENT_ID) return <NoOrgEvent key={noOrg} state={noOrg} />;
 
-  return (
+  const page = (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') ? (auto ?? '') : ''}|${tabStart ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}|${assistant ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}
@@ -309,43 +319,36 @@ export function EventPage({
       dates={dates}
       messages={messages}
       auto={auto}
+      assistant={assistant}
     />
   );
+  const eventLoad = messages ? eventLoadOf(params.get('event')) : null;
+
+  if (eventLoad != null && id != null)
+    return (
+      <MessagesEventLoad
+        key={`${id}|${eventLoad}|${automatic}`}
+        id={id}
+        state={eventLoad}
+        automatic={automatic}
+      >
+        {page}
+      </MessagesEventLoad>
+    );
+
+  if (assistant != null)
+    return <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>;
+
+  return page;
 }
 
 /** /demo/events/:id?link= for an event's link opened while working in Ire Events: the account moves only once the event has loaded (sc-80863). */
 function EventLink({ id, state }: { id: string; state: LinkState }) {
-  const { pathname } = useLocation();
-  useState(linkStart);
-  const where = useWhere();
-  const [attempt, setAttempt] = useState(0);
-  const [load, setLoad] = useState<Load>('loading');
-  const to = moveOf(load, eventOrgOf(state), where.current);
-
-  useEffect(() => {
-    if (load !== 'loading') return undefined;
-    const later = window.setTimeout(() => setLoad(answerOf(state, attempt)), LOAD_MS);
-
-    return () => window.clearTimeout(later);
-  }, [load, state, attempt]);
-
-  useEffect(() => {
-    const place = where.places.find((one) => one.id === to);
-    if (place != null) switchTo(place, pathname);
-  }, [to, where.places, pathname]);
+  const { load, retry } = useLinkLoad(state);
 
   if (load === 'loading') return <EventLoading id={id} />;
   if (load === 'unavailable') return <EventUnavailable id={id} />;
-  if (load === 'failed')
-    return (
-      <EventNotLoaded
-        id={id}
-        onRetry={() => {
-          setAttempt((count) => count + 1);
-          setLoad('loading');
-        }}
-      />
-    );
+  if (load === 'failed') return <EventNotLoaded id={id} onRetry={retry} />;
 
   return (
     <EventAt
@@ -360,6 +363,28 @@ function EventLink({ id, state }: { id: string; state: LinkState }) {
   );
 }
 
+/** /demo/events/:id/messages?link= for a link to the event's Messages opened while working in Ire Events: Messages' own panes while it loads, then the move and Messages, or Messages' own refusal for a role there that may not open it (sc-133431). */
+function MessagesLink({ id, state }: { id: string; state: AreaLinkState }) {
+  const { load, retry } = useLinkLoad(state);
+
+  if (load === 'loading') return <MessagesWaiting id={id} automatic={false} />;
+  if (load === 'unavailable') return <EventUnavailable id={id} />;
+  if (load === 'failed') return <EventNotLoaded id={id} onRetry={retry} />;
+  if (state === 'refused') return <MessagesRefused id={id} />;
+
+  return (
+    <EventAt
+      id={id}
+      raw={null}
+      keptStart={tabStartOf(null, null)}
+      area="messages"
+      dates={false}
+      messages
+      linked={state !== 'same'}
+    />
+  );
+}
+
 function EventAt({
   id,
   raw,
@@ -369,6 +394,7 @@ function EventAt({
   messages,
   auto = null,
   linked = false,
+  assistant = null,
 }: {
   id: string | undefined;
   raw: string | null;
@@ -377,7 +403,8 @@ function EventAt({
   dates: boolean;
   messages: boolean;
   auto?: AutoStateName | null;
-  /** Opened from its link (sc-80863): a move is said under the crumb. */
+  assistant?: OverviewState | null;
+  /** Opened from its link (sc-80863): a move is said under the crumb, or across Messages' panes (sc-133431). */
   linked?: boolean;
 }) {
   const location = useLocation();
@@ -450,6 +477,7 @@ function EventAt({
           state={said}
           now={clockOf(null)}
           auto={auto}
+          linked={linked}
         />
       </KeptProvider>
     );
@@ -463,7 +491,9 @@ function EventAt({
             ? { ...first.event, venue: ROSEWOOD }
             : seed != null
               ? pageEvent(seed.page, first.event)
-              : first.event
+              : assistant === 'overviewPaused'
+                ? { ...first.event, status: 'paused' }
+                : first.event
       }
       state={first.state}
       numbers={messages ? null : numbersStateOf(raw)}
@@ -481,6 +511,7 @@ function EventAt({
       said={seed?.said ?? null}
       tab={kept}
       linked={linked}
+      assistant={assistant}
     />
   );
 }
@@ -516,6 +547,7 @@ function EventView({
   said = null,
   tab,
   linked = false,
+  assistant = null,
 }: {
   initial: SampleEvent;
   state: EventStateName | null;
@@ -528,6 +560,7 @@ function EventView({
   said?: string | null;
   tab: Kept;
   linked?: boolean;
+  assistant?: OverviewState | null;
 }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -617,13 +650,27 @@ function EventView({
           tell={tell}
           inert={covered}
           waiting={event.id === SAMPLE_EVENT ? waitingLine(keptInbox()) : null}
-          {...(reads
+          without={assistant === 'overviewNoBudget' ? ['budget'] : []}
+          {...(reads || assistant === 'overviewEmpty' || assistant === 'overviewNoBudget'
             ? { reader: { ...AT_READ, role: 'Member' } }
             : canChange && maySend(live)
               ? {}
               : { reader: AT_READ })}
         />
       )}
+      renderAside={
+        assistant == null || dates || area !== 'overview'
+          ? undefined
+          : (tell, covered) => (
+              <OverviewAside
+                start={overviewStart(assistant)}
+                eventId={event.id}
+                eventName={event.name}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
     >
       {(tell, show) => (
         <div
@@ -634,6 +681,7 @@ function EventView({
           <div className="ev-wide">
             <KeptBox kept={tab} />
             <Crumb to="/demo/events" back={W.back} name={event.name}>
+              <AssistantButton />
               <DemoBell tell={tell} />
             </Crumb>
             {linked && !dates && area === 'overview' && <Switched />}

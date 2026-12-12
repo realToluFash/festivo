@@ -18,6 +18,11 @@ export interface Rect {
   height: number;
 }
 
+/** Only an iPhone's step is lifted by the avoiding view, which never hears of keys already up as a step opens. Android's and an iPad's, a sheet or full screen, pad by what the keys cover of the measured page (sc-82164). */
+export function stepAvoidsKeys(os: string, phone: boolean): boolean {
+  return phone && os === 'ios';
+}
+
 /** Where the scroll view's visible area ends: at the keys, or above them where a bar docked on the keys ends it. */
 export function shownEnd(keyboardTop: number, scrollView: Rect): number {
   return Math.min(keyboardTop, scrollView.y + scrollView.height);
@@ -38,7 +43,68 @@ export function keysOnScreen(
   frame: { screenY: number; height: number },
   screenHeight: number,
 ): boolean {
-  return Math.min(frame.height, screenHeight - frame.screenY) >= ON_SCREEN_KEYS_MIN;
+  return keysReach(frame, screenHeight) >= ON_SCREEN_KEYS_MIN;
+}
+
+/** How far up from the screen's foot keys reported at `frame` reach: on-screen keys, a bar over a hardware keyboard, or 0 with nothing on screen. */
+export function keysReach(
+  frame: { screenY: number; height: number },
+  screenHeight: number,
+): number {
+  return Math.max(0, Math.min(frame.height, screenHeight - frame.screenY));
+}
+
+/** How far up from the screen's foot a bar over a hardware keyboard reaches, from the keys' end frame on any event, a hide too: iOS says the keys hide as they go down to the bar it floats with Go, and only the frame says the bar stays (sc-121298). 0 for on-screen keys, or nothing on screen. */
+export function barOver(frame: { screenY: number; height: number }, screenHeight: number): number {
+  const reach = keysReach(frame, screenHeight);
+
+  return reach < ON_SCREEN_KEYS_MIN ? reach : 0;
+}
+
+/** The higher of the keys' top in the window and the top of iOS's bar over a hardware keyboard: after a refusal iOS can last report the keys hidden, or at the screen's foot, while the bar stays (sc-121298). Null with neither. */
+export function keysOrBarTop(
+  keysTop: number | null,
+  bar: number,
+  screenHeight: number,
+  origin: number,
+): number | null {
+  if (bar <= 0) return keysTop;
+  const barTop = keyboardInWindow(screenHeight - bar, origin);
+
+  return keysTop == null ? barTop : Math.min(keysTop, barTop);
+}
+
+export interface StepFootKeys {
+  /** The step pads by what the keys cover of the measured page, and no avoiding view lifts it. */
+  measured: boolean;
+  keysOnScreen: boolean;
+  barOver: number;
+  keysUp: boolean;
+  inSheet: boolean;
+  safeBottom: number;
+  /** The gap between the foot and the keys, or the bar. */
+  gap: number;
+  /** The least the foot sits off the screen's edge. */
+  edge: number;
+}
+
+export interface StepFoot {
+  bottom: number;
+  /** Whether the avoiding view lifts the step. */
+  avoids: boolean;
+}
+
+/** The step's foot padding, and whether its avoiding view runs: over iOS's bar the foot rests on the bar and the avoiding view stays off, as it hears the keys going down to the bar as a hide (sc-121298). */
+export function stepFoot(keys: StepFootKeys): StepFoot {
+  const overBar = keys.measured || keys.keysOnScreen ? 0 : keys.barOver;
+  const bottom =
+    overBar > 0
+      ? overBar + keys.gap
+      : keys.keysUp || keys.inSheet
+        ? keys.gap
+        : Math.max(keys.safeBottom, keys.edge);
+
+  return { bottom, avoids: !keys.measured && overBar === 0 };
 }
 
 export interface DockRoom {
@@ -158,6 +224,14 @@ export function keyboardInWindow(screenY: number, origin: number): number {
   return screenY + origin;
 }
 
+/** How much of a scroll view's foot the first of `tops` to reach into it hides: a composer's top edge, the keyboard's (null while down). */
+export function hiddenAtFoot(scrollView: Rect, tops: readonly (number | null)[]): number {
+  const reached = tops.filter((top): top is number => top != null);
+  const end = reached.length === 0 ? null : Math.min(...reached);
+
+  return scrollView.height - shownAboveKeys(end, scrollView);
+}
+
 /** A view's distance from the window's bottom that keeps it `gap` above the keys while they are up, and never lower than `rest`. */
 export function bottomOverKeys(
   rest: number,
@@ -261,6 +335,8 @@ export function offsetShowingFoot(at: InScroll): number | null {
 export interface ListUnderField {
   /** The field's top inside the scroll content, its label's. */
   fieldY: number;
+  /** The top of the field's box, under its label. */
+  boxY: number;
   /** The first suggestion's top and foot inside the scroll content. */
   firstY: number;
   firstFoot: number;
@@ -269,13 +345,22 @@ export interface ListUnderField {
   margin: number;
 }
 
-/** The scroll offset that rests a field at the top of the sight with the suggestions arrived under it following down to its foot; a sight too short for both gives up the field's top first, so the first suggestion stays whole. A set that only replaces one already shown moves nothing while its first suggestion is wholly in sight (sc-123666). Null when it stays put. */
+/** The scroll offset that rests a field at the top of the sight with the suggestions arrived under it following down to its foot. A sight too short for both gives up the margins first, then the label, keeping the box and the first suggestion whole, and only then the box. A set that only replaces one already shown moves nothing while its first suggestion is wholly in sight (sc-123666). Null when it stays put. */
 export function offsetShowingList(at: ListUnderField, fresh: boolean): number | null {
-  const { fieldY, firstY, firstFoot, offset, shown, margin } = at;
+  const { fieldY, boxY, firstY, firstFoot, offset, shown, margin } = at;
   if (!fresh && firstY >= offset && firstFoot <= offset + shown) return null;
-  const to = Math.max(0, fieldY - margin, firstFoot + margin - shown);
+  const whole = firstFoot - fieldY;
+  const to =
+    whole + 2 * margin <= shown
+      ? fieldY - margin
+      : whole <= shown
+        ? fieldY - (shown - whole) / 2
+        : firstFoot - boxY <= shown
+          ? Math.min(boxY, firstFoot + margin - shown)
+          : firstFoot + margin - shown;
+  const rest = Math.max(0, to);
 
-  return Math.abs(to - offset) < 1 ? null : to;
+  return Math.abs(rest - offset) < 1 ? null : rest;
 }
 
 /** Whether no part of a view is in sight. TalkBack's focus rests on a view partly in sight, and a scroll under it moves that focus on (sc-18588). */

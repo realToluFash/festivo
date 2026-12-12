@@ -4,7 +4,7 @@ import { useInbox } from './messagesContext.ts';
 import { DayRule, HostBubble, LeadMark, Words } from './MessagesParts.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { Head, MiniComposer } from './MessagesThread.tsx';
-import { newestInView } from './newestInView.ts';
+import { newestInView } from '../newestInView.ts';
 import {
   type SentToId,
   REPLY_BY_SEEN,
@@ -24,21 +24,35 @@ export function NoManage() {
   );
 }
 
+export function SentToHead({ id }: { id: SentToId }) {
+  const { to } = useInbox();
+
+  return (
+    <Head
+      lead={<LeadMark lead={{ kind: 'many' }} size={44} />}
+      title={SENT_TO_MESSAGES[id].subject}
+      line={sentToHead(id, to.book.groups)}
+    />
+  );
+}
+
 /** A message whose audience was conditions: who it resolved to when it went, or that nobody matched (an outcome, never a failure). */
 export function SentToThread({ id }: { id: SentToId }) {
-  const { inbox, to } = useInbox();
+  const { inbox } = useInbox();
   const message = SENT_TO_MESSAGES[id];
   const count = resolvedCount(id);
   const nobody = id === 'reminder';
 
   return (
     <div className="mg-in">
-      <Head
-        lead={<LeadMark lead={{ kind: 'many' }} size={44} />}
-        title={message.subject}
-        line={sentToHead(id, to.book.groups)}
-      />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={message.subject}>
+      <SentToHead id={id} />
+      <ol
+        className="mg-stream"
+        role="log"
+        aria-live="off"
+        ref={newestInView}
+        aria-label={message.subject}
+      >
         <DayRule>{message.day}</DayRule>
         <HostBubble
           subject={message.subject}

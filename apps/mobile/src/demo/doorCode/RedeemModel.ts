@@ -1,7 +1,14 @@
 import type { Provider } from '@soirely/api-client';
 
 import { type EventPlace, EVENT_PLACES } from '../../kit/eventNav.ts';
-import { BAR, type CodeChoice, type CodeRole, EVENT, type Redeemable } from './DoorCodeModel.ts';
+import {
+  BAR,
+  type CodeChoice,
+  type CodeRole,
+  DOOR,
+  EVENT,
+  type Redeemable,
+} from './DoorCodeModel.ts';
 import { tooShortFor, W } from './DoorCodeWords.ts';
 import type { EventField } from '../../kit/fieldsAboveSend.ts';
 
@@ -31,6 +38,8 @@ export const REDEEM_STATES = [
   'code-expired',
   'code-exhausted',
   'code-failed',
+  'code-text-fails',
+  'code-text-failed',
   'used-up',
   'event-keys',
   'event-keys-number',
@@ -45,6 +54,8 @@ export const REDEEM_STATES = [
   'provider-only-apple',
   'provider-only-both',
   'in',
+  'in-shift-full',
+  'in-shift-over',
   'event-in',
   'event-in-view',
   'people-in',
@@ -88,6 +99,10 @@ export interface Flow {
   /** The field the keys come up on as the event step opens, for a link to show the keys up (sc-97734); null leaves it to the step. */
   keys: EventField | null;
   texted: boolean;
+  /** "Text it to me instead" did not get through: its note under the buttons, until the next tap (sc-146027). */
+  textFailed: boolean;
+  /** The first "Text it to me instead" does not get through; the next one does. */
+  textFails: boolean;
   digits: string;
   phone: PhoneStatus;
   who: string;
@@ -99,6 +114,8 @@ export interface Flow {
   providers: readonly Provider[] | null;
   /** Just signed out: "Signed out." above "Enter a door code", until the next step (sc-4235). */
   signedOut: boolean;
+  /** The code's shift was not joined: You're in says why (sc-234). */
+  notOn: 'full' | 'over' | null;
 }
 
 export const JOAO = { name: 'João Pereira', number: '912 345 412' } as const;
@@ -148,6 +165,8 @@ export function freshFlow(step: RedeemStep = 'welcome'): Flow {
     failed: false,
     keys: null,
     texted: false,
+    textFailed: false,
+    textFails: false,
     digits: '',
     phone: 'entering',
     who: JOAO.name,
@@ -156,6 +175,7 @@ export function freshFlow(step: RedeemStep = 'welcome'): Flow {
     more: false,
     providers: null,
     signedOut: false,
+    notOn: null,
   };
 }
 
@@ -233,6 +253,10 @@ export function flowAt(state: RedeemState): Flow {
       return { ...joao, step: 'code', phone: 'exhausted' };
     case 'code-failed':
       return { ...joao, step: 'code', digits: '713908', phone: 'failed' };
+    case 'code-text-fails':
+      return { ...joao, step: 'code', textFails: true };
+    case 'code-text-failed':
+      return { ...joao, step: 'code', textFails: true, textFailed: true };
     case 'used-up':
       return {
         ...plain,
@@ -271,6 +295,10 @@ export function flowAt(state: RedeemState): Flow {
       return { ...plain, step: 'providerOnly', providers: linkedIn(state) };
     case 'in':
       return { ...joao, step: 'in' };
+    case 'in-shift-full':
+      return { ...joao, step: 'in', code: DOOR, role: DOOR.role, notOn: 'full' };
+    case 'in-shift-over':
+      return { ...joao, step: 'in', code: DOOR, role: DOOR.role, notOn: 'over' };
     case 'event-in':
       return { ...joao, step: 'inside' };
     case 'event-in-view':

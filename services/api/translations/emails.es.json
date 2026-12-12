@@ -259,5 +259,11 @@
     "managedNotice.footer": "Recibe este correo porque su dirección de correo electrónico principal es de {domain}.",
     "handover.subject": "Eventos transferidos: {organisation}",
     "handover.item": "- {title}",
-    "handover.footer": "Recibe este correo porque es miembro de {organisation}."
+    "handover.footer": "Recibe este correo porque es miembro de {organisation}.",
+    "retentionNotice.subject": "Los datos de invitados se eliminarán el {instant}",
+    "retentionNotice.eventsOne": "Los invitados de este evento están en la ejecución:",
+    "retentionNotice.event": "· {event}, finalizado: {day}",
+    "retentionNotice.what": "Se eliminan el nombre y los datos de contacto de cada invitado, solo de ese evento. Su respuesta, su asiento y su lugar en los recuentos, y los costes del evento, se conservan. Los datos eliminados no se pueden recuperar.",
+    "retentionNotice.hold": "Para dejar un evento fuera de esta ejecución, retenga el evento antes del {instant}. Un propietario o un administrador puede hacerlo en Configuración > Datos y control > Eliminar los datos de invitados tras un evento, indicando un motivo. El evento queda fuera de todas las ejecuciones hasta que un propietario o un administrador lo libere:",
+    "retentionNotice.footer": "Recibe este mensaje porque es propietario o administrador de {organisation}."
 }

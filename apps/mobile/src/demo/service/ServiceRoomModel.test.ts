@@ -12,6 +12,7 @@ import {
   flaggedSeats,
   SECTIONS,
   goToTable,
+  keyOf,
   onItLine,
   offered,
   openDecline,
@@ -95,6 +96,14 @@ describe('the room (sc-4026)', () => {
   it('calls a section Behind while any of its tables is', () => {
     expect(sectionBehind(room(), 'B')).toBe(true);
     expect(sectionBehind(room(), 'A')).toBe(false);
+  });
+
+  it('has no tables without a floor plan, as tables only exist on one (epic 31)', () => {
+    const r = roomSeed('noPlan');
+    expect(r.hasPlan).toBe(false);
+    expect(r.view).toBe('list');
+    expect(r.tables).toEqual([]);
+    expect(alertsOf(r.tables)).toEqual([]);
   });
 
   it('raises the three alerts, newest first, with no time', () => {
@@ -196,5 +205,22 @@ describe('the Key in words (sc-119118)', () => {
       'Not fired yet',
       'Served',
     ]);
+  });
+});
+
+describe('the Key names the seven words of sc-4026 (QA #135780)', () => {
+  const seven = ['behind', 'serve', 'tray', 'kitchen', 'notHere', 'notFired', 'served'];
+
+  it('leaves out Waiting for a choice in every room state with nobody waiting for one', () => {
+    for (const state of ['populated', 'noPlan', 'notStarted', 'earlier'] as const) {
+      expect(keyOf(roomSeed(state).tables).map((k) => k.word)).toEqual(seven);
+    }
+  });
+
+  it('adds it second, after Behind, while a table has a guest waiting for a choice (sc-59384)', () => {
+    const tables = roomSeed('populated').tables.map((t, i) =>
+      i === 0 ? { ...t, has: { ...t.has, choice: true } } : t,
+    );
+    expect(keyOf(tables).map((k) => k.word)).toEqual(['behind', 'choice', ...seven.slice(1)]);
   });
 });

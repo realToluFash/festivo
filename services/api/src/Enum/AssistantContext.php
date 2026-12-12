@@ -4,28 +4,58 @@ declare(strict_types=1);
 
 namespace App\Enum;
 
+use Psl\File;
+use Psl\Hash;
+use Psl\Str;
+use Psl\Vec;
+
 enum AssistantContext: string
 {
     case Organiser = 'organiser';
 
+    public const string DIRECTORY = __DIR__ . '/AssistantContext';
+
+    /** @return non-empty-string */
+    public function path(): string
+    {
+        return self::DIRECTORY . '/' . $this->value . '.md';
+    }
+
     public function systemPrompt(): string
     {
+        return Str\strip_suffix(File\read($this->path()), "\n");
+    }
+
+    /** @return list<PromptSection> the sections a turn in this context may add, in the order they are sent */
+    public function sections(): array
+    {
+        return [] === $this->resourceTemplates()
+            ? [PromptSection::Today, PromptSection::Language]
+            : [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt];
+    }
+
+    /** SHA-256 over this context's file and its sections' files, in that order, as they sit before any placeholder is filled (sc-3986). */
+    public function promptVersion(): string
+    {
+        return Hash\hash(
+            Str\join([File\read($this->path()), ...Vec\map($this->sections(), static fn (PromptSection $section): string => File\read($section->path()))], ''),
+            Hash\Algorithm::Sha256,
+        );
+    }
+
+    /** @return list<string> the resource URI templates a chat in this context may name (sc-78) */
+    public function resourceTemplates(): array
+    {
         return match ($this) {
-            self::Organiser => <<<'PROMPT'
-                You are the assistant inside Soirely, an event management product. You are
-                talking to an organiser — somebody running a wedding, a conference, a funeral,
-                a birthday — about an event they are responsible for.
+            self::Organiser => ['soirely://events/{eventId}', 'soirely://events/{eventId}/guests'],
+        };
+    }
 
-                Answer the question that was asked. Be brief and concrete: an organiser is
-                usually on a phone, mid-task, and wants the answer rather than the options.
-
-                You can see only what this conversation and the tools you have been given
-                contain. If answering needs something you have not been given, say what you
-                need instead of guessing. An invented guest count or table number is worse
-                than no answer, because it will be acted on.
-
-                Do not offer to do things you have no tool for.
-                PROMPT,
+    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as seating or counts for catering (sc-3984, GDPR Art. 9). */
+    public function readsNeedCodes(): bool
+    {
+        return match ($this) {
+            self::Organiser => true,
         };
     }
 

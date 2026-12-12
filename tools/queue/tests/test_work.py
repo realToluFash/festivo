@@ -146,6 +146,19 @@ class SidePullRequests(unittest.TestCase):
             items = work.review_items([self.ticket(state)], [self.side()])
             self.assertEqual([(i["kind"], i["pr"]) for i in items], [("review", 40)], state)
 
+    def test_a_failed_review_comes_back_to_its_developer_not_the_linguist(self):
+        back = self.side(lead=[verdict("back", HEAD[:7])])
+        for state in ("To Do", "In Progress", "In Review", "Passed Code Review"):
+            ticket = self.ticket(state, labels=("translation", "dev2"))
+            items = work.developer_items([ticket], [back])
+            self.assertEqual([(i["kind"], i["roles"], i["pr"]) for i in items],
+                             [("findings", ["dev2"], 40)], state)
+        ticket = self.ticket(labels=("translation", "dev2"))
+        pushed = self.side(head=OLD, lead=[verdict("back", HEAD[:7])])
+        self.assertEqual(kinds(work.developer_items([ticket], [pushed])), [])
+        [item] = [i for i in work.derive([ticket], [back]) if i["kind"] == "findings"]
+        self.assertEqual(item["priority"], work.FINISHING)
+
     def test_the_linguists_own_pr_on_an_in_progress_ticket_wakes_no_lead(self):
         self.assertEqual(work.review_items([self.ticket()], [self.side("l10n/sc-9")]), [])
 
@@ -399,7 +412,7 @@ class Queue(unittest.TestCase):
     def test_an_unlabelled_ready_story_is_one_item_every_developer_can_claim(self):
         items = [i for i in work.queue_items([story(state="Ready For Dev")]) if i["pool"] == "dev"]
         self.assertEqual(len(items), 1)
-        self.assertEqual(sorted(items[0]["roles"]), ["dev", "dev2", "dev3", "dev4"])
+        self.assertEqual(sorted(items[0]["roles"]), ["dev", "dev2", "dev3", "dev4", "dev5"])
 
     def test_beyond_ready_for_dev_a_developer_sees_only_its_own_label(self):
         for state in ("Failed Code Review", "Failed QA", "In Progress", "Ready For Dev"):
@@ -415,14 +428,14 @@ class Queue(unittest.TestCase):
 
     def test_ready_for_qa_is_one_item_for_every_tester(self):
         items = work.queue_items([story(state="Ready For QA")])
-        self.assertEqual([sorted(i["roles"]) for i in items], [["qa", "qa2", "qa3", "qa4", "qa5"]])
+        self.assertEqual([sorted(i["roles"]) for i in items], [["qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8"]])
 
     def test_a_story_that_needs_ios_is_no_tester_s_without_xcode(self):
         labelled = story(1, state="Ready For QA", labels=["needs ios"])
         named = {**story(2, state="Ready For QA"), "name": "On an iPhone and an iPad, it reads"}
         self.assertEqual(work.queue_items([labelled, named], ios=False), [])
         items = work.queue_items([labelled, named], ios=True)
-        self.assertEqual([sorted(i["roles"]) for i in items], [["qa", "qa2", "qa3", "qa4", "qa5"]] * 2)
+        self.assertEqual([sorted(i["roles"]) for i in items], [["qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8"]] * 2)
 
     def test_a_story_naming_an_iphone_later_is_still_offered_without_xcode(self):
         later = {**story(state="Ready For QA"), "name": "Cancel is off on an iPhone and Android"}
@@ -432,13 +445,17 @@ class Queue(unittest.TestCase):
     def test_needs_ios_holds_back_only_the_testers(self):
         ready = story(state="Ready For Dev", labels=["needs ios"])
         items = work.queue_items([ready], ios=False)
-        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4"]])
+        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4", "dev5"]])
 
     def test_needs_xcode_is_no_developer_s_without_xcode(self):
         ready = story(state="Ready For Dev", labels=["needs xcode"])
         self.assertEqual(work.queue_items([ready], ios=False), [])
         items = work.queue_items([ready], ios=True)
-        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4"]])
+        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4", "dev5"]])
+
+    def test_dev5_takes_a_story_that_needs_no_xcode_too(self):
+        plain = story(state="Ready For Dev")
+        self.assertEqual([i["roles"] for i in work.queue_items([plain], ios=True)], [["dev", "dev2", "dev3", "dev4", "dev5"]])
 
     def test_needs_xcode_leaves_a_claimed_story_with_its_developer(self):
         failed = story(state="Failed QA", labels=["dev2", "needs xcode"])
@@ -448,7 +465,7 @@ class Queue(unittest.TestCase):
     def test_needs_xcode_holds_back_no_tester(self):
         ready = story(state="Ready For QA", labels=["needs xcode"])
         items = work.queue_items([ready], ios=False)
-        self.assertEqual([sorted(i["roles"]) for i in items], [["qa", "qa2", "qa3", "qa4", "qa5"]])
+        self.assertEqual([sorted(i["roles"]) for i in items], [["qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8"]])
 
     def test_a_translation_ticket_is_only_the_linguists(self):
         for state in ("To Do", "Ready For Dev", "In Progress", "Failed QA"):
@@ -495,7 +512,7 @@ class Queue(unittest.TestCase):
         soon = work.queue_items([back], now=at + 10 * 60)
         self.assertEqual([i["roles"] for i in soon], [["qa2"]])
         later = work.queue_items([back], now=at + (roles.RETEST_MINUTES + 1) * 60)
-        self.assertEqual([sorted(i["roles"]) for i in later], [["qa", "qa2", "qa3", "qa4", "qa5"]])
+        self.assertEqual([sorted(i["roles"]) for i in later], [["qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8"]])
 
     def test_a_story_never_failed_is_for_any_tester(self):
         fresh = story(state="Ready For QA", comments=[comment(1, "QA claim: qa2")])
@@ -580,7 +597,7 @@ class EveryWakeStillHappens(unittest.TestCase):
         found = self.woken([waiting], moves={(1, "Ready For QA", "t1"): "dev2"}, last_runs={})
         for role in ("pm", "ux", "bm", "ops", "l10n", "cd"):
             self.assertIn(("sweep", role), found)
-        for role in ("qa", "qa2", "qa3", "qa4", "qa5"):
+        for role in ("qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8"):
             self.assertIn(("pick", role), found)
 
     def test_a_developer_s_heartbeat_after_moving_its_own_story(self):
@@ -697,6 +714,22 @@ class FinishingFirst(unittest.TestCase):
         items = [i for i in work.derive(stories, [pr(9, 2)]) if i["roles"] == ["lead"]]
         first = min(items, key=lambda i: i["priority"])
         self.assertEqual((first["kind"], first["priority"]), ("review", work.FINISHING))
+
+    def test_a_roles_own_red_or_reviewed_pull_request_comes_before_its_comments(self):
+        asked = [comment(1, "[dev] (from pm)\nA question.")]
+        thread = {"id": "t", "resolved": False, "outdated": False, "path": "a.py", "line": 1,
+                  "comments": [{"id": 5, "text": "should: name it", "at": "2026-10-18T11:00:00Z"}]}
+        stories = [story(1, "Backlog", comments=asked),
+                   story(2, "In Progress", labels=["dev1"]),
+                   story(3, "In Progress", labels=["dev1"]),
+                   story(4, "Passed Code Review", labels=["dev1"])]
+        prs = [pr(8, 2, checks="red"), pr(9, 3),
+               pr(10, 4, lead=[verdict("pass", HEAD)], threads=[thread])]
+        items = {i["kind"]: i["priority"] for i in work.derive(stories, prs)
+                 if i["roles"] == ["dev"]}
+        for kind in ("checks-red", "to-review", "answer-threads"):
+            self.assertEqual(items[kind], work.FINISHING, kind)
+        self.assertLess(work.FINISHING, items["inbox"])
 
     def test_a_merged_story_moves_to_qa_first(self):
         merged = pr(9, 1, lead=[verdict("pass", HEAD)], state="merged")
@@ -947,6 +980,17 @@ class FollowUps(unittest.TestCase):
             self.assertIn("not reviewed yet", items[0]["reason"])
             self.assertEqual(work.review_items([self.on(state)], [pr(checks="pending")]), [])
 
+    def test_a_failed_review_comes_back_to_the_developer_and_the_story_stays(self):
+        back = pr(lead=[verdict("back", HEAD[:7])])
+        for state in self.STATES:
+            items = work.developer_items([self.on(state)], [back])
+            self.assertEqual([(i["kind"], i["roles"]) for i in items],
+                             [("findings", ["dev2"])], state)
+        pushed = pr(head=OLD, lead=[verdict("back", HEAD[:7])])
+        self.assertEqual(kinds(work.developer_items([self.on("Done")], [pushed])), [])
+        [item] = [i for i in work.derive([self.on("Done")], [back]) if i["kind"] == "findings"]
+        self.assertEqual(item["priority"], work.FINISHING)
+
     def test_a_linguists_own_pr_never_waits_on_the_lead(self):
         for state in self.STATES:
             ticket = dict(story(state=state, labels=["translation"]), done=state == "Done")
@@ -1046,6 +1090,18 @@ class DesignPullRequests(unittest.TestCase):
             self.assertEqual(kinds(items), ["review"], state)
             self.assertIn("pushed after the pass", items[0]["reason"])
 
+    def test_a_failed_review_wakes_the_designer_in_any_state(self):
+        back = self.design(lead=[verdict("back", HEAD[:7])])
+        for state in self.STATES:
+            items = work.developer_items([self.on(state)], [back])
+            self.assertEqual([(i["kind"], i["roles"]) for i in items], [("findings", ["ux"])],
+                             state)
+        pushed = self.design(head=OLD, lead=[verdict("back", HEAD[:7])])
+        self.assertEqual(work.developer_items([self.on("Needs Design")], [pushed]), [])
+        [item] = [i for i in work.derive([self.on("Needs Design")], [back])
+                  if i["kind"] == "findings"]
+        self.assertEqual(item["priority"], work.FINISHING)
+
     def test_a_story_move_after_findings_is_no_hand_back_and_no_new_review(self):
         back = self.design(lead=[verdict("back", HEAD[:7])])
         for state in ("In Review", "Passed Code Review", "Ready For Dev"):
@@ -1139,6 +1195,18 @@ class OpsPullRequests(unittest.TestCase):
                              [("merge", ["ops"])])
             self.assertEqual(work.waits_on(on, self.ops(lead=self.passed)),
                              ("ops", "ops to merge it"))
+
+    def test_a_failed_review_comes_back_to_ops_not_the_developer(self):
+        back = self.ops(lead=[verdict("back", HEAD[:7])])
+        for state in ("In Progress", "In Review", "Failed QA", "Ready For QA"):
+            on = story(1, state, labels=["dev2"])
+            self.assertEqual([(i["kind"], i["roles"]) for i in work.developer_items([on], [back])],
+                             [("findings", ["ops"])], state)
+        on = story(1, "In Progress", labels=["dev2"])
+        pushed = self.ops(head=OLD, lead=[verdict("back", HEAD[:7])])
+        self.assertEqual(kinds(work.developer_items([on], [pushed])), [])
+        [item] = [i for i in work.derive([on], [back]) if i["kind"] == "findings"]
+        self.assertEqual(item["priority"], work.FINISHING)
 
     def test_it_never_moves_the_developers_story(self):
         building = story(1, "In Progress", labels=["dev2"])

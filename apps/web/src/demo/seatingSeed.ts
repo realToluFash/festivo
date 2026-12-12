@@ -34,9 +34,9 @@ import {
   filled,
   freedFrom,
   freedParty,
-  readerLocale,
   usualPaper,
   AT_100,
+  ORGANISATION_COUNTRY,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -82,6 +82,7 @@ import {
 } from './roomFeatures.ts';
 import { CHIP_NAMES } from './featureChip.ts';
 import {
+  boxedPillar,
   cornerPillar,
   crowded,
   densePlan,
@@ -89,6 +90,8 @@ import {
   hemmedPillar,
   longNames,
   printedRoom,
+  spacePillar,
+  spacedRoom,
   turnedOval,
   widePlan,
   withSpaces,
@@ -106,9 +109,13 @@ import {
   LONG_ROOM,
   SMALL_ROOM,
   addedTables,
+  cutHall,
   gridHall,
+  middlePillarHall,
+  partedHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
+import type { SeatAssist } from './seatAssist.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
   type Fold,
@@ -123,13 +130,28 @@ import {
   withMoved,
 } from './selection.ts';
 
+const NGOZI: Person = { name: 'Ngozi Eze', initials: 'NE', tone: 1, viewer: false };
+/** Four colleagues on Table 3, beside the five on Table 4 at a desk, and four on Table 6, below it, so full cards meet side by side and row above row (sc-138508). */
+const NEXT_FOUR: readonly Person[] = [
+  { name: 'Diego Ruiz', initials: 'DR', tone: 5, viewer: false },
+  { name: 'Bea Costa', initials: 'BC', tone: 3, viewer: false },
+  { name: 'Marc Laurent', initials: 'ML', tone: 0, viewer: false },
+  { name: 'Hana Ito', initials: 'HI', tone: 4, viewer: false },
+];
+const BELOW_FOUR: readonly Person[] = [
+  { name: 'Lena Fischer', initials: 'LF', tone: 3, viewer: false },
+  { name: 'Sofia Rossi', initials: 'SR', tone: 5, viewer: false },
+  { name: 'Yuki Tanaka', initials: 'YT', tone: 2, viewer: false },
+  { name: 'Amir Haddad', initials: 'AH', tone: 0, viewer: false },
+];
+
 /** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
 const SIX_PITCH = 190;
 
 export type View = 'plan' | 'tables' | 'list';
 export type Tab = 'arrange' | 'seat';
 export type SaveState = 'saved' | 'saving' | 'retrying' | 'notSaved';
-export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng';
+export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng' | 'who';
 export type DocState = 'idle' | 'preparing' | 'done' | 'failed' | 'refused';
 export type ListTab = 'space' | 'full' | 'all';
 export type Paper =
@@ -143,7 +165,33 @@ export type Paper =
   | 'listsEnd'
   | 'nobody'
   | 'card'
-  | 'cardTop';
+  | 'cardTop'
+  | 'who'
+  | 'whoLetter'
+  | 'whoEnd'
+  | 'whoEndLetter'
+  | 'whoNobody'
+  | 'whoNobodyLetter'
+  | 'whoGuests'
+  | 'whoGuestsLetter'
+  | 'listsLongWord'
+  | 'floorLongWord'
+  | 'floorLongWordLetter'
+  | 'whoLongWord'
+  | 'whoLongWordLetter'
+  | 'whoLongWordEnd'
+  | 'whoLongWordEndLetter'
+  | 'cardLongWord'
+  | 'cardLongWordLetter'
+  | 'cardLongWordName'
+  | 'cardLongWordNameLetter'
+  | 'cardTopLetter'
+  | 'cardWords'
+  | 'cardWordsLetter'
+  | 'cardCjk'
+  | 'cardCjkLetter'
+  | 'cardHangul'
+  | 'cardHangulLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -215,7 +263,8 @@ export interface Ui {
   print: {
     open: boolean;
     paper: 'A4' | 'Letter';
-    usual: 'A4' | 'Letter';
+    /** sc-127585: the organisation's country, which picks the paper Print opens on. */
+    country: string;
     docs: Record<Doc, DocState>;
     tooDense: boolean;
     /** sc-124567: the floor plan prints on several pages, so its Image (PNG) is a .zip and its refusal says so. */
@@ -236,6 +285,7 @@ export interface Ui {
     chosen?: string[];
     stale?: boolean;
     auto?: AutoSeat;
+    assist?: SeatAssist | null | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;
@@ -264,6 +314,8 @@ export interface Ui {
   share: Share;
   /** sc-4019: Auto-seat by group's one proposal for the event; its chairs are marked on the plan. */
   auto: AutoSeat;
+  /** sc-3993: the assistant's seating proposal, the asker's own; its chairs are marked on the plan and stamped in `auto`. */
+  assist?: SeatAssist | null | undefined;
   /** sc-1364: the host's notes on who sits together and who not at the same table. */
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
@@ -276,11 +328,10 @@ const NO_DOCS: Record<Doc, DocState> = {
   cards: 'idle',
   floor: 'idle',
   floorPng: 'idle',
+  who: 'idle',
 };
 
 export function freshUi(): Ui {
-  const usual = usualPaper(readerLocale());
-
   return {
     load: 'ready',
     plan: samplePlan(),
@@ -314,8 +365,8 @@ export function freshUi(): Ui {
     sectionsRefused: false,
     print: {
       open: false,
-      paper: usual,
-      usual,
+      paper: usualPaper(ORGANISATION_COUNTRY),
+      country: ORGANISATION_COUNTRY,
       docs: { ...NO_DOCS },
       tooDense: false,
       parts: false,
@@ -1069,6 +1120,16 @@ export function seedOf(state: SeatingState | null): Ui {
           t9: [{ who: SIX[3]!, seat: 1 }],
         },
       };
+    case 'presenceStackWall':
+      return {
+        ...ui,
+        plan: moved(plan, 't2', { y: 130 }),
+        people: [...SIX, NGOZI],
+        presence: 'overflow',
+        rings: {
+          t2: [PRIYA, SIX[2]!, SIX[3]!, SIX[5]!, NGOZI].map((who) => ({ who })),
+        },
+      };
     case 'presenceSeatTables':
     case 'presenceSeatList':
       return {
@@ -1093,6 +1154,35 @@ export function seedOf(state: SeatingState | null): Ui {
         ...(state === 'presenceTwoTables'
           ? { view: 'tables' as const }
           : { view: 'list' as const, listTab: 'all' as const }),
+      };
+    case 'presenceFiveTables':
+      return {
+        ...ui,
+        view: 'tables',
+        people: [...SIX, NGOZI, ...NEXT_FOUR, ...BELOW_FOUR],
+        presence: 'overflow',
+        rings: {
+          t4: [
+            { who: PRIYA },
+            { who: SIX[2]! },
+            { who: SIX[3]! },
+            { who: SIX[5]! },
+            { who: NGOZI },
+          ],
+          t3: NEXT_FOUR.map((who) => ({ who })),
+          t6: BELOW_FOUR.map((who) => ({ who })),
+        },
+      };
+    case 'presenceChairFive':
+      return {
+        ...ui,
+        view: 'tables',
+        people: [...SIX, NGOZI, ...NEXT_FOUR.slice(0, 2)],
+        presence: 'overflow',
+        rings: {
+          t6: [PRIYA, SIX[2]!, SIX[3]!, SIX[5]!, NGOZI].map((who) => ({ who, seat: 0 })),
+          t4: NEXT_FOUR.slice(0, 2).map((who) => ({ who })),
+        },
       };
     case 'presenceBothTables':
       return {
@@ -1239,6 +1329,31 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [PRIYA, SADE],
         bar: { kind: 'amber', words: say(SW.race, { name: 'Lucía Ortega' }) },
       };
+    case 'raceSeated': {
+      const room = moved(plan, 't2', {
+        chairs: byId(plan, 't2').chairs.map((chair, index) =>
+          index === 9 ? { state: 'empty' } : chair,
+        ),
+      });
+      const next = seated(room, ui.tray, 'lucia', 't2');
+      const t2 = byId(next.plan, 't2');
+      const chair = t2.chairs.findIndex((one) => one.who === 'Lucía Ortega');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: next.tray,
+        picked: MOVING,
+        moving: { table: 't2', chair },
+        hover: 't2',
+        people: [PRIYA, SADE],
+        bar: {
+          kind: 'amber',
+          words: say(SW.raceSeated, { name: 'Lucía Ortega', place: t2.name }),
+        },
+      };
+    }
     case 'tableGuests':
       return { ...ui, tab: 'seat', chosen: ['t4'] };
     case 'moveAll':
@@ -1509,9 +1624,9 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, print: { ...ui.print, open: true } };
     case 'printA4':
     case 'printLetter': {
-      const usual = state === 'printA4' ? 'A4' : 'Letter';
+      const country = state === 'printA4' ? 'NG' : 'US';
 
-      return { ...ui, print: { ...ui.print, open: true, paper: usual, usual } };
+      return { ...ui, print: { ...ui.print, open: true, paper: usualPaper(country), country } };
     }
     case 'printPreparing':
       return {
@@ -1525,16 +1640,23 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         print: { ...ui.print, open: true, docs: { ...NO_DOCS, floorPng: 'done' } },
       };
+    case 'printWhoPreparing':
+      return {
+        ...ui,
+        print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'preparing' } },
+      };
+    case 'printWhoDone':
+      return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'done' } } };
     case 'printFailed':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, cards: 'failed' } } };
     case 'printReadOnly':
       return { ...ui, readOnly: true, people: [YOU], print: { ...ui.print, open: true } };
     case 'paperFloor':
-      return { ...ui, paper: 'floor' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floor' };
     case 'paperFloorLetter':
-      return { ...ui, paper: 'floorLetter' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLetter' };
     case 'paperFloorImage':
-      return { ...ui, paper: 'floorImage' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorImage' };
     case 'paperFeatures':
       return { ...ui, plan: printedRoom(plan), paper: 'floor' };
     case 'paperFeaturesLetter':
@@ -1553,6 +1675,14 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: hemmedPillar(plan), paper: 'floor' };
     case 'paperFeaturesEdge':
       return { ...ui, plan: edgePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpacePillar':
+      return { ...ui, plan: spacePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpaceTaken':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floor' };
+    case 'paperFeaturesSpaceLetter':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floorLetter' };
+    case 'paperFeaturesSpaceBoxed':
+      return { ...ui, plan: boxedPillar(plan), paper: 'floor' };
     case 'paperFeaturesCorner':
       return { ...ui, plan: cornerPillar(plan), paper: 'floor' };
     case 'paperFeaturesDense':
@@ -1591,7 +1721,14 @@ export function seedOf(state: SeatingState | null): Ui {
       return {
         ...ui,
         plan: namedGrid(),
-        print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+        print: {
+          ...ui.print,
+          open: true,
+          paper: 'Letter',
+          country: 'US',
+          tooDense: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
       };
     case 'partsA4':
       return { ...ui, plan: denseHall(), paper: 'parts' };
@@ -1609,6 +1746,12 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: gridHall(180), paper: 'parts' };
     case 'partsImage':
       return { ...ui, plan: denseHall(), paper: 'partsImage' };
+    case 'partsFeatures':
+      return { ...ui, plan: partedHall(), paper: 'parts' };
+    case 'partsMiddleFeature':
+      return { ...ui, plan: middlePillarHall(), paper: 'parts' };
+    case 'partsOnCut':
+      return { ...ui, plan: cutHall(), paper: 'parts' };
     case 'partsRefused':
       return {
         ...ui,
@@ -1637,9 +1780,117 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'card' };
     case 'paperCardTop':
       return { ...ui, paper: 'cardTop' };
+    case 'paperWho':
+      return { ...ui, paper: 'who' };
+    case 'paperWhoLetter':
+      return { ...ui, paper: 'whoLetter' };
+    case 'paperWhoEnd':
+      return { ...ui, paper: 'whoEnd' };
+    case 'paperWhoEndLetter':
+      return { ...ui, paper: 'whoEndLetter' };
+    case 'paperWhoNobody':
+    case 'paperWhoNobodyLetter':
+      return {
+        ...ui,
+        ...nobodySeated(ui),
+        paper: state === 'paperWhoNobody' ? 'whoNobody' : 'whoNobodyLetter',
+      };
+    case 'paperWhoGuests':
+    case 'paperWhoGuestsLetter':
+      return {
+        ...ui,
+        ...companionsSeated(ui),
+        paper: state === 'paperWhoGuests' ? 'whoGuests' : 'whoGuestsLetter',
+      };
+    case 'paperListsLongWord':
+      return { ...ui, paper: 'listsLongWord' };
+    case 'paperFloorLongWord':
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLongWord' };
+    case 'paperFloorLongWordLetter':
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLongWordLetter' };
+    case 'paperWhoLongWord':
+      return { ...ui, paper: 'whoLongWord' };
+    case 'paperWhoLongWordLetter':
+      return { ...ui, paper: 'whoLongWordLetter' };
+    case 'paperWhoLongWordEnd':
+      return { ...ui, paper: 'whoLongWordEnd' };
+    case 'paperWhoLongWordEndLetter':
+      return { ...ui, paper: 'whoLongWordEndLetter' };
+    case 'paperCardLongWord':
+      return { ...ui, paper: 'cardLongWord' };
+    case 'paperCardLongWordLetter':
+      return { ...ui, paper: 'cardLongWordLetter' };
+    case 'paperCardLongWordName':
+      return { ...ui, paper: 'cardLongWordName' };
+    case 'paperCardLongWordNameLetter':
+      return { ...ui, paper: 'cardLongWordNameLetter' };
+    case 'paperCardTopLetter':
+      return { ...ui, paper: 'cardTopLetter' };
+    case 'paperCardWords':
+      return { ...ui, paper: 'cardWords' };
+    case 'paperCardWordsLetter':
+      return { ...ui, paper: 'cardWordsLetter' };
+    case 'paperCardCjk':
+      return { ...ui, paper: 'cardCjk' };
+    case 'paperCardCjkLetter':
+      return { ...ui, paper: 'cardCjkLetter' };
+    case 'paperCardHangul':
+      return { ...ui, paper: 'cardHangul' };
+    case 'paperCardHangulLetter':
+      return { ...ui, paper: 'cardHangulLetter' };
     default:
       return choosingSeed(state, ui);
   }
+}
+
+/** sc-5031: every chair emptied and its guest back in the tray, so the head still counts everyone coming. */
+function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const freed = freedFrom(ui.plan.items).map((party) =>
+    party.name === 'Sofia Rossi' ? { ...party, reply: 'notSure' as const } : party,
+  );
+
+  return {
+    plan: {
+      ...ui.plan,
+      items: ui.plan.items.map((item) => ({
+        ...item,
+        chairs: item.chairs.map((chair) =>
+          chair.state === 'taken' || chair.state === 'held' ? { state: 'empty' as const } : chair,
+        ),
+      })),
+    },
+    tray: [...ui.tray, ...freed],
+  };
+}
+
+/** sc-5031: Kwame Mensah beside his unnamed companion at Table 10, and Amaka Eze's two unnamed companions seated without her, in Row A and at Table 8. */
+function companionsSeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const seat = (id: string, at: number, who: Chair) => (item: Item) =>
+    item.id !== id
+      ? item
+      : {
+          ...item,
+          chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)),
+        };
+  const guestOf = (name: string, party: string): Chair => ({
+    state: 'taken',
+    who: say(SW.guestOf, { name }),
+    party,
+    unnamed: true,
+  });
+  const items = [
+    seat('t10', 1, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }),
+    seat('t10', 2, guestOf('Kwame Mensah', 'kwame')),
+    seat('t8', 6, guestOf('Amaka Eze', 'amaka')),
+    seat('rowA', 5, guestOf('Amaka Eze', 'amaka')),
+  ].reduce((now, step) => now.map(step), ui.plan.items);
+
+  return {
+    plan: { ...ui.plan, items },
+    tray: ui.tray
+      .filter((party) => party.id !== 'kwame')
+      .map((party) => (party.id === 'amaka' ? { ...party, companions: [] } : party)),
+  };
 }
 
 const SIX_TABLES = ['t1', 't2', 't3', 't4', 't5', 't6'];

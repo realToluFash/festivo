@@ -33,6 +33,11 @@ class Invoice
     #[ORM\Column(type: Types::STRING, length: 255, unique: true)]
     private string $providerRef;
 
+    /** The organisation whose subscription it bills, which may since have left the account (sc-3944); null for a pack or a contract. */
+    #[ORM\ManyToOne(targetEntity: Organisation::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Organisation $organisation = null;
+
     #[ORM\Column(type: Types::STRING, length: 64)]
     private string $number;
 
@@ -100,6 +105,16 @@ class Invoice
     public function getBillingAccount(): BillingAccount
     {
         return $this->billingAccount;
+    }
+
+    public function getOrganisation(): ?Organisation
+    {
+        return $this->organisation;
+    }
+
+    public function forOrganisation(Organisation $organisation): void
+    {
+        $this->organisation = $organisation;
     }
 
     public function getProviderRef(): string

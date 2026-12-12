@@ -14,7 +14,6 @@ import {
 } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   type GestureResponderEvent,
   type LayoutChangeEvent,
   Modal,
@@ -32,6 +31,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  DIALOG_WIDTH,
   LAYER_WIDTH,
   sheetDragCloses,
   sheetDragSpeed,
@@ -39,7 +39,6 @@ import {
   sheetTouchHolds,
   sheetKeysCover,
   sheetPadding,
-  sheetUnderKeys,
   sheetWindows,
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -49,9 +48,9 @@ import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
-import { useKeyboardTop, useKeysUp } from './keyboardWatch.ts';
+import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
-import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { type ScreenReaderTarget, moveFocusBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
@@ -157,12 +156,11 @@ function SheetFrame({
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
-  const underKeys = sheetUnderKeys(Platform.OS, phone);
   const keysUp = useKeysUp();
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
-  const keysTop = useKeyboardTop();
-  const keysCover = sheetKeysCover({ underKeys, keysUp, windowHeight, keysTop });
-  const padding = sheetPadding({ phone, keysCover, insets });
+  const keysTop = useKeyboardTopAhead();
+  const keysCover = sheetKeysCover({ keysUp, windowHeight, keysTop });
+  const padding = sheetPadding({ phone, docks, keysCover, insets });
   useFocusBack(open, opener);
   const reduced = useReducedMotion();
   const [onScreen, setOnScreen] = useState(false);
@@ -211,11 +209,9 @@ function SheetFrame({
     >
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
       <EscapeAsBack />
-      {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
-      <KeyboardAvoidingView
+      {/* A modal is its own window: neither iOS nor Android, with the props above, resizes it for the keyboard. */}
+      <View
         style={styles.fill}
-        behavior="padding"
-        enabled={!underKeys}
         onLayout={(event) => {
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
@@ -259,7 +255,7 @@ function SheetFrame({
                 ? {
                     paddingTop: insets.top,
                     paddingRight: insets.right,
-                    paddingBottom: insets.bottom,
+                    paddingBottom: padding.frameBottom,
                   }
                 : { paddingBottom: padding.frameBottom },
               frame,
@@ -279,13 +275,9 @@ function SheetFrame({
               </StripHeld.Provider>
             </Drags.Provider>
             {drags && <View style={styles.grabber} pointerEvents="none" />}
-            {/* The avoiding view's padding can stop short of the keys as they rise, so card shows there, never the screen. */}
-            {phone && !underKeys && (
-              <View style={[styles.skirt, { height }]} pointerEvents="none" />
-            )}
           </Animated.View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -643,7 +635,7 @@ export function useSheetRevealed(): boolean {
   return useContext(Revealed);
 }
 
-/** Hands screen reader focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
+/** Hands focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
 export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget | null>): void {
   const wasOpen = useRef(open);
 
@@ -652,7 +644,7 @@ export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget
     wasOpen.current = open;
     if (!closed) return;
 
-    const focus = setTimeout(() => moveScreenReaderFocus(opener.current), SETTLED_MS);
+    const focus = setTimeout(() => moveFocusBack(opener.current), SETTLED_MS);
 
     return () => clearTimeout(focus);
   }, [open, opener]);
@@ -689,7 +681,7 @@ const styles = StyleSheet.create({
   frameTablet: {
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 480,
+    maxWidth: DIALOG_WIDTH,
     borderRadius: tokens.radiusCardPhone,
   },
   frameWide: { maxWidth: LAYER_WIDTH },
@@ -718,11 +710,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   stripScrolled: { borderBottomColor: tokens.colorBorder },
-  skirt: {
-    position: 'absolute',
-    top: '100%',
-    left: -1,
-    right: -1,
-    backgroundColor: tokens.colorCard,
-  },
 });

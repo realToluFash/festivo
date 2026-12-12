@@ -10,6 +10,7 @@ use App\Domain\User\UserRegistrar;
 use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\TextPayer;
 use App\Integrations\Twilio\TwilioSignature;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
@@ -169,7 +170,7 @@ final class SmsKeywordsTest extends ApiTestCase
     {
         $signature = self::service(TwilioSignature::class);
 
-        return $signature->of($signature->url(self::PATH), $fields);
+        return $signature->of($signature->url(self::PATH), $fields, TextPayer::Organisation);
     }
 
     /** @param array<string, string> $fields */

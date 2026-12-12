@@ -14,63 +14,29 @@ use App\AI\Model\Turn;
 use App\AI\SystemPrompt;
 use App\Enum\AssistantContext;
 use App\Integrations\Anthropic\AnthropicAssistant;
+use App\Tests\Traits\RunsReplayServer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psl\Async;
-use Psl\DateTime\Duration;
-use Psl\File;
-use Psl\Filesystem;
 use Psl\Str;
-use Psl\TCP;
 use Psr\Log\NullLogger;
-use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Throwable;
 
 final class AgentGatewayContractTest extends TestCase
 {
-    /** @var resource|null */
-    private static $server;
+    use RunsReplayServer;
 
     private static int $port;
 
-    /** @var non-empty-string */
-    private static string $log;
-
     public static function setUpBeforeClass(): void
     {
-        $listener = TCP\listen('127.0.0.1');
-        self::$port = $listener->getLocalAddress()->port ?? throw new RuntimeException('No free port.');
-        $listener->close();
-
-        $router = \dirname(__DIR__) . '/Fixtures/AgentGateway/replay.php';
-        self::$log = Filesystem\create_temporary_file(prefix: 'agent-gateway-replay-');
-        self::$server = \proc_open(
-            ['php', '-S', '127.0.0.1:' . self::$port, $router],
-            [1 => ['file', '/dev/null', 'w'], 2 => ['file', self::$log, 'w']],
-            $pipes,
-        ) ?: throw new RuntimeException('The replay server did not start.');
-
-        for ($i = 0; $i < 100; ++$i) {
-            if (Str\contains(File\read(self::$log), 'started')) {
-                return;
-            }
-
-            Async\sleep(Duration::milliseconds(100));
-        }
-
-        throw new RuntimeException('The replay server is not listening.');
+        self::$port = self::startReplay(\dirname(__DIR__) . '/Fixtures/AgentGateway/replay.php');
     }
 
     public static function tearDownAfterClass(): void
     {
-        if (null !== self::$server) {
-            \proc_terminate(self::$server);
-            \proc_close(self::$server);
-        }
-
-        Filesystem\delete_file(self::$log);
+        self::stopReplay();
     }
 
     protected function tearDown(): void
@@ -114,8 +80,8 @@ final class AgentGatewayContractTest extends TestCase
         self::assertSame($fromAnthropic->toolCall?->name, $fromGateway->toolCall?->name);
         self::assertSame($fromAnthropic->toolCall?->args, $fromGateway->toolCall?->args);
         self::assertSame(null === $fromAnthropic->text, null === $fromGateway->text);
-        self::assertGreaterThan(0, $fromGateway->inputTokens);
-        self::assertGreaterThan(0, $fromGateway->outputTokens);
+        self::assertGreaterThan(0, $fromGateway->tokens->input);
+        self::assertGreaterThan(0, $fromGateway->tokens->output);
     }
 
     #[Test]

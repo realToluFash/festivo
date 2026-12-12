@@ -40,6 +40,29 @@ final class GuestNeedRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /**
+     * The codes alone, by whose they are, without loading a GuestNeed: a list's worth of them would not fit in a request beside it (sc-131206).
+     *
+     * @param list<Guest> $guests
+     *
+     * @return list<array{guest: string, kind: NeedKind, code: string}>
+     */
+    public function findCodesFor(array $guests): array
+    {
+        if ([] === $guests) {
+            return [];
+        }
+
+        $rows = $this->createQueryBuilder('n')
+            ->select('IDENTITY(n.guest) AS guest', 'n.kind AS kind', 'n.code AS code')
+            ->where('n.guest IN (:guests)')
+            ->setParameter('guests', $guests)
+            ->getQuery()
+            ->getArrayResult();
+
+        return Vec\map($rows, static fn (mixed $row): array => Type\shape(['guest' => Type\string(), 'kind' => Type\instance_of(NeedKind::class), 'code' => Type\string()])->coerce($row));
+    }
+
     public function removeFor(Guest $guest): void
     {
         $this->createQueryBuilder('n')

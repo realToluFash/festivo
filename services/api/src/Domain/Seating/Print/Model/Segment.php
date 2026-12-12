@@ -126,7 +126,12 @@ final readonly class Segment
         $dx = $this->to->x - $this->from->x;
         $dy = $this->to->y - $this->from->y;
         $length = $dx * $dx + $dy * $dy;
-        $t = 0.0 === $length ? 0.0 : Math\maxva(0.0, Math\minva(1.0, (($point->x - $this->from->x) * $dx + ($point->y - $this->from->y) * $dy) / $length));
+        $along = 0.0 === $length ? 0.0 : (($point->x - $this->from->x) * $dx + ($point->y - $this->from->y) * $dy) / $length;
+        $t = match (true) {
+            $along < 0.0 => 0.0,
+            $along > 1.0 => 1.0,
+            default => $along,
+        };
 
         return Math\sqrt(($this->from->x + $t * $dx - $point->x) ** 2 + ($this->from->y + $t * $dy - $point->y) ** 2);
     }

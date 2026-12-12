@@ -24,10 +24,12 @@ import {
   ledBy,
   offeredFor,
 } from './handover.ts';
-import { focusWhenFree, useDeskSplit } from '../layers.ts';
+import { focusLost, focusWhenFree, useDeskSplit } from '../layers.ts';
 import { ClaimDialog, InviteDialog, RecoveryAsk, RequestDialog } from './MembersDialogs.tsx';
 import { PersonPage, RoleDialog } from './MembersPerson.tsx';
 import { At320 } from './WrapAction.tsx';
+import { SupportReference } from './SupportReference.tsx';
+import { referenceOf } from './supportReference.ts';
 import './members.css';
 import {
   approvalRoles,
@@ -48,6 +50,7 @@ import {
   isShown,
   type Load,
   LOSES,
+  MANAGED_REFUSAL,
   membersCard,
   type MembersDialog,
   membersStart,
@@ -126,6 +129,8 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
   const [event, setEvent] = useState(start.event);
   const [notice, setNotice] = useState(start.notice);
   const [claim, setClaim] = useState(start.claim);
+  /** Become the owner refused as managed: shown under the card, said again at each press. */
+  const [refused, setRefused] = useState(start.managed == null ? null : { at: 0 });
   const [dialog, setDialog] = useState<MembersDialog | null>(start.dialog);
   const [proved, setProved] = useState(false);
   const [leads, setLeads] = useState(start.leads);
@@ -182,6 +187,8 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
     moved.current = false;
     if (toSays.current) focusWhenFree(cardWords);
     else if (!split || open == null) document.querySelector<HTMLElement>('.desk-main h1')?.focus();
+    else if (focusLost())
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
     toSays.current = false;
   }, [open, split]);
 
@@ -221,6 +228,7 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
         setNotice(null);
         return setFilter('former');
       case 'become':
+        if (start.managed != null) return setRefused({ at: Date.now() });
         setClaim('open');
         return setDialog({ kind: 'claim', check: 'resting', copied: null, ask: false });
       case 'check':
@@ -402,6 +410,15 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
       <DemoOffline />
       <TitleRow title="Members" action={invite} bell={<DemoBell tell={tell} />} />
       <MembersCard card={card} onStep={step} />
+      {claim === 'unclaimed' && refused != null && start.managed != null && (
+        <div key={refused.at} className="demo-claim-refused">
+          <p className="desk-error" role="alert">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {MANAGED_REFUSAL}
+          </p>
+          <SupportReference reference={referenceOf(start.managed.correlationId)} desk />
+        </div>
+      )}
       {claim === 'found' && (
         <TextAction label="Withdraw my claim" onClick={() => setDialog({ kind: 'withdraw' })} />
       )}

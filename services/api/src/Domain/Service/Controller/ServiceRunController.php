@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Service\Controller;
 
+use App\Domain\Service\HowItsGoing;
 use App\Domain\Service\Model\FireScope;
 use App\Domain\Service\ServiceRoom;
 use App\Domain\Service\ServiceRunner;
@@ -38,6 +39,7 @@ final readonly class ServiceRunController
         private ServiceRoom $serviceRoom,
         private ServiceRunner $serviceRunner,
         private TranslatorInterface $translator,
+        private HowItsGoing $howItsGoing,
     ) {
     }
 
@@ -47,6 +49,14 @@ final readonly class ServiceRunController
     public function room(string $eventId): JsonResponse
     {
         return $this->answered($this->event($eventId));
+    }
+
+    /** How it's going (sc-34107): the floor lead's figures, worked out here and never counted on a device. */
+    #[Route('/api/events/{eventId}/service/how-its-going', name: 'service_how_its_going', methods: ['GET'])]
+    #[InEvent(Permission::ServiceManage)]
+    public function howItsGoing(string $eventId): JsonResponse
+    {
+        return new JsonResponse($this->howItsGoing->of($this->event($eventId)));
     }
 
     #[Route('/api/events/{eventId}/service/start', name: 'service_run_start', methods: ['POST'])]

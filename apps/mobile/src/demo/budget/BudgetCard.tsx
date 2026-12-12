@@ -8,7 +8,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
 import { Glass } from '../../components/TodayCover.tsx';
 import type { Shown } from '../events/EventsModel.ts';
-import type { CeilingState } from './BudgetModel.ts';
+import { figureLine, type CeilingState } from './BudgetModel.ts';
 import { CeilingMark, RingMark } from './BudgetParts.tsx';
 import { W, say } from './BudgetWords.ts';
 
@@ -54,12 +54,13 @@ function Card({
   );
 }
 
-/** A's card: the ceiling's state and the count as glass tags, the range, its sentence, and the one thing that needs you. */
+/** A's card: the ceiling's state and the count as glass tags, the figures and what they mean, and the one thing that needs you. */
 export function BudgetCard({
   event,
   state,
   notPriced,
-  range,
+  low,
+  high,
   says,
   step,
 }: {
@@ -67,7 +68,9 @@ export function BudgetCard({
   /** None while the event has no ceiling of its own (sc-90). */
   state: CeilingState | null;
   notPriced: number;
-  range: string;
+  /** Settled and if everybody comes, as printed: equal, the card reads one figure (sc-149071). */
+  low: string;
+  high: string;
   says: string | null;
   step: { label: string; onPress: () => void; ref?: Ref<ViewInstance> } | null;
 }) {
@@ -89,8 +92,8 @@ export function BudgetCard({
           />
         )}
       </View>
-      <CardSays text={range} size={FIGURE[layout]} heading />
-      <OnCard text={W.rangeLine} />
+      <CardSays text={say.range(low, high)} size={FIGURE[layout]} heading />
+      <OnCard text={figureLine(low, high)} />
       {says != null && <OnCard text={says} strong />}
     </Card>
   );
@@ -122,6 +125,7 @@ export function PayersCard({
       <View style={styles.tags}>
         <CardTag word={count} />
       </View>
+      <OnCard text={W.hasAPayer} />
       <CardSays text={has} size={28} heading />
       <OnCard text={line} />
     </Card>

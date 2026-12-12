@@ -1,5 +1,14 @@
 import type { LedEvent } from '@soirely/api-client';
-import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Keyboard,
@@ -24,6 +33,7 @@ import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { EventThumb } from './EventThumb.tsx';
 import { Glyph } from './Glyph.tsx';
+import { answered, type LeadsCheck, left, tapped, triedAgain } from './leadsCheck.ts';
 import { Search } from './OrgDropDown.tsx';
 import { ReadOut, useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS, WithWindowOrigin } from './Screen.tsx';
@@ -61,48 +71,96 @@ export interface HandoverWords {
   verb: { label: string; testID: string; removes: boolean };
   busy: string;
   failed: string;
-  checking: string;
-  notLoaded: string;
 }
 
-/** The work list and whoever may take it, read each time the Ask opens: active members, never the one leaving. Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
-export function useWork(
+export interface LeadsWork {
+  check: LeadsCheck;
+  /** The list last read in full; null until the first is in. */
+  work: Work | null;
+  tap: () => void;
+  tryAgain: () => void;
+  /** The failed Ask's way back: nothing is read. */
+  close: () => void;
+  /** Reads the list again under the open Ask, which keeps the one it shows until the new one is in. */
+  reread: () => void;
+}
+
+/** The work list and whoever may take it, read on the opener's own row before its Ask opens: active members, never the one leaving. `onIn` opens the Ask whole once the list is in; going elsewhere, or to someone else, while it checks opens nothing (sc-120407). Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
+export function useLeadsCheck(
   organisation: string,
   departing: string | 'self',
-  active: boolean,
-): { work: Work; retry: () => void } {
-  const [work, setWork] = useState<Work>({ state: 'checking' });
-  const [asked, setAsked] = useState(0);
-
-  const [wasActive, setWasActive] = useState(active);
-  if (wasActive !== active) {
-    setWasActive(active);
-    if (active) setWork({ state: 'checking' });
-  }
+  {
+    asking,
+    onIn,
+    onLost,
+  }: {
+    asking: boolean;
+    onIn: () => void;
+    /** A reread under the open Ask failed: it closes, and the failed Ask opens. */
+    onLost: () => void;
+  },
+): LeadsWork {
+  const [check, setCheck] = useState<LeadsCheck>('idle');
+  const [work, setWork] = useState<Work | null>(null);
+  const now = useRef<LeadsCheck>('idle');
+  const asked = useRef(0);
+  const host = useRef({ asking, onIn, onLost });
 
   useEffect(() => {
-    if (!active) return;
-    let live = true;
+    host.current = { asking, onIn, onLost };
+  });
+
+  const move = useCallback((next: LeadsCheck) => {
+    now.current = next;
+    setCheck(next);
+  }, []);
+
+  const drop = useCallback(() => {
+    asked.current += 1;
+    move(left(now.current));
+  }, [move]);
+
+  useEffect(() => drop, [organisation, departing, drop]);
+  useFocusEffect(useCallback(() => drop, [drop]));
+
+  function read(underAsk: boolean): void {
+    asked.current += 1;
+    const ask = asked.current;
 
     workOf(organisation, departing)
       .then((loaded) => {
-        if (live) setWork({ state: 'loaded', ...loaded });
+        if (asked.current !== ask) return;
+        setWork(loaded);
+        const { check: next, opens } = answered(now.current, true);
+        move(next);
+        if (opens) host.current.onIn();
       })
       .catch(() => {
-        if (live) setWork({ state: 'notLoaded' });
+        if (asked.current !== ask) return;
+        if (!underAsk) {
+          move(answered(now.current, false).check);
+        } else if (host.current.asking) {
+          host.current.onLost();
+          move('notLoaded');
+        }
       });
+  }
 
-    return () => {
-      live = false;
-    };
-  }, [organisation, departing, asked, active]);
+  function start(next: LeadsCheck): void {
+    if (next === now.current) return;
+    move(next);
+    read(false);
+  }
 
   return {
+    check,
     work,
-    retry: () => {
-      setWork({ state: 'checking' });
-      setAsked((now) => now + 1);
+    tap: () => start(tapped(now.current)),
+    tryAgain: () => start(triedAgain(now.current)),
+    close: () => {
+      if (now.current === 'notLoaded') move('idle');
     },
+    reread: () => read(true),
   };
 }
 
@@ -112,7 +170,7 @@ function followKeys({ duration, easing }: KeyboardEvent): void {
 
 const stay = () => {};
 
-/** Members' one Ask with the handover in it (sc-614, A): who leads what, who takes them, what will move. Before the list is in it has its way back and no verb. */
+/** Members' one Ask with the handover in it (sc-614, A): who leads what, who takes them, what will move. It opens only once the list is in (sc-120407). */
 export function HandoverAsk({
   open,
   opener,
@@ -126,7 +184,6 @@ export function HandoverAsk({
   onPick,
   onKeep,
   onConfirm,
-  onRetry,
   testID,
 }: {
   open: boolean;
@@ -143,7 +200,6 @@ export function HandoverAsk({
   onPick: (to: string | null) => void;
   onKeep: () => void;
   onConfirm: () => void;
-  onRetry: () => void;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -164,10 +220,8 @@ export function HandoverAsk({
   const field = useRef<TextInputInstance>(null);
   const pickedRow = useRef<ViewInstance>(null);
   const curve = useRef<KeyboardEvent | null>(null);
-  const loaded = work.state === 'loaded' ? work : null;
-  const offered = loaded?.offered ?? [];
-  const viewer = loaded?.viewer ?? null;
-  const count = loaded?.events.length ?? 0;
+  const { offered, viewer } = work;
+  const count = work.events.length;
   const busy = sending === 'sending';
   const searching = offered.length > SEARCH_ABOVE;
   const typed = searching ? query.trim() : '';
@@ -263,27 +317,6 @@ export function HandoverAsk({
     onPick(id);
     closeMenu();
   }
-
-  if (loaded == null)
-    return (
-      <Ask
-        open={open}
-        opener={opener}
-        title={words.title}
-        line={words.tail}
-        body={work.state === 'checking' ? <Checking words={words.checking} /> : undefined}
-        failed={work.state === 'notLoaded' ? words.notLoaded : null}
-        keep={words.keep}
-        confirm={
-          work.state === 'notLoaded'
-            ? { label: t('handover.tryAgain'), testID: `${testID}.tryAgain`, removes: false }
-            : null
-        }
-        onKeep={onKeep}
-        onConfirm={onRetry}
-        testID={testID}
-      />
-    );
 
   if (count === 0)
     return (
@@ -424,7 +457,7 @@ export function HandoverAsk({
             onPress={() => anchorUnder(button, setMenuAt)}
             testID={`${testID}.taker`}
           />
-          <WillMove events={loaded.events} />
+          <WillMove events={work.events} />
           <Text size={15} weight="medium" style={[styles.secondary, styles.line]}>
             {words.tail}
           </Text>
@@ -451,6 +484,61 @@ export function HandoverAsk({
       }}
       over={menu}
       origin={askOrigin}
+      testID={testID}
+    />
+  );
+}
+
+/** The list did not come: the failed line and Try again in the body, and only the way back in the row, so no verb lands where either was (sc-120407). */
+export function NotLoadedAsk({
+  open,
+  opener,
+  title,
+  line,
+  failed,
+  keep,
+  onKeep,
+  onTryAgain,
+  testID,
+}: {
+  open: boolean;
+  opener: RefObject<ScreenReaderTarget | null>;
+  title: string;
+  line: string;
+  failed: string;
+  keep: { label: string; testID: string };
+  onKeep: () => void;
+  onTryAgain: () => void;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Ask
+      open={open}
+      opener={opener}
+      title={title}
+      line={line}
+      body={
+        <View style={styles.notIn}>
+          <ReadOut words={failed} interrupts accessibilityRole="alert" style={styles.failed}>
+            <View style={styles.failedMark}>
+              <Glyph name="alert" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+            </View>
+            <Text size={15} weight="medium" style={styles.failedWords}>
+              {failed}
+            </Text>
+          </ReadOut>
+          <TextAction
+            label={t('handover.tryAgain')}
+            onPress={onTryAgain}
+            testID={`${testID}.tryAgain`}
+          />
+        </View>
+      }
+      keep={keep}
+      confirm={null}
+      onKeep={onKeep}
       testID={testID}
     />
   );
@@ -659,10 +747,13 @@ export function LeadsNotIn({
 export function LeadsBlock({
   events,
   onHandOver,
+  checking,
   handRef,
 }: {
   events: readonly LedEvent[];
   onHandOver: (() => void) | null;
+  /** Hand over now checking who may take them before its Ask opens (sc-120407). */
+  checking: string | null;
   handRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
@@ -676,6 +767,7 @@ export function LeadsBlock({
             ref={handRef}
             label={t('handover.handOverNow')}
             onPress={onHandOver}
+            checking={checking}
             testID="members.handOverNow"
           />
         )

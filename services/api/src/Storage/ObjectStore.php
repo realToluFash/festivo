@@ -118,6 +118,27 @@ final readonly class ObjectStore
         return $this->s3->getObject(['Bucket' => $this->privateBucket, 'Key' => $key])->getBody()->getChunks();
     }
 
+    public function readKept(string $key): string
+    {
+        return $this->s3->getObject(['Bucket' => $this->privateBucket, 'Key' => $key])->getBody()->getContentAsString();
+    }
+
+    /** @return list<string> the keys the private bucket holds under the prefix */
+    public function keptUnder(string $prefix): array
+    {
+        $keys = [];
+
+        foreach ($this->s3->listObjectsV2(['Bucket' => $this->privateBucket, 'Prefix' => $prefix])->getContents() as $object) {
+            $key = $object->getKey();
+
+            if (null !== $key) {
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
     public function discardKept(string $key): void
     {
         $this->delete($this->privateBucket, $key);

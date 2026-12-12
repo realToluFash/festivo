@@ -1,11 +1,11 @@
 import { callingCode } from '@soirely/domain';
-import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
-import { CodeField, Resend, fieldClass, useBusy } from './parts.tsx';
-import { COUNTRIES, SAMPLE, codeDigits } from './rules.ts';
+import { AfterResendWait, CodeField, Resend, useBusy } from './parts.tsx';
+import { COUNTRIES, SAMPLE } from './rules.ts';
 import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import {
   ANSWERS,
@@ -108,10 +108,10 @@ export function TextMeCard({
 
       if (answer === 'noAnswer') {
         set({ press: 'noAnswer', refusal: null });
-      } else if (cap != null || answer === 'suppressed') {
+      } else if (cap != null || answer === 'suppressed' || answer === 'country') {
         set({
           step: 'entering',
-          refusal: cap ?? 'suppressed',
+          refusal: cap ?? (answer === 'country' ? 'country' : 'suppressed'),
           press: null,
           pending: null,
           focus: 'number',
@@ -392,7 +392,9 @@ function NumberForm({
   const refusal =
     card.refusal == null
       ? null
-      : { suppressed: W.suppressed, today: W.today, link: W.link }[card.refusal];
+      : { suppressed: W.suppressed, country: W.noCountryPrice, today: W.today, link: W.link }[
+          card.refusal
+        ];
   const wrong = card.numberLine ?? refusal;
   const described = [wrong == null ? null : 'tm-number-line', 'tm-channel'].join(' ').trim();
 
@@ -403,7 +405,7 @@ function NumberForm({
 
   return (
     <form className="tm-form" noValidate onSubmit={submit}>
-      <div className={fieldClass(wrong != null)}>
+      <div className="demo-field">
         <label htmlFor="tm-number">{W.number}</label>
         <div className="tm-number-row">
           <select
@@ -499,6 +501,7 @@ function CodeStep({
   });
   const { code, line, dead } = check;
   const [busy, after] = useBusy();
+  const [sentAt] = useState(() => Date.now());
 
   function verify(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -548,7 +551,7 @@ function CodeStep({
             field={field}
             value={code}
             busy={busy}
-            shape={codeDigits}
+            boxed
             onChange={(typed) => {
               check.type(typed);
               onPress(null);
@@ -569,13 +572,15 @@ function CodeStep({
       )}
       {dead != null ? (
         <div className="tm-acts">
-          <button
-            className="button button-primary tm-button tm-primary"
-            type="button"
-            onClick={onResend}
-          >
-            {W.sendNew}
-          </button>
+          <AfterResendWait sentAt={dead === 'exhausted' ? sentAt : null}>
+            <button
+              className="button button-primary tm-button tm-primary"
+              type="button"
+              onClick={onResend}
+            >
+              {W.sendNew}
+            </button>
+          </AfterResendWait>
         </div>
       ) : (
         <Resend onResend={onResend} />

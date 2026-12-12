@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,11 +67,10 @@ afterEach(() => {
 describe('the guest’s page on the event’s day (sc-24381)', () => {
   it('is linked from the demo home under its own heading', SLOW, async () => {
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/demo'] })} />);
-    const head = await screen.findByRole(
-      'heading',
-      { level: 3, name: /on the event’s day/u },
-      SLOW,
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }, SLOW),
     );
+    const head = screen.getByRole('heading', { level: 3, name: /on the event’s day/u });
     const links = within(head.nextElementSibling as HTMLElement)
       .getAllByRole('link')
       .map((one) => one.getAttribute('href'));

@@ -7,6 +7,7 @@ namespace App\Tests\Unit;
 use App\Domain\Seating\Print\FeatureChips;
 use App\Domain\Seating\Print\InstrumentSans;
 use App\Domain\Seating\Print\MarginLine;
+use App\Domain\Seating\Print\Model\Bands;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
 use App\Domain\Seating\Print\Model\FeatureMark;
@@ -33,6 +34,61 @@ final class FeatureChipsTest extends TestCase
         self::assertSame('on', $chip->where);
         self::assertSame([300.0, 100.0], [$chip->x, $chip->y]);
         self::assertNull($chip->leader);
+    }
+
+    #[Test]
+    public function aChipWith06PtToSpareOnEverySideSitsOnItsFeatureInsideItsEdgeLine(): void
+    {
+        [$chip] = $this->place([$this->deep(172)]);
+
+        self::assertSame('on', $chip->where);
+        self::assertEqualsWithDelta(0.6, $chip->box()->y0 - 91.4, 1e-9, '0.6 pt in from the top of the outline, half the 1.2 pt line');
+    }
+
+    #[Test]
+    public function theSameChipWith05PtToSpareIsNotOnItsFeature(): void
+    {
+        [$chip] = $this->place([$this->deep(170)]);
+
+        self::assertNotSame('on', $chip->where);
+    }
+
+    #[Test]
+    public function aTurnedFeatureHoldsItsChipWith06PtToSpare(): void
+    {
+        [$chip] = $this->place([FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar'], FeatureShape::Rectangle, 3000, 1000, 172, 2000, 90, 0.1)]);
+
+        self::assertSame('on', $chip->where);
+    }
+
+    #[Test]
+    public function anOvalHoldsAChipOnlyWhenEveryCornerIs06PtFromItsOutlineNotFromAShrunkEllipse(): void
+    {
+        $oval = FeatureMark::fromCm(RoomFeatureKind::Area, ['Cake table'], FeatureShape::Oval, 3000, 1000, 2000, 200, 0, 0.1);
+
+        self::assertTrue($oval->holds(Box::around(300.0, 100.0, 102.0, 16.0)), 'corners 0.6 pt from the outline');
+        self::assertFalse($oval->holds(Box::around(300.0, 100.0, 104.0, 16.0)), 'corners 0.53 pt from it, inside the axes shrunk by 0.6 pt');
+    }
+
+    #[Test]
+    public function aTurnedOvalMeasuresItsCornersTheSameWay(): void
+    {
+        $oval = FeatureMark::fromCm(RoomFeatureKind::Area, ['Cake table'], FeatureShape::Oval, 3000, 1000, 200, 2000, 90, 0.1);
+
+        self::assertTrue($oval->holds(Box::around(300.0, 100.0, 102.0, 16.0)));
+        self::assertFalse($oval->holds(Box::around(300.0, 100.0, 104.0, 16.0)));
+    }
+
+    #[Test]
+    public function the80CmBarOfThe120TableSample176PtDeepHoldsBar(): void
+    {
+        $bar = FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar'], FeatureShape::Rectangle, 2050, 1200, 500, 80, 0, 0.22);
+
+        [$chip] = $this->place([$bar]);
+
+        self::assertEqualsWithDelta(17.6, $bar->l, 1e-9);
+        self::assertSame('on', $chip->where);
+        self::assertTrue($bar->holds($chip->box()));
     }
 
     #[Test]
@@ -467,6 +523,74 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function onAKeyedSheetTheFirstMarginNameTakesItsFirstClearLineAndTheLaterOneLeftWithNoneGoesToTheBand(): void
+    {
+        $labels = Vec\map([[6, 108, 589, 122], [34, 132, 572, 146], [29, 156, 640, 170], [15, 180, 571, 194], [-34, 204, 695, 218]], static fn (array $b): Box => new Box((float) $b[0], (float) $b[1], (float) $b[2], (float) $b[3]));
+        $features = [
+            FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar 1'], FeatureShape::Rectangle, 430, 153, 40, 3, 0, 1.0),
+            FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar 2'], FeatureShape::Rectangle, 559, 153, 40, 3, 0, 1.0),
+        ];
+        $sheet = new Sheet(600.0, 400.0, 126.0, 836.0, 6.0);
+        $bands = new Bands(-80.0, 480.0, [], false);
+
+        [$first, $later] = new FeatureChips($features, $labels, [], $sheet, $bands, keyed: true)->place();
+        [$unkeyedFirst, $unkeyedLater] = new FeatureChips($features, $labels, [], $sheet, $bands)->place();
+
+        self::assertSame(['margin', 'band'], [$first->where, $later->where]);
+        self::assertTrue($later->fits);
+        self::assertSame(['margin', 'margin'], [$unkeyedFirst->where, $unkeyedLater->where], 'a sheet that is not keyed keeps sc-110753\'s search ahead');
+        self::assertNotEquals($first->leader, $unkeyedFirst->leader, 'the search ahead gives the first name another line');
+    }
+
+    #[Test]
+    public function aPillarWhoseFirstSpotBesideCoversAWheelchairSpaceTakesTheNextSpotClearOfIt(): void
+    {
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30);
+
+        foreach ([false, true] as $keyed) {
+            [$plain] = new FeatureChips([$pillar], [], [], $this->sheet(), keyed: $keyed)->place();
+            $space = Box::around($plain->x, $plain->y, 44.0, 44.0);
+
+            [$chip] = new FeatureChips([$pillar], [], [], $this->sheet(), keyed: $keyed, spaces: [$space])->place();
+
+            self::assertSame('beside', $plain->where, 'with no space there, it sits just beside the pillar');
+            self::assertSame('beside', $chip->where);
+            self::assertFalse($chip->box()->crosses($space), 'the name covers the wheelchair space');
+            self::assertLessThanOrEqual(44.01, $chip->box()->gapTo($pillar->box), 'still just beside the pillar');
+        }
+    }
+
+    #[Test]
+    public function aChipMayTouchAWheelchairSpacesEdge(): void
+    {
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30);
+        [$plain] = $this->place([$pillar]);
+        $touching = new Box($plain->box()->x1, $plain->box()->y0 - 44.0, $plain->box()->x1 + 44.0, $plain->box()->y0);
+
+        [$chip] = new FeatureChips([$pillar], [], [], $this->sheet(), spaces: [$touching])->place();
+
+        self::assertSame([$plain->x, $plain->y], [$chip->x, $chip->y]);
+    }
+
+    #[Test]
+    public function aPillarWhoseEverySpotWithin44PtCoversAWheelchairSpaceOrANameIsNamedInTheMarginWithItsLineAndDot(): void
+    {
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30);
+        $label = new Box(200.0, 240.0, 400.0, 256.0);
+        $spaces = Vec\flat_map(Vec\range(0, 8), static fn (int $i): array => Vec\map(Vec\range(0, 5), static fn (int $j): Box => new Box(102.0 + 44 * $i, 90.0 + 44 * $j, 146.0 + 44 * $i, 134.0 + 44 * $j)));
+
+        foreach ([false, true] as $keyed) {
+            [$chip] = new FeatureChips([$pillar], [$label], [], $this->sheet(), keyed: $keyed, spaces: $spaces)->place();
+
+            self::assertSame('margin', $chip->where);
+            self::assertTrue($pillar->covers(Iter\last($chip->leader ?? []) ?? self::fail('no line')), 'the dot is on the pillar');
+            foreach ($spaces as $space) {
+                self::assertFalse($chip->box()->crosses($space), 'the name covers a wheelchair space');
+            }
+        }
+    }
+
+    #[Test]
     public function aMarginTooNarrowForTheNameReachesIntoThePapersLast12Pt(): void
     {
         $sheet = new Sheet(600.0, 400.0, 34.0, 842.0, 6.0);
@@ -548,6 +672,12 @@ final class FeatureChipsTest extends TestCase
                 self::assertFalse($line->cuts($label), 'the line runs through a table\'s name');
             }
         }
+    }
+
+    /** A 200 pt bar $depth tenths of a point deep, its name one line 16 pt tall. */
+    private function deep(int $depth): FeatureMark
+    {
+        return FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar'], FeatureShape::Rectangle, 3000, 1000, 2000, $depth, 0, 0.1);
     }
 
     private function bar(int $y): FeatureMark

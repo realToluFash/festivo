@@ -23,6 +23,7 @@ use App\Http\Exception\ApiException;
 use App\Realtime\CheckInSignal;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
+use App\Repository\ProposedSeatRepository;
 use App\Repository\SeatAssignmentRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
@@ -33,6 +34,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use Throwable;
 
 /**
  * @phpstan-type Chair array{place: SeatingTable|SeatingRow|SeatingSeat, seat: int}
@@ -54,6 +56,7 @@ final readonly class GuestSeater
         private TranslatorInterface $translator,
         private GuestPageSignal $guestPageSignal,
         private CheckInSignal $checkInSignal,
+        private ProposedSeatRepository $proposedSeatRepository,
     ) {
     }
 
@@ -63,12 +66,18 @@ final readonly class GuestSeater
             $this->refuseUnlessWaiting($guest);
             $current = $this->seatAssignmentRepository->findOneOf($guest);
 
-            if (null !== $current && null === $chair && $current->getPlaceId()->equals($place->getId())) {
+            if (null !== $current && null !== $chair && $current->getSeat() === $chair && $current->getPlaceId()->equals($place->getId())) {
+                throw $this->seatTaken($guest, ['takenBy' => $guest->getId()->toRfc4122()]);
+            }
+
+            $samePlace = null !== $current && null === $chair && $current->getPlaceId()->equals($place->getId());
+
+            if ($samePlace && $place instanceof SeatingSeat) {
                 return new Moved([], false);
             }
 
             $party = null === $current && null === $guest->getHost() && !$justGuest ? $this->unseatedCompanions($guest) : [];
-            $seats = $this->chairsFor($place, $guest, $chair, $guest, Iter\count($party) + 1);
+            $seats = $this->chairsFor($place, $samePlace ? null : $guest, $chair, $guest, Iter\count($party) + 1);
 
             $moves = [];
             foreach ([$guest, ...$party] as $index => $one) {
@@ -83,7 +92,7 @@ final readonly class GuestSeater
     {
         return $this->acting($event, $plan, $by, $guest, function () use ($guest, $other): Moved {
             $this->refuseUnlessWaiting($guest);
-            $theirs = $this->seatAssignmentRepository->findOneOf($other) ?? throw new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', parameters: ['{name}' => $this->nameOf($guest)]);
+            $theirs = $this->seatAssignmentRepository->findOneOf($other) ?? throw $this->seatTaken($guest);
             $mine = $this->seatAssignmentRepository->findOneOf($guest);
             $theirChair = self::chairOf($theirs);
 
@@ -126,7 +135,7 @@ final readonly class GuestSeater
     /** @param list<Move> $moves */
     public function undo(Event $event, SeatingPlan $plan, User $by, array $moves): Moved
     {
-        return $this->acting($event, $plan, $by, null, function () use ($moves): Moved {
+        return $this->acting($event, $plan, $by, null, keepProposal: true, plan: function () use ($moves): Moved {
             $guests = Vec\map($moves, static fn (array $move): Guest => $move['guest']);
             $now = $this->chairKeysOf($guests);
             $moving = Dict\from_keys(Vec\map($guests, static fn (Guest $guest): string => $guest->getId()->toRfc4122()), static fn (): bool => true);
@@ -217,7 +226,7 @@ final readonly class GuestSeater
     {
         $stayed = [];
 
-        $done = $this->acting($event, $plan, $by, null, function () use ($moves, $placeGone, &$stayed): Moved {
+        $done = $this->acting($event, $plan, $by, null, keepProposal: true, plan: function () use ($moves, $placeGone, &$stayed): Moved {
             $now = $this->chairKeysOf(Vec\map($moves, static fn (array $move): Guest => $move['guest']));
             $there = Vec\filter($moves, static fn (array $move): bool => ($now[$move['guest']->getId()->toRfc4122()] ?? null) === (null === $move['to'] ? null : self::keyOf($move['to'])));
             $moving = Dict\from_keys(Vec\map($there, static fn (array $move): string => $move['guest']->getId()->toRfc4122()), static fn (): bool => true);
@@ -312,19 +321,36 @@ final readonly class GuestSeater
             : throw new ApiException(ErrorCode::SeatingTableGone, 'seating.table_gone');
     }
 
-    /** @param callable(): Moved $plan */
-    private function acting(Event $event, SeatingPlan $seatingPlan, User $by, ?Guest $named, callable $plan): Moved
+    /**
+     * Auto-seat's Accept (sc-4019): `$plan` runs with the plan locked, and the guests it seats keep their proposed chairs, so Undo brings the proposal back.
+     *
+     * @param callable(): Moved $plan
+     */
+    public function seatProposed(Event $event, SeatingPlan $seatingPlan, User $by, callable $plan): Moved
+    {
+        return $this->acting($event, $seatingPlan, $by, null, keepProposal: true, plan: $plan);
+    }
+
+    /** @param callable(): Moved $plan a guest it moves leaves Auto-seat's proposal unless `$keepProposal` */
+    private function acting(Event $event, SeatingPlan $seatingPlan, User $by, ?Guest $named, callable $plan, bool $keepProposal = false): Moved
     {
         try {
-            $done = $this->entityManager->wrapInTransaction(function () use ($seatingPlan, $by, $plan): Moved {
+            $done = $this->entityManager->wrapInTransaction(function () use ($seatingPlan, $by, $plan, $keepProposal): Moved {
                 $this->entityManager->refresh($seatingPlan, LockMode::PESSIMISTIC_WRITE);
                 $done = $plan();
+
+                if (!$keepProposal) {
+                    foreach ($this->proposedSeatRepository->findOfGuests(Vec\map($done->moves, static fn (array $move): Guest => $move['guest'])) as $proposed) {
+                        $this->entityManager->remove($proposed);
+                    }
+                }
+
                 $this->settle($done->moves, $by);
 
                 return $done;
             });
         } catch (UniqueConstraintViolationException $taken) {
-            throw new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', previous: $taken, parameters: ['{name}' => null === $named ? '' : $this->nameOf($named)]);
+            throw null === $named ? new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', previous: $taken, parameters: ['{name}' => '']) : $this->seatTaken($named, previous: $taken);
         }
 
         $this->checkInSignal->send($event);
@@ -358,6 +384,26 @@ final readonly class GuestSeater
         }
 
         $this->entityManager->flush();
+    }
+
+    /** @param array<string, mixed> $members `nowAt` is added when a colleague has seated `$guest` (sc-145506) */
+    private function seatTaken(Guest $guest, array $members = [], ?Throwable $previous = null): ApiException
+    {
+        $at = $this->seatAssignmentRepository->findOneOf($guest);
+
+        if (null === $at) {
+            return new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', previous: $previous, members: $members, parameters: ['{name}' => $this->nameOf($guest)]);
+        }
+
+        $place = $at->getPlace();
+
+        return new ApiException(
+            ErrorCode::SeatingSeatTaken,
+            $place instanceof SeatingRow ? 'seating.seat_taken_seated_row' : 'seating.seat_taken_seated',
+            previous: $previous,
+            members: [...$members, 'nowAt' => [...self::refOf($place, $at->getSeat()), 'name' => self::placeName($place)]],
+            parameters: ['{name}' => $this->nameOf($guest), '{place}' => self::placeName($place)],
+        );
     }
 
     private function refuseUnlessWaiting(Guest $guest): void
@@ -411,7 +457,7 @@ final readonly class GuestSeater
             }
 
             if (Iter\contains_key($taken, $chair)) {
-                throw new ApiException(ErrorCode::SeatingSeatTaken, 'seating.seat_taken', members: ['takenBy' => $taken[$chair]->getId()->toRfc4122()], parameters: ['{name}' => $this->nameOf($lead)]);
+                throw $this->seatTaken($lead, ['takenBy' => $taken[$chair]->getId()->toRfc4122()]);
             }
 
             $after = Vec\filter($free, static fn (int $seat): bool => $seat >= $chair);

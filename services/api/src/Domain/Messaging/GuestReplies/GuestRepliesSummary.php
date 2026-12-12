@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestReplies;
 
 use App\Domain\Messaging\Audience\MemberAudienceResolver;
+use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\Interfaces\MealsNotChosenInterface;
 use App\Domain\Messaging\Interfaces\NotSeatedInterface;
 use App\Domain\Messaging\Model\Audience;
@@ -53,6 +54,9 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         private EventMuteRepository $eventMuteRepository,
         private MealsNotChosenInterface $mealsNotChosen,
         private NotSeatedInterface $notSeated,
+        /** @var Closure(): WaitingForCredits resolved only when a summary is rendered, as it reaches the registry through the automatic sends */
+        #[AutowireServiceClosure(WaitingForCredits::class)]
+        private Closure $waitingForCredits,
         private ClockInterface $clock,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
@@ -115,7 +119,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         ];
 
         foreach ($sections as $section) {
-            $body = [...$body, '', ...$this->section($section['event'], $section['tally'], $locale, $origin)];
+            $body = [...$body, '', ...$this->section($section['event'], $section['tally'], $recipient->id, $locale, $origin)];
         }
 
         $body = [
@@ -130,6 +134,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
             $this->subject($sections, $locale),
             Str\join($body, "\n"),
             unsubscribe: $this->guestRepliesUnsubscribe->url($recipient->id),
+            headed: true,
         );
     }
 
@@ -149,7 +154,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
     }
 
     /** @return list<string> */
-    private function section(Event $event, Model\GuestReplyTally $tally, string $locale, string $origin): array
+    private function section(Event $event, Model\GuestReplyTally $tally, Uuid $userId, string $locale, string $origin): array
     {
         $eventId = $event->getId()->toRfc4122();
         $lines = [$event->getName(), $this->guestReplyWording->date($event->getStartsAt(), $event->getTimeZone(), $locale)];
@@ -184,6 +189,13 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
             $lines[] = $this->guestReplyWording->line('guestReplies.email.flagged', [], $locale);
             $lines[] = $this->guestReplyWording->names($counts['flagged'], $locale);
             $lines[] = $this->guestReplyWording->line('guestReplies.email.flaggedFix', [], $locale);
+        }
+
+        $held = $this->canSee($event->getOrganisation()->getId(), $event, $userId, Permission::MessagesRead) ? ($this->waitingForCredits)()->toGuestsOn($event) : 0;
+
+        if ($held > 0) {
+            $lines[] = $this->guestReplyWording->line('guestReplies.email.waitingForCredits', ['count' => $held], $locale);
+            $lines[] = $this->guestReplyWording->line('guestReplies.email.waitingForCreditsNote', [], $locale);
         }
 
         $eventWeek = $this->inEventWeek($event);
@@ -239,9 +251,9 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
         return Vec\sort_by($sections, static fn (array $section): int => $section['event']->getStartsAt()->getTimestamp());
     }
 
-    private function canSee(Uuid $organisationId, Event $event, Uuid $userId): bool
+    private function canSee(Uuid $organisationId, Event $event, Uuid $userId, Permission $permission = Permission::GuestsRead): bool
     {
-        return null !== ($this->memberAudienceResolver)()->recipient(Audience::memberOfEvent($organisationId, $event->getId(), Permission::GuestsRead, $userId), $userId);
+        return null !== ($this->memberAudienceResolver)()->recipient(Audience::memberOfEvent($organisationId, $event->getId(), $permission, $userId), $userId);
     }
 
     private function lastSummaryAt(Uuid $organisationId, Uuid $userId): ?DateTimeImmutable

@@ -141,8 +141,31 @@ export function askedBy(
     : null;
 }
 
+/** sc-1363's tail for Not sure yet, in place of the reply's own and of Reply by's. */
+function askAgainTail(ask: NonNullable<Guest['askAgain']>, locale: string, t: TFunction): string {
+  if (ask.kind === 'wont') return t('guestList.wontBeAskedAgain');
+
+  return t(ask.kind === 'will' ? 'guestList.willBeAskedAgain' : 'guestList.askedAgain', {
+    date: formatWallDay(ask.on, locale),
+  });
+}
+
+function askAgainRow(
+  ask: NonNullable<Guest['askAgain']>,
+  reply: string,
+  locale: string,
+  t: TFunction,
+): string {
+  if (ask.kind === 'wont') return t('guestList.wontBeAskedAgainRow', { reply });
+
+  return t(ask.kind === 'will' ? 'guestList.willBeAskedAgainRow' : 'guestList.askedAgainRow', {
+    reply,
+    date: formatWallDay(ask.on, locale),
+  });
+}
+
 export function guestReplyBy(
-  guest: Pick<Guest, 'repliesReopened'>,
+  guest: Pick<Guest, 'repliesReopened' | 'askAgain'>,
   reply: ReplyWord,
   replies: GuestReplies,
   manages: boolean,
@@ -157,12 +180,18 @@ export function guestReplyBy(
   reply: string | null;
   asked: string | null;
 } {
-  const asked = askedBy(reply, replies, locale, t);
+  const ask = reply === 'maybe' ? (guest.askAgain ?? null) : null;
+  const asked = ask == null ? askedBy(reply, replies, locale, t) : askAgainTail(ask, locale, t);
   const word = t(REPLY_KEY[reply]);
   const replyLine =
-    asked == null
-      ? null
-      : t('guestList.askedBy', { reply: word, date: formatWallDay(replies.replyBy ?? '', locale) });
+    ask != null
+      ? askAgainRow(ask, word, locale, t)
+      : asked == null
+        ? null
+        : t('guestList.askedBy', {
+            reply: word,
+            date: formatWallDay(replies.replyBy ?? '', locale),
+          });
   const closed = replies.closedOn != null && reply !== 'notYetInvited';
   const reopened = guest.repliesReopened ?? null;
   const records = manages && reply !== 'notYetInvited' && (!closed || reopened != null);

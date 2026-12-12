@@ -102,7 +102,7 @@ class Run(unittest.TestCase):
                       mock.patch("soirely_queue.update.check", return_value=False),
                       mock.patch("soirely_queue.machine.free_gb", return_value=100.0),
                       mock.patch("soirely_queue.local.build_cache_gb", return_value=1.0),
-                      mock.patch("soirely_queue.local.open_docker")):
+                      mock.patch.dict("soirely_queue.desktop.DOCKER_DESKTOP", clear=True)):
             patch.start()
             self.addCleanup(patch.stop)
         runner.set_started(self.db, ["ops", "dev2", "lead"], True)
@@ -291,19 +291,25 @@ class Run(unittest.TestCase):
         self.assertFalse(store.held_by(self.db, "ops", ON_ZERO))
 
     def test_a_tick_wakes_docker_and_a_dry_run_or_a_pause_does_not(self):
-        with mock.patch("soirely_queue.local.wake_docker") as woke:
+        with mock.patch("soirely_queue.desktop.wake_docker") as woke, \
+                mock.patch("soirely_queue.desktop.probe_docker") as probed:
             self.run_once(dry_run=True)
             woke.assert_not_called()
+            probed.assert_not_called()
             self.run_once()
             woke.assert_called_once()
+            probed.assert_called_once()
             woke.reset_mock()
+            probed.reset_mock()
             store.set_meta(self.db, "paused", "now")
             self.run_once(ON_ZERO + MINUTE)
             woke.assert_not_called()
+            probed.assert_not_called()
             store.set_meta(self.db, "paused", "")
             shared.pause_everywhere(self.remote, "tolu-mac", ON_ZERO)
             self.run_once(ON_ZERO + 2 * MINUTE)
             woke.assert_not_called()
+            probed.assert_not_called()
 
     def test_a_drifted_claude_warns_every_run_and_notifies_once(self):
         self.config["claudeVersion"] = "2.1.300"
@@ -686,7 +692,7 @@ class Run(unittest.TestCase):
             self.run_once(clock=lambda: self.clock)
         slow = [line for line in self.said if line.startswith("tick took")]
         self.assertEqual(slow, ["tick took 31.0s: sync 31.0s (shortcut 30.0s, github 1.0s); "
-                                "local checks 0.0s; update and lease 0.0s; roles 0.0s"])
+                                "local checks 0.0s; update and lease 0.0s; roles 0.0s; docker probe 0.0s"])
 
     def test_a_quick_tick_says_nothing_about_time(self):
         with self.slow_sync(5):

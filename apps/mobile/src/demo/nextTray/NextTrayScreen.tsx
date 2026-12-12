@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
@@ -12,7 +12,17 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
-import { PATHS, TabBar, type TabId, TextAction, shared } from '../service/HowItsGoingParts.tsx';
+import { PATHS, TextAction, shared } from '../service/HowItsGoingParts.tsx';
+import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  type TabLanguage,
+  type UndoSize,
+  tabLanguageOf,
+  undoDocks,
+  undoScale,
+  undoSizeOf,
+} from '../undoDock/undoDockRules.ts';
 import {
   DECLINE_BLANK,
   LEAD,
@@ -46,6 +56,8 @@ import {
   takeRequest,
   trayStateOf,
   undo,
+  undoOver,
+  undoTooLate,
   waitingOnKitchen,
 } from './nextTrayModel.ts';
 import { Kicker, type SetS, TrayInHand, Waiting, Who, type Words, type Z } from './TrayInHand.tsx';
@@ -56,12 +68,29 @@ const NEXT_WORDS: Readonly<Record<Words, readonly [string, Words]>> = {
   es: ['Back to the sample names', 'sample'],
 };
 
+/** ?size= stands in for the device's text size on the Undo line and the tabs, ?lang=fr for the tabs' words (sc-126439); with ?size= the person also holds service.manage, so the tabs are three. */
 export function NextTrayRoute() {
-  const params = useLocalSearchParams<{ state?: string; words?: string }>();
+  const params = useLocalSearchParams<{
+    state?: string;
+    words?: string;
+    size?: string;
+    lang?: string;
+  }>();
   const state = trayStateOf(params.state);
   const words = startWordsOf(params.words, state);
+  const size = undoSizeOf(params.size);
+  const language = tabLanguageOf(params.lang);
 
-  return <NextTray key={`${state}.${words}`} start={state} startWords={words} />;
+  return (
+    <NextTray
+      key={`${state}.${words}.${size}.${language}`}
+      start={state}
+      startWords={words}
+      size={size}
+      language={language}
+      manage={params.size != null}
+    />
+  );
 }
 
 function startWordsOf(raw: string | undefined, state: TrayStateName): Words {
@@ -74,33 +103,74 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-function NextTray({ start, startWords }: { start: TrayStateName; startWords: Words }) {
+function NextTray({
+  start,
+  startWords,
+  size,
+  language,
+  manage,
+}: {
+  start: TrayStateName;
+  startWords: Words;
+  size: UndoSize;
+  language: TabLanguage;
+  manage: boolean;
+}) {
   const { kind } = useLayout();
+  const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState<NextState>(() => seed(start));
-  const [tab, setTab] = useState<TabId>('next');
+  const [tab, setTab] = useState<ServiceTab>('next');
   const [words, setWords] = useState<Words>(startWords);
+  const [room, setRoom] = useState(0);
+  const { foot, onBand } = useFoot();
   const phone = kind === 'phone';
+  const scale = undoScale(size, fontScale);
+  const docked = undoDocks(scale);
   const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit, words };
   useReadOut(s.say === '' ? null : s.say, { answer: s });
 
-  const head = <Head s={s} setS={setS} z={z} />;
+  const head = <Head s={s} setS={setS} z={z} docked={docked} />;
   const demo = <Switches s={s} setS={setS} start={start} words={words} setWords={setWords} />;
   const tabs = (
-    <TabBar tabs={['next', 'floor']} current={tab} onPick={setTab} bottom={insets.bottom} />
+    <FitTabBar
+      tabs={manage ? ['next', 'floor', 'service'] : ['next', 'floor']}
+      current={tab}
+      onPick={setTab}
+      bottom={insets.bottom}
+      scale={scale}
+      language={language}
+    />
   );
-  const floor = <FloorNote />;
+  const floor = tab === 'service' ? <ServiceNote /> : <FloorNote />;
+  const footSpace = docked && (
+    <View style={{ height: foot }} {...hidden} testID="nextTray.undo.foot" />
+  );
+  const band = docked && tab === 'next' && s.undo != null && (
+    <DockedUndo
+      line={s.undo.what}
+      until={s.undo.until}
+      kept={false}
+      scale={scale}
+      room={room}
+      onUndo={() => setS(undo(s))}
+      onHeight={onBand}
+      testID="nextTray.undo"
+    />
+  );
 
   if (kind === 'tabletLandscape') {
     const inHand = s.tray != null || s.afterTray != null;
     return (
       <View style={[styles.page, { paddingTop: insets.top }]}>
         <View style={[styles.row, styles.right]}>
-          <View style={styles.left}>
+          <View style={styles.left} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
             <ScrollView contentContainerStyle={styles.body}>
               {head}
-              {tab === 'floor' ? floor : <List s={s} setS={setS} z={z} withTray={false} />}
+              {tab === 'next' ? <List s={s} setS={setS} z={z} withTray={false} /> : floor}
+              {footSpace}
             </ScrollView>
+            {band}
           </View>
           <ScrollView style={styles.right} contentContainerStyle={styles.body}>
             {inHand ? (
@@ -123,17 +193,21 @@ function NextTray({ start, startWords }: { start: TrayStateName; startWords: Wor
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={[styles.body, phone && styles.bodyPhone]}>
-        {head}
-        {tab === 'floor' ? floor : <List s={s} setS={setS} z={z} withTray />}
-        {demo}
-      </ScrollView>
+      <View style={shared.grow} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+        <ScrollView contentContainerStyle={[styles.body, phone && styles.bodyPhone]}>
+          {head}
+          {tab === 'next' ? <List s={s} setS={setS} z={z} withTray /> : floor}
+          {demo}
+          {footSpace}
+        </ScrollView>
+        {band}
+      </View>
       {tabs}
     </View>
   );
 }
 
-function Head({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
+function Head({ s, setS, z, docked }: { s: NextState; setS: SetS; z: Z; docked: boolean }) {
   return (
     <View style={styles.head}>
       <Pressable
@@ -158,11 +232,7 @@ function Head({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
         ) : (
           <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />
         )}
-        <Text
-          size={14}
-          weight={s.online ? 'medium' : 'semibold'}
-          style={[shared.grow, s.online ? shared.secondary : styles.ink]}
-        >
+        <Text size={14} weight={s.online ? 'medium' : 'semibold'} style={shared.grow}>
           {stripLine(s)}
         </Text>
       </ReadOut>
@@ -193,7 +263,7 @@ function Head({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
           </View>
         </View>
       )}
-      {s.undo == null ? (
+      {docked ? null : s.undo == null ? (
         <View style={styles.undo} {...hidden} testID="nextTray.undo.slot" />
       ) : (
         <View style={[styles.undo, styles.undoShown]}>
@@ -299,11 +369,18 @@ function Offer({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
           </Text>
           <Waiting on={s.waiting.includes('perTrip')} />
         </View>
-        <Step side={z.side} plus={false} off={n <= 1} onPress={() => setS(setPerTrip(s, n - 1))} />
-        <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
-          {String(n)}
-        </Text>
-        <Step side={z.side} plus off={n >= 8} onPress={() => setS(setPerTrip(s, n + 1))} />
+        <View style={styles.rowCenter}>
+          <Step
+            side={z.side}
+            plus={false}
+            off={n <= 1}
+            onPress={() => setS(setPerTrip(s, n - 1))}
+          />
+          <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
+            {String(n)}
+          </Text>
+          <Step side={z.side} plus off={n >= 8} onPress={() => setS(setPerTrip(s, n + 1))} />
+        </View>
       </View>
       <Kicker>Next tray</Kicker>
       <Text size={28} weight="bold" accessibilityRole="header">
@@ -476,6 +553,18 @@ function RequestCard({ r, s, setS }: { r: Request; s: NextState; setS: SetS }) {
   );
 }
 
+function ServiceNote() {
+  return (
+    <DemoOnly title="Board only: Service is sc-4009’s, in its own demo">
+      <SecondaryButton
+        label="Open Service’s demo"
+        onPress={() => router.push('/demo/service-fire')}
+        testID="nextTray.demo.service"
+      />
+    </DemoOnly>
+  );
+}
+
 function FloorNote() {
   return (
     <DemoOnly title="Board only: Floor is sc-4021’s, in its own demo">
@@ -508,6 +597,20 @@ function Switches({
         onPress={() => setWords(NEXT_WORDS[words][1])}
         testID="nextTray.demo.spanish"
       />
+      {s.undo != null && (
+        <>
+          <SecondaryButton
+            label="Let Undo’s 2 minutes pass"
+            onPress={() => setS(undoOver(s))}
+            testID="nextTray.demo.undoOver"
+          />
+          <SecondaryButton
+            label="Undo reaches the server too late"
+            onPress={() => setS(undoTooLate(s))}
+            testID="nextTray.demo.undoLate"
+          />
+        </>
+      )}
       <SecondaryButton
         label={s.online ? 'Lose the connection' : 'Come back online'}
         onPress={() => setS(s.online ? goOffline(s) : reconnect(s))}
@@ -538,7 +641,6 @@ const styles = StyleSheet.create({
   head: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: tokens.colorAccent },
-  ink: { color: tokens.colorInk },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',

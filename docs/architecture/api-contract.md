@@ -65,7 +65,7 @@ RFC 7807, `Content-Type: application/problem+json`:
 - **`violations`** carries per-field validation failures, each with `propertyPath`,
   `message` and `code`, so a form marks the offending input rather than showing one banner.
 
-Every type comes from `App\Http\ErrorCode`. It is an enum, not a set of strings, so the
+Every type comes from `App\Enum\ErrorCode`. It is an enum, not a set of strings, so the
 list is closed and a test can walk it. **A code added without a message in all four locales
 fails `ErrorCodeCatalogueTest`** — a guard worth having because the failure is otherwise
 invisible: no exception, no log line, just `not_found` rendered as a title on a guest's
@@ -117,7 +117,7 @@ anywhere. `Retry-After` stays in seconds either way (RFC 9110
 | `POST /api/orgs`                                    | 5 per account per hour, fixed window                                          | every organisation made  |
 | `POST /api/request-links/ask`                       | 5 per account and 100 per organisation per 24 hours, fixed windows            | every request made       |
 | `GET /api/addresses/suggest`, `/api/addresses/{id}` | 60 per IP at once, refilled at 30 a minute, token bucket, one budget for both | every request            |
-| `POST /api/assistant/chat`                          | 20 per IP at once, refilled at 10 a minute, token bucket                      | every request            |
+| `POST /api/assistant/…/chat`, both routes           | 20 per IP at once, refilled at 10 a minute, token bucket                      | every request            |
 
 ## Verifying an address
 
@@ -449,7 +449,9 @@ events, preparing}`: 50 entries a page, newest first, from the last 365 days. Ea
   carries `at` (UTC), `day` (`YYYY-MM-DD`) and `time` (`HH:mm`) in the caller's zone, `who`
   (`{kind: person|support|system, name, email}`), `what` in words, `on` (`{name, eventId,
 gone}`, `eventId` null once the event is gone), `changes`, `recorded`, `type`, `action`
-  (sc-73's code), and `address` and `device` on Sign-in and security entries only.
+  (sc-73's code), `assistantProposedIn` (sc-3985: the assistant interaction whose proposal a
+  person accepted to make the change, null for a change made by hand), and `address` and
+  `device` on Sign-in and security entries only.
   `recorded` (sc-76228) is `[{label, value}]` in the reader's words: what an entry records
   beside a change, an export's Format, Filters and Entries and a plan change's Reason, which
   no longer come in `changes`; `[]` on every other entry. A start after the end is `422` on
@@ -460,8 +462,9 @@ gone}`, `eventId` null once the event is gone), `changes`, `recorded`, `type`, `
   answer the file (`200`); up to 1,000,000 answer `202 {id, count, email}`, prepared after the
   response and emailed (`audit_export_ready`) to the person who asked only; more is `422
 audit_export_too_many` before anything starts. Each export is an entry of its own. The
-  file keeps its twelve columns; its `changes` column joins an entry's `changes` and then its
-  `recorded`, `; ` between.
+  file has thirteen columns, `assistant_proposed_in` the last (sc-3985, empty for a change
+  made by hand); its `changes` column joins an entry's `changes` and then its `recorded`,
+  `; ` between.
 - `POST …/audit-log/exports/{exportId}/download` hands the prepared file to the person who
   asked, signed in, for 24 hours from its being ready: `404` for anyone else, `410
 export_expired` after.

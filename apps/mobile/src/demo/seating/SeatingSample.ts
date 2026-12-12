@@ -55,6 +55,8 @@ export interface Person {
 export const ROOM = { name: 'Main hall', w: 2400, l: 1800 };
 export const VENUE = { name: 'The Landmark', town: 'London' };
 export const ORG = 'Ire Events';
+/** Where Ire Events is based, as its settings hold it (sc-127585). */
+export const ORG_COUNTRY = 'GB';
 export const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 export const COMING = 96;
 export const NOT_SURE_OR_NO_REPLY = 31;
@@ -70,6 +72,8 @@ export const SECTIONS: readonly Section[] = [
 const PRESENCE = PROPOSED.presence;
 
 export const READER = 'Folake Adeyemi';
+/** The guest whose details open Seating with Change (sc-4027, sc-145124). */
+export const KWAME = 'Kwame Mensah';
 export const PRIYA: Person = { name: 'Priya Shah', colour: PRESENCE[0], viewer: false };
 export const SADE: Person = { name: 'Sade Bello', colour: PRESENCE[1], viewer: true };
 export const FOLAKE: Person = { name: READER, colour: PRESENCE[2], viewer: false };
@@ -78,6 +82,19 @@ export const JULIEN: Person = { name: 'Julien Moreau', colour: PRESENCE[3], view
 export const TOM: Person = { name: 'Tom Baker', colour: PRESENCE[5], viewer: false };
 /** The fifth here when three colleagues chose one table (sc-60717), in the colour a viewer would otherwise have. */
 export const NGOZI: Person = { name: 'Ngozi Eze', colour: PRESENCE[1], viewer: false };
+/** Four colleagues on Table 10, beside the five on Table 9, and four on Table 6, above it on the iPad, so full cards meet side by side and row above row (sc-138508). */
+export const NEXT_FOUR: readonly Person[] = [
+  { name: 'Diego Ruiz', colour: PRESENCE[5], viewer: false },
+  { name: 'Bea Costa', colour: PRESENCE[3], viewer: false },
+  { name: 'Marc Laurent', colour: PRESENCE[0], viewer: false },
+  { name: 'Hana Ito', colour: PRESENCE[4], viewer: false },
+];
+export const ABOVE_FOUR: readonly Person[] = [
+  { name: 'Lena Fischer', colour: PRESENCE[3], viewer: false },
+  { name: 'Sofia Rossi', colour: PRESENCE[5], viewer: false },
+  { name: 'Yuki Tanaka', colour: PRESENCE[2], viewer: false },
+  { name: 'Amir Haddad', colour: PRESENCE[0], viewer: false },
+];
 export const SIX: readonly Person[] = [
   PRIYA,
   SADE,

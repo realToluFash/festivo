@@ -19,6 +19,7 @@ final readonly class UnitCosts
      * @param int<1, max>                               $providerMicroDollarsPerCredit the formula's divisor: credits = ⌈provider cost ÷ this⌉
      * @param array<string, int<0, max>>                $smsPerSegment                 by ISO 3166-1 alpha-2 country
      * @param array<string, array<string, int<0, max>>> $whatsApp                      by `WhatsAppCategory` value, then country
+     * @param list<CreditPack>                          $packs                         smallest first; none in a version published before sc-3932
      */
     public function __construct(
         public Uuid $versionId,
@@ -32,7 +33,19 @@ final readonly class UnitCosts
         public int $aiQuestion,
         private array $smsPerSegment,
         private array $whatsApp,
+        public array $packs = [],
     ) {
+    }
+
+    public function pack(int $credits): ?CreditPack
+    {
+        foreach ($this->packs as $pack) {
+            if ($pack->credits === $credits) {
+                return $pack;
+            }
+        }
+
+        return null;
     }
 
     /** @return ?int<0, max> null when this version leaves the country to the formula */

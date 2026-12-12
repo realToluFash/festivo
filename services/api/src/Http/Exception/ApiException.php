@@ -10,9 +10,13 @@ use App\Enum\PlanFeature;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Math;
+use Psr\Log\LogLevel;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Attribute\WithLogLevel;
 use Throwable;
 
+/** An answer we chose, not an accident: JsonExceptionListener writes the `error` line a 5xx deserves, so the framework's own line stays out of the alerts (sc-80876). */
+#[WithLogLevel(LogLevel::INFO)]
 class ApiException extends RuntimeException
 {
     /**
@@ -87,7 +91,7 @@ class ApiException extends RuntimeException
     }
 
     /**
-     * The same 429, its minute written for the reader ("Sunday, Oct 18 at 17:09 WAT"), carried as `retryAt` and
+     * The same 429, its minute written for the reader ("Sunday, Oct 18 at 17:09 GMT+1"), carried as `retryAt` and
      * given to the key's {when} slot.
      *
      * @param callable(DateTimeImmutable): string $written

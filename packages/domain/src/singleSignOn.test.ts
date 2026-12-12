@@ -13,10 +13,19 @@ import {
 } from './singleSignOn.ts';
 
 const good: SsoDraft = {
+  ...emptySsoDraft,
+  protocol: 'oidc',
   name: ' Okta ',
   issuer: ' https://okta.example ',
   clientId: ' id ',
   clientSecret: ' s ',
+};
+
+const saml: SsoDraft = {
+  ...emptySsoDraft,
+  protocol: 'saml',
+  name: ' Okta ',
+  metadataUrl: ' https://ire-events.okta.com/app/exk1/sso/saml/metadata ',
 };
 
 const page: SsoPageInput = {
@@ -37,12 +46,45 @@ const page: SsoPageInput = {
 const named = { organisation: 'Ìrè', domains: 'ire.events' };
 
 describe('the single sign-on form', () => {
-  it('names every blank', () => {
-    expect(ssoFaultsOf(emptySsoDraft)).toEqual({
+  it('asks nothing until a protocol is picked, then names every blank of its fields', () => {
+    expect(ssoFaultsOf(emptySsoDraft)).toEqual({});
+    expect(ssoFaultsOf({ ...emptySsoDraft, protocol: 'oidc' })).toEqual({
       name: 'sso.nameBlank',
       issuer: 'sso.issuerBlank',
       clientId: 'sso.clientIdBlank',
       clientSecret: 'sso.clientSecretBlank',
+    });
+    expect(ssoFaultsOf({ ...emptySsoDraft, protocol: 'saml' })).toEqual({
+      name: 'sso.nameBlank',
+      metadata: 'sso.metadataBlank',
+    });
+    expect(ssoFaultsOf({ ...emptySsoDraft, protocol: 'saml', way: 'file' })).toEqual({
+      name: 'sso.nameBlank',
+      metadata: 'sso.metadataBlank',
+    });
+  });
+
+  it('takes SAML metadata only from an https:// URL', () => {
+    expect(ssoFaultKey(saml, 'metadata')).toBeNull();
+    expect(ssoFaultKey({ ...saml, metadataUrl: 'http://okta.example/metadata' }, 'metadata')).toBe(
+      'sso.metadataShape',
+    );
+    expect(ssoFaultKey({ ...saml, issuer: '' }, 'issuer')).toBeNull();
+  });
+
+  it('sends SAML metadata by its URL, or the file with its name', () => {
+    expect(ssoInputOf(saml)).toEqual({
+      protocol: 'saml',
+      name: 'Okta',
+      metadataUrl: 'https://ire-events.okta.com/app/exk1/sso/saml/metadata',
+    });
+    expect(
+      ssoInputOf({ ...saml, way: 'file', metadataFile: { name: 'okta.xml', xml: '<md/>' } }),
+    ).toEqual({
+      protocol: 'saml',
+      name: 'Okta',
+      metadataXml: '<md/>',
+      metadataFileName: 'okta.xml',
     });
   });
 
@@ -74,6 +116,10 @@ describe('the single sign-on form', () => {
         { propertyPath: 'issuer', message: 'y' },
       ]),
     ).toEqual({ field: 'issuer', words: 'y' });
+    expect(ssoRefusedField([{ propertyPath: 'metadata', message: 'z' }])).toEqual({
+      field: 'metadata',
+      words: 'z',
+    });
     expect(ssoRefusedField(undefined)).toBeNull();
   });
 });
@@ -94,6 +140,17 @@ describe('where single sign-on stands', () => {
   it('offers a free plan the plans step and no provider nothing', () => {
     expect(ssoStatusView({ ...page, plan: 'free' }, false, named)?.step).toBe('plans');
     expect(ssoStatusView({ ...page, provider: null }, false, named)).toBeNull();
+  });
+
+  it.each([
+    ['Ada', 'sso.testWorkedLine'],
+    [null, 'sso.testWorkedLineNoName'],
+    ['', 'sso.testWorkedLineNoName'],
+    ['  ', 'sso.testWorkedLineNoName'],
+  ])('words a test that came back with the name %o by %s', (testedName, key) => {
+    expect(
+      ssoStatusView({ ...page, test: 'passed', testedName }, false, named)?.lines[0],
+    ).toMatchObject({ key });
   });
 
   it('keeps the provider’s lead for its own error only', () => {

@@ -11,15 +11,13 @@ import os
 import pathlib
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import time
-import typing
 import urllib.error
 import urllib.request
 
-from . import checkout, machine, roles as R, store
+from . import checkout, desktop, machine, roles as R, store, sync
 
 DOCKER_EVERY_SECONDS = 30 * 60
 # About 8s on a healthy daemon; a hung one is asked again in half an hour, not waited on.
@@ -53,21 +51,6 @@ MEASURE_SECONDS = 30 * 60
 DEVICES = ("~/Library/Developer/CoreSimulator/Devices", "~/.android/avd")
 
 
-class Desktop(typing.NamedTuple):
-    app: pathlib.Path
-    socket: str
-    start: list
-
-
-DOCKER_DESKTOP = {
-    "darwin": Desktop(pathlib.Path("/Applications/Docker.app"), "~/.docker/run/docker.sock",
-                      ["open", "-a", "Docker"]),
-    "linux": Desktop(pathlib.Path("/opt/docker-desktop"), "~/.docker/desktop/docker.sock",
-                     ["systemctl", "--user", "start", "docker-desktop"]),
-}
-WAKE_SECONDS = 5 * 60
-
-
 def gigabytes(text):
     match = SIZE.search(text or "")
     return float(match.group(1)) * UNITS[match.group(2).lower()] if match else 0.0
@@ -87,40 +70,6 @@ def build_cache_gb():
         if row.get("Type") == "Build Cache":
             return gigabytes(row.get("Size"))
     return None
-
-
-def docker_answers(sock):
-    try:
-        with socket.socket(socket.AF_UNIX) as conn:
-            conn.settimeout(2)
-            conn.connect(os.path.expanduser(sock))
-        return True
-    except OSError:
-        return False
-
-
-def open_docker(command):
-    subprocess.run(command, capture_output=True, timeout=30, check=True)
-
-
-def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=None):
-    """Docker Desktop, started from this tick when its daemon is gone. A Claude run that
-    starts it takes it down again when the run ends (sc-46912)."""
-    desktop = DOCKER_DESKTOP.get(system or sys.platform)
-    if not desktop or not (app or desktop.app).exists():
-        return False
-    if (answers or (lambda: docker_answers(desktop.socket)))():
-        return False
-    if now - (store.get_meta(db, "docker_woken") or {}).get("at", 0) < WAKE_SECONDS:
-        return False
-    store.set_meta(db, "docker_woken", {"at": now})
-    try:
-        (start or (lambda: open_docker(desktop.start)))()
-    except (OSError, subprocess.SubprocessError) as error:
-        say(f"Docker is down on this machine and would not start: {error}")
-        return False
-    say("Docker was down on this machine: started Docker Desktop")
-    return True
 
 
 def stack_problem(role):
@@ -554,6 +503,16 @@ def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=Fa
             found.append({"key": "disk-falling", "urgent": False, "period": period,
                           "reason": f"{left:.0f} GB free on {name}, under twice minFreeGb "
                                     f"{floor}; the largest: {text}"})
+    stall = sync.stalled(db, now)
+    kept = store.get_meta(db, "stall_period")
+    if stall:
+        period = kept or int(now)
+        if not dry_run and not kept:
+            store.set_meta(db, "stall_period", period)
+        found.append({"key": "sync-stalled", "urgent": True, "period": period,
+                      "reason": f"sq on {name} is working from a stale board: {stall}"})
+    elif kept and not dry_run:
+        store.set_meta(db, "stall_period", None)
     seen = store.get_meta(db, "build_cache") or {}
     if now - seen.get("at", 0) >= DOCKER_EVERY_SECONDS:
         seen = {"at": now, "gb": cache()}
@@ -562,6 +521,12 @@ def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=Fa
         found.append({"key": "build-cache", "urgent": True, "period": int(now // SWEEP_SECONDS),
                       "reason": f"Docker's build cache is {seen['gb']:.0f} GB on {name}: "
                                 "`just prune-build-cache`"})
+    wedged = desktop.finding(db)
+    if wedged:
+        found.append({"key": wedged["key"], "urgent": True, "period": wedged["period"],
+                      "reason": f"Docker Desktop on {name} is still failing after the tick "
+                                f"restarted it: {wedged['failed']}. The tick restarts it again "
+                                "only once this item is done; no run restarts it"})
     left = store.get_meta(db, "worktrees_left") or []
     unknown = store.get_meta(db, "worktrees_unknown") or []
     reasons = []

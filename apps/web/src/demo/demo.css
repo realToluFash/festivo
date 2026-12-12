@@ -24,9 +24,7 @@
 }
 
 .demo-home h2 {
-  margin: 0 0 var(--spaceXxs);
-  font: var(--typeSmall);
-  color: var(--colorInkSecondary);
+  margin: 0;
 }
 
 .demo-home h3 {
@@ -45,11 +43,55 @@
   font-weight: 600;
 }
 
+.demo-home-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+}
+
+/* A closed page is its heading row alone, so the 19 stack as a short list (sc-124967). */
 .demo-home-page {
-  padding: var(--space3xl);
+  padding: var(--spaceSm);
   background: var(--colorCard);
   border: var(--borderCard);
   border-radius: var(--radiusCardDesktop);
+}
+
+.demo-home-page-drawn {
+  padding: var(--space3xl);
+}
+
+.demo-home-page-drawn h2 + div > :first-child {
+  margin-top: var(--spaceSm);
+}
+
+.demo-home-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceLg);
+  width: 100%;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  border: 0;
+  border-radius: var(--radiusNav);
+  background: none;
+  color: var(--colorInk);
+  font: var(--typeRowTitle);
+  text-align: start;
+  cursor: pointer;
+}
+
+.demo-home-toggle:hover {
+  background: var(--colorInset);
+}
+
+.demo-home-toggle > [aria-hidden] {
+  transition: transform var(--motionFast) var(--motionEase);
+}
+
+.demo-home-toggle[aria-expanded='true'] > [aria-hidden] {
+  transform: rotate(90deg);
 }
 
 .demo-home-rows {
@@ -69,6 +111,10 @@
   color: var(--colorInk);
   font: var(--typeRowTitle);
   text-decoration: none;
+}
+
+.demo-home-row::after {
+  content: '›' / '';
 }
 
 .demo-home-row:hover {
@@ -873,4 +919,40 @@
   display: inline-block;
   margin-inline-start: var(--spaceXs);
   vertical-align: -1px;
+}
+
+/* sc-138902: the reference a refusal that sends you to Soirely support carries, under its words. The eight characters never break. */
+.demo-reference {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.demo-reference-line {
+  margin: 0;
+  font: var(--typeBody);
+}
+
+.demo-reference-label {
+  color: var(--colorInkSecondary);
+}
+
+.demo-reference-code {
+  color: var(--colorInk);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.demo-reference-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.demo-claim-refused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
 }

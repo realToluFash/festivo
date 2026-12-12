@@ -14,6 +14,11 @@
   --btGreen: var(--deskGreen);
 }
 
+/* The columns fill the page at 1280, and a row that opens reaches spaceMd past the right one: the margin keeps it inside, as the product's .bt does (sc-92). */
+.bud .ev-right {
+  margin-inline-end: var(--spaceMd);
+}
+
 .bud-title-row {
   display: flex;
   flex-wrap: wrap;
@@ -508,10 +513,15 @@ a.desk-row.bud-row:hover {
 }
 
 .bud-ask p {
-  flex: 1;
+  flex: 1 1 16rem;
   min-width: 0;
   color: var(--colorInk);
   font: 600 15px/1.4 var(--fontFamily);
+}
+
+.bud-ask-acts {
+  display: flex;
+  gap: var(--spaceXl);
 }
 
 .bud-ask .desk-text {

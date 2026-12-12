@@ -5,19 +5,10 @@ import {
   type GuestMessageState,
   type GuestMessageSummary,
 } from '@soirely/api-client';
-import { cityWords, formatEventMoment } from '@soirely/domain';
+import { type Who, cityWords, formatEventMoment } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import type { ToChoice, Written } from './guestMessages.ts';
-
-export const COUNTDOWN_SECONDS = 10;
-
-/** The second the countdown shows: 10 when it starts, never below 1 while it runs. */
-export function secondsLeft(sendsAt: string, now: number): number {
-  const left = Math.ceil((Date.parse(sendsAt) - now) / 1000);
-
-  return Math.min(COUNTDOWN_SECONDS, Math.max(1, left));
-}
+import type { Written } from './guestMessages.ts';
 
 /** A message that has not gone and will not go as it stands: Scheduled, or ended without going (sc-3963). */
 export function unsent(state: GuestMessageState): boolean {
@@ -58,17 +49,31 @@ export function rowMoment(
   return message.sentAt;
 }
 
-/** The words of a message stopped in its ten seconds, back as they were in the box; To falls back to All guests where the app's three choices cannot say its conditions. */
+/** The words of a message stopped in its ten seconds, back as they were in the box with its ticks and its To. */
 export function writtenOf(
-  message: Pick<GuestMessageDetails, 'audience' | 'conditions' | 'subject' | 'message'>,
+  message: Pick<
+    GuestMessageDetails,
+    'audience' | 'conditions' | 'guestIds' | 'subject' | 'message' | 'channels'
+  >,
 ): Written {
-  const only = message.conditions?.length === 1 ? message.conditions[0]?.type : undefined;
-  const to: ToChoice =
-    message.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
-      ? only
-      : 'all';
+  return {
+    to: whoOf(message),
+    subject: message.subject ?? '',
+    message: message.message,
+    channels: message.channels,
+  };
+}
 
-  return { to, subject: message.subject ?? '', message: message.message };
+function whoOf(message: Pick<GuestMessageDetails, 'audience' | 'conditions' | 'guestIds'>): Who {
+  const audience = audienceOf(message);
+  if (audience.kind !== 'conditions') return audience;
+  const only = audience.conditions.length === 1 ? audience.conditions[0]?.type : undefined;
+
+  return {
+    kind: 'conditions',
+    conditions: audience.conditions,
+    pick: only === 'coming' || only === 'notReplied' ? only : 'who',
+  };
 }
 
 export type AudienceOf =
@@ -125,6 +130,63 @@ export function wallIn(moment: string, timeZone: string): { date: string; time: 
     date: `${parts.year}-${parts.month}-${parts.day}`,
     time: `${parts.hour}:${parts.minute}`,
   };
+}
+
+/** The minutes a zone is ahead of UTC at a moment, from the date and time the moment reads there. */
+function offsetMinutes(moment: string, timeZone: string): number {
+  const { date, time } = wallIn(moment, timeZone);
+
+  return Math.round((Date.parse(`${date}T${time}:00Z`) - Date.parse(moment)) / 60_000 / 15) * 15;
+}
+
+/** The zones the web names plain "GMT" at UTC+0 in English and Spanish; Lisbon, the Canaries and the rest at UTC+0 read "GMT+0" there, and every one does in French and Portuguese (sc-127392). */
+const PLAIN_GMT_ZONES = new Set([
+  'Africa/Abidjan',
+  'Africa/Accra',
+  'Africa/Bamako',
+  'Africa/Banjul',
+  'Africa/Bissau',
+  'Africa/Conakry',
+  'Africa/Dakar',
+  'Africa/Freetown',
+  'Africa/Lome',
+  'Africa/Monrovia',
+  'Africa/Nouakchott',
+  'Africa/Ouagadougou',
+  'Africa/Sao_Tome',
+  'America/Danmarkshavn',
+  'Antarctica/Troll',
+  'Atlantic/Reykjavik',
+  'Atlantic/St_Helena',
+  'Europe/Dublin',
+  'Europe/Guernsey',
+  'Europe/Isle_of_Man',
+  'Europe/Jersey',
+  'Europe/London',
+]);
+const PLAIN_GMT_LANGUAGES = new Set(['en', 'es']);
+
+/** "GMT+2", "UTC+2" in French: from the whole date, as the engine's zone part read "GMT" for every zone; at UTC+0 from the zone, as Hermes writes "GMT+0" for every one (sc-127392). */
+export function zoneShortName(moment: string, timeZone: string, language: string): string | null {
+  const at = new Date(moment);
+  const bare = new Intl.DateTimeFormat(language, { timeZone }).format(at);
+  const whole = new Intl.DateTimeFormat(language, { timeZone, timeZoneName: 'short' }).format(at);
+  if (!whole.startsWith(bare)) return null;
+  const name = whole
+    .slice(bare.length)
+    .replace(/^[\s,]+/u, '')
+    .trim();
+  if (name === '') return null;
+  const gmt = /^(GMT|UTC)(?:([+\-\u2212])(\d{1,2})(?::(\d{2}))?)?$/u.exec(name);
+  if (gmt == null) return name;
+  const [, prefix = 'GMT', sign, hours = '0', minutes = '0'] = gmt;
+  const offset = (sign === '+' ? 1 : -1) * (Number(hours) * 60 + Number(minutes));
+  if (offset !== offsetMinutes(moment, timeZone)) return null;
+  if (offset !== 0) return name;
+
+  return PLAIN_GMT_LANGUAGES.has(language) && PLAIN_GMT_ZONES.has(timeZone)
+    ? prefix
+    : `${prefix}+0`;
 }
 
 /** "heure d’Amsterdam": the event's city, as `useZoneCity` names it, in the words round it (sc-120018). */

@@ -4,9 +4,10 @@ import { Link, useSearchParams } from 'react-router';
 import { Toast } from '../components/Toast.tsx';
 import { Glyph } from './Queue.tsx';
 import { OFFLINE_GLYPH } from './queue.ts';
+import { OFFLINE_LINE } from './serviceFire.ts';
+import { FLAME_GLYPH } from './serviceGlyphs.ts';
 import {
   CHOOSE_LINE,
-  EMPTY_LINE,
   NEED_LINE,
   NOW,
   PLACES,
@@ -37,9 +38,12 @@ import {
   stationText,
   stationsOf,
   teamStateOf,
+  tryFireOffline,
   tryOffline,
 } from './team.ts';
+import '../routes/app/events/room.css';
 import './queue.css';
+import './serviceFire.css';
 import './team.css';
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
@@ -47,6 +51,8 @@ const GROUPS: readonly { title: string; kind: PlaceKind }[] = [
   { title: 'Sections', kind: 'section' },
   { title: 'Kitchen', kind: 'kitchen' },
 ];
+const EVENT = 'Adaeze & Tunde’s wedding';
+const SERVICE_LINE = 'Service · Mains · course 2 of 4 since 20:10';
 const ARROW_GLYPH = ['M5 12h14', 'm12 5 7 7-7 7'];
 const WARN_GLYPH = [
   'M12 9v4',
@@ -77,7 +83,6 @@ function Team({ name }: { name: TeamStateName }) {
   }, [opened]);
 
   const offline = !state.online;
-  const list = state.manage && !state.empty;
 
   return (
     <div className="queue-page">
@@ -93,7 +98,7 @@ function Team({ name }: { name: TeamStateName }) {
             ‹ All states in the demo
           </Link>
           <div className="queue-event">
-            <strong>Adaeze &amp; Tunde’s wedding</strong>
+            <strong>{EVENT}</strong>
             <span className="queue-live-pill">Live · today</span>
           </div>
           <ul className="queue-areas">
@@ -109,55 +114,101 @@ function Team({ name }: { name: TeamStateName }) {
           </ul>
         </nav>
         <main id="content" className="queue-main">
-          <header className="queue-header">
-            <div>
-              <h1>{state.manage ? 'Team' : 'Service'}</h1>
-              <p className="queue-meta">
-                {list
-                  ? `Mains · ${PLACES.length} places · ${peopleCount(state)} people on them`
-                  : 'Mains'}
-              </p>
+          <header className="queue-header sf-header">
+            <div className="sf-head-row">
+              <div>
+                <h1>Service</h1>
+                <p className="queue-meta">{EVENT}</p>
+              </div>
+              <div className="queue-status" role="status" data-offline={offline || undefined}>
+                {offline ? (
+                  <>
+                    <Glyph paths={OFFLINE_GLYPH} size={16} />
+                    <span>No connection · as of {NOW}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="queue-status-dot" aria-hidden="true" />
+                    <span>Connected · up to date at {NOW}</span>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="queue-status" role="status" data-offline={offline || undefined}>
-              {offline ? (
-                <>
-                  <Glyph paths={OFFLINE_GLYPH} size={16} />
-                  <span>No connection · as of {NOW}</span>
-                </>
-              ) : (
-                <>
-                  <span className="queue-status-dot" aria-hidden="true" />
-                  <span>Connected · up to date at {NOW}</span>
-                </>
+            <div className="sf-bar-row">
+              <p className="sf-line">
+                <span className="sf-phase" aria-hidden="true" />
+                <span>{SERVICE_LINE}</span>
+              </p>
+              {state.manage && (
+                <div className="sf-controls">
+                  {offline ? (
+                    <>
+                      <button
+                        type="button"
+                        className="button button-primary sf-control"
+                        aria-disabled
+                        data-off
+                        onClick={() => setState(tryFireOffline(state))}
+                      >
+                        <Glyph paths={FLAME_GLYPH} size={18} />
+                        <span>Fire Mains</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="button sf-control"
+                        aria-disabled
+                        data-off
+                        onClick={() => setState(tryFireOffline(state))}
+                      >
+                        Next course
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Link className="button button-primary sf-control" to="/demo/service-fire">
+                        <Glyph paths={FLAME_GLYPH} size={18} />
+                        <span>Fire Mains</span>
+                      </Link>
+                      <Link className="button sf-control" to="/demo/service-fire">
+                        Next course
+                      </Link>
+                    </>
+                  )}
+                </div>
               )}
             </div>
+            {offline && state.manage && (
+              <p className="sf-offline" data-tried={state.offlineTried || undefined}>
+                <Glyph paths={OFFLINE_GLYPH} size={16} />
+                <span>{OFFLINE_LINE}</span>
+              </p>
+            )}
           </header>
-          <div className="team-tabs-bar">
-            <ul className="team-tabs" aria-label="Service">
-              {(state.manage
-                ? ['Next', 'Floor', 'Service', 'Team']
-                : ['Next', 'Floor', 'Service']
-              ).map((tab) => (
-                <li
-                  key={tab}
-                  className="team-tab"
-                  aria-current={tab === (state.manage ? 'Team' : 'Service') ? 'page' : undefined}
+          <div className="rk-views" role="group" aria-label="Show">
+            {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(
+              (view) => (
+                <button
+                  key={view}
+                  type="button"
+                  className="rk-view"
+                  aria-pressed={view === (state.manage ? 'Team' : 'Plan')}
                 >
-                  {tab}
-                </li>
-              ))}
-            </ul>
+                  {view}
+                </button>
+              ),
+            )}
           </div>
           <div className="queue-body">
             {!state.manage ? (
               <p className="queue-empty">
-                Without service.manage there is no Team tab: Next, Floor and Service only.
+                Without service.manage there is no Team view: Plan and List only.
               </p>
-            ) : state.empty ? (
-              <p className="team-empty">{EMPTY_LINE}</p>
             ) : (
               <>
                 <div className="team-list">
+                  <p className="queue-meta">
+                    {PLACES.length} places · {peopleCount(state)} people on them
+                  </p>
                   {state.notice?.kind === 'conflict' && (
                     <div className="team-alert" role="alert">
                       <strong>{state.notice.who} wasn’t moved</strong>
@@ -245,13 +296,6 @@ function Team({ name }: { name: TeamStateName }) {
             onClick={() => setState({ ...state, manage: !state.manage, sheet: null })}
           >
             {state.manage ? 'View without service.manage' : 'View with service.manage'}
-          </button>
-          <button
-            className="button demo-dense"
-            type="button"
-            onClick={() => setState({ ...state, empty: !state.empty, sheet: null })}
-          >
-            {state.empty ? 'Give the event its places' : 'An event with no places'}
           </button>
         </div>
       </section>
@@ -370,7 +414,7 @@ function MovePanel({
           aria-invalid={refused || undefined}
           aria-describedby={refused ? 'team-choose' : undefined}
         >
-          <legend className="visually-hidden">Who to move</legend>
+          <legend className="queue-meta">In Here, and can work it</legend>
           {people.map((p) => {
             const line = candidateLine(state, p);
             const leaves =

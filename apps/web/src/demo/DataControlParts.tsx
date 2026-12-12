@@ -16,19 +16,11 @@ export {
   NoTag,
   PageLoading,
   StatusLine,
+  Turning,
 } from '../components/DataControlParts.tsx';
 
 export function LockTag() {
   return <ProductLockTag word={S.enterprise} />;
-}
-
-export function Turning({ words }: { words: string }) {
-  return (
-    <p className="dc-turning" role="status">
-      <span className="pending-spinner desk-turning" aria-hidden="true" />
-      {words}
-    </p>
-  );
 }
 
 /** A page one level down: ‹ Data and control, its title, then the page. The hub has the title alone. */

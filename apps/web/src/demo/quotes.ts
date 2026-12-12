@@ -8,6 +8,8 @@ import {
   PAYMENTS,
   QUOTES,
   READER,
+  STEM_PAYMENTS,
+  STEM_QUOTE,
   TODAY,
   type Payment,
   type QuoteVersion,
@@ -557,6 +559,7 @@ export const QUOTES_STATES: readonly string[] = [
   'vendor_gone',
   'line_taken',
   'quotes_failed',
+  'second_florist',
   ...NO_COSTS_STATES,
 ];
 
@@ -566,6 +569,28 @@ export function pageVendor(state: string, vendor: string | null): string | null 
 
 function opened(form: QuoteForm, draft: QuoteDraft, extra: Partial<Opened> = {}): Opened {
   return { form, draft, problems: {}, refusal: null, list: false, ...extra };
+}
+
+/** sc-89's plan_two_quotes on Budget: Stem & Petal's quote for the aisle arch beside Bloom & Co's, both in Flowers. */
+function withSecondFlorist(full: Budget, vendors: readonly Vendor[]): Budget {
+  const stem = vendors.find((one) => one.id === STEM_QUOTE.vendorId);
+  if (stem == null) throw new Error(`No sample vendor ${STEM_QUOTE.vendorId}`);
+
+  return {
+    quotes: [
+      ...full.quotes,
+      {
+        vendor: quotedVendorOf(stem),
+        covers: STEM_QUOTE.covers,
+        amount: STEM_QUOTE.amount,
+        quotedOn: STEM_QUOTE.quotedOn,
+        number: STEM_QUOTE.number ?? '',
+        lines: STEM_QUOTE.lineIds,
+        earlier: [],
+      },
+    ],
+    payments: [...full.payments, ...STEM_PAYMENTS.map((one) => ({ ...one }))],
+  };
 }
 
 function paidBy(payment: Payment): Payment {
@@ -654,6 +679,8 @@ export function quotesStart(
           payments: full.payments.filter((one) => one.vendorId !== (vendorId ?? SAVOUR)),
         },
       };
+    case 'second_florist':
+      return { ...start, budget: withSecondFlorist(full, vendors) };
     case 'earlier':
       return { ...start, earlier: true };
     case 'read_only':
@@ -822,6 +849,10 @@ export const QUOTES_PAGES: readonly { name: string; states: readonly DemoLink[] 
       { to: at('quotes_failed'), name: 'Quotes and payments did not load (quotes_failed)' },
       { to: at('vendor', SAVOUR), name: 'Savour Kitchen, £1,500.00 not scheduled (vendor)' },
       { to: at(undefined, BLOOM), name: 'Bloom & Co, the balance overdue, with Mark paid' },
+      {
+        to: at('second_florist', STEM_QUOTE.vendorId),
+        name: 'Stem & Petal, a second quote in Flowers (second_florist)',
+      },
       { to: at('no_payments', SAVOUR), name: 'No payments scheduled yet (no_payments)' },
       { to: at('earlier', SAVOUR), name: 'The earlier quote, shown (earlier)' },
       { to: at('lead', SAVOUR), name: 'The event’s Lead: the name is plain (lead)' },

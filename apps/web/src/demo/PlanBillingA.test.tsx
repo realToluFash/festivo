@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { periodRange, rowsOf, sampleOf, size } from './planBillingA.ts';
+import { A_STATES, periodRange, rowsOf, sampleOf, size } from './planBillingA.ts';
 
 const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
@@ -187,6 +187,27 @@ describe('Plan and billing in A (sc-3934): the page', () => {
     expect(screen.getAllByText('Enterprise')).toHaveLength(2);
   });
 
+  it('gives an Owner Add credits on Credits, on Free and on Enterprise, as the product does (sc-138979)', async () => {
+    for (const state of ['a', 'a-free', 'ba-free-left-self']) {
+      const router = createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}`] });
+      const { unmount } = render(<RouterProvider router={router} />);
+      await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+      fireEvent.click(within(card('Credits')).getByRole('button', { name: 'Add credits' }));
+      expect(router.state.location.search).toBe('?state=packs');
+      unmount();
+    }
+  });
+
+  it('leaves Add credits out for an Administrator', async () => {
+    await billing('?state=a&as=julien');
+    expect(within(card('Credits')).queryByRole('button', { name: 'Add credits' })).toBeNull();
+  });
+
+  it('leaves Add credits out where Soirely does not sell', async () => {
+    await billing('?state=a-not-sold');
+    expect(within(card('Credits')).queryByRole('button', { name: 'Add credits' })).toBeNull();
+  });
+
   it('gives a Member the forbidden page with the owner line', async () => {
     await billing('?state=a&as=ana', 'You do not have access to this');
 
@@ -283,5 +304,82 @@ describe('Plan and billing in A (sc-3934): the page', () => {
     await billing('?state=a-rise');
 
     expect(screen.getByText('SMS, United Kingdom, per part: from 8 to 10 credits')).toBeDefined();
+  });
+});
+
+describe('Usage this period’s lines (sc-134121)', () => {
+  const parts = (state: Parameters<typeof sampleOf>[0], key: string, lang: 'en' | 'fr' = 'en') =>
+    rowsOf(sampleOf(state), lang, lang === 'fr' ? 'fr-FR' : 'en-US')
+      .find((row) => row.key === key)
+      ?.parts?.map((part) => [part.name, part.count]);
+
+  it('splits SMS and WhatsApp in the AC’s order, a line at 0 not shown', () => {
+    expect(parts('a', 'sms')).toEqual([
+      ['Messages to guests', '58'],
+      ['Reminders to answer', '24'],
+      ['Cue links', '12'],
+      ['Staff link', '18'],
+      ['Staff briefing', '14'],
+    ]);
+    expect(parts('a', 'whatsapp')).toEqual([
+      ['Messages to guests', '196'],
+      ['Reminders to answer', '64'],
+      ['Staff link', '27'],
+      ['Staff briefing', '31'],
+    ]);
+  });
+
+  it('shows Other last when a paid message is in none of the lines', () => {
+    expect(parts('a-lines-other', 'sms')?.at(-1)).toEqual(['Other', '5']);
+    expect(parts('a-lines-other', 'whatsapp')?.at(-1)).toEqual(['Other', '7']);
+  });
+
+  it('shows no lines under a row at 0', () => {
+    expect(parts('a-free', 'sms')).toEqual([]);
+    expect(parts('a-free', 'whatsapp')).toEqual([
+      ['Messages to guests', '10'],
+      ['Reminders to answer', '4'],
+    ]);
+  });
+
+  it('adds the lines up to their row in every state', () => {
+    for (const state of A_STATES) {
+      const usage = sampleOf(state).usage;
+      for (const key of ['sms', 'whatsapp'] as const) {
+        const sum = Object.values(usage.lines[key]).reduce((a, b) => a + b, 0);
+        expect([state, key, sum]).toEqual([state, key, usage[key]]);
+      }
+    }
+  });
+
+  it('gives no lines to any other row', () => {
+    const others = rowsOf(sampleOf('a'), 'en', 'en-US').filter(
+      (row) => row.key !== 'sms' && row.key !== 'whatsapp',
+    );
+
+    expect(others.every((row) => row.parts == null)).toBe(true);
+  });
+
+  it('formats a count for the locale, the name apart from it', () => {
+    expect(parts('a-lines-other', 'whatsapp', 'fr')?.[0]).toEqual(['Messages aux invités', '189']);
+  });
+
+  it('reads each line inside its row, name then count', async () => {
+    __setConfig({ ...tested, environment: 'development' });
+    await billing('?state=a-lines-other');
+
+    const sms = within(card('Usage this period'))
+      .getByText('None included · 126 sent from credits')
+      .closest('li') as HTMLElement;
+    const lines = within(within(sms).getByRole('list')).getAllByRole('listitem');
+
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'Messages to guests58',
+      'Reminders to answer24',
+      'Cue links12',
+      'Staff link18',
+      'Staff briefing9',
+      'Other5',
+    ]);
   });
 });

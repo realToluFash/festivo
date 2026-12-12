@@ -19,7 +19,12 @@ appId: host.exp.Exponent
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: guests-${LAYOUT}-replyFromLink-guest-product
-- back
+- runFlow:
+    when:
+      notVisible:
+        id: 'guests.search'
+    commands:
+      - back
 - scrollUntilVisible:
     element:
       id: 'guests.row.${PAGE}'
@@ -32,7 +37,12 @@ appId: host.exp.Exponent
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: guests-${LAYOUT}-pageReply-guest-product
-- back
+- runFlow:
+    when:
+      notVisible:
+        id: 'guests.search'
+    commands:
+      - back
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=guests&state=replyFromLink
 - waitForAnimationToEnd:
     timeout: 6000

@@ -1,4 +1,3 @@
-import { type MarkedMilestone, milestoneMoment, namesZone } from '@soirely/domain';
 import { type ReactNode, useState } from 'react';
 import { PixelRatio, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -6,10 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { QuietButton } from '../../components/Buttons.tsx';
 import { Arrived } from '../../components/Skeleton.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MilestoneRow } from '../../components/Timeline.tsx';
 import { cardFrame } from '../../components/cardFrame.ts';
-import { dateLocale } from '../../i18n/index.ts';
-import { distanceWords } from '../../kit/distanceWords.ts';
-import { SMALL_LINE, TITLE_LINE, rowsFloor } from '../../layout/textSize.ts';
+import { rowsFloor } from '../../layout/textSize.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { ComingUpShows } from './LiveOneDay.ts';
@@ -44,10 +42,6 @@ export function KeepsHeight({
       {children(height)}
     </View>
   );
-}
-
-function readerZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 /** Main's Coming up, with the end as Today's live cover says it in place of the finished sentence while the event is on: no ✓, and the inset, heading and rows' height as they are (sc-93858). */
@@ -103,68 +97,16 @@ export function ComingUpPart({
         {shows.kind === 'rows' && (
           <Arrived>
             {shows.rows.map((marked, index) => (
-              <Row key={index} marked={marked} timeZone={timeZone} now={now} first={index === 0} />
+              <MilestoneRow
+                key={index}
+                marked={marked}
+                timeZone={timeZone}
+                now={now}
+                distance
+                first={index === 0}
+              />
             ))}
           </Arrived>
-        )}
-      </View>
-    </View>
-  );
-}
-
-function Row({
-  marked,
-  timeZone,
-  now,
-  first,
-}: {
-  marked: MarkedMilestone;
-  timeZone: string;
-  now: Date;
-  first: boolean;
-}) {
-  const { t } = useTranslation();
-  const { milestone, nextUp } = marked;
-  const moment = milestoneMoment(milestone.at, timeZone, now, dateLocale());
-  const when = namesZone(timeZone, readerZone())
-    ? t('timeline.momentInZone', { moment, timeZone })
-    : moment;
-
-  return (
-    <View style={[styles.row, !first && styles.rowDivider]} testID="timeline.row">
-      <Text size={tokens.typeSmall.size} muted style={styles.smallLine}>
-        {`${when} · ${distanceWords(t, milestone.at, timeZone, now)}`}
-      </Text>
-      <Text size={tokens.typeRowTitle.size} weight="semibold" style={styles.titleLine}>
-        {milestone.title}
-      </Text>
-      <View style={styles.marks}>
-        <View style={[styles.pill, styles.quiet]}>
-          <Text
-            size={tokens.typeSmall.size}
-            style={[styles.smallLine, styles.quietInk]}
-            {...HIDDEN}
-          >
-            ▦
-          </Text>
-          <Text
-            size={tokens.typeSmall.size}
-            weight="semibold"
-            style={[styles.smallLine, styles.quietInk]}
-          >
-            {t('timeline.owner_event')}
-          </Text>
-        </View>
-        {nextUp && (
-          <View style={[styles.pill, styles.accent]}>
-            <Text
-              size={tokens.typeSmall.size}
-              weight="semibold"
-              style={[styles.smallLine, styles.accentInk]}
-            >
-              {t('timeline.nextUp')}
-            </Text>
-          </View>
         )}
       </View>
     </View>
@@ -190,21 +132,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   insetWords: { flex: 1 },
-  row: { gap: tokens.spaceXxs, paddingVertical: tokens.spaceMd },
-  rowDivider: { borderTopWidth: 1, borderTopColor: tokens.colorInsetBorder },
-  smallLine: { lineHeight: SMALL_LINE },
-  titleLine: { lineHeight: TITLE_LINE },
-  marks: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceXs },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceXxs,
-    paddingHorizontal: tokens.spaceSm,
-    paddingVertical: tokens.spaceXxs,
-    borderRadius: tokens.radiusPill,
-  },
-  quiet: { backgroundColor: tokens.colorInset },
-  quietInk: { color: tokens.colorInkSecondary },
-  accent: { backgroundColor: tokens.colorAccentTint },
-  accentInk: { color: tokens.colorAccentText },
 });

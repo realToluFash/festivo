@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Meter\Model;
 
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Enum\WhatsAppCategory;
 use InvalidArgumentException;
 
-/** What a caller reserves or settles: a kind, how many, and what sets its price. */
+/** What a caller reserves or settles: a kind, how many, what sets its price, and what it was for. */
 final readonly class MeteredUse
 {
     /** @var int<1, max> segments for an SMS, otherwise 1 per message or request */
@@ -24,6 +25,7 @@ final readonly class MeteredUse
         public ?string $country = null,
         public ?WhatsAppCategory $whatsAppCategory = null,
         public ?int $providerMicroDollars = null,
+        public UsageLine $line = UsageLine::Other,
     ) {
         if (UsageKind::StorageBytes === $kind) {
             throw new InvalidArgumentException('Storage is a gauge: it is measured, never reserved or settled.');

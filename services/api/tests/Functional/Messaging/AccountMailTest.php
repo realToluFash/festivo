@@ -53,6 +53,7 @@ final class AccountMailTest extends MessagingTestCase
         self::assertSame('ada@example.test', $sent['recipient']->emailAddress);
         self::assertSame("First.\n\nSecond.", $sent['notification']->body);
         self::assertSame(self::mailer()->line('newDevice.subject', 'fr'), $sent['notification']->subject, 'in the language chosen when it was queued');
+        self::assertTrue($sent['notification']->accountMail, 'on the Account stream');
         self::assertSame('sent', self::scalar("SELECT status FROM notification_deliveries WHERE type = 'mail.new_device'"));
     }
 

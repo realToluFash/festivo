@@ -24,15 +24,14 @@ export interface Taker {
   face: MemberFace;
 }
 
-export type Work =
-  | { state: 'checking' }
-  | { state: 'notLoaded' }
-  | { state: 'loaded'; events: LedEvent[]; offered: Taker[]; viewer: string | null };
+/** What the person leads and who may take it, read before the Ask opens (sc-120407). */
+export interface Work {
+  events: LedEvent[];
+  offered: Taker[];
+  viewer: string | null;
+}
 
-export async function workOf(
-  organisation: string,
-  departing: string | 'self',
-): Promise<Omit<Extract<Work, { state: 'loaded' }>, 'state'>> {
+export async function workOf(organisation: string, departing: string | 'self'): Promise<Work> {
   if (departing === 'self') {
     const { events, takers } = await api.myWork(organisation);
     const offered = takers.map((one) => ({

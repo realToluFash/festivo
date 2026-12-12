@@ -401,7 +401,7 @@ function Going({
       {ro != null && ro.refused !== '' && !ro.panel && (
         <RunOutRefused ro={ro} online={state.online} />
       )}
-      <div className="hig-grid">
+      <div className={s.earlier.length > 0 ? 'hig-grid' : 'hig-grid hig-grid-first'}>
         <section className="hig-card hig-course" aria-labelledby="hig-course-line">
           <h2 id="hig-course-line" className="hig-course-line">
             {c.served} of {c.due} guests have had {c.name}
@@ -432,7 +432,9 @@ function Going({
           <h2 id="hig-sections-heading" className="hig-card-title">
             Sections
           </h2>
-          <p className="hig-meta">Nobody on it first, then the most left each.</p>
+          <p className="hig-meta">
+            Sections with nobody first, then the most left for each person.
+          </p>
           <ul className="hig-rows">
             {[...s.sections].sort(sectionOrder).map((sec) => (
               <SectionRow key={sec.id} sec={sec} state={state} act={act} />
@@ -500,18 +502,20 @@ function Going({
           )}
         </section>
 
-        <section className="hig-card hig-earlier" aria-labelledby="hig-earlier-heading">
-          <h2 id="hig-earlier-heading" className="hig-card-title">
-            Earlier courses
-          </h2>
-          <ul className="hig-rows">
-            {s.earlier.map((e) => (
-              <li key={e.course} className="hig-earlier-row">
-                {e.course} · {e.served} of {e.due} served · {e.minutes} min
-              </li>
-            ))}
-          </ul>
-        </section>
+        {s.earlier.length > 0 && (
+          <section className="hig-card hig-earlier" aria-labelledby="hig-earlier-heading">
+            <h2 id="hig-earlier-heading" className="hig-card-title">
+              Earlier courses
+            </h2>
+            <ul className="hig-rows">
+              {s.earlier.map((e) => (
+                <li key={e.course} className="hig-earlier-row">
+                  {e.course} · {e.served} of {e.due} served · {e.minutes} min
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </>
   );

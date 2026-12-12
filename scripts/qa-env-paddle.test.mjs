@@ -8,6 +8,8 @@ import {
   paddleSignature,
   paddleSubscriptionId,
   parsePaddle,
+  parsePlans,
+  plansSoldAs,
   selfServePlans,
 } from './qa-env.mjs';
 
@@ -31,6 +33,43 @@ describe('selfServePlans', () => {
     expect(
       selfServePlans({ free: { sales: 'self_serve' }, enterprise: { sales: 'self_serve' } }),
     ).toBeNull();
+  });
+});
+
+describe('parsePlans', () => {
+  it('takes each plan and how it is sold', () => {
+    expect(parsePlans(['enterprise=contract', 'pro=self_serve'])).toEqual({
+      enterprise: 'contract',
+      pro: 'self_serve',
+    });
+  });
+
+  it('refuses no plan, or a way of selling it that is not one', () => {
+    expect(() => parsePlans([])).toThrow('plans <plan>=<contract|self_serve>');
+    expect(() => parsePlans(['enterprise=invoice'])).toThrow('"enterprise=invoice"');
+  });
+});
+
+describe('plansSoldAs', () => {
+  const terms = {
+    free: { sales: 'self_serve', prices: { USD: { month: 0, year: 0 } } },
+    enterprise: { sales: 'self_serve', prices: { USD: { month: 49000, year: 490000 } } },
+  };
+
+  it('sells the named plan as asked and leaves the rest as published', () => {
+    expect(plansSoldAs(terms, { enterprise: 'contract' })).toEqual({
+      free: terms.free,
+      enterprise: { sales: 'contract', prices: terms.enterprise.prices },
+    });
+    expect(terms.enterprise.sales).toBe('self_serve');
+  });
+
+  it('publishes nothing when the plans are already sold so', () => {
+    expect(plansSoldAs(terms, { enterprise: 'self_serve' })).toBeNull();
+  });
+
+  it('refuses a plan the catalogue does not have', () => {
+    expect(() => plansSoldAs(terms, { gold: 'contract' })).toThrow('no plan gold');
   });
 });
 

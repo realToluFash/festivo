@@ -74,6 +74,12 @@ final class MarginLine
      */
     public function from(Point $dot, array $starts): array
     {
+        return $this->search($dot, $starts)->all();
+    }
+
+    /** @param list<array{float, float}> $starts where the name may sit in the margin, each its row and the margin's edge its line leaves from */
+    public function search(Point $dot, array $starts): MarginSearch
+    {
         $known = $this->rowsFor;
         $same = null !== $known && $known->starts === $starts;
         if (null === $known || !$same) {
@@ -87,91 +93,8 @@ final class MarginLine
             $known = new Rows($starts, $ys, Vec\map($ys, $named), $last, Vec\map($last, $named), Dict\from_entries(Vec\map($starts, static fn (array $start): array => [self::key($start[0]), $start[1]])));
             $this->rowsFor = $known;
         }
-        $ys = $known->ys;
-        $yNames = $known->yNames;
-        $lastYs = $known->lastYs;
-        $lastNames = $known->lastNames;
-        $rows = $known->edges;
-        $found = [];
-        $seen = [];
-        $nodes = [];
-        $enter = function (bool $across, float $line, string $named, float $through, ?int $parent, Point $at) use (&$nodes, &$seen): void {
-            foreach ($seen[$named] ?? [] as [$low, $high]) {
-                if ($through > $low && $through < $high) {
-                    return;
-                }
-            }
-            $free = $this->free($across, $line, $through, $named);
-            if (null === $free) {
-                return;
-            }
-            $seen[$named][] = $free;
-            $nodes[] = [$across, $line, $through, $free, $parent, $at, null === $parent ? 1 : (int) $nodes[$parent][6] + 1, $named];
-        };
-        $dotX = 'v' . self::key($dot->x);
-        $dotY = 'h' . self::key($dot->y);
-        $enter(true, $dot->y, $dotY, $dot->x, null, $dot);
-        $enter(false, $dot->x, $dotX, $dot->y, null, $dot);
 
-        for ($at = 0; $at < Iter\count($nodes); ++$at) {
-            [$across, $line, $through, [$low, $high], , , $depth, $named] = $nodes[$at];
-
-            $row = Str\slice($named, 1);
-            $edge = $across ? $rows[$row] ?? null : null;
-            if (null !== $edge && !isset($found[$row]) && ($edge < $through ? $low <= $edge : $high >= $edge)) {
-                $found[$row] = [new Point($edge, $line), ...$this->pathTo($nodes, $at)];
-            }
-            if (Iter\count($found) === Iter\count($rows)) {
-                break;
-            }
-            if ($depth > self::MOST_BENDS || ($across && self::MOST_BENDS === $depth)) {
-                continue;
-            }
-            [$stops, $names] = match (true) {
-                $across => [$this->xs, $this->xNames],
-                self::MOST_BENDS === $depth => [$lastYs, $lastNames],
-                default => [$ys, $yNames],
-            };
-            $count = Iter\count($stops);
-            for ($i = self::firstAbove($stops, $low); $i < $count && $stops[$i] < $high; ++$i) {
-                $turn = $stops[$i];
-                $key = $names[$i];
-                if ($turn - $through <= 1e-6 && $through - $turn <= 1e-6) {
-                    continue;
-                }
-                foreach ($seen[$key] ?? [] as [$from, $to]) {
-                    if ($line > $from && $line < $to) {
-                        continue 2;
-                    }
-                }
-                $free = $this->free(!$across, $turn, $line, $key);
-                if (null !== $free) {
-                    $seen[$key][] = $free;
-                    $nodes[] = [!$across, $turn, $line, $free, $at, $across ? new Point($turn, $line) : new Point($line, $turn), $depth + 1, $key];
-                }
-            }
-            $turn = $across ? $dot->x : $dot->y;
-            if ($turn > $low && $turn < $high && Math\abs($turn - $through) > 1e-6) {
-                $enter(!$across, $turn, $across ? $dotX : $dotY, $line, $at, $across ? new Point($turn, $line) : new Point($line, $turn));
-            }
-        }
-
-        return $found;
-    }
-
-    /**
-     * @param list<list{bool, float, float, array{float, float}, ?int, Point, int, string}> $nodes
-     *
-     * @return list<Point> the bends from the node back to the dot
-     */
-    private function pathTo(array $nodes, int $at): array
-    {
-        $points = [];
-        for ($node = $at; null !== $node; $node = $nodes[$node][4]) {
-            $points[] = $nodes[$node][5];
-        }
-
-        return $points;
+        return new MarginSearch($dot, $known, $this->xs, $this->xNames, $this->free(...));
     }
 
     /**
@@ -370,7 +293,7 @@ final class MarginLine
     }
 
     /** @param list<float> $sorted */
-    private static function firstAbove(array $sorted, float $at, bool $orAt = false): int
+    public static function firstAbove(array $sorted, float $at, bool $orAt = false): int
     {
         $low = 0;
         $high = Iter\count($sorted);

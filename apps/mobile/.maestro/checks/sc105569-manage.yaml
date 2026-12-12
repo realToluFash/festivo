@@ -1,4 +1,4 @@
-# sc-105569: as service.manage (MGR) on a fresh table ${NAME} for ${EV}: the buttons per card, Done on a request somebody else took, then Done and Decline refused with No connection (API stopped). L names the layout.
+# sc-105569: as service.manage (MGR) on a fresh table ${NAME} for ${EV}: the buttons per card, Done on a request somebody else took, then Done and Decline refused with the offline line, "Needs a connection to take, finish or decline a request" (API and Mercure stopped, `/api?to=offline`). L names the layout.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -10,6 +10,8 @@ onFlowComplete:
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
 - runScript: { file: ../scripts/sc105569-prep.js }
 - openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.floor }, timeout: 30000 }
+- tapOn: { id: service.tab.floor }
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
 - scrollUntilVisible:
     { element: { id: 'floor.row.${output.tbl}' }, direction: DOWN, timeout: 15000 }
@@ -23,14 +25,15 @@ onFlowComplete:
 - scrollUntilVisible:
     { element: { text: 'More napkins' }, direction: UP, timeout: 15000, centerElement: true }
 - tapOn: { id: 'floor\.request\.done\..*', below: { text: 'More napkins' }, index: 0 }
-- scrollUntilVisible: { element: { text: '.*Ngozi Eze.*' }, direction: DOWN, timeout: 15000 }
+- scrollUntilVisible: { element: { text: '.*${MGR_NAME}.*' }, direction: DOWN, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 2000 }
-- extendedWaitUntil: { visible: { text: '.*Ngozi Eze.*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: '.*${MGR_NAME}.*' }, timeout: 15000 }
 - takeScreenshot: manage-${L}-takenClosed
 - runScript:
     file: ../batch/helper.js
     env:
-      ASK: /api?to=stopped
+      ASK: /api?to=offline
+- repeat: { times: 4, commands: [{ swipe: { direction: DOWN, duration: 300 } }] }
 - extendedWaitUntil:
     { visible: { text: '.*(?:as of|al|à|às) [0-9]{2}:[0-9]{2}.*', index: 0 }, timeout: 120000 }
 - takeScreenshot: manage-${L}-offline

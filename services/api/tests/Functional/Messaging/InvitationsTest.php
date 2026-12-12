@@ -15,6 +15,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\GuestInvitationMethod;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -257,6 +258,7 @@ final class InvitationsTest extends ApiTestCase
         $texts = self::service(RecordingTextMessageSender::class)->sent;
         $toUk = self::text($texts, '+447700900123');
         $toNg = self::text($texts, '+2348031234567');
+        self::assertSame([TextPayer::Organisation, TextPayer::Organisation], Vec\map($texts, static fn (array $text): TextPayer => $text['payer']), 'from the events account (sc-556)');
 
         self::assertStringStartsWith('Funmi Adeyemi: Uche, you\'re invited to Amara\'s wedding on December 12, 2026. Please reply by December 1, 2026 at ', $toUk);
         self::assertStringEndsWith("\nReply STOP to opt out.", $toUk);

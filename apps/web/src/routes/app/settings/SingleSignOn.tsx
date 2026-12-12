@@ -1,5 +1,5 @@
 import type { Membership, SingleSignOnPage } from '@soirely/api-client';
-import { ssoLiveOf } from '@soirely/domain';
+import { ssoLiveOf, ssoOurValues, ssoProviderLine } from '@soirely/domain';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -23,7 +23,7 @@ import { RuleMark, RulesBones } from '../../../components/SignInRulesParts.tsx';
 import { Toast } from '../../../components/Toast.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { currentLocale } from '../../../i18n/index.ts';
-import { useDeskLayers } from '../../../layers.ts';
+import { focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { can, useSession } from '../../../session.ts';
 import { Forbidden } from '../Forbidden.tsx';
 import { EMAIL_DOMAINS } from './EmailDomains.tsx';
@@ -63,6 +63,15 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
   /** The last test's time when this one started, so the answer is the one that differs. */
   const [testing, setTesting] = useState<{ before: string | null } | null>(null);
   const busy = useRef(false);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const backToChange = useRef(false);
+
+  useEffect(() => {
+    if (form !== 'closed' || !backToChange.current) return;
+
+    backToChange.current = false;
+    focusWhenFree(() => changeButton.current);
+  }, [form]);
 
   useEffect(() => {
     let current = true;
@@ -180,8 +189,8 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
           <ul className="desk-rows">
             <li className="desk-row">
               <RowWords
-                title={`${provider.name} · ${t('sso.oidc')}`}
-                lines={[provider.issuer ?? '']}
+                title={`${provider.name} · ${t(provider.protocol === 'saml' ? 'sso.saml' : 'sso.oidc')}`}
+                lines={[ssoProviderLine(provider)]}
               />
             </li>
           </ul>
@@ -215,11 +224,15 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         note={
           form === 'changing' && live != null ? t('sso.staying', { provider: live.name }) : null
         }
-        onCancel={() => setForm('closed')}
+        onCancel={() => {
+          backToChange.current = form === 'changing';
+          setForm('closed');
+        }}
         onSave={async (input) => {
           const next = await api.saveSingleSignOnProvider(organisation.id, input);
           setLoad({ kind: 'loaded', page: next });
           setTesting(null);
+          backToChange.current = form === 'changing';
           setForm('closed');
         }}
       />,
@@ -273,8 +286,8 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         <ul className="desk-rows">
           <li className="desk-row">
             <RowWords
-              title={`${provider.name} · ${t('sso.oidc')}`}
-              lines={[provider.issuer ?? '']}
+              title={`${provider.name} · ${t(provider.protocol === 'saml' ? 'sso.saml' : 'sso.oidc')}`}
+              lines={[ssoProviderLine(provider)]}
             />
           </li>
           <li className="desk-row">
@@ -300,6 +313,7 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
             <TextAction label={t('sso.testAgain')} onClick={() => void test()} />
           )}
           <TextAction
+            ref={changeButton}
             label={t('sso.change')}
             onClick={() => {
               setRefusal(null);
@@ -319,8 +333,13 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
         {trouble}
       </section>
       <section className="desk-block">
-        <Head title={t('sso.giveThis')} />
-        <ValueRows values={[{ label: t('sso.redirectUrl'), value: page.ours.oidc.redirectUrl }]} />
+        <Head title={t(provider.protocol === 'saml' ? 'sso.giveThese' : 'sso.giveThis')} />
+        <ValueRows
+          values={ssoOurValues(page.ours, provider.protocol).map(({ key, value }) => ({
+            label: t(key),
+            value,
+          }))}
+        />
       </section>
       {ask === 'required' && (
         <Ask

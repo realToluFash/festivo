@@ -6,7 +6,9 @@ namespace App\Domain\Organisation\Export;
 
 use App\Domain\Guest\Export\CsvFile;
 use App\Entity\Organisation;
+use App\Enum\PlanFeature;
 use App\Enum\SeededRole;
+use App\Http\Access\Interfaces\PlanFeaturesInterface;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -316,6 +318,37 @@ final readonly class OrganisationArchive
              WHERE v.organisation_id = :organisation
              ORDER BY v.archived_at NULLS FIRST, v.name, v.id
             SQL,
+        'enquiries' => <<<'SQL'
+            SELECT q.id, q.client_name, q.phone, q.email, q.best_way, q.event_type, q.date, q.guests, q.place,
+                   q.budget_minor, CASE WHEN q.budget_minor IS NOT NULL THEN q.budget_currency END AS budget_currency,
+                   q.found_via, q.assigned_to_id, a.name AS assigned_to, q.status, q.lost_reason, q.lost_line,
+                   c.name AS created_by, q.created_at, q.changed_at, q.closed_at, q.erased_at
+              FROM enquiries q
+              LEFT JOIN memberships m ON m.id = q.assigned_to_id
+              LEFT JOIN users a ON a.id = m.user_id
+              LEFT JOIN users c ON c.id = q.created_by_id
+             WHERE q.organisation_id = :organisation
+             ORDER BY q.created_at, q.id
+            SQL,
+        'enquiry_notes' => <<<'SQL'
+            SELECT n.id, n.enquiry_id, w.name AS author, n.text, n.written_at, n.edited_at
+              FROM enquiry_notes n
+              JOIN enquiries q ON q.id = n.enquiry_id
+              LEFT JOIN users w ON w.id = n.author_id
+             WHERE q.organisation_id = :organisation
+             ORDER BY q.created_at, q.id, n.written_at, n.id
+            SQL,
+        'consultations' => <<<'SQL'
+            SELECT k.id, k.enquiry_id, k.starts_at, k.time_zone, k.minutes, k.how, k.place, k.link,
+                   k.led_by_id, l.name AS led_by, b.name AS booked_by, k.created_at, k.changed_at, k.cancelled_at
+              FROM consultations k
+              JOIN enquiries q ON q.id = k.enquiry_id
+              LEFT JOIN memberships m ON m.id = k.led_by_id
+              LEFT JOIN users l ON l.id = m.user_id
+              LEFT JOIN users b ON b.id = k.booked_by_id
+             WHERE q.organisation_id = :organisation
+             ORDER BY q.created_at, q.id, k.starts_at, k.id
+            SQL,
         'run_of_show' => <<<'SQL'
             SELECT s.id, s.event_id, s.title, (s.starts_at AT TIME ZONE ev.time_zone) AT TIME ZONE 'UTC' AS starts_at,
                    s.length_minutes, s.place, s.owner_name, s.owner_role, s.note, s.show_to_guests,
@@ -407,6 +440,13 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, m.event_id, m.id
             SQL,
+        'cost_ceilings' => <<<'SQL'
+            SELECT c.id, c.event_id, c.category, c.amount_minor, ev.currency AS amount_currency, c.created_at, c.updated_at
+              FROM budget_ceilings c
+              JOIN events ev ON ev.id = c.event_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+             ORDER BY ev.starts_at_utc, c.event_id, c.category NULLS FIRST, c.id
+            SQL,
         'quotes' => <<<'SQL'
             SELECT q.id, e.event_id, e.vendor_id, q.covers, q.amount_minor, ev.currency AS amount_currency,
                    q.quoted_on, q.reference, q.superseded_at, q.created_at
@@ -441,6 +481,29 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL AND b.removed_at IS NULL
              ORDER BY ev.starts_at_utc, b.event_id, pp.line_id, pp.id
             SQL,
+        'budget_templates' => <<<'SQL'
+            SELECT t.id, t.name, t.type, t.currency, t.created_at, t.updated_at
+              FROM budget_templates t
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id
+            SQL,
+        'budget_template_lines' => <<<'SQL'
+            SELECT l.id, l.template_id, l.label, l.category, l.basis, l.price_minor,
+                   CASE WHEN l.price_minor IS NOT NULL THEN t.currency END AS price_currency,
+                   l.markup_tenths, l.client_price_minor,
+                   CASE WHEN l.client_price_minor IS NOT NULL THEN t.currency END AS client_price_currency
+              FROM budget_template_lines l
+              JOIN budget_templates t ON t.id = l.template_id
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id, l.id
+            SQL,
+        'budget_template_markups' => <<<'SQL'
+            SELECT m.id, m.template_id, m.category, m.markup_tenths
+              FROM budget_template_markups m
+              JOIN budget_templates t ON t.id = m.template_id
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id, m.category NULLS FIRST
+            SQL,
         'single_sign_on' => <<<'SQL'
             SELECT CASE p.standing WHEN 'current' THEN 'newest_saved' ELSE 'still_signing_people_in' END AS which,
                    p.name, p.protocol, p.saved_at, p.switched_on_at,
@@ -455,12 +518,11 @@ final readonly class OrganisationArchive
             SQL,
     ];
 
-    /** Columns holding a date and time, written in UTC as `2026-11-05T14:20:07Z`. */
-    private const array TIMES = [
-        'created_at', 'proved_at', 'joined_at', 'expires_at', 'accepted_at', 'declined_at', 'revoked_at',
-        'asked_at', 'starts_at', 'ends_at', 'replied_at', 'shared_at', 'archived_at', 'started_at', 'ended_at', 'updated_at',
-        'superseded_at', 'recorded_at', 'sso_required_since', 'saved_at', 'switched_on_at',
-    ];
+    /** A column named `…_at`, or one of these, is written in UTC as `2026-11-05T14:20:07Z`, so a time of day is never selected as `…_at` (`served_at AS served_time`). */
+    private const array TIMES = ['sso_required_since'];
+
+    /** In the archive only where the plan has Enquiries or the organisation still holds one, so a downgraded organisation can take them out (sc-31226). */
+    private const array ENQUIRY_TABLES = ['enquiries', 'enquiry_notes', 'consultations'];
 
     private const array ROLES = [
         SeededRole::Owner->value => 'Owner',
@@ -471,6 +533,7 @@ final readonly class OrganisationArchive
     public function __construct(
         private Connection $connection,
         private ClockInterface $clock,
+        private PlanFeaturesInterface $planFeatures,
     ) {
     }
 
@@ -485,8 +548,13 @@ final readonly class OrganisationArchive
             $json = self::open($jsonPath, 'wb');
             \fwrite($json, "{\n    \"exportedAt\": " . Json\encode(self::utc($this->clock->now())));
             $csvPaths = [];
+            $enquiries = $this->holdsEnquiries($organisation);
 
             foreach (self::TABLES as $name => $sql) {
+                if (!$enquiries && Iter\contains(self::ENQUIRY_TABLES, $name)) {
+                    continue;
+                }
+
                 $csvPath = Filesystem\create_temporary_file(prefix: 'organisation-export-');
                 $made[] = $csvPath;
                 $csvPaths[$name] = $csvPath;
@@ -515,6 +583,12 @@ final readonly class OrganisationArchive
                 Filesystem\delete_file($path);
             }
         }
+    }
+
+    private function holdsEnquiries(Organisation $organisation): bool
+    {
+        return $this->planFeatures->unlocks($organisation->getId(), PlanFeature::Enquiries)
+            || false !== $this->connection->fetchOne('SELECT 1 FROM enquiries WHERE organisation_id = :organisation LIMIT 1', ['organisation' => $organisation->getId()->toRfc4122()]);
     }
 
     /**
@@ -588,7 +662,7 @@ final readonly class OrganisationArchive
                 return self::ROLES[$value] ?? $value;
             }
 
-            if (\is_string($value) && Iter\contains(self::TIMES, $column)) {
+            if (\is_string($value) && (Str\ends_with($column, '_at') || Iter\contains(self::TIMES, $column))) {
                 return self::utc(new DateTimeImmutable($value, new DateTimeZone('UTC')));
             }
 

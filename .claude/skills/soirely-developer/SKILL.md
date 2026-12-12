@@ -21,8 +21,10 @@ what to pick up, in what order, and what has to be true before you hand it on.
 | `/soirely-developer dev2` | developer 2 | `dev2` | `[dev2]`, `(from dev2)` | `~/Projects/soirely-dev2`, `soirely-dev2` | dev + 40000: API 48080, web 45173 |
 | `/soirely-developer dev3` | developer 3 | `dev3` | `[dev3]`, `(from dev3)` | `~/Projects/soirely-dev3`, `soirely-dev3` | dev + 25000: API 33080, web 30173 |
 | `/soirely-developer dev4` | developer 4 | `dev4` | `[dev4]`, `(from dev4)` | `~/Projects/soirely-dev4`, `soirely-dev4` | dev + 35000: API 43080, web 40173 |
+| `/soirely-developer dev5` | developer 5 | `dev5` | `[dev5]`, `(from dev5)` | `~/Projects/soirely-dev5`, `soirely-dev5` | dev + 5300: API 13380, web 10473  |
 
 Developer N's ports are `STACKS` in `scripts/dev-env.mjs`.
+dev5 runs on tolu-mac, so it can also take `needs xcode` stories.
 
 **The label is the claim.** A story carrying your label is yours from the moment you claim
 it to its merge: you build it, you answer the lead's review, you fix what QA fails, and you
@@ -193,7 +195,7 @@ Load the ones the story touches. They carry the conventions; this file does not 
 | ----------------------------------- | ---------------------------------------------------------------- |
 | Anything across more than one layer | **cross-stack-change** — the order to build in, and one PR       |
 | `services/api` PHP                  | **writing-php**, **code-structure**, **symfony-api**             |
-| A Doctrine entity or a migration    | **writing-migrations**, and the API suite after it               |
+| A Doctrine entity or a migration    | **writing-migrations**                                           |
 | API tests                           | **writing-tests**                                                |
 | A screen on either client           | **screen-from-design**: the story's demo, then its artboards     |
 | `apps/mobile`                       | **react-native-best-practices**                                  |
@@ -206,9 +208,18 @@ Load the ones the story touches. They carry the conventions; this file does not 
 
 ## 6. The checks, before you hand anything over
 
-Run what your change touches, and **read every exit code**. The whole suite runs in CI, and
-CI green on the pushed head is what proves the change; the local pass only catches your own
-mistakes sooner. Do not run all thirteen checks one after another before every handover:
+**Push, and let CI run the suites.** CI green on the pushed head is what proves the change,
+and when it is red sq wakes you with the failed check and its log (`checks-red`). Nothing
+has to pass locally before a push.
+
+**Never run a whole suite locally**: not `test:api`, `test:api:parallel`, `test:packages`,
+`test:queue` or `test:scripts`, not `npm test` or `just test-api` without a path or a class,
+not `just check`. Whatever you changed, a migration and the security config included, the
+whole suite is CI's. A full run takes minutes, holds the stack's database, and on a
+machine running several roles takes the memory the others need.
+
+When you want an answer sooner than CI gives one, run only the tests for what you changed,
+and **read every exit code**:
 
 | You changed                                                | Run locally                                                     |
 | ---------------------------------------------------------- | --------------------------------------------------------------- |
@@ -218,7 +229,7 @@ mistakes sooner. Do not run all thirteen checks one after another before every h
 | An API test, or the class it covers                        | that class: `just test-api <Class>`                             |
 | TypeScript                                                 | `typecheck`                                                     |
 | `services/api` PHP                                         | `lint:php`, `analyse:api`, `guard:api`                          |
-| A migration, a listener, a subscriber, the security config | the whole API suite, `test:api`                                 |
+| A migration, a listener, a subscriber, the security config | the classes that test it: `just test-api <Class>`               |
 | A comment                                                  | `lint:comments`                                                 |
 
 A web or app test's path is inside its app (`src/…`), and `-w apps/mobile` runs one the same

@@ -138,10 +138,13 @@ vi.mock('../../kit/serviceTaps.ts', () => ({ storedServiceTaps: () => held.store
 vi.mock('../../signedIn.ts', () => ({ useSignedIn: () => ({ account: null }) }));
 vi.mock('../NightCards.tsx', () => ({ Glyph: 'Glyph' }));
 vi.mock('../ReadOut.tsx', () => ({ readOut: () => undefined }));
-vi.mock('../Sheet.tsx', () => ({ Sheet: 'Sheet' }));
+vi.mock('../Sheet.tsx', () => ({ Sheet: 'Sheet', SheetActions: 'SheetActions' }));
+vi.mock('../Buttons.tsx', () => new Proxy({}, { get: (_parts, name) => name }));
 vi.mock('../Text.tsx', () => ({ Text: 'Text' }));
 vi.mock('../useShownTitle.ts', () => ({ useShownTitle: () => undefined }));
 vi.mock('./StationParts.tsx', () => new Proxy({}, { get: (_parts, name) => name }));
+vi.mock('./PrintParts.tsx', () => new Proxy({}, { get: (_parts, name) => name }));
+vi.mock('./usePassPrinting.ts', () => ({ usePassPrinting: () => ({}) }));
 
 const { KitchenStationView } = await import('./KitchenStationView.tsx');
 

@@ -1,6 +1,6 @@
 ---
 name: role-comments
-description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [dev] [dev2] [dev3] [dev4] [bm] [lead] [ops] [cd] [l10n], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
+description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [dev] [dev2] [dev3] [dev4] [dev5] [bm] [lead] [ops] [cd] [l10n] [legal] [mkt] [studio], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
 user-invocable: false
 ---
 
@@ -10,22 +10,26 @@ The roles never talk in chat. A question one of them has for another is a commen
 the story it is about, addressed by tag, so the right role finds it on its next run and
 anybody reading the story later can see what was asked and what was decided.
 
-| Tag      | Role                        | Asked about                                                       |
-| -------- | --------------------------- | ----------------------------------------------------------------- |
-| `[pm]`   | `/soirely-product-manager`  | what the product does: scope, AC, an undecided state              |
-| `[ux]`   | `/soirely-designer`         | what a screen looks like, an artboard, a missing one              |
-| `[dev]`  | `/soirely-developer`        | how it was built, a defect, a branch, a pull request              |
-| `[dev2]` | `/soirely-developer dev2`   | the same, on a story labelled `dev2`                              |
-| `[dev3]` | `/soirely-developer dev3`   | the same, on a story labelled `dev3`                              |
-| `[dev4]` | `/soirely-developer dev4`   | the same, on a story labelled `dev4`                              |
-| `[qa]`   | `/soirely-qa-tester`        | what was tested, a finding, a re-test: tester 1, or QA in general |
-| `[qa2]`  | `/soirely-qa-tester qa2`    | a finding or a re-test from tester 2's report                     |
-| `[qa3]`  | `/soirely-qa-tester qa3`    | a finding or a re-test from tester 3's report                     |
-| `[bm]`   | `/soirely-business-manager` | money: a price, a plan limit, a cost, the market                  |
-| `[lead]` | `/soirely-tech-lead`        | a review: a finding, a re-review, how something should be built   |
-| `[ops]`  | `/soirely-ops`              | CI, the stacks, a deploy, an environment, a secret                |
-| `[cd]`   | `/soirely-creative`         | an idea: a better way to do a flow, a proposal's evidence         |
-| `[l10n]` | `/soirely-linguist`         | copy in any language: wording, a new string, a translation ticket |
+| Tag        | Role                        | Asked about                                                       |
+| ---------- | --------------------------- | ----------------------------------------------------------------- |
+| `[pm]`     | `/soirely-product-manager`  | what the product does: scope, AC, an undecided state              |
+| `[ux]`     | `/soirely-designer`         | what a screen looks like, an artboard, a missing one              |
+| `[dev]`    | `/soirely-developer`        | how it was built, a defect, a branch, a pull request              |
+| `[dev2]`   | `/soirely-developer dev2`   | the same, on a story labelled `dev2`                              |
+| `[dev3]`   | `/soirely-developer dev3`   | the same, on a story labelled `dev3`                              |
+| `[dev4]`   | `/soirely-developer dev4`   | the same, on a story labelled `dev4`                              |
+| `[dev5]`   | `/soirely-developer dev5`   | the same, on a story labelled `dev5`                              |
+| `[qa]`     | `/soirely-qa-tester`        | what was tested, a finding, a re-test: tester 1, or QA in general |
+| `[qa2]`    | `/soirely-qa-tester qa2`    | a finding or a re-test from tester 2's report                     |
+| `[qa3]`    | `/soirely-qa-tester qa3`    | a finding or a re-test from tester 3's report                     |
+| `[bm]`     | `/soirely-business-manager` | money: a price, a plan limit, a cost, the market                  |
+| `[lead]`   | `/soirely-tech-lead`        | a review: a finding, a re-review, how something should be built   |
+| `[ops]`    | `/soirely-ops`              | CI, the stacks, a deploy, an environment, a secret                |
+| `[cd]`     | `/soirely-creative`         | an idea: a better way to do a flow, a proposal's evidence         |
+| `[l10n]`   | `/soirely-linguist`         | copy in any language: wording, a new string, a translation ticket |
+| `[legal]`  | `/soirely-legal`            | what the law requires: consent, a contract, terms, a claim's risk |
+| `[mkt]`    | `/soirely-marketing`        | how Soirely is described and sold: a message, a channel, a launch |
+| `[studio]` | `/soirely-studio`           | a promotional image, a video or an ad creative                    |
 
 **A QA report is answered to the tester who signed it**: `(from qa2)` gets `[qa2]`. A
 question for QA in general is `[qa]`. **A developer question goes to the developer whose
@@ -37,7 +41,11 @@ translation ticket carries no developer label, so a bare `[dev]` on one reaches 
 there, use the label of the feature story the string came from, which its **Covers** names. **Wording questions go to `[l10n]`**, the one linguist, for any language. `[en]`, `[es]`,
 `[fr]` and `[pt]` still reach it, but write `[l10n]`. **Product questions go to `[pm]`.** If you are deciding what the product should do, stop:
 that is a question, and this is where it goes. **Money questions go to `[bm]`**: what
-something costs, what to charge for it, or where a plan's limit sits.
+something costs, what to charge for it, or where a plan's limit sits. **Legal questions go
+to `[legal]`**: whether something is lawful, what a consent or a notice must say, what a
+contract commits Soirely to. Ask before it is built or published. **Marketing questions go
+to `[mkt]`**: who a page or a message is for, and what it should make them remember. **A promotional
+image or video is asked of `[studio]`**, with `[mkt]`'s brief on the same story.
 
 Comments are read and written only through `sq <role>`, where `sq` is
 `python3 <git common dir>/soirely-roles/sq/sq` (installed by `python3 tools/queue/sq install`),

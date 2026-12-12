@@ -10,6 +10,7 @@ import {
   REQUEST_WORDS as W,
   answerOf,
   answerWords,
+  entryOf,
   erasedLine,
   requestStart,
   theirStart,
@@ -36,6 +37,7 @@ export function GuestRequest({
   const [answer, setAnswer] = useState(start.answer);
   const [erased, setErased] = useState(false);
   const [finds, setFinds] = useState(0);
+  const [foundAs, setFoundAs] = useState(() => entryOf(start.typed));
   const input = useRef<HTMLInputElement>(null);
   const refused = answerWords(answer);
 
@@ -61,6 +63,7 @@ export function GuestRequest({
     setAnswer(next);
     setErased(false);
     setFinds((count) => count + 1);
+    setFoundAs(entryOf(typed));
     if (next !== 'found') input.current?.focus();
   };
 
@@ -108,6 +111,7 @@ export function GuestRequest({
           <TheirData
             key={finds}
             start={theirStart('covered')}
+            found={foundAs}
             locale={locale}
             zone={zone}
             onErasing={() => undefined}

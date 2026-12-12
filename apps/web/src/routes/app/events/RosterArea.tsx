@@ -5,6 +5,8 @@ import {
   type StaffEntry,
   type StaffLink,
   type StaffPlan,
+  type StaffTextCheck,
+  type StaffTextResult,
   asStaffPlan,
   realtimeTopic,
 } from '@soirely/api-client';
@@ -27,6 +29,8 @@ import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
+import { Dialog } from '../../../components/SettingsParts.tsx';
+import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { type CopyOutcome, copyIssued, plainItem } from '../../../copyIssued.ts';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -38,6 +42,8 @@ import { canOn, useSession } from '../../../session.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { useStartingCountry } from './useStartingCountry.ts';
+import { SmsWait } from './MessagesChannels.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
 import { EventCrumb } from './EventOverview.tsx';
 import { StaffTabs } from './StaffTabs.tsx';
 import { useBriefing } from './Briefing.tsx';
@@ -45,6 +51,7 @@ import { removalLine } from './notices.ts';
 import { StationSelect } from './StationsArea.tsx';
 import { stationGroups } from './stationWords.ts';
 import { type StaffTimes, clockWords, rangeWords, shiftBreaks, staffTimes } from './staffTimes.ts';
+import { MovedHere } from './MovedHere.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { DESK_WIDTH, useMatches } from '../../../phoneWidth.ts';
 import '../../../components/SettingsParts.css';
@@ -54,6 +61,7 @@ import './guests.css';
 import './roster.css';
 import './jobsShifts.css';
 import './stations.css';
+import './messages.css';
 
 const FIELD_IDS = {
   name: 'rs-f-name',
@@ -110,6 +118,34 @@ function unmarked(link: StaffLink): boolean {
   return link === 'copied' || link === 'shared';
 }
 
+/** Text the link: a number that has not stopped texts, with no text sending or waiting. */
+function textable(entry: StaffEntry): boolean {
+  return entry.mobile != null && !entry.textsStopped && entry.linkText == null;
+}
+
+function owed(entry: StaffEntry): boolean {
+  return textable(entry) && (entry.link === 'none' || unmarked(entry.link));
+}
+
+function textedLines(result: StaffTextResult, t: TFunction): string[] {
+  const time = result.until ?? '';
+
+  return [
+    ...(result.sending > 0 ? [t('roster.textSendingTo', { count: result.sending })] : []),
+    ...(result.noMobile > 0 ? [t('roster.textNoMobile', { count: result.noMobile })] : []),
+    ...(result.stopped > 0 ? [t('roster.textStoppedCount', { count: result.stopped })] : []),
+    ...(result.held > 0 ? [t('roster.textHeldCount', { count: result.held })] : []),
+    ...(result.waits > 0 ? [t('roster.textWaitCount', { count: result.waits, time })] : []),
+  ];
+}
+
+function textedLine(result: StaffTextResult, entry: StaffEntry, t: TFunction): string {
+  if (result.held > 0) return t('roster.textHeldSaid');
+  if (result.waits > 0) return t('roster.textWaitsSaid', { time: result.until ?? '' });
+
+  return t('roster.textSendingToName', { name: entry.fullName });
+}
+
 function draftOf(entry: StaffEntry | null, country: string): Draft {
   const fields = entry?.mobile == null ? null : phoneFields(entry.mobile);
 
@@ -136,6 +172,7 @@ export function StaffRefused({ event }: { event: OrganisationEvent }) {
     <div className="desk ev desk-page ev-page gs mn sn rs">
       <div className="ev-wide mn-page">
         <EventCrumb name={event.name} />
+        <MovedHere />
         <div className="rs-refused" role="alert">
           <Glyph name="lock" size={28} weight={2} />
           <p className="rs-empty-title">{t('briefing.refused')}</p>
@@ -158,6 +195,7 @@ export function RosterArea({
 }) {
   const { t } = useTranslation();
   const desk = useDeskTop();
+  const { layers, covered, setHost } = useDeskLayers();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const answeredAgain = useAnsweredAgain();
@@ -191,76 +229,83 @@ export function RosterArea({
   );
 
   return (
-    <div className="desk ev desk-page ev-page gs mn sn rs">
-      <div className="ev-wide mn-page">
-        <div className="ev-crumb-row">
-          <nav className="ev-crumb" aria-label={t('roster.crumb')}>
-            <ol>
-              <li className="ev-crumb-part">
-                <Link to="/app/events">{t('roster.events')}</Link>
-              </li>
-              <li className="ev-crumb-part">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
-                  {event.name}
-                </Link>
-              </li>
-              <li className="ev-crumb-part" aria-current="page">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <span className="ev-crumb-name">{t('roster.title')}</span>
-              </li>
-            </ol>
-          </nav>
-          {desk.bell}
-        </div>
-        <header className="gs-top">
-          <div className="mn-head">
-            <h1 className="gs-title">{t('roster.title')}</h1>
-            <p className="mn-sub">{t('roster.sub')}</p>
+    <LayersContext value={layers}>
+      <div className="desk ev desk-page ev-page gs mn sn rs">
+        <div className="ev-wide mn-page" inert={covered}>
+          <div className="ev-crumb-row">
+            <nav className="ev-crumb" aria-label={t('roster.crumb')}>
+              <ol>
+                <li className="ev-crumb-part">
+                  <Link to="/app/events">{t('roster.events')}</Link>
+                </li>
+                <li className="ev-crumb-part">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <Link
+                    className="ev-crumb-name"
+                    to={`/app/events/${encodeURIComponent(event.id)}`}
+                  >
+                    {event.name}
+                  </Link>
+                </li>
+                <li className="ev-crumb-part" aria-current="page">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <span className="ev-crumb-name">{t('roster.title')}</span>
+                </li>
+              </ol>
+            </nav>
+            {desk.bell}
           </div>
-        </header>
-        <StaffTabs on="roster" eventId={event.id} />
-        {load.kind === 'loading' && (
-          <Skeleton words={t('roster.loading')} shape="rows" rowHeight={56} />
-        )}
-        {load.kind === 'failed' && (
-          <div className="sn-card" role="alert">
-            <p className="mn-failed">
-              <Glyph name="alert" size={17} weight={2.2} />
-              {t('roster.failed')}
-            </p>
-            <div>
-              <button
-                type="button"
-                className="gs-pill is-secondary"
-                onClick={() => {
-                  setLoad({ kind: 'loading' });
-                  setAttempt((n) => n + 1);
-                }}
-              >
-                {t('roster.tryAgain')}
-              </button>
+          <MovedHere />
+          <header className="gs-top">
+            <div className="mn-head">
+              <h1 className="gs-title">{t('roster.title')}</h1>
+              <p className="mn-sub">{t('roster.sub')}</p>
             </div>
-          </div>
-        )}
-        {load.kind === 'loaded' && (
-          <Roster
-            event={event}
-            plan={load.plan}
-            onStaff={(staff) => setLoad({ kind: 'loaded', plan: { ...load.plan, staff } })}
-            onPlan={(plan) => setLoad({ kind: 'loaded', plan })}
-            reload={() => setAttempt((n) => n + 1)}
-            onConcluded={() => {
-              setAttempt((n) => n + 1);
-              void api.taggedEvent(event.id).then(
-                (latest) => onChange(latest.event, latest.tag),
-                () => undefined,
-              );
-            }}
-          />
-        )}
+          </header>
+          <StaffTabs on="roster" eventId={event.id} />
+          {load.kind === 'loading' && (
+            <Skeleton words={t('roster.loading')} shape="rows" rowHeight={56} />
+          )}
+          {load.kind === 'failed' && (
+            <div className="sn-card" role="alert">
+              <p className="mn-failed">
+                <Glyph name="alert" size={17} weight={2.2} />
+                {t('roster.failed')}
+              </p>
+              <div>
+                <button
+                  type="button"
+                  className="gs-pill is-secondary"
+                  onClick={() => {
+                    setLoad({ kind: 'loading' });
+                    setAttempt((n) => n + 1);
+                  }}
+                >
+                  {t('roster.tryAgain')}
+                </button>
+              </div>
+            </div>
+          )}
+          {load.kind === 'loaded' && (
+            <Roster
+              event={event}
+              plan={load.plan}
+              onStaff={(staff) => setLoad({ kind: 'loaded', plan: { ...load.plan, staff } })}
+              onPlan={(plan) => setLoad({ kind: 'loaded', plan })}
+              reload={() => setAttempt((n) => n + 1)}
+              onConcluded={() => {
+                setAttempt((n) => n + 1);
+                void api.taggedEvent(event.id).then(
+                  (latest) => onChange(latest.event, latest.tag),
+                  () => undefined,
+                );
+              }}
+            />
+          )}
+        </div>
+        <div ref={setHost} className="desk-layers" />
       </div>
-    </div>
+    </LayersContext>
   );
 }
 
@@ -300,6 +345,13 @@ function Roster({
   const [missed, setMissed] = useState<string | null>(null);
   const [held, setHeld] = useState<{ id: string; url: string } | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [checking, setChecking] = useState<{
+    entry: StaffEntry | null;
+    check: StaffTextCheck;
+  } | null>(null);
+  const [pressing, setPressing] = useState(false);
+  const [checkFailed, setCheckFailed] = useState(false);
   const focusAfter = useRef<string | null>(null);
 
   useEffect(() => {
@@ -328,6 +380,7 @@ function Roster({
     manage,
     finished,
     onEntry: (entry) => relinked(entry),
+    onRoster: onStaff,
     onRules: (rules) => onPlan({ ...plan, rules }),
     reload: onConcluded,
     focus: (id) => {
@@ -427,6 +480,58 @@ function Roster({
       focusAfter.current = 'rs-failed';
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function askText(entry: StaffEntry | null) {
+    if (asking != null) return;
+    setAsking(entry == null ? 'rs-bulk' : `rs-text-${entry.id}`);
+    setMissed(null);
+    try {
+      const check =
+        entry == null
+          ? await api.checkStaffLinkTexts(event.id)
+          : await api.checkStaffLinkText(event.id, entry.id);
+      setCheckFailed(false);
+      setChecking({ entry, check });
+    } catch {
+      if (entry != null) setMissed(entry.id);
+      announce(t('roster.linkNotIssued'));
+    } finally {
+      setAsking(null);
+    }
+  }
+
+  function closeCheck() {
+    focusAfter.current = checking?.entry == null ? 'rs-bulk' : `rs-text-${checking.entry.id}`;
+    setChecking(null);
+    setCheckFailed(false);
+  }
+
+  async function textNow() {
+    if (checking == null || pressing) return;
+    const { entry } = checking;
+    setPressing(true);
+    try {
+      if (entry == null) {
+        const answer = await api.textStaffLinks(event.id);
+        onStaff(answer.staff);
+        setChecking(null);
+        const lines = textedLines(answer.result, t);
+        if (lines.length > 0) say(lines);
+        focusAfter.current = 'rs-roster';
+      } else {
+        const answer = await api.textStaffLink(event.id, entry.id);
+        relinked(answer.staff);
+        setChecking(null);
+        say([textedLine(answer.result, entry, t)]);
+        focusAfter.current = `rs-copy-${entry.id}`;
+      }
+    } catch {
+      setCheckFailed(true);
+      announce(t('roster.linkNotIssued'));
+    } finally {
+      setPressing(false);
     }
   }
 
@@ -605,7 +710,16 @@ function Roster({
 
   const unsent = staff.some((one) => one.link === 'none' || unmarked(one.link));
   const acts = manage && !finished;
-  const next = finished ? t('roster.nextHours') : unsent ? t('roster.nextSend') : null;
+  const owing = acts ? staff.filter(owed).length : 0;
+  const next =
+    acts && owing === 0 && staff.length > 0
+      ? t('roster.textAllSent')
+      : finished
+        ? t('roster.nextHours')
+        : unsent
+          ? t('roster.nextSend')
+          : null;
+  const check = checking?.check ?? null;
 
   return (
     <>
@@ -630,6 +744,24 @@ function Roster({
                   </h2>
                   {next != null && staff.length > 0 && <p className="mn-sub">{next}</p>}
                 </div>
+                {owing > 0 && (
+                  <button
+                    id="rs-bulk"
+                    type="button"
+                    className={asking === 'rs-bulk' ? 'desk-text is-busy' : 'desk-text'}
+                    aria-haspopup="dialog"
+                    aria-disabled={asking === 'rs-bulk' || undefined}
+                    aria-busy={asking === 'rs-bulk' || undefined}
+                    onClick={() => void askText(null)}
+                  >
+                    {asking === 'rs-bulk' ? (
+                      <span className="pending-spinner desk-turning" aria-hidden="true" />
+                    ) : (
+                      <Glyph name="sms" size={17} weight={2.3} />
+                    )}
+                    {t('roster.textLinks', { count: owing })}
+                  </button>
+                )}
                 {manage && staff.length > 0 && (
                   <button
                     id="rs-add"
@@ -734,6 +866,8 @@ function Roster({
                                 missed={missed === one.id}
                                 onCopy={() => void copy(one)}
                                 onMark={() => void markSent(one)}
+                                asking={asking === `rs-text-${one.id}`}
+                                onText={() => void askText(one)}
                               />
                             </td>
                           </tr>
@@ -749,6 +883,7 @@ function Roster({
                       ))}
                     </tbody>
                   </table>
+                  {!finished && <p className="sv-footnote">{t('notices.footnote')}</p>}
                 </div>
               )}
             </section>
@@ -822,6 +957,84 @@ function Roster({
           {briefing.panel}
         </div>
       </div>
+      {briefing.check}
+      {checking != null && check != null && (
+        <Dialog
+          title={
+            checking.entry == null
+              ? t('roster.textCheckMany', { count: check.people })
+              : t('roster.textCheckOne', { name: checking.entry.fullName })
+          }
+          verb={
+            checking.entry == null
+              ? t('roster.textLinks', { count: check.people })
+              : t('roster.textLink')
+          }
+          on={!pressing}
+          locked={pressing}
+          onDismiss={closeCheck}
+          onConfirm={() => void textNow()}
+        >
+          <div className="rs-check" aria-busy={pressing || undefined}>
+            {checking.entry == null && <p>{t('roster.textCheckLine')}</p>}
+            {check.noMobile > 0 && (
+              <p className="rs-check-hint">{t('roster.textNoMobile', { count: check.noMobile })}</p>
+            )}
+            {check.stopped > 0 && (
+              <p className="rs-check-hint">
+                {t('roster.textStoppedCount', { count: check.stopped })}
+              </p>
+            )}
+            <div className="rs-check-cost">
+              {check.credits.used > 0 && (
+                <p className="rs-check-credits">
+                  {checking.entry == null
+                    ? t('eventMessages.textsUse', { count: check.credits.used })
+                    : t('roster.textThisUses', { count: check.credits.used })}
+                  {check.waitForCredits === 0 && (
+                    <>
+                      <br />
+                      {t('eventMessages.creditsAfter', { count: check.credits.after })}
+                    </>
+                  )}
+                </p>
+              )}
+              {check.waitForCredits > 0 && (
+                <div className="rs-check-short">
+                  <p className="rs-check-wait">
+                    <Glyph name="clock" size={15} weight={2.2} />
+                    {t('eventMessages.smsHeld', { count: check.waitForCredits })}
+                  </p>
+                  <WaysPast
+                    check={{ textsHeld: check.waitForCredits, whatsAppHeld: 0 }}
+                    channels={['sms']}
+                    event={event}
+                    sending={pressing}
+                    onWithout={() => undefined}
+                  />
+                </div>
+              )}
+              {check.quiet != null && (
+                <SmsWait
+                  check={{
+                    textsWaiting: check.quiet.people,
+                    whatsAppWaiting: 0,
+                    peopleWaiting: check.quiet.people,
+                  }}
+                  sms
+                  whatsApp={false}
+                />
+              )}
+            </div>
+            {checkFailed && (
+              <p className="rs-missed" role="alert">
+                <Glyph name="alert" size={15} weight={2.2} />
+                {t('roster.linkNotIssued')}
+              </p>
+            )}
+          </div>
+        </Dialog>
+      )}
       {replacing != null && shown(replacing) != null && (
         <ConfirmDialog
           id="rs-replace"
@@ -946,7 +1159,10 @@ function trailLine(entry: StaffEntry, times: StaffTimes, t: TFunction): string |
     case 'shared':
       return t('roster.trailShared', { name, time });
     case 'sent':
-      return t('roster.trailSent', { name, time });
+      return t(entry.linkVia === 'text' ? 'roster.trailTexted' : 'roster.trailSent', {
+        name,
+        time,
+      });
     case 'opened':
       return t('roster.trailOpened', { time });
     default:
@@ -954,7 +1170,22 @@ function trailLine(entry: StaffEntry, times: StaffTimes, t: TFunction): string |
   }
 }
 
-/** The row's Link: its word with a mark, who and when, and Copy link, then Mark as sent once copied. */
+/** A text of the link sending, waiting or not delivered, under the row's Link. */
+function textLine(entry: StaffEntry, times: StaffTimes, t: TFunction): string | null {
+  if (entry.mobile == null) return null;
+  if (entry.linkText?.state === 'sending') return t('roster.textSending');
+  if (entry.linkText?.state === 'held') return t('roster.textHeld');
+  if (entry.linkText?.state === 'waits')
+    return t('roster.textWaits', { time: entry.linkText.until ?? '' });
+  if (entry.linkTextNotDeliveredAt != null)
+    return t('roster.textNotDelivered', {
+      time: clockWords(entry.linkTextNotDeliveredAt, times),
+    });
+
+  return null;
+}
+
+/** The row's Link: its word with a mark, who and when, and Text the link, Copy link, then Mark as sent once copied. */
 function LinkCell({
   entry,
   times,
@@ -963,6 +1194,8 @@ function LinkCell({
   missed,
   onCopy,
   onMark,
+  asking,
+  onText,
 }: {
   entry: StaffEntry;
   times: StaffTimes;
@@ -971,15 +1204,28 @@ function LinkCell({
   missed: boolean;
   onCopy: () => void;
   onMark: () => void;
+  asking: boolean;
+  onText: () => void;
 }) {
   const { t } = useTranslation();
   const trail = trailLine(entry, times, t);
   const offered = acts && entry.mobile != null && !entry.contactsErased;
+  const texted = acts ? textLine(entry, times, t) : null;
 
   return (
     <div className="rs-link-cell">
       <LinkWord link={entry.link} />
       {trail != null && <span className="rs-trail">{trail}</span>}
+      {texted != null && (
+        <span className={entry.linkText == null ? 'rs-note is-broken' : 'rs-note'}>
+          {entry.linkText?.state === 'sending' ? (
+            <span className="pending-spinner desk-turning" aria-hidden="true" />
+          ) : (
+            <Glyph name={entry.linkText == null ? 'alert' : 'clock'} size={15} weight={2.2} />
+          )}
+          {texted}
+        </span>
+      )}
       {missed && (
         <span className="rs-missed">
           <Glyph name="alert" size={15} weight={2.2} />
@@ -988,6 +1234,27 @@ function LinkCell({
       )}
       {offered && (
         <span className="rs-link-acts">
+          {textable(entry) && (
+            <button
+              id={`rs-text-${entry.id}`}
+              type="button"
+              className={asking ? 'desk-text is-busy' : 'desk-text'}
+              aria-label={t('roster.textLinkFor', { name: entry.fullName })}
+              aria-haspopup="dialog"
+              aria-disabled={asking || undefined}
+              aria-busy={asking || undefined}
+              onClick={onText}
+            >
+              {asking && <span className="pending-spinner desk-turning" aria-hidden="true" />}
+              {t('roster.textLink')}
+            </button>
+          )}
+          {entry.textsStopped && (
+            <span className="rs-note is-stopped">
+              <Glyph name="slash" size={15} weight={2.2} />
+              {t('roster.textsStopped')}
+            </span>
+          )}
           <button
             id={`rs-copy-${entry.id}`}
             type="button"

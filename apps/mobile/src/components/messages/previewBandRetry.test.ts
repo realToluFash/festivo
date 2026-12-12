@@ -12,9 +12,9 @@ describe('one Try again on a preview failed offline (sc-124562)', () => {
     expect(page).toMatch(/<OfflineBand\s+stale=\{offline\}/);
   });
 
-  it('gives the alert no Try again while the band is up, on New message and on an edit', () => {
+  it('gives the alert no Try again while the band is up, on New message, an edit and a follow-up', () => {
     const gated = page.match(/onRetry=\{\s*offline\s*==\s*null\s*\?\s*\w+\s*:\s*null\s*\}/g);
-    expect(gated).toHaveLength(2);
+    expect(gated).toHaveLength(3);
     expect(preview).toMatch(/onRetry\s*==\s*null\s*\?\s*undefined/);
   });
 

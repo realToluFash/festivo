@@ -609,6 +609,9 @@ def edit_line(c, a):
     """One exact occurrence of --replace becomes --with, on every target or on none."""
     if c.role == "ux":
         raise Refused("the designer writes only the Design section: use --section Design")
+    if c.role in R.DATED_ONLY:
+        raise Refused(f"{c.role} adds a dated section and changes no other text: "
+                      "use --dated <title>")
     if a.section or a.dated:
         raise Refused("--replace edits text wherever it is: drop --section and --dated")
     if a.with_ is None:
@@ -662,6 +665,8 @@ def edit(c, a):
     name = a.section or a.dated
     if c.role == "ux" and not a.target.startswith("epic-") and not T.is_design(name):
         raise Refused("the designer writes only the Design section")
+    if c.role in R.DATED_ONLY and not a.dated:
+        raise Refused(f"{c.role} adds a dated section and replaces none: use --dated <title>")
     if headed := [h for h, _, _ in T.sections(a.text) if h != T.TOP]:
         raise Refused(f"the text brings its own heading ({headed[0]}), which would add a "
                       f"section beside the one already there: edit that one with "
@@ -840,7 +845,9 @@ def review(c, a):
         raise Refused(f"{blocking} findings are marked blocking: a pass has none")
     if a.verdict == "back" and not blocking:
         raise Refused("back needs at least one finding marked blocking")
-    summary = a.text.strip()
+    summary = (open(a.summary).read() if getattr(a, "summary", None) else a.text).strip()
+    if not summary:
+        raise Refused(f"{a.summary} is empty: the review needs its summary")
     if not summary.startswith("## Review (from lead)"):
         summary = "## Review (from lead)\n\n" + summary
     last = github.PASS_LINE.format(sha=head) if a.verdict == "pass" else \
@@ -906,6 +913,20 @@ def resolve(c, a):
     return f"resolved {found['path']}:{found['line'] or '-'} on PR #{a.pr}{resync(c)}"
 
 
+def ops_branch(c, head, title):
+    """Ops's pull request on a story another role builds is ops's only from an ops/ branch:
+    from any other, its merge, threads and findings go to the story's developer."""
+    number = github.story_of(head, title)
+    if c.role != "ops" or R.is_ops_branch(head) or not number:
+        return
+    story = c.story(number, fresh=False)
+    builder = R.builder_of(story["labels"])
+    if builder != "ops":
+        raise Refused(f"sc-{number} is {builder}'s to build, so a pull request from {head} "
+                      f"would be {builder}'s to answer and merge, not yours: push the branch as "
+                      f"{R.OPS_BRANCH}sc-{number}-<slug> and open it from there")
+
+
 PR_SECTIONS = ("Description", "Risks", "References", "Evidence of work", "Next Steps")
 
 
@@ -917,6 +938,7 @@ def pr_create(c, a):
     if design_only(c, "pr-create", a.head, "the pull request") and not github.STORY.search(a.head):
         raise Refused(f"{a.head} names no story: name it ux/sc-N-<slug>, so the lead reviews it "
                       "against the story")
+    ops_branch(c, a.head, a.title)
     headings = {h.lower() for h, _, _ in T.sections(a.text)}
     if missing := [h for h in PR_SECTIONS if h.lower() not in headings]:
         deeper = {h.lower(): level for h, level, _ in T.sections(a.text, T.DEEPER) if level}

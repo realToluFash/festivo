@@ -82,6 +82,8 @@ interface YoureIn {
   name: string;
   endsAt: string | null;
   held: boolean;
+  /** The code's shift was not joined: full, or past its scheduled end (sc-234). */
+  notOn: { why: 'full' | 'ended'; job: string } | null;
 }
 
 function youreIn(
@@ -98,6 +100,10 @@ function youreIn(
     name: redeemed.name,
     endsAt: signedOutAt ?? redeemed.endsAt,
     held: signedOutAt != null,
+    notOn:
+      redeemed.shift?.landsOn === 'in'
+        ? { why: redeemed.shift.notJoined, job: redeemed.shift.job }
+        : null,
   };
 }
 
@@ -179,6 +185,7 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
           name,
           endsAt: account?.signedOutAt ?? held.endsAt,
           held: account?.signedOutAt != null,
+          notOn: null,
         };
   const backShown = back != null;
 
@@ -335,6 +342,22 @@ function Redeem({ code, again }: { code: string; again: string | undefined }) {
             : t('redeem.inTitle', { event: you.event, job: you.jobLabel })}
         </Title>
         <p className="rd-intro">{t('redeem.endsLine')}</p>
+        {you.notOn != null && (
+          <p className="rd-not-on">
+            {you.notOn.why === 'full' ? (
+              <span className="rd-not-on-full" aria-hidden="true">
+                <span />
+              </span>
+            ) : (
+              <Glyph name="clock" size={20} weight={2.2} />
+            )}
+            <span>
+              {t(you.notOn.why === 'full' ? 'redeem.notOnFull' : 'redeem.notOnEnded', {
+                job: you.notOn.job,
+              })}
+            </span>
+          </p>
+        )}
         {you.role === 'can_check_in' ? (
           <div className="rd-pair">
             <Link className="rd-primary" to={doorAddress(you.eventId)}>

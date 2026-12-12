@@ -7,14 +7,12 @@ namespace App\Domain\Billing\PlanChange;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Catalogue\Model\Price;
-use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Tax\CountryTable;
+use App\Domain\Billing\Tax\PricesWithTax;
 use App\Entity\Subscription;
-use App\Enum\CatalogueLimit;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
-use Psl\Math;
 use Psl\Vec;
 use Throwable;
 
@@ -25,7 +23,7 @@ final readonly class PlanComparison
         private Catalogue $catalogue,
         private PlanDifferences $planDifferences,
         private CountryTable $countryTable,
-        private PaymentProviderInterface $paymentProvider,
+        private PricesWithTax $pricesWithTax,
     ) {
     }
 
@@ -77,7 +75,6 @@ final readonly class PlanComparison
                 $terms = $this->termsOf($subscription, $plan);
                 $price = $terms->price($currency);
                 $price = null === $price ? null : $taxed[$plan->value] ?? $price;
-                $allowed = static fn (CatalogueLimit $limit): ?int => $terms->limit($limit)->allowance->amount;
 
                 return [
                     'plan' => $plan->value,
@@ -85,12 +82,7 @@ final readonly class PlanComparison
                     'sales' => $terms->sales->value,
                     'listPricePublished' => $terms->listPricePublished,
                     'price' => null === $price ? null : ['month' => $price->monthly, 'year' => $price->yearly],
-                    'limits' => [
-                        'liveEvents' => $allowed(CatalogueLimit::LiveEvents),
-                        'peoplePerEvent' => $allowed(CatalogueLimit::GuestsPerEvent),
-                        'teamSeats' => $allowed(CatalogueLimit::TeamSeats),
-                        ...PlanDifferences::monthly($terms),
-                    ],
+                    'limits' => PlanDifferences::limits($terms),
                     'features' => Vec\map(
                         $terms->features(),
                         static fn (PlanFeature $feature): string => $feature->value,
@@ -116,23 +108,7 @@ final readonly class PlanComparison
             }
         }
 
-        if ([] === $prices) {
-            return [];
-        }
-
-        $amounts = $this->paymentProvider->withTax($subscription, Vec\flat_map(
-            Vec\values($prices),
-            static fn (Price $price): array => [$price->monthly, $price->yearly],
-        ));
-        $taxed = [];
-        $at = 0;
-
-        foreach ($prices as $plan => $price) {
-            $taxed[$plan] = new Price(Math\maxva(0, $amounts[$at] ?? 0), Math\maxva(0, $amounts[$at + 1] ?? 0));
-            $at += 2;
-        }
-
-        return $taxed;
+        return $this->pricesWithTax->in($subscription->getBillingAccount()->getCountryCode(), $currency, $prices);
     }
 
     private static function step(Plan $current, PlanTerms $target): string

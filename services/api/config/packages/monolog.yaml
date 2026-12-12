@@ -56,6 +56,10 @@ when@prod:
                 type: console
                 process_psr_3_messages: false
                 channels: ['!event', '!doctrine']
+            # Every critical line, on to Sentry, which emails the owner its alert (sc-86645).
+            sentry:
+                type: service
+                id: App\Integrations\Sentry\SentryHandler
             deprecation:
                 type: stream
                 channels: [deprecation]

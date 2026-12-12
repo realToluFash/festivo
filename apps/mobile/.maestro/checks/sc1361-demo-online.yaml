@@ -12,6 +12,7 @@ appId: host.exp.Exponent
       id: 'nextTray.demo.online'
     direction: DOWN
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: 'nextTray.demo.online'
 - scrollUntilVisible:

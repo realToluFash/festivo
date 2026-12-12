@@ -1,6 +1,7 @@
-import { listedZoneCity, pickerListsCity, pickerZoneCity, zoneCityBook } from '@soirely/domain';
+import { type TimeZoneOption } from '@soirely/api-client';
+import { listedZoneCity, pickerZoneTitle, zoneCityBook } from '@soirely/domain';
 import { type TFunction, getFixedT } from 'i18next';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { api } from './api.ts';
 import { currentLocale, prepareLanguagesWith, useShownLanguage } from './i18n/index.ts';
@@ -27,12 +28,12 @@ export interface ZoneLine {
 }
 
 /** The cities in the shown language once they have come, asking again until they do. */
-function useListedCities(shown: string, wanted = true): ReadonlyMap<string, string> | null {
+function useListedCities(shown: string): ReadonlyMap<string, string> | null {
   const [attempt, again] = useState(0);
   const cities = zoneCities.known(shown);
 
   useEffect(() => {
-    if (cities != null || !wanted) return undefined;
+    if (cities != null) return undefined;
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     zoneCities.ask(shown).then(
@@ -46,7 +47,7 @@ function useListedCities(shown: string, wanted = true): ReadonlyMap<string, stri
       live = false;
       clearTimeout(retry);
     };
-  }, [shown, cities, attempt, wanted]);
+  }, [shown, cities, attempt]);
 
   return cities;
 }
@@ -69,10 +70,17 @@ export function useZoneCity(timeZone: string): ZoneLine {
   );
 }
 
-/** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */
-export function usePickerZoneCity(): (timeZone: string) => string {
+/** The shared time zone list's names in the shown language, as Account's list has them (sc-125903); null until they come, while each zone shows its city alone. */
+export function useNamedZones(): { named: readonly TimeZoneOption[] | null; language: string } {
   const shown = useShownLanguage();
-  const cities = useListedCities(shown, pickerListsCity(shown));
+  useListedCities(shown);
 
-  return useCallback((timeZone) => pickerZoneCity(timeZone, shown, cities), [shown, cities]);
+  return { named: zoneCities.rows(shown), language: shown };
+}
+
+/** The held zone as the closed field and General's summary name it: "Lagos (UTC+01:00)", or its city alone while the names are on their way. */
+export function useZoneTitle(held: string): string {
+  const { named } = useNamedZones();
+
+  return pickerZoneTitle(held, named);
 }

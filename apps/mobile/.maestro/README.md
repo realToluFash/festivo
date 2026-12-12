@@ -18,6 +18,48 @@ just qa-mobile sign-in                    # a flow, by file name
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
+## A TalkBack pass
+
+Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
+turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
+read it with the harness instead, which keeps TalkBack on:
+
+```sh
+node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
+node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
+node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
+node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
+```
+
+`said` prints nothing until TalkBack logs its speech, which it does not at its default level.
+Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
+level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` opens it.
+
+Maestro waits for animations to settle around a tap, so a tap during a running animation (the
+send countdown's ring) always lands after it ends. Bring the flow up to the tap that starts the
+animation, with `waitToSettleTimeoutMs: 0` on that tap and no step after it, and tap with
+`talkback` or `adb` instead; `checks/qa7-sc147622-release-countdown-up` is the example.
+
+## A scan on the Android emulator
+
+The emulator has no camera to hold a code up to, but its virtual scene has a poster on the
+wall. Put the guest's code on it and point the camera there (`sc60684-scan-seat.yaml`, a standalone
+flow run with `qa-env.mjs maestro`, runs after this):
+
+1. In the AVD's `config.ini`, set `hw.camera.back = virtualscene` and restart the emulator.
+   Set it back to `emulated` afterwards.
+2. Render the guest's `guests.check_in_code` as a PNG QR (BaconQrCode in the api container
+   gives an SVG; any renderer will do).
+3. `adb -s <serial> emu virtualscene-image wall <absolute path>.png`. A relative path, or
+   none, turns the camera black until the scanner is reopened. A blank white PNG clears it
+   between scans.
+4. Point the camera at the poster over gRPC (`adb emu grpc 8574`, token `grpc.token` in
+   `$XDG_RUNTIME_DIR/avd/running/pid_<pid>.ini`): `setPhysicalModel` POSITION
+   `-1.557 0.32 4.016` and ROTATION `0 -150 0`. The jump reads as a shake and opens Expo
+   Go's menu once; close it.
+5. TalkBack's read-out of the result shows as a `TYPE_ANNOUNCEMENT` in
+   `adb shell uiautomator events`.
+
 ## Shared flows
 
 The steps every QA pass repeats. Each finds its controls by `testID`, so it runs in any
@@ -139,6 +181,9 @@ A check is written like a flow, and also:
   `{{count, number}}` is not filled in, so match those in all four languages, values written
   in: `'(?:That code did not work|Ese código no ha funcionado|…).*'`, from
   `services/api/translations/messages.*.json` or the app's locale files.
+  `qa-env.mjs batch` refuses a check, or a subflow it calls, whose text matches one of the app's
+  English strings and not that string's es, fr or pt, naming the key to use. Checks older than the
+  rule are listed in `english-baseline.txt`, and a new one is never added there.
 - **Subflows may sit in `checks/<story>/`, and are not localised.** Only the check itself
   has its `{{t:}}` filled in, so a subflow there matches by id, and any `{{t:}}` text goes in
   the check that calls it.
@@ -183,6 +228,11 @@ onFlowComplete:
 ---
 ```
 
+A check that needs Soirely to answer with a failure asks `ASK: /db?to=down`, which stops the QA
+stack's `postgres`; `ASK: /db?to=up`, or any `/api?to=up`, starts it again, so the same
+`onFlowComplete` covers it. Starting it again also restarts the services labelled
+`soirely.after-migrations` and waits until they are healthy.
+
 `up` answers once `/api/health` does, from paused as from stopped. `paused` to `stopped` kills
 the paused container: `docker stop` would thaw it to deliver SIGTERM, and the API answers the
 held request while it drains. `stopped` to `paused` passes through
@@ -193,7 +243,9 @@ a paused API before starting the stack, so a batch killed mid-hold does not bloc
 and wait out the unhealthy status a long pause leaves before `up --wait`, which would give up on
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
-unset value as a driver crash.
+unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below),
+and so is `sc19104-ios-pad-sections`.
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.
@@ -215,6 +267,14 @@ for the batch, with the account an administrator in it, and answers its id (`swi
 Then `change=pause` (through the domain, written in the database), `suspend`, `remove` or `delete`
 with the same `org`. Before each check `batch/reset.yaml` deletes what the last one joined, so
 Access paused never outlives its check. sc-28178's checks are the example.
+
+A check that needs a colleague with the seating plan open asks
+`ASK: /colleague?event=<id>&to=here` once the plan is on screen. The harness makes a second account
+(kept in `.qa/qa-colleague.json`) an administrator in the event's organisation, opens its hub line on
+the plan and says it is here every five seconds, so the plan shows its chip, and answers its id
+(`output.helper.userId`, the chip's `seating.person.<id>`). `to=gone` closes the line
+and takes the membership away; the check asks it in its `onFlowComplete`, and the batch asks it again
+when it ends. sc133063-tablet-on-plan is the example.
 
 sc-95859's day sheet checks need an account no fresh `qa-account.mjs` gives: a QA Organisation
 with 12 or more events on 25 Nov (the long day) and one on 27 Nov, made through
@@ -368,7 +428,8 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   landscape and `LANDSCAPE_LEFT` portrait. `batch/reset.yaml` asks the harness for `/portrait`, which reads
   `wm size` and turns such a display to real portrait, so every check there starts in
   portrait. A check's own `setOrientation` is still swapped: pass `ORIENT=LANDSCAPE_LEFT` for
-  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there), and a
+  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there,
+  `checks/sc19104-ios-pad-sections.yaml` `ORIENT=PORTRAIT`), and a
   hard-coded `setOrientation: PORTRAIT` (`checks/sc19212-regression-upright.yaml`,
   `checks/sc16389-upright.yaml`, the turn back at the end of the landscape checks) leaves the
   tablet in landscape until the next check's reset. A `--cold` run skips the reset, so its
@@ -386,6 +447,14 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   no Expo Go): each fills, reveals, sends or screenshots one thing, and the pass chains them,
   passing `ID`, `NEXT`, `OUT`, `EMAIL`, `PASSWORD`, `SUBMIT`, `ANSWER`, `PWD_ID` and `EMAIL_ID`
   as each needs. None is a check on its own.
+- **The `_sc123666-*` flows are sc-123666's QA.** `checks/_sc123666-create.yaml` is a batch check:
+  it fills New event, picks `Hoxton Square` from the suggestions and reads the created line.
+  `sc123666-slow-swipe.yaml` is a hand run, not a check: it needs a lookup that answers about 2 s
+  late, which no `batch/helper.js` path sets, and it only screenshots for a person to read.
+  `sc123666-tap-as-arrives-android.sh` is an Android-only hand run, not a check (decided with qa, 6 Dec): the text and the
+  tap leave one `adb shell`, the tap 0.9 s after the last letter, aimed at the list's expected arrival and not tied to it (Maestro cannot tap that soon after its own `inputText`; iOS has no way to). It has not been shown to go red with `PICKS_HELD_MS` at 0, so a slow lookup passes it too; it is
+  not in `checks/`, so no batch runs it. A green run counts only if a person saw the list on screen when the tap landed (watch the emulator, or the screenshot the read step takes). Its two Maestro steps are `sc123666-tap-as-arrives-android-{focus,read}.yaml`, run through `qa-env.mjs maestro --android` from the QA checkout. The tap point is read before the form scrolls the arriving list into view, so where it lands against the list shows only on screen.
+  The tap point is read from Address's bounds and is unverified on a device: set `TAP_X` and `TAP_Y` if it misses.
 - **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.

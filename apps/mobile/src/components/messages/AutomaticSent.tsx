@@ -72,9 +72,11 @@ export function sentWhen(at: string, timeZone: string): string {
 /** A day's Reminders to answer, opened (sc-3974): the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
 export function AutomaticSent({
   send,
+  timeZone,
   failed,
 }: {
   send: AutomaticSendDetails | null;
+  timeZone: string;
   failed: ReactNode | null;
 }) {
   const { t } = useTranslation();
@@ -84,7 +86,7 @@ export function AutomaticSent({
       <Text size={15} weight="medium" style={styles.secondary}>
         {t('eventMessages.automatic.sentWhat')}
       </Text>
-      {failed ?? (send == null ? <Shapes /> : <Receipt send={send} />)}
+      {failed ?? (send == null ? <Shapes /> : <Receipt send={send} timeZone={timeZone} />)}
     </View>
   );
 }
@@ -109,7 +111,7 @@ function Shapes() {
   );
 }
 
-function Receipt({ send }: { send: AutomaticSendDetails }) {
+function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: string }) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
@@ -132,10 +134,18 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
       />
       <View style={styles.legend}>
         {legendOrder(groups).map(({ group, guests }) => (
-          <View key={group} style={styles.legendItem}>
+          <View
+            key={group}
+            style={styles.legendItem}
+            accessible
+            accessibilityLabel={`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
+          >
             <DeliveryMark mark={RECEIPT_MARK[group]} side={14} />
-            <Text size={13.5} weight="medium" style={styles.secondary}>
-              {`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
+            <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
+              {count.format(guests.length)}
+            </Text>
+            <Text size={13.5} weight="medium" accessible={false} style={styles.secondary}>
+              {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
             </Text>
           </View>
         ))}
@@ -146,7 +156,7 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
             {`${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)} · ${count.format(guests.length)}`}
           </Text>
           {guests.map((lines) => (
-            <SentTo key={lines[0]?.guestId} lines={lines} />
+            <SentTo key={lines[0]?.guestId} lines={lines} timeZone={timeZone} />
           ))}
         </View>
       ))}
@@ -155,10 +165,10 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
+function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
-  const words = lines.map((delivery) => lineOf(t, delivery));
+  const words = lines.map((delivery) => lineOf(t, delivery, timeZone));
   const letters = initials(name);
 
   return (
@@ -191,9 +201,9 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
 }
 
 /** The channel, then the state and why, or when it reached them; a guest with no address has only that; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
-function lineOf(t: TFunction, delivery: GuestMessageDelivery): string {
+function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): string {
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-  const time = (at: string, timeZone?: string) =>
+  const time = (at: string, timeZone: string) =>
     new Intl.DateTimeFormat(currentLocale(), {
       hour: '2-digit',
       minute: '2-digit',
@@ -218,7 +228,7 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery): string {
     delivery.state === 'not_sent'
       ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
       : (providerWords(t, delivery.state, delivery.code) ??
-        (delivery.at == null || delivery.state === 'queued' ? null : time(delivery.at)));
+        (delivery.at == null || delivery.state === 'queued' ? null : time(delivery.at, eventZone)));
   const words =
     delivery.state === 'not_sent' && delivery.reason === 'no_address'
       ? [why]
@@ -232,6 +242,7 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery): string {
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceMd, paddingVertical: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceXs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },

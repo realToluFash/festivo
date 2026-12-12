@@ -44,10 +44,10 @@ export const DEVELOPMENT_PORTS = {
   AGENT_GATEWAY_PORT: 8095,
 };
 
-export const TESTERS = [1, 2, 3, 4, 5];
+export const TESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-// At 5000, Mercure's 8000 was another project's on this machine.
-const OFFSETS = { 4: 5100, 5: 5200 };
+// At 5000, Mercure's 8000 was another project's on this machine. 5300 is developer 5's. From tester 7, n×10000 is past the last port.
+const OFFSETS = { 4: 5100, 5: 5200, 6: 5400, 7: 5500, 8: 5600 };
 
 export function testerOffset(tester) {
   return OFFSETS[tester] ?? tester * 10000;
@@ -80,6 +80,11 @@ export function lanAddress(env = process.env, interfaces = networkInterfaces()) 
   if (!found) throw new Error('no private network address: set QA_LAN_ADDRESS');
   return found;
 }
+
+// Only a build that carries Google's account chooser takes it: Expo Go has no such module, and
+// the id would send its Google sign-in to a chooser it cannot show (sc-135116).
+export const TESTING_GOOGLE_WEB_CLIENT_ID =
+  '264396322822-kvqpve6ggmr4fmdf2p7erub7gpglmgss.apps.googleusercontent.com';
 
 // 127.0.0.1, not localhost: a cookie ignores the port, so a QA browser on localhost
 // would overwrite a developer's session. One host for web and API keeps SameSite.
@@ -127,11 +132,13 @@ export function stackConfig(
     MERCURE_PUBLIC_URL: browser.mercure,
     MERCURE_CORS_ORIGINS: `${urls.web} ${PLAIN}:${ports.METRO_PORT}`,
     STORAGE_PUBLIC_ENDPOINT: `${HOST}:${ports.STORAGE_PORT}`,
-    OAUTH_GOOGLE_ISSUERS: issuers('google'),
+    OAUTH_GOOGLE_ISSUERS: issuers('google', 'https://accounts.google.com', 'accounts.google.com'),
     OAUTH_APPLE_ISSUERS: issuers('apple', 'https://appleid.apple.com'),
     SOIRELY_GOOGLE_AUTHORIZE_URL: `${browser.oidc}/google/authorize`,
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
+    // Google lists localhost, never 127.0.0.1; the emulator reaches either through adb reverse (sc-135116).
+    OAUTH_GOOGLE_RETURN_URI: `http://localhost:${ports.API_PORT}/api/auth/oauth/google/return`,
     DEFAULT_URI: urls.api,
     SSO_SERVICE_ORIGIN: urls.api,
     SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
@@ -166,7 +173,11 @@ export function browserHostOf(text) {
 }
 
 // Tester n is its own compose project and worktree, soirely-qa<n>, with every port up n×10000.
-export function qaConfig(tester = 1, address = undefined, { browserHost = null } = {}) {
+export function qaConfig(
+  tester = 1,
+  address = undefined,
+  { browserHost = null, push = null } = {},
+) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
     throw new Error(`no QA tester ${tester}: one of ${TESTERS}, ${LAN}`);
@@ -186,9 +197,26 @@ export function qaConfig(tester = 1, address = undefined, { browserHost = null }
   const slot = lan ? 4 : tester >= 4 ? tester + 1 : tester;
   // Expo names this address in the QR code, so the person's phone reaches Metro.
   if (lan) app.REACT_NATIVE_PACKAGER_HOSTNAME = new URL(urls.api).hostname;
+  if (lan && push) {
+    if (push.EXPO_PUSH_API_BASE) overrides.EXPO_PUSH_API_BASE = push.EXPO_PUSH_API_BASE;
+    if (push.EXPO_ACCESS_TOKEN) overrides.EXPO_ACCESS_TOKEN = push.EXPO_ACCESS_TOKEN;
+    if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
+  }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
+  // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
+  overrides.COMPOSE_PROFILES = 'scheduler';
+  // Ten jobs start each minute, and stacks on one machine must not start theirs together.
+  overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
+  const android = lan ? androidRoute(ports, new URL(urls.api).hostname) : null;
+  if (android) {
+    // The sandbox signs a token with the address the phone reached it at, which the API accepts.
+    for (const key of ['OAUTH_GOOGLE_ISSUERS', 'OAUTH_APPLE_ISSUERS']) {
+      const provider = key.includes('GOOGLE') ? 'google' : 'apple';
+      overrides[key] = `${android.urls.oidc}/${provider},${overrides[key]}`;
+    }
+  }
   const label = lan ? 'Soirely QA LAN' : tester === 1 ? 'Soirely QA' : `Soirely QA${tester}`;
   const simulators = {
     phone: { name: `${label} iPhone`, type: 'iPhone 17 Pro' },
@@ -201,13 +229,16 @@ export function qaConfig(tester = 1, address = undefined, { browserHost = null }
     tablet: { name: `${avd}_Tablet`, device: 'pixel_tablet', ramMb: 4096 },
   };
   // Inside 5554–5584, the only consoles adb finds, and clear of 5554, where one started by hand lands.
-  const emulatorPort = lan ? null : 5570 + 2 * tester;
+  // Tester 8 would be past 5584, so it takes 5556, below tester 1.
+  const emulatorPort = lan ? null : tester <= 7 ? 5570 + 2 * tester : 5540 + 2 * tester;
   return {
     tester,
     simulated: !lan,
+    nativeApp: lan ? {} : { EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID },
     project,
     ports,
     urls,
+    android,
     browser,
     browserHost: host,
     overrides,
@@ -232,6 +263,35 @@ export const PROXIED = {
   STORAGE_PORT: 'storage:4566',
   MAILPIT_UI_PORT: 'mailpit:8025',
 };
+// Android ignores a CA the person installs, so Expo Go there reaches the three services the app
+// calls over plain http, on a port of its own: the https port plus 1000 (sc-137927). The web and
+// Mailpit have none.
+export const PLAIN_OFFSET = 1000;
+export const PLAIN_PROXIED = ['API_PORT', 'MERCURE_PORT', 'OIDC_PORT'];
+
+export function androidRoute(ports, address) {
+  const plain = Object.fromEntries(
+    [...PLAIN_PROXIED, 'METRO_PORT'].map((key) => [key, ports[key] + PLAIN_OFFSET]),
+  );
+  const host = `http://${address}`;
+  const urls = {
+    api: `${host}:${plain.API_PORT}`,
+    mercure: `${host}:${plain.MERCURE_PORT}/.well-known/mercure`,
+    oidc: `${host}:${plain.OIDC_PORT}`,
+    metro: `exp://${address}:${plain.METRO_PORT}`,
+  };
+  const app = {
+    EXPO_PUBLIC_API_URL: urls.api,
+    EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
+    EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
+    EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
+    EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
+    REACT_NATIVE_PACKAGER_HOSTNAME: address,
+  };
+  return { ports: plain, urls, app };
+}
+
 const PROXY_IMAGE = 'caddy:2.11.9-alpine';
 const PROXY_HEALTH_PORT = 8000;
 export const LAN_PROXY_COMPOSE = '.qa/lan/compose.tls.yaml';
@@ -245,10 +305,14 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ([key, upstream]) =>
       `https://:${ports[key]} {\n\ttls /certs/server.crt /certs/server.key\n\treverse_proxy ${upstream}\n}`,
   );
+  const plainSites = PLAIN_PROXIED.map(
+    (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
+  );
   const caddyfile = [
     `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
+    ...plainSites,
     '',
   ].join('\n\n');
   const services = Object.values(PROXIED).map((upstream) => upstream.split(':')[0]);
@@ -271,6 +335,10 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ...services.map((name) => `      - ${name}`),
     '    ports:',
     ...Object.keys(PROXIED).map((key) => `      - '${ports[key]}:${ports[key]}'`),
+    ...PLAIN_PROXIED.map((key) => {
+      const port = ports[key] + PLAIN_OFFSET;
+      return `      - '${port}:${port}'`;
+    }),
     '    volumes:',
     // Compose resolves a path in every file from the project directory, not the file's own.
     `      - ./${dirname(LAN_PROXY_COMPOSE)}/Caddyfile:/etc/caddy/Caddyfile:ro`,
@@ -278,11 +346,9 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     `      - ${join(caDir, 'server.key')}:/certs/server.key:ro`,
     '    healthcheck:',
     `      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:${PROXY_HEALTH_PORT}/']`,
-    '      interval: 1h',
+    '      interval: 5s',
     '      timeout: 3s',
-    '      retries: 3',
-    '      start_period: 5m',
-    '      start_interval: 2s',
+    '      retries: 10',
     '',
   ].join('\n');
   return { caddyfile, compose };
@@ -503,11 +569,37 @@ export function simulatorFor(args) {
   return { open, shut: ['phone', 'ipad', 'se'].filter((key) => key !== open) };
 }
 
+// One per machine, shared by its testers: the launch screen's compat splash runs only below Android 12 (sc-39005).
+export const API30_EMULATOR = { name: 'Soirely_QA_Phone_API30', device: 'pixel_8', ramMb: 4096 };
+
+export function api30Image(arch = process.arch) {
+  return `system-images;android-30;google_apis;${emulatorAbi(arch)}`;
+}
+
 export function emulatorFor(args) {
+  if (args.includes('--api30')) return { open: 'api30', shut: 'phone' };
   return args.includes('--tablet')
     ? { open: 'tablet', shut: 'phone' }
     : { open: 'phone', shut: 'tablet' };
 }
+
+export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
+  open === 'api30' ? API30_EMULATOR.name : emulators[open].name;
+
+// The emulator refuses a second instance of an AVD, and says only that it exited.
+export function avdHolder(devices, nameOn, name, ours) {
+  const serials = [...(devices ?? '').matchAll(/^(emulator-\d+)\t/gm)].map((m) => m[1]);
+  const serial = serials
+    .filter((s) => s !== ours)
+    .find((s) => (nameOn(s) ?? '').split('\n')[0].trim() === name);
+  if (!serial) return null;
+  const port = Number(serial.slice('emulator-'.length));
+  return { serial, tester: TESTERS.find((t) => qaConfig(t).emulatorPort === port) ?? null };
+}
+
+export const heldAvdMessage = (name, { serial, tester }) =>
+  `${name} is already running on ${serial}${tester ? `, tester ${tester}'s console` : ''}. ` +
+  'One per machine: wait for it to finish, or open your own phone without --api30.';
 
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
@@ -676,6 +768,60 @@ export function androidPackage(appConfig) {
 
 export function releaseApk(root, sha) {
   return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}.apk`);
+}
+
+export function releaseBuildLog(root, sha) {
+  return join(root, '.qa/release', `build-${sha.slice(0, 12)}.log`);
+}
+
+export function releaseBuildUnit(project, sha) {
+  return `soirely-release-${project}-${sha.slice(0, 12)}`;
+}
+
+// A unit starts with the user manager's environment, not the caller's.
+const BUILD_ENV =
+  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
+
+export function releaseUnitArgs({ unit, log, root, sha, env, node, script, tester }) {
+  return [
+    '--user',
+    '--quiet',
+    '--collect',
+    `--unit=${unit}`,
+    '-p',
+    'MemoryMax=10G',
+    '-p',
+    `StandardOutput=append:${log}`,
+    '-p',
+    `StandardError=append:${log}`,
+    '--working-directory',
+    root,
+    ...Object.entries(env)
+      .filter(([name]) => BUILD_ENV.test(name))
+      .map(([name, value]) => `--setenv=${name}=${value}`),
+    node,
+    script,
+    '--tester',
+    String(tester),
+    'release-build',
+    sha,
+    root,
+  ];
+}
+
+// A log left without its apk reads as a failed build, so it goes when the apk does.
+export function staleLogs(builds) {
+  return builds
+    .filter((name) => name.endsWith('.apk'))
+    .map((name) => name.replace(/^soirely-(.*)\.apk$/, 'build-$1.log'));
+}
+
+// What this run does about a release build of one commit.
+export function releaseDecision({ apk, rebuild, running, log }) {
+  if (running) return 'wait';
+  if (apk && !rebuild) return 'built';
+  if (log && !apk) return 'failed';
+  return 'build';
 }
 
 export function releaseApp(root, sha) {
@@ -1273,9 +1419,38 @@ export function savedBrowserHost(root, read = readFileSync) {
   }
 }
 
+// The LAN stack's push keys, kept outside the repository on the machine that runs it (sc-67111).
+export const LAN_PUSH_KEYS = ['EXPO_PUSH_API_BASE', 'EXPO_ACCESS_TOKEN', 'EAS_PROJECT_ID'];
+
+export function lanPushFile(env = process.env, home = homedir()) {
+  return env.SOIRELY_QA_LAN_PUSH ?? join(home, '.soirely/qa-lan-push.env');
+}
+
+export function lanPushValues(text) {
+  const values = {};
+  for (const line of String(text).split('\n')) {
+    const match = /^\s*(?:export\s+)?([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!match || !LAN_PUSH_KEYS.includes(match[1])) continue;
+    const value = match[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (value) values[match[1]] = value;
+  }
+  return Object.keys(values).length ? values : null;
+}
+
+export function savedLanPush(file = lanPushFile(), read = readFileSync) {
+  try {
+    return lanPushValues(read(file, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 export function configFor(tester, root = null, read = readFileSync) {
   const plain = qaConfig(tester);
-  if (!plain.simulated) return plain;
+  if (!plain.simulated) {
+    return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
+  }
   const browserHost = savedBrowserHost(root ?? qaWorktree(plain.project), read);
   return browserHost ? qaConfig(tester, undefined, { browserHost }) : plain;
 }
@@ -1378,7 +1553,7 @@ function setup() {
         console.log(id ? `  ${sim.name}: created ${id}` : `  ${sim.name}: could not create one`);
       }
     }
-    withSoftwareKeyboard(qaSimulatorIds());
+    withOnScreenKeys();
   }
 
   step('The emulators');
@@ -1403,9 +1578,32 @@ function androidTools() {
     emulator: join(sdk, 'emulator/emulator'),
     avdmanager: join(sdk, 'cmdline-tools/latest/bin/avdmanager'),
     vars,
-    env: { ...process.env, ...vars },
+    env: { ...process.env, ...vars, ...maestroDriverEnv(true, remoteHost(), process.env) },
   };
 }
+
+// An emulator on another computer boots, and starts Maestro's driver, far more slowly under load (sc-138873).
+export const bootTries = (host) => (host ? 360 : 180);
+
+export const REMOTE_DRIVER_STARTUP_MS = 2 * 60_000;
+
+// Maestro's own two minutes is not enough for the iOS driver on a Mac other testers load (sc-37041).
+export const IOS_DRIVER_STARTUP_MS = 5 * 60_000;
+
+// 0 leaves the driver to Maestro's own default.
+export const driverStartupMs = (onAndroid, host, env) =>
+  Number(env.MAESTRO_DRIVER_STARTUP_TIMEOUT) ||
+  (onAndroid ? (host ? REMOTE_DRIVER_STARTUP_MS : 0) : IOS_DRIVER_STARTUP_MS);
+
+export const maestroDriverEnv = (onAndroid, host, env) => {
+  const ms = driverStartupMs(onAndroid, host, env);
+  return ms && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT
+    ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: String(ms) }
+    : {};
+};
+
+const maestroEnv = (onAndroid) =>
+  onAndroid ? androidTools().env : maestroDriverEnv(false, null, process.env);
 
 export function missingCmdlineTools({ sdk, avdmanager }, tester = CONFIG.tester) {
   return [
@@ -1510,16 +1708,26 @@ function createEmulators() {
   }
   const tools = androidTools();
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
-  setUpLocalEmulators(tools, Object.values(CONFIG.emulators), existing);
+  setUpLocalEmulators(
+    tools,
+    [...Object.values(CONFIG.emulators), { ...API30_EMULATOR, image: api30Image() }],
+    existing,
+  );
 }
 
 export function setUpLocalEmulators(tools, emulators, existing) {
   const canCreate = existsSync(tools.avdmanager);
   if (!canCreate) console.log(missingCmdlineTools(tools));
-  const image = canCreate ? playImage(tools.sdk) : null;
+  const playStore = canCreate ? playImage(tools.sdk) : null;
   for (const avd of emulators) {
+    const image = avd.image ?? playStore;
     if (existing.includes(avd.name)) {
       console.log(`  ${avd.name}: already there`);
+    } else if (
+      avd.image &&
+      !existsSync(join(tools.sdk, 'system-images', ...image.split(';').slice(1)))
+    ) {
+      console.log(`  ${avd.name}: not made, ${image} is not installed: sdkmanager "${image}"`);
     } else if (canCreate) {
       const created = spawnSync(
         tools.avdmanager,
@@ -1626,7 +1834,7 @@ function checkout(args) {
 
   const steps = dependencySteps(
     state.npmLock === npmLock && existsSync(join(root, 'node_modules')),
-    state.composerLock === composerLock && existsSync(join(root, 'services/api/vendor')),
+    state.composerLock === composerLock && vendorHasLockedPackages(root),
   );
   for (const entry of steps) {
     if (entry === 'clearApiCache') {
@@ -1663,6 +1871,16 @@ function checkout(args) {
   status();
   console.log(
     '\nA bundler already running is serving the previous checkout. Restart `ios` or `android`.',
+  );
+}
+
+// An install that died partway leaves a vendor directory the recorded hash still vouches for (sc-126590).
+export function vendorHasLockedPackages(root) {
+  const api = join(root, 'services/api');
+  if (!existsSync(join(api, 'vendor/autoload.php'))) return false;
+  const lock = JSON.parse(readFileSync(join(api, 'composer.lock'), 'utf8'));
+  return [...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])].every((pkg) =>
+    existsSync(join(api, 'vendor', pkg.name)),
   );
 }
 
@@ -1736,6 +1954,11 @@ QA environment, tester ${CONFIG.tester} — ${root}
   Smocker      ${CONFIG.urls.smocker}
   Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
   if (!CONFIG.simulated) {
+    const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+    const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
+    console.log(
+      `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
+    );
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
     );
@@ -1877,10 +2100,114 @@ function withSoftwareKeyboard(udids) {
   }
 }
 
-const qaSimulatorIds = () =>
-  Object.values(CONFIG.simulators)
-    .map((sim) => simulatorId(sim.name))
-    .filter(Boolean);
+// Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
+// keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
+// CoreSimulator ignores a connect while it already counts the keyboard connected, even after iOS
+// has shown the on-screen keys again, so keys off disconnects first and connects after.
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, states, developer]) {
+  ObjC.import('Foundation');
+  $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
+  const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
+  const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
+  if (device.isNil()) throw new Error('no simulator ' + udid);
+  for (const state of states.split(','))
+    if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  return 'ok';
+}`;
+
+export const hardwareKeyboardCommand = (udid, connected, developer) => [
+  'osascript',
+  [
+    '-l',
+    'JavaScript',
+    '-e',
+    HARDWARE_KEYBOARD_SCRIPT,
+    udid,
+    connected ? 'off,on' : 'off',
+    developer,
+  ],
+];
+
+export const usesDeviceHub = (xcodeVersion) =>
+  Number(/Xcode (\d+)/.exec(xcodeVersion ?? '')?.[1]) >= 27;
+
+const xcodeVersion = () => capture('xcodebuild', ['-version']);
+
+function connectHardwareKeyboard(udid, connected) {
+  const developer = capture('xcode-select', ['-p']);
+  const [command, args] = hardwareKeyboardCommand(udid, connected, developer);
+  return capture(command, args) === 'ok';
+}
+
+export function onScreenKeysSteps(xcodeVersion, own, developer) {
+  if (!usesDeviceHub(xcodeVersion))
+    return [{ simulatorPreferences: own.map((device) => device.udid) }];
+  return own
+    .filter((device) => device.state === 'Booted')
+    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, false, developer) }));
+}
+
+function withOnScreenKeys() {
+  const steps = onScreenKeysSteps(xcodeVersion(), ownSimulators(), capture('xcode-select', ['-p']));
+  for (const { simulatorPreferences, device, command } of steps) {
+    if (simulatorPreferences) {
+      withSoftwareKeyboard(simulatorPreferences);
+      continue;
+    }
+    if (capture(...command) !== 'ok')
+      console.log(
+        `  ${device.name}: the on-screen keys did not switch on; carrying on.` +
+          ` Try qa-env keys on${device.key === 'phone' ? '' : ` --${device.key}`}.`,
+      );
+  }
+}
+
+const ownSimulators = () =>
+  Object.entries(CONFIG.simulators).flatMap(([key, sim]) => {
+    const device = simulatorDevice(sim.name);
+    return device ? [{ key, name: sim.name, udid: device.udid, state: device.state }] : [];
+  });
+
+export const KEYS_USAGE =
+  'usage: qa-env keys off|on [--se | --ipad | <UDID>]  (neither names the iPhone)';
+
+export function keysRequest(args, own) {
+  const [action, ...named] = args;
+  if (!['off', 'on'].includes(action)) return { refused: KEYS_USAGE };
+  const listing = own.map(
+    (device) =>
+      `  ${device.name}  ${device.key === 'phone' ? '(no flag)' : `--${device.key}`}  ${device.udid}`,
+  );
+  const known = () => [`not one of this tester's iOS simulators. Yours:`, ...listing].join('\n');
+  if (named.length > 1) return { refused: `${named.join(' ')}: ${known()}` };
+  const [asked] = named;
+  const key = asked === undefined ? 'phone' : /^--(se|ipad)$/.exec(asked)?.[1];
+  const device = key
+    ? own.find((d) => d.key === key)
+    : own.find((d) => d.udid.toLowerCase() === asked.toLowerCase());
+  if (!device) return { refused: `${asked ?? '--phone'}: ${known()}` };
+  if (device.state !== 'Booted') {
+    const flag = device.key === 'phone' ? '' : ` --${device.key}`;
+    return { refused: `${device.name} is not booted. Run qa-env ios${flag} first.` };
+  }
+  return { device, connected: action === 'off' };
+}
+
+function keys(args) {
+  const asked = keysRequest(args, ownSimulators());
+  if (asked.refused) {
+    console.error(asked.refused);
+    process.exit(2);
+  }
+  const { device, connected } = asked;
+  if (!connectHardwareKeyboard(device.udid, connected))
+    throw new Error(`the keyboard on ${device.name} did not switch`);
+  console.log(
+    connected
+      ? `${device.name}: on-screen keys off, as with a hardware keyboard, until keys on or the next ios.`
+      : `${device.name}: on-screen keys on.`,
+  );
+}
 
 const appVersion = (app) =>
   capture('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(app, 'Info.plist')]);
@@ -2008,7 +2335,7 @@ async function ios(args) {
     approveExpoGoLinks(udid);
     devices.push(udid);
   }
-  withSoftwareKeyboard(qaSimulatorIds());
+  withOnScreenKeys();
   run('open', ['-a', 'Simulator'], { optional: true });
 
   for (const command of iosExpoGoStops(args, devices)) run('xcrun', command, { optional: true });
@@ -2043,10 +2370,12 @@ export function bundlerEnv(env, app) {
 }
 
 // --clear: Metro's cache keeps the EXPO_PUBLIC_ values of the build before.
+// --go: with expo-dev-client installed, a bare start serves the development build, not Expo Go.
 export function bundlerArgs(port, args = []) {
   return [
     'expo',
     'start',
+    '--go',
     '--port',
     String(port),
     ...(args.includes('--clear') ? ['--clear'] : []),
@@ -2068,14 +2397,30 @@ export function withoutRunMark(env) {
   return rest;
 }
 
-async function startBundler(root, env = process.env, args = []) {
-  const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
-  const metro = spawn(command, bundler, {
+export function bundlerSpawnOptions(root, env, log) {
+  return {
     cwd: join(root, 'apps/mobile'),
     detached: true,
-    stdio: ['ignore', 'inherit', 'inherit'],
-    env: bundlerEnv(env, CONFIG.app),
-  });
+    stdio: ['ignore', log, log],
+    env,
+  };
+}
+
+// Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
+export function bundlerLog(root, suffix = '') {
+  mkdirSync(join(root, '.qa'), { recursive: true });
+  return openSync(join(root, `.qa/metro${suffix}.log`), 'a');
+}
+
+async function startBundler(root, env = process.env, args = []) {
+  await replaceBundler(CONFIG.ports.METRO_PORT);
+  const log = bundlerLog(root);
+  const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
+  const metro = spawn(
+    command,
+    bundler,
+    bundlerSpawnOptions(root, bundlerEnv(env, CONFIG.app), log),
+  );
   // The whole group: npx dies on a signal and leaves the bundler it started holding the port.
   const stop = (signal) => {
     try {
@@ -2085,6 +2430,8 @@ async function startBundler(root, env = process.env, args = []) {
     }
   };
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => stop(signal));
+  // A closed terminal or a finished parent shell must not take the bundler from a batch under way.
+  process.on('SIGHUP', () => {});
   process.on('exit', () => stop('SIGTERM'));
 
   await bundlerUp();
@@ -2101,22 +2448,47 @@ export function bundlerGroups(port, look = capture) {
   return [...new Set(groups)];
 }
 
-function stopBundler() {
-  const port = CONFIG.ports.METRO_PORT;
-  const groups = bundlerGroups(port);
+export function stopGroups(groups, kill = process.kill, signal = 'SIGTERM') {
   for (const group of groups) {
     try {
-      process.kill(-group, 'SIGTERM');
+      kill(-group, signal);
     } catch (error) {
       if (error.code !== 'ESRCH') throw error;
     }
   }
+}
+
+// A bundler left from the other platform, or an earlier checkout, would answer for the new one.
+export async function replaceBundler(
+  port,
+  { look = capture, kill = process.kill, wait = pause, tries = 20 } = {},
+) {
+  const groups = bundlerGroups(port, look);
+  if (!groups.length) return false;
+  stopGroups(groups, kill);
+  for (let i = 0; i < tries && bundlerGroups(port, look).length; i++) await wait(500);
+  const survivors = bundlerGroups(port, look);
+  if (survivors.length) {
+    stopGroups(survivors, kill, 'SIGKILL');
+    for (let i = 0; i < tries && bundlerGroups(port, look).length; i++) await wait(500);
+  }
+  if (bundlerGroups(port, look).length) {
+    throw new Error(`The bundler on ${port} would not stop; stop it by hand and run again.`);
+  }
+  console.log(`A bundler already on ${port} is stopped, and a new one started for this run.`);
+  return true;
+}
+
+function stopBundler() {
+  const port = CONFIG.ports.METRO_PORT;
+  const groups = bundlerGroups(port);
+  stopGroups(groups);
   console.log(groups.length ? `Stopped the bundler on ${port}.` : `No bundler on ${port}.`);
 }
 
-async function bundlerUp(seconds = 120) {
+async function bundlerUp(seconds = 120, port = CONFIG.ports.METRO_PORT) {
   for (let i = 0; i < seconds; i++) {
-    if (await bundlerAnswers()) return true;
+    if (await bundlerAnswers(port)) return true;
     await pause(1000);
   }
   return false;
@@ -2221,13 +2593,35 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const unit = `${CONFIG.project}-metro`;
-  const pidFile = join(root, '.qa/metro.pid');
-  const port = String(CONFIG.ports.METRO_PORT);
   const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
+  const iphone = await serveBundler(root, npx, env, CONFIG.ports.METRO_PORT, '');
+  const { toQR } = await import('toqr');
+  const qr = join(root, '.qa/expo-go-qr.png');
+  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
+  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${iphone.stop}`);
+
+  // An Android phone trusts no CA the person installs: its own bundler gives the app plain http.
+  if (CONFIG.android) {
+    const android = CONFIG.android;
+    const androidEnv = bundlerEnv(
+      { PATH: process.env.PATH, HOME: homedir() },
+      { ...CONFIG.app, ...android.app },
+    );
+    const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
+    const androidQr = join(root, '.qa/expo-go-android-qr.png');
+    writeFileSync(androidQr, qrPng(toQR(android.urls.metro)));
+    console.log(
+      `\nAndroid: ${android.urls.metro}\nQR code: ${androidQr}\nTo stop it: ${started.stop}`,
+    );
+  }
+}
+
+async function serveBundler(root, npx, env, port, suffix) {
+  const unit = `${CONFIG.project}-metro${suffix}`;
+  const pidFile = join(root, `.qa/metro${suffix}.pid`);
   if (usesSystemd()) {
     run('systemctl', ['--user', 'stop', unit], { optional: true });
     run('systemd-run', [
@@ -2240,10 +2634,7 @@ async function serve() {
       `--working-directory=${join(root, 'apps/mobile')}`,
       ...Object.entries(env).map(([key, value]) => `--setenv=${key}=${value}`),
       npx,
-      'expo',
-      'start',
-      '--port',
-      port,
+      ...bundlerArgs(port),
     ]);
   } else {
     if (existsSync(pidFile)) {
@@ -2253,25 +2644,19 @@ async function serve() {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = openSync(join(root, '.qa/metro.log'), 'a');
-    const metro = spawn(
-      npx,
-      ['expo', 'start', '--port', port],
-      serveSpawnOptions(root, env, process.env, log),
-    );
+    const log = bundlerLog(root, suffix);
+    const metro = spawn(npx, bundlerArgs(port), serveSpawnOptions(root, env, process.env, log));
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
-  if (!(await bundlerUp())) {
-    const logs = usesSystemd() ? `journalctl --user -u ${unit}` : join(root, '.qa/metro.log');
+  if (!(await bundlerUp(120, port))) {
+    const logs = usesSystemd()
+      ? `journalctl --user -u ${unit}`
+      : join(root, `.qa/metro${suffix}.log`);
     throw new Error(`the bundler did not answer on port ${port}: see ${logs}`);
   }
-
-  const { toQR } = await import('toqr');
-  const qr = join(root, '.qa/expo-go-qr.png');
-  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
   const stop = usesSystemd() ? `systemctl --user stop ${unit}` : `kill -- -$(cat ${pidFile})`;
-  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${stop}`);
+  return { stop };
 }
 
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
@@ -2445,6 +2830,13 @@ async function bootEmulator(tools, name) {
     console.log(`  ${name}: already running on ${emulatorSerial()}`);
     return;
   }
+  const holder = avdHolder(
+    capture(tools.adb, ['devices'], { env: tools.env }),
+    (serial) => capture(tools.adb, ['-s', serial, 'emu', 'avd', 'name'], { env: tools.env }),
+    name,
+    emulatorSerial(),
+  );
+  if (holder) throw new Error(heldAvdMessage(name, holder));
   if (running) await stopEmulator(tools);
 
   const args = [
@@ -2524,6 +2916,7 @@ async function bootEmulator(tools, name) {
     booted: () => adbOut(tools, ['shell', 'getprop', 'sys.boot_completed']) === '1',
     gone,
     pause,
+    tries: bootTries(host),
     unauthorized: () =>
       (capture(tools.adb, ['devices'], { env: tools.env }) ?? '').includes(
         `${emulatorSerial()}\tunauthorized`,
@@ -2568,7 +2961,7 @@ export async function waitForBoot({
     }
     await pause(everyMs);
   }
-  throw new Error(`${name} did not boot within three minutes`);
+  throw new Error(`${name} did not boot within ${(tries * everyMs) / 60_000} minutes`);
 }
 
 const mobileExpoRange = (root) =>
@@ -2869,7 +3262,7 @@ async function android(args) {
   startAppServices(root);
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const started = { tools, root, args };
   for (const part of startParts(args)) {
     for (const command of part.adb ?? []) adbOut(tools, command);
@@ -2892,10 +3285,93 @@ function link(args) {
   run(tools.adb, ['-s', emulatorSerial(), ...intent], { env: tools.env });
 }
 
+// TalkBack is driven through the emulator's console, which adb authenticates with
+// ~/.emulator_console_auth_token: `adb emu event mouse X Y 0 1|0` is a finger down or up. A tap
+// released at once does not touch-explore, so `touch` holds (sc-18590).
+export const TALKBACK_HOLD_MS = 700;
+const TALKBACK_TAP_GAP_MS = 80;
+const TALKBACK_SWIPE_STEPS = 6;
+
+const finger = (x, y, down) => ({
+  emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
+});
+
+export function talkbackSteps(command, { x, y, width = 1080, height = 2400 } = {}) {
+  const middle = [Math.round(width / 2), Math.round(height / 2)];
+  const swipe = (from, to) => {
+    const row = Math.round(height / 2);
+    const moves = Array.from({ length: TALKBACK_SWIPE_STEPS }, (_, i) =>
+      finger(Math.round(from + ((to - from) * (i + 1)) / TALKBACK_SWIPE_STEPS), row, true),
+    );
+    return [finger(from, row, true), ...moves, finger(to, row, false)];
+  };
+  switch (command) {
+    case 'touch':
+      if (!Number.isInteger(x) || !Number.isInteger(y)) {
+        throw new Error('where? `talkback touch <x> <y>`, in screen pixels');
+      }
+      return [finger(x, y, true), { wait: TALKBACK_HOLD_MS }, finger(x, y, false)];
+    case 'double-tap':
+      return [
+        finger(...middle, true),
+        finger(...middle, false),
+        { wait: TALKBACK_TAP_GAP_MS },
+        finger(...middle, true),
+        finger(...middle, false),
+      ];
+    case 'next':
+      return swipe(Math.round(width * 0.2), Math.round(width * 0.8));
+    case 'prev':
+      return swipe(Math.round(width * 0.8), Math.round(width * 0.2));
+    default:
+      throw new Error('talkback: one of touch <x> <y>, double-tap, next, prev, said');
+  }
+}
+
+// TalkBack logs what it hands the speech engine as `Speaking fragment text=… key=value …`.
+export function talkbackSaid(logcat) {
+  return [...logcat.matchAll(/Speaking fragment text=(.*?)(?= \w+=|$)/gm)]
+    .map((m) => m[1].trim())
+    .filter(Boolean);
+}
+
+function talkback(args) {
+  const [command, ...rest] = args;
+  const tools = androidTools();
+  if (!emulatorOnline(tools)) {
+    throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
+  }
+  if (command === 'said') {
+    const lines = talkbackSaid(adbOut(tools, ['logcat', '-d']) ?? '');
+    console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
+    return;
+  }
+  const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
+  const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
+  const steps = talkbackSteps(command, {
+    x: rest[0] === undefined ? undefined : Number(rest[0]),
+    y: rest[1] === undefined ? undefined : Number(rest[1]),
+    ...(size
+      ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
+      : {}),
+  });
+  adbOut(tools, ['logcat', '-c']);
+  for (const step of steps) {
+    if (step.wait) spawnSync('sleep', [String(step.wait / 1000)]);
+    else run(tools.adb, ['-s', emulatorSerial(), 'emu', ...step.emu], { env: tools.env });
+  }
+}
+
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
-function buildRelease(tools, root, apk) {
+function buildRelease(tools, root, apk, { inUnit = false } = {}) {
   const mobile = join(root, 'apps/mobile');
-  const env = { ...tools.env, ...CONFIG.app, EXPO_PUBLIC_ENVIRONMENT: 'qa', CI: '1' };
+  const env = {
+    ...tools.env,
+    ...CONFIG.app,
+    ...CONFIG.nativeApp,
+    EXPO_PUBLIC_ENVIRONMENT: 'qa',
+    CI: '1',
+  };
 
   // prebuild rewrites the start scripts in package.json to expo run:*, a change nobody asked for.
   const pkg = join(mobile, 'package.json');
@@ -2911,19 +3387,83 @@ function buildRelease(tools, root, apk) {
   const manifest = join(mobile, 'android/app/src/main/AndroidManifest.xml');
   writeFileSync(manifest, allowCleartext(readFileSync(manifest, 'utf8')));
 
-  const [command, args] = capped('10G', './gradlew', [
+  const gradle = [
     'assembleRelease',
     '--no-daemon',
     '--max-workers=4',
     `-PreactNativeArchitectures=${emulatorAbi()}`,
     '-Dorg.gradle.jvmargs=-Xmx4g',
-  ]);
+  ];
+  const [command, args] = inUnit ? ['./gradlew', gradle] : capped('10G', './gradlew', gradle);
   run(command, args, { cwd: join(mobile, 'android'), env: { ...env, NODE_ENV: 'production' } });
 
   mkdirSync(dirname(apk), { recursive: true });
   copyFileSync(join(mobile, 'android/app/build/outputs/apk/release/app-release.apk'), apk);
   rmSync(join(mobile, 'android'), { recursive: true, force: true });
-  for (const name of staleBuilds(readdirSync(dirname(apk)), apk)) rmSync(join(dirname(apk), name));
+  const stale = staleBuilds(readdirSync(dirname(apk)), apk);
+  for (const name of [...stale, ...staleLogs(stale)]) {
+    rmSync(join(dirname(apk), name), { force: true });
+  }
+}
+
+function unitRunning(unit) {
+  return spawnSync('systemctl', ['--user', 'is-active', '--quiet', unit]).status === 0;
+}
+
+// Its own unit, so the worker run that started it can end without ending the build.
+function startReleaseUnit(tools, root, sha) {
+  const unit = releaseBuildUnit(CONFIG.project, sha);
+  const log = releaseBuildLog(root, sha);
+  mkdirSync(dirname(log), { recursive: true });
+  writeFileSync(log, '');
+  run(
+    'systemd-run',
+    releaseUnitArgs({
+      unit,
+      log,
+      root,
+      sha,
+      env: tools.env,
+      node: process.execPath,
+      script: process.argv[1],
+      tester: CONFIG.tester,
+    }),
+  );
+}
+
+async function releaseBuildInUnit([sha, root]) {
+  buildRelease(androidTools(), root, releaseApk(root, sha), { inUnit: true });
+}
+
+async function buildReleaseApk(tools, root, sha, apk, rebuild) {
+  if (!usesSystemd()) {
+    buildRelease(tools, root, apk);
+    return;
+  }
+  const unit = releaseBuildUnit(CONFIG.project, sha);
+  const log = releaseBuildLog(root, sha);
+  const decision = releaseDecision({
+    apk: existsSync(apk),
+    rebuild,
+    running: unitRunning(unit),
+    log: existsSync(log),
+  });
+  if (decision === 'built') {
+    console.log(`  already built: ${apk}`);
+    return;
+  }
+  if (decision === 'failed') {
+    console.log(`  the last release build of ${sha.slice(0, 12)} failed: ${log}`);
+  }
+  if (decision === 'wait') {
+    console.log(`  a build of ${sha.slice(0, 12)} is under way: ${unit}, log ${log}`);
+  } else {
+    rmSync(apk, { force: true });
+    startReleaseUnit(tools, root, sha);
+    console.log(`  building in ${unit}, log ${log}`);
+  }
+  while (unitRunning(unit)) await pause(5000);
+  if (!existsSync(apk)) throw new Error(`the release build of ${sha.slice(0, 12)} failed: ${log}`);
 }
 
 function airplaneMode(tools, on) {
@@ -3052,14 +3592,14 @@ async function releaseAndroid(args) {
 
   const apk = releaseApk(root, sha);
   startAppServices(root);
-  if (existsSync(apk) && !args.includes('--rebuild')) {
+  if (!usesSystemd() && existsSync(apk) && !args.includes('--rebuild')) {
     console.log(`  already built: ${apk}`);
   } else {
-    buildRelease(tools, root, apk);
+    await buildReleaseApk(tools, root, sha, apk, args.includes('--rebuild'));
   }
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const id = androidPackage(readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8'));
   airplaneMode(tools, offline);
   if (offline) {
@@ -3148,18 +3688,21 @@ const lines = (out) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
 // Makes what a `down` removed, where `start` fails on a stack with no containers. `up` refuses a
-// paused container, and a batch killed while a check held the API leaves it paused. One probed
-// while paused reads unhealthy until its next probe, an hour on, and `up --wait` gives up on that
-// at once: a restart has it probed afresh.
-export function startServices(services, { run, capture }) {
+// paused container, and a batch killed while a check held the API leaves it paused, unhealthy
+// until its next probe: `up --wait` gives up on that at once.
+export function startServices(
+  services,
+  { run, capture, sleep = sleepSync, now = Date.now, ms = 90_000 },
+) {
   const paused = lines(capture(['ps', '--status', 'paused', '--format', '{{.Service}}']));
   if (paused.length) {
     run(['unpause', ...paused]);
-    const unhealthy = lines(capture(['ps', '--format', '{{.Service}} {{.Health}}', ...paused]))
-      .filter((line) => line.endsWith(' unhealthy'))
-      .map((line) => line.split(' ')[0]);
-    if (unhealthy.length) run(['restart', ...unhealthy]);
+    const health = ['ps', '--format', '{{.Service}} {{.Health}}', ...paused];
+    const unhealthy = () => lines(capture(health)).some((line) => line.endsWith(' unhealthy'));
+    for (const deadline = now() + ms; now() < deadline && unhealthy();) sleep(1000);
   }
   run(['up', '-d', '--wait', '--no-recreate', ...services]);
 }
@@ -3265,15 +3808,17 @@ export function maestroTarget(device, onAndroid, driverPort) {
   return onAndroid ? target : [...target, '--driver-host-port', String(driverPort)];
 }
 
-function hierarchy(args) {
+async function hierarchy(args) {
   const onAndroid = args.includes('--android');
+  const device = maestroDevice(args);
+  await clearDriver(onAndroid, device);
   const ok = run(
     maestroBin() ?? 'maestro',
-    [...maestroTarget(maestroDevice(args), onAndroid, CONFIG.driverPort), 'hierarchy'],
+    [...maestroTarget(device, onAndroid, CONFIG.driverPort), 'hierarchy'],
     {
       cwd: qaWorktree(),
       optional: true,
-      env: onAndroid ? androidTools().env : {},
+      env: maestroEnv(onAndroid),
     },
   );
   if (!ok) process.exitCode = 1;
@@ -3288,9 +3833,12 @@ async function maestro(args) {
   const device = maestroDevice(args);
 
   const env = [...Object.entries(flowUrls(CONFIG.urls)).map(([k, v]) => `${k}=${v}`), ...vars];
-  // An Android flow's links are opened by the harness: forAndroid.
-  const helper = onAndroid ? await startHelper({ heard: { at: 0 }, device, onAndroid }) : null;
-  if (helper) env.push(`HELPER_URL=http://127.0.0.1:${CONFIG.helperPort}`);
+  const apiState = composeApi(root, onAndroid);
+  // A run killed while its flow held the API or the database left them held.
+  await apiState.db('up');
+  await apiState.move('up');
+  const helper = await aloneHelper({ apiState, vars: parseVars(vars), device, onAndroid });
+  env.push(`HELPER_URL=http://127.0.0.1:${CONFIG.helperPort}`);
   const out = join(root, '.qa', flow);
   spawnSync('rm', ['-rf', out]);
   mkdirSync(out, { recursive: true });
@@ -3302,6 +3850,7 @@ async function maestro(args) {
     onAndroid,
   });
   const file = join(flows, `${flow}.yaml`);
+  await clearDriver(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
 
   const ok = await runAsync(
@@ -3314,9 +3863,13 @@ async function maestro(args) {
       ...env.flatMap((e) => ['-e', e]),
       file,
     ],
-    { cwd: root, env: onAndroid ? androidTools().env : {}, timeoutMs: runBudgetMs(1) },
+    {
+      cwd: root,
+      env: maestroEnv(onAndroid),
+      timeoutMs: maestroBudgetMs(1, driverStartupMs(onAndroid, remoteHost(), process.env)),
+    },
   );
-  helper?.close();
+  await helper.close();
   spawnSync('sh', ['-c', `find "${out}" -mindepth 2 -name '*.png' -exec cp {} "${out}/" \\;`]);
   trimMaestroLogs(out, { failed: !ok });
   console.log(`\nEvidence in ${out}`);
@@ -3522,6 +4075,67 @@ export function refuseBareScreenshots(source, name, flow) {
   );
 }
 
+// A check's words match the batch's language only through `{{t:key}}`. A matcher written in
+// English that reads one of the app's strings, and not its es, fr or pt string, is refused
+// with the key to use (sc-134137).
+const MATCHER =
+  /^\s*-?\s*(?:visible|notVisible|text|assertVisible|assertNotVisible|tapOn|doubleTapOn|longPressOn):[ \t]*(?:'((?:[^']|'')*)'|"((?:[^"\\]|\\.)*)"|([^'"\s#{[][^#\n]*?))\s*$/;
+
+const leaves = (node, path = []) =>
+  typeof node === 'string'
+    ? [[path.join('.'), node]]
+    : node && typeof node === 'object'
+      ? Object.entries(node).flatMap(([key, value]) => leaves(value, [...path, key]))
+      : [];
+
+const LEAVES = new WeakMap();
+
+const sampled = (text) => text.replace(/\{\{[^}]*\}\}/g, '1');
+
+export function englishMatchers(flow, catalogues) {
+  const { en, ...others } = catalogues;
+  if (!en || Object.keys(others).length === 0) return [];
+  if (!LEAVES.has(en)) LEAVES.set(en, leaves(en));
+  const strings = LEAVES.get(en);
+  const found = [];
+  flow.split('\n').forEach((line, index) => {
+    const match = MATCHER.exec(line);
+    if (!match) return;
+    const value = match[1]?.replaceAll("''", "'") ?? match[2] ?? match[3];
+    if (!value || value.includes('{{') || value.includes('${')) return;
+    let pattern;
+    try {
+      pattern = new RegExp(`^(?:${value})$`, 's');
+    } catch {
+      return;
+    }
+    const key = strings.find(
+      ([name, text]) =>
+        pattern.test(sampled(text)) &&
+        Object.values(others).some((catalogue) => {
+          const other = name.split('.').reduce((node, part) => node?.[part], catalogue);
+          return typeof other === 'string' && !pattern.test(sampled(other));
+        }),
+    )?.[0];
+    if (key) found.push({ line: index + 1, key });
+  });
+  return found;
+}
+
+// Checks written before the rule are named in english-baseline.txt, one per line, and pass.
+export function refuseEnglishMatchers(source, name, flow, catalogues) {
+  const file = join(source, 'english-baseline.txt');
+  const known = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const found = englishMatchers(flow, catalogues);
+  if (found.length === 0 || known.includes(name)) return;
+  throw new Error(
+    `${name}: text in English, which a batch in another language never shows: ` +
+      found.map(({ line, key }) => `line ${line} ({{t:${key}}})`).join(', ') +
+      '. Write it as {{t:key}}, or in all four languages where the string has a formatted ' +
+      'placeholder (.maestro/README.md).',
+  );
+}
+
 export function composeBatch(
   source,
   target,
@@ -3549,6 +4163,7 @@ export function composeBatch(
         if (!existsSync(path)) {
           const sub = readFileSync(join(source, 'checks', `${name}.yaml`), 'utf8');
           refuseBareScreenshots(source, name, sub);
+          refuseEnglishMatchers(source, name, sub, catalogues);
           mkdirSync(dirname(path), { recursive: true });
           writeFileSync(
             path,
@@ -3570,11 +4185,9 @@ export function composeBatch(
       },
     );
   for (const check of new Set(checks)) {
-    refuseBareScreenshots(
-      source,
-      check,
-      readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8'),
-    );
+    const flow = readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8');
+    refuseBareScreenshots(source, check, flow);
+    refuseEnglishMatchers(source, check, flow, catalogues);
   }
   for (const run of batchRuns(checks, languages)) {
     const { check, language, repeat } = run;
@@ -3695,6 +4308,47 @@ async function code(args) {
   console.log(value);
 }
 
+// The local WhatsApp mock answers each send with a message id of its own and Meta's webhook is not running
+// here, so a code falls back to SMS after 30 s. This is Meta's "delivered" report, signed as Meta
+// signs it, so a tester can keep a code on WhatsApp the way production does (sc-99215).
+export function deliveredReport(messageId, status = 'delivered') {
+  return JSON.stringify({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: 'development',
+        changes: [{ field: 'messages', value: { statuses: [{ id: messageId, status }] } }],
+      },
+    ],
+  });
+}
+
+export const NEWEST_WHATSAPP_MESSAGE_SQL = `SELECT whats_app_message_id FROM verification_challenges
+  WHERE whats_app_message_id IS NOT NULL ORDER BY created_at DESC LIMIT 1`;
+
+function newestWhatsAppMessageId(root) {
+  const id = stackSql(root, NEWEST_WHATSAPP_MESSAGE_SQL);
+  if (!id) throw new Error('no code has gone by WhatsApp on this stack: send one, or pass ID=…');
+  return id;
+}
+
+async function whatsappDelivered(args) {
+  const { ID: given, STATUS: status = 'delivered' } = parseVars(args);
+  const id = given ?? newestWhatsAppMessageId(qaWorktree());
+  const secret = process.env.WHATSAPP_APP_SECRET ?? 'development-app-secret';
+  const body = deliveredReport(id, status);
+  const response = await fetch(`${CONFIG.urls.api}/api/webhooks/whatsapp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Hub-Signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`,
+    },
+    body,
+  });
+  if (!response.ok) throw new Error(`the webhook answered ${response.status}`);
+  console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
+}
+
 async function signIn(email, password, secret) {
   const answer = await api('/api/auth/login', { body: { email, password } });
   if (typeof answer.twoFactorChallenge !== 'string') return answer;
@@ -3752,22 +4406,91 @@ export const MEMBERSHIP_CHANGES = [
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire'];
+export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire', 'toserve'];
+// Changes that go in while the API is held, so a kept step meets them when it comes back.
+export const SERVICE_CHANGES_HELD = ['toserve'];
 
 // The service state a refusal check sets behind the open screen, one statement each.
-export function serviceStatement({ change, event, course = '', table = '' }) {
+export function serviceStatement({ change, event, course = '', table = '', guest = '' }) {
   if (!SERVICE_CHANGES.includes(change))
     throw new Error(`no service change ${change}: ${SERVICE_CHANGES.join(', ')}`);
   if (!UUID.test(event)) throw new Error(`whose service? /service?event=<id> gave ${event}`);
   if (change === 'fire' && !(UUID.test(course) && UUID.test(table)))
     throw new Error(`fire which course at which table? gave ${course} and ${table}`);
+  if (change === 'toserve' && !UUID.test(guest))
+    throw new Error(`whose plate? /service?change=toserve&guest=<id> gave ${guest}`);
   return {
     reset: `UPDATE events SET status = 'live' WHERE id = '${event}'; DELETE FROM service_firings WHERE event_id = '${event}'; DELETE FROM service_runs WHERE event_id = '${event}'; UPDATE menu_courses SET suggest_at = 80 WHERE event_id = '${event}'`,
     draft: `UPDATE events SET status = 'draft' WHERE id = '${event}'`,
     unstart: `DELETE FROM service_runs WHERE event_id = '${event}'`,
     end: `UPDATE service_runs SET ended_at = now() - interval '1 minute' WHERE event_id = '${event}'`,
     fire: `INSERT INTO service_firings (id, event_id, course_id, table_key, fired_at) VALUES (gen_random_uuid(), '${event}', '${course}', 'table:${table}', now())`,
+    toserve: `UPDATE service_plates SET stage = 'toServe', tray_id = NULL, marks = '[]', marked_at = '{}', to_follow = '[]' WHERE event_id = '${event}' AND guest_id = '${guest}'`,
   }[change];
+}
+
+// A colleague with the seating plan open (sc-133063): a second account, made a member of the
+// event's organisation, holds a hub line on the plan's topic, which the hub lists, and says it is
+// here every beat. `gone` closes the line and takes the membership away again.
+export const COLLEAGUE_BEAT_MS = 5_000;
+
+export function colleagueOnPlan({ member, colleague, hub, open, every }) {
+  let held = null;
+  const leave = async () => {
+    if (held === null) return;
+    const { stop, org, email } = held;
+    held = null;
+    stop();
+    const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+    const mine = members.find((m) => m.user.email === email)?.id;
+    if (mine) await member(`/api/orgs/${org}/members/${mine}`, { method: 'DELETE' });
+  };
+  return {
+    here: async (event) => {
+      if (!UUID.test(event)) throw new Error(`on whose plan? /colleague?event=<id> gave ${event}`);
+      await leave();
+      const {
+        event: { organisationId: org },
+      } = await member(`/api/events/${event}`, { method: 'GET' });
+      const { email, session } = await colleague();
+      const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+      if (!members.some((m) => m.user.email === email)) {
+        await inviteAndAccept({ inviter: member, org, seededAs: 'administrator', email, session });
+      }
+      const { token } = await session(`/api/events/${event}/seating-plan/subscriptions`, {});
+      const close = open(`${hub}?topic=${encodeURIComponent(`events/${event}/seating`)}`, token);
+      const beat = () =>
+        session(`/api/events/${event}/seating-plan/here`, {}).catch(() => undefined);
+      await beat();
+      const stopBeating = every(COLLEAGUE_BEAT_MS, beat);
+      held = {
+        org,
+        email,
+        stop: () => {
+          stopBeating();
+          close();
+        },
+      };
+      const { id: userId } = await session('/api/auth/me', { method: 'GET' });
+      return { colleague: email, userId };
+    },
+    gone: async () => {
+      await leave();
+      return { colleague: 'gone' };
+    },
+  };
+}
+
+// The hub's answer is read and dropped: the line only has to stay open to be listed.
+function openHubLine(url, token) {
+  const stop = new AbortController();
+  fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: stop.signal })
+    .then(async (response) => {
+      const reader = response.body?.getReader();
+      while (reader && !(await reader.read()).done);
+    })
+    .catch(() => undefined);
+  return () => stop.abort();
 }
 
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
@@ -3812,13 +4535,14 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
       owner,
       organisation: { id },
     } = await create(name);
-    const { roles } = await owner(`/api/orgs/${id}/roles`, { method: 'GET' });
     // A seeded member reads no events, so it would have no Events or Calendar to move to.
-    const roleId = roles.find((r) => r.seededAs === 'administrator').id;
-    const { invitation } = await owner(`/api/orgs/${id}/members/invite`, {
-      body: { email: as, roleId },
+    await inviteAndAccept({
+      inviter: owner,
+      org: id,
+      seededAs: 'administrator',
+      email: as,
+      session,
     });
-    await session(`/api/invitations/${invitation.id}/accept`, {});
     joined.set(name, { id, owner, as });
     return { id };
   };
@@ -4034,23 +4758,42 @@ function appRunning(device, onAndroid) {
   return expoGoRunning(capture('xcrun', ['simctl', 'spawn', device, 'launchctl', 'list']) ?? '');
 }
 
-export const API_STATES = ['up', 'paused', 'stopped'];
+export const API_STATES = ['up', 'paused', 'stopped', 'offline'];
+
+// `offline` is what a device with no network sees: the API and the Mercure hub both gone. With only
+// the API stopped, the hub still carries the service heartbeat and Floor keeps saying Connected.
+const UP = ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'];
+
+export const DB_STATES = ['up', 'down'];
+
+const DB_MOVES = {
+  down: ['stop', 'postgres'],
+  up: ['up', '-d', '--wait', '--no-recreate', 'postgres'],
+};
 
 export function apiMoves(from, to) {
   if (from === to) return [];
-  const up = {
-    paused: [['unpause', 'api']],
-    stopped: [['up', '-d', '--wait', '--no-recreate', 'api']],
-  };
-  if (to === 'up') return up[from];
+  if (to === 'up') return { paused: [['unpause', 'api']], stopped: [UP], offline: [UP] }[from];
+  if (to === 'offline') {
+    if (from === 'up') return [['stop', 'api', 'mercure']];
+    if (from === 'paused')
+      return [
+        ['kill', 'api'],
+        ['stop', 'mercure'],
+      ];
+    return [['stop', 'mercure']];
+  }
   // `stop` thaws a paused container for its SIGTERM, and Caddy answers the held request.
   if (from === 'paused') return [['kill', 'api']];
-  if (from !== 'up') return [...up[from], ...apiMoves('up', to)];
+  if (from !== 'up') return [...apiMoves(from, 'up'), ...apiMoves('up', to)];
   return [[to === 'paused' ? 'pause' : 'stop', 'api']];
 }
 
-export const apiStateOf = (containerState) =>
-  ({ running: 'up', paused: 'paused' })[containerState.trim()] ?? 'stopped';
+// A batch killed while offline leaves the api exited and mercure stopped: both are read.
+export const apiStateOf = (apiState, mercureState = 'running') => {
+  const api = { running: 'up', paused: 'paused' }[apiState.trim()] ?? 'stopped';
+  return api === 'stopped' && mercureState.trim() !== 'running' ? 'offline' : api;
+};
 
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits
 // for the one before it. The state is read from Docker on the first move and after a failed one,
@@ -4064,12 +4807,38 @@ export function apiControl({
   read,
   healthy = async () => true,
   unreached = (moves) => moves(),
+  workers = () => [],
 }) {
   let state;
+  let dbHeld = false;
   let moving = Promise.resolve();
-  const move = (to) => {
-    const next = moving.then(async () => {
-      state ??= apiStateOf(await read());
+  const queued = (step) => {
+    const next = moving.then(step);
+    moving = next.catch(() => {});
+    return next;
+  };
+  const compose = async (args) => {
+    if (!(await run(args))) throw new Error(`docker compose ${args.join(' ')} failed`);
+  };
+  // A worker that lost the database exits and then polls for it every 15 s: restarting it ends
+  // that wait. Only after a hold, or a check asking `up` again would restart them each time.
+  const database = async (to) => {
+    const restored = to === 'up' && dbHeld;
+    // Held before the stop runs: one that half works still has to be undone.
+    if (to === 'down') dbHeld = true;
+    await compose(DB_MOVES[to]);
+    const services = restored ? workers() : [];
+    if (services.length) {
+      await compose(['restart', ...services]);
+      await compose(['up', '-d', '--wait', '--no-recreate', ...services]);
+    }
+    dbHeld = to === 'down';
+  };
+  const move = (to) =>
+    queued(async () => {
+      const restore = to === 'up' && dbHeld;
+      if (restore) await database('up');
+      state ??= apiStateOf(...(await read()));
       const moves = apiMoves(state, to);
       const through = moves.length > 1 ? unreached : (only) => only();
       await through(async () => {
@@ -4079,18 +4848,21 @@ export function apiControl({
             throw new Error(`docker compose ${args.join(' ')} failed`);
           }
           state =
-            args[0] === 'pause' ? 'paused' : ['stop', 'kill'].includes(args[0]) ? 'stopped' : 'up';
+            args[0] === 'pause'
+              ? 'paused'
+              : args[0] === 'stop' && args.includes('mercure')
+                ? 'offline'
+                : ['stop', 'kill'].includes(args[0])
+                  ? 'stopped'
+                  : 'up';
         }
       });
-      if (moves.length && state === 'up' && !(await healthy())) {
+      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
         state = undefined;
         throw new Error('the api came back but never answered /api/health');
       }
     });
-    moving = next.catch(() => {});
-    return next;
-  };
-  return { move, state: () => state };
+  return { move, db: (to) => queued(() => database(to)), state: () => state };
 }
 
 // On Android the app reaches the API through adb reverse, so taking that one port away refuses
@@ -4119,9 +4891,14 @@ const composeApi = (root, onAndroid) =>
   apiControl({
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
-      capture('docker', ['compose', 'ps', '-a', 'api', '--format', '{{.State}}'], { cwd: root }) ??
-      '',
+      ['api', 'mercure'].map(
+        (service) =>
+          capture('docker', ['compose', 'ps', '-a', service, '--format', '{{.State}}'], {
+            cwd: root,
+          }) ?? '',
+      ),
     ...(onAndroid && {
       unreached: (moves) =>
         withoutReverse(CONFIG.ports.API_PORT, (args) => adbOut(androidTools(), args), moves),
@@ -4166,6 +4943,84 @@ function runServiceSql(statement) {
   return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
 }
 
+// A flow run alone holds the API and changes the account's language as a batch's checks do, and
+// leaves both as it found them (sc-34119).
+export async function aloneHelper({
+  apiState,
+  vars,
+  device,
+  onAndroid,
+  session = apiSession,
+  port = CONFIG.helperPort,
+}) {
+  const { EMAIL: email, PASSWORD: password, TOTP_SECRET: secret } = vars;
+  const signedIn = email && password ? session(email, password, secret) : null;
+  const locale = signedIn ? localeSetter({ apiState, signedIn }) : null;
+  const server = await startHelper({
+    email,
+    secret,
+    setLocale: locale?.set,
+    apiState,
+    heard: { at: 0 },
+    device,
+    onAndroid,
+    port,
+  });
+  return {
+    server,
+    close: async () => {
+      server.close();
+      await releaseApi(apiState);
+      await locale?.restore();
+    },
+  };
+}
+
+// Changes a signed-in account's language with the API up, and puts back the one it had before
+// the first change. The app follows the account's language when it next opens.
+export function localeSetter({ apiState, signedIn }) {
+  let before = null;
+  const put = async (locale) => {
+    await apiState.move('up');
+    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
+  };
+  return {
+    set: async (locale) => {
+      if (!before) {
+        await apiState.move('up');
+        before = (await signedIn('/api/auth/me', { method: 'GET' })).locale ?? 'en';
+      }
+      await put(locale);
+    },
+    restore: async () => {
+      if (before)
+        await put(before).catch((error) =>
+          console.error(`\nThe account is left in another language: ${error.message}`),
+        );
+    },
+  };
+}
+
+export async function releaseApi(apiState) {
+  await apiState
+    .move('up')
+    .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+}
+
+// What a helper step is handed by the run that started it. A flow run alone has no check list,
+// so a step that needs one answers with its name rather than failing inside the harness.
+const HELPER_NEEDS = {
+  '/two-factor-off': ['apiState', 'turnTwoFactorOff'],
+  '/language': ['apiState', 'setLocale'],
+  '/api': ['apiState'],
+  '/db': ['apiState'],
+  '/service': ['apiState'],
+  '/schedule': ['apiState', 'readSchedule'],
+  '/started': ['apiState', 'begun'],
+  '/shot': ['begun', 'out'],
+  '/passed': ['passed'],
+};
+
 // Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
 // failed while it held the API leaves it held, its last move perhaps still running, so whatever
 // uses the API next queues an 'up' behind it.
@@ -4180,6 +5035,7 @@ export function startHelper({
   device,
   onAndroid,
   changeMembership,
+  colleague,
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
@@ -4202,6 +5058,12 @@ export function startHelper({
       response.end(JSON.stringify(body));
     };
     try {
+      const given = { apiState, setLocale, turnTwoFactorOff, readSchedule, begun, out, passed };
+      const missing = (HELPER_NEEDS[url.pathname] ?? []).filter((name) => !given[name]);
+      if (missing.length)
+        throw new Error(
+          `${url.pathname} is not served by this run: it has no ${missing.join(', ')}`,
+        );
       if (url.pathname === '/code') {
         if (!secret) throw new Error('this batch was given no TOTP_SECRET');
         if (codeStep(Date.now(), usedSteps().used[email]).waitMs > 8000) {
@@ -4276,6 +5138,13 @@ export function startHelper({
         if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
         return reply(200, { api: to });
       }
+      if (url.pathname === '/db') {
+        const to = url.searchParams.get('to');
+        if (!DB_STATES.includes(to))
+          throw new Error(`no database state ${to}: ${DB_STATES.join(', ')}`);
+        if (!(await within(8000, apiState.db(to)))) return reply(200, { wait: true });
+        return reply(200, { db: to });
+      }
       if (url.pathname === '/membership') {
         if (!changeMembership && url.searchParams.get('change') === 'clear')
           return reply(200, { membership: 'clear' });
@@ -4286,14 +5155,32 @@ export function startHelper({
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
         );
       }
+      if (url.pathname === '/colleague') {
+        if (!colleague) throw new Error('this batch puts no colleague on a plan');
+        const to = url.searchParams.get('to');
+        if (to !== 'here' && to !== 'gone')
+          throw new Error(`no colleague change ${to}: here, gone`);
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        return reply(
+          200,
+          to === 'here'
+            ? await colleague.here(url.searchParams.get('event') ?? '')
+            : await colleague.gone(),
+        );
+      }
       if (url.pathname === '/service') {
         const statement = serviceStatement({
           change: url.searchParams.get('change'),
           event: url.searchParams.get('event') ?? '',
           course: url.searchParams.get('course') ?? '',
           table: url.searchParams.get('table') ?? '',
+          guest: url.searchParams.get('guest') ?? '',
         });
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (
+          !SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) &&
+          !(await within(8000, apiState.move('up')))
+        )
+          return reply(200, { wait: true });
         const failure = runSql(statement);
         if (failure)
           throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
@@ -4345,6 +5232,9 @@ export function startHelper({
 // A dead driver either ends Maestro at once or hangs it. For the hang a run gets a budget, and a
 // batch whose flows stop calling the harness for STALL_MS is stopped sooner.
 export const runBudgetMs = (runs) => (3 + 4 * runs) * 60_000;
+
+// A run's budget starts once the driver has had its time to come up.
+export const maestroBudgetMs = (runs, driverMs) => runBudgetMs(runs) + driverMs;
 export const STALL_MS = 5 * 60_000;
 
 export function runAsync(command, args, { cwd, env, timeoutMs, stall }) {
@@ -4386,12 +5276,16 @@ function catalogues(root) {
   );
 }
 
+export async function clearDriver(onAndroid, device, { stop = stopDriver } = {}) {
+  if (!onAndroid) await stop(device, false, { leftOver: true });
+}
+
 export async function clearForBatch(
   onAndroid,
   device,
   { stop = stopDriver, reset = resetForBatch } = {},
 ) {
-  if (!onAndroid) await stop(device, false, { leftOver: true });
+  await clearDriver(onAndroid, device, { stop });
   await reset(onAndroid, device);
 }
 
@@ -4441,10 +5335,11 @@ async function batch(args) {
   });
 
   const apiState = composeApi(root, onAndroid);
+  // A batch killed while a check held the database left it stopped.
+  await apiState.db('up');
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;
-  const before = named ? (await signedIn('/api/auth/me', { method: 'GET' })).locale : null;
   const passed = new Set();
   const begun = [];
   const heard = { at: Date.now() };
@@ -4452,10 +5347,8 @@ async function batch(args) {
   const unstarted = new Map();
   const watchdog = { stopped: false };
   let resumed = {};
-  const setLocale = async (locale) => {
-    await apiState.move('up');
-    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
-  };
+  const locale = named ? localeSetter({ apiState, signedIn }) : null;
+  const setLocale = locale?.set;
   const member = apiSession(email, password, secret);
   const changeMembership = membershipChanges({
     email,
@@ -4468,6 +5361,21 @@ async function batch(args) {
         cwd: root,
       });
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
+    },
+  });
+  let colleagueAccount = null;
+  const colleague = colleagueOnPlan({
+    member,
+    colleague: () =>
+      (colleagueAccount ??= accountColleague(root).catch((error) => {
+        colleagueAccount = null;
+        throw error;
+      })),
+    hub: CONFIG.urls.mercure,
+    open: openHubLine,
+    every: (ms, tick) => {
+      const id = setInterval(tick, ms);
+      return () => clearInterval(id);
     },
   });
   // The setup a check just finished holds a key of its own, and a sign-in and a disable each
@@ -4499,6 +5407,7 @@ async function batch(args) {
     device,
     onAndroid,
     changeMembership,
+    colleague,
     readSchedule: (event) => member(`/api/events/${event}/schedule`, { method: 'GET' }),
     out,
   });
@@ -4516,6 +5425,7 @@ async function batch(args) {
     // A batch killed inside withoutReverse, or an emulator that went offline, left ports unreversed.
     if (onAndroid) await reversePorts(androidTools());
     const since = Date.now();
+    const driverMs = driverStartupMs(onAndroid, remoteHost(), process.env);
     let failed = true;
     try {
       const after = await runHeld(held, {
@@ -4527,6 +5437,7 @@ async function batch(args) {
         watchdog,
         device,
         onAndroid,
+        driverMs,
         run: (stall) =>
           runAsync(
             maestroBin() ?? 'maestro',
@@ -4540,8 +5451,8 @@ async function batch(args) {
             ],
             {
               cwd: root,
-              env: onAndroid ? androidTools().env : {},
-              timeoutMs: runBudgetMs(held.length),
+              env: maestroEnv(onAndroid),
+              timeoutMs: maestroBudgetMs(held.length, driverMs),
               stall,
             },
           ),
@@ -4574,14 +5485,14 @@ async function batch(args) {
     }
   } finally {
     helper.close();
-    await apiState
-      .move('up')
-      .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+    await releaseApi(apiState);
+    await colleague
+      .gone()
+      .catch((error) => console.error(`\nA colleague is left on a plan: ${error.message}`));
     await changeMembership('clear').catch((error) =>
       console.error(`\nAn organisation this batch joined is left: ${error.message}`),
     );
-    // The app follows the account's language when it next opens, and later flows expect English.
-    if (named) await setLocale(before ?? 'en');
+    await locale?.restore();
   }
   const seconds = Math.round((Date.now() - started) / 1000);
 
@@ -4617,13 +5528,14 @@ export async function runHeld(
     watchdog = { stopped: false },
     device,
     onAndroid,
+    driverMs = 0,
     run,
     stop = stopDriver,
   },
 ) {
   const from = begun.length;
   const afterStall = watchdog.stopped;
-  heard.at = Date.now();
+  heard.at = Date.now() + driverMs;
   const stall = { ms: STALL_MS, heard };
   await run(stall);
   if (stall.stalled) {
@@ -4717,22 +5629,52 @@ export function rerunHints(name, failures, { args, email, secret, rest = {} }) {
 
 // --ready finishes Complete your profile and founds one organisation; --two-factor also turns it on.
 // --no-organisation founds one too, since the profile is only completed by founding, then deletes it.
+// --second-owner makes a second account an Owner of that organisation, and implies --ready.
 export function accountKind(args) {
   const asked = (flag) => args.includes(flag);
-  const clash = ['--ready', '--two-factor'].filter(asked);
+  const clash = ['--ready', '--two-factor', '--second-owner'].filter(asked);
   if (asked('--no-organisation') && clash.length > 0) {
     throw new Error(`--no-organisation cannot go with ${clash.join(' or ')}: pick one`);
   }
-  const passed = args.filter((a) => !['--ready', '--two-factor', '--no-organisation'].includes(a));
-  if (asked('--no-organisation')) return { kind: 'no-organisation', passed };
-  if (asked('--two-factor')) return { kind: 'two-factor', passed };
-  return { kind: asked('--ready') ? 'ready' : 'plain', passed };
+  const passed = args.filter(
+    (a) => !['--ready', '--two-factor', '--no-organisation', '--second-owner'].includes(a),
+  );
+  const secondOwner = asked('--second-owner');
+  if (asked('--no-organisation')) return { kind: 'no-organisation', passed, secondOwner };
+  if (asked('--two-factor')) return { kind: 'two-factor', passed, secondOwner };
+  return { kind: asked('--ready') || secondOwner ? 'ready' : 'plain', passed, secondOwner };
+}
+
+export async function inviteAndAccept({ inviter, org, seededAs, email, session, proof }) {
+  const { roles } = await inviter(`/api/orgs/${org}/roles`, { method: 'GET' });
+  const roleId = roles.find((r) => r.seededAs === seededAs).id;
+  const body = proof === undefined ? { email, roleId } : { email, roleId, proof };
+  const { invitation } = await inviter(`/api/orgs/${org}/members/invite`, { body });
+  await session(`/api/invitations/${invitation.id}/accept`, {});
+}
+
+// Before two-factor goes on, so the password alone is the proof an Owner invitation asks for.
+export async function secondOwner({ owner, password, second }) {
+  const { organisations } = await owner('/api/orgs', { method: 'GET' });
+  const { id } = organisations.find((o) => o.name === ACCOUNT_ORGANISATION) ?? {};
+  if (!id) throw new Error(`the account owns no ${ACCOUNT_ORGANISATION} to add an owner to`);
+  const { proof } = await owner('/api/auth/proof', { body: { password } });
+  const made = await second();
+  await inviteAndAccept({
+    inviter: owner,
+    org: id,
+    seededAs: 'owner',
+    email: made.email,
+    session: made.session,
+    proof,
+  });
+  return { email: made.email, password: made.password };
 }
 
 async function account(args) {
   const root = qaWorktree();
   const env = { SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit };
-  const { kind, passed } = accountKind(args);
+  const { kind, passed, secondOwner: withSecond } = accountKind(args);
   if (kind === 'plain') {
     run('node', ['scripts/qa-account.mjs', ...args], { cwd: root, env });
     return;
@@ -4743,6 +5685,16 @@ async function account(args) {
     accessToken: token,
     sessionId,
   } = await founder(root, ACCOUNT_ORGANISATION, passed);
+  const second = withSecond
+    ? await secondOwner({
+        owner: (path, options) => api(path, { ...options, token }),
+        password,
+        second: async () => {
+          const made = await founder(root, 'QA Second Owner');
+          return { ...made, session: (path, o) => api(path, { ...o, token: made.accessToken }) };
+        },
+      })
+    : null;
   let secret = null;
   if (kind === 'two-factor') {
     ({ secret } = await api('/api/auth/two-factor/enrol', { token }));
@@ -4752,7 +5704,7 @@ async function account(args) {
   const organisation = kind !== 'no-organisation';
   if (!organisation) await leaveNoOrganisation(token);
   console.log(
-    readyReport({ email, password, secret, accessToken: token, sessionId, organisation }),
+    readyReport({ email, password, secret, accessToken: token, sessionId, organisation, second }),
   );
 }
 
@@ -4805,6 +5757,14 @@ async function organisationOwner(root, { fresh }) {
   return apiSession(email, password, null);
 }
 
+async function accountColleague(root) {
+  const { email, password } = await keptAccount(root, 'qa-colleague.json', {
+    signIn: (account) => signIn(account.email, account.password, null),
+    register: () => founder(root, 'QA Colleague'),
+  });
+  return { email, session: apiSession(email, password, null) };
+}
+
 // One a failed batch left in an organisation is alone no longer, so another is registered.
 async function accountAlone(root) {
   const { email, password } = await keptAccount(root, 'qa-alone.json', {
@@ -4855,6 +5815,7 @@ export function readyReport({
   accessToken,
   sessionId,
   organisation = true,
+  second = null,
 }) {
   const lines = [
     `  email        ${email}`,
@@ -4862,10 +5823,11 @@ export function readyReport({
     ...(secret ? [`  TOTP_SECRET  ${secret}`] : []),
     `  accessToken  ${accessToken}`,
     `  sessionId    ${sessionId}`,
+    ...(second ? [`  2nd owner    ${second.email} / ${second.password}`] : []),
   ];
   return (
     `\n▸ registered, profile complete, ${organisation ? 'owning QA Organisation' : 'in no organisation'}` +
-    `${secret ? ', two-factor on' : ''}` +
+    `${second ? ' with a second owner' : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
   );
@@ -4955,15 +5917,7 @@ function stackSql(root, statement) {
   return answer.stdout.trim();
 }
 
-function sellPlansSelfServe(root, console_) {
-  step('Contract plans, sold self-serve on this stack');
-  const current = stackSql(root, CURRENT_PLANS_SQL);
-  const terms = current ? selfServePlans(JSON.parse(current)) : null;
-  if (!terms) {
-    console.log('  every plan is already self-serve');
-    return;
-  }
-  const name = `qa-self-serve-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+function publishPlans(root, console_, terms, name, note) {
   const file = join(root, 'services/api/var', `${name}.json`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(terms));
@@ -4977,13 +5931,88 @@ function sellPlansSelfServe(root, console_) {
         name,
         `var/${name}.json`,
         '--agent=qa-env',
-        '--note=QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+        `--note=${note}`,
       ],
       { cwd: root },
     );
   } finally {
     rmSync(file, { force: true });
   }
+}
+
+function stamp() {
+  return new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+}
+
+function sellPlansSelfServe(root, console_) {
+  step('Contract plans, sold self-serve on this stack');
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  const terms = current ? selfServePlans(JSON.parse(current)) : null;
+  if (!terms) {
+    console.log('  every plan is already self-serve');
+    return;
+  }
+  publishPlans(
+    root,
+    console_,
+    terms,
+    `qa-self-serve-${stamp()}`,
+    'QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+  );
+}
+
+export const PLAN_SALES = ['contract', 'self_serve'];
+
+export function parsePlans(args) {
+  if (args.length === 0) throw new Error(`plans <plan>=<${PLAN_SALES.join('|')}> …`);
+  return Object.fromEntries(
+    args.map((arg) => {
+      const [plan, sales] = arg.split('=');
+      if (!plan || !PLAN_SALES.includes(sales)) {
+        throw new Error(`"${arg}" is not <plan>=<${PLAN_SALES.join('|')}>`);
+      }
+      return [plan, sales];
+    }),
+  );
+}
+
+export function plansSoldAs(terms, sales) {
+  const unknown = Object.keys(sales).filter((plan) => !(plan in terms));
+  if (unknown.length > 0) {
+    throw new Error(
+      `no plan ${unknown.join(', ')}; the plans are ${Object.keys(terms).join(', ')}`,
+    );
+  }
+  if (Object.entries(sales).every(([plan, sold]) => terms[plan].sales === sold)) return null;
+  return Object.fromEntries(
+    Object.entries(terms).map(([plan, plan_]) => [
+      plan,
+      plan in sales ? { ...plan_, sales: sales[plan] } : plan_,
+    ]),
+  );
+}
+
+async function plans(args) {
+  const sales = parsePlans(args);
+  const root = qaWorktree();
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  if (!current) throw new Error('this stack has no plans published; run setup first');
+  const terms = plansSoldAs(JSON.parse(current), sales);
+  const asked = Object.entries(sales)
+    .map(([plan, sold]) => `${plan} ${sold}`)
+    .join(', ');
+  if (!terms) {
+    console.log(`already sold so: ${asked}`);
+    return;
+  }
+  publishPlans(
+    root,
+    ['compose', 'exec', '-T', 'api', 'php', 'bin/console'],
+    terms,
+    `qa-plans-${stamp()}`,
+    `QA stack: ${asked} (sc-136043)`,
+  );
+  console.log(`published: ${asked}. setup sells contract plans self-serve again.`);
 }
 
 export const PADDLE_EVENTS = [
@@ -5185,6 +6214,195 @@ async function paddle(args) {
   );
 }
 
+export const GOOGLE_ACCOUNT_VARIABLES = [
+  'GOOGLE_TEST_ACCOUNT_EMAIL',
+  'GOOGLE_TEST_ACCOUNT_PASSWORD',
+];
+export const GOOGLE_RUNBOOK = 'docs/ops/google-sign-in-credentials.md';
+export const MASK = '********';
+
+export function envValue(text, name) {
+  const line = text.split('\n').find((l) => l.startsWith(`${name}=`));
+  if (line === undefined) return '';
+  return line
+    .slice(name.length + 1)
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2');
+}
+
+// Names the variable that is missing and never a value.
+export function googleAccount(envText) {
+  const account = Object.fromEntries(
+    GOOGLE_ACCOUNT_VARIABLES.map((n) => [n, envValue(envText, n)]),
+  );
+  const missing = GOOGLE_ACCOUNT_VARIABLES.filter((n) => account[n] === '');
+  if (missing.length) {
+    throw new Error(
+      `${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} missing or empty in the stack's root .env. Nothing was typed. See ${GOOGLE_RUNBOOK}.`,
+    );
+  }
+  return {
+    email: account.GOOGLE_TEST_ACCOUNT_EMAIL,
+    password: account.GOOGLE_TEST_ACCOUNT_PASSWORD,
+  };
+}
+
+// The forms a run may write a value in: as is, and percent-encoded or JSON-escaped.
+export function forms(secret) {
+  return [...new Set([secret, encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)])];
+}
+
+export function maskText(text, secret) {
+  return forms(secret).reduce((out, form) => out.split(form).join(MASK), text);
+}
+
+// A stream is masked in pieces, so the tail that could be the start of the value waits for the next piece.
+export function maskingStream(secret, write) {
+  const keep = Math.max(...forms(secret).map((f) => f.length)) - 1;
+  let held = '';
+  return {
+    push(chunk) {
+      const text = maskText(held + chunk, secret);
+      const cut = Math.max(0, text.length - keep);
+      write(text.slice(0, cut));
+      held = text.slice(cut);
+    },
+    end() {
+      write(maskText(held, secret));
+      held = '';
+    },
+  };
+}
+
+function files(dir) {
+  try {
+    if (statSync(dir).isFile()) return [dir];
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => join(e.parentPath, e.name));
+  } catch {
+    return [];
+  }
+}
+
+function holds(path, secret) {
+  const bytes = readFileSync(path);
+  return forms(secret).some((form) => bytes.includes(Buffer.from(form)));
+}
+
+// The files under the places that hold the value. It prints none of it.
+export function filesHolding(places, secret) {
+  return places.flatMap(files).filter((path) => {
+    try {
+      return holds(path, secret);
+    } catch {
+      return false;
+    }
+  });
+}
+
+// Rewrites text a run left behind. A binary file (a screenshot) is left to filesHolding to report.
+export function scrub(places, secret) {
+  const scrubbed = [];
+  for (const path of filesHolding(places, secret)) {
+    const text = readFileSync(path, 'utf8');
+    if (text.includes('\u0000')) continue;
+    writeFileSync(path, maskText(text, secret));
+    scrubbed.push(path);
+  }
+  return scrubbed;
+}
+
+export function newerRuns(dir, since) {
+  try {
+    return readdirSync(dir)
+      .map((name) => join(dir, name))
+      .filter((path) => statSync(path).mtimeMs >= since);
+  } catch {
+    return [];
+  }
+}
+
+// The Google testing account's password reaches Maestro in its environment, never as a flow
+// argument, and every place a run writes is masked once it ends (sc-141595).
+async function googleSignIn(args) {
+  const root = qaWorktree();
+  if (!args.includes('--android'))
+    throw new Error('google-sign-in runs on the emulator: add --android');
+  const { email, password } = googleAccount(readIf(join(root, '.env')) ?? '');
+  const device = maestroDevice(args);
+  const out = join(root, '.qa', 'google-sign-in');
+  spawnSync('rm', ['-rf', out]);
+  mkdirSync(out, { recursive: true });
+  const flows = join(root, '.qa/.maestro-android');
+  aloneFlows(join(root, 'apps/mobile/.maestro'), flows, {
+    catalogues: catalogues(root),
+    onAndroid: true,
+  });
+  const started = Date.now();
+  const tools = androidTools();
+  const code = await new Promise((done) => {
+    const child = spawn(
+      maestroBin() ?? 'maestro',
+      [
+        ...maestroTarget(device, true, CONFIG.driverPort),
+        'test',
+        '--debug-output',
+        out,
+        join(flows, 'google-sign-in.yaml'),
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          ...tools.env,
+          MAESTRO_GOOGLE_EMAIL: email,
+          MAESTRO_GOOGLE_PASSWORD: password,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    const streams = [
+      [child.stdout, process.stdout],
+      [child.stderr, process.stderr],
+    ].map(([from, to]) => {
+      const mask = maskingStream(password, (text) => to.write(text));
+      from.setEncoding('utf8');
+      from.on('data', (chunk) => mask.push(chunk));
+      from.on('end', () => mask.end());
+      return mask;
+    });
+    child.on('exit', (status) => done(status));
+    child.on('error', () => done(1));
+    void streams;
+  });
+  const places = [out, ...newerRuns(join(homedir(), '.maestro/tests'), started - 1000)];
+  scrub(places, password);
+  const left = filesHolding(places, password);
+  if (left.length) {
+    process.stderr.write(`\nThe password is still in: ${left.join(', ')}. Delete them.\n`);
+    process.exitCode = 1;
+  }
+  console.log(`\nEvidence in ${out}. Runbook: ${GOOGLE_RUNBOOK}`);
+  if (code !== 0) process.exitCode = 1;
+}
+
+// Lists the files that hold the password, without printing it (sc-141595).
+function googleLeaks() {
+  const root = qaWorktree();
+  const { password } = googleAccount(readIf(join(root, '.env')) ?? '');
+  const tracked = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    .stdout.split('\0')
+    .filter(Boolean)
+    .map((path) => join(root, path));
+  const found = [
+    ...filesHolding([join(root, '.qa'), join(homedir(), '.maestro')], password),
+    ...tracked.filter((path) => filesHolding([path], password).length),
+  ];
+  console.log(found.length ? found.join('\n') : 'no file holds the password');
+  if (found.length) process.exitCode = 1;
+}
+
 const COMMANDS = {
   setup,
   'browser-host': browserHost,
@@ -5192,17 +6410,24 @@ const COMMANDS = {
   status,
   serve,
   ios,
+  keys,
   android,
   release,
+  'release-build': releaseBuildInUnit,
   push,
   link,
+  talkback,
   maestro,
+  'google-sign-in': googleSignIn,
+  'google-leaks': googleLeaks,
   batch,
   hierarchy,
   account,
   code,
+  'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
+  plans,
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

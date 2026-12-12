@@ -328,3 +328,117 @@
 .pb-not-opened {
   margin-top: var(--spaceSm);
 }
+
+.pb-disclosure {
+  align-self: flex-start;
+}
+
+.pb-chevron {
+  transition: transform var(--motionBase) var(--motionEase);
+}
+
+.pb-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.pb-packs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+}
+
+.pb-packs[hidden] {
+  display: none;
+}
+
+.pb-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pb-pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  padding: var(--spaceXs) var(--spaceLg);
+  border: var(--borderControl);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: var(--typeButton);
+  cursor: pointer;
+}
+
+.pb-pill:hover {
+  background: var(--colorRowHover);
+}
+
+.pb-pill[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.pb-pill-credits {
+  font: var(--typeBodyStrong);
+}
+
+.pb-note {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.pb-dash {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: var(--borderMark);
+  border-radius: 50%;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmallStrong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-chevron {
+    transition: none;
+  }
+}
+
+.pb-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  margin: var(--spaceXxs) 0 var(--spaceXs);
+  padding: 0 0 0 var(--spaceMd);
+  border-left: 2px solid var(--colorBorder);
+  list-style: none;
+}
+
+.pb-part {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  max-width: 420px;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.pb-part-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.pb-part-count {
+  flex: none;
+  color: var(--colorInk);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}

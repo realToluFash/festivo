@@ -3,12 +3,12 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'reac
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import {
-  type Answer,
   type Audience,
   type Channel,
   type ConvoId,
   type Draft,
   type GuestId,
+  type Inbox,
   type MessagesState,
   type Out,
   type Sched,
@@ -35,6 +35,7 @@ import {
   filled,
   freshId,
   guestOf,
+  isFixedThread,
   isGuest,
   isSched,
   listed,
@@ -48,12 +49,13 @@ import {
   toldWords,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
-import { NoManage, SentToThread } from './MessagesSentTo.tsx';
+import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
 import { INVITE_WORLD } from './messagesInvite.ts';
 import { InviteCompose } from './MessagesInvite.tsx';
 import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
 import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
+import { answerBits, answerSaid } from './messagesAnswer.ts';
 import { LaterDialog, MatchPicker } from './MessagesDialogs.tsx';
 import {
   type NoticeCase,
@@ -96,9 +98,10 @@ import {
 import { useStopWriting } from './MessagesStop.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
-import { MessagesBell } from './MessagesBell.tsx';
+import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
-import { newestInView } from './newestInView.ts';
+import { newestInView } from '../newestInView.ts';
 
 const SHARERS = [
   { name: 'Kwame Mensah', line: SHARED_NUMBER },
@@ -117,11 +120,9 @@ export function ConversationPane({
 
   if (inbox.loading)
     return (
-      <section className="mg-pane is-loading" aria-hidden="true">
-        <span className="mg-bone-bubble is-right b1" />
-        <span className="mg-bone-bubble b2" />
-        <span className="mg-bone-bubble is-right b3" />
-        <span className="mg-bone-bubble b4" />
+      <section className="mg-pane is-loading">
+        <BellRow />
+        <BubbleBones />
       </section>
     );
 
@@ -148,7 +149,9 @@ function Idle() {
 
   return (
     <div className="mg-in is-idle">
-      <h2 className="desk-unseen">{MW.newMessage}</h2>
+      <BellRow>
+        <h2 className="desk-unseen">{MW.newMessage}</h2>
+      </BellRow>
       <p className="mg-idle-line">{inbox.present.length === 0 ? MW.noneLine : pick}</p>
       <MiniComposer to={{ kind: 'all' }} placeholder={MW.writeToGuests} thread={freshId(inbox)} />
     </div>
@@ -273,7 +276,11 @@ function Thread({
   if (isSentTo(id)) return <SentToThread id={id} />;
   if (id === 'auto')
     return (
-      <AutomaticSent loading={state === 'automaticSentLoading'} both={inbox.autoBoth === true} />
+      <AutomaticSent
+        loading={state === 'automaticSentLoading'}
+        both={inbox.autoBoth === true}
+        before={inbox.autoBefore}
+      />
     );
   if (isSched(id) && outsIn(inbox, id).length === 0) {
     const sched = inbox.scheds.find((one) => one.id === id);
@@ -284,34 +291,6 @@ function Thread({
   return <ManyThread id={id} />;
 }
 
-function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bit[] {
-  const base: Bit[] = [{ words: MW.onTheirPage }, { words: `${reader} · ${answer.at}` }];
-  const by = answer.by ?? toldBy;
-  const seen: Bit = {
-    words: answer.seen == null ? MW.notSeenYet : filled(MW.seen, { time: answer.seen }),
-  };
-
-  if (answer.stage === 'sending') return [...base, { words: MW.sending, mark: 'sending' }];
-  if (answer.refused != null)
-    return [
-      ...base,
-      {
-        words: `${channelWord(by)} · ${MW.notSent} · ${answer.refused.reason}`,
-        mark: answer.refused.mark,
-      },
-      seen,
-    ];
-  if (answer.waits != null)
-    return [...base, { words: `${channelWord(by)} · ${answer.waits}`, mark: 'held' }, seen];
-  if (answer.notice === 'held')
-    return [...base, { words: `${channelWord(by)} · ${MW.heldForCredits}`, mark: 'held' }, seen];
-  if (answer.notice === 'tooLate')
-    return [...base, { words: `${channelWord(by)} · ${MW.notSentTooLate}`, mark: 'notsent' }, seen];
-
-  return [...base, { words: TOLD_BY[by], mark: 'delivered' }, seen];
-}
-
-const TOLD_BY = { email: MW.toldByEmail, sms: MW.toldBySms, whatsApp: MW.toldByWhatsApp } as const;
 const ANSWER_BY = {
   email: MW.answerChannelEmail,
   sms: MW.answerChannelSms,
@@ -422,7 +401,7 @@ function GuestThread({
         }
       />
       {stop.inset}
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={name}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={name}>
         {id === 'ines' && (
           <>
             <DayRule>Oct 12</DayRule>
@@ -639,18 +618,30 @@ function AnswerBox({
   function send(event?: FormEvent): void {
     event?.preventDefault();
     if (blank) return;
-    act({
-      kind: 'answer',
-      id,
-      text: text.trim(),
-      ...(by === toldBy ? {} : { by }),
+    const outcome = {
       ...(block == null
         ? {}
         : { refused: { reason: notSentWhy(block, language), mark: markOf(block) } }),
       ...(quiet == null || kase?.quiet == null
         ? {}
         : { waits: filled(NW.waitingUntil, { time: kase.quiet }) }),
+    };
+    const settled = outcome.refused != null || outcome.waits != null;
+
+    act({
+      kind: 'answer',
+      id,
+      text: text.trim(),
+      ...(by === toldBy ? {} : { by }),
+      ...outcome,
     });
+    say(
+      answerSaid(
+        { text: text.trim(), at: NOW, stage: settled ? 'told' : 'sending', by, ...outcome },
+        name,
+        toldBy,
+      ),
+    );
     setText('');
     setClosed(false);
   }
@@ -763,23 +754,32 @@ function followsOf(
   return fixed ? PARKING_OF : undefined;
 }
 
-function ManyThread({ id }: { id: ConvoId }) {
-  const { inbox, to: event } = useInbox();
+function manyTitle(id: ConvoId, first: Out | undefined, fixed: boolean): string {
+  if (fixed) return id === 'invite' ? MW.invitation : PARKING.subject;
+  if (first == null) return MW.newMessage;
+
+  return first.change == null ? outTitle(first) : changeTitle(first.change);
+}
+
+/** What a conversation with many guests is, read once for its head and its thread. */
+function manyOf(inbox: Inbox, id: ConvoId) {
   const first = outsIn(inbox, id)[0];
-  const resending = inbox.resend?.thread === id;
-  const toThem = id === 'invite' || first?.invite != null;
-  const fixed = id === 'parking' || id === 'invite' || id === 'receipts';
+  const fixed = isFixedThread(id);
   const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
   const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
-  const title = fixed
-    ? id === 'invite'
-      ? MW.invitation
-      : PARKING.subject
-    : first == null
-      ? MW.newMessage
-      : first.change == null
-        ? outTitle(first)
-        : changeTitle(first.change);
+
+  return { first, fixed, to, world, title: manyTitle(id, first, fixed) };
+}
+
+/** The head a follow-up is written under: its conversation's, as when the conversation is open (sc-131925). */
+export function FollowHead({ id }: { id: ConvoId }) {
+  return isSentTo(id) ? <SentToHead id={id} /> : <ManyHead id={id} />;
+}
+
+/** A conversation with many guests: its mark, its title and who it went to. */
+function ManyHead({ id }: { id: ConvoId }) {
+  const { inbox, to: event } = useInbox();
+  const { first, to, world, title } = manyOf(inbox, id);
   const line =
     first?.change == null
       ? [
@@ -793,10 +793,19 @@ function ManyThread({ id }: { id: ConvoId }) {
           .join(' · ')
       : `${many('guests', first.change.count)} · ${listed(first.change.channels.map(channelWord))}`;
 
+  return <Head lead={<LeadMark lead={{ kind: 'many' }} size={44} />} title={title} line={line} />;
+}
+
+function ManyThread({ id }: { id: ConvoId }) {
+  const { inbox, to: event } = useInbox();
+  const { first, fixed, to, world, title } = manyOf(inbox, id);
+  const resending = inbox.resend?.thread === id;
+  const toThem = id === 'invite' || first?.invite != null;
+
   return (
     <div className="mg-in">
-      <Head lead={<LeadMark lead={{ kind: 'many' }} size={44} />} title={title} line={line} />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={title}>
+      <ManyHead id={id} />
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <StreamItems thread={id} />
         {resending && (
           <li className="mg-said is-host">
@@ -865,7 +874,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
         title={title}
         line={[toLine(sched.to, event.book.groups), count, statusWord(sched)].join(' · ')}
       />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={title}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <DayRule>{sched.day === CLOCK.slice(0, 10) ? NW.today : when.date}</DayRule>
         <HostBubble
           subject={sched.subject}

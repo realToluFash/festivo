@@ -29,7 +29,7 @@ describe("Events' two tiles (sc-23284)", () => {
       /accessibilityRole="togglebutton"\s*accessibilityState=\{\{ checked: on \}\}/u,
     );
     expect(home).toMatch(
-      /t\(TILE_WORDS\[one\.id\]\.reads, \{ figure: one\.figure, line: one\.line \}\)/u,
+      /t\(TILE_WORDS\[one\.id\]\.reads, \{\s*figure: one\.figure,\s*line: one\.line,?\s*\}\)/u,
     );
   });
 
@@ -52,5 +52,26 @@ describe("Events' two tiles (sc-23284)", () => {
     expect(screen).toMatch(
       /const tile = chosenTile\.in === organisationId \? chosenTile : \{ in: organisationId, tile: null \};/u,
     );
+  });
+
+  it('keep the tick’s room beside the name, chosen or not, so a tap never moves a word (sc-131078)', () => {
+    expect(home).toMatch(/style=\{!on && styles\.tickKept\}/u);
+    expect(home).toMatch(/tickKept: \{ opacity: 0 \}/u);
+    expect(home).not.toMatch(/\{on && <Glyph name="tick"/u);
+  });
+
+  it('stand one above the other from the accessibility sizes once a word would not fit side by side (sc-131078)', () => {
+    expect(home).toMatch(/const stacked =\s*grown &&\s*ready &&\s*tilesStacked\(/u);
+    expect(home).toMatch(/styles\.tiles, stacked && styles\.tilesStacked/u);
+    expect(home).toMatch(/const inTile = tileRoom\(tileWidth\(room, stacked\)\);/u);
+  });
+
+  it('step a label down alone where a word still does not fit, as drawn on Android, from the accessibility sizes only (sc-131078)', () => {
+    const words = home.slice(home.indexOf('function TileWords('));
+
+    expect(words).toMatch(/if \(!grown\)[\s\S]*?<Text\b/u);
+    expect(words).toMatch(/<CappedWholeWords[\s\S]*?room=\{room\}\s*breakAfterHyphens/u);
+    expect(home).toMatch(/room=\{inTile\.name\}/u);
+    expect(home.match(/room=\{inTile\.inside\}/gu)).toHaveLength(2);
   });
 });

@@ -131,6 +131,8 @@ export interface Companion {
   meal?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
+  /** Erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; absent reads as false. */
+  erased?: boolean;
 }
 
 export interface Arrival {
@@ -217,6 +219,8 @@ export interface Guest {
   companions: Companion[];
   /** Who let them answer again after Reply by, and when, in the event's zone (sc-3780); null until then, and absent reads as null. */
   repliesReopened?: { by: string; at: string } | null;
+  /** When a Not sure yet guest will be, or was, asked again, or that they won't be (sc-1363); null otherwise, and absent reads as null. */
+  askAgain?: HostAskAgain | null;
   /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
   fromEmailLink?: boolean;
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
@@ -225,6 +229,8 @@ export interface Guest {
   walkIn?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
+  /** When they were erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; null until then, and absent reads as null. */
+  erasedAt?: string | null;
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
@@ -327,6 +333,109 @@ export interface ImportedGuests {
   updated: number;
 }
 
+/** The file a run of an import came from, and the rows read from it, for Imports so far (sc-3783). */
+export interface ImportedFile {
+  file: string;
+  read: number;
+}
+
+/** A run's reverse: `by` is null once its reverser's account is deleted, as a former member. */
+export interface ImportReversal {
+  at: string;
+  by: string | null;
+  removal: string | null;
+  removed: number;
+  kept: number;
+}
+
+/** One run in Imports so far (sc-3783): `left` is how many a reverse would remove now, `arrived` how many stay. */
+export interface ImportRun {
+  id: string;
+  importedAt: string;
+  file: string;
+  read: number;
+  created: number;
+  updated: number;
+  fixed: number;
+  leftOut: number;
+  importedBy: string | null;
+  reversibleUntil: string;
+  untilStart: boolean;
+  left: number;
+  arrived: number;
+  reversal: ImportReversal | null;
+}
+
+/** What Reverse it did: `removal` is what the erasure names once Undo has run out. */
+export interface ImportReversed {
+  removal: string;
+  removed: number;
+  kept: number;
+  run: ImportRun;
+}
+
+function asReversal(value: unknown): ImportReversal | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const at = text(body.at);
+  const removed = whole(body.removed);
+  const kept = whole(body.kept);
+
+  return at == null || removed == null || kept == null
+    ? null
+    : { at, by: text(body.by), removal: text(body.removal), removed, kept };
+}
+
+export function asImportRun(value: unknown): ImportRun | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const id = text(body.id);
+  const importedAt = text(body.importedAt);
+  const file = text(body.file);
+  const reversibleUntil = text(body.reversibleUntil);
+  const counts = {
+    read: whole(body.read),
+    created: whole(body.created),
+    updated: whole(body.updated),
+    fixed: whole(body.fixed),
+    leftOut: whole(body.leftOut),
+    left: whole(body.left),
+    arrived: whole(body.arrived),
+  };
+  if (id == null || importedAt == null || file == null || reversibleUntil == null) return null;
+  if (Object.values(counts).some((count) => count == null)) return null;
+
+  return {
+    id,
+    importedAt,
+    file,
+    read: counts.read ?? 0,
+    created: counts.created ?? 0,
+    updated: counts.updated ?? 0,
+    fixed: counts.fixed ?? 0,
+    leftOut: counts.leftOut ?? 0,
+    importedBy: text(body.importedBy),
+    reversibleUntil,
+    untilStart: body.untilStart === true,
+    left: counts.left ?? 0,
+    arrived: counts.arrived ?? 0,
+    reversal: asReversal(body.reversal),
+  };
+}
+
+export function asImportReversed(value: unknown): ImportReversed | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const removal = text(body.removal);
+  const removed = whole(body.removed);
+  const kept = whole(body.kept);
+  const run = asImportRun(body.run);
+
+  return removal == null || removed == null || kept == null || run == null
+    ? null
+    : { removal, removed, kept, run };
+}
+
 /** The plan's people per event, null for no limit, beside the people on the list. */
 export interface GuestRoom {
   plan: string;
@@ -385,6 +494,22 @@ export interface GuestCalendarLink {
   google: string;
 }
 
+/** When a Not sure yet guest may be asked again (sc-1363), each in the event's zone. */
+export type AskAgainWhen = 'week' | 'twoWeeks' | 'weekBefore' | 'beforeClose' | 'never';
+
+export interface GuestAskAgain {
+  state: 'question' | 'will' | 'wont' | 'none';
+  /** The day saved, as `YYYY-MM-DD`, while it is still to be asked. */
+  on: string | null;
+  /** What qualifies today by our clock, in the page's order; `never` has no day. */
+  options: { key: AskAgainWhen; on: string | null }[];
+  /** Reply by bounds the options, so the third is three days before answers close. */
+  replyBy: boolean;
+}
+
+/** The host's line for a Not sure yet guest (sc-1363); null as without it, Not sent: too late included. */
+export type HostAskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
+
 /** What a guest's own link opens (sc-1526): their name as the host typed it, their answer (sc-1439), and the event behind it. */
 export interface GuestPage {
   guest: {
@@ -418,8 +543,8 @@ export interface GuestPage {
     /** With the event's own offset. */
     startsAt: string;
     timeZone: string;
-    /** The address as the host entered it. */
-    venue: { name: string | null; address: string | null } | null;
+    /** The address as the host entered it, and Google's place for it when it was picked from the suggestions (sc-141292). */
+    venue: { name: string | null; address: string | null; placeId: string | null } | null;
     /** Shown as the host wrote it, with its line breaks, whether or not there is a venue (sc-24385). */
     arrivalNote: string | null;
     /** The day to answer by, in `timeZone` (sc-3780); null when answers stay open until the start. */
@@ -427,6 +552,8 @@ export interface GuestPage {
   };
   /** The day this guest's answers closed by Reply by, in the event's zone; null while they may answer (sc-3780). */
   answersClosedOn?: string | null;
+  /** After Not sure yet, while answers are open (sc-1363): the question with what qualifies today, the day saved, Don't ask me again, or nothing to show. */
+  askAgain?: GuestAskAgain | null;
   /** As the guest reads it (sc-3591): Paused, Called off and Finished each close answers with a notice. */
   phase: GuestPagePhase;
   /** From the start, in the event's zone. */
@@ -767,6 +894,7 @@ function asCompanion(value: unknown): Companion | null {
     seat: asCompanionSeat(row.seat),
     meal: row.meal === true,
     arrival: asArrival(row.arrival),
+    erased: row.erased === true,
   };
 }
 
@@ -875,10 +1003,12 @@ export function asGuest(value: unknown): Guest | null {
     needs: asNeeds(row.needs),
     companions: companions as Companion[],
     repliesReopened: asReopened(row.repliesReopened),
+    askAgain: reply === 'maybe' ? asHostAskAgain(row.askAgain) : null,
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
+    erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
   };
 }
 
@@ -889,6 +1019,17 @@ function asRecorded(value: unknown): GuestReplyRecorded | null {
   const how = GUEST_REPLY_HOWS.find((known) => known === recorded.how);
 
   return how == null ? null : { by, how };
+}
+
+function asHostAskAgain(value: unknown): HostAskAgain | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const ask = value as Record<string, unknown>;
+  const on = text(ask.on);
+  if (ask.kind === 'wont') return { kind: 'wont' };
+
+  return (ask.kind === 'will' || ask.kind === 'asked') && on != null
+    ? { kind: ask.kind, on }
+    : null;
 }
 
 function asReopened(value: unknown): { by: string; at: string } | null {

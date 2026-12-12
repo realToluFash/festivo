@@ -8,6 +8,7 @@ use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -29,6 +30,7 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Enum\UsageLine;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use Closure;
@@ -43,7 +45,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Soirely's notice that the hosts have written, with the guest's own link (sc-3942): never the Subject or the Message, which go only on the guest's page. An invitation goes as Soirely's invitation instead (sc-3971), and makes each guest a channel sent it to Invited. */
-final readonly class GuestMessageNotice implements NotificationTypeInterface, FollowsDeliveryInterface
+final readonly class GuestMessageNotice implements NotificationTypeInterface, FollowsDeliveryInterface, UsageLineInterface
 {
     public const string NAME = 'guests.host_message';
 
@@ -122,6 +124,11 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return true;
     }
 
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Guests;
+    }
+
     public function isGuestMessage(): bool
     {
         return true;
@@ -192,7 +199,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $guest ??= throw new LogicException('A text needs the guest\'s page.');
-        $first = $this->firstTexts->isFirst($message->getEvent()->getOrganisation()->getId(), $number, self::NAME, $message->getId()->toRfc4122(), $recipient->id);
+        $first = $this->firstTexts->isFirst($message->getEvent()->getOrganisation()->getId(), $number);
 
         return new RenderedNotification('', $this->smsBody($message->getEvent(), $guest, $recipient->locale, $number, $first, false, $message->isInvitation()), senderName: $this->smsSenders->to($number)->sender);
     }
@@ -232,7 +239,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
             return null;
         }
 
-        $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number, self::NAME, null, $guest->getId());
+        $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number);
         $sent = $this->smsBody($event, $guest, $locale, $number, $first, false, $invitation);
 
         return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $invitation), SmsSegmentCounter::count($sent), $first);

@@ -59,6 +59,8 @@ const advanceOf = (font, tables, glyph) => {
   return font.readUInt16BE(tables.get('hmtx') + 4 * Math.min(glyph, metrics - 1));
 };
 
+const unitsPerEm = (font, tables) => font.readUInt16BE(tables.get('head') + 18);
+
 describe.each(WEIGHTS)('Instrument Sans %s', (weight) => {
   const [app, web] = COPIES.map((dir) =>
     readFileSync(join(ROOT, dir, `InstrumentSans-${weight}.ttf`)),
@@ -68,7 +70,7 @@ describe.each(WEIGHTS)('Instrument Sans %s', (weight) => {
     expect(app.equals(web)).toBe(true);
   });
 
-  it('draws French thousands with its own narrow no-break space', () => {
+  it('draws French thousands with its own narrow no-break space, a sixth of an em', () => {
     const tables = tableOffsets(app);
     const cmap = tables.get('cmap');
     const narrow = glyphFor(app, cmap, NARROW_NO_BREAK_SPACE);
@@ -76,7 +78,7 @@ describe.each(WEIGHTS)('Instrument Sans %s', (weight) => {
 
     expect(narrow).not.toBe(0);
     expect(narrow).not.toBe(glyphFor(app, cmap, 0xa0));
-    expect(advanceOf(app, tables, narrow)).toBeGreaterThan(0);
+    expect(advanceOf(app, tables, narrow)).toBe(Math.round(unitsPerEm(app, tables) / 6));
     expect(advanceOf(app, tables, narrow)).toBeLessThan(space);
   });
 });

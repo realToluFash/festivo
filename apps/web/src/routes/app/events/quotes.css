@@ -111,10 +111,15 @@ a.desk-row.bt-row:hover {
 }
 
 .bt-ask p {
-  flex: 1;
+  flex: 1 1 16rem;
   min-width: 0;
   color: var(--colorInk);
   font: 600 15px/1.4 var(--fontFamily);
+}
+
+.bt-ask-acts {
+  display: flex;
+  gap: var(--spaceXl);
 }
 
 .bt-ask .desk-text {

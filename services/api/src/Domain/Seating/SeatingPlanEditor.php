@@ -6,6 +6,7 @@ namespace App\Domain\Seating;
 
 use App\Audit\Auditor;
 use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Interfaces\SectionsFollowerInterface;
 use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
@@ -35,6 +36,7 @@ use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
+use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -42,6 +44,7 @@ use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -99,6 +102,8 @@ final readonly class SeatingPlanEditor
         private GuestPageSignal $guestPageSignal,
         private CheckInSignal $checkInSignal,
         private SeatingFeatureRepository $seatingFeatureRepository,
+        private ClockInterface $clock,
+        private SectionsFollowerInterface $sectionsFollower,
     ) {
     }
 
@@ -1367,8 +1372,10 @@ final readonly class SeatingPlanEditor
     {
         return $this->entityManager->wrapInTransaction(function () use ($plan, $change): mixed {
             $this->entityManager->refresh($plan, LockMode::PESSIMISTIC_WRITE);
+            $followed = $this->sectionsFollower->following($plan);
             $changed = $change();
             $this->entityManager->flush();
+            $followed();
 
             return $changed;
         });
@@ -1384,16 +1391,24 @@ final readonly class SeatingPlanEditor
     }
 
     /**
-     * Tells everyone with the plan open what this editor has chosen, or that they chose nothing; kept nowhere, so it is never a lock (sc-4719).
+     * Tells everyone with the plan open what this editor has chosen and since when, or that they chose nothing; kept nowhere, so it is never a lock (sc-4719). Returns the `since` told, or null for nothing.
      *
-     * @param array{kind: 'table'|'row'|'seat', id: string, chair?: int|null}|null $chosen `chair` is one of a table's chairs, by its number
+     * @param array{kind: 'table'|'row'|'seat', id: string, chair?: int|null}|null $chosen `chair` is one of a table's chairs or a row's seats, by its number
+     * @param DateTimeImmutable|null                                               $since  when a choice told again was first made, so it keeps its place among colleagues' (sc-60717); never later than now
      */
-    public function announceChoice(Event $event, SeatingPlan $plan, User $user, ?array $chosen): void
+    public function announceChoice(Event $event, SeatingPlan $plan, User $user, ?array $chosen, ?DateTimeImmutable $since = null): ?DateTimeImmutable
     {
         $item = null === $chosen ? null : $this->itemIn($plan, $chosen['kind'], $chosen['id']);
-        $chair = $item instanceof SeatingTable ? $chosen['chair'] ?? null : null;
-        if ($item instanceof SeatingTable && null !== $chair && ($chair < 1 || $chair > $item->getSeats())) {
+        $chair = $item instanceof SeatingTable || $item instanceof SeatingRow ? $chosen['chair'] ?? null : null;
+        if (($item instanceof SeatingTable || $item instanceof SeatingRow) && null !== $chair && ($chair < 1 || $chair > $item->getSeats())) {
             throw ApiException::notFound('seating.no_such_item');
+        }
+
+        $now = DateTimeImmutable::createFromInterface($this->clock->now());
+        if (null === $item || null === $chosen) {
+            $since = null;
+        } elseif (null === $since || $since > $now) {
+            $since = $now;
         }
 
         $this->realtimePublisher->publish(RealtimeTopic::EventSeatingChoices, $event->getId()->toRfc4122(), [
@@ -1403,7 +1418,10 @@ final readonly class SeatingPlanEditor
                 'id' => $item->getId()->toRfc4122(),
                 'chair' => $chair,
             ],
+            'since' => $since?->format(\DATE_RFC3339_EXTENDED),
         ]);
+
+        return $since;
     }
 
     /** Tells everyone with the plan open that this person still has it open, so a connection that died without a word is let go of within seconds rather than when the hub notices (sc-4719). */

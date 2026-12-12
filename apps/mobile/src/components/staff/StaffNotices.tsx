@@ -8,12 +8,16 @@ import { type NoticeMark, reminderLines } from '@soirely/domain';
 import { api } from '../../api.ts';
 import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { flipReminder } from '../../kit/staffNotices.ts';
+import { flipReminder, shortfallWay } from '../../kit/staffNotices.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useLayout } from '../../layout/useLayout.ts';
 import { Glyph } from '../Glyph.tsx';
+import { MessageGlyph } from '../MessageMarks.tsx';
+import { AskOwner } from '../messages/WaysPast.tsx';
 import { Notice } from '../Notice.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { ReadOut, readOut } from '../ReadOut.tsx';
+import { ShapeMark } from '../StatusMark.tsx';
 import { Text } from '../Text.tsx';
 
 /** Under the AC's ten seconds from a change made on the web, while no line to the hub is open. */
@@ -24,19 +28,25 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** The Staff area's Reminder the day before (sc-97614), the web's card on the same API (sc-4333), push only: its cost line and shortfall warning are sc-96965's. Read again whenever the roster changes, since who it reaches does. */
+/** The Staff area's Reminder the day before (sc-97614), the web's card on the same API (sc-4333), with sc-96965's cost line and shortfall warning: billing.manage reads that credits cannot be added in the app, anyone else gets Ask an owner. Read again whenever the roster changes, since who it reaches does. */
 export function ReminderCard({
   eventId,
   manages,
+  billing,
+  organisationId,
   roster,
 }: {
   eventId: string;
   /** staff.manage. */
   manages: boolean;
+  /** billing.manage. */
+  billing: boolean;
+  organisationId: string | null;
   /** Changes whenever the roster does. */
   roster: unknown;
 }) {
   const { t } = useTranslation();
+  const phone = useLayout().kind === 'phone';
   const [card, setCard] = useState<StaffReminder | null>(null);
   const [busy, setBusy] = useState(false);
   const [notSaved, setNotSaved] = useState(false);
@@ -70,6 +80,7 @@ export function ReminderCard({
 
   if (card == null) return null;
   const lines = reminderLines(card, dateLocale(), t);
+  const way = shortfallWay(billing, organisationId);
 
   async function flip(next: boolean) {
     if (card == null || busy) return;
@@ -152,12 +163,45 @@ export function ReminderCard({
             <Text size={15} style={styles.secondary}>
               {t('notices.does', { time: card.time })}
             </Text>
-            {(lines.top != null || lines.left.length > 0) && (
+            {(lines.top != null || lines.short > 0 || lines.left.length > 0) && (
               <View style={styles.box} testID="reminder.lines">
                 {lines.top != null && (
                   <Text size={15} weight="semibold" testID="reminder.next">
                     {lines.top}
                   </Text>
+                )}
+                {lines.cost != null && (
+                  <Text size={13} style={styles.secondary} testID="reminder.cost">
+                    {lines.cost}
+                  </Text>
+                )}
+                {lines.short > 0 && (
+                  <View
+                    style={phone ? styles.warnStacked : styles.warnBeside}
+                    testID="reminder.shortfall"
+                  >
+                    <View style={[styles.inline, styles.warnWords]}>
+                      <Glyph name="warn" size={18} ink={tokens.colorAttention} />
+                      <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
+                        {t('notices.short', { count: lines.short })}
+                      </Text>
+                    </View>
+                    {way === 'notInApp' && (
+                      <Text
+                        size={14}
+                        weight="medium"
+                        style={styles.secondary}
+                        testID="reminder.notInApp"
+                      >
+                        {t('eventMessages.creditsNotInApp')}
+                      </Text>
+                    )}
+                    {way === 'askOwner' && organisationId != null && (
+                      <View style={styles.ask}>
+                        <AskOwner event={{ id: eventId, organisationId }} pill testID="reminder" />
+                      </View>
+                    )}
+                  </View>
                 )}
                 {lines.left.map((line) => (
                   <Text key={line} size={13} style={styles.secondary}>
@@ -198,13 +242,25 @@ export function NoticeLines({
             style={[
               styles.shrink,
               line.mark == null && styles.secondary,
-              line.mark === 'cant' && styles.attention,
+              line.mark === 'failed' && styles.broken,
+              (line.mark === 'unreachable' || line.mark === 'cant') && styles.attention,
             ]}
           >
             {line.words}
           </Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Can't be reached's "!", in place of the briefing word's mark (sc-96965). */
+export function UnreachableMark({ side = 16 }: { side?: number }) {
+  return (
+    <View {...hidden} style={[styles.bang, { width: side, height: side, borderRadius: side / 2 }]}>
+      <Text size={Math.round(side * 0.7)} weight="bold" accessible={false} style={styles.onDark}>
+        !
+      </Text>
     </View>
   );
 }
@@ -217,8 +273,16 @@ function LineShape({ mark }: { mark: LineMark }) {
       return <Glyph name="slash" size={SIDE} ink={tokens.colorAttentionText} weight={2.4} />;
     case 'waiting':
       return <Glyph name="clock" size={SIDE} ink={tokens.colorInkSecondary} />;
+    case 'quiet':
+      return <ShapeMark kind="paused" side={SIDE} ink={tokens.colorAttention} />;
     case 'told':
       return <Glyph name="bell" size={SIDE} ink={tokens.colorAccentText} />;
+    case 'toldByText':
+      return <MessageGlyph name="sms" size={SIDE} ink={tokens.colorAccentText} />;
+    case 'failed':
+      return <MessageGlyph name="cross" size={SIDE} ink={tokens.colorBroken} weight={2.4} />;
+    case 'unreachable':
+      return <UnreachableMark side={SIDE} />;
     case 'called_off':
       return (
         <View {...hidden} style={styles.square}>
@@ -253,6 +317,22 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   inline: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  warnStacked: { gap: tokens.spaceMd, paddingVertical: tokens.spaceXs },
+  warnBeside: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    paddingVertical: tokens.spaceXs,
+  },
+  warnWords: { flexGrow: 1, flexShrink: 1, flexBasis: 320 },
+  ask: { gap: tokens.spaceSm },
+  bang: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorAttention,
+  },
+  onDark: { color: tokens.colorInkOnDark },
   lines: { gap: tokens.spaceXxs, paddingTop: tokens.spaceXs },
   line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   markSpace: { width: SIDE },

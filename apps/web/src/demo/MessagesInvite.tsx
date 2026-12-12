@@ -21,6 +21,7 @@ import {
   many,
   refusalOf,
 } from './messages.ts';
+import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { useInbox } from './messagesContext.ts';
 import {
   type InviteDraft,
@@ -131,6 +132,7 @@ export function InviteCompose() {
   return (
     <div className="mg-in is-compose">
       <h2 className="desk-unseen">{MW.invitation}</h2>
+      {draft.step === 'preview' && <BellRow />}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
           <div className="mg-to-row">
@@ -164,6 +166,7 @@ export function InviteCompose() {
                 />
               )}
             </div>
+            <MessagesBell />
           </div>
           <div className="mg-by-row" role="group" aria-labelledby={byId}>
             <span id={byId} className="mg-by-label">

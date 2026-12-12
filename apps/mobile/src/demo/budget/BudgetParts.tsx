@@ -4,14 +4,14 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { ShapeMark } from '../../components/Summary.tsx';
+import { ShapeMark, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../events/EventFrame.tsx';
-import type { CeilingState } from './BudgetModel.ts';
-import { say } from './BudgetWords.ts';
+import { type BudgetModel, type CeilingState, staleOf } from './BudgetModel.ts';
+import { W, say } from './BudgetWords.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -303,14 +303,37 @@ export function Strip({ words }: { words: string }) {
   );
 }
 
-/** After losing vendors (sc-87's words): on Surface, with See plans only where billing is the reader's. */
-export function PlanLine({ text, action }: { text: string; action?: ReactNode }) {
+/** Not current: the strip says why and since when; after a server error, with Try again (sc-93). */
+export function StaleNotice({
+  link,
+  of,
+  onRetry,
+}: {
+  link: BudgetModel['link'];
+  of: 'figures' | 'payments';
+  onRetry: () => void;
+}) {
+  const stale = staleOf(link, of);
+  if (stale == null) return null;
+
+  return (
+    <>
+      <Strip words={stale.words} />
+      {stale.tryAgain && (
+        <TextAction label={W.tryAgain} onPress={onRetry} testID={`budget.${of}.tryAgain`} />
+      )}
+      {stale.working != null && <InfoLine text={stale.working} glyph="refresh" status />}
+    </>
+  );
+}
+
+/** After losing vendors (sc-87's words): one line on Surface, with no way to the plans (sc-93). */
+export function PlanLine({ text }: { text: string }) {
   return (
     <View style={styles.plan}>
       <Text size={14.5} weight="medium" style={styles.planText}>
         {text}
       </Text>
-      {action}
     </View>
   );
 }
@@ -389,7 +412,7 @@ export function PageTitle({
   return (
     <View style={styles.title}>
       <View style={styles.headRow}>
-        <Title size={30} accessibilityRole="header" style={[styles.grow, styles.big]}>
+        <Title size={30} line={1.12} accessibilityRole="header" style={[styles.grow, styles.big]}>
           {title}
         </Title>
         {right}
@@ -494,5 +517,5 @@ const styles = StyleSheet.create({
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.marks.done.fill },
   title: { gap: tokens.spaceXxs, paddingTop: 14 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  big: { letterSpacing: 30 * -0.02, lineHeight: 30 * 1.12 },
+  big: { letterSpacing: 30 * -0.02 },
 });

@@ -1,0 +1,18 @@
+# sc-132577: ${EV}'s Room settings on a tablet in ${ORIENT}, then Delete the plan's sheet, kept. Vars: METRO_URL, EV, ORIENT, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- scrollUntilVisible: { element: { id: 'seating\.roomSettings' }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: 'seating\.roomSettings' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.field\.roomName' }, timeout: 10000 }
+- takeScreenshot: room-settings
+- scrollUntilVisible: { element: { id: 'seating\.deletePlan' }, direction: DOWN, timeout: 8000 }
+- tapOn: { id: 'seating\.deletePlan' }
+- extendedWaitUntil: { visible: { id: 'seating\.ask\.keep' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: delete-${SHOT}
+- tapOn: { id: 'seating\.ask\.keep' }

@@ -703,8 +703,8 @@ export function GrownTopRow({
   const reads = shownPicks.map((_, index) => read(index + 1));
   const besides = shownPicks.flatMap((_, index) => parts(index + 1));
   const tails = shownPicks.slice(1).map((_, index) => tail(index + 1));
-  const valuePieces = [...piecesIn(shownPicks), ...tails];
-  const titlePieces = piecesIn([title]);
+  const valuePieces = [...piecesIn(shownPicks, Platform.OS), ...tails];
+  const titlePieces = piecesIn([title], Platform.OS);
   const starts = rowStarts(scale, cap);
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
   const [room, setRoom] = useState(0);
@@ -732,7 +732,7 @@ export function GrownTopRow({
         valueWidestAt: (shown) =>
           widestOf(
             [
-              ...piecesIn(shownPicks.slice(0, shown)),
+              ...piecesIn(shownPicks.slice(0, shown), Platform.OS),
               ...(shown < count ? [tail(count - shown)] : []),
             ],
             valueKey,

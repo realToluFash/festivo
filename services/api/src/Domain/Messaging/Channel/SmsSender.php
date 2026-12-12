@@ -17,11 +17,11 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 
-/** A text through Twilio, from the sender its number's country takes (SmsSenders, named by the notice), with the status callback that reports it. */
+/** A text through Twilio on the organisations' account, from the sender its number's country takes (SmsSenders, named by the notice), with the status callback that reports it. */
 final readonly class SmsSender implements ChannelSenderInterface
 {
     public function __construct(
-        private TextMessageSenderInterface $textMessageSender,
+        private TextMessageSenderInterface $organisationTexts,
         #[Autowire(env: 'DEFAULT_URI')]
         private string $apiOrigin,
         private LoggerInterface $logger,
@@ -49,7 +49,7 @@ final readonly class SmsSender implements ChannelSenderInterface
         $from = $notification->senderName;
 
         try {
-            return $this->textMessageSender->send($number, $notification->body, Str\trim_right($this->apiOrigin, '/') . '/api/webhooks/sms/status', '' === $from ? null : $from);
+            return $this->organisationTexts->send($number, $notification->body, Str\trim_right($this->apiOrigin, '/') . '/api/webhooks/sms/status', '' === $from ? null : $from);
         } catch (TextMessageRefused $refused) {
             if (!$refused->isFinal()) {
                 throw $refused;

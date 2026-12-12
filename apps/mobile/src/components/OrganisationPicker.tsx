@@ -4,16 +4,15 @@ import {
   languageChoices,
   type OrganisationDetails,
   type OrganisationField,
-  timezoneLabel,
+  pickerZoneTitle,
   withCurrent,
-  zoneCity as ianaCity,
 } from '@soirely/domain';
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { currentLocale } from '../i18n/index.ts';
-import { usePickerZoneCity } from '../zoneCities.ts';
+import { useNamedZones } from '../zoneCities.ts';
 import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -34,7 +33,7 @@ export type Choices = Record<Picked, readonly Choice[]>;
 export function useOrganisationChoices(held: OrganisationDetails): Choices {
   const { t } = useTranslation();
   const locale = currentLocale();
-  const zoneCity = usePickerZoneCity();
+  const { named } = useNamedZones();
 
   return useMemo(
     () => ({
@@ -44,12 +43,11 @@ export function useOrganisationChoices(held: OrganisationDetails): Choices {
       ),
       timezone: withCurrent(Intl.supportedValuesOf('timeZone'), held.timezone).map((zone) => ({
         code: zone,
-        name: timezoneLabel(zone, zoneCity(zone)),
-        words: ianaCity(zone),
+        name: pickerZoneTitle(zone, named),
       })),
       locale: languageChoices(t),
     }),
-    [held.currency, held.timezone, locale, t, zoneCity],
+    [held.currency, held.timezone, locale, t, named],
   );
 }
 

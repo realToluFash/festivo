@@ -1,15 +1,18 @@
-import { serverClock } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import {
+  COUNTDOWN_SECONDS,
+  type Counting,
+  countdownDeadline,
+  countdownReads,
+  countdownShows,
+  serverClock,
+} from '@soirely/domain';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
+import { api } from '../../../api.ts';
 
 const RING = 2 * Math.PI * 12.5;
-const SECONDS = 10;
-
-export function secondsLeft(sendsAt: string, now: Date): number {
-  return Math.min(SECONDS, Math.max(0, Math.ceil((Date.parse(sendsAt) - now.getTime()) / 1000)));
-}
 
 /** The server's time, ticking while `ticking` holds: a list row's "Sending in 8…" follows its message's ten seconds. */
 export function useNow(ticking: boolean): Date {
@@ -25,32 +28,52 @@ export function useNow(ticking: boolean): Date {
   return now;
 }
 
-/** The ten seconds on the message (sc-3963, the demo's Countdown): 5 and 0 are said by the page, 10 by Send. */
+/** The ten seconds on the message (sc-3963, the demo's Countdown): 5 and 0 are said by the page, 10 by Send. They run from when it shows, which tells Soirely so (sc-134137). At 0 it tells the page whether its Cancel had focus, which goes with it (sc-147622). */
 export function Countdown({
-  sendsAt,
+  eventId,
+  message,
   say,
   onShown,
   onCancel,
   onOver,
+  onGoneWithFocus,
 }: {
-  sendsAt: string;
+  eventId: string;
+  message: Counting;
   say: (words: string) => void;
   onShown: () => void;
   onCancel: () => void;
-  onOver: () => void;
+  onOver: (until: string | null, hadFocus: boolean) => void;
+  /** It went before this device's 0, with focus on its Cancel (sc-147622). */
+  onGoneWithFocus: (id: string) => void;
 }) {
   const { t } = useTranslation();
-  const [left, setLeft] = useState(() => secondsLeft(sendsAt, serverClock.now()));
+  const [left, setLeft] = useState(() => {
+    countdownShows(message);
+
+    return countdownReads(message);
+  });
   const said = useRef(left);
   const over = useRef(onOver);
   const cancel = useRef(onCancel);
+  const counting = useRef(message);
+  const button = useRef<HTMLButtonElement>(null);
+  const gone = useRef(onGoneWithFocus);
+  const ended = useRef(false);
+  const { id } = message;
 
   useEffect(() => {
+    gone.current = onGoneWithFocus;
     over.current = onOver;
     cancel.current = onCancel;
+    counting.current = message;
   });
 
   useEffect(onShown, [onShown]);
+
+  useEffect(() => {
+    api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
+  }, [eventId, id]);
 
   useEffect(() => {
     const keys = (key: KeyboardEvent) => {
@@ -63,20 +86,35 @@ export function Countdown({
     return () => document.removeEventListener('keydown', keys);
   }, []);
 
-  useEffect(() => {
-    const id = window.setInterval(() => setLeft(secondsLeft(sendsAt, serverClock.now())), 250);
+  // Before the button leaves the page, while it still holds the focus.
+  useLayoutEffect(() => {
+    const cancelButton = button.current;
 
-    return () => window.clearInterval(id);
-  }, [sendsAt]);
+    return () => {
+      if (!ended.current && cancelButton != null && document.activeElement === cancelButton)
+        gone.current(id);
+    };
+  }, [id]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setLeft(countdownReads(counting.current)), 250);
+
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (left <= 5 && said.current > 5) say(t('eventMessages.sendingIn', { count: 5 }));
     said.current = left;
-    if (left === 0) over.current();
+    if (left !== 0) return;
+    ended.current = true;
+    over.current(
+      countdownDeadline(counting.current),
+      button.current != null && document.activeElement === button.current,
+    );
   }, [left, say, t]);
 
   return (
-    <div className="mg-countdown">
+    <div className="mg-countdown" data-newest-end>
       <span className="mg-clock" aria-hidden="true">
         <svg viewBox="0 0 28 28" width={28} height={28}>
           <circle className="mg-clock-track" cx={14} cy={14} r={12.5} />
@@ -86,7 +124,7 @@ export function Countdown({
             cy={14}
             r={12.5}
             strokeDasharray={RING}
-            strokeDashoffset={RING * (1 - left / SECONDS)}
+            strokeDashoffset={RING * (1 - left / COUNTDOWN_SECONDS)}
             transform="rotate(-90 14 14)"
           />
         </svg>
@@ -96,6 +134,7 @@ export function Countdown({
         {t('eventMessages.sendingIn', { count: left })}
       </span>
       <button
+        ref={button}
         type="button"
         className="desk-text"
         data-focus="cancel"

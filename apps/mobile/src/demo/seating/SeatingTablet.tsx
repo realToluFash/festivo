@@ -29,8 +29,8 @@ import type { Action } from './SeatingActs.ts';
 import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
 import {
   type Seating,
+  addBarShown,
   editable,
-  isTable,
   itemOf,
   length,
   partyOf,
@@ -42,10 +42,12 @@ import {
   placedCount,
   roomLine,
   sectionDeleteLine,
+  swapLine,
   whatGoes,
   SHAPE_CHOICES,
 } from './SeatingModel.ts';
 import { ArrangePanel, SeatPanel } from './SeatingPanel.tsx';
+import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
   Face,
@@ -174,6 +176,7 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
   const pop = m.pop;
   const v = m.shown;
   if (pop == null || v == null || m.size == null) return null;
+  if (pop.kind === 'short' && m.view === 'List') return null;
   if (pop.kind === 'addMenu')
     return (
       <View style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}>
@@ -230,56 +233,6 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
     left: Math.min(m.size.w - 346, Math.max(16, v.ox + it.x * v.s - 150)),
     top: Math.min(m.size.h - 200, v.oy + it.y * v.s + 50),
   };
-  if (pop.kind === 'moveAll') {
-    const n = it.chairs.filter((c) => c.state === 'taken').length;
-    const tables = m.items.filter((t) => t.id !== it.id && isTable(t) && free(t) >= n);
-    return (
-      <View style={[styles.menu, styles.moveAll]}>
-        <Text size={17} weight="bold" accessibilityRole="header">
-          {W.moveEveryone}
-        </Text>
-        <Text size={13.5} weight="medium" style={styles.secondary}>
-          {say.roomForAll(n)}
-        </Text>
-        {tables.map((t) => (
-          <Pressable
-            key={t.id}
-            onPress={() => go({ type: 'moveAll', id: it.id, to: t.id })}
-            style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
-            accessibilityRole="button"
-            accessibilityLabel={`${t.name}, ${say.freeLine(sectionName(m, t), free(t))}`}
-            testID={`seating.moveAll.${t.id}`}
-          >
-            <ShapeTile
-              kind={t.kind}
-              hex={
-                sectionOf(m, t.sec) == null
-                  ? null
-                  : (COLOURS.find(([c]) => c === sectionOf(m, t.sec)?.colour)?.[1] ?? null)
-              }
-              side={36}
-            />
-            <View style={styles.grow}>
-              <Text size={15} weight="semibold" accessible={false}>
-                {t.name}
-              </Text>
-              <Text size={13.5} weight="medium" accessible={false} style={styles.secondary}>
-                {say.freeLine(sectionName(m, t), free(t))}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
-        <Pill
-          label={W.cancel}
-          kind="secondary"
-          full={false}
-          height={tokens.sizeHit}
-          onPress={() => go({ type: 'pop', pop: null })}
-          testID="seating.moveAll.cancel"
-        />
-      </View>
-    );
-  }
   const party = partyOf(m, m.picked);
   if (party == null) return null;
   const lead = partyWho(party);
@@ -416,9 +369,9 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
-function ZoomTools({ go, p }: { go: Go; p: number }) {
+function ZoomTools({ go, p, onWidth }: { go: Go; p: number; onWidth?: (w: number) => void }) {
   return (
-    <View style={styles.pill}>
+    <View style={styles.pill} onLayout={(e) => onWidth?.(e.nativeEvent.layout.width)}>
       <RoundTool
         label={W.zoomOut}
         glyph="minus"
@@ -465,6 +418,7 @@ function RoomOverlays({
 }) {
   const plan = m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
+  const [zoomWidth, setZoomWidth] = useState(0);
   return (
     <>
       <View
@@ -490,8 +444,8 @@ function RoomOverlays({
           <Bars m={m} go={go} />
         </View>
       )}
-      {plan && !m.readOnly && (
-        <View style={styles.bottomLeft}>
+      {plan && addBarShown(m) && (
+        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
           <AddTools m={m} go={go} />
         </View>
       )}
@@ -500,7 +454,7 @@ function RoomOverlays({
           {p >= 200 && m.shown != null && m.size != null && (
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
           )}
-          <ZoomTools go={go} p={p} />
+          <ZoomTools go={go} p={p} onWidth={setZoomWidth} />
         </View>
       )}
       <Pop m={m} go={go} out={false} />
@@ -523,7 +477,7 @@ function RoomOutside({
   const ready = m.load === 'ready';
   const plan = ready && m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
-  const foot = plan && (!m.readOnly || p != null);
+  const foot = plan && (addBarShown(m) || p != null);
   return (
     <>
       {(ready || m.load === 'loading') && (
@@ -572,7 +526,7 @@ function RoomOutside({
       </View>
       {foot && (
         <View style={styles.strip}>
-          {!m.readOnly && <AddTools m={m} go={go} />}
+          {addBarShown(m) && <AddTools m={m} go={go} />}
           {p != null && <ZoomTools go={go} p={p} />}
         </View>
       )}
@@ -777,7 +731,7 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
               }
             : {
                 title: say.swapAsk(it?.chairs[ask.chair]?.who ?? ''),
-                line: say.swapLine(it?.chairs[ask.chair]?.who ?? ''),
+                line: swapLine(m, ask.id, ask.chair),
                 keep: W.cancel,
                 confirm: W.swap,
                 removes: false,
@@ -883,7 +837,12 @@ export function SeatingTablet({
         more={more}
         onMore={onMore}
         fill
-        overlay={<Overlays m={m} go={go} />}
+        overlay={
+          <>
+            <Overlays m={m} go={go} />
+            <Sheets m={m} go={go} />
+          </>
+        }
       >
         <View style={styles.side}>
           <View style={styles.head}>
@@ -927,7 +886,12 @@ export function SeatingTablet({
   const top = (
     <>
       <View style={styles.titleRow}>
-        <Title size={30} accessibilityRole="header" style={[styles.titleGrow, styles.title30]}>
+        <Title
+          size={30}
+          line={34 / 30}
+          accessibilityRole="header"
+          style={[styles.titleGrow, styles.title30]}
+        >
           {W.seating}
         </Title>
         <HeadParts m={m} go={go} />
@@ -978,7 +942,12 @@ export function SeatingTablet({
       more={more}
       onMore={onMore}
       fill
-      overlay={<Overlays m={m} go={go} />}
+      overlay={
+        <>
+          <Overlays m={m} go={go} />
+          <Sheets m={m} go={go} />
+        </>
+      }
     >
       {out ? (
         <ScrollView
@@ -1043,7 +1012,7 @@ const styles = StyleSheet.create({
   },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
-  title30: { letterSpacing: 30 * -0.02, lineHeight: 34 },
+  title30: { letterSpacing: 30 * -0.02 },
   body: { flex: 1, flexDirection: 'row' },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
@@ -1180,13 +1149,6 @@ const styles = StyleSheet.create({
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceMd,
-  },
-  moveAll: {
-    right: tokens.spaceXl,
-    top: 140,
-    width: 300,
-    padding: tokens.spaceXl,
     gap: tokens.spaceMd,
   },
   popCard: { width: 330, padding: tokens.spaceXl, gap: tokens.spaceMd },

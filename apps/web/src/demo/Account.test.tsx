@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { KIND_WORDS, SEND_MS } from './account.ts';
 import { forgetNames } from './savedName.ts';
 
 const tested = config();
@@ -50,7 +51,7 @@ describe('Your account at a desk (sc-30209)', () => {
     await account('/demo/settings/account');
 
     expect(screen.getByText('folake.adeyemi@gmail.com is not verified yet.')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Send a code' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Verify…' })).toBeDefined();
     expect(within(block('About you')).getAllByRole('button')).toHaveLength(2);
     expect(within(block('Email addresses')).getByText('Unverified')).toBeDefined();
     expect(
@@ -78,7 +79,7 @@ describe('Your account at a desk (sc-30209)', () => {
     fireEvent.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('true');
     const panel = screen.getByRole('group', { name: 'folake.adeyemi@gmail.com' });
-    expect(within(panel).getByRole('button', { name: 'Send a code' })).toBeDefined();
+    expect(within(panel).getByRole('button', { name: 'Verify…' })).toBeDefined();
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Remove' }));
 
@@ -190,7 +191,7 @@ describe('Your account at a desk (sc-30209)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(block('Email addresses')).getByText('Unverified')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Send a code' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Verify…' })).toBeDefined();
   });
 
   it('puts the saved name’s initials on the card', async () => {
@@ -266,6 +267,40 @@ describe('Your account at a desk (sc-30209)', () => {
     expect(within(block('Email addresses')).getByText('folake@lumen.studio')).toBeDefined();
   });
 
+  it('says which list is loading, in each card (sc-149967)', async () => {
+    await account('/demo/settings/account?state=loading');
+
+    expect(
+      within(block('Email addresses')).getByRole('status', {
+        name: 'Loading your email addresses…',
+      }),
+    ).toBeDefined();
+    expect(
+      within(block('Phone numbers')).getByRole('status', { name: 'Loading your phone numbers…' }),
+    ).toBeDefined();
+    expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull();
+  });
+
+  it.each([
+    ['addEmailSending', 'Add an email address'],
+    ['addPhoneSending', 'Add a phone number'],
+  ])('holds %s past an ordinary send, the step open and its verb off', async (state, title) => {
+    await account(`/demo/settings/account?state=${state}`);
+    await waitFor(() =>
+      expect(dialog().querySelector('.desk-nav-verb')?.getAttribute('aria-disabled')).toBe('true'),
+    );
+
+    await act(() => new Promise((past) => setTimeout(past, SEND_MS * 2)));
+
+    expect(within(dialog()).getByRole('heading', { name: title })).toBeDefined();
+    expect(dialog().querySelector('.desk-nav-verb')?.getAttribute('aria-disabled')).toBe('true');
+    expect(
+      screen.queryByText('Added. It is unverified until you enter the code we sent.'),
+    ).toBeNull();
+    expect(screen.queryByText(KIND_WORDS.email.linked)).toBeNull();
+    expect(screen.queryByText(KIND_WORDS.phone.linked)).toBeNull();
+  });
+
   it('adds a number with its country, refusing one too short', async () => {
     await account('/demo/settings/account?state=addPhoneShort');
 
@@ -305,7 +340,7 @@ describe('Your account at a desk (sc-30209)', () => {
         WAIT,
       ),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Send a code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Verify…' })).toBeNull();
   });
 
   it('offers a new code once an old one expired, and the field comes back empty', async () => {
@@ -432,7 +467,7 @@ describe('Your account says which address Soirely could not deliver to (sc-44949
 
     expect(screen.getByText('folake.adeyemi@gmail.com is not verified yet.')).toBeDefined();
     expect(screen.getByText(line('folake.adeyemi@gmail.com'))).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verify…' }));
     fireEvent.change(await within(dialog()).findByLabelText('Code from the email'), {
       target: { value: '482913' },
     });

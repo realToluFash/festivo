@@ -86,7 +86,7 @@ final class PlanAskTest extends ApiTestCase
         self::assertStringEndsWith($link, $english['body']);
         self::assertSame(1, \substr_count($english['body'], '://'));
         $french = $sent['amelie@ire.events'];
-        self::assertSame('Ire Events : une question sur le forfait', $french['subject']);
+        self::assertSame("Ire Events\u{00A0}: une question sur le forfait", $french['subject']);
         self::assertStringContainsString("Votre forfait permet 3 places d’équipe\n", $french['body']);
         self::assertStringContainsString("Comparer les forfaits\u{00A0}: ", $french['body']);
     }

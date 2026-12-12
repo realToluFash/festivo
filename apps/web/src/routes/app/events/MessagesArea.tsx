@@ -14,9 +14,12 @@ import {
   type GuestMessageInput,
   type GuestMessageRow,
   type GuestMessageSummary,
+  type HeldMessage,
   type NotSentReason,
   type OrganisationEvent,
   type PickableGuest,
+  cancelAnswered,
+  cancelRefusal,
   guestMessageTitle,
   realtimeTopic,
 } from '@soirely/api-client';
@@ -27,22 +30,28 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DELIVERY_STATE_KEY,
   hostsLine,
   MESSAGE_MAXIMUM,
   RECEIPT_GROUP_KEY,
+  type MessageConversation,
   type ReceiptGroup,
   SUBJECT_MAXIMUM,
   bounceKey,
   byGuest,
   closedOf,
+  conversationsOf,
   dayLineWords,
+  followUpBusy,
   listFormat,
   messageDayAt,
   messageSegments,
@@ -53,19 +62,39 @@ import {
   formatEventClock,
   formatEventDate,
   formatEventMoment,
+  heldCountsOf,
+  heldListLine,
+  heldSentLines,
   numberFormat,
   opensDay,
   receiptGroupOf,
   receiptGroups,
+  countdownDeadline,
+  countdownReads,
+  holdCountdown,
+  countdownRunOut,
   serverClock,
   shortTitle,
   smsFailed,
   smsFailureLine,
   sortedGroups,
   untoldKeys,
+  whatsAppFailed,
+  readFewAtATime,
+  type Picked,
+  type Quick,
+  type Who,
+  QUICKS,
+  asCondition,
+  audienceRefusal,
+  audienceRefusalOf,
+  matching,
+  type Groups,
+  deletedGroups,
+  groupsOf,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useMatch, useNavigate } from 'react-router';
+import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
@@ -73,32 +102,28 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { meshFor } from '../../../mesh.ts';
+import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
+import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
 import { useServerNow } from '../../../serverNow.ts';
-import { canOn } from '../../../session.ts';
+import { can, canOn, useSessionState } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
+import { BellRow, PaneBell } from './MessagesBellRow.tsx';
+import { Bones, ListBones } from './MessagesBones.tsx';
+import { MessagesFrame } from './MessagesFrame.tsx';
+import { AskOwner } from './MessagesWaysPast.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
-  type Picked,
-  type Quick,
   type Refusals,
-  type Who,
   NOT_REPLIED,
-  QUICKS,
-  asCondition,
-  audienceRefusal,
-  audienceRefusalOf,
-  conversationsOf,
   fieldOfPath,
   firstRefused,
   invitationTo,
   writesToGuests,
   listSection,
-  matching,
   newestFirst,
   noteTooLong,
   refusalsOf,
@@ -108,13 +133,10 @@ import {
 import { opensMessage } from './makeLiveOffer.ts';
 import {
   type Counted,
-  type Groups,
   SavedRow,
   WhoBlock,
   conditionsChip,
   conditionsWords,
-  deletedGroups,
-  groupsOf,
   refusalLine,
   useAudienceMatch,
   useFocusLater,
@@ -137,10 +159,10 @@ import {
   SmsWait,
   WhatsAppReach,
 } from './MessagesChannels.tsx';
-import { Countdown, secondsLeft, useNow } from './MessagesCountdown.tsx';
+import { Countdown, useNow } from './MessagesCountdown.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
-import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
+import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import './messages.css';
@@ -167,14 +189,23 @@ type Sent = Omit<Draft, 'openTo' | 'cancelled'> & {
   id: string;
   /** On an invitation, the guest whose words the composer showed, kept for its card in the ten seconds. */
   greets?: string | null;
+  /** The message as it stood once sent, so its conversation shows it before the list does (sc-131925). */
+  known?: GuestMessageDetails | undefined;
 };
 
 type Pane =
   | { kind: 'idle' }
   | ({ kind: 'compose' } & Draft)
-  | { kind: 'message'; id: string; greets?: string | null }
+  | {
+      kind: 'message';
+      id: string;
+      greets?: string | null;
+      sent?: string;
+      known?: GuestMessageDetails | undefined;
+    }
   | { kind: 'reached'; id: string; of: string }
-  | { kind: 'sent'; row: AutomaticSendRow };
+  | { kind: 'sent'; row: AutomaticSendRow }
+  | { kind: 'held' };
 
 type ListLoad =
   | { kind: 'loading' }
@@ -188,14 +219,34 @@ interface Desk {
   guests: PickableGuest[] | null;
   guestsFailed: boolean;
   whyOff: string | undefined;
-  focus: (key: string) => void;
+  focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
   say: (words: string) => void;
+  /** The Cancel that did not stop a message, said with it until the next send (sc-134174). */
+  missed: Missed | null;
+  miss: (missed: Missed | null) => void;
+}
+
+/** Which message, its line, and how many Cancels have failed on it, so a repeat with the same words is said again. */
+type Missed = { id: string; line: 'offline' | 'retry' | 'went'; tries: number };
+
+function paneStart(pane: Pane): string | null {
+  if (pane.kind === 'message') return 'heading';
+  if (pane.kind !== 'compose') return null;
+
+  return pane.invite === true ? 'to-chip' : 'subject';
 }
 
 /** An event's Messages at a desk (sc-3942), as the web demo's B · Conversations draws it: the list, and the pane with the composer, a message, or who it reached. */
-export function MessagesArea({ event }: { event: OrganisationEvent }) {
+export function MessagesArea({
+  event,
+  moved = null,
+}: {
+  event: OrganisationEvent;
+  /** Now working in ‹name›. when a link from another organisation moved the account here, until the person moves on (sc-133431). */
+  moved?: ReactNode;
+}) {
   const { t } = useTranslation();
   const now = useServerNow();
   const closed = closedOf(event, now);
@@ -203,6 +254,9 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const addresses = canOn(event, 'guests.manage');
   const { state: arriving } = useLocation();
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const [missed, setMissed] = useState<Missed | null>(null);
+  const [held, setHeld] = useState<HeldMessage[]>([]);
   const [pane, setPane] = useState<Pane>(() => {
     const opens = opensMessage(arriving);
 
@@ -238,7 +292,6 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [said, setSaid] = useState('');
   const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const whyId = useId();
-  const titleId = useId();
   const cardWhyId = useId();
   const messagesAt = `/app/events/${encodeURIComponent(event.id)}/messages`;
   const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
@@ -247,7 +300,17 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [asking, setAsking] = useState(false);
   const switching = useRef(false);
   const sent = useRef<Sent | null>(null);
-  const { layers, covered, setHost } = useDeskLayers();
+  const onePane = useMatches(ONE_PANE);
+  const open = automatic || pane.kind !== 'idle';
+  const showing = automatic ? 'automatic' : pane.kind;
+  const [landedOn] = useState(showing);
+  const [movedOn, setMovedOn] = useState(false);
+  if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
+  const opened = useRef('title');
+  const listBody = useRef<HTMLDivElement>(null);
+  const listAt = useRef(0);
+  const backFromCard = useRef(false);
+  const arrivedOn = useRef(paneStart(pane));
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -263,6 +326,23 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
       current = false;
     };
   }, [event.id, ask]);
+
+  useEffect(() => {
+    let current = true;
+
+    api.waitingForCredits(event.id).then(
+      (found) => current && setHeld(found),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, ask]);
+
+  // With nothing waiting there is no list to stay on.
+  if (pane.kind === 'held' && held.length === 0 && list.kind === 'loaded')
+    setPane({ kind: 'idle' });
 
   useEffect(() => {
     let current = true;
@@ -301,6 +381,10 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
 
   const topics = useMemo(() => [realtimeTopic('EventMessages', event.id)], [event.id]);
   const again = useCallback(() => setAsk((n) => n + 1), []);
+  const reload = useCallback(() => {
+    setList({ kind: 'loading' });
+    again();
+  }, [again]);
   useHubTopics(topics, () => api.guestMessagesSubscription(event.id), again, again);
 
   const say = useCallback((words: string) => {
@@ -318,11 +402,51 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     focus,
     shown,
     say,
+    missed,
+    miss: setMissed,
   };
 
   function leaveCard(): void {
     if (automatic) navigate(messagesAt);
   }
+
+  /** What ‹ Messages comes back to: the list where it was, focus on what was opened (WCAG 2.2 SC 2.4.3). */
+  function remember(key: string): void {
+    opened.current = key;
+    if (!(onePane && open)) listAt.current = listBody.current?.scrollTop ?? 0;
+  }
+
+  function backToList(): void {
+    setAsking(false);
+    setPane({ kind: 'idle' });
+    if (automatic) {
+      backFromCard.current = true;
+      navigate(messagesAt);
+    } else focusOpened();
+  }
+
+  function focusOpened(): void {
+    const key = opened.current;
+    focus(root.current?.querySelector(`[data-focus="${key}"]`) == null ? 'title' : key);
+  }
+
+  // Leaving the card changes the address, and the page's arrival takes focus to its title then, so the row's focus waits for it.
+  useEffect(() => {
+    if (automatic || !backFromCard.current) return;
+    backFromCard.current = false;
+    focusOpened();
+  });
+
+  // Under 1024 the page's arrival finds the hidden list's title, so the pane Guests opened takes focus itself.
+  useEffect(() => {
+    const key = arrivedOn.current;
+    arrivedOn.current = null;
+    if (key != null && onePane) focus(key);
+  }, [focus, onePane]);
+
+  useLayoutEffect(() => {
+    if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
+  }, [onePane, open]);
 
   function switchReminders(on: boolean): void {
     switching.current = true;
@@ -356,22 +480,28 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
 
   function startNew(): void {
     if (closed != null || !manage) return;
+    remember('new');
     leaveCard();
     if (pane.kind !== 'compose')
       setPane({ kind: 'compose', who: { kind: 'all' }, openTo: false, body: '', follows: null });
     focus('subject');
   }
 
+  const conversation =
+    pane.kind === 'message' ? pane.id : pane.kind === 'compose' ? (pane.follows?.id ?? null) : null;
   const lit = automatic
     ? null
-    : pane.kind === 'message'
-      ? pane.id
+    : conversation != null
+      ? conversation
       : pane.kind === 'reached'
         ? pane.of
         : pane.kind === 'sent'
           ? sentKey(pane.row)
-          : null;
-  const conversations = list.kind === 'loaded' ? conversationsOf(list.messages) : [];
+          : pane.kind === 'held'
+            ? 'held'
+            : null;
+  const conversations =
+    list.kind === 'loaded' ? conversationsOf(list.messages.filter((one) => !gone.has(one.id))) : [];
   const nothing =
     list.kind === 'loaded' && list.messages.length === 0 && list.automatic.length === 0;
   const draft =
@@ -385,215 +515,267 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                 })
               : audienceWords({ audience: draftTo.kind, conditions: null }, t)
           } · ${t('eventMessages.notSentYet')}`,
-          when: whenWords(now.toISOString()),
+          when: whenWords(now.toISOString(), event.timeZone),
         }
       : null;
 
+  function composer(
+    first: Draft,
+    end?: HTMLElement | null,
+    onCover?: (covered: boolean) => void,
+  ): ReactNode {
+    const follows = first.follows?.id;
+
+    return (
+      <ComposePane
+        key="compose"
+        desk={desk}
+        first={first}
+        end={end}
+        onCover={onCover}
+        onWho={setDraftTo}
+        onBook={setDraftBook}
+        onSent={(draft) => {
+          sent.current = draft;
+          say(t('eventMessages.sendingIn', { count: 10 }));
+          setPane(
+            follows == null
+              ? { kind: 'message', id: draft.id, known: draft.known }
+              : { kind: 'message', id: follows, sent: draft.id, known: draft.known },
+          );
+          again();
+          focus('cancel');
+        }}
+        onScheduled={(id, at, known) => {
+          setMissed(null);
+          say(
+            t('eventMessages.scheduledSaid', {
+              date: formatEventDate(at, event.timeZone, currentLocale(), false),
+              time: formatEventClock(at, event.timeZone, currentLocale()),
+            }),
+          );
+          setPane(
+            follows == null
+              ? { kind: 'message', id, known }
+              : { kind: 'message', id: follows, sent: id, known },
+          );
+          again();
+          focus('heading');
+        }}
+      />
+    );
+  }
+
   return (
-    <LayersContext value={layers}>
-      <div ref={root} className="desk ev desk-page ev-msgs">
-        <div className="mg" inert={covered}>
-          <section className="mg-list" aria-labelledby={titleId}>
-            <div className="mg-list-top">
-              <h1 id={titleId} className="mg-title" tabIndex={-1} data-focus="title">
-                {t('eventNav.messages')}
-              </h1>
-              {manage && (
-                <button
-                  type="button"
-                  className="mg-new"
-                  aria-describedby={desk.whyOff}
-                  onClick={startNew}
-                  {...offButton(closed != null)}
-                >
-                  <Glyph name="plus" size={18} weight={2.4} />
-                  {t('eventMessages.new')}
-                </button>
-              )}
+    <MessagesFrame
+      root={root}
+      listBody={listBody}
+      open={open}
+      onBack={automatic || pane.kind !== 'reached' ? backToList : undefined}
+      actions={
+        manage && (
+          <button
+            type="button"
+            className="mg-new"
+            aria-describedby={desk.whyOff}
+            onClick={startNew}
+            data-focus="new"
+            {...offButton(closed != null)}
+          >
+            <Glyph name="plus" size={18} weight={2.4} />
+            {t('eventMessages.new')}
+          </button>
+        )
+      }
+      notice={closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
+      moved={movedOn ? null : moved}
+      list={
+        <>
+          <AutomaticRow
+            eventId={event.id}
+            line={automaticLine(card, t)}
+            on={automatic}
+            onOpen={() => {
+              remember('row:automatic');
+              setAsking(false);
+              focus('automatic');
+            }}
+          />
+          {held.length > 0 && (
+            <HeldRow
+              eventId={event.id}
+              held={held}
+              on={lit === 'held'}
+              onOpen={() => {
+                remember('row:held');
+                leaveCard();
+                setPane({ kind: 'held' });
+                focus('heading');
+              }}
+            />
+          )}
+          {list.kind === 'loading' ? (
+            <ListBones words={t('eventMessages.loading')} />
+          ) : list.kind === 'failed' ? (
+            <div className="mg-empty" role="alert">
+              <p>{t('eventMessages.loadFailed')}</p>
+              <button type="button" className="desk-text" onClick={reload}>
+                {t('eventMessages.tryAgain')}
+              </button>
             </div>
-            {closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
-            <div className="mg-list-body">
-              <AutomaticRow
-                eventId={event.id}
-                line={automaticLine(card, t)}
-                on={automatic}
-                onOpen={() => {
-                  setAsking(false);
-                  focus('automatic');
-                }}
-              />
-              {list.kind === 'loading' ? (
-                <p className="mg-loading" role="status">
-                  {t('eventMessages.loading')}
-                </p>
-              ) : list.kind === 'failed' ? (
-                <div className="mg-empty" role="alert">
-                  <p>{t('eventMessages.loadFailed')}</p>
-                  <button type="button" className="desk-text" onClick={again}>
-                    {t('eventMessages.tryAgain')}
-                  </button>
-                </div>
-              ) : nothing && draft == null ? (
-                <div className="mg-empty">
-                  <h2>{t('eventMessages.noneYet')}</h2>
-                  <p>{t('eventMessages.noneLine')}</p>
-                </div>
-              ) : (
-                <Rows
-                  eventId={event.id}
-                  timeZone={event.timeZone}
-                  conversations={conversations}
-                  automatic={list.automatic}
-                  draft={draft}
-                  onDraft={() => focus('body')}
-                  lit={lit}
-                  onOpen={(id) => {
-                    leaveCard();
-                    setPane({ kind: 'message', id });
-                    focus('heading');
-                  }}
-                  onSent={(row) => {
-                    leaveCard();
-                    setPane({ kind: 'sent', row });
-                    focus('heading');
-                  }}
-                />
-              )}
+          ) : nothing && draft == null ? (
+            <div className="mg-empty">
+              <h2>{t('eventMessages.noneYet')}</h2>
+              <p>{t('eventMessages.noneLine')}</p>
             </div>
-          </section>
-          <section className="mg-pane">
-            {automatic ? (
-              <AutomaticCard
-                eventId={event.id}
-                load={card}
-                manage={manage}
-                whyId={cardWhyId}
-                asking={asking}
-                onPress={pressReminders}
-                onKeep={() => {
-                  setAsking(false);
-                  focus('switch:reminders');
-                }}
-                onTurnOff={() => {
-                  setAsking(false);
-                  switchReminders(false);
-                }}
-                onAgain={again}
-              />
-            ) : pane.kind === 'compose' && pane.invite === true ? (
-              <InviteCompose
-                key="invite"
-                desk={desk}
-                first={pane}
-                onWho={setDraftTo}
-                onSent={(draft) => {
-                  sent.current = draft;
-                  say(t('eventMessages.sendingIn', { count: 10 }));
-                  setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
-                  again();
-                  focus('cancel');
-                }}
-              />
-            ) : pane.kind === 'compose' ? (
-              <ComposePane
-                key="compose"
-                desk={desk}
-                first={pane}
-                onWho={setDraftTo}
-                onBook={setDraftBook}
-                onSent={(draft) => {
-                  sent.current = draft;
-                  say(t('eventMessages.sendingIn', { count: 10 }));
-                  setPane({ kind: 'message', id: pane.follows?.id ?? draft.id });
-                  again();
-                  focus('cancel');
-                }}
-                onScheduled={(id, at) => {
-                  say(
-                    t('eventMessages.scheduledSaid', {
-                      date: formatEventDate(at, event.timeZone, currentLocale(), false),
-                      time: formatEventClock(at, event.timeZone, currentLocale()),
-                    }),
-                  );
-                  setPane({ kind: 'message', id: pane.follows?.id ?? id });
-                  again();
-                  focus('heading');
-                }}
-              />
-            ) : pane.kind === 'message' ? (
-              <MessagePane
-                key={pane.id}
-                desk={desk}
-                ids={
-                  conversations
-                    .find((one) => one.id === pane.id)
-                    ?.messages.map((one) => one.id) ?? [pane.id]
-                }
-                ask={ask}
-                greets={pane.greets ?? null}
-                onWho={(id) => {
-                  setPane({ kind: 'reached', id, of: pane.id });
-                  focus('heading');
-                }}
-                onCancelled={(message) => {
-                  const draft = sent.current?.id === message.id ? sent.current : null;
-                  sent.current = null;
-                  setPane({
-                    kind: 'compose',
-                    who: draft?.who ?? whoOf(message),
-                    openTo: false,
-                    body: draft?.body ?? message.message,
-                    subject: draft?.subject ?? message.subject ?? '',
-                    channels: draft?.channels ?? message.channels,
-                    follows: draft?.follows ?? null,
-                    cancelled: true,
-                    invite: draft?.invite ?? message.kind === 'invitation',
-                  });
-                  again();
-                  focus('body');
-                }}
-                onFollow={(who, body, count) => {
-                  setPane({
-                    kind: 'compose',
-                    who,
-                    openTo: false,
-                    body,
-                    follows: { id: pane.id, count },
-                  });
-                  focus('body');
-                }}
-              />
-            ) : pane.kind === 'sent' ? (
-              <AutomaticSentPane key={pane.row.id} event={event} row={pane.row} ask={ask} />
-            ) : pane.kind === 'reached' ? (
-              <ReachedPane
-                key={pane.id}
-                desk={desk}
-                id={pane.id}
-                ask={ask}
-                onBack={() => {
-                  setPane({ kind: 'message', id: pane.of });
-                  focus('heading');
-                }}
-              />
-            ) : (
-              <Idle
-                desk={desk}
-                empty={nothing}
-                onWrite={(openTo, body) => {
-                  setPane({ kind: 'compose', who: { kind: 'all' }, openTo, body, follows: null });
-                  if (!openTo) focus('body');
-                }}
-              />
-            )}
-          </section>
-          <p className="desk-unseen" role="status">
-            {said}
-          </p>
-        </div>
-        <div ref={setHost} className="desk-layers" />
-      </div>
-    </LayersContext>
+          ) : (
+            <Rows
+              eventId={event.id}
+              timeZone={event.timeZone}
+              conversations={conversations}
+              automatic={list.automatic}
+              draft={draft}
+              onDraft={() => focus('body')}
+              lit={lit}
+              onOpen={(id) => {
+                remember(`row:${id}`);
+                leaveCard();
+                setPane({ kind: 'message', id });
+                focus('heading');
+              }}
+              onSent={(row) => {
+                remember(`row:${sentKey(row)}`);
+                leaveCard();
+                setPane({ kind: 'sent', row });
+                focus('heading');
+              }}
+            />
+          )}
+        </>
+      }
+      pane={
+        <>
+          {automatic ? (
+            <AutomaticCard
+              eventId={event.id}
+              load={card}
+              manage={manage}
+              whyId={cardWhyId}
+              asking={asking}
+              onPress={pressReminders}
+              onKeep={() => {
+                setAsking(false);
+                focus('switch:reminders');
+              }}
+              onTurnOff={() => {
+                setAsking(false);
+                switchReminders(false);
+              }}
+              onAgain={again}
+            />
+          ) : pane.kind === 'compose' && pane.invite === true ? (
+            <InviteCompose
+              key="invite"
+              desk={desk}
+              first={pane}
+              onWho={setDraftTo}
+              onSent={(draft) => {
+                sent.current = draft;
+                say(t('eventMessages.sendingIn', { count: 10 }));
+                setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
+                again();
+                focus('cancel');
+              }}
+            />
+          ) : pane.kind === 'compose' && pane.follows == null ? (
+            composer(pane)
+          ) : conversation != null ? (
+            <MessagePane
+              key={conversation}
+              desk={desk}
+              ids={idsOf(
+                conversations
+                  .find((one) => one.id === conversation)
+                  ?.messages.map((one) => one.id) ?? [conversation],
+                pane.kind === 'message' ? pane.sent : undefined,
+              )}
+              ask={ask}
+              known={pane.kind === 'message' ? pane.known : undefined}
+              greets={pane.kind === 'message' ? (pane.greets ?? null) : null}
+              onWho={(id) => {
+                setPane({ kind: 'reached', id, of: conversation });
+                focus('heading');
+              }}
+              onCancelled={(message) => {
+                const draft = sent.current?.id === message.id ? sent.current : null;
+                sent.current = null;
+                setGone((was) => new Set(was).add(message.id));
+                setPane({
+                  kind: 'compose',
+                  who: draft?.who ?? whoOf(message),
+                  openTo: false,
+                  body: draft?.body ?? message.message,
+                  subject: draft?.subject ?? message.subject ?? '',
+                  channels: draft?.channels ?? message.channels,
+                  follows: draft?.follows ?? null,
+                  cancelled: true,
+                  invite: draft?.invite ?? message.kind === 'invitation',
+                });
+                again();
+                focus('body');
+              }}
+              onFollow={(who, body, count) => {
+                setPane({
+                  kind: 'compose',
+                  who,
+                  openTo: false,
+                  body,
+                  follows: { id: conversation, count },
+                });
+                focus('body');
+              }}
+              follow={
+                pane.kind === 'compose' ? (end, onCover) => composer(pane, end, onCover) : undefined
+              }
+            />
+          ) : pane.kind === 'sent' ? (
+            <AutomaticSentPane key={pane.row.id} event={event} row={pane.row} ask={ask} />
+          ) : pane.kind === 'held' ? (
+            <HeldPane
+              event={event}
+              held={held}
+              titleOf={(one) => heldTitle(one, list.kind === 'loaded' ? list.messages : [], t)}
+            />
+          ) : pane.kind === 'reached' ? (
+            <ReachedPane
+              key={pane.id}
+              desk={desk}
+              id={pane.id}
+              ask={ask}
+              onBack={() => {
+                setPane({ kind: 'message', id: pane.of });
+                focus('heading');
+              }}
+            />
+          ) : list.kind === 'loading' ? (
+            <Bones bubbles={4} />
+          ) : (
+            <Idle
+              desk={desk}
+              empty={nothing}
+              onWrite={(openTo, body) => {
+                setPane({ kind: 'compose', who: { kind: 'all' }, openTo, body, follows: null });
+                if (!openTo) focus('body');
+              }}
+            />
+          )}
+        </>
+      }
+    >
+      <p className="desk-unseen" role="status">
+        {said}
+      </p>
+    </MessagesFrame>
   );
 }
 
@@ -644,21 +826,24 @@ function sentWhen(at: string, timeZone: string): string {
   }).format(new Date(at));
 }
 
-function whenWords(at: string): string {
+/** A message's day and time in the event's zone, as the day line above it is (sc-125897). */
+function whenWords(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
+    timeZone,
   }).format(new Date(at));
 }
 
-function timeWords(at: string): string {
+function timeWords(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
+    timeZone,
   }).format(new Date(at));
 }
 
@@ -688,7 +873,7 @@ function titleOf(
     : shortTitle(plainWords(t, message.firstLine));
 }
 
-type Conversation = { id: string; messages: GuestMessageRow[] };
+type Conversation = MessageConversation<GuestMessageRow>;
 
 type EndedTag = { kind: 'notyet' | 'ended'; word: string };
 
@@ -782,7 +967,7 @@ function Rows({
   const { t } = useTranslation();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) => listSection(latest(one));
-  const now = useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
+  useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
     automatic.filter((one) => one.sending),
@@ -802,27 +987,27 @@ function Rows({
     const on = conversation.id === lit;
     const title = titleOf(first, t);
     const ended = endedRow(message, audienceWords(first, t), timeZone, t);
-    const followUp = conversation.messages.length > 1 ? [t('eventMessages.followUp')] : [];
+    const followUp = followUpBusy(conversation) ? [t('eventMessages.followUp')] : [];
     const line =
       ended?.line ??
-      (message.state === 'countdown' && message.sendsAt != null
-        ? [
-            ...followUp,
-            t('eventMessages.sendingIn', { count: secondsLeft(message.sendsAt, now) }),
-          ].join(' · ')
+      (message.state === 'countdown' && message.sendsAt != null && countdownReads(message) > 0
+        ? [...followUp, t('eventMessages.sendingIn', { count: countdownReads(message) })].join(
+            ' · ',
+          )
         : null) ??
       [
-        ...(conversation.messages.length > 1 && message.sending
-          ? [t('eventMessages.followUp')]
-          : []),
+        ...followUp,
         audienceWords(first, t),
         message.sentBy,
         ...channelsWords(message.channels, t),
-        message.sending || message.state === 'countdown'
+        message.state === 'countdown' || (message.sending && message.deliveries === 0)
           ? t('eventMessages.sending')
-          : t('eventMessages.reached', { count: message.reached, total: message.deliveries }),
+          : t(message.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
+              count: message.reached,
+              total: message.deliveries,
+            }),
       ].join(' · ');
-    const when = ended?.when ?? whenWords(message.sentAt);
+    const when = ended?.when ?? whenWords(message.sentAt, timeZone);
     const tag = ended?.tag ?? null;
 
     return (
@@ -861,7 +1046,7 @@ function Rows({
         ? t('eventMessages.sending')
         : t('eventMessages.reached', { count: send.reached, total: send.deliveries }),
     ].join(' · ');
-    const when = whenWords(send.sentAt);
+    const when = whenWords(send.sentAt, timeZone);
 
     return (
       <li key={key}>
@@ -961,7 +1146,9 @@ function Idle({
 
   return (
     <div className="mg-in is-idle">
-      <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+      <BellRow>
+        <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+      </BellRow>
       <p className="mg-idle-line">{line}</p>
       <MiniComposer
         desk={desk}
@@ -1064,7 +1251,7 @@ function FollowLine({ count }: { count: number }) {
 type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
-  | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean }
+  | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean; notSent?: string }
   | { kind: 'sending'; check: GuestMessageCheck };
 
 function refusalWords(refusals: Refusals, t: TFunction): Partial<Record<Field, string>> {
@@ -1095,6 +1282,8 @@ function failureWords(error: unknown, t: TFunction): string {
 function ComposePane({
   desk,
   first,
+  end,
+  onCover,
   onWho,
   onBook,
   onSent,
@@ -1102,10 +1291,13 @@ function ComposePane({
 }: {
   desk: Desk;
   first: Draft;
+  /** A follow-up's place at the end of its conversation, where its check goes (sc-131925). */
+  end?: HTMLElement | null | undefined;
+  onCover?: ((covered: boolean) => void) | undefined;
   onWho: (who: Who) => void;
   onBook: (book: AudienceBook) => void;
   onSent: (sent: Sent) => void;
-  onScheduled: (id: string, at: string) => void;
+  onScheduled: (id: string, at: string, known: GuestMessageDetails | undefined) => void;
 }) {
   const { t } = useTranslation();
   const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
@@ -1132,6 +1324,7 @@ function ComposePane({
   const groups = groupsOf(book, counted.match?.conditions ?? []);
   const reach = useTextsReach(desk.event.id, who, first.follows != null, channels);
   const [previewing, setPreviewing] = useState(false);
+  useEffect(() => onCover?.(previewing), [previewing, onCover]);
   const [gone, setGone] = useState<readonly string[]>([]);
   const [nobodyLeft, setNobodyLeft] = useState<{ name: string; who: Who } | null>(null);
   const chip = useRef<HTMLButtonElement>(null);
@@ -1249,16 +1442,32 @@ function ComposePane({
         goes: 'countdown',
       })
       .then((sent) =>
-        onSent({
-          id: sent.id,
-          who,
-          subject,
-          body: message,
-          channels,
-          follows: first.follows,
-        }),
+        knownOf(desk.event.id, sent.id).then((known) =>
+          onSent({
+            id: sent.id,
+            who,
+            subject,
+            body: message,
+            channels,
+            follows: first.follows,
+            known,
+          }),
+        ),
       )
-      .catch(fromApi);
+      .catch((error: unknown) => notSent(error, check));
+  }
+
+  /** A press that did not reach Soirely, or that it refused, keeps the check with its line under the buttons (sc-134137); what the message itself got wrong goes back to the box. */
+  function notSent(error: unknown, check: GuestMessageCheck): void {
+    if (
+      readOnly.refuse(error) ||
+      audienceRefusalOf(error) != null ||
+      (error instanceof ApiError && error.status === 422)
+    ) {
+      fromApi(error);
+      return;
+    }
+    setStep({ kind: 'check', check, seeAll: false, notSent: failureWords(error, t) });
   }
 
   function schedule(at: string): void {
@@ -1273,10 +1482,12 @@ function ComposePane({
         goes: 'later',
         at,
       })
-      .then((sent) => {
-        setLater(null);
-        onScheduled(sent.id, sent.goesAt ?? at);
-      })
+      .then((sent) =>
+        knownOf(desk.event.id, sent.id).then((known) => {
+          setLater(null);
+          onScheduled(sent.id, sent.goesAt ?? at, known);
+        }),
+      )
       .catch((error: unknown) => {
         const said =
           error instanceof ApiError && error.status === 422 ? error.fieldErrors().at : undefined;
@@ -1330,10 +1541,14 @@ function ComposePane({
     desk.focus(on ? 'preview-heading' : 'preview');
   }
 
+  const follows = first.follows != null;
+  const root = follows ? 'mg-follow' : 'mg-in is-compose';
+
   if (previewing)
     return (
-      <div className="mg-in is-compose">
+      <div className={root}>
         <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+        <BellRow />
         <div className="mg-compose-body is-top">
           <MessagePreview
             event={desk.event}
@@ -1391,9 +1606,49 @@ function ComposePane({
           ? t('eventMessages.chooseGuests')
           : `${t('eventMessages.chooseGuests')} · ${numberFormat(currentLocale()).format(chosen.length)}`;
 
+  const said = step.kind === 'write' && cancelled && (
+    <p className="mg-status" role="status">
+      <Glyph name="info" size={15} weight={2.2} />
+      {t('eventMessages.cancelledBack')}
+    </p>
+  );
+  const check = step.kind !== 'write' && (
+    <CheckCard
+      step={step}
+      onSeeAll={(seeAll) => {
+        if (step.kind === 'check') setStep({ ...step, seeAll });
+        desk.focus(seeAll ? 'see-all' : 'see-all-open');
+      }}
+      onGo={go}
+      onLater={() => setLater({ refused: null, busy: false })}
+      onChange={back}
+      channels={channels}
+      onChannels={tick}
+      event={desk.event}
+    />
+  );
+  const laterDialog = later != null && (
+    <LaterDialog
+      at={laterFirst(desk.event.concludedAt ?? desk.event.endsAt)}
+      timeZone={desk.event.timeZone}
+      endsAt={desk.event.concludedAt ?? desk.event.endsAt}
+      refused={later.refused}
+      busy={later.busy}
+      onSchedule={schedule}
+      onNow={() => {
+        setLater(null);
+        desk.focus('go');
+      }}
+      onCancel={() => {
+        setLater(null);
+        desk.focus('later');
+      }}
+    />
+  );
+
   return (
-    <div className="mg-in is-compose">
-      <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+    <div className={root}>
+      {!follows && <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>}
       {first.follows == null && (
         <header className="mg-to-head">
           <div className="mg-to-row">
@@ -1446,6 +1701,7 @@ function ComposePane({
                 />
               )}
             </div>
+            <PaneBell />
           </div>
           <ChosenChips
             ids={chosen}
@@ -1475,47 +1731,29 @@ function ComposePane({
           )}
         </header>
       )}
-      <div className="mg-compose-body">
-        {step.kind === 'write' && cancelled && (
-          <p className="mg-status" role="status">
-            <Glyph name="info" size={15} weight={2.2} />
-            {t('eventMessages.cancelledBack')}
-          </p>
-        )}
-        {step.kind !== 'write' && (
-          <CheckCard
-            step={step}
-            onSeeAll={(seeAll) => {
-              if (step.kind === 'check') setStep({ ...step, seeAll });
-              desk.focus(seeAll ? 'see-all' : 'see-all-open');
-            }}
-            onGo={go}
-            onLater={() => setLater({ refused: null, busy: false })}
-            onChange={back}
-            channels={channels}
-            onChannels={tick}
-            event={desk.event}
-          />
-        )}
-        {later != null && (
-          <LaterDialog
-            at={laterFirst(desk.event.concludedAt ?? desk.event.endsAt)}
-            timeZone={desk.event.timeZone}
-            endsAt={desk.event.concludedAt ?? desk.event.endsAt}
-            refused={later.refused}
-            busy={later.busy}
-            onSchedule={schedule}
-            onNow={() => {
-              setLater(null);
-              desk.focus('go');
-            }}
-            onCancel={() => {
-              setLater(null);
-              desk.focus('later');
-            }}
-          />
-        )}
-      </div>
+      {follows ? (
+        <>
+          {end != null &&
+            createPortal(
+              <>
+                {said}
+                {check !== false && (
+                  <div className="mg-said is-host" data-newest="check">
+                    {check}
+                  </div>
+                )}
+              </>,
+              end,
+            )}
+          {laterDialog}
+        </>
+      ) : (
+        <div className="mg-compose-body">
+          {said}
+          {check}
+          {laterDialog}
+        </div>
+      )}
       <form
         className={[
           'mg-composer',
@@ -1845,6 +2083,7 @@ function InviteCompose({
     return (
       <div className="mg-in is-compose">
         <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
+        <BellRow />
         <div className="mg-compose-body is-top">
           <MessagePreview
             event={desk.event}
@@ -1954,6 +2193,7 @@ function InviteCompose({
               />
             )}
           </div>
+          <PaneBell />
         </div>
         {chosen.length > 1 && (
           <ChosenChips
@@ -2180,6 +2420,8 @@ function CheckCard({
   const sentenceId = useId();
   const check = step.kind === 'checking' ? null : step.check;
   const listing = step.kind === 'check' && step.seeAll;
+  const waiting = step.kind === 'sending';
+  const notSent = step.kind === 'check' ? (step.notSent ?? null) : null;
 
   useEffect(() => {
     const keys = (key: globalThis.KeyboardEvent) => {
@@ -2187,6 +2429,7 @@ function CheckCard({
       if (document.querySelector('.mg-to-pop') != null) return;
 
       key.preventDefault();
+      if (waiting) return;
       if (listing) onSeeAll(false);
       else onChange();
     };
@@ -2194,7 +2437,7 @@ function CheckCard({
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, [listing, onSeeAll, onChange]);
+  }, [waiting, listing, onSeeAll, onChange]);
 
   if (check == null)
     return (
@@ -2352,10 +2595,11 @@ function CheckCard({
         >
           {t('eventMessages.later')}
         </button>
-        <button type="button" className="desk-text" onClick={onChange}>
+        <button type="button" className="desk-text" {...offButton(waiting)} onClick={onChange}>
           {t('eventMessages.changeIt')}
         </button>
       </div>
+      {notSent != null && <NotSentLine words={notSent} />}
     </div>
   );
 }
@@ -2880,37 +3124,67 @@ function useMessage(
   return message;
 }
 
-/** A conversation's messages, each as it loads, in the order given. */
+/** How long to wait before each read of a message the server has yet to send; the hub re-reads it when it goes, so after these it waits for the hub alone. */
+const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
+
+/** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
+function going(message: GuestMessageDetails, ended: string | null): boolean {
+  return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
+}
+
+/** A conversation's messages, each as it loads, in the order given. They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
 function useMessages(
   eventId: string,
   ids: readonly string[],
   ask: number,
+  known: GuestMessageDetails | undefined,
+  onGone: (id: string) => void,
 ): (GuestMessageDetails | null | 'failed')[] {
   const [loaded, setLoaded] = useState<Readonly<Record<string, GuestMessageDetails | 'failed'>>>(
     {},
   );
   const key = ids.join(' ');
+  const gone = useEffectEvent(onGone);
+  const shown = useRef(new Set<string>());
 
   useEffect(() => {
     let current = true;
+    const all = key.split(' ');
+    const order = [
+      ...all.filter((id) => !shown.current.has(id)),
+      ...all.filter((id) => shown.current.has(id)).reverse(),
+    ];
 
-    for (const id of key.split(' ')) {
-      api.guestMessage(eventId, id).then(
-        (found) => current && setLoaded((was) => ({ ...was, [id]: found })),
-        () =>
-          current &&
-          setLoaded((was) =>
-            was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
-          ),
-      );
-    }
+    void readFewAtATime(
+      order,
+      (id) =>
+        api.guestMessage(eventId, id).then(
+          (found) => {
+            if (!current) return;
+            shown.current.add(id);
+            setLoaded((was) => ({ ...was, [id]: found }));
+          },
+          (error: unknown) => {
+            if (!current) return;
+            if (error instanceof ApiError && error.status === 404) gone(id);
+            setLoaded((was) =>
+              was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
+            );
+          },
+        ),
+      () => !current,
+    );
 
     return () => {
       current = false;
     };
   }, [eventId, key, ask]);
 
-  return ids.map((id) => loaded[id] ?? null);
+  return ids.map((id) => {
+    const one = loaded[id];
+
+    return known?.id === id && (one == null || one === 'failed') ? known : (one ?? null);
+  });
 }
 
 /** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone. */
@@ -2925,79 +3199,199 @@ function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
   );
 }
 
+/** The message just sent, read before its conversation opens so the conversation shows it before its row in the list does (sc-131925). */
+function knownOf(eventId: string, id: string): Promise<GuestMessageDetails | undefined> {
+  return api.guestMessage(eventId, id).then(
+    (found) => found,
+    () => undefined,
+  );
+}
+
+/** A follow-up just sent or scheduled is in its conversation from its first second, before the list has it (sc-131925). */
+function idsOf(known: string[], sent: string | undefined): string[] {
+  return sent == null || known.includes(sent) ? known : [...known, sent];
+}
+
 function reachedOf(message: GuestMessageDetails): { reached: number; of: number } {
   return { reached: message.reached, of: byGuest(message.deliveries).length };
+}
+
+/** Said once, when Soirely first reads it as gone after its ten seconds, and drawn under it while it sends (sc-144027). */
+function queuedWords(message: GuestMessageDetails, t: TFunction): string {
+  const guests = byGuest(message.deliveries);
+
+  if (message.kind === 'invitation')
+    return t('eventMessages.invite.queued', {
+      count:
+        guests.length === 0
+          ? (message.people ?? 0)
+          : guests.filter((guest) => guest.some((one) => one.state !== 'not_sent')).length,
+    });
+
+  return t('eventMessages.queued', { count: message.people ?? guests.length });
 }
 
 function MessagePane({
   desk,
   ids,
   ask,
+  known,
   greets,
   onWho,
   onCancelled,
   onFollow,
+  follow,
 }: {
   desk: Desk;
   ids: readonly string[];
   ask: number;
+  known: GuestMessageDetails | undefined;
   greets: string | null;
   onWho: (id: string) => void;
   onCancelled: (message: GuestMessageDetails) => void;
   onFollow: (who: Who, body: string, count: number) => void;
+  /** The follow-up being written, at the foot in place of Write a follow-up, its check at the end of the conversation (sc-131925). */
+  follow?:
+    ((end: HTMLElement | null, onCover: (covered: boolean) => void) => ReactNode) | undefined;
 }) {
   const { t } = useTranslation();
   const [over, setOver] = useState(0);
-  const loaded = useMessages(desk.event.id, ids, ask + over);
+  const [end, setEnd] = useState<HTMLLIElement | null>(null);
+  const [cover, setCover] = useState(false);
+  const covered = follow != null && cover;
+  const [ended, setEnded] = useState<string | null>(null);
+  const read = useMessages(desk.event.id, ids, ask + over, known, (id) => {
+    const one = read.find((it) => it != null && it !== 'failed' && it.id === id);
+    if (desk.missed?.id === id && one != null && one !== 'failed') stopped(one);
+  });
+  const waiting = read.some((one) => one != null && one !== 'failed' && going(one, ended));
+  const loaded = read.map((one) =>
+    one != null && one !== 'failed' && going(one, ended)
+      ? { ...one, state: 'sent' as const, sending: true }
+      : one,
+  );
   const [message = null, ...rest] = loaded;
   const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
+  const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
 
+  /** Nothing went: a follow-up or New goes back in the box, and a Send now is Scheduled again with focus on its Send now. */
+  function stopped(one: GuestMessageDetails): void {
+    desk.miss(null);
+    if (one.goes !== 'later') onCancelled(one);
+    else {
+      setOver((n) => n + 1);
+      desk.focus(`send-now-${one.id}`);
+    }
+  }
+
+  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174), and one whose wait ends with the ten seconds over says it went (sc-151896). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
-    api
-      .stopGuestMessageCountdown(desk.event.id, one.id)
+    const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
+    desk.miss(null);
+    holdCountdown(one, countdownReads(one));
+    cancelAnswered(api.stopGuestMessageCountdown(desk.event.id, one.id))
       .then(
-        () => api.guestMessage(desk.event.id, one.id).then(onCancelled, () => onCancelled(one)),
-        () => setOver((n) => n + 1),
+        () => {
+          if (one.goes !== 'later') holdCountdown(one, null);
+          stopped(one);
+        },
+        (error: unknown) => {
+          const refusal = cancelRefusal(error, countdownRunOut(one));
+          if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
+          if (refusal === 'cancelled') return stopped(one);
+          desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
+          setOver((n) => n + 1);
+        },
       )
       .finally(() => {
         stopping.current = false;
       });
   }
 
-  const was = useRef(last?.state);
   useEffect(() => {
-    if (last == null) return;
-    if (was.current === 'countdown' && last.state === 'sent')
-      desk.say(
-        last.kind === 'invitation'
-          ? t('eventMessages.invite.queued', {
-              count: byGuest(last.deliveries).filter((guest) =>
-                guest.some((one) => one.state !== 'not_sent'),
-              ).length,
-            })
-          : t('eventMessages.queued', { count: byGuest(last.deliveries).length }),
-      );
-    was.current = last.state;
-  }, [last, desk, t]);
+    if (!waiting) return;
+    let id = 0;
+    const later = (tries: number) => {
+      if (tries === READS_WHILE_SENDING.length) return;
+      id = window.setTimeout(() => {
+        setOver((n) => n + 1);
+        later(tries + 1);
+      }, READS_WHILE_SENDING[tries]);
+    };
+    later(0);
+
+    return () => window.clearTimeout(id);
+  }, [waiting]);
+
+  const was = useRef(new Map<string, GuestMessageState>());
+  const states = read
+    .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}`))
+    .join(' ');
+  const sayQueued = useEffectEvent(() => {
+    for (const one of read) {
+      if (one == null || one === 'failed') continue;
+      if (was.current.get(one.id) === 'countdown' && one.state === 'sent')
+        desk.say(queuedWords(one, t));
+      was.current.set(one.id, one.state);
+    }
+  });
+
+  useEffect(() => sayQueued(), [states]);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
       <Countdown
-        key={last.sendsAt}
-        sendsAt={last.sendsAt}
+        key={last.id}
+        eventId={desk.event.id}
+        message={last}
         say={desk.say}
         onShown={desk.shown}
         onCancel={() => cancel(last)}
-        onOver={() => window.setTimeout(() => setOver((n) => n + 1), 1500)}
+        onOver={(until, hadFocus) => {
+          setEnded(until);
+          if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
+        }}
+        onGoneWithFocus={(id) => {
+          goneWithFocus.current = id;
+        }}
       />
     ) : null;
   const counted = countdown == null ? null : last?.id;
+
+  // Soirely's word that it went came before this device's 0: focus on its Cancel goes to it all the same (sc-147622).
+  useLayoutEffect(() => {
+    const id = goneWithFocus.current;
+    if (id == null) return;
+    goneWithFocus.current = null;
+    const one = loaded.find((it) => it != null && it !== 'failed' && it.id === id);
+    if (one != null && one !== 'failed' && one.state === 'sent') desk.focus(saidKey(id));
+  });
+  const missed = desk.missed;
+  const missedOne = loaded.find(
+    (one) => one != null && one !== 'failed' && one.id === missed?.id,
+  ) as GuestMessageDetails | undefined;
+  const settled = missedOne?.state === 'scheduled' || missedOne?.state === 'cancelled';
+  const onSettled = useEffectEvent(() => missedOne != null && stopped(missedOne));
+
+  useEffect(() => {
+    if (settled) onSettled();
+  }, [settled]);
+
+  const nextSend = useEffectEvent(() => {
+    if (missed != null && counted != null && missed.id !== counted) desk.miss(null);
+  });
+
+  useEffect(() => nextSend(), [counted]);
+
+  /** Its line while it counts down, and from 0 on that it went (sc-134174). */
+  const lineOf = (one: GuestMessageDetails): Missed | null =>
+    missed?.id !== one.id ? null : one.state === 'countdown' ? missed : { ...missed, line: 'went' };
   const held: Held = {
     eventId: desk.event.id,
     organisationId: desk.event.organisationId,
@@ -3046,48 +3440,58 @@ function MessagePane({
 
   return (
     <div className="mg-in">
-      <header className="mg-head">
-        <GroupMark size={44} />
-        <div className="mg-head-words">
-          <h2 tabIndex={-1} data-focus="heading">
-            {title}
-          </h2>
-          <p>{headWords(message, t)}</p>
-        </div>
-      </header>
-      <ol className="mg-stream" role="log" aria-label={title}>
-        {dayRule(message)}
-        {message.kind === 'invitation' ? (
-          <InvitationSaid
-            message={message}
-            eventId={desk.event.id}
-            hosts={desk.event.hosts}
-            greets={greets}
-            countdown={counted === message.id ? countdown : null}
-            onWho={() => onWho(message.id)}
-          />
-        ) : (
-          <Said
-            message={message}
-            countdown={counted === message.id ? countdown : null}
-            held={held}
-            onWho={() => onWho(message.id)}
-          />
-        )}
-        {rest.map((one) =>
-          one == null || one === 'failed' ? null : (
-            <FollowUp
-              key={one.id}
-              message={one}
-              count={people}
-              dayRule={dayRule(one)}
-              countdown={counted === one.id ? countdown : null}
-              held={held}
-              onWho={() => onWho(one.id)}
+      {!covered && (
+        <header className="mg-head">
+          <GroupMark size={44} />
+          <div className="mg-head-words">
+            <h2 tabIndex={-1} data-focus="heading">
+              {title}
+            </h2>
+            <p>{headWords(message, t)}</p>
+          </div>
+          <PaneBell />
+        </header>
+      )}
+      {!covered && (
+        <ol className="mg-stream" role="log" aria-label={title} ref={newestMarkedInView}>
+          {dayRule(message)}
+          {message.kind === 'invitation' ? (
+            <InvitationSaid
+              message={message}
+              eventId={desk.event.id}
+              hosts={desk.event.hosts}
+              greets={greets}
+              timeZone={desk.event.timeZone}
+              countdown={counted === message.id ? countdown : null}
+              missed={lineOf(message)}
+              onWho={() => onWho(message.id)}
             />
-          ),
-        )}
-      </ol>
+          ) : (
+            <Said
+              message={message}
+              countdown={counted === message.id ? countdown : null}
+              missed={lineOf(message)}
+              held={held}
+              onWho={() => onWho(message.id)}
+            />
+          )}
+          {rest.map((one) =>
+            one == null || one === 'failed' ? null : (
+              <FollowUp
+                key={one.id}
+                message={one}
+                count={people}
+                dayRule={dayRule(one)}
+                countdown={counted === one.id ? countdown : null}
+                missed={lineOf(one)}
+                held={held}
+                onWho={() => onWho(one.id)}
+              />
+            ),
+          )}
+          {follow != null && <li ref={setEnd} className="mg-stream-end" />}
+        </ol>
+      )}
       {editing != null && message.id === editing.id && (
         <EditBox
           key={message.id}
@@ -3100,7 +3504,8 @@ function MessagePane({
           onSaved={(version) => setEditing({ ...editing, version })}
         />
       )}
-      {!unsent(message.state) && (
+      {follow?.(end, setCover)}
+      {follow == null && !unsent(message.state) && (
         <MiniComposer
           desk={desk}
           chip={audienceWords(message, t)}
@@ -3165,6 +3570,7 @@ function FollowUp({
   count,
   dayRule,
   countdown,
+  missed,
   held,
   onWho,
 }: {
@@ -3172,6 +3578,7 @@ function FollowUp({
   count: number;
   dayRule: ReactNode;
   countdown: ReactNode;
+  missed: Missed | null;
   held: Held;
   onWho: () => void;
 }) {
@@ -3180,11 +3587,11 @@ function FollowUp({
   return (
     <>
       {dayRule}
-      <li className="mg-system">
+      <li className="mg-system" data-newest={message.id}>
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
-      <Said message={message} countdown={countdown} held={held} onWho={onWho} />
+      <Said message={message} countdown={countdown} missed={missed} held={held} onWho={onWho} />
     </>
   );
 }
@@ -3195,21 +3602,25 @@ function InvitationSaid({
   eventId,
   hosts,
   greets,
+  timeZone,
   countdown,
+  missed,
   onWho,
 }: {
   message: GuestMessageDetails;
   eventId: string;
   hosts: readonly string[];
   greets: string | null;
+  timeZone: string;
   countdown: ReactNode;
+  missed: Missed | null;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
   const fromMakeLive = message.goes === 'now';
   const note = message.message.trim();
-  const sentAt = `${message.sentBy} · ${whenWords(message.sentAt)}`;
+  const sentAt = `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
   const guestId =
     message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
     message.guestIds[0] ??
@@ -3227,7 +3638,11 @@ function InvitationSaid({
       <InvitationCard eventId={eventId} guestId={guestId} />
       <li className="mg-said is-host">
         {note !== '' && (
-          <div className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}>
+          <div
+            className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}
+            tabIndex={-1}
+            data-focus={saidKey(message.id)}
+          >
             <p className="mg-subject-line">
               {t('eventMessages.invite.noteFrom', { hosts: hostsLine(hosts, currentLocale()) })}
             </p>
@@ -3239,7 +3654,7 @@ function InvitationSaid({
         {note !== '' && (
           <p className="mg-meta is-end">
             {counting ? (
-              <span className="mg-bit">{whenWords(message.sentAt)}</span>
+              <span className="mg-bit">{whenWords(message.sentAt, timeZone)}</span>
             ) : (
               <>
                 <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
@@ -3250,31 +3665,20 @@ function InvitationSaid({
           </p>
         )}
         {countdown}
-        {!counting &&
-          (message.sending ? (
-            <div className="mg-receipt">
-              <p className="mg-sending">
-                <span className="mg-spin" aria-hidden="true" />
-                {t('eventMessages.sending')} ·{' '}
-                {t('eventMessages.reached', { count: reached, total: of })}
-              </p>
-              <button type="button" className="desk-text mg-who" onClick={onWho}>
-                {t('eventMessages.whoItReached')}
-                <Glyph name="chevron" size={15} weight={2.4} />
-              </button>
-            </div>
-          ) : (
-            <div className="mg-receipt">
-              <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-              <p className="mg-receipt-words">
-                {t('eventMessages.reached', { count: reached, total: of })}
-              </p>
-              <button type="button" className="desk-text mg-who" onClick={onWho}>
-                {t('eventMessages.whoItReached')}
-                <Glyph name="chevron" size={15} weight={2.4} />
-              </button>
-            </div>
-          ))}
+        {!counting && message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        <NotCancelledLine missed={missed} />
+        {!counting && !message.sending && (
+          <div className="mg-receipt">
+            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+            <p className="mg-receipt-words">
+              {t('eventMessages.reached', { count: reached, total: of })}
+            </p>
+            <button type="button" className="desk-text mg-who" onClick={onWho}>
+              {t('eventMessages.whoItReached')}
+              <Glyph name="chevron" size={15} weight={2.4} />
+            </button>
+          </div>
+        )}
       </li>
       {!counting && !message.sending && (
         <li className="mg-system">
@@ -3286,15 +3690,82 @@ function InvitationSaid({
   );
 }
 
+/** A message's bubble, where focus goes when its countdown's Cancel had it at 0 (sc-147622). */
+function saidKey(id: string): string {
+  return `said:${id}`;
+}
+
+const NOT_CANCELLED_KEY = {
+  offline: 'eventMessages.notCancelledOffline',
+  retry: 'eventMessages.notCancelledRetry',
+  went: 'eventMessages.notCancelledWent',
+} as const;
+
+/** A Cancel that did not stop it (sc-134174), under the countdown and above who it reached. Its words are set after it shows, so each change and each failed Cancel is said once. */
+function NotCancelledLine({ missed }: { missed: Missed | null }) {
+  const { t } = useTranslation();
+  const words = missed == null ? '' : t(NOT_CANCELLED_KEY[missed.line]);
+  const now = `${missed?.tries ?? 0} ${words}`;
+  const [said, setSaid] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (words === '') return;
+    const timer = window.setTimeout(() => setSaid(now), 60);
+
+    return () => window.clearTimeout(timer);
+  }, [now, words]);
+
+  if (missed == null) return null;
+
+  return (
+    <p className="mg-not-cancelled" role="status">
+      {said === now && <Glyph name="alert" size={15} weight={2.2} />}
+      {said === now && <span>{words}</span>}
+    </p>
+  );
+}
+
+/** A message the server is sending: Sending…, and who it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). */
+function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
+  const { t } = useTranslation();
+  const { reached, of } = reachedOf(message);
+
+  if (message.deliveries.length === 0)
+    return (
+      <div className="mg-receipt">
+        <p className="mg-sending">
+          <span className="mg-spin" aria-hidden="true" />
+          {t('eventMessages.sending')}
+        </p>
+      </div>
+    );
+
+  return (
+    <div className="mg-receipt">
+      <p className="mg-sending">
+        <span className="mg-spin" aria-hidden="true" />
+        {t('eventMessages.sending')} ·{' '}
+        {t('eventMessages.reachedSoFar', { count: reached, total: of })}
+      </p>
+      <button type="button" className="desk-text mg-who" onClick={onWho}>
+        {t('eventMessages.whoItReached')}
+        <Glyph name="chevron" size={15} weight={2.4} />
+      </button>
+    </div>
+  );
+}
+
 /** One message in its conversation: the words on the guests' page, and who it reached. */
 function Said({
   message,
   countdown,
+  missed,
   held,
   onWho,
 }: {
   message: GuestMessageDetails;
   countdown: ReactNode;
+  missed: Missed | null;
   held: Held;
   onWho: () => void;
 }) {
@@ -3306,7 +3777,11 @@ function Said({
   if (message.state === 'countdown')
     return (
       <li className="mg-said is-host">
-        <div className="mg-bubble is-host is-arriving">
+        <div
+          className="mg-bubble is-host is-arriving"
+          tabIndex={-1}
+          data-focus={saidKey(message.id)}
+        >
           {message.subject != null && message.subject.trim() !== '' && (
             <p className="mg-subject-line">{message.subject}</p>
           )}
@@ -3315,70 +3790,188 @@ function Said({
           </p>
         </div>
         <p className="mg-meta is-end">
-          <span className="mg-bit">{whenWords(message.sentAt)}</span>
+          <span className="mg-bit">{whenWords(message.sentAt, held.timeZone)}</span>
         </p>
         {countdown}
+        <NotCancelledLine missed={missed} />
       </li>
     );
 
   return (
-    <li className="mg-said is-host">
-      <div className="mg-bubble is-host is-sent">
-        {message.subject != null && message.subject.trim() !== '' && (
-          <p className="mg-subject-line">{message.subject}</p>
+    <>
+      <li className="mg-said is-host">
+        <div className="mg-bubble is-host is-sent" tabIndex={-1} data-focus={saidKey(message.id)}>
+          {message.subject != null && message.subject.trim() !== '' && (
+            <p className="mg-subject-line">{message.subject}</p>
+          )}
+          <p>
+            <MessageWords wire={message.message} />
+          </p>
+        </div>
+        <p className="mg-meta is-end">
+          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span aria-hidden="true">·</span>
+          <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
+        </p>
+        {message.audience === 'conditions' && !message.sending && (
+          <p className="mg-goes">
+            {t('eventMessages.workedOut', {
+              time: timeWords(message.sentAt, held.timeZone),
+              guests: t('eventMessages.guests', { count: of }),
+            })}
+          </p>
         )}
-        <p>
-          <MessageWords wire={message.message} />
-        </p>
-      </div>
-      <p className="mg-meta is-end">
-        <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
-        <span aria-hidden="true">·</span>
-        <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt)}`}</span>
-      </p>
-      {message.audience === 'conditions' && !message.sending && (
-        <p className="mg-goes">
-          {t('eventMessages.workedOut', {
-            time: timeWords(message.sentAt),
-            guests: t('eventMessages.guests', { count: of }),
-          })}
-        </p>
+        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        <NotCancelledLine missed={missed} />
+        {!message.sending && (
+          <div className="mg-receipt">
+            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+            <p className="mg-receipt-words">
+              {t('eventMessages.reached', { count: reached, total: of })}
+            </p>
+            <button type="button" className="desk-text mg-who" onClick={onWho}>
+              {t('eventMessages.whoItReached')}
+              <Glyph name="chevron" size={15} weight={2.4} />
+            </button>
+          </div>
+        )}
+      </li>
+      {message.sending && (
+        <li className="mg-status">
+          <Glyph name="info" size={15} weight={2.2} />
+          <p>{queuedWords(message, t)}</p>
+        </li>
       )}
-      {message.sending ? (
-        <div className="mg-receipt">
-          <p className="mg-sending">
-            <span className="mg-spin" aria-hidden="true" />
-            {t('eventMessages.sending')} ·{' '}
-            {t('eventMessages.reached', { count: reached, total: of })}
-          </p>
-          <button type="button" className="desk-text mg-who" onClick={onWho}>
-            {t('eventMessages.whoItReached')}
-            <Glyph name="chevron" size={15} weight={2.4} />
-          </button>
-        </div>
-      ) : (
-        <div className="mg-receipt">
-          <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-          <p className="mg-receipt-words">
-            {t('eventMessages.reached', { count: reached, total: of })}
-          </p>
-          <button type="button" className="desk-text mg-who" onClick={onWho}>
-            {t('eventMessages.whoItReached')}
-            <Glyph name="chevron" size={15} weight={2.4} />
-          </button>
-        </div>
-      )}
-    </li>
+      {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
+        <li key={line} className="mg-system">
+          <Glyph name="clock" size={15} weight={2.1} />
+          <p>{line}</p>
+        </li>
+      ))}
+    </>
   );
 }
 
-function Bones() {
+/** Waiting for credits, pinned under Automatic messages while anything waits (sc-3932): not a conversation, so it never reads as one. */
+function HeldRow({
+  eventId,
+  held,
+  on,
+  onOpen,
+}: {
+  eventId: string;
+  held: readonly HeldMessage[];
+  on: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const line = heldListLine(held, t);
+  const title = t('eventMessages.held.waitingForCredits');
+
   return (
-    <div className="mg-pane is-loading" aria-hidden="true">
-      <span className="mg-bone-bubble is-right b1" />
-      <span className="mg-bone-bubble b2" />
+    <ul className="mg-rows">
+      <li>
+        <button
+          type="button"
+          className={on ? 'mg-row mg-held-row is-on' : 'mg-row mg-held-row'}
+          aria-label={`${title}, ${line}`}
+          aria-current={on ? 'true' : undefined}
+          data-focus="row:held"
+          onClick={onOpen}
+        >
+          <ClockMark eventId={eventId} />
+          <span className="desk-row-words">
+            <span className="desk-row-title">
+              <span className="desk-row-name">{title}</span>
+            </span>
+            <span className="desk-row-line">{line}</span>
+          </span>
+        </button>
+      </li>
+    </ul>
+  );
+}
+
+/** The queue in the order held, which is the order it is tried; no row is numbered or marked next (Decided, 6 Dec). Above it, the way past for whoever reads it. */
+function HeldPane({
+  event,
+  held,
+  titleOf,
+}: {
+  event: OrganisationEvent;
+  held: readonly HeldMessage[];
+  titleOf: (one: HeldMessage) => string;
+}) {
+  const { t } = useTranslation();
+  const state = useSessionState();
+  const session = state.status === 'signedIn' ? state.session : null;
+  const adds =
+    session != null &&
+    session.organisation?.id === event.organisationId &&
+    can(session, 'billing.manage');
+  const title = t('eventMessages.held.waitingForCredits');
+
+  return (
+    <div className="mg-in is-reached">
+      <header className="mg-head">
+        <ClockMark eventId={event.id} size={44} />
+        <div className="mg-head-words">
+          <h2 tabIndex={-1} data-focus="heading">
+            {title}
+          </h2>
+          <p>{heldListLine(held, t)}</p>
+        </div>
+        <PaneBell />
+      </header>
+      <div className="mg-reached-body">
+        <p className="mg-reached-line">{t('eventMessages.held.inOrder')}</p>
+        <div className="mg-held-past">
+          {adds ? (
+            <Link className="button mg-held-add" to="/app/settings/plan-and-billing">
+              {t('eventMessages.addCredits')}
+            </Link>
+          ) : (
+            <AskOwner event={event} />
+          )}
+        </div>
+        <ol className="mg-people" aria-label={title}>
+          {held.map((one) => {
+            const name = one.guestName ?? '';
+
+            return (
+              <li key={one.id} className="mg-person">
+                <span className="mg-avatar is-40" aria-hidden="true">
+                  {initials(name)}
+                </span>
+                <div className="mg-person-words">
+                  <p className="mg-person-name">{name}</p>
+                  <p className="mg-held-line">
+                    <DeliveryMark kind="held" />
+                    <span>
+                      <strong>
+                        {t(one.channel === 'sms' ? 'eventMessages.sms' : 'eventMessages.whatsApp')}
+                      </strong>
+                      {` · ${titleOf(one)}`}
+                    </span>
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
+}
+
+function heldTitle(one: HeldMessage, messages: readonly GuestMessageRow[], t: TFunction): string {
+  if (one.automatic != null)
+    return t('eventMessages.held.fromAutomatic', {
+      name: one.automatic === 'reminders' ? t('eventMessages.automatic.reminders') : one.automatic,
+    });
+  const message = messages.find((row) => row.id === one.messageId);
+
+  return message == null ? '' : titleOf(message, t);
 }
 
 type ReachPart = { group: ReceiptGroup; count: number };
@@ -3472,6 +4065,12 @@ function DeliveryMark({ kind }: { kind: Mark }) {
         <Glyph name="slash" size={14} weight={2.2} />
       </span>
     );
+  if (kind === 'held')
+    return (
+      <span className="mg-mark is-held" aria-hidden="true">
+        <Glyph name="clock" size={14} weight={2.4} />
+      </span>
+    );
 
   return <span className={`mg-mark is-${kind}`} aria-hidden="true" />;
 }
@@ -3519,6 +4118,7 @@ function ReachedPane({
           <Glyph name="back" size={17} weight={2.4} />
           {titleOf(message, t)}
         </button>
+        <PaneBell top />
       </div>
       <div className="mg-reached-body">
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
@@ -3540,7 +4140,12 @@ function ReachedPane({
                   <p className="mg-person-name">{name}</p>
                   <ul className="mg-person-lines">
                     {lines.map((delivery) => (
-                      <ReachedLine key={delivery.channel} delivery={delivery} texted={texted} />
+                      <ReachedLine
+                        key={delivery.channel}
+                        delivery={delivery}
+                        texted={texted}
+                        timeZone={desk.event.timeZone}
+                      />
                     ))}
                   </ul>
                 </div>
@@ -3553,31 +4158,47 @@ function ReachedPane({
   );
 }
 
+/** A paid message Soirely stopped before it went: too late for credits (sc-3946), or its credits given back after 24 hours (sc-127811). It reads with no time after it. */
+function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null {
+  if (delivery.state !== 'not_sent') return null;
+  if (delivery.reason === 'too_late') return t('eventMessages.notSentTooLate');
+  if (delivery.reason === 'stopped_after_24h') return t('eventMessages.notSentStoppedAfterADay');
+  return null;
+}
+
 /** One way a guest was told: its state, why, when, and the address it went to. */
-function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; texted: boolean }) {
+function ReachedLine({
+  delivery,
+  texted,
+  timeZone,
+}: {
+  delivery: GuestMessageDelivery;
+  texted: boolean;
+  timeZone: string;
+}) {
   const { t } = useTranslation();
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
-  const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
-  const stated = waiting
-    ? t('eventMessages.heldForCredits')
-    : late
-      ? t('eventMessages.notSentTooLate')
-      : null;
+  const ended = endedWords(delivery, t);
+  const stated = waiting ? t('eventMessages.heldForCredits') : ended;
   const byWhatsApp = delivery.channel === 'whatsapp';
   const why =
     stated != null
       ? null
       : smsFailed(delivery)
         ? smsFailureWords(delivery.reason, delivery.code, t)
-        : delivery.state === 'not_sent'
-          ? notSentWords(delivery.channel, delivery.reason, t)
-          : byWhatsApp
-            ? null
-            : providerWords(delivery.state, delivery.code, t);
-  const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
+        : whatsAppFailed(delivery)
+          ? null
+          : delivery.state === 'not_sent'
+            ? notSentWords(delivery.channel, delivery.reason, t)
+            : byWhatsApp
+              ? null
+              : providerWords(delivery.state, delivery.code, t);
+  const untimed =
+    (byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent')) ||
+    delivery.reason === 'stopped_after_24h';
   const lines = [
     why,
-    delivery.at == null || untimed ? null : whenWords(delivery.at),
+    delivery.at == null || untimed ? null : whenWords(delivery.at, timeZone),
     'address' in delivery && !byWhatsApp
       ? (delivery.address ??
         (delivery.reason === 'no_address'
@@ -3590,7 +4211,7 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
     <li>
       <DeliveryMark
         kind={
-          smsFailed(delivery)
+          smsFailed(delivery) || whatsAppFailed(delivery)
             ? 'bounced'
             : byWhatsApp && delivery.reason === 'opted_out'
               ? 'optout'
@@ -3605,7 +4226,7 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
   );
 }
 
-/** A line's bold words. A WhatsApp line, and each line of a send with a text, names its channel; a text or a WhatsApp message that bounced reads Failed (sc-3946, sc-110578). */
+/** A line's bold words. A WhatsApp line, and each line of a send with a text, names its channel; a text or a WhatsApp message that was tried and failed reads Failed (sc-3946, sc-110578, sc-132216). */
 function lineWords(
   delivery: GuestMessageDelivery,
   stated: string | null,
@@ -3620,7 +4241,7 @@ function lineWords(
 
 function stateKey(delivery: GuestMessageDelivery) {
   if (smsFailed(delivery)) return 'receipt.failed';
-  if (delivery.state === 'bounced' && delivery.channel === 'whatsapp') return 'stateFailed';
+  if (whatsAppFailed(delivery)) return 'stateFailed';
 
   return DELIVERY_STATE_KEY[delivery.state];
 }
@@ -3674,6 +4295,7 @@ function AutomaticSentPane({
             {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
           </p>
         </div>
+        <PaneBell />
       </header>
       <div className="mg-reached-body">
         <p className="mg-reached-line">{t('eventMessages.automatic.sentWhat')}</p>
@@ -3684,14 +4306,14 @@ function AutomaticSentPane({
             {t('eventMessages.loadFailed')}
           </p>
         ) : (
-          <SentReceipt send={send} />
+          <SentReceipt send={send} timeZone={event.timeZone} />
         )}
       </div>
     </div>
   );
 }
 
-function SentReceipt({ send }: { send: AutomaticSendDetails }) {
+function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: string }) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
@@ -3731,7 +4353,7 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
             </h4>
             <ul className="mg-people">
               {guests.map((lines) => (
-                <SentTo key={lines[0]?.guestId} lines={lines} />
+                <SentTo key={lines[0]?.guestId} lines={lines} timeZone={timeZone} />
               ))}
             </ul>
           </section>
@@ -3742,7 +4364,7 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
+function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
   const name = lines[0]?.name ?? '';
 
   return (
@@ -3754,7 +4376,7 @@ function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
         <p className="mg-person-name">{name}</p>
         <ul className="mg-person-lines">
           {lines.map((delivery) => (
-            <SentLine key={delivery.channel} delivery={delivery} />
+            <SentLine key={delivery.channel} delivery={delivery} timeZone={timeZone} />
           ))}
         </ul>
       </div>
@@ -3763,19 +4385,19 @@ function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
 }
 
 /** A channel's line: its state and why, or when it reached them; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
-function SentLine({ delivery }: { delivery: GuestMessageDelivery }) {
+function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; timeZone: string }) {
   const { t } = useTranslation();
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
   const morning = queued && delivery.waitsForMorning === true;
-  const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
+  const ended = endedWords(delivery, t);
   const failedText = smsFailed(delivery);
   const word = morning
     ? channel
     : queued && delivery.held === 'credits'
       ? `${channel} · ${t('eventMessages.heldForCredits')}`
-      : late
-        ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+      : ended != null
+        ? `${channel} · ${ended}`
         : failedText
           ? `${channel} · ${t('eventMessages.receipt.failed')}`
           : [
@@ -3786,14 +4408,14 @@ function SentLine({ delivery }: { delivery: GuestMessageDelivery }) {
             ].join(' · ');
   const why = morning
     ? t('eventMessages.waitingUntil', { time: morningTime() })
-    : late || (queued && delivery.held === 'credits')
+    : ended != null || (queued && delivery.held === 'credits')
       ? null
       : failedText
         ? smsFailureWords(delivery.reason, delivery.code, t)
         : delivery.state === 'not_sent'
           ? notSentWords(delivery.channel, delivery.reason, t)
           : (providerWords(delivery.state, delivery.code, t) ??
-            (delivery.at == null || queued ? null : timeWords(delivery.at)));
+            (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
   const mark: Mark = failedText
     ? 'bounced'
     : delivery.state === 'not_sent'

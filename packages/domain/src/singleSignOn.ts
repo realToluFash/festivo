@@ -1,19 +1,30 @@
-/** Single sign-on's rules (sc-610), run by both clients. Typed structurally on `@soirely/api-client`'s shapes. */
+/** Single sign-on's rules (sc-610, sc-107455), run by both clients. Typed structurally on `@soirely/api-client`'s shapes. */
 
 export const SSO_NAME_MAX = 40;
 
+export type SsoProtocol = 'saml' | 'oidc';
+
+/** How a SAML provider's metadata arrives: by its URL, or as the file the Owner uploads (sc-107455). */
+export type SsoMetadataWay = 'url' | 'file';
+
 export interface SsoDraft {
+  protocol: SsoProtocol | null;
   name: string;
+  way: SsoMetadataWay;
+  metadataUrl: string;
+  metadataFile: { name: string; xml: string } | null;
   issuer: string;
   clientId: string;
   clientSecret: string;
 }
 
-export type SsoFieldKey = keyof SsoDraft;
+export type SsoFieldKey = 'name' | 'metadata' | 'issuer' | 'clientId' | 'clientSecret';
 
 export type SsoFaultKey =
   | 'sso.nameBlank'
   | 'sso.nameLong'
+  | 'sso.metadataBlank'
+  | 'sso.metadataShape'
   | 'sso.issuerBlank'
   | 'sso.issuerShape'
   | 'sso.clientIdBlank'
@@ -21,16 +32,39 @@ export type SsoFaultKey =
 
 export type SsoFaults = Partial<Record<SsoFieldKey, SsoFaultKey | undefined>>;
 
-export const emptySsoDraft: SsoDraft = { name: '', issuer: '', clientId: '', clientSecret: '' };
+export const emptySsoDraft: SsoDraft = {
+  protocol: null,
+  name: '',
+  way: 'url',
+  metadataUrl: '',
+  metadataFile: null,
+  issuer: '',
+  clientId: '',
+  clientSecret: '',
+};
 
-export const SSO_FIELDS: readonly SsoFieldKey[] = ['name', 'issuer', 'clientId', 'clientSecret'];
+const FIELDS: Record<SsoProtocol, readonly SsoFieldKey[]> = {
+  saml: ['name', 'metadata'],
+  oidc: ['name', 'issuer', 'clientId', 'clientSecret'],
+};
 
-/** What the form says before it sends: a blank, a name past 40, an address that is not a web address. Whether an http issuer is on the stack's sandbox list is the server's call. */
+/** The fields a protocol's form shows, in the order Save looks for the first fault. */
+export function ssoFieldsOf(protocol: SsoProtocol | null): readonly SsoFieldKey[] {
+  return protocol == null ? [] : FIELDS[protocol];
+}
+
+/** What the form says before it sends: a blank, a name past 40, an address that is not a web address. Whether an http issuer is on the stack's sandbox list is the server's call; metadata comes only over https. */
 export function ssoFaultKey(draft: SsoDraft, field: SsoFieldKey): SsoFaultKey | null {
+  if (!ssoFieldsOf(draft.protocol).includes(field)) return null;
+
   switch (field) {
     case 'name':
       if (draft.name.trim() === '') return 'sso.nameBlank';
       return [...draft.name.trim()].length > SSO_NAME_MAX ? 'sso.nameLong' : null;
+    case 'metadata':
+      if (draft.way === 'file') return draft.metadataFile == null ? 'sso.metadataBlank' : null;
+      if (draft.metadataUrl.trim() === '') return 'sso.metadataBlank';
+      return /^https:\/\/\S+$/iu.test(draft.metadataUrl.trim()) ? null : 'sso.metadataShape';
     case 'issuer':
       if (draft.issuer.trim() === '') return 'sso.issuerBlank';
       return /^https?:\/\/\S+$/iu.test(draft.issuer.trim()) ? null : 'sso.issuerShape';
@@ -43,7 +77,7 @@ export function ssoFaultKey(draft: SsoDraft, field: SsoFieldKey): SsoFaultKey | 
 
 export function ssoFaultsOf(draft: SsoDraft): SsoFaults {
   return Object.fromEntries(
-    SSO_FIELDS.flatMap((field) => {
+    ssoFieldsOf(draft.protocol).flatMap((field) => {
       const fault = ssoFaultKey(draft, field);
 
       return fault == null ? [] : [[field, fault]];
@@ -51,21 +85,71 @@ export function ssoFaultsOf(draft: SsoDraft): SsoFaults {
   );
 }
 
-export function ssoInputOf({ name, issuer, clientId, clientSecret }: SsoDraft) {
+export type SsoInput =
+  | { protocol: 'saml'; name: string; metadataUrl: string }
+  | { protocol: 'saml'; name: string; metadataXml: string; metadataFileName: string }
+  | { protocol: 'oidc'; name: string; issuer: string; clientId: string; clientSecret: string };
+
+/** What Save sends: a SAML provider's metadata by its URL or as its file, or an OpenID Connect provider's client. */
+export function ssoInputOf(draft: SsoDraft): SsoInput {
+  const name = draft.name.trim();
+
+  if (draft.protocol === 'saml')
+    return draft.way === 'file' && draft.metadataFile != null
+      ? {
+          protocol: 'saml',
+          name,
+          metadataXml: draft.metadataFile.xml,
+          metadataFileName: draft.metadataFile.name,
+        }
+      : { protocol: 'saml', name, metadataUrl: draft.metadataUrl.trim() };
+
   return {
-    protocol: 'oidc' as const,
-    name: name.trim(),
-    issuer: issuer.trim(),
-    clientId: clientId.trim(),
-    clientSecret,
+    protocol: 'oidc',
+    name,
+    issuer: draft.issuer.trim(),
+    clientId: draft.clientId.trim(),
+    clientSecret: draft.clientSecret,
   };
+}
+
+/** The line under a saved provider's name: where its SAML metadata came from, or its issuer. */
+export function ssoProviderLine(provider: {
+  protocol: SsoProtocol;
+  way: SsoMetadataWay;
+  url: string | null;
+  file: string | null;
+  issuer: string | null;
+}): string {
+  if (provider.protocol === 'oidc') return provider.issuer ?? '';
+
+  return (provider.way === 'file' ? provider.file : provider.url) ?? '';
+}
+
+export type SsoOurKey = 'sso.entityId' | 'sso.replyUrl' | 'sso.metadataUrl' | 'sso.redirectUrl';
+
+/** What the Owner gives the provider, labelled: three addresses for SAML, one for OpenID Connect. */
+export function ssoOurValues(
+  ours: {
+    saml: { entityId: string; replyUrl: string; metadataUrl: string };
+    oidc: { redirectUrl: string };
+  },
+  protocol: SsoProtocol,
+): { key: SsoOurKey; value: string }[] {
+  return protocol === 'saml'
+    ? [
+        { key: 'sso.entityId', value: ours.saml.entityId },
+        { key: 'sso.replyUrl', value: ours.saml.replyUrl },
+        { key: 'sso.metadataUrl', value: ours.saml.metadataUrl },
+      ]
+    : [{ key: 'sso.redirectUrl', value: ours.oidc.redirectUrl }];
 }
 
 /** The API's first violation that names a field the form has. */
 export function ssoRefusedField(
   violations: readonly { propertyPath: string; message: string }[] | undefined,
 ): { field: SsoFieldKey; words: string } | null {
-  const fields: readonly string[] = SSO_FIELDS;
+  const fields: readonly string[] = [...FIELDS.saml, ...FIELDS.oidc];
   const violation = violations?.find((one) => fields.includes(one.propertyPath));
 
   return violation == null
@@ -141,6 +225,7 @@ export type SsoStatusKey =
   | 'sso.testingLine'
   | 'sso.testWorked'
   | 'sso.testWorkedLine'
+  | 'sso.testWorkedLineNoName'
   | 'sso.testFailed'
   | 'sso.providerSaid'
   | 'sso.fixThere'
@@ -208,10 +293,10 @@ export function ssoStatusView(
         kind: 'passed',
         word: 'sso.testWorked',
         lines: [
-          line('sso.testWorkedLine', {
+          line(page.testedName?.trim() ? 'sso.testWorkedLine' : 'sso.testWorkedLineNoName', {
             ...words,
             email: page.testedEmail ?? '',
-            name: page.testedName ?? '',
+            name: page.testedName?.trim() ?? '',
             time: page.tested ?? '',
           }),
         ],

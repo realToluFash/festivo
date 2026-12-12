@@ -7,7 +7,7 @@ import {
 } from './MessagesSample.ts';
 import type { ChannelKey } from './MessagesWords.ts';
 import { QUIET_UNTIL } from './NoticeStates.ts';
-import { FAILED_REASON, type Quiet, SMSW, saySms } from './SmsWords.ts';
+import { FAILED_REASON, NO_COUNTRY_PRICE, type Quiet, SMSW, saySms } from './SmsWords.ts';
 
 export const SMS_STATES = [
   'smsLine',
@@ -16,6 +16,7 @@ export const SMS_STATES = [
   'checkNow',
   'reachedSmsFailed',
   'previewFirstText',
+  'sendNowQuiet',
 ] as const;
 
 export type SmsState = (typeof SMS_STATES)[number];
@@ -28,6 +29,7 @@ const CLOCKS: Partial<Record<SmsState, string>> = {
   checkQuiet: QUIET_NOW,
   checkQuietBoth: QUIET_NOW,
   checkNow: HAPPENING_NOW,
+  sendNowQuiet: QUIET_NOW,
 };
 
 export function smsStart(state: string | null): { clock?: string; smsFailed?: boolean } {
@@ -55,6 +57,7 @@ export function smsHead(count: SmsCount): string {
 
 export function failedReason(code: string | null): string {
   if (code == null) return SMSW.noReason;
+  if (code === NO_COUNTRY_PRICE) return SMSW.noCountryPrice;
   const reason = FAILED_REASON[code];
 
   return reason == null ? saySms.noReason(code) : reason(code);

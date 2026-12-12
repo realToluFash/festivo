@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { BellBody, type BellRowData } from '../../components/BellParts.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -168,7 +168,7 @@ export function SettingsLink({
 }) {
   const { t } = useTranslation();
   const label = t('notifications.settings');
-  const pieces = piecesOfLine(label);
+  const pieces = piecesOfLine(label, Platform.OS);
   const start = settingsStart(scale);
   const key = `${start}|${label}`;
   const [room, setRoom] = useState(0);
@@ -224,7 +224,7 @@ export function SettingsLink({
 function EmptySentence({ scale, onDrawn }: { scale: number; onDrawn: (drawn: string) => void }) {
   const { t } = useTranslation();
   const sentence = t('notifications.empty');
-  const pieces = piecesOfLine(sentence);
+  const pieces = piecesOfLine(sentence, Platform.OS);
   const start = emptyStart(scale);
   const key = `${start}|${sentence}`;
   const [room, setRoom] = useState(0);

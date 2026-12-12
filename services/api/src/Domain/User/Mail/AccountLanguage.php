@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Mail;
 
+use App\Entity\CueTextNumber;
 use App\Entity\PhoneNumber;
 use App\Entity\PhoneSignIn;
 use App\Entity\TextableContact;
@@ -40,7 +41,7 @@ final readonly class AccountLanguage
     {
         return match (true) {
             $contact instanceof PhoneNumber => $this->of($contact->getUser()),
-            $contact instanceof PhoneSignIn => SupportedLocales::narrow($contact->getLocale()),
+            $contact instanceof PhoneSignIn, $contact instanceof CueTextNumber => SupportedLocales::narrow($contact->getLocale()),
             default => SupportedLocales::narrow($this->translator->getLocale()),
         };
     }

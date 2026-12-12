@@ -36,6 +36,8 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 import { useServiceRoom } from './useServiceRoom.ts';
+import { MovedHere } from './MovedHere.tsx';
+import { servingTableName as tableName } from './servingTableName.ts';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
 import './service.css';
@@ -85,14 +87,6 @@ function slot(at: string): { time: string; context?: 'hour1' } {
   return { time, ...hourContext(time) };
 }
 
-function tableName(t: TFunction, { name, seats }: ServiceRoomTable): string {
-  if (name != null) return name;
-
-  return seats.length === 1
-    ? t('service.floor.seat', { seat: seats[0] })
-    : t('service.floor.seatRange', { first: seats[0], last: seats.at(-1) });
-}
-
 function useWords() {
   const { t, i18n } = useTranslation();
   const word = (name: string) => name.toLocaleLowerCase(i18n.language);
@@ -135,6 +129,7 @@ export function ServiceArea({ event }: { event: OrganisationEvent }) {
           </nav>
           {desk.bell}
         </div>
+        <MovedHere />
         {seen.kind === 'loading' && (
           <Skeleton words={t('service.run.loading')} shape="rows" rowHeight={56} rows={3} />
         )}
@@ -578,9 +573,16 @@ function Status({ freshness }: { freshness: Freshness }) {
   });
 
   return (
-    <div className="sf-status" role="status" data-offline={off || undefined}>
+    <div
+      className="sf-status"
+      role="status"
+      data-offline={off || undefined}
+      data-not-started={freshness.state === 'notStarted' || undefined}
+    >
       {off ? (
         <Glyph name="wifiOff" size={16} />
+      ) : freshness.state === 'notStarted' ? (
+        <Glyph name="info" size={16} />
       ) : (
         <span className="sf-status-dot" aria-hidden="true" />
       )}

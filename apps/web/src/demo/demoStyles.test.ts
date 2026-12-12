@@ -30,7 +30,7 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'dp',
-    sheets: [REFLOW, 'phone.css'],
+    sheets: [REFLOW, 'assistantPanel.css', 'phone.css'],
     part: 'the phone-fit desk (Events, Calendar, Vendors), which the one-column desk leaves to its own bar',
   },
   {
@@ -48,6 +48,7 @@ const SHARED: readonly Family[] = [
     sheets: [
       REFLOW,
       'arrivalNote.css',
+      'assistantPanel.css',
       'briefing.css',
       'budget.css',
       'budgetHome.css',
@@ -88,8 +89,10 @@ const SHARED: readonly Family[] = [
       'shareTables.css',
       'singleSignOn.css',
       'stations.css',
+      'supportOverride.css',
       'thankYou.css',
       WIDE,
+      'zonePicker.css',
     ],
     part: 'the desk (desk-row, desk-ask, desk-dialog) every desk board is built from',
   },
@@ -147,6 +150,7 @@ const SHARED: readonly Family[] = [
   {
     prefix: 'gs',
     sheets: [
+      'assistantPanel.css',
       'briefing.css',
       'guestGroups.css',
       'guestImport.css',
@@ -184,6 +188,7 @@ const SHARED: readonly Family[] = [
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
+      'messagesHeld.css',
       'messagesInvite.css',
       'messagesNotice.css',
       'messagesPreview.css',
@@ -244,6 +249,11 @@ const SHARED: readonly Family[] = [
     part: 'the Roster (Roster) from 961 to 1279 px',
   },
   {
+    prefix: 'sb',
+    sheets: ['supportBilling.css', 'supportOverride.css'],
+    part: 'the Billing page (SupportBilling) that Overrides sits on',
+  },
+  {
     prefix: 'sn',
     sheets: ['roster.css', 'schedule.css', 'stations.css'],
     part: 'Stations (Stations), whose cards the Roster and Schedule reuse',
@@ -267,6 +277,7 @@ const SHARED: readonly Family[] = [
     prefix: 'today',
     sheets: [
       REFLOW,
+      'assistantPanel.css',
       'budgetHome.css',
       'events.css',
       'guestsMany.css',

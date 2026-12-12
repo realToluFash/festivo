@@ -1,6 +1,13 @@
 import { initials } from '@soirely/domain';
-import { type ReactNode, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type ReactNode, useContext, useState } from 'react';
+import {
+  PixelRatio,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { SettingsSection } from '../kit/appNav.ts';
@@ -9,13 +16,16 @@ import { type Choice, inUse } from '../kit/personalisation.ts';
 import { schemeOf } from '../kit/schemes.ts';
 import { schemeAtLaunch, tokens } from '../theme/tokens.ts';
 import { breakableEmail } from '../kit/addressBreaks.ts';
+import { CHIP_PADDING, ROLE_CHIP, chipRoom } from '../layout/roleChip.ts';
+import { lineStart } from '../layout/textSize.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { CARD_PIECES, Confetti, Cover } from './Cover.tsx';
 import { Glyph } from './Glyph.tsx';
+import { RoleChipWords } from './RoleChipWords.tsx';
 import { SchemeTile } from './SchemeParts.tsx';
 import { Pill, Tile, TYPE } from './SettingsParts.tsx';
 import { SELECTED_ROW } from './SummaryRows.tsx';
-import { Text } from './Text.tsx';
+import { Text, TitleCap } from './Text.tsx';
 import { CappedWholeWords } from './Title.tsx';
 import { Glass } from './TodayCover.tsx';
 
@@ -79,6 +89,9 @@ export function PersonCard({
   // On a phone at the accessibility sizes the tile gives its room to the words (sc-37298).
   const largest = useAccessibilitySizes();
   const tileShown = size !== 'phone' || !largest;
+  const { fontScale } = useWindowDimensions();
+  const cap = useContext(TitleCap);
+  const [words, setWords] = useState(0);
   const role =
     person.role == null || person.organisation == null
       ? null
@@ -130,7 +143,10 @@ export function PersonCard({
             </Text>
           </View>
         )}
-        <View style={styles.personWords}>
+        <View
+          style={styles.personWords}
+          onLayout={(event) => setWords(event.nativeEvent.layout.width)}
+        >
           <Text
             size={look.name}
             weight="bold"
@@ -144,9 +160,12 @@ export function PersonCard({
           </Text>
           {role != null && (
             <Glass height={28} grows style={styles.roleChip}>
-              <CappedWholeWords size={13} weight="semibold" accessible={false} style={styles.white}>
-                {t('settings.personRole', role)}
-              </CappedWholeWords>
+              <RoleChipWords
+                line={t('settings.personRole', role)}
+                start={lineStart(ROLE_CHIP, fontScale, cap ?? Infinity, Infinity)}
+                room={chipRoom(words, Platform.OS, PixelRatio.get())}
+                testID="settings.account.role"
+              />
             </Glass>
           )}
         </View>
@@ -398,7 +417,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInkOnDark,
   },
   personWords: { flex: 1, minWidth: 0, gap: 3, alignItems: 'flex-start' },
-  roleChip: { marginTop: tokens.spaceXs, paddingHorizontal: 11, paddingVertical: 5 },
+  roleChip: { marginTop: tokens.spaceXs, paddingHorizontal: CHIP_PADDING, paddingVertical: 5 },
   personChevron: { width: 36, justifyContent: 'center' },
   group: {
     borderRadius: tokens.space3xl,

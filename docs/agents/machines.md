@@ -59,6 +59,7 @@ repository because it describes the machine, not the project. The repository shi
 | `claudeVersion`, `onVersionDrift`         | the pinned CLI version, and `"warn"` (default) or `"stop"` when it drifts. See [Guards](README.md#guards-and-alerts)                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `dailyBudgetUsd`                          | no new worker once today's spend reaches it. Unset until the owner picks one                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `minFreeGb`                               | no new worker under this much free disk; 15 by default                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ignoredClaudeDirs`                       | Claude config folders sq leaves alone, such as `["~/.claude-work"]`: no role runs under one, and `sq web` neither lists it nor reads its login or usage                                                                                                                                                                                                                                                                                                                                                              |
 | `sliceMemoryMax`                          | what every worker on the machine may use between them, the cap on systemd's `soirely.slice`; `16G` by default. Raise it before adding roles, since each worker's own `memoryMax` counts against it                                                                                                                                                                                                                                                                                                                   |
 | `emulatorHost`                            | per tester role: the computer its Android emulator runs on, `"me@laptop"` or `{"ssh": "me@192.168.1.9", "name": "my-laptop", "gpu": "host", "sdk": "%LOCALAPPDATA%\\Android\\Sdk"}`. Unset, the emulator starts on this machine as always. A malformed value refuses only that role. See [An emulator on another computer](#an-emulator-on-another-computer)                                                                                                                                                         |
 | `chromeProfiles`                          | the Chrome profile folder of an account whose Chrome profile is not signed in to Google with that address, for a login from `sq web`: `{"qa@example.com": "Profile 3"}`. See [Claude accounts](#claude-accounts)                                                                                                                                                                                                                                                                                                     |
@@ -397,13 +398,15 @@ date. Ops never applies permissions: only the owner does (below). So ops is spli
 in `sq status` and the journal, and the other roles and the self-update carry on. Each minute, with no model, `sq run` checks the machine and files what it finds as
 ops work of its own kind, `machine`, in the queue `ops@<machine>`:
 
-| Check                                                   | Becomes                                                                                                                                                               |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| free disk under `minFreeGb`                             | urgent: free space so workers can start                                                                                                                               |
-| Docker's build cache over 20 GB (read every 30 minutes) | urgent: `just prune-build-cache`                                                                                                                                      |
-| once a day                                              | the sweep: disk, Docker, the stacks, the manager                                                                                                                      |
-| Docker Desktop's socket not answering                   | no work: the tick starts it itself (`open -a Docker` on a Mac, `systemctl --user start docker-desktop` on Linux), at most every 5 minutes, and says so in the journal |
-| free disk under twice `minFreeGb`                       | not urgent: the five largest workspace folders, the simulators and `~/.android/avd`, measured once a day                                                              |
+| Check                                                   | Becomes                                                                                                  |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| free disk under `minFreeGb`                             | urgent: free space so workers can start                                                                  |
+| Docker's build cache over 20 GB (read every 30 minutes) | urgent: `just prune-build-cache`                                                                         |
+| once a day                                              | the sweep: disk, Docker, the stacks, the manager                                                         |
+| Docker Desktop's socket not answering                   | no work: the tick starts it, then restarts it if it is still silent 5 minutes after that start           |
+| two probes in a row over 60 seconds                     | no work: the tick restarts Docker Desktop (probed at most every 5 minutes)                               |
+| a restart that mended neither                           | urgent: one `docker-desktop` item; no further restart while it is open                                   |
+| free disk under twice `minFreeGb`                       | not urgent: the five largest workspace folders, the simulators and `~/.android/avd`, measured once a day |
 
 - **Testers' `.qa/` is cleared once a day, with no model.** In each `soirely-qa<n>` here,
   an entry nothing has changed in for 3 days goes (14 days under a megabyte). Kept: the
@@ -412,11 +415,42 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   each sweep freed and where. An entry whose stories have all passed QA or are Done goes
   at the next sweep, whatever its age; so does a merged story's clean, pushed worktree
   (`README.md`, Guards and alerts).
-- **No Claude run starts Docker Desktop.** An app a run opens is quit when the run ends, so a
-  Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
-  minute tick runs outside every session and starts it instead; a run that finds Docker
-  down waits a tick or two. A paused machine (`sq pause`, here or everywhere) starts
-  nothing, so pause it to keep Docker quit.
+- **Docker Desktop's socket answers** only when `GET /_ping` over it returns 200 within 5
+  seconds. When it does not, the tick starts it, at most every 5 minutes, with
+  `open -a Docker` on a Mac and `systemctl --user start docker-desktop` on Linux. While it
+  does, the tick runs `docker run --rm busybox:1.36 true` at most every 5 minutes and gives
+  it 60 seconds. One probe that times out is only written in the journal: a busy engine can
+  hold one start for minutes.
+- **The tick restarts it** (quit and start, never a reset) when a start did not bring the
+  socket back or two probes in a row hung, at most once every 15 minutes, and says why in the
+  journal. A probe that finishes, a start and a restart each reset that count. While a Docker
+  build runs (`docker build`, `compose build`, `compose up --build` or `buildx bake` in the
+  process list), or the machine's one-minute load is over its number of cores, hung probes
+  restart nothing and file nothing until they have hung in a row for 20 minutes: a start under
+  a heavy build or on a busy machine is often slow, not stuck (sc-139038). If the check after a
+  restart fails too it files the item and leaves Desktop alone until ops closes it.
+- **On Linux a restart can leave dockerd exited.** After an unclean stop, and often after a
+  clean one, the VM's dockerd starts, logs `context deadline exceeded` and exits on its build
+  cache, and Desktop never starts it again. So a Linux restart first asks the VM's console
+  (`~/.docker/desktop/console.sock`) whether dockerd has exited, and if so moves
+  `/var/lib/docker/buildkit` to `buildkit.aside-<time>` and syncs. A socket still silent 5
+  minutes after a restart gets that once more, with one more restart, before the item is
+  filed. Only the build cache is lost; the folders set aside are small and stay until ops
+  removes them.
+- **A Linux Desktop running with no VM** (unit active, socket silent, no `qemu-system-*`
+  process for the user) is restarted, not started: a start does nothing to an active unit. The
+  tick does this even while the item is open, at most 3 times per item and 15 minutes apart, and
+  the journal says `1 of 3`; after the third it says so once and restarts nothing until ops closes
+  the item (sc-139150). A Linux host whose cpu or io `some avg60` in `/proc/pressure` is 25.00 or
+  more holds two hung probes like a build does, for 20 minutes, and so does one whose one-minute
+  load is over its cores. Every Linux hung-probe line gives both pressure figures and the load
+  and cores the hold used, so the thresholds can be tuned; a held line names a build first,
+  then a loaded host, then a busy machine.
+- **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
+  run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
+  minute tick runs outside every session and does it instead; a run that finds Docker
+  down waits a tick or two. A paused machine (`sq pause`, here or everywhere) probes,
+  starts and restarts nothing, so pause it to keep Docker quit.
 - **This machine's ops takes its machine work whoever holds the ops lease.** A machine
   without the lease runs ops for `ops@<machine>` items only.
 - **A full disk holds every other role, but not this.** The disk guard is the one hold
@@ -529,6 +563,24 @@ hand, since a mistake there stops the machine.
 - Without the token, Settings shows the values and offers no Save or Undo. Each save and
   undo is kept in `runs/controls.jsonl` with each field's old and new value.
 
+**Queue, on each role, shows everything that waits for it**, in the order it is claimed,
+under what its workers hold now, read from the machine that counts the role. Settings and
+Queue each open over the page and close with Close, Esc or a click outside.
+
+- **An item is moved by dragging it or with its arrows.** What the owner places is claimed
+  first, in that order, and stays there through every sync; everything down to the moved
+  item is placed with it, since an item's place holds only while what stands above it does.
+  Work sq derives later joins behind what was placed, in sq's own order, whatever its
+  priority. **Back to sq's order** forgets every place.
+- **The order is one role's.** An item offered to several roles, as a story is to every
+  developer, keeps sq's place in the others' queues.
+- **Add to queue gives the role work in the owner's own words**, about a story sq has
+  synced or about none. It is a work item of kind `owner`, first in sq's order, that no sync
+  retires; the role is shown the words, with the story when one is named, and finishes it
+  with `done` like any other. **Remove** takes it back while it still waits.
+- Without the token the queue is shown and nothing in it can be changed. Each change is
+  kept in `runs/controls.jsonl`.
+
 ## An emulator on another computer
 
 A tester's stack, bundler and worker stay on this machine; with `emulatorHost` set on its role,
@@ -547,6 +599,10 @@ unit and anything left on that port over there. If the session drops, the unit e
 Windows ends the emulator with it; the next `android` boots it again. An unreachable host
 fails within a minute, naming it; ssh waits up to 30 s for the handshake, which a host on
 Wi-Fi can take more than 10 s over.
+
+A busy host is slow, so `android` waits six minutes for its boot (three for a local one), and
+every Maestro run qa-env starts there gets `MAESTRO_DRIVER_STARTUP_TIMEOUT=120000`, unless the
+caller set its own.
 
 What the other computer needs, once:
 

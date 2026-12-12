@@ -90,7 +90,7 @@ export function tooCloseAt(upcoming: readonly Upcoming[], at: string): NoText[] 
 export function maskedNumber(e164: string, typedIn = ''): string {
   const country = phoneFields(e164)?.country ?? typedIn;
 
-  return `${callingCode(country) ?? ''} •••• ${e164.slice(-4)}`.trim();
+  return `${callingCode(country) ?? ''}\u00a0••••\u00a0${e164.slice(-4)}`.trim();
 }
 
 /** sc-62's form checks through its own `numberLine`; a number they pass is parsed only then, null when it can't be. */
@@ -111,11 +111,13 @@ export function capRefusal(today: number, ever: number): 'link' | 'today' | null
   return null;
 }
 
-export type Answer = 'ok' | 'suppressed' | 'unreachable' | 'credits' | 'expired' | 'noAnswer';
+export type Answer =
+  'ok' | 'suppressed' | 'country' | 'unreachable' | 'credits' | 'expired' | 'noAnswer';
 
 export const ANSWERS: readonly { value: Answer; name: string }[] = [
   { value: 'ok', name: 'As asked' },
   { value: 'suppressed', name: 'The number stopped texts (Send code)' },
+  { value: 'country', name: 'No SMS price for the number’s country (Send code)' },
   { value: 'unreachable', name: 'Neither channel reaches the number (Send code)' },
   { value: 'credits', name: 'The credits can’t cover the texts' },
   { value: 'expired', name: 'The code has expired (Turn on texts)' },
@@ -140,6 +142,7 @@ export const TEXT_ME_WORDS = {
   sending: 'Sending…',
   notNow: 'Not now',
   suppressed: `This number stopped texts from ${HOST}. Text START to the number they came from to allow them again.`,
+  noCountryPrice: 'Texts cannot be sent to this country. Keep this screen open.',
   today: 'Too many codes for this link today.',
   link: `Too many codes for this link. Ask ${HOST} for a new link.`,
   unreachable: (number: string) => `We couldn’t reach ${number}. Check the number.`,
@@ -181,7 +184,7 @@ export const TEXT_ME_WORDS = {
 export type Step =
   'off' | 'entering' | 'code' | 'unreachable' | 'kept' | 'cantSend' | 'stopped' | 'on';
 
-export type Refusal = 'suppressed' | 'today' | 'link';
+export type Refusal = 'suppressed' | 'country' | 'today' | 'link';
 
 export type CodeOpening = 'blank' | 'short' | 'wrong' | 'right' | 'expired' | 'exhausted';
 
@@ -283,6 +286,11 @@ export const TEXT_ME_STATES = {
     codesToday: 5,
     codesEver: 10,
   }),
+  country: state('4e Refused: no SMS price for the number’s country, Keep this screen open', {
+    step: 'entering',
+    typed: TYPED,
+    refusal: 'country',
+  }),
   code: state('5 Code: sent by WhatsApp, Send a new code counting down', {
     step: 'code',
     typed: TYPED,
@@ -341,6 +349,13 @@ export const TEXT_ME_STATES = {
     step: 'kept',
     on: ON,
     changing: true,
+  }),
+  changeCountry: state('7d Change number refused: no SMS price for the new number’s country', {
+    step: 'entering',
+    on: ON,
+    changing: true,
+    typed: TYPED,
+    refusal: 'country',
   }),
   stopped: state('8 Stopped: Texts stopped., Text me again', { step: 'stopped' }),
   cantSend: state('9 Can’t send, texts off: in place of Text me', { step: 'cantSend' }),

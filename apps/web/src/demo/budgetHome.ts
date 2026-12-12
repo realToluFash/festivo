@@ -25,6 +25,7 @@ export const WEB_STATES = [
   'zero_heads',
   'all_priced',
   'live_heads',
+  'one_figure',
   'not_live',
   'failed',
   'not_found',
@@ -85,6 +86,7 @@ export const CEILING_STATES = [
   'ceiling_no_costs',
   'rate_warning_category',
   'rate_down_while_over',
+  'rate_first_price',
 ] as const;
 
 export const MARGIN_STATES = [
@@ -178,6 +180,7 @@ export function sumLines(
 export function headsOf(state: string): Heads {
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
+  if (state === 'one_figure') return { coming: HEADS.coming, ifAllCome: HEADS.coming };
 
   return { coming: HEADS.coming, ifAllCome: HEADS.ifAllCome };
 }
@@ -224,7 +227,8 @@ export function ceilingsOf(state: string): Partial<Record<CeilingKey, number>> {
   if (state === 'ceiling_cleared_one') return { whole: 2200000, catering: 1300000 };
   if (state === 'ceiling_no_costs') return { ...CEILINGS, hire: 0, other: 50000 };
   if (state === 'ceiling_live_changed') return { ...CEILINGS, whole: 2400000 };
-  if (state === 'rate_warning_category') return { ...CEILINGS, whole: 2600000 };
+  if (state === 'rate_warning_category' || state === 'rate_first_price')
+    return { ...CEILINGS, whole: 2600000 };
   if (whole != null) return { ...CEILINGS, whole };
 
   return { ...CEILINGS };
@@ -424,6 +428,10 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       { to: at('zero_heads'), name: 'Nobody has said yes yet' },
       { to: at('all_priced'), name: 'Every cost priced' },
       { to: at('live_heads'), name: 'A live change: 2 more said yes' },
+      {
+        to: at('one_figure'),
+        name: 'Everybody has replied: one figure, Replies do not change this',
+      },
       { to: at('not_live'), name: 'Not live, with Try now' },
       { to: at('failed'), name: 'Did not load' },
       { to: at('not_found', { as: 'kemi' }), name: 'Can edit: not available (as Kemi)' },
@@ -501,6 +509,7 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       { to: at('rate_warning'), name: 'A rate that takes the event over its ceiling' },
       { to: at('rate_warning_category'), name: 'A rate that takes Catering over its ceiling' },
       { to: at('rate_down_while_over'), name: 'A rate lowered while over: no warning' },
+      { to: at('rate_first_price'), name: 'A first price that takes Flowers over its ceiling' },
       { to: at('ceiling_categories_only'), name: 'Category ceilings only, no whole event' },
       { to: at('ceiling_live_set'), name: 'Live: set in another tab' },
       { to: at('ceiling_live_changed'), name: 'Live: changed in another tab' },

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Enum\UsagePayer;
 use App\Enum\WhatsAppCategory;
 use DateTimeImmutable;
@@ -44,6 +45,10 @@ class UsageRecord
 
     #[ORM\Column(type: Types::BIGINT)]
     private int $quantity;
+
+    /** Fixed when metered, so a message keeps its line after its event is deleted (sc-134121). */
+    #[ORM\Column(type: Types::STRING, length: 20, enumType: UsageLine::class)]
+    private UsageLine $line;
 
     #[ORM\Column(type: Types::STRING, length: 2, nullable: true)]
     private ?string $country;
@@ -105,6 +110,7 @@ class UsageRecord
         int $creditsPerUnit,
         ?UsageReservation $reservation,
         bool $late,
+        UsageLine $line,
         ?self $corrects = null,
     ) {
         $this->id = Uuid::v7();
@@ -126,6 +132,7 @@ class UsageRecord
         $this->reservation = $reservation;
         $this->late = $late;
         $this->corrects = $corrects;
+        $this->line = $corrects?->getLine() ?? $line;
     }
 
     public function getId(): Uuid
@@ -161,6 +168,11 @@ class UsageRecord
     public function getQuantity(): int
     {
         return $this->quantity;
+    }
+
+    public function getLine(): UsageLine
+    {
+        return $this->line;
     }
 
     public function getCountry(): ?string

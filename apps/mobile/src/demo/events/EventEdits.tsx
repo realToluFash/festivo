@@ -18,6 +18,8 @@ import {
 import i18next from 'i18next';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 
+import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
+import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { SearchField } from '../../components/EventsSearch.tsx';
 import {
@@ -60,7 +62,6 @@ import { LONG_NOTE, ARRIVAL_NOTE, NOTE_WORDS, noteTooLong, savedNote } from './A
 import {
   CREDIT_TYPED,
   type CreditLanguage,
-  FRENCH_CREDIT,
   creditLanguageOf,
   isCreditState,
 } from './addressCredit.ts';
@@ -241,7 +242,7 @@ function DatesEdit(edit: EditProps) {
       ? endMovedLine(draftOf(event, saved), draftOf(event, CHANGED), locale, t)
       : null,
   );
-  const [zonesOpen, setZonesOpen] = useState(false);
+  const [zonesOpen, setZonesOpen] = useState(start === 'datesZone');
   const [elsewhere, setElsewhere] = useState(
     start === 'changedElsewhere' || start === 'showLatest',
   );
@@ -356,18 +357,29 @@ function DatesEdit(edit: EditProps) {
       <DatesView
         from={from}
         to={to}
-        zone={zone}
+        held={zone}
+        zone={heldZoneName(zone, ZONE_LISTS.en)}
         locale={locale}
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
         moved={moved}
-        zones={ZONES}
-        zonesOpen={zonesOpen}
-        onZonesOpen={setZonesOpen}
+        zonesOpen={false}
+        onZonesOpen={() => setZonesOpen((open) => !open)}
         onZone={setZone}
         onPickStart={pickStart}
         onPickEnd={pickEnd}
       />
+      {zonesOpen && (
+        <ZoneChoices
+          zones={ZONES}
+          value={zone}
+          testID="event.edit.dates.zone"
+          onPick={(one) => {
+            setZone(one);
+            setZonesOpen(false);
+          }}
+        />
+      )}
     </Shell>
   );
 }
@@ -563,7 +575,7 @@ export function VenueFields({
   const found = chosen == null && !down ? suggestionsFor(address) : [];
 
   useReadOut(found.length > 0 ? say.suggestionsBelow(found.length) : null);
-  const words = useCreditWords(credit);
+  const words = useCreditLanguage(credit);
 
   const fields = (
     <VenueFieldsView
@@ -611,14 +623,11 @@ export function VenueFields({
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
 }
 
-/** sc-80918: the French state shows the fields in French, with the credit in OpenStreetMap's own French wording until the linguist's lands. */
-function useCreditWords(language: CreditLanguage) {
-  const [words] = useState(() => {
-    if (language === 'en') return null;
-    const local = i18next.cloneInstance({ lng: language, forkResourceStore: true });
-    local.addResource(language, 'translation', 'eventForm.creditOsm', FRENCH_CREDIT);
-    return local;
-  });
+/** sc-141232: the French state shows the fields in French, and Google's logo as it is in English. */
+function useCreditLanguage(language: CreditLanguage) {
+  const [words] = useState(() =>
+    language === 'en' ? null : i18next.cloneInstance({ lng: language, forkResourceStore: true }),
+  );
   return words;
 }
 

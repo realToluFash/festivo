@@ -5,10 +5,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import en from '../i18n/locales/en.json';
 import {
   actionOf,
+  afterAnswer,
   answerOf,
   hoursWords,
   lineWords,
   recordedWords,
+  shownClock,
   timeWords,
 } from './shiftClock.ts';
 
@@ -61,23 +63,67 @@ describe('a tap on the card', () => {
 
   it('shows the card as recorded, and says so when nothing changed', () => {
     expect(
-      answerOf('in', { outcome: { outcome: 'recorded', clock: CARD, signedOut: false } }),
+      answerOf('in', CARD, { outcome: { outcome: 'recorded', clock: CARD, signedOut: false } }),
     ).toEqual({ kind: 'shown', clock: CARD, line: null });
     expect(
-      answerOf('in', { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
+      answerOf('in', CARD, { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
     ).toEqual({ kind: 'shown', clock: CARD, line: 'alreadyIn' });
     expect(
-      answerOf('out', { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
+      answerOf('out', CARD, { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
     ).toEqual({ kind: 'shown', clock: CARD, line: 'alreadyOut' });
   });
 
-  it('keeps the button as the retry with no connection, and reads the night again on a refusal', () => {
-    expect(answerOf('out', { error: new ApiUnreachableError() })).toEqual({
+  it('keeps the tapped card, its button the retry, with no connection, and reads the night again on a refusal', () => {
+    expect(answerOf('out', CARD, { error: new ApiUnreachableError() })).toEqual({
       kind: 'offline',
+      clock: CARD,
       line: 'offOut',
     });
+    const ready = { ...CARD, phase: 'ready' as const, clockedInAt: null };
+    expect(answerOf('in', ready, { error: new ApiUnreachableError() })).toEqual({
+      kind: 'offline',
+      clock: ready,
+      line: 'offIn',
+    });
     const conflict = new ApiError({ type: 'conflict', title: 'Conflict', status: 409 });
-    expect(answerOf('in', { error: conflict })).toEqual({ kind: 'reread' });
+    expect(answerOf('in', CARD, { error: conflict })).toEqual({ kind: 'reread' });
+  });
+
+  it('keeps Clock out after a Clock in and an offline Clock out, the night still read before them (#133183)', () => {
+    const ready = { ...CARD, phase: 'ready' as const, clockedInAt: null };
+    const readAt = 1_000;
+    const clockIn = afterAnswer(
+      answerOf('in', ready, { outcome: { outcome: 'recorded', clock: CARD, signedOut: false } }),
+      2_000,
+    );
+    expect(clockIn.reread).toBe(true);
+    const tappedIn = shownClock(ready, clockIn.tap, readAt);
+    expect(tappedIn).toEqual({ clock: CARD, line: null });
+
+    const clockOut = afterAnswer(
+      answerOf('out', CARD, { error: new ApiUnreachableError() }),
+      3_000,
+    );
+    expect(clockOut.reread).toBe(false);
+    const shown = shownClock(ready, clockOut.tap, readAt);
+    expect(shown).toEqual({ clock: CARD, line: 'offOut' });
+    expect(actionOf(CARD)).toBe('out');
+  });
+
+  it('gives way to the night once read after the tap, and drops the tap on a refusal', () => {
+    const out = { ...CARD, phase: 'closed' as const };
+    const recorded = afterAnswer(
+      answerOf('out', CARD, { outcome: { outcome: 'already', clock: out, signedOut: false } }),
+      2_000,
+    );
+    expect(shownClock(out, recorded.tap, 3_000)).toEqual({ clock: out, line: 'alreadyOut' });
+    expect(shownClock(CARD, recorded.tap, 3_000)).toEqual({ clock: CARD, line: null });
+    const conflict = new ApiError({ type: 'conflict', title: 'Conflict', status: 409 });
+    expect(afterAnswer(answerOf('out', CARD, { error: conflict }), 2_000)).toEqual({
+      tap: null,
+      reread: true,
+    });
+    expect(shownClock(null, null, 0)).toBeNull();
   });
 
   it('words its lines, each time by the weekday rule', () => {

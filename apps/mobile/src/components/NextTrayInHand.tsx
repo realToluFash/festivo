@@ -23,6 +23,8 @@ import { Glyph } from './Glyph.tsx';
 import { Initials } from './Initials.tsx';
 import { useNameColumn } from './NameColumn.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { ReadOut } from './ReadOut.tsx';
+import { Chip } from './station/StationParts.tsx';
 import { Text } from './Text.tsx';
 
 export type TrayStep =
@@ -156,6 +158,7 @@ export function NextTrayInHand({
 }) {
   const { t } = useTranslation();
   const paused = tray.tray.paused ?? null;
+  const given = tray.tray.given ?? null;
   const table = blockName(t, tray.table);
 
   return (
@@ -166,8 +169,22 @@ export function NextTrayInHand({
       <Text size={24} weight="bold" accessibilityRole="header">
         {t('service.next.trayTitle', { table, count: tray.plates.length })}
       </Text>
+      {given != null && (
+        <ReadOut words={t('service.next.givenLine', { table, lead: given.by.name })}>
+          <Text size={15} weight="semibold" testID="next.givenLine">
+            {t('service.next.givenLine', { table, lead: given.by.name })}
+          </Text>
+        </ReadOut>
+      )}
       {paused != null && (
-        <View style={styles.paused} testID="next.paused">
+        <ReadOut
+          words={t('service.next.pausedSince', {
+            time: clock(new Date(paused.at)),
+            name: paused.by.name,
+          })}
+          style={styles.paused}
+          testID="next.paused"
+        >
           <Glyph name="pause" size={16} ink={tokens.colorPausedText} />
           <Text size={15} weight="semibold" style={styles.pausedText}>
             {t('service.next.pausedSince', {
@@ -176,7 +193,7 @@ export function NextTrayInHand({
             })}
           </Text>
           <Waiting on={keptOn.has('pauseTray') || keptOn.has('carryOn')} />
-        </View>
+        </ReadOut>
       )}
       {tray.stage === 'atTable' ? (
         <AtTable
@@ -390,6 +407,42 @@ function ItemRow({
 
   const notOn = item.mark === 'notOn';
   const after = item.mark === 'bringAfter';
+  const runOut = item.runOut && item.mark == null;
+  const markNotOn = () =>
+    onStep({
+      kind: 'mark',
+      plateId: plate.plate.id,
+      key: item.key,
+      item: name,
+      mark: 'notOn',
+      who,
+    });
+
+  if (runOut) {
+    return (
+      <View style={styles.itemBox}>
+        <Pressable
+          onPress={markNotOn}
+          disabled={readOnly}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: readOnly }}
+          accessibilityLabel={t('service.runOut.markNotOnSaid', { item: name, who })}
+          style={[styles.item, { minHeight: side }]}
+          onLayout={column.onRow}
+          testID={`next.runOut.${key}`}
+        >
+          {column.measure}
+          <View style={nameColumn}>
+            <Text size={16} weight="semibold">
+              {name}
+            </Text>
+            <Waiting on={waiting} />
+          </View>
+          <Chip status="runOutOnPlate" />
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.itemBox, left && styles.itemLeft]}>
@@ -409,6 +462,9 @@ function ItemRow({
                 {t('service.next.stillToSettle')}
               </Text>
             </View>
+          )}
+          {item.instead != null && item.mark == null && (
+            <Chip status="instead" words={t('service.runOut.instead', { item: item.instead })} />
           )}
           <Waiting on={waiting} />
         </View>
@@ -464,6 +520,11 @@ function ItemRow({
           </View>
         )}
       </View>
+      {after && item.runOut && (
+        <Text size={14} style={styles.secondary}>
+          {t('service.runOut.owedChoice', { name: plate.guest.name ?? seatOf(t, plate) })}
+        </Text>
+      )}
       {notOn && !readOnly && (
         <View style={styles.resolve}>
           {canBringAfter(tray, plate.plate.id, item.key) ? (
@@ -484,7 +545,9 @@ function ItemRow({
             />
           ) : (
             <Text size={14} weight="semibold" style={styles.nothingElse}>
-              {t('service.next.nothingElse')}
+              {item.runOut
+                ? t('service.runOut.plateEmpty', { seat: seatOf(t, plate), item: name })
+                : t('service.next.nothingElse')}
             </Text>
           )}
           <SecondaryButton

@@ -14,17 +14,18 @@ import {
 
 // Developer 1 is the main checkout on the development ports. QA holds +10000 to +30000.
 // Only five whole steps fit under 65536, so the rest take half steps: no two development
-// ports are 5000 apart.
+// ports are 5000 apart. dev5, on the Mac, takes +5300: at +5000 Mercure would be on 8000.
 export const STACKS = {
   dev2: 40000,
   dev3: 25000,
   dev4: 35000,
+  dev5: 5300,
   lead: 45000,
   ops: 50000,
   l10n: 15000,
 };
 
-export const DEVELOPERS = [2, 3, 4];
+export const DEVELOPERS = [2, 3, 4, 5];
 
 export function roleConfig(role) {
   if (!Object.hasOwn(STACKS, role)) {

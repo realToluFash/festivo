@@ -2,6 +2,7 @@ import i18next from 'i18next';
 
 import { writtenTime } from './clock.ts';
 import type { DemoLink } from './settings.ts';
+import type { Change, Place, Slot } from './runMove.ts';
 
 /** The event's Schedule page (sc-3893, RunOfShow.dc.html on page e33): a table per place for each event day, and the item form. */
 export const SCHEDULE_EVENT = 'evt-wed-4';
@@ -170,6 +171,10 @@ export const RW = {
   unlinked: (title: string) => `${title} is no longer linked to a course.`,
   unlinkedWhy: 'Its course was removed from the menu. The item keeps its title and time.',
   dismiss: 'Dismiss',
+  notDismissed: {
+    offline: 'Not dismissed. Check your connection and try again.',
+    refused: 'Not dismissed. Try again in a moment.',
+  },
 } as const;
 
 const item = (
@@ -314,6 +319,53 @@ function wallOf(ms: number): string {
 /** An item is on the event day of its start; an event day runs from 05:00 to 05:00 (sc-3895, Decided 1 Nov). */
 export function dayOf(starts: string): string {
   return wallOf(wallMinutes(starts) - DAY_TURNS_AT * 3600_000).slice(0, 10);
+}
+
+export function minutesAt(wall: string): number {
+  return wallMinutes(wall) / 60_000;
+}
+
+export function wallAt(minutes: number): string {
+  return wallOf(minutes * 60_000);
+}
+
+export type Mark = 'done' | 'running' | 'skipped';
+
+/** The item's track for Move: its place on its event day, in order (sc-3894). */
+export function trackOf(
+  items: readonly Item[],
+  one: Item,
+  marks: Readonly<Record<string, Mark>> = {},
+): Slot[] {
+  const place = placeOf(one);
+
+  return itemsOn(items, dayOf(one.starts))
+    .filter((other) => placeOf(other) === place)
+    .map((other) => ({
+      id: other.id,
+      title: other.title,
+      start: minutesAt(other.starts),
+      length: other.lasts,
+      fixed: other.fixed,
+      started: marks[other.id] != null,
+    }));
+}
+
+/** A moved start stays within the event's times and on its own event day (sc-3894, Decided 11 Dec). */
+export function fitsOn(day: string): (start: number) => boolean {
+  return (start) => {
+    const wall = wallAt(start);
+
+    return wall >= EARLIEST && wall <= LATEST && dayOf(wall) === day;
+  };
+}
+
+export function withChanges(items: readonly Item[], changes: readonly Change[]): Item[] {
+  return items.map((one) => {
+    const change = changes.find((other) => other.id === one.id);
+
+    return change == null ? one : { ...one, starts: wallAt(change.to) };
+  });
 }
 
 export function endOf(one: Item): string {
@@ -577,6 +629,10 @@ export function windowLine(reader: Reader): string {
   return RW.window(dayAndTime(EARLIEST, reader), dayAndTime(LATEST, reader));
 }
 
+export function moveWindow(reader: Reader): string {
+  return `${dayAndTime(EARLIEST, reader)} and ${dayAndTime(LATEST, reader)}`;
+}
+
 export function check(form: Form, reader: Reader): Errors {
   const errors: Errors = {};
   const title = form.title.trim();
@@ -679,14 +735,32 @@ export interface ScheduleStart {
   unrestored: string | null;
   picking: boolean;
   failed: Failure | null;
-  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | null;
+  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | 'dismiss' | null;
   screens: ScreensStart | null;
   cues: CuesStart | null;
   courses: Course[];
   menuRead: boolean;
   courseOpen: boolean;
   moveTo: string | null;
-  unlinked: string | null;
+  unlinked: string[];
+  notDismissed: NotDismissed[];
+  failsNext: DismissFailure[];
+  /** sc-3894: the item whose Move is open, and the place chosen; `stale` once a 412 has come back. */
+  moving: { id: string; place: Place | null; stale: boolean } | null;
+  /** The schedule as someone else left it: the next Move press gets the 412 and this list. */
+  staleNext: Item[] | null;
+  moved: Change[] | null;
+  changedSince: string | null;
+  marks: Readonly<Record<string, Mark>>;
+}
+
+/** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
+export type DismissFailure = 'offline' | 'refused';
+
+/** A notice whose Dismiss failed, and why: its line shows under that notice only, until it ends (sc-134826). */
+export interface NotDismissed {
+  title: string;
+  why: DismissFailure;
 }
 
 /** Where Cue links opens (sc-3896). */
@@ -722,12 +796,43 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     menuRead: true,
     courseOpen: false,
     moveTo: null,
-    unlinked: null,
+    unlinked: [],
+    notDismissed: [],
+    failsNext: [],
+    moving: null,
+    staleNext: null,
+    moved: null,
+    changedSince: null,
+    marks: {},
     ...over,
   };
 }
 
 const speeches = (): Item => sampleItems().find((one) => one.id === 'speeches') as Item;
+
+/** sc-3898's notices for Dinner and Mains go out, both courses gone from the menu. */
+function twoUnlinked(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
+  return start({
+    items: linkedItems().map((one) =>
+      one.id === 'mains' || one.id === 'dinner' ? { ...one, course: null } : one,
+    ),
+    courses: sampleCourses().filter((one) => one.id !== 'k1' && one.id !== 'k2'),
+    unlinked: ['Dinner', 'Mains go out'],
+    ...over,
+  });
+}
+
+/** sc-3898's notice for Mains go out, its Dismiss just failed (sc-128276). */
+function unlinkedFailed(name: string, why: DismissFailure): ScheduleStart {
+  return start({
+    name,
+    items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
+    courses: sampleCourses().filter((one) => one.id !== 'k2'),
+    unlinked: ['Mains go out'],
+    notDismissed: [{ title: 'Mains go out', why }],
+    focus: 'dismiss',
+  });
+}
 
 /** One word wider than the page can give it: the Owner field takes 120 characters (sc-63743). */
 function ownedBy(owner: string, name: string): ScheduleStart {
@@ -762,6 +867,38 @@ function longCourse(name: string, label: string): ScheduleStart {
 }
 
 export const LONG_COURSE_NAMES = [LONG_FR, LONG_PT];
+
+const after = (id: string, title: string): Place => ({ kind: 'after', id, title });
+
+/** sc-3894: Speeches lasts 45 minutes now, as someone else saved it after the list was shown. */
+const speechesLonger = (): Item[] =>
+  sampleItems().map((one) => (one.id === 'speeches' ? { ...one, lasts: 45 } : one));
+
+/** sc-3894's refusal: a Saturday in the Garden where a long lunch moved earlier pushes the Farewell toast past the event's end. */
+function lateLunch(): Item[] {
+  return [
+    ...sampleItems(),
+    item('brunch', 'Brunch', '2026-11-07T11:00', 60, 'Garden', 'Ebele Nwosu', 'Venue'),
+    item('games', 'Lawn games', '2026-11-07T12:00', 120, 'Garden', 'Femi Ade', 'Host'),
+    item('toast', 'Farewell toast', '2026-11-07T14:00', 30, 'Garden', 'Ngozi Obi', 'Aunt'),
+    item('lunch', 'Long lunch', '2026-11-07T14:30', 120, 'Garden', 'Amara Eze', 'Kitchen'),
+  ];
+}
+
+const dinnerMoved = (): Change[] => [
+  {
+    id: 'speeches',
+    title: 'Speeches',
+    from: minutesAt('2026-11-06T19:15'),
+    to: minutesAt('2026-11-06T17:45'),
+  },
+  {
+    id: 'dinner',
+    title: 'Dinner',
+    from: minutesAt('2026-11-06T17:30'),
+    to: minutesAt('2026-11-06T18:15'),
+  },
+];
 
 const STATES = {
   populated: () => start({ name: 'Friday, three places' }),
@@ -941,7 +1078,59 @@ const STATES = {
       name: 'Main removed from the menu: Mains go out no longer linked',
       items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
       courses: sampleCourses().filter((one) => one.id !== 'k2'),
-      unlinked: 'Mains go out',
+      unlinked: ['Mains go out'],
+    }),
+  dismissOffline: () =>
+    unlinkedFailed('Dismiss with no connection: the notice stays and says so', 'offline'),
+  dismissRefused: () =>
+    unlinkedFailed('Dismiss refused by the server: the notice stays and says so', 'refused'),
+  dismissRefusedAgain: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss again: it is refused again, a new line that is read again, then goes through',
+        'refused',
+      ),
+      failsNext: ['refused'],
+    }),
+  dismissFails: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss: it fails once with no connection, then goes through',
+        'offline',
+      ),
+      notDismissed: [],
+      failsNext: ['offline'],
+      focus: null,
+    }),
+  dismissTwo: () =>
+    twoUnlinked({
+      name: 'Two notices: the line only under the one whose Dismiss failed',
+      notDismissed: [{ title: 'Dinner', why: 'offline' }],
+      focus: 'dismiss',
+    }),
+  dismissTwoFailed: () =>
+    twoUnlinked({
+      name: 'Two notices, both Dismiss failed: each keeps its own line (press Mains go out’s Dismiss: it fails with no connection, then goes through)',
+      notDismissed: [
+        { title: 'Mains go out', why: 'refused' },
+        { title: 'Dinner', why: 'offline' },
+      ],
+      failsNext: ['offline'],
+      focus: 'dismiss',
+    }),
+  dismissTwoFails: () =>
+    twoUnlinked({
+      name: 'Press Dismiss on Mains go out (refused), then on Dinner (no connection): each keeps its own line, then presses go through',
+      failsNext: ['refused', 'offline'],
+    }),
+  dismissFormOpen: () =>
+    start({
+      ...unlinkedFailed(
+        'Dismiss failed with an item’s form open, at desktop width: the form says nothing',
+        'offline',
+      ),
+      panel: { kind: 'edit', id: 'speeches' },
+      form: formOf(speeches()),
     }),
   courseLongFr: () => longCourse(LONG_FR, 'A long course name, cut short on the row, in fr-FR'),
   courseLongPt: () => longCourse(LONG_PT, 'A long course name, cut short on the row, in pt-BR'),
@@ -983,6 +1172,69 @@ const STATES = {
     start({
       name: 'No item has an owner: no Cue links offered',
       items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
+    }),
+  movePlaces: () =>
+    start({
+      name: 'Move on Dinner: the places on the Ballroom’s track',
+      moving: { id: 'dinner', place: null, stale: false },
+    }),
+  moveChanges: () =>
+    start({
+      name: 'Dinner After Speeches: the list of changed times, Move and Cancel · Esc',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+    }),
+  moveCollision: () =>
+    start({
+      name: 'Speeches After Dancing: First dance keeps its fixed time, and the collision flag',
+      moving: { id: 'speeches', place: after('dancing', 'Dancing'), stale: false },
+    }),
+  moveStaleNext: () =>
+    start({
+      name: 'Dinner After Speeches, someone changes Speeches first: press Move for the 412',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+      staleNext: speechesLonger(),
+    }),
+  moveStale: () =>
+    start({
+      name: 'The 412: the list again as the schedule now stands, Move and Cancel · Esc',
+      items: speechesLonger(),
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: true },
+    }),
+  moveOutside: () =>
+    start({
+      name: 'Long lunch After Brunch: Farewell toast would start after the event, Cancel · Esc only',
+      items: lateLunch(),
+      day: DAYS[2],
+      moving: { id: 'lunch', place: after('brunch', 'Brunch'), stale: false },
+    }),
+  moveMoved: () =>
+    start({
+      name: '2 items moved, with Undo for 10 seconds',
+      items: withChanges(sampleItems(), dinnerMoved()),
+      moved: dinnerMoved(),
+    }),
+  moveUndoRefused: () =>
+    start({
+      name: '2 items moved, Speeches edited since: Undo restores nothing and says so',
+      items: withChanges(sampleItems(), dinnerMoved()),
+      moved: dinnerMoved(),
+      changedSince: 'Speeches',
+    }),
+  moveUnderWay: () =>
+    start({
+      name: 'On the night: Dinner done, Speeches running, so places begin after Speeches',
+      marks: { entrance: 'done', dinner: 'done', speeches: 'running' },
+    }),
+  moveLate: () =>
+    start({
+      name: 'Later on the night: First dance skipped, Dancing running, so Late food has no place',
+      marks: {
+        entrance: 'done',
+        dinner: 'done',
+        speeches: 'done',
+        dance: 'skipped',
+        dancing: 'running',
+      },
     }),
 } satisfies Record<string, () => ScheduleStart>;
 
@@ -1054,11 +1306,57 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'courseUnlinked',
         ] as const
       ).map(link),
+      ...(
+        [
+          'dismissOffline',
+          'dismissRefused',
+          'dismissRefusedAgain',
+          'dismissFails',
+          'dismissTwo',
+          'dismissTwoFailed',
+          'dismissTwoFails',
+          'dismissFormOpen',
+        ] as const
+      ).map(link),
+      {
+        to: scheduleAt('dismissOffline'),
+        name: 'Dismiss failed at 320 CSS px: the line wraps under the notice (narrow the window)',
+      },
+      {
+        to: scheduleAt('dismissTwoFailed'),
+        name: 'Both Dismiss failed at 320 CSS px: each line wraps under its own notice (narrow the window)',
+      },
       { to: scheduleAt('courseLongFr', 'locale=fr-FR'), name: STATES.courseLongFr().name },
       { to: scheduleAt('courseLongPt', 'locale=pt-BR'), name: STATES.courseLongPt().name },
       {
         to: scheduleAt('coursePicker'),
         name: 'The course list as a sheet at 40rem and under (narrow the window)',
+      },
+    ],
+  },
+  {
+    name: 'Move, with the places, the changed times and Undo (sc-3894)',
+    states: [
+      { to: scheduleAt('populated'), name: 'Drag a Ballroom row by its handle onto another row' },
+      ...(
+        [
+          'movePlaces',
+          'moveChanges',
+          'moveCollision',
+          'moveStaleNext',
+          'moveStale',
+          'moveOutside',
+          'moveMoved',
+          'moveUndoRefused',
+          'moveUnderWay',
+          'moveLate',
+        ] as const
+      ).map(link),
+      { to: scheduleAt('readOnly'), name: 'Read only: no Move and no handle' },
+      { to: scheduleAt('movePlaces', 'locale=fr-FR'), name: 'The places, read in fr-FR' },
+      {
+        to: scheduleAt('moveChanges'),
+        name: 'The list at 320 CSS px (narrow the window)',
       },
     ],
   },

@@ -50,6 +50,7 @@ const GLYPHS = {
   updown: [{ d: 'm7 15 5 5 5-5' }, { d: 'm7 9 5-5 5 5' }],
   arrow: [{ d: 'M5 12h14' }, { d: 'm12 5 7 7-7 7' }],
   arrowDown: [{ d: 'M12 5v14' }, { d: 'm6 13 6 6 6-6' }],
+  arrowUp: [{ d: 'M12 19V5' }, { d: 'm6 11 6-6 6 6' }],
   chevron: [{ d: 'm9 18 6-6-6-6' }],
   clock: [{ cx: 12, cy: 12, r: 10 }, { d: 'M12 6v6l4 2' }],
   behind: [
@@ -67,6 +68,13 @@ const GLYPHS = {
     { d: 'm22 8-5 5' },
   ],
   pause: [{ d: 'M9 5v14' }, { d: 'M15 5v14' }],
+  hourglass: [
+    { d: 'M6 2h12' },
+    { d: 'M6 22h12' },
+    { d: 'M7 2c0 6 10 6 10 10S7 16 7 22' },
+    { d: 'M17 2c0 6-10 6-10 10s10 4 10 10' },
+  ],
+  diamond: [{ d: 'M12 3 21 12 12 21 3 12z' }],
   sentBack: [{ cx: 12, cy: 12, r: 9 }, { d: 'M9 12h6' }, { d: 'm12 9-3 3 3 3' }],
   tick: [{ d: 'M20 6 9 17l-5-5' }],
   plus: [{ d: 'M12 5v14' }, { d: 'M5 12h14' }],
@@ -93,6 +101,12 @@ const GLYPHS = {
     { d: 'M3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0' },
     { d: 'M5 12v8h14v-8' },
     { d: 'M10 20v-5h4v5' },
+  ],
+  inbox: [
+    { d: 'M22 12h-6l-2 3h-4l-2-3H2' },
+    {
+      d: 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+    },
   ],
   users: [
     { d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' },
@@ -378,6 +392,8 @@ const GLYPHS = {
     { d: 'M9 12h6' },
   ],
   choiceOn: [{ x: 4, y: 4, w: 16, h: 16, rx: 3 }, { d: 'M8 12.5l2.5 2.5L16 9.5' }],
+  bringForward: [{ d: 'M5 4h14' }, { d: 'M12 20V9' }, { d: 'm7 13 5-5 5 5' }],
+  tray: [{ d: 'M4 16h16' }, { d: 'M6 16a6 6 0 0 1 12 0' }],
 } satisfies Record<string, readonly Shape[]>;
 
 export type GlyphName = keyof typeof GLYPHS;

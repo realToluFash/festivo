@@ -27,6 +27,9 @@ final class UsageCountedOnlyByTheMeterTest extends TestCase
         '/src/Entity/UsageHoldRelease.php',
         '/src/Entity/AssistantInteraction.php',
         '/src/AI/InteractionRecorder.php',
+        '/src/AI/InteractionEraser.php',
+        // Reads whether an answer issued a call id, to trace a tool call to it (sc-79); it counts nothing.
+        '/src/AI/Tool/CallTracer.php',
     ];
 
     #[Test]

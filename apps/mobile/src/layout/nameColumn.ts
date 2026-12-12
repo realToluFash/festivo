@@ -1,4 +1,5 @@
-import { piecesIn, wordsIn } from './textSize.ts';
+import type { PlatformOSType } from 'react-native';
+import { piecesIn } from './textSize.ts';
 
 /** The narrowest a name column gets beside its control, so a short name never squeezes into a sliver (sc-125245). */
 export const NAME_MIN = 128;
@@ -9,7 +10,7 @@ export function nameColumnMin(row: number, words: readonly number[]): number {
   return Math.min(Math.max(NAME_MIN, ...words), row);
 }
 
-/** The words a name column must keep whole: each piece after a hyphen on iOS, but the whole hyphenated word on Android, whose line breaker with hyphenation off never breaks at a hyphen (sc-125245). */
-export function namePieces(text: string, os: string): string[] {
-  return os === 'android' ? wordsIn([text]) : piecesIn([text]);
+/** The words a name column must keep whole on `os` (sc-125245). */
+export function namePieces(text: string, os: PlatformOSType): string[] {
+  return piecesIn([text], os);
 }

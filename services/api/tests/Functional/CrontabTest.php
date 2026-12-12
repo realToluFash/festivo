@@ -50,6 +50,18 @@ final class CrontabTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aSilentWhatsAppCodeIsTextedEveryMinuteWithoutAScreenOpen(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+
+        self::assertTrue($application->has('app:phone-codes:fall-back'));
+        self::assertContains(
+            '* * * * * php /app/bin/console app:phone-codes:fall-back --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
     public function serviceTapKeysExpireEveryHour(): void
     {
         $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
@@ -57,6 +69,18 @@ final class CrontabTest extends FunctionalTestCase
         self::assertTrue($application->has('app:service-taps:expire'));
         self::assertContains(
             '35 * * * * php /app/bin/console app:service-taps:expire --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
+    public function guestImportKeysExpireEveryHour(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+
+        self::assertTrue($application->has('app:guest-imports:expire'));
+        self::assertContains(
+            '40 * * * * php /app/bin/console app:guest-imports:expire --no-interaction',
             Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
         );
     }

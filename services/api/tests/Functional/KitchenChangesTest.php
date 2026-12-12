@@ -153,6 +153,23 @@ final class KitchenChangesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anImportThatGivesAGuestAnAllergyBringsTheMilestoneBackOnceItIsAnswered(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo']]);
+        $this->give();
+        self::assertNull($this->differsSince());
+
+        $this->as('POST', '/api/events/' . $this->eventId . '/guests/import', [
+            'rows' => [['row' => 2, 'fullName' => 'Bisi Adewale', 'needs' => ['allergies' => ['sesame']], 'update' => $this->personId('Bisi Adewale')]],
+            'file' => 'Guests.xlsx',
+            'read' => 1,
+        ], headers: ['HTTP_IDEMPOTENCY_KEY' => 'kitchen']);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertNotNull($this->differsSince(), 'stored before any timeline is read');
+    }
+
+    #[Test]
     public function theChangesPageComesFirstAndAnErasedGuestBecomesACountOnIt(): void
     {
         $this->coming([['fullName' => 'Chidi Okonkwo']]);
@@ -297,6 +314,11 @@ final class KitchenChangesTest extends ApiTestCase
         $milestones = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->last()['milestones'] ?? null);
 
         return Iter\search($milestones, static fn (array $one): bool => 'Give the changes to the kitchen' === ($one['title'] ?? null));
+    }
+
+    private function differsSince(): mixed
+    {
+        return self::service(Connection::class)->fetchOne('SELECT differs_since FROM kitchen_final_numbers WHERE event_id = :id', ['id' => $this->eventId]) ?: null;
     }
 
     private function due(?string $day): void

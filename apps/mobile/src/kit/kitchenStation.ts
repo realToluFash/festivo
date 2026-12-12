@@ -34,6 +34,10 @@ export interface StationItemLine {
   waiting: number;
   item: ServiceCourseItem;
   heldUp: number | null;
+  /** While it is run out: when it was marked (sc-59384). */
+  runOut: { at: string } | null;
+  /** Plates waiting for a choice on it while it is run out. */
+  waitingForChoice: number;
 }
 
 export interface FacedItem {
@@ -42,6 +46,7 @@ export interface FacedItem {
   course: string | null;
   mark: ItemMark | null;
   preparing: boolean;
+  runOut: boolean;
 }
 
 export interface FacedPlate {
@@ -56,6 +61,15 @@ export interface FacedPlate {
   items: FacedItem[];
 }
 
+/** A plate as its ticket prints it (sc-4018): every item on it in the menu's order, its course when it isn't the latest fired. */
+export interface TicketPlate {
+  plateId: string;
+  seat: string;
+  flags: ServiceFlags;
+  items: { key: string; name: string | null; course: string | null }[];
+  variant: string | null;
+}
+
 export interface StationTray {
   id: string;
   table: string;
@@ -65,6 +79,10 @@ export interface StationTray {
   needs: { key: string; name: string | null; course: string | null; count: number }[];
   startedAt: string;
   hereSince: string | null;
+  /** Paused by its waiter or a lead, so its disher doesn't wait for it (sc-34107). */
+  paused: boolean;
+  /** The station it heads to, named for a disher on two (sc-36034). */
+  station?: string;
 }
 
 export interface StationView {
@@ -74,7 +92,8 @@ export interface StationView {
   latest: string | null;
   left: StationItemLine[];
   heading: StationTray[];
-  here: { tray: StationTray; faced: FacedPlate[] }[];
+  /** `plates` is the tray's own order (sc-4005), never the facing order. */
+  here: { tray: StationTray; faced: FacedPlate[]; plates: TicketPlate[] }[];
 }
 
 export const NO_FLAGS: ServiceFlags = {
@@ -219,6 +238,13 @@ export function stationView(
   const all = seen(fired);
   const courseLabel = (courseId: string) =>
     courseId === latest.course.id ? null : (all.courses.get(courseId) ?? null);
+  const menuOrder = new Map(
+    fired
+      .flatMap((read) => read.items.map((item) => `${read.course.id}|${item.key}`))
+      .map((id, index) => [id, index]),
+  );
+  const inMenu = (plate: ServicePlate, key: string) =>
+    menuOrder.get(`${plate.courseId}|${key}`) ?? Number.MAX_SAFE_INTEGER;
 
   const left: StationItemLine[] = [];
   for (const read of [latest, ...fired.slice(0, -1)]) {
@@ -240,6 +266,7 @@ export function stationView(
         }
       }
       if (!isLatest && toDish === 0) continue;
+      const out = item.state === 'runOut';
       left.push({
         courseId: read.course.id,
         course: isLatest ? null : read.course.name,
@@ -248,21 +275,26 @@ export function stationView(
         toDish,
         waiting,
         item,
-        heldUp: waiting > 0 ? heldUpMinutes(item, now) : null,
+        heldUp: !out && waiting > 0 ? heldUpMinutes(item, now) : null,
+        runOut: out ? { at: item.runOut?.at ?? item.changedAt ?? '' } : null,
+        waitingForChoice: out ? item.waiting : 0,
       });
     }
   }
 
-  const preparing = new Set(
-    fired.flatMap((read) =>
-      read.items
-        .filter((item) => item.state === 'preparing')
-        .map((item) => `${read.course.id}|${item.key}`),
-    ),
-  );
+  const inState = (state: ItemState) =>
+    new Set(
+      fired.flatMap((read) =>
+        read.items
+          .filter((item) => item.state === state)
+          .map((item) => `${read.course.id}|${item.key}`),
+      ),
+    );
+  const preparing = inState('preparing');
+  const runOut = inState('runOut');
 
   const heading: StationTray[] = [];
-  const here: { tray: StationTray; faced: FacedPlate[] }[] = [];
+  const here: StationView['here'] = [];
 
   for (const tray of all.trays.values()) {
     if (!travelling(tray)) continue;
@@ -306,6 +338,7 @@ export function stationView(
       needs: [...needs.values()],
       startedAt: startedAt(tray),
       hereSince: since,
+      paused: tray.paused != null,
     };
 
     if (since == null) {
@@ -330,16 +363,67 @@ export function stationView(
           course: courseLabel(plate.courseId),
           mark: one.mark,
           preparing: preparing.has(`${plate.courseId}|${one.item}`),
+          runOut: runOut.has(`${plate.courseId}|${one.item}`),
         })),
       };
     });
-    here.push({ tray: read, faced });
+    const printed = plates.map((plate): TicketPlate => {
+      const items = onThePlate(plate)
+        .sort((a, b) => inMenu(plate, a.key) - inMenu(plate, b.key))
+        .map((item) => ({ key: item.key, name: item.name, course: courseLabel(plate.courseId) }));
+      return {
+        plateId: plate.id,
+        seat: all.seats.get(plate.guestId)?.seat ?? '',
+        flags: flagsOf(plate),
+        items,
+        variant:
+          plate.variant == null || items.some((item) => item.name === plate.variant)
+            ? null
+            : plate.variant,
+      };
+    });
+    here.push({ tray: read, faced, plates: printed });
   }
 
   heading.sort((a, b) => time(a.startedAt) - time(b.startedAt));
   here.sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince));
 
   return { fired: true, pass: isPass, latest: latest.course.name, left, heading, here };
+}
+
+/** A disher on two stations (sc-36034) sees the trays heading to each, each naming its station. */
+export function stationsView(
+  stations: readonly { id: string; name: string }[],
+  fired: readonly ServiceRead[],
+  now: Date,
+  t: TFunction,
+  passId: string | null,
+): StationView {
+  const views = stations.map((one) => {
+    const view = stationView(one.id, fired, now, t, passId);
+    const named = (tray: StationTray): StationTray => ({ ...tray, station: one.name });
+
+    return {
+      ...view,
+      heading: view.heading.map(named),
+      here: view.here.map((here) => ({ ...here, tray: named(here.tray) })),
+    };
+  });
+  const first = views[0] ?? stationView('', fired, now, t, passId);
+  const time = (at: string | null) => (at == null ? 0 : new Date(at).getTime());
+
+  return {
+    fired: views.some((view) => view.fired),
+    pass: views.every((view) => view.pass),
+    latest: first.latest,
+    left: views.flatMap((view) => view.left),
+    heading: views
+      .flatMap((view) => view.heading)
+      .sort((a, b) => time(a.startedAt) - time(b.startedAt)),
+    here: views
+      .flatMap((view) => view.here)
+      .sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince)),
+  };
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */
@@ -427,14 +511,12 @@ export function undoPlan(
       };
 }
 
-/** The marks left once these taps were refused as Not sent or dropped: a refused mark never landed, so it is neither shown as made nor open to Undo. A mark with no tap stays. */
+/** The marks left once their taps were refused as Not sent or dropped (`goneAfter`): a refused mark never landed, so it is neither shown as made nor open to Undo. A mark with no tap stays. */
 export function withoutRefused<K, M extends { tapKey: string | null }>(
   marks: ReadonlyMap<K, M>,
-  refused: readonly { tap: { key: string } }[],
+  gone: ReadonlySet<string>,
 ): Map<K, M> {
-  const keys = new Set(refused.map((one) => one.tap.key));
-
-  return new Map([...marks].filter(([, mark]) => mark.tapKey == null || !keys.has(mark.tapKey)));
+  return new Map([...marks].filter(([, mark]) => mark.tapKey == null || !gone.has(mark.tapKey)));
 }
 
 /** The device's own marks still drawn over a read that just landed: each one whose tap is still kept, or was answered after that read started (sc-123009). A mark with no tap, or whose tap the read has, gives way to the read. */
@@ -491,6 +573,18 @@ export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly Serv
     name: line.kind === 'trayNotYours' ? line.name : '',
     count: UNDO_MINUTES,
   });
+}
+
+/** Who marked an item run out first, and when, from the 409 `item_run_out` a second marking gets (sc-59384); null for any other failure. */
+export function runOutTaken(error: unknown): { name: string; at: string } | null {
+  if (!(error instanceof ApiError) || error.status !== 409 || !error.is('item_run_out'))
+    return null;
+  const runOut = (error.problem as { runOut?: unknown }).runOut;
+  if (typeof runOut !== 'object' || runOut == null) return null;
+  const { at, by } = runOut as { at?: unknown; by?: unknown };
+  const name = typeof by === 'object' && by != null ? (by as { name?: unknown }).name : null;
+
+  return typeof at === 'string' && typeof name === 'string' ? { name, at } : null;
 }
 
 /** The card a refused read shows: a 403 naming the floor sends a floor worker there, any other 403 is no access. */

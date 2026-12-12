@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Headcount;
 
+use App\Domain\Guest\GuestListPages;
 use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Guest\Model\CountedPerson;
 use App\Entity\Event;
@@ -34,26 +35,46 @@ final readonly class HeadcountCalculator
         private GuestRepository $guestRepository,
         private GuestNeedRepository $guestNeedRepository,
         private GuestGroupRepository $guestGroupRepository,
+        private GuestListPages $guestListPages,
     ) {
     }
 
     /** @return Headcount */
     public function forEvent(Event $event): array
     {
-        $everybody = $this->guestRepository->findOnList($event);
-        $counts = self::counts(...Vec\map($everybody, self::counted(...)));
-        $groupOf = static fn (Guest $person): ?GuestGroup => ($person->getHost() ?? $person)->getGroup();
-        $countIn = static fn (?GuestGroup $group): array => self::counts(...Vec\map(Vec\filter($everybody, static fn (Guest $person): bool => $groupOf($person) === $group), self::counted(...)));
-        $ungrouped = Iter\any($everybody, static fn (Guest $person): bool => null === $groupOf($person));
+        $counted = [];
+        $byGroup = [];
+
+        foreach ($this->guestListPages->hosts($event) as $page) {
+            foreach ([...$page['hosts'], ...$page['companions']] as $person) {
+                $one = self::counted($person);
+                $counted[] = $one;
+                $byGroup[($person->getHost() ?? $person)->getGroup()?->getId()->toRfc4122() ?? ''][] = $one;
+            }
+        }
 
         return [
-            'counts' => $counts,
+            'counts' => self::counts(...$counted),
             'byGroup' => [
-                ...Vec\map($this->guestGroupRepository->findOnEvent($event), static fn (GuestGroup $group): array => ['group' => GuestSerialiser::group($group), 'counts' => $countIn($group)]),
-                ...$ungrouped ? [['group' => null, 'counts' => $countIn(null)]] : [],
+                ...Vec\map($this->guestGroupRepository->findOnEvent($event), static fn (GuestGroup $group): array => ['group' => GuestSerialiser::group($group), 'counts' => self::counts(...($byGroup[$group->getId()->toRfc4122()] ?? []))]),
+                ...Iter\contains_key($byGroup, '') ? [['group' => null, 'counts' => self::counts(...$byGroup[''])]] : [],
             ],
             'byDietaryNeed' => ['addsUp' => false, 'needs' => $this->byNeed($event)],
         ];
+    }
+
+    /** @return list<string> the ids of everybody {@see coming} has, read a page at a time: what the room's numbers need of them (sc-131206) */
+    public function comingIds(Event $event): array
+    {
+        $ids = [];
+
+        foreach ($this->guestListPages->hosts($event) as $page) {
+            foreach (Vec\filter([...$page['hosts'], ...$page['companions']], self::isComing(...)) as $person) {
+                $ids[] = $person->getId()->toRfc4122();
+            }
+        }
+
+        return $ids;
     }
 
     /**

@@ -24,6 +24,8 @@ import {
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
+import { heldSentLines } from './messagesHeld.ts';
+import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
 import type { Group } from './messagesTo.ts';
 import { demoWords } from './demoWords.ts';
 import { DayRule, HostBubble, ReachBar, SoirelyCard, SystemLine, Words } from './MessagesParts.tsx';
@@ -34,7 +36,7 @@ const iw = demoWords(IW);
 /** Ten seconds on the message (sc-3963): said at 10, 5 and 0 only, by the page's status line. */
 export function Countdown({ left, onCancel }: { left: number; onCancel: () => void }) {
   return (
-    <div className="mg-countdown">
+    <div className="mg-countdown" data-newest-end>
       <span className="mg-clock" aria-hidden="true">
         <svg viewBox="0 0 28 28" width={28} height={28}>
           <circle className="mg-clock-track" cx={14} cy={14} r={12.5} />
@@ -64,6 +66,16 @@ export function Countdown({ left, onCancel }: { left: number; onCancel: () => vo
         {MW.cancel}
       </button>
     </div>
+  );
+}
+
+/** sc-134174: a Cancel that did not stop it, under the bubble where the countdown is, said once without moving focus. */
+export function NotCancelledLine({ line }: { line: NotCancelled }) {
+  return (
+    <p className="mg-not-cancelled" role="status">
+      <Glyph name="alert" size={15} weight={2.2} />
+      <span>{NCW[line]}</span>
+    </p>
   );
 }
 
@@ -142,13 +154,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bare={bare}
       >
         {out.stage === 'countdown' && (
-          <Countdown
-            left={out.left}
-            onCancel={() => {
-              act({ kind: 'cancel' });
-              focus('body');
-            }}
-          />
+          <Countdown left={out.left} onCancel={() => act({ kind: 'hold' })} />
         )}
         {out.stage === 'sending' && (
           <p className="mg-sending">
@@ -156,6 +162,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
             {MW.sending} · {filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count })}
           </p>
         )}
+        {out.notCancelled != null && <NotCancelledLine line={out.notCancelled} />}
         {out.stage === 'sent' && !compact && (
           <Receipt
             reach={{
@@ -200,6 +207,13 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
       {out.invite != null && out.stage === 'sent' && (
         <SystemLine glyph="tick">{many('nowInvited', out.invite.reached)}</SystemLine>
       )}
+      {out.stage === 'sent' &&
+        out.heldAfterSend != null &&
+        heldSentLines(out.heldAfterSend).map((line) => (
+          <SystemLine key={line} glyph="clock">
+            {line}
+          </SystemLine>
+        ))}
     </>
   );
 }

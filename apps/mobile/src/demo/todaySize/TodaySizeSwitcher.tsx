@@ -1,6 +1,7 @@
 import { createContext, type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   type LayoutChangeEvent,
   Modal,
   Pressable,
@@ -260,7 +261,7 @@ function Row({
         {line != null && (
           <FitWords
             text={line}
-            pieces={piecesKeepingDot(line)}
+            pieces={piecesKeepingDot(line, Platform.OS)}
             size={SWITCHER_LINE}
             scale={scale}
             cap={under}

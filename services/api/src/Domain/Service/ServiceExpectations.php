@@ -53,9 +53,9 @@ final readonly class ServiceExpectations
 
         foreach ($now as $id => $plate) {
             $stage = $saw[$id] ?? null;
-            $onTray = null === $tray ? null !== $plate->getTray() : $plate->getTray() === $tray;
+            $onTray = null === $tray ? null : $plate->getTray() === $tray;
 
-            if ($stage !== $plate->getStage() || (null !== $tray && !$onTray)) {
+            if ($stage !== $plate->getStage() || false === $onTray) {
                 $changed[] = [
                     'plateId' => $id,
                     'guestId' => $plate->getGuest()->getId()->toRfc4122(),
@@ -82,6 +82,14 @@ final readonly class ServiceExpectations
 
             throw self::changed([['item' => $itemKey, 'state' => $state->value, 'by' => null === $by ? null : $this->rosterNames->of($item->getCourse()->getEvent())($by)]]);
         }
+    }
+
+    /** A kept step on an item a replacement has since taken the place of (sc-59384) is refused as the item run out. */
+    public function replaced(ServiceItem $item): never
+    {
+        $by = ItemState::RunOut === $item->getState() ? $item->getChangedBy() : null;
+
+        throw self::changed([['item' => $item->getItemKey(), 'state' => ItemState::RunOut->value, 'by' => null === $by ? null : $this->rosterNames->of($item->getCourse()->getEvent())($by)]]);
     }
 
     /** An undo sees the plates, the tray's plates or the item its step left behind. */

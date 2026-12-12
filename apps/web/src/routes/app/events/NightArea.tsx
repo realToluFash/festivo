@@ -55,6 +55,7 @@ import { durationWords, keptPresses, pressStoreOf, scheduleViewPath } from './ni
 import type { RunItem } from './runArea.ts';
 import { ScheduleArea } from './ScheduleArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -293,27 +294,30 @@ function Crumbs({ event }: { event: OrganisationEvent }) {
   const desk = useDeskTop();
 
   return (
-    <div className="ev-crumb-row">
-      <nav className="ev-crumb" aria-label={t('schedule.crumb')}>
-        <ol>
-          <li className="ev-crumb-part">
-            <Link to="/app/events">{t('schedule.events')}</Link>
-          </li>
-          <li className="ev-crumb-part">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
-              {event.name}
-            </Link>
-          </li>
-          <li className="ev-crumb-part" aria-current="page">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <span className="ev-crumb-name">{t('runView.title')}</span>
-          </li>
-        </ol>
-      </nav>
-      <NightSwitch eventId={event.id} on="night" />
-      {desk.bell}
-    </div>
+    <>
+      <div className="ev-crumb-row">
+        <nav className="ev-crumb" aria-label={t('schedule.crumb')}>
+          <ol>
+            <li className="ev-crumb-part">
+              <Link to="/app/events">{t('schedule.events')}</Link>
+            </li>
+            <li className="ev-crumb-part">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
+                {event.name}
+              </Link>
+            </li>
+            <li className="ev-crumb-part" aria-current="page">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <span className="ev-crumb-name">{t('runView.title')}</span>
+            </li>
+          </ol>
+        </nav>
+        <NightSwitch eventId={event.id} on="night" />
+        {desk.bell}
+      </div>
+      <MovedHere />
+    </>
   );
 }
 

@@ -2,9 +2,12 @@ import {
   ApiError,
   DOOR_CODE_ROLES,
   type DoorCodeCard,
+  type DoorCodeRole,
+  type DoorShift,
   type NewDoorCode,
   type OrganisationEvent,
 } from '@soirely/api-client';
+import { newOpensForm, shiftTag, withShift } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
@@ -52,9 +55,12 @@ import {
   heldLine,
   makeLines,
   newCode,
+  pickedLine,
+  placesLine,
   renewal,
   roleLine,
   saidCode,
+  shiftLine,
   shownCode,
 } from './doorCodes.ts';
 import { clockWords, dayWords } from './staffTimes.ts';
@@ -70,12 +76,15 @@ export function DoorCodes({
   event,
   organisationName,
   codes,
+  shifts,
   onCodes,
   tell,
 }: {
   event: OrganisationEvent;
   organisationName: string;
   codes: readonly DoorCodeCard[];
+  /** The shifts a new code may name (sc-234), by start. */
+  shifts: readonly DoorShift[];
   onCodes: (change: (was: readonly DoorCodeCard[]) => DoorCodeCard[]) => void;
   tell: (words: string) => void;
 }) {
@@ -109,10 +118,16 @@ export function DoorCodes({
     focusWhenFree(() => document.querySelector<HTMLElement>(STEP(placed)));
   }
 
+  function renewIn(code: DoorCodeCard): void {
+    setAsk(null);
+    setHeld(null);
+    setMake({ form: formFrom(code, clock), into: code.id });
+  }
+
   function step(code: DoorCodeCard): void {
     if (code.status === 'working') setHeld(code.id);
     else if (code.status === 'full') setAsk({ kind: 'new', id: code.id });
-    else setMake({ form: formFrom(code, clock), into: code.id });
+    else renewIn(code);
   }
 
   function print(id: string): void {
@@ -170,6 +185,7 @@ export function DoorCodes({
           eventId={event.id}
           form={make.form}
           replaces={make.into ?? undefined}
+          shifts={shifts}
           clock={clock}
           onClose={() => setMake(null)}
           onMade={(card) => made(card, make.into)}
@@ -193,6 +209,7 @@ export function DoorCodes({
           code={asked}
           clock={clock}
           onKeep={() => setAsk(null)}
+          {...(ask.kind === 'new' && newOpensForm(asked) ? { onOpen: () => renewIn(asked) } : {})}
           onRenewed={(fresh) => {
             replace(asked.id, fresh);
             setAsk(null);
@@ -237,6 +254,7 @@ function CodeCard({
   onStep: () => void;
 }) {
   const { t } = useTranslation();
+  const shifted = shiftTag(code);
   const tag =
     code.status === 'working'
       ? null
@@ -248,7 +266,24 @@ function CodeCard({
   return (
     <div className="dc-card" data-index={index}>
       <Card size="page">
-        <p className="desk-on-card">{roleLine(code, t)}</p>
+        <div className="dc-card-lines">
+          <p className="desk-on-card">{roleLine(code, t)}</p>
+          {code.shift != null && (
+            <div className="dc-card-shift">
+              <p className="desk-on-card">{shiftLine(code.shift, clock, t)}</p>
+              {shifted != null && (
+                <span className="desk-glass">
+                  {shifted === 'full' ? (
+                    <Mark kind="ended" />
+                  ) : (
+                    <Glyph name="clock" size={13} weight={2.4} />
+                  )}
+                  {t(shifted === 'full' ? 'doorCodes.shiftFull' : 'doorCodes.shiftOver')}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
         <div className="dc-card-code">
           <CodeWords code={code.code} className="dc-code-big" />
           {tag != null && (
@@ -258,7 +293,10 @@ function CodeCard({
             </span>
           )}
         </div>
-        <p className="desk-on-card">{countLine(code, clock, t)}</p>
+        <div className="dc-card-lines">
+          <p className="desk-on-card">{countLine(code, clock, t)}</p>
+          {shifted != null && <p className="desk-on-card">{t('doorCodes.notPutOn')}</p>}
+        </div>
         <button type="button" className="desk-step" onClick={onStep}>
           {t(code.status === 'working' ? 'doorCodes.show' : 'doorCodes.makeNew')}
           <Glyph name="arrow" size={16} weight={2.4} />
@@ -309,6 +347,7 @@ function CodeAsk({
   code,
   clock,
   onKeep,
+  onOpen,
   onRenewed,
   onStopped,
 }: {
@@ -317,6 +356,8 @@ function CodeAsk({
   code: DoorCodeCard;
   clock: CodeClock;
   onKeep: () => void;
+  /** A code naming a shift: Make a new code opens the form, filled in from it, and makes nothing yet (sc-234). */
+  onOpen?: () => void;
   onRenewed: (fresh: DoorCodeCard) => void;
   onStopped: (stopped: DoorCodeCard) => void;
 }) {
@@ -328,6 +369,10 @@ function CodeAsk({
 
   async function go(): Promise<void> {
     if (going.current) return;
+    if (!stop && onOpen != null) {
+      onOpen();
+      return;
+    }
     going.current = true;
     setBusy(true);
     setFailed(false);
@@ -493,6 +538,7 @@ function MakeDialog({
   eventId,
   form: start,
   replaces,
+  shifts,
   clock,
   onClose,
   onMade,
@@ -500,6 +546,7 @@ function MakeDialog({
   eventId: string;
   form: MakeForm;
   replaces: string | undefined;
+  shifts: readonly DoorShift[];
   clock: CodeClock;
   onClose: () => void;
   onMade: (card: DoorCodeCard) => void;
@@ -512,6 +559,8 @@ function MakeDialog({
   const [failed, setFailed] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [shiftMenu, setShiftMenu] = useState(false);
+  const shiftRef = useRef<HTMLButtonElement>(null);
   const roleRef = useRef<HTMLInputElement>(null);
   const capRef = useRef<HTMLInputElement>(null);
   const endsRef = useRef<HTMLButtonElement>(null);
@@ -556,7 +605,7 @@ function MakeDialog({
       verb={t(busy ? 'doorCodes.making' : 'doorCodes.make')}
       dismiss={t('eventPeople.cancel')}
       locked={busy}
-      first={roleRef}
+      first={shifts.length > 0 ? shiftRef : roleRef}
       onDismiss={() => !busy && onClose()}
       onConfirm={() => void makeIt()}
     >
@@ -578,34 +627,34 @@ function MakeDialog({
       {failed != null && (
         <TextAction label={t('doorCodes.tryAgain')} onClick={() => void makeIt()} />
       )}
+      <ShiftChoice
+        offered={shifts}
+        picked={form.shift}
+        clock={clock}
+        open={shiftMenu}
+        buttonRef={shiftRef}
+        onOpen={() => setShiftMenu(true)}
+        onClose={() => setShiftMenu(false)}
+        onPick={(shift) => setForm((was) => withShift(was, shift))}
+      />
       <fieldset className="desk-choices">
         <legend className="desk-legend">{t('doorCodes.theirRole')}</legend>
-        <ul className="desk-rows">
-          {DOOR_CODE_ROLES.map((role) => (
-            <li key={role}>
-              <label className={role === form.role ? 'desk-row is-picked' : 'desk-row'}>
-                <RowWords
-                  title={t(`eventPeople.role.${role}`)}
-                  lines={[t(`eventPeople.roleMeans.${role}`)]}
-                />
-                <input
-                  ref={role === form.role ? roleRef : undefined}
-                  type="radio"
-                  className="desk-radio"
-                  name={name}
-                  checked={role === form.role}
-                  onChange={() => change({ role })}
-                />
-              </label>
-            </li>
-          ))}
-          <li>
-            <label className="desk-row is-off">
-              <RowWords title={t('eventPeople.role.can_edit')} lines={[t('doorCodes.noEdit')]} />
-              <input type="radio" className="desk-radio" name={name} checked={false} disabled />
-            </label>
-          </li>
-        </ul>
+        {form.shift == null ? (
+          <RoleRadios
+            name={name}
+            role={form.role}
+            roleRef={roleRef}
+            onPick={(role) => change({ role })}
+          />
+        ) : (
+          <div className="desk-row dc-locked">
+            <RowWords
+              title={t(`eventPeople.role.${form.role}`)}
+              lines={[t('doorCodes.shiftLock', { job: form.shift.job })]}
+            />
+            <Glyph name="lock" size={18} weight={2.2} className="dc-lock" />
+          </div>
+        )}
       </fieldset>
       <Field
         label={t('eventPeople.jobLabel')}
@@ -636,6 +685,209 @@ function MakeDialog({
         onPick={(ends) => change({ ends })}
       />
     </Dialog>
+  );
+}
+
+function RoleRadios({
+  name,
+  role: chosen,
+  roleRef,
+  onPick,
+}: {
+  name: string;
+  role: DoorCodeRole;
+  roleRef: RefObject<HTMLInputElement | null>;
+  onPick: (role: DoorCodeRole) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <ul className="desk-rows">
+      {DOOR_CODE_ROLES.map((role) => (
+        <li key={role}>
+          <label className={role === chosen ? 'desk-row is-picked' : 'desk-row'}>
+            <RowWords
+              title={t(`eventPeople.role.${role}`)}
+              lines={[t(`eventPeople.roleMeans.${role}`)]}
+            />
+            <input
+              ref={role === chosen ? roleRef : undefined}
+              type="radio"
+              className="desk-radio"
+              name={name}
+              checked={role === chosen}
+              onChange={() => onPick(role)}
+            />
+          </label>
+        </li>
+      ))}
+      <li>
+        <label className="desk-row is-off">
+          <RowWords title={t('eventPeople.role.can_edit')} lines={[t('doorCodes.noEdit')]} />
+          <input type="radio" className="desk-radio" name={name} checked={false} disabled />
+        </label>
+      </li>
+    </ul>
+  );
+}
+
+/** A row's menu at a desk: it opens on the picked item, arrow keys move, Escape goes back to the row, a click outside closes it. */
+function useDropMenu(
+  open: boolean,
+  menu: RefObject<HTMLUListElement | null>,
+  buttonRef: RefObject<HTMLButtonElement | null>,
+  close: (back: boolean) => void,
+): (event: ReactKeyboardEvent) => void {
+  useEffect(() => {
+    if (!open) return;
+    const items = () => [
+      ...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? []),
+    ];
+    (items().find((item) => item.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !buttonRef.current?.contains(target)) close(false);
+    };
+    document.addEventListener('pointerdown', outside);
+
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open, close, menu, buttonRef]);
+
+  return (event) => {
+    const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? [])];
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    } else if (event.key === 'Tab') close(false);
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const next = at + (event.key === 'ArrowDown' ? 1 : -1);
+      all[(next + all.length) % all.length]?.focus();
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      (event.key === 'Home' ? all[0] : all.at(-1))?.focus();
+    }
+  };
+}
+
+/** Shift (optional), first on the form (sc-234): No shift, then the shifts a code may name, as a menu under the row as Ends drops. */
+function ShiftChoice({
+  offered,
+  picked,
+  clock,
+  open,
+  buttonRef,
+  onOpen,
+  onClose,
+  onPick,
+}: {
+  offered: readonly DoorShift[];
+  picked: DoorShift | null;
+  clock: CodeClock;
+  open: boolean;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  onOpen: () => void;
+  onClose: () => void;
+  onPick: (shift: DoorShift | null) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const menu = useRef<HTMLUListElement>(null);
+  const close = useCallback(
+    (back: boolean) => {
+      onClose();
+      if (back) buttonRef.current?.focus();
+    },
+    [onClose, buttonRef],
+  );
+  const keys = useDropMenu(open, menu, buttonRef, close);
+  const none = offered.length === 0;
+  const choices = [
+    { key: 'none', word: t('doorCodes.noShift'), line: null, shift: null },
+    ...offered.map((shift) => ({
+      key: shift.id,
+      word: shiftLine(shift, clock, t),
+      line: placesLine(shift, t),
+      shift,
+    })),
+  ];
+  const line = none
+    ? t('doorCodes.noShiftToOffer')
+    : t(picked == null ? 'doorCodes.noShiftLine' : 'doorCodes.shiftLine');
+
+  function pick(shift: DoorShift | null): void {
+    close(true);
+    onPick(shift);
+  }
+
+  return (
+    <fieldset className="desk-choices">
+      <legend className="desk-legend">{t('doorCodes.shift')}</legend>
+      <div className="dc-ends-at">
+        <button
+          ref={buttonRef}
+          type="button"
+          className={none ? 'desk-row dc-ends-row is-off' : 'desk-row dc-ends-row'}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? `${id}-menu` : undefined}
+          aria-disabled={none || undefined}
+          onClick={() => {
+            if (none) return;
+            if (open) close(false);
+            else onOpen();
+          }}
+        >
+          <RowWords
+            title={picked == null ? t('doorCodes.noShift') : pickedLine(picked, clock, t)}
+            lines={[line]}
+          />
+          <Glyph
+            name={open ? 'chevup' : 'chevdown'}
+            size={18}
+            weight={2.3}
+            className={none ? 'dc-ends-chev is-off' : 'dc-ends-chev'}
+          />
+        </button>
+        {open && (
+          <ul
+            ref={menu}
+            id={`${id}-menu`}
+            className="desk-menu dc-ends-menu"
+            role="menu"
+            aria-label={t('doorCodes.shift')}
+            onKeyDown={keys}
+          >
+            {choices.map((choice) => {
+              const on = (choice.shift?.id ?? null) === (picked?.id ?? null);
+
+              return (
+                <li key={choice.key} role="none">
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={on}
+                    tabIndex={-1}
+                    className="desk-menu-item dc-ends-item"
+                    onClick={() => pick(choice.shift)}
+                  >
+                    <span className="desk-menu-tick">
+                      {on && <Glyph name="tick" size={16} weight={2.6} />}
+                    </span>
+                    <span className="dc-ends-words">
+                      <span className="dc-ends-word">{choice.word}</span>
+                      {choice.line != null && <span className="dc-ends-line">{choice.line}</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </fieldset>
   );
 }
 
@@ -672,43 +924,11 @@ function EndsChoice({
     },
     [onClose, buttonRef],
   );
-
-  useEffect(() => {
-    if (!open) return;
-    const items = () => [
-      ...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? []),
-    ];
-    (items().find((item) => item.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!menu.current?.contains(target) && !buttonRef.current?.contains(target)) close(false);
-    };
-    document.addEventListener('pointerdown', outside);
-
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [open, close, buttonRef]);
+  const keys = useDropMenu(open, menu, buttonRef, close);
 
   useEffect(() => {
     if (error != null) said.current?.scrollIntoView({ block: 'nearest' });
   }, [error]);
-
-  function keys(event: ReactKeyboardEvent): void {
-    const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? [])];
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-    } else if (event.key === 'Tab') close(false);
-    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const next = at + (event.key === 'ArrowDown' ? 1 : -1);
-      all[(next + all.length) % all.length]?.focus();
-    } else if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      (event.key === 'Home' ? all[0] : all.at(-1))?.focus();
-    }
-  }
 
   function pick(key: 'event' | 'earlier'): void {
     close(key === 'event');

@@ -1,46 +1,9 @@
-.team-tabs-bar {
-  padding: var(--spaceLg) var(--space5xl) 0;
-}
-
-.team-tabs {
-  display: flex;
-  gap: var(--spaceHair);
-  max-width: 520px;
-  margin: 0;
-  padding: var(--spaceHair);
-  border-radius: var(--radiusPill);
-  background: var(--colorInset);
-  list-style: none;
-}
-
-.team-tab {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--sizeControlDense);
-  border-radius: var(--radiusPill);
-  color: var(--colorInkSecondary);
-  font: var(--typeSmallStrong);
-}
-
-.team-tab[aria-current] {
-  background: var(--colorCard);
-  box-shadow: var(--shadowKnob);
-  color: var(--colorAccentText);
-}
-
 .team-list {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--spaceXl);
   min-width: 0;
-}
-
-.team-empty {
-  margin: 0;
-  font: var(--typeRowTitle);
 }
 
 .team-row {

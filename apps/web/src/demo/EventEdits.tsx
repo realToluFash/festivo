@@ -13,7 +13,6 @@ import {
   keepsLastHost,
   startMoved,
   formatWallDay,
-  timezoneLabel,
 } from '@soirely/domain';
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import i18next from 'i18next';
@@ -31,7 +30,6 @@ import {
   PHOTO_DESCRIPTION,
   SIX_HOSTS,
   TYPE_WORDS,
-  ZONES,
   instantOf,
   latestOf,
   suggestionsFor,
@@ -43,7 +41,6 @@ import './arrivalNote.css';
 import {
   CREDIT_TYPED,
   type CreditLanguage,
-  FRENCH_CREDIT,
   creditLanguageOf,
   isCreditState,
 } from './addressCredit.ts';
@@ -67,8 +64,9 @@ import {
   Radios,
 } from '../components/EventPageParts.tsx';
 import { type CoverStart, type CoverUploaded, CoverEdit } from '../components/CoverEdit.tsx';
-import { Select } from '../components/EventFormParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { ZoneField } from './ZonePicker.tsx';
+import { zoneStateOpen } from './zoneRows.ts';
 import { Ask } from '../components/SettingsParts.tsx';
 import { focusStep, landOnNotice } from '../stepFocus.ts';
 import {
@@ -286,7 +284,7 @@ export function DatesPart({
   );
 }
 
-/** The event's time zone, and the line saying its times are in it. */
+/** The event's time zone, and the line saying its times are in it: the shared row's list (sc-125903). */
 export function ZoneSelect({
   value,
   error,
@@ -300,21 +298,21 @@ export function ZoneSelect({
   refTo?: RefObject<HTMLDivElement | null>;
   onChange: (zone: string) => void;
 }) {
+  const [startOpen] = useState(() => zoneStateOpen());
+
   return (
-    <Select
+    <ZoneField
       refTo={refTo}
       label={W.timeZone}
       value={value}
-      choices={ZONE_CHOICES}
       error={error}
       help={W.timesIn(value)}
       off={off}
+      startOpen={startOpen}
       onChange={onChange}
     />
   );
 }
-
-const ZONE_CHOICES = ZONES.map((one) => [one, timezoneLabel(one)] as const);
 
 function movedDay(end: Wall): string {
   const noon = new Date(`${end.date}T12:00:00Z`);
@@ -382,7 +380,7 @@ export function VenueFields({
   const [offer, setOffer] = useState<string | null>(offering);
   const [zoneSet, setZoneSet] = useState<string | null>(null);
   const shown = down || !listOpen || off ? [] : suggestionsFor(address);
-  const words = useCreditWords(credit);
+  const words = useCreditLanguage(credit);
 
   useEffect(() => {
     if (focus) field.current?.focus();
@@ -441,14 +439,11 @@ export function VenueFields({
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
 }
 
-/** sc-80918: the French state shows the field in French, with the credit in OpenStreetMap's own French wording until the linguist's lands. */
-function useCreditWords(language: CreditLanguage) {
-  const [words] = useState(() => {
-    if (language === 'en') return null;
-    const local = i18next.cloneInstance({ lng: language, forkResourceStore: true });
-    local.addResource(language, 'translation', 'eventForm.creditOsm', FRENCH_CREDIT);
-    return local;
-  });
+/** sc-141232: the French state shows the field in French, and Google's logo as it is in English. */
+function useCreditLanguage(language: CreditLanguage) {
+  const [words] = useState(() =>
+    language === 'en' ? null : i18next.cloneInstance({ lng: language, forkResourceStore: true }),
+  );
   return words;
 }
 

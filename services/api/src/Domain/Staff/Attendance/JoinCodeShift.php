@@ -74,7 +74,7 @@ final readonly class JoinCodeShift
     }
 
     /** @return 'full'|'ended'|null */
-    private static function notJoinable(StaffShift $shift, DateTimeImmutable $now): ?string
+    public static function notJoinable(StaffShift $shift, DateTimeImmutable $now): ?string
     {
         return match (true) {
             ShiftClock::instant($shift->getEndsAt(), $shift->getJob()->getEvent()) <= $now => 'ended',

@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Messaging\Exception\Unreachable;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\PushTargets;
+use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
+use App\Domain\Messaging\Webhook\SmsStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Staff\ShiftNotice\ShiftChangeNotice;
+use App\Domain\Staff\ShiftNotice\StaffRemovedNotice;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Entity\Guest;
 use App\Entity\NotificationPreference;
 use App\Entity\Organisation;
 use App\Entity\ShiftAttendance;
@@ -20,6 +28,7 @@ use App\Entity\User;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\PushTargetKind;
+use App\Enum\WhatsAppConsentHow;
 use App\Repository\StaffLinkTokenRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingPushSender;
@@ -32,13 +41,16 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Throwable;
 
-/** A person whose briefing went is told of a change to their shifts, 15 minutes after the last edit, by push to the app they signed in to (sc-4333). */
+/** A person whose briefing went is told of a change to their shifts, 15 minutes after the last edit, by push to the app they signed in to (sc-4333), or by text to the number on their roster entry when push cannot reach them (sc-96965). */
 final class ShiftNoticesTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
@@ -331,13 +343,14 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aVenueChangeSetsChangedSinceSentClearedByThePushAndKeptWithoutIt(): void
+    public function aVenueChangeSetsChangedSinceSentClearedByThePushAndKeptWithNothingToReachThem(): void
     {
         $bisi = $this->person('Bisi Ola', '0803 111 0010');
         $this->signedIn($bisi, 'bisi@example.com', withPush: false);
         $this->assign($this->evening, $bisi);
         $this->briefed($this->ada);
         $this->briefed($bisi);
+        $this->withoutNumber($bisi);
         $this->editEvent(['venue' => ['name' => 'Eko Hotel', 'address' => null]]);
 
         $waiting = Type\shape(['state' => Type\string(), 'changes' => Type\vec(Type\shape(['kind' => Type\string(), 'new' => Type\string(), 'old' => Type\string()], true))], true)->coerce($this->row($this->ada)['notice']);
@@ -370,12 +383,13 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aBriefedPersonWithoutPushIsSentNothingAndKeepsChangedSinceSent(): void
+    public function aBriefedPersonWithNeitherPushNorANumberIsSentNothingAndKeepsChangedSinceSent(): void
     {
         $bisi = $this->person('Bisi Ola', '0803 111 0010');
         $this->signedIn($bisi, 'bisi@example.com', withPush: false);
         $this->assign($this->evening, $bisi);
         $this->briefed($bisi);
+        $this->withoutNumber($bisi);
         $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
 
         self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi));
@@ -383,11 +397,13 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->at('2027-03-01T10:15:00Z');
 
         self::assertSame([], Vec\filter(self::service(RecordingPushSender::class)->sent, static fn (array $sent): bool => 'Bisi Ola' === $sent['recipient']->name));
+        self::assertSame([], $this->texts());
         self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi));
+        self::assertSame('none', $this->reach($bisi));
     }
 
     #[Test]
-    public function aBriefedPersonWithEventDayPushSwitchedOffIsSentNothingAndCountsAsNotInTheApp(): void
+    public function aBriefedPersonWithEventDayPushSwitchedOffAndNoNumberIsSentNothingAndCountsAsNotInTheApp(): void
     {
         $bisi = $this->person('Bisi Ola', '0803 111 0010');
         $this->signedIn($bisi, 'bisi@example.com', withPush: true);
@@ -396,6 +412,7 @@ final class ShiftNoticesTest extends ApiTestCase
         self::em()->flush();
         $this->assign($this->evening, $bisi);
         $this->briefed($bisi);
+        $this->withoutNumber($bisi);
         $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
 
         self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi));
@@ -409,11 +426,12 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aBriefedPersonNeverSignedInIsSentNothing(): void
+    public function aBriefedPersonNeverSignedInWithNoNumberIsSentNothing(): void
     {
         $bisi = $this->person('Bisi Ola', '0803 111 0010');
         $this->assign($this->evening, $bisi);
         $this->briefed($bisi);
+        $this->withoutNumber($bisi);
         $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
 
         self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi));
@@ -574,9 +592,10 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->assign($this->newShift('2027-03-07T00:00', '2027-03-07T02:00'), $dayo);
         $this->briefed($this->ada);
         $this->briefed($chidi);
+        $this->withoutNumber($chidi);
 
         self::assertSame(
-            ['on' => true, 'time' => '10:00', 'next' => ['date' => '2027-03-05', 'count' => 1], 'notBriefed' => 2, 'unreachable' => 1, 'sent' => null, 'concluded' => null],
+            ['on' => true, 'time' => '10:00', 'next' => ['date' => '2027-03-05', 'count' => 1], 'notBriefed' => 2, 'unreachable' => 1, 'texts' => null, 'sent' => null, 'concluded' => null],
             $this->as($this->owner, 'GET', $this->path('reminder')),
         );
 
@@ -586,6 +605,385 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->at('2027-03-06T09:30:00Z');
 
         self::assertSame(['next' => null, 'sent' => ['date' => '2027-03-05', 'count' => 1]], Dict\select_keys($this->as($this->owner, 'GET', $this->path('reminder')), ['next', 'sent']));
+    }
+
+    #[Test]
+    public function aPersonPushCannotReachIsTextedTheChangeAndOnlyThat(): void
+    {
+        $this->setCredits(100000);
+        $this->briefed($this->ada);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+
+        self::assertSame(['push', 'text'], [$this->reach($this->ada), $this->reach($bisi)]);
+
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        self::assertSame('waiting', Type\shape(['state' => Type\string()], true)->coerce($this->row($bisi)['notice'])['state']);
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['Ada Obi'], Vec\map(self::service(RecordingPushSender::class)->sent, static fn (array $sent): string => $sent['recipient']->name), 'push alone for the person with push');
+        $texts = $this->texts();
+        self::assertSame(['+2348031110010'], Vec\map($texts, static fn (array $one): string => $one['to']), 'never both: the text goes only to whom push cannot reach');
+        self::assertStringStartsWith('Ìrè Events: your shift at Owambe on Saturday 6 Mar has changed. Your start time is now 19:00 (was 18:00). Your shift page: ', $texts[0]['body']);
+        self::assertSame(['sms'], $this->metered());
+        self::assertSame(['briefing'], self::em()->getConnection()->fetchFirstColumn('SELECT line FROM usage_records'), 'under Staff briefing in Usage this period (sc-134121)');
+        self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi), 'handed over, not yet reported sent');
+
+        $this->report(0, 'sent');
+
+        self::assertSame(['notice' => ['state' => 'told', 'at' => '2027-03-01T11:15:00+01:00', 'channel' => 'text', 'ending' => null], 'briefing' => 'sent'], $this->row($bisi));
+    }
+
+    #[Test]
+    public function aTextReportedUndeliveredAfterSentPutsChangedSinceSentBackAndTheNextTextCarriesBoth(): void
+    {
+        $this->setCredits(100000);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+        $this->report(0, 'sent');
+        $this->report(0, 'undelivered', '30003');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'phone_off', 'code' => '30003'], 'briefing' => 'changed'], $this->row($bisi));
+        self::assertCount(1, $this->texts(), 'nothing is sent again by itself');
+
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T22:00');
+        $this->at('2027-03-01T10:30:00Z');
+
+        $texts = $this->texts();
+        self::assertCount(2, $texts);
+        self::assertStringContainsString('Your start time is now 19:00 (was 18:00). Your end time is now 22:00 (was 23:00).', $texts[1]['body']);
+    }
+
+    #[Test]
+    public function aCallOffByTextIsToldOnlyOnceTwilioReportsItSentAndNotDeliveredOnceItReportsUndelivered(): void
+    {
+        $this->setCredits(100000);
+        $this->live();
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->at('2027-03-01T10:05:00Z');
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:05:00Z');
+
+        self::assertCount(1, $this->texts());
+        self::assertSame(['notice' => null, 'briefing' => 'sent'], $this->row($bisi), 'handed over, not yet reported sent');
+
+        $this->at('2027-03-01T10:20:00Z');
+        $this->report(0, 'sent');
+
+        self::assertSame(['notice' => ['state' => 'told', 'at' => '2027-03-01T11:20:00+01:00', 'channel' => 'text', 'ending' => 'called_off'], 'briefing' => 'sent'], $this->row($bisi), 'told at the report, not the handover');
+
+        $this->report(0, 'undelivered', '30003');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'phone_off', 'code' => '30003'], 'briefing' => 'sent'], $this->row($bisi));
+        self::assertCount(1, $this->texts(), 'nothing is sent again by itself');
+    }
+
+    #[Test]
+    public function aCallOffTextedToOneWithAChangeNotYetToldLeavesChangedSinceSentUntilTwilioReportsIt(): void
+    {
+        $this->setCredits(0);
+        $this->live();
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'no_credits', 'code' => null], 'briefing' => 'changed'], $this->row($bisi));
+
+        $this->setCredits(100000);
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:20:00Z');
+
+        self::assertCount(1, $this->texts());
+        self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi), 'handed over, not yet reported: the row stays as it was, with nothing under it');
+
+        $this->at('2027-03-01T10:25:00Z');
+        $this->report(0, 'sent');
+
+        self::assertSame(['notice' => ['state' => 'told', 'at' => '2027-03-01T11:25:00+01:00', 'channel' => 'text', 'ending' => 'called_off'], 'briefing' => 'sent'], $this->row($bisi));
+
+        $this->report(0, 'undelivered', '30003');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'phone_off', 'code' => '30003'], 'briefing' => 'changed'], $this->row($bisi), 'what they were last told goes back');
+        self::assertCount(1, $this->texts(), 'nothing is sent again by itself');
+    }
+
+    #[Test]
+    public function withNoCreditsLeftTheTextIsNotQueuedAndPushStillGoes(): void
+    {
+        $this->setCredits(0);
+        $this->briefed($this->ada);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertCount(1, $this->pushes());
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'no_credits', 'code' => null], 'briefing' => 'changed'], $this->row($bisi));
+
+        $this->setCredits(100000);
+        $this->at('2027-03-01T12:00:00Z');
+
+        self::assertSame([], $this->texts(), 'never queued to go late');
+        self::assertSame([], $this->metered());
+    }
+
+    #[Test]
+    public function aReminderThatCannotGoByTextForWantOfCreditsReadsNotDeliveredAndPushStillGoes(): void
+    {
+        $this->setCredits(0);
+        $this->briefed($this->ada);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->at('2027-03-05T09:00:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertSame(['Ada Obi'], Vec\map($this->reminders(), static fn (array $one): string => $one[0]));
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'no_credits', 'code' => null], 'briefing' => 'sent'], $this->row($bisi));
+
+        $this->setCredits(100000);
+        $this->at('2027-03-05T12:00:00Z');
+
+        self::assertSame([], $this->texts(), 'never queued to go late');
+        self::assertSame([], $this->metered());
+    }
+
+    #[Test]
+    public function aCallOffThatCannotGoByTextForWantOfCreditsReadsNotDelivered(): void
+    {
+        $this->live();
+        $this->setCredits(0);
+        $this->briefed($this->ada);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->at('2027-03-01T10:05:00Z');
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:05:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertCount(1, $this->pushes());
+        self::assertSame(['state' => 'failed', 'reason' => 'no_credits', 'code' => null], $this->row($bisi)['notice']);
+    }
+
+    #[Test]
+    public function aWhatsAppConsentGivenAsAGuestOnTheSameNumberStillTextsThePersonOnTheStaff(): void
+    {
+        $this->setCredits(100000);
+        $this->guestAgreedToWhatsApp('Bisi Ola', '+2348031110010');
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['+2348031110010'], Vec\map($this->texts(), static fn (array $one): string => $one['to']));
+        self::assertSame([NotificationChannel::Sms->value], self::em()->getConnection()->fetchFirstColumn(
+            'SELECT channel FROM notification_deliveries WHERE type = :type AND recipient_id = :entry',
+            ['type' => ShiftChangeNotice::NAME, 'entry' => $bisi],
+        ));
+    }
+
+    #[Test]
+    public function aNumberThatStoppedTextsIsSentNothingReadsStoppedAndCountsAsUnreachable(): void
+    {
+        $this->setCredits(100000);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        self::service(SmsKeywordAnswerer::class)->answer('+2348031110010', 'STOP');
+
+        self::assertSame('stopped', $this->reach($bisi));
+        self::assertSame(['next' => null, 'unreachable' => 1, 'texts' => null], Dict\select_keys($this->as($this->owner, 'GET', $this->path('reminder')), ['next', 'unreachable', 'texts']));
+
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertSame([], $this->metered());
+        self::assertSame(['notice' => null, 'briefing' => 'changed'], $this->row($bisi));
+    }
+
+    #[Test]
+    public function outsideTwentyFourHoursATextWaitsForNineAndAnEditWhileHeldGoesInTheSameMessage(): void
+    {
+        $this->setCredits(100000);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        self::mockTime(new DateTimeImmutable('2027-03-01T20:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T20:15:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertSame(['notice' => ['state' => 'quiet', 'goesAt' => '2027-03-02T09:00:00+01:00'], 'briefing' => 'changed'], $this->row($bisi));
+
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T22:00');
+        $this->at('2027-03-01T20:30:00Z');
+        $this->at('2027-03-02T08:00:00Z');
+
+        $texts = $this->texts();
+        self::assertCount(1, $texts);
+        self::assertStringContainsString('Your start time is now 19:00 (was 18:00). Your end time is now 22:00 (was 23:00).', $texts[0]['body']);
+    }
+
+    #[Test]
+    public function aNumberPlacedInSeveralZonesIsHeldUntilNineInTheLastOfThemAndItsRowReadsNine(): void
+    {
+        $this->setCredits(100000);
+        $kim = $this->texted('Kim Lee', '0412 345 678', country: 'AU');
+        self::mockTime(new DateTimeImmutable('2027-03-01T20:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T20:15:00Z');
+
+        self::assertSame(['notice' => ['state' => 'quiet', 'goesAt' => '2027-03-02T09:00:00+06:30'], 'briefing' => 'changed'], $this->row($kim));
+    }
+
+    #[Test]
+    public function withinTwentyFourHoursOfTheStartATextIgnoresQuietHours(): void
+    {
+        $this->setCredits(100000);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        self::mockTime(new DateTimeImmutable('2027-03-05T21:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-05T21:15:00Z');
+
+        self::assertCount(1, Vec\filter($this->texts(), static fn (array $one): bool => Str\contains($one['body'], 'has changed')));
+    }
+
+    #[Test]
+    public function anEditWhileHeldThatBringsTheStartWithinTwentyFourHoursSendsItFifteenMinutesLater(): void
+    {
+        $this->setCredits(100000);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        self::mockTime(new DateTimeImmutable('2027-03-04T20:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-06T18:00', '2027-03-06T22:00');
+        $this->at('2027-03-04T20:15:00Z');
+        self::assertSame('quiet', Type\shape(['state' => Type\string()], true)->coerce($this->row($bisi)['notice'])['state']);
+
+        self::mockTime(new DateTimeImmutable('2027-03-04T21:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-05T18:00', '2027-03-05T22:00');
+        $this->at('2027-03-04T21:14:00Z');
+        self::assertSame([], $this->texts());
+        $this->at('2027-03-04T21:15:00Z');
+
+        self::assertCount(1, $this->texts());
+    }
+
+    #[Test]
+    public function aCallOffByTextKeepsQuietHoursOutsideTwentyFourHours(): void
+    {
+        $this->setCredits(100000);
+        $this->live();
+        $this->texted('Bisi Ola', '0803 111 0010');
+        self::mockTime(new DateTimeImmutable('2027-03-01T20:00:00Z'));
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T20:00:00Z');
+
+        self::assertSame([], $this->texts());
+
+        $this->at('2027-03-02T08:00:00Z');
+
+        self::assertSame(['Ìrè Events: Owambe on Saturday 6 Mar will not go ahead, so your shift is called off. You do not need to come.'], Vec\map($this->texts(), static fn (array $one): string => Str\before($one['body'], "\n") ?? $one['body']));
+    }
+
+    #[Test]
+    public function aPushRefusedAsUnregisteredGoesByTextInsteadAndAnyOtherRefusalSendsNone(): void
+    {
+        $this->setCredits(100000);
+        $this->briefed($this->ada);
+        self::em()->getConnection()->executeStatement("UPDATE staff_members SET mobile = '+2348031110009' WHERE id = :id", ['id' => $this->ada]);
+        $pushes = self::service(RecordingPushSender::class);
+        $pushes->refusing = static function (): Throwable {
+            self::em()->getConnection()->executeStatement('DELETE FROM push_targets');
+
+            return new Unreachable('Every device it was registered on has gone.');
+        };
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['+2348031110009'], Vec\map($this->texts(), static fn (array $one): string => $one['to']));
+    }
+
+    #[Test]
+    public function aPushRefusedForAnotherReasonSendsNoText(): void
+    {
+        $this->setCredits(100000);
+        $this->briefed($this->ada);
+        self::em()->getConnection()->executeStatement("UPDATE staff_members SET mobile = '+2348031110009' WHERE id = :id", ['id' => $this->ada]);
+        self::service(RecordingPushSender::class)->refusing = static fn (): Throwable => new RuntimeException('The push service is down.');
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+        $this->at('2027-03-02T10:15:00Z');
+
+        self::assertSame([], $this->texts());
+    }
+
+    #[Test]
+    public function aTextNamesThreeShiftLinesAndCountsTheRest(): void
+    {
+        $this->setCredits(100000);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        foreach (['2027-03-06T12:00', '2027-03-07T12:00', '2027-03-07T15:00', '2027-03-07T19:00'] as $start) {
+            $this->assign($this->newShift($start, Str\replace($start, ':00', ':30')), $bisi);
+        }
+        $this->at('2027-03-01T10:15:00Z');
+
+        $body = $this->texts()[0]['body'] ?? self::fail('no text');
+        self::assertStringStartsWith('Ìrè Events: your shifts at Owambe have changed.', $body);
+        self::assertCount(4, Str\split($body, 'You now have a shift from'));
+        self::assertStringContainsString('1 more change is on your shift page.', $body);
+    }
+
+    #[Test]
+    public function aRemovalIsTextedToOneWithoutPushAndNothingAfterIt(): void
+    {
+        $this->setCredits(100000);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->as($this->owner, 'DELETE', $this->path($bisi));
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:15:00Z');
+        $this->at('2027-03-05T09:00:00Z');
+
+        self::assertSame(['Ìrè Events: you are no longer on the staff for Owambe on Saturday 6 Mar.'], Vec\map($this->texts(), static fn (array $one): string => Str\before($one['body'], "\n") ?? $one['body']));
+        self::assertSame(
+            [['mobile' => null, 'name' => '']],
+            Vec\map(
+                self::em()->getConnection()->fetchFirstColumn("SELECT audience -> 'conditions' FROM scheduled_notifications WHERE type = :type", ['type' => StaffRemovedNotice::NAME]),
+                static fn (mixed $conditions): array => Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Type\string()->coerce($conditions))), ['mobile', 'name']),
+            ),
+            'the number and name go once nothing of the removal is left to send',
+        );
+    }
+
+    #[Test]
+    public function theCardCountsTextsInItsNextLineAndPricesThem(): void
+    {
+        $this->setCredits(100000);
+        $this->briefed($this->ada);
+        $this->texted('Bisi Ola', '0803 111 0010');
+        $this->texted('Chidi Eze', '0803 111 0011', $this->newShift('2027-03-06T20:00', '2027-03-06T23:00'));
+        $card = $this->as($this->owner, 'GET', $this->path('reminder'));
+        $texts = Type\shape(['count' => Type\int(), 'credits' => Type\int(), 'short' => Type\int()])->coerce($card['texts'] ?? null);
+
+        self::assertSame(['date' => '2027-03-05', 'count' => 3], $card['next'] ?? null, 'push and text alike');
+        self::assertSame([2, 0], [$texts['count'], $texts['short']], 'push is never counted');
+        self::assertGreaterThan(0, $texts['credits']);
+
+        $this->setCredits(Math\div($texts['credits'], 2) + 1);
+        self::assertSame(['count' => 2, 'short' => 1], Dict\select_keys(Type\dict(Type\string(), Type\int())->coerce($this->as($this->owner, 'GET', $this->path('reminder'))['texts'] ?? null), ['count', 'short']));
+
+        $this->setCredits(0);
+        self::assertSame(['count' => 2, 'short' => 2], Dict\select_keys(Type\dict(Type\string(), Type\int())->coerce($this->as($this->owner, 'GET', $this->path('reminder'))['texts'] ?? null), ['count', 'short']));
+    }
+
+    #[Test]
+    public function theReminderGoesByTextToWhomPushCannotReach(): void
+    {
+        $this->setCredits(100000);
+        $this->briefed($this->ada);
+        $this->texted('Bisi Ola', '0803 111 0010');
+        $this->at('2027-03-05T09:00:00Z');
+
+        self::assertSame(['Ada Obi'], Vec\map($this->reminders(), static fn (array $one): string => $one[0]));
+        $texts = $this->texts();
+        self::assertSame(['+2348031110010'], Vec\map($texts, static fn (array $one): string => $one['to']));
+        self::assertStringStartsWith('Ìrè Events: your shift at Owambe starts on Saturday 6 Mar at 18:00, at Harbour Hall. Job: Bartender. Your shift page: ', $texts[0]['body']);
+        self::assertSame(['sent' => ['date' => '2027-03-05', 'count' => 2], 'texts' => null], Dict\select_keys($this->as($this->owner, 'GET', $this->path('reminder')), ['sent', 'texts']));
     }
 
     #[Test]
@@ -1127,6 +1525,71 @@ final class ShiftNoticesTest extends ApiTestCase
         return ['notice' => $row['notice'], 'briefing' => $row['briefing']];
     }
 
+    private function withoutNumber(string $staffId): void
+    {
+        self::em()->getConnection()->executeStatement('UPDATE staff_members SET mobile = NULL WHERE id = :id', ['id' => $staffId]);
+        self::em()->clear();
+    }
+
+    private function reach(string $staffId): string
+    {
+        $staff = Type\vec(Type\shape(['id' => Type\string(), 'noticeReach' => Type\string()], true))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null);
+
+        return (Iter\search($staff, static fn (array $one): bool => $one['id'] === $staffId) ?? self::fail('nobody ' . $staffId))['noticeReach'];
+    }
+
+    /** @return list<array{to: string, body: string}> */
+    private function texts(): array
+    {
+        return Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): array => ['to' => $one['to'], 'body' => $one['body']]);
+    }
+
+    private function report(int $nth, string $status, ?string $code = null): void
+    {
+        self::service(SmsStatusWebhook::class)->receive('SM' . Str\pad_left((string) ($nth + 1), 32, '0'), $status, $code);
+        self::em()->clear();
+    }
+
+    private function setCredits(int $credits): void
+    {
+        self::em()->getConnection()->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$credits, $this->organisation->getId()->toRfc4122()],
+        );
+    }
+
+    /** @return list<string> the kinds the meter recorded for the event's organisation */
+    private function metered(): array
+    {
+        return Type\vec(Type\string())->coerce(self::em()->getConnection()->fetchFirstColumn(
+            'SELECT kind FROM usage_records WHERE organisation_id = ? ORDER BY occurred_at',
+            [$this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
+    private function guestAgreedToWhatsApp(string $name, string $mobile): void
+    {
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => $name, 'email' => 'bisi@example.com']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $id = Type\shape(['id' => Type\string()], true)->coerce($this->last()['guest'] ?? null)['id'];
+        self::em()->clear();
+        $guest = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+        $guest->setMobile($mobile);
+        self::em()->flush();
+        self::service(WhatsAppConsents::class)->byHost($guest, self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+    }
+
+    /** A person not signed in to the app, with a number and their briefing gone. */
+    private function texted(string $name, string $mobile, ?string $shiftId = null, string $country = 'NG'): string
+    {
+        $one = $this->person($name, $mobile, $country);
+        $this->assign($shiftId ?? $this->evening, $one);
+        $this->briefed($one);
+
+        return $one;
+    }
+
     private function inApp(string $staffId): bool
     {
         $staff = Type\vec(Type\shape(['id' => Type\string(), 'inApp' => Type\bool()], true))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null);
@@ -1140,9 +1603,9 @@ final class ShiftNoticesTest extends ApiTestCase
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
     }
 
-    private function person(string $name, string $mobile): string
+    private function person(string $name, ?string $mobile, string $country = 'NG'): string
     {
-        $this->as($this->owner, 'POST', $this->path(''), ['fullName' => $name, 'job' => $this->jobId, 'mobile' => ['countryCode' => 'NG', 'number' => $mobile]]);
+        $this->as($this->owner, 'POST', $this->path(''), ['fullName' => $name, 'job' => $this->jobId, ...(null === $mobile ? [] : ['mobile' => ['countryCode' => $country, 'number' => $mobile]])]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
 
         return Type\shape(['id' => Type\string()], true)->coerce($this->last()['staff'] ?? null)['id'];

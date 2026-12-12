@@ -1,3 +1,4 @@
+import type { HostAskAgain } from '@soirely/api-client';
 import type { Counts } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
@@ -153,6 +154,22 @@ describe('a guest’s card after Reply by', () => {
     expect(
       guestReplyBy({ repliesReopened: null }, 'coming', open, true, LONDON, 'en-GB', t).reply,
     ).toBeNull();
+  });
+
+  it('reads when a Not sure yet guest will be, or was, asked again in place of Reply by (sc-1363)', () => {
+    const open = guestRepliesOf(EVENT, new Date('2026-10-20T10:00:00Z'));
+    const of = (askAgain: HostAskAgain | null) =>
+      guestReplyBy({ repliesReopened: null, askAgain }, 'maybe', open, true, LONDON, 'en-GB', t);
+
+    expect(of({ kind: 'will', on: '2026-10-22' })).toMatchObject({
+      reply: 'Not sure yet · will be asked again Thu 22 Oct',
+      asked: 'will be asked again Thu 22 Oct',
+    });
+    expect(of({ kind: 'asked', on: '2026-10-16' }).reply).toBe(
+      'Not sure yet · asked again Fri 16 Oct',
+    );
+    expect(of({ kind: 'wont' }).reply).toBe('Not sure yet · won’t be asked again');
+    expect(of(null).reply).toBe('Not sure yet · asked to decide by Sun 25 Oct');
   });
 });
 

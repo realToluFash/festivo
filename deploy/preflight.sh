@@ -12,14 +12,35 @@ failed=0
 ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
-# Keys left empty on purpose: unset means off, or no limit.
-optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID "
+# Keys left empty on purpose: empty means off, no limit, or a documented fallback.
+optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID "
+
+# The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
+channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
+storage:STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_KEY STORAGE_SECRET STORAGE_BUCKET_PRIVATE STORAGE_BUCKET_PUBLIC STORAGE_REGION
+SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_API_KEY_SID SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
+WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET
+Google sign-in:@OAUTH_GOOGLE_
+Apple sign-in:@OAUTH_APPLE_
+assistant:ASSISTANT_API_KEY"
 
 # Values generated per environment, which must never come from the repository.
 secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
-POSTGRES_PASSWORD REDIS_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_AUTH_TOKEN
+POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN
 WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
-OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY"
+OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN"
+
+# The keys of one channel's entry in $channels: its names, and each @PREFIX expanded from env.example.
+keys_of_channel() {
+  local key
+  for key in ${1#*:}; do
+    if [[ "$key" == @* ]]; then
+      sed -nE "s/^(${key#@}[A-Z0-9_]*)=[[:space:]]*(#.*)?$/\1/p" "$here/env.example"
+    else
+      printf '%s\n' "$key"
+    fi
+  done
+}
 
 keys_of() { sed -nE 's/^([A-Z0-9_]+)=.*/\1/p' "$1"; }
 
@@ -35,6 +56,15 @@ value_of() {
   printf '%s' "$line"
 }
 
+if [ "${1:-}" = --kind ]; then
+  value_of DEPLOY_KIND
+  exit 0
+fi
+if [ "${1:-}" = --axiom ]; then
+  value_of AXIOM_ENABLED
+  exit 0
+fi
+
 if [ ! -f "$env_file" ]; then
   fail "deploy/.env exists (copy deploy/env.example)"
   exit 1
@@ -42,15 +72,45 @@ fi
 mode="$(stat -c %a "$env_file")"
 [ "$mode" = 600 ] && ok "deploy/.env is readable by its owner only" || fail "deploy/.env is mode $mode, not 600"
 
+# The keys a QA deploy may leave empty, from the channels above.
+qa_off=" "
+while IFS= read -r line; do
+  for key in $(keys_of_channel "$line"); do qa_off+="$key "; done
+done <<<"$channels"
+
+kind="$(value_of DEPLOY_KIND)"
+qa=0
+if [ -z "$kind" ]; then
+  ok "DEPLOY_KIND is empty: a production deploy"
+elif [ "$kind" = qa ]; then
+  qa=1
+  ok "DEPLOY_KIND is qa: the paid channels may be off, and mail is caught in the inbox"
+else
+  fail "DEPLOY_KIND is '$kind': it accepts only 'qa', or empty for production"
+fi
+
 missing=0
 for key in $(keys_of "$here/env.example"); do
   if ! grep -qE "^$key=" "$env_file"; then
     fail "$key is set"; missing=1
-  elif [ -z "$(value_of "$key")" ] && [[ "$optional" != *" $key "* ]]; then
+  elif [ -z "$(value_of "$key")" ] && [[ "$optional" != *" $key "* ]] && { [ "$qa" = 0 ] || [[ "$qa_off" != *" $key "* ]]; }; then
     fail "$key is not empty"; missing=1
   fi
 done
 [ "$missing" = 0 ] && ok "every variable in env.example is set"
+
+if [ "$qa" = 1 ]; then
+  for key in INBOX_HOST INBOX_PASSWORD; do
+    [ -n "$(value_of "$key")" ] && ok "$key is set, for the inbox" || fail "$key is empty: a QA deploy catches its mail in the inbox"
+  done
+  while IFS= read -r line; do
+    off=1 name="${line%%:*}"
+    for key in $(keys_of_channel "$line"); do
+      [ -z "$(value_of "$key")" ] || off=0
+    done
+    [ "$off" = 1 ] && ok "$name is off (QA)"
+  done <<<"$channels"
+fi
 
 # No variable that nothing reads (sc-1612), MERCURE_JWT_SECRET among them.
 for key in $(keys_of "$env_file"); do
@@ -81,6 +141,29 @@ bytes="$(printf '%s' "$(value_of TWO_FACTOR_KEY)" | base64 -d 2>/dev/null | wc -
 [[ "$(value_of DATABASE_URL)" == *":$(value_of POSTGRES_PASSWORD)@"* ]] \
   && ok "DATABASE_URL carries POSTGRES_PASSWORD" \
   || fail "DATABASE_URL does not carry POSTGRES_PASSWORD"
+
+# Critical lines go to Sentry on its EU region (sc-86645), which an organisation cannot change once created.
+dsn="$(value_of SENTRY_DSN)"
+if [[ "$dsn" =~ ^https://[0-9a-f]+@o[0-9]+\.ingest\.de\.sentry\.io/[0-9]+$ ]]; then
+  ok "SENTRY_DSN is a project on Sentry's EU region"
+elif [ -n "$dsn" ]; then
+  fail "SENTRY_DSN is not a DSN on Sentry's EU region (https://<key>@o<n>.ingest.de.sentry.io/<project>)"
+fi
+
+# The whole log to Axiom, off until the owner turns it on (sc-86645).
+case "$(value_of AXIOM_ENABLED)" in
+  false) ok "AXIOM_ENABLED is false: the log is shipped nowhere" ;;
+  true)
+    if [ -z "$(value_of AXIOM_TOKEN)" ]; then
+      fail "AXIOM_TOKEN is empty: AXIOM_ENABLED is true, so the log shipper needs it"
+    elif [[ "$(value_of AXIOM_URL)" != http*://* ]]; then
+      fail "AXIOM_URL is not an address: AXIOM_ENABLED is true, so the log shipper needs it"
+    else
+      ok "AXIOM_ENABLED is true: every line is shipped to $(value_of AXIOM_URL)"
+    fi
+    ;;
+  *) fail "AXIOM_ENABLED is '$(value_of AXIOM_ENABLED)': it accepts only true or false" ;;
+esac
 
 # Prints a number's lowest $2 bits.
 to_bits() {
@@ -164,7 +247,9 @@ for range in "${ranges[@]}"; do
   items=$(( items + 1 ))
   reachable_range "$range" || refused+=("$range")
 done
-if [ "$items" = 0 ]; then
+if [ "$items" = 0 ] && [ "$qa" = 1 ]; then
+  ok "MAIL_WEBHOOK_ALLOWED_RANGES is empty: no webhook is accepted (QA)"
+elif [ "$items" = 0 ]; then
   fail "MAIL_WEBHOOK_ALLOWED_RANGES holds no range: set the provider's published ranges"
 elif [ "${#refused[@]}" != 0 ]; then
   fail "MAIL_WEBHOOK_ALLOWED_RANGES holds ${refused[*]}: not an address or range, or not one an internet caller comes from, so the API would refuse every webhook; set the provider's published ranges"

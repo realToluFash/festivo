@@ -15,6 +15,7 @@ import {
   type MakeLive,
   OFFER_MOBILES,
   PART_CREDITS,
+  asSent,
   countryOf,
   creditsOf,
   inviteTextOf,
@@ -83,12 +84,13 @@ describe('Make live’s states (sc-3971)', () => {
       'makeLiveOfferNobody',
       'makeLiveOfferRefused',
       'makeLiveOfferForbidden',
+      'makeLiveOfferNotAvailable',
       'makeLiveEndPassed',
       'makeLivePlanLimit',
       'makeLiveNoOffer',
       'madeLive',
     ]);
-    expect(MAKE_LIVE_STATES).toHaveLength(27);
+    expect(MAKE_LIVE_STATES).toHaveLength(28);
     for (const state of MAKE_LIVE_STATES) expect(EVENT_STATES).toContain(state);
   });
 
@@ -108,6 +110,7 @@ describe('Make live’s states (sc-3971)', () => {
     expect(eventIn('makeLiveOffer').status).toBe('live');
     expect(eventIn('makeLiveOfferEmail').status).toBe('live');
     expect(eventIn('makeLiveOfferRefused').status).toBe('live');
+    expect(eventIn('makeLiveOfferNotAvailable').status).toBe('live');
     expect(eventIn('makeLiveNoOffer', 'evt-cena-4').hosts).toEqual(['Fundación Lucía']);
     expect(eventIn('madeLive', 'evt-cena-4').status).toBe('live');
     expect(eventIn('makeLiveEndPassed', 'evt-shower-2').hosts).toEqual(['Kemi Adebayo']);
@@ -194,6 +197,12 @@ describe('the offer’s figures, from the sample', () => {
     expect(smsParts('x'.repeat(307))).toBe(3);
     expect(smsParts('’'.repeat(70))).toBe(1);
     expect(smsParts('’'.repeat(71))).toBe(2);
+  });
+
+  it('sends the API’s whole PlainPunctuation set plain, the one rule Before you come reads too', () => {
+    expect(asSent('‹Bisi› «Tunde» 18\u00A0h\u202F: 2\u2212 3 ‚a‛ „b‟ 5′ 6″', false)).toBe(
+      '\'Bisi\' "Tunde" 18 h : 2- 3 \'a\' "b" 5\' 6"',
+    );
   });
 
   it('reads each state’s credits line', () => {
@@ -308,6 +317,13 @@ describe('the alerts', () => {
       later: null,
       confirm: null,
     });
+    expect(alertIn('makeLiveOfferNotAvailable')).toMatchObject({
+      title: 'The invitations cannot be sent yet.',
+      reason: 'Nothing was sent. This event is not available.',
+      later: null,
+      keep: { label: 'Close' },
+      confirm: null,
+    });
   });
 
   it('tells the end has passed, and that somebody else made it live', () => {
@@ -405,6 +421,7 @@ describe('each branch', () => {
       expect(s.live).toBe(true);
     }
     expect(run('makeLiveOfferForbidden', [{ type: 'keep' }]).live).toBe(true);
+    expect(run('makeLiveOfferNotAvailable', [{ type: 'keep' }]).live).toBe(true);
     expect(run('makeLiveChanged', [{ type: 'keep' }]).live).toBe(true);
   });
 

@@ -63,7 +63,7 @@ final readonly class CueLinkController
 
         foreach ($this->cueLinks->of($this->event($eventId)) as $owner) {
             if ($owner['link']->getKey() === $key) {
-                return new JsonResponse($this->cuePage->of($owner['link']));
+                return new JsonResponse($this->cuePage->of($owner['link'], preview: true));
             }
         }
 

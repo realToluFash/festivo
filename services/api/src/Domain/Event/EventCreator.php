@@ -20,6 +20,7 @@ final readonly class EventCreator
 
     public function __construct(
         private EventRules $eventRules,
+        private VenueResolver $venueResolver,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private StaffPlan $staffPlan,
@@ -42,7 +43,7 @@ final readonly class EventCreator
             'venue' => $fields['venue'],
             'arrivalNote' => $fields['arrivalNote'] ?? null,
             'hosts' => $fields['hosts'] ?? [],
-        ]);
+        ], $by);
 
         $event = new Event($organisation, $checked['name'], $checked['type'], $checked['startsAt'], $checked['endsAt'], $checked['currency']);
         EventVenue::write($event, $checked['venue'] ?? null);
@@ -55,6 +56,7 @@ final readonly class EventCreator
         $this->auditor->record(self::CREATED, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), self::recorded($event));
 
         $this->entityManager->flush();
+        $this->venueResolver->saved($checked['venue'] ?? null, $by);
 
         return $event;
     }

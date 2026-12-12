@@ -259,5 +259,11 @@
     "managedNotice.footer": "You're getting this because your main email address is at {domain}.",
     "handover.subject": "Events handed over: {organisation}",
     "handover.item": "- {title}",
-    "handover.footer": "You're getting this because you're a member of {organisation}."
+    "handover.footer": "You're getting this because you're a member of {organisation}.",
+    "retentionNotice.subject": "Guest data will be erased on {instant}",
+    "retentionNotice.eventsOne": "This event’s guests are in the run:",
+    "retentionNotice.event": "· {event}, ended {day}",
+    "retentionNotice.what": "Each guest’s name and contact details go, for that event only. Their reply, seat and place in the counts, and the event’s costs, stay. Erased details can’t come back.",
+    "retentionNotice.hold": "To keep an event out of this run, hold it back before {instant}. An owner or an admin can do this in Settings > Data and control > Delete guest data after an event, with a reason. It stays out of every run until an owner or an admin releases it:",
+    "retentionNotice.footer": "You're getting this because you are an owner or an admin of {organisation}."
 }

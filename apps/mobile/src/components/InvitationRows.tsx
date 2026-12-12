@@ -88,7 +88,7 @@ function InvitationRow({
       {isWaiting(outcome) && (
         <View style={styles.answer}>
           {outcome?.kind === 'failed' && <InvitationFailedNotice answer={answer} />}
-          <SeatsFullSheet outcome={outcome} testID={`invitations.${invitation.id}.seatsFull`} />
+          <SeatsFullSheet outcome={answer} testID={`invitations.${invitation.id}.seatsFull`} />
           <View style={styles.buttons}>
             <PrimaryButton
               label={t('invitations.accept')}
