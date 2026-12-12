@@ -1,5 +1,0 @@
-# sc-134695 (qa7): turn the device to ${ORIENT}. Needs ${ORIENT}.
-appId: host.exp.Exponent
----
-- setOrientation: ${ORIENT}
-- waitForAnimationToEnd

@@ -1,8 +1,9 @@
-# sc-134695 (qa3): on New, a channel tick greys Send to N people while the counts are read again (2 s delay on every request). Needs ${PROXY_URL} (qa3's delay/refusal proxy), ${METRO_URL}, ${EV1}, ${LAYOUT}, ${ORIENT}.
+# sc-134695 (qa3): on New, a channel tick greys Send to N people while the counts are read again (2 s delay on every request). Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --method '*' --path . --delay 0` (the check sets it to delay:2000 itself and back to off), ${METRO_URL}, ${EV1}, ${LAYOUT}, ${ORIENT}.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
 ---
 - setOrientation: ${ORIENT}
-- evalScript: ${http.get(PROXY_URL + '/set/delay')}
 - openLink: ${METRO_URL}/--/events/${EV1}?area=messages
 - extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
 - tapOn: { id: messages.mini }
@@ -16,10 +17,10 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
 - takeScreenshot: tick-before-${LAYOUT}
+- runScript: { file: sc87600/mode.js, env: { MODE: 'delay:2000' } }
 - tapOn: { id: messages.check.sms }
 - assertVisible: { id: messages.check.go, enabled: false }
 - takeScreenshot: tick-busy-${LAYOUT}
 - extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
 - takeScreenshot: tick-after-${LAYOUT}
 - tapOn: { id: messages.check.change }
-- evalScript: ${http.get(PROXY_URL + '/set/pass')}
