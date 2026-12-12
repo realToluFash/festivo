@@ -5818,9 +5818,8 @@ async function account(args) {
   }
   const organisation = kind !== 'no-organisation';
   if (!organisation) await leaveNoOrganisation(token);
-  console.log(
-    readyReport({ email, password, secret, accessToken: token, sessionId, organisation, second }),
-  );
+  const made = { email, password, secret, accessToken: token, sessionId, organisation, second };
+  console.log(args.includes('--json') ? readyJson(made) : readyReport(made));
 }
 
 async function leaveNoOrganisation(token) {
@@ -5945,6 +5944,31 @@ export function readyReport({
     `${second ? ' with a second owner' : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
+  );
+}
+
+// The same fields as the text form, for a script to read: secret and second are null when absent.
+export function readyJson({
+  email,
+  password,
+  secret = null,
+  accessToken,
+  sessionId,
+  organisation = true,
+  second = null,
+}) {
+  return JSON.stringify(
+    {
+      email,
+      password,
+      secret,
+      accessToken,
+      sessionId,
+      organisation,
+      second: second ? { email: second.email, password: second.password } : null,
+    },
+    null,
+    2,
   );
 }
 
