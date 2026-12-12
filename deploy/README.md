@@ -217,16 +217,20 @@ start=$(date -u +%FT%TZ)
 # five minutes or more, forcing a critical line from api on the way; then, a minute later:
 end=$(date -u -d '-1 minute' +%FT%TZ)
 for s in api notification-worker service-heartbeat scheduler backup; do
-  DEPLOY_SHA=<deployed sha> "${c[@]}" logs --no-log-prefix --since "$start" --until "$end" "$s" \
+  id=$(DEPLOY_SHA=<deployed sha> "${c[@]}" ps -aq "$s")
+  { docker logs --since "$start" --until "$end" "$id" 2>/dev/null
+    docker logs --since "$start" --until "$end" "$id" 2>&1 >/dev/null; } \
     | "${c[@]}" --profile axiom-stand-in exec -T axiom-stand-in python /stand-in.py check "$s"
 done
 ```
 
-Each `check` prints the lines the record lacks and `<container>: N of N lines received; 0
-without the token`, and exits non-zero otherwise. `backup` writes nothing between its nightly runs,
-so run `"${c[@]}" restart backup` within the window: supercronic's start lines are its lines.
-Then set `AXIOM_ENABLED=false` again, deploy, and `"${c[@]}" --profile axiom-stand-in rm
---stop --force axiom-stand-in`.
+Each stream is read on its own: in a merged view a line over 16 KiB, written while the other
+stream writes, shows in two pieces, though the shipper sent it whole. Each `check` prints the
+lines the record lacks and `<container>: N of N lines received; 0 without the token`, and exits
+non-zero otherwise. `backup` writes nothing between its nightly runs, so run
+`"${c[@]}" restart backup` within the window: supercronic's start lines are its lines. Then set
+`AXIOM_ENABLED=false` again, deploy, and
+`"${c[@]}" --profile axiom-stand-in rm --stop --force axiom-stand-in`.
 
 ## Backups
 
@@ -279,7 +283,8 @@ The record of deletions and erasures is kept in the private bucket, outside the 
 holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
 does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
 covers, and `app:prune-deletion-records` discards it then, every night. One under
-`guest-erasures/` is kept 36 days, and goes when a restore next replays the record. It covers:
+`guest-erasures/` is kept 40 days too, and `app:prune-erasure-records` discards it, every
+night. It covers:
 
 | What                                                               | Under             | Step 4 replays it with      |
 | ------------------------------------------------------------------ | ----------------- | --------------------------- |
@@ -287,6 +292,7 @@ covers, and `app:prune-deletion-records` discards it then, every night. One unde
 | An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
 | An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
 | A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
+| A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
 | A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
 
 `app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An

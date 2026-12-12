@@ -115,7 +115,7 @@ final readonly class UsageMeter
     }
 
     /**
-     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use with no price is not waiting for credits either (topping up would never send it): it takes nothing, and a text with none is named as such.
+     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use with no price is not waiting for credits either (topping up would never send it): it takes nothing, and is named as such.
      *
      * @param list<MeteredUse> $uses
      * @param list<Uuid>       $freeing the organisation's own holds counted as given back first, as when one set of holds is to take another's place
@@ -146,7 +146,7 @@ final readonly class UsageMeter
 
             if ($price instanceof PriceGap) {
                 $covered[] = true;
-                $unpriced += $text ? [$place => $price] : [];
+                $unpriced[$place] = $price;
 
                 continue;
             }
@@ -516,7 +516,7 @@ final readonly class UsageMeter
             $included = $fromIncluded + Math\minva($beyond, $free);
             $credits = Math\minva(($delivered->quantity - $included) * $creditsPerUnit, $held);
         } else {
-            [$pricedBy, $creditsPerUnit] = $this->unitPricer->fromVersion($this->catalogue->unitCostsVersion($reservation->getUnitCostVersion()->getId()), $delivered);
+            [$pricedBy, $creditsPerUnit] = $this->unitPricer->fromVersion($this->catalogue->unitCostsVersion($reservation->getUnitCostVersion()->getId()), $delivered, $reservation->getReservedAt());
             $version = $this->versionNamed($pricedBy->versionId);
             $paidByReservedUnit = $creditsPerUnit > 0 && $fromIncluded > 0;
             $included = $paidByReservedUnit ? 1 : Math\minva($delivered->quantity, $free);

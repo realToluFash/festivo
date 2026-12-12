@@ -123,6 +123,10 @@ import {
   firstRefused,
   invitationTo,
   writesToGuests,
+  leftOutOf,
+  leftOutWords,
+  sameIds,
+  type LeftOut,
   listSection,
   newestFirst,
   noteTooLong,
@@ -182,6 +186,8 @@ type Draft = {
   cancelled?: boolean;
   /** Soirely's invitation, `body` being the hosts' note (sc-3971). */
   invite?: boolean;
+  /** Who Send reminder left out of the guests it chose (sc-3981), said while To still holds exactly them. */
+  leftOut?: LeftOut & { ids: readonly string[] };
 };
 
 /** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
@@ -277,8 +283,20 @@ export function MessagesArea({
 
     const writing = writesToGuests(arriving);
 
-    if (writing != null)
-      return { kind: 'compose', who: writing, openTo: false, body: '', follows: null };
+    if (writing != null) {
+      const left = leftOutOf(arriving);
+
+      return {
+        kind: 'compose',
+        who: writing,
+        openTo: false,
+        body: '',
+        follows: null,
+        ...(left != null && writing.kind === 'chosen'
+          ? { leftOut: { ...left, ids: writing.ids } }
+          : {}),
+      };
+    }
 
     return writesToNotReplied(arriving)
       ? { kind: 'compose', who: NOT_REPLIED, openTo: false, body: '', follows: null }
@@ -1713,6 +1731,14 @@ function ComposePane({
               setToOpen(true);
             }}
           />
+          <LeftOutLine
+            who={who}
+            leftOut={first.leftOut}
+            onChange={() => {
+              setChoosing(true);
+              setToOpen(true);
+            }}
+          />
           {wrong.who != null && (
             <p id={`${ids}-who`} className="desk-error mg-field-error">
               <Glyph name="alert" size={15} weight={2.2} />
@@ -3100,6 +3126,44 @@ function ChosenChips({
         </li>
       )}
     </ul>
+  );
+}
+
+/** sc-3981: who Send reminder left out, while To still holds exactly the guests it chose. The region is in the page before it fills, so a screen reader hears it and focus stays where it is. */
+function LeftOutLine({
+  who,
+  leftOut,
+  onChange,
+}: {
+  who: Who;
+  leftOut: (LeftOut & { ids: readonly string[] }) | undefined;
+  onChange: () => void;
+}) {
+  const { t } = useTranslation();
+  const line =
+    leftOut != null && who.kind === 'chosen' && sameIds(who.ids, leftOut.ids)
+      ? leftOutWords(t, leftOut)
+      : null;
+  const [said, setSaid] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSaid(line), 0);
+
+    return () => window.clearTimeout(timer);
+  }, [line]);
+
+  return (
+    <div role="status" className="mgc-left">
+      {said != null && (
+        <p className="mgc-left-line">
+          <Glyph name="info" size={16} weight={2.4} />
+          <span className="mgc-left-words">{said}</span>
+          <button type="button" className="desk-text" data-focus="left-out" onClick={onChange}>
+            {t('eventMessages.leftOutChange')}
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
 

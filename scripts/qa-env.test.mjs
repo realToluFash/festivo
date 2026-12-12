@@ -255,6 +255,9 @@ import {
   lastBundleRun,
   reloadUntilRun,
   openUntilShown,
+  bundlerRefuses,
+  linkedBundlerRefuses,
+  experienceShown,
 } from './qa-env.mjs';
 
 // A port left at its development default is two stacks fighting over it, and a
@@ -2118,6 +2121,84 @@ describe('a flow on Android', () => {
     );
     expect(never.sent).toEqual([0, 2500, 5000]);
     expect(never.at()).toBe(7500);
+  });
+
+  const RESUMED =
+    '  topResumedActivity=ActivityRecord{1 u0 host.exp.exponent/.experience.ExperienceActivity t5}\n';
+  const link = 'exp://127.0.0.1:13681/--/sign-in';
+
+  it('asks the bundler a link names, by its port', async () => {
+    const asked = [];
+    const refuses = async (port) => {
+      asked.push(port);
+      return true;
+    };
+    expect(await linkedBundlerRefuses(link, refuses)).toBe(true);
+    expect(asked).toEqual(['13681']);
+  });
+
+  it('counts a refused connection as down and a late answer as up', async () => {
+    const refused = async () => Promise.reject(new TypeError('fetch failed'));
+    const late = async () =>
+      Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    expect(await bundlerRefuses(13681, refused)).toBe(true);
+    expect(await bundlerRefuses(13681, late)).toBe(false);
+    expect(await bundlerRefuses(13681, async () => ({}))).toBe(false);
+  });
+
+  it('is not shown by an error page: a resumed Expo Go with the bundler down', async () => {
+    const shown = experienceShown({
+      url: link,
+      activities: () => RESUMED,
+      refuses: async () => true,
+    });
+    expect(await shown()).toBe(false);
+    const down = clocked();
+    await expect(openUntilShown({ ...down.options, link, shown })).rejects.toThrow(
+      `Expo Go never showed ${link}`,
+    );
+  });
+
+  it('is shown once resumed with the bundler up, busy or not', async () => {
+    const shown = experienceShown({
+      url: link,
+      activities: () => RESUMED,
+      refuses: async () => false,
+    });
+    expect(await shown()).toBe(true);
+    const home = experienceShown({
+      url: link,
+      activities: () => 'launcher',
+      refuses: async () => false,
+    });
+    expect(await home()).toBe(false);
+  });
+
+  it('caps the bundler request at the time left before the deadline', async () => {
+    const seen = [];
+    const shown = experienceShown({
+      url: link,
+      activities: () => RESUMED,
+      refuses: async (port, get, within) => {
+        seen.push(within);
+        return false;
+      },
+    });
+    await shown(1200);
+    await shown(9000);
+    expect(seen).toEqual([1200, 3000]);
+  });
+
+  it('hands each check the time left before the deadline', async () => {
+    const run = clocked({ sendCost: 300, checkCost: 700 });
+    const given = [];
+    const shown = (left) => {
+      given.push([run.at(), left]);
+      return run.options.shown();
+    };
+    await expect(openUntilShown({ ...run.options, shown })).rejects.toThrow(/never showed/);
+    expect(given.length).toBeGreaterThan(1);
+    for (const [at, left] of given) expect(left).toBe(8000 - at);
   });
 
   it('answers by its deadline when each adb call is slow', async () => {

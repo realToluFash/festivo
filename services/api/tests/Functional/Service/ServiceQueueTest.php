@@ -182,6 +182,42 @@ final class ServiceQueueTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aRowJoiningASectionGoesToTheEndAfterALaterNamedRow(): void
+    {
+        $this->plan = self::em()->find(SeatingPlan::class, $this->plan->getId()) ?? self::fail('no plan');
+        $section = self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section');
+        $rowB = new SeatingRow($this->plan, 'Row B', NameNormaliser::key('Row B'), 100, 100, null);
+        $rowB->setSection($section);
+        self::em()->persist($rowB);
+        $rowA = new SeatingRow($this->plan, 'Row A', NameNormaliser::key('Row A'), 100, 100, null);
+        self::em()->persist($rowA);
+        self::em()->flush();
+
+        $this->moveRowTo($rowA, $section);
+
+        self::assertSame(['Table 1', 'Table 2', 'Table 10', 'Row B', 'Row A'], $this->names());
+    }
+
+    #[Test]
+    public function singleSeatsThatJoinedASectionStayAheadOfATableThatJoinsAfterThem(): void
+    {
+        $this->plan = self::em()->find(SeatingPlan::class, $this->plan->getId()) ?? self::fail('no plan');
+        $other = new SeatingSection($this->plan, 'Section B', NameNormaliser::key('Section B'), SectionColour::Purple, null);
+        self::em()->persist($other);
+        $table3 = $this->tableIn($other, 'Table 3');
+        $seat = new SeatingSeat($this->plan, 'S1', NameNormaliser::key('S1'), 100, 100, null);
+        self::em()->persist($seat);
+        self::em()->flush();
+        $block = 'block:' . $this->section->getId()->toRfc4122() . ':1';
+
+        $this->moveSeatTo($seat, $this->section);
+        self::assertSame(['Table 1', 'Table 2', 'Table 10', $block], $this->names());
+
+        $this->moveTo($table3, $this->section);
+        self::assertSame(['Table 1', 'Table 2', 'Table 10', $block, 'Table 3'], $this->names());
+    }
+
+    #[Test]
     public function theQueueHoldsIntoTheNextCourseAndEveryPlaceCarriesWhatNextIsReadFrom(): void
     {
         $this->move($this->table10, 'forward');
@@ -303,6 +339,22 @@ final class ServiceQueueTest extends ServiceTestCase
         $table = self::em()->find(SeatingTable::class, $table->getId()) ?? self::fail('no table');
         $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
         self::service(SeatingPlanEditor::class)->changeTable($event, $table, EntityTag::of($table->getVersion()), $owner, ['sectionId' => $section->getId()->toRfc4122()]);
+    }
+
+    private function moveRowTo(SeatingRow $row, SeatingSection $section): void
+    {
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $row = self::em()->find(SeatingRow::class, $row->getId()) ?? self::fail('no row');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        self::service(SeatingPlanEditor::class)->changeRow($event, $row, EntityTag::of($row->getVersion()), $owner, ['sectionId' => $section->getId()->toRfc4122()]);
+    }
+
+    private function moveSeatTo(SeatingSeat $seat, SeatingSection $section): void
+    {
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $seat = self::em()->find(SeatingSeat::class, $seat->getId()) ?? self::fail('no seat');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        self::service(SeatingPlanEditor::class)->changeSeat($event, $seat, EntityTag::of($seat->getVersion()), $owner, ['sectionId' => $section->getId()->toRfc4122()]);
     }
 
     private function queuePath(): string

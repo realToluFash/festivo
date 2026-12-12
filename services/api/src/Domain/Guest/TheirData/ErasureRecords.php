@@ -4,26 +4,28 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\TheirData;
 
+use App\Deletion\DeletionRecords;
 use App\Entity\GuestErasure;
 use App\Storage\ObjectStore;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 /** The record of erasures (sc-30204), ids only, kept outside the database so a restore of an older backup can replay it. */
 final readonly class ErasureRecords
 {
     public const string PREFIX = 'guest-erasures/';
 
-    /** Backups are deleted 35 days after they are taken (sc-30204); a day more covers the night's backup still running. */
-    public const string KEPT_FOR = 'P36D';
-
     public function __construct(
         private ObjectStore $objectStore,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -40,24 +42,56 @@ final readonly class ErasureRecords
         );
     }
 
-    /** @return iterable<array{guests: list<string>, events: list<string>}> each record still kept, those older than every backup deleted on the way */
+    /** @return iterable<array{guests: list<string>, events: list<string>}> each entry a backup may still predate */
     public function kept(): iterable
     {
-        $before = $this->clock->now()->sub(new DateInterval(self::KEPT_FOR));
+        $expiredAt = $this->expiredAt();
 
         foreach ($this->objectStore->keptUnder(self::PREFIX) as $key) {
-            $record = Type\shape([
-                'erasedAt' => Type\string(),
-                'guests' => Type\vec(Type\string()),
-                'events' => Type\vec(Type\string()),
-            ])->coerce(Json\decode($this->objectStore->readKept($key)));
+            $record = $this->read($key);
 
-            if (new DateTimeImmutable($record['erasedAt']) < $before) {
-                $this->objectStore->discardKept($key);
-                continue;
+            if ($record['erasedAt'] > $expiredAt) {
+                yield ['guests' => $record['guests'], 'events' => $record['events']];
             }
-
-            yield ['guests' => $record['guests'], 'events' => $record['events']];
         }
+    }
+
+    /** An entry that cannot be read cannot be dated, and may name an erasure a restore still has to replay, so it stays. */
+    public function discardExpired(): int
+    {
+        $expiredAt = $this->expiredAt();
+        $discarded = 0;
+
+        foreach ($this->objectStore->keptUnder(self::PREFIX) as $key) {
+            try {
+                if ($this->read($key)['erasedAt'] > $expiredAt) {
+                    continue;
+                }
+
+                $this->objectStore->discardKept($key);
+                ++$discarded;
+            } catch (Throwable $e) {
+                $this->logger->error(Str\format('The guest erasure entry %s could not be read or discarded; it is left where it is.', $key), ['exception' => $e]);
+            }
+        }
+
+        return $discarded;
+    }
+
+    private function expiredAt(): DateTimeImmutable
+    {
+        return $this->clock->now()->sub(new DateInterval(DeletionRecords::KEPT_FOR));
+    }
+
+    /** @return array{erasedAt: DateTimeImmutable, guests: list<string>, events: list<string>} */
+    private function read(string $key): array
+    {
+        $record = Type\shape([
+            'erasedAt' => Type\non_empty_string(),
+            'guests' => Type\vec(Type\string()),
+            'events' => Type\vec(Type\string()),
+        ])->coerce(Json\decode($this->objectStore->readKept($key)));
+
+        return ['erasedAt' => new DateTimeImmutable($record['erasedAt']), 'guests' => $record['guests'], 'events' => $record['events']];
     }
 }

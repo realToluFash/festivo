@@ -28,6 +28,7 @@ use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Billing\ScriptedSmsPriceList;
+use App\Tests\Traits\LoadsRateCards;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
@@ -50,6 +51,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 final class CueTextsTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use LoadsRateCards;
     use OnboardsAccounts;
     use ReadsSentPhoneCodes;
 
@@ -59,6 +61,8 @@ final class CueTextsTest extends ApiTestCase
     private const string NIGERIAN = '+2348031234567';
 
     private const string AMERICAN = '+16502530000';
+
+    private const string CUBAN = '+5351234567';
 
     private User $owner;
 
@@ -392,12 +396,72 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(10, self::service(Connection::class)->fetchOne('SELECT credits_per_unit FROM usage_records WHERE reservation_id = ?', [$hold]));
     }
 
+    /** sc-149052 */
+    #[Test]
+    public function withARateCardInForceAnAustralianNumberGetsItsCodeAndItsTextsByWhatsApp(): void
+    {
+        self::putStandIn();
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, '+61412345678', 'AU');
+
+        self::assertSame('whatsapp', Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['on'])['channel']);
+        self::assertSame([['whatsapp', 2]], Vec\unique(self::service(Connection::class)->fetchAllNumeric("SELECT kind, credits_per_unit FROM usage_reservations WHERE country = 'AU'")));
+    }
+
+    /** sc-149052 */
+    #[Test]
+    public function withARateCardInForceANumberInACountryWithNoSmsPriceGetsItsCodeAndItsTextsByWhatsApp(): void
+    {
+        self::putStandIn();
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::CUBAN, 'CU');
+
+        self::assertSame('whatsapp', Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['on'])['channel']);
+        self::assertSame(Vec\fill(4, ['whatsapp', 2]), $this->reservedFor('CU'), 'the code and a text for each of three cues');
+    }
+
+    /** sc-149052 */
+    #[Test]
+    public function aFailedWhatsAppCodeInACountryWithNoSmsPriceShowsTheNumberUnreachable(): void
+    {
+        self::putStandIn();
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, self::CUBAN, 'CU');
+        self::assertSame(204, $this->statusCode(), $this->raw());
+
+        $this->whatsAppStatus(self::service(RecordingWhatsAppSender::class)->sent[0]['id'], 'failed');
+
+        $texts = $this->texts($token);
+        self::assertTrue(Type\dict(Type\string(), Type\mixed())->coerce($texts['code'])['unreachable']);
+        self::assertNull($texts['refused']);
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    /** sc-149052 */
+    #[Test]
+    public function aCodeFirstTextedIsResentAndHeldBySmsOnceARateCardComesIntoForce(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '+61412345678', 'AU');
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        self::putStandIn();
+        self::service(Connection::class)->executeStatement("UPDATE verification_challenges SET created_at = created_at - INTERVAL '5 minutes'");
+        self::em()->clear();
+
+        $this->post('/api/cue-links/texts/code/resend', ['token' => $token]);
+
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        self::assertSame([['sms', 10], ['sms', 10]], $this->reservedFor('AU'));
+        self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->sent);
+    }
+
     #[Test]
     public function aNumberInACountryWithNoPriceIsRefusedInItsOwnWordsWithNothingSentOrCounted(): void
     {
         $token = $this->tokenFor('Tunde');
         $before = $this->credits();
-        $this->sendCode($token, '+5351234567', 'CU');
+        $this->sendCode($token, self::CUBAN, 'CU');
 
         self::assertSame([409, 'no_country_price'], [$this->statusCode(), $this->reason()], $this->raw());
         self::assertSame('Texts cannot be sent to this country. Keep this screen open.', $this->last()['detail'] ?? null);
@@ -414,7 +478,7 @@ final class CueTextsTest extends ApiTestCase
         $on = $this->texts($token)['on'];
         $held = $this->holds('sms');
 
-        $this->sendCode($token, '+5351234567', 'CU');
+        $this->sendCode($token, self::CUBAN, 'CU');
 
         self::assertSame([409, 'no_country_price'], [$this->statusCode(), $this->reason()], $this->raw());
         self::assertSame([$on, $held], [$this->texts($token)['on'], $this->holds('sms')]);
@@ -976,6 +1040,12 @@ final class CueTextsTest extends ApiTestCase
     private function textedCues(): array
     {
         return Vec\map(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): string => Type\string()->coerce($sent['message']->body[2] ?? ''));
+    }
+
+    /** @return list<list<mixed>> each reservation's kind and credits, in the order held */
+    private function reservedFor(string $country): array
+    {
+        return self::service(Connection::class)->fetchAllNumeric('SELECT kind, credits_per_unit FROM usage_reservations WHERE country = ? ORDER BY id', [$country]);
     }
 
     private function holdOf(string $title): string

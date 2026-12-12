@@ -1,4 +1,4 @@
-# sc-5034 qa7: iPad on ${ORIENT}, after PR #6259: Room online (Snap to grid switches), then offline: Room keeps Snap to grid off with no read-only line, Room settings and Add a section not drawn offline, a chosen table and Add a section open at the drop; then a plan-less event online and offline. Not driven: Room settings open at the drop, the Delete question open at the drop. The offline pill wait is optional until the pill is built (#154700); make it required when it lands. Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, EV2, ORIENT, T1.
+# sc-5034 qa7: iPad on ${ORIENT}, after PR #6259: Room online (Snap to grid switches), then offline: Room keeps Snap to grid off with no read-only line, Room settings and Add a section not drawn offline, a chosen table and Add a section open at the drop; then a plan-less event online and offline. Not driven: Room settings open at the drop, the Delete question open at the drop. Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, EV2, ORIENT, T1.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -110,7 +110,7 @@ onFlowComplete:
       ASK: /api?to=offline
 - openLink: ${METRO_URL}/--/events/${EV2}
 - openLink: ${METRO_URL}/--/events/${EV2}?area=seating
-- extendedWaitUntil: { visible: 'Offline · as of.*', timeout: 90000, optional: true }
+- extendedWaitUntil: { visible: 'Offline · as of.*', timeout: 90000 }
 - extendedWaitUntil: { visible: { id: 'seating\.noPlan' }, timeout: 40000 }
 - waitForAnimationToEnd
 - takeScreenshot: noplan-offline

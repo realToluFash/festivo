@@ -218,6 +218,9 @@ A check that needs one request held, not the whole API, runs with `QA_API_URL` p
 which holds requests of that method (GET unless told) whose path matches, and names the command in its header.
 With `--status <code>` or `--body <file>` it answers those requests itself, a failure or an
 edited copy of the API's answer, instead of forwarding them.
+A check that changes the answer part way through sets it on the running proxy with
+`GET ${QA_API_URL}/__qa/mode/<off|status:<code>|delay:<ms>|reset>` (`sc87600/mode.js` does), and
+puts it back with `off` in its `onFlowComplete`; the mode lives in the proxy's memory.
 
 A check that needs the API held asks the harness through `batch/helper.js` with
 `ASK: /api?to=paused`, `/api?to=stopped` or `/api?to=up`. It answers once the QA stack's `api`

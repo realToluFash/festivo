@@ -40,6 +40,7 @@ export function useSeatingArrange({
   event,
   seating,
   rows,
+  offline,
   adopt,
   reload,
   tell,
@@ -48,6 +49,8 @@ export function useSeatingArrange({
   event: OrganisationEvent;
   seating: Seating | null;
   rows: readonly ListRow[];
+  /** Placing stops, and a drag the drop interrupted sends nothing when it ends (sc-5034). */
+  offline: boolean;
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
@@ -59,6 +62,7 @@ export function useSeatingArrange({
   const [snapOn, setSnapOn] = useState(true);
   const [save, setSave] = useState<SaveLine>('saved');
   const [placing, setPlacing] = useState<Placing>(null);
+  if (offline && placing != null) setPlacing(null);
   const [another, setAnother] = useState(false);
   const [shows, setShows] = useState<PanelShows>({ kind: 'room' });
   const [refusals, setRefusals] = useState<Record<string, string>>({});
@@ -109,7 +113,7 @@ export function useSeatingArrange({
   useEffect(() => writer.seen(seating), [writer, seating]);
 
   const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
-    if (plan == null) return;
+    if (plan == null || offline) return;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
 
     if (placement == null) {

@@ -589,7 +589,7 @@ final readonly class GuestMessageSender
 
         $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries) : [];
         $whatsAppDropped = Iter\contains($dropped, GuestChannel::WhatsApp);
-        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped ? $this->guestReach->whatsApp($event, $deliveries) : [];
+        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped ? $this->withPrice($this->guestReach->whatsApp($event, $deliveries)) : [];
         [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
         $whatsApp = $whatsAppDropped ? [] : $whatsApp;
         $instead = $whatsAppDropped ? 0 : $instead;
@@ -635,6 +635,21 @@ final readonly class GuestMessageSender
         }
 
         return [$again ? $deliveries : $notYet, $named, true];
+    }
+
+    /**
+     * Before a guest's text gives way to their WhatsApp message: one with no price tells nobody, so the text still goes (sc-149052).
+     *
+     * @param list<PlannedDelivery> $whatsApp
+     *
+     * @return list<PlannedDelivery>
+     */
+    private function withPrice(array $whatsApp): array
+    {
+        $uses = Vec\map($whatsApp, fn (PlannedDelivery $message): MeteredUse => ($message->isQueued() ? WhatsAppMeteredUse::of($message->address, $this->whatsAppNoticeTemplate->category) : null) ?? new MeteredUse(UsageKind::Email));
+        $gaps = $this->unitPricer->gaps(...$uses);
+
+        return Vec\map_with_key($whatsApp, static fn (int $place, PlannedDelivery $message): PlannedDelivery => isset($gaps[$place]) ? $message->withoutPrice($gaps[$place]) : $message);
     }
 
     /**
@@ -700,7 +715,11 @@ final readonly class GuestMessageSender
 
         foreach ($at as $position => [$channel, $index]) {
             if (isset($forecast->unpriced[$position])) {
-                $texts[$index] = $texts[$index]->withoutPrice($forecast->unpriced[$position]);
+                if ('sms' === $channel) {
+                    $texts[$index] = $texts[$index]->withoutPrice($forecast->unpriced[$position]);
+                } else {
+                    $whatsApp[$index] = $whatsApp[$index]->withoutPrice($forecast->unpriced[$position]);
+                }
 
                 continue;
             }

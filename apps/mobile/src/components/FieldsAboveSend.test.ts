@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { restAfterTyping } from '../kit/fieldsAboveSend.ts';
+import { restingOffset } from '../kit/fieldsAboveSend.ts';
 import { barFits, dockInline } from '../kit/keyboard.ts';
 
 const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
@@ -47,9 +47,9 @@ describe('the event step keeps Your name and the number row above Send code with
       /onChangeText\?\.\(text\);\s+fieldTyped\(\);/u,
     );
     expect(fields).toMatch(
-      /watchFocusedFieldTyped\([\s\S]*?setTimeout\([\s\S]*?measure\(scroll, refs, last, 0\)[\s\S]*?restAfterTyping\(asked\)[\s\S]*?SETTLED_MS\)/u,
+      /watchFocusedFieldTyped\([\s\S]*?setTimeout\(\(\) => void restFromTop\(\), SETTLED_MS\)/u,
     );
-    expect(restAfterTyping('stays')).toBe(0);
+    expect(restingOffset('stays')).toBe(0);
   });
 
   it('still lands with Your name focused, and signed in shows no field', () => {
@@ -105,6 +105,19 @@ describe('a check on the event step leaves the scroll to its own rule (sc-97734,
     expect(read('src', 'steps', 'InsideField.tsx')).toMatch(
       /useEffect\(\(\) => focusedTextMoved\(box\.current, textTop\), \[textTop\]\)/u,
     );
+  });
+});
+
+describe('a turn rests the event step again, whatever the person had scrolled to (sc-154140)', () => {
+  it('applies the rule from the top once the turn has settled, each lift putting that off', () => {
+    expect(fields).toMatch(/restingOffset\(await measure\(scroll, refs, last, 0\)\)/u);
+    expect(fields).toMatch(/const turn = restAfterTurn\(restFromTop\);/u);
+    expect(fields).toMatch(/watchTurn\(turn\.turned\)/u);
+    expect(fields).toMatch(/liftNow\(\);\s+turn\.moved\(\);/u);
+  });
+
+  it('keeps the step from scrolling back to where it sat before the turn', () => {
+    expect(read('src', 'steps', 'StepScreen.tsx')).toMatch(/watchTurn\(dip\.turned\)/u);
   });
 });
 

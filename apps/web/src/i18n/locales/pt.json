@@ -4370,7 +4370,9 @@
     },
     "sendInvitations": "Enviar convites",
     "sendInvitation": "Enviar convite",
-    "sendInvitationLine": "A Soirely envia o convite por e-mail ou SMS."
+    "sendInvitationLine": "A Soirely envia o convite por e-mail ou SMS.",
+    "sendReminder": "Enviar lembrete",
+    "sendReminderLine": "Abre Nova mensagem com o convidado já escolhido."
   },
   "guestNumbers": {
     "title": "Convidados",
@@ -4518,7 +4520,8 @@
       "no_beef": "Sem carne de vaca",
       "no_alcohol": "Sem álcool",
       "other": "Outra dieta"
-    }
+    },
+    "otherAllergyOf": "Outra alergia · {{what}}"
   },
   "guestGroups": {
     "groups": "Grupos",
@@ -4672,7 +4675,15 @@
     "notChanged_other": "{{count, number}} convidados sem alterações: {{reasons}}.",
     "hasArrived": "{{name}} já chegou",
     "companionHasArrived": "já chegou uma pessoa que acompanha {{name}}",
-    "notChanged_many": "{{count, number}} de convidados sem alterações: {{reasons}}."
+    "notChanged_many": "{{count, number}} de convidados sem alterações: {{reasons}}.",
+    "sendReminder": "Enviar lembrete",
+    "nobodyToRemind": "Ninguém a quem enviar lembrete.",
+    "selectedReplied_one": "{{count, number}} convidado selecionado já respondeu.",
+    "selectedReplied_other": "{{count, number}} convidados selecionados já responderam.",
+    "selectedReplied_many": "{{count, number}} de convidados selecionados já responderam.",
+    "selectedNotInvited_one": "{{count, number}} convidado selecionado nunca recebeu um convite.",
+    "selectedNotInvited_other": "{{count, number}} convidados selecionados nunca receberam um convite.",
+    "selectedNotInvited_many": "{{count, number}} de convidados selecionados nunca receberam um convite."
   },
   "guestSeating": {
     "column": "Mesa",
@@ -8469,7 +8480,14 @@
       "emailsSent_one": "O e-mail foi enviado.",
       "emailsSent_many": "Os e-mails foram enviados.",
       "emailsSent_other": "Os e-mails foram enviados."
-    }
+    },
+    "leftOutReplied_one": "{{count, number}} convidado que já respondeu ficou de fora.",
+    "leftOutReplied_other": "{{count, number}} convidados que já responderam ficaram de fora.",
+    "leftOutReplied_many": "{{count, number}} de convidados que já responderam ficaram de fora.",
+    "leftOutNotInvited_one": "{{count, number}} convidado que nunca recebeu um convite ficou de fora.",
+    "leftOutNotInvited_other": "{{count, number}} convidados que nunca receberam um convite ficaram de fora.",
+    "leftOutNotInvited_many": "{{count, number}} de convidados que nunca receberam um convite ficaram de fora.",
+    "leftOutChange": "Alterar"
   },
   "service": {
     "stage": {
@@ -9135,6 +9153,21 @@
       "moveFailed": "Não foi possível passar. Tente novamente.",
       "tryAgain": "Tentar novamente",
       "modes": "Também ou Em vez disso"
+    },
+    "runOut": {
+      "held": "{{item}}: esgotado · à espera do chefe de sala",
+      "heldAsking": "{{item}}: esgotado · a perguntar à mesa",
+      "now": "Agora: {{item}}",
+      "without": "Sem {{item}}"
+    },
+    "ask": {
+      "now": "Agora",
+      "dishing": "O prato de {{name}} já está a ser empratado, por isso não pode mudar. Nada mudou.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Alterar",
+      "changeSaid": "Alterar a resposta de {{name}}",
+      "cancel": "Cancelar",
+      "cancelSaid": "Cancelar e manter a resposta de {{name}}"
     }
   },
   "checkIn": {

@@ -92,10 +92,10 @@ final readonly class QueueOrders implements SectionsFollowerInterface
     public function following(SeatingPlan $plan): Closure
     {
         $event = $plan->getEvent();
-        $before = $this->servingTables->of($event);
+        $before = $this->servingTables->inSections($event);
 
         return function () use ($event, $before): void {
-            $after = $this->servingTables->of($event);
+            $after = $this->servingTables->inSections($event);
 
             if (QueuePlaces::membership($before) === QueuePlaces::membership($after)) {
                 return;

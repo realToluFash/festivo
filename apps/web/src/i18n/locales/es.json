@@ -4370,7 +4370,9 @@
     },
     "sendInvitations": "Enviar invitaciones",
     "sendInvitation": "Enviar invitación",
-    "sendInvitationLine": "Soirely envía la invitación por correo electrónico o SMS."
+    "sendInvitationLine": "Soirely envía la invitación por correo electrónico o SMS.",
+    "sendReminder": "Enviar recordatorio",
+    "sendReminderLine": "Abre Nuevo mensaje con el invitado ya elegido."
   },
   "guestNumbers": {
     "title": "Invitados",
@@ -4518,7 +4520,8 @@
       "no_beef": "Sin vacuno",
       "no_alcohol": "Sin alcohol",
       "other": "Otra dieta"
-    }
+    },
+    "otherAllergyOf": "Otra alergia · {{what}}"
   },
   "guestGroups": {
     "groups": "Grupos",
@@ -4672,7 +4675,15 @@
     "notChanged_other": "{{count, number}} invitados sin cambios: {{reasons}}.",
     "hasArrived": "{{name}} ya ha llegado",
     "companionHasArrived": "ya ha llegado una persona que acompaña a {{name}}",
-    "notChanged_many": "{{count, number}} de invitados sin cambios: {{reasons}}."
+    "notChanged_many": "{{count, number}} de invitados sin cambios: {{reasons}}.",
+    "sendReminder": "Enviar recordatorio",
+    "nobodyToRemind": "Nadie a quien enviar un recordatorio.",
+    "selectedReplied_one": "{{count, number}} invitado seleccionado ya ha respondido.",
+    "selectedReplied_other": "{{count, number}} invitados seleccionados ya han respondido.",
+    "selectedReplied_many": "{{count, number}} de invitados seleccionados ya han respondido.",
+    "selectedNotInvited_one": "{{count, number}} invitado seleccionado nunca ha recibido una invitación.",
+    "selectedNotInvited_other": "{{count, number}} invitados seleccionados nunca han recibido una invitación.",
+    "selectedNotInvited_many": "{{count, number}} de invitados seleccionados nunca han recibido una invitación."
   },
   "guestSeating": {
     "column": "Mesa",
@@ -8469,7 +8480,14 @@
       "emailsSent_one": "El correo ya se ha enviado.",
       "emailsSent_many": "Los correos ya se han enviado.",
       "emailsSent_other": "Los correos ya se han enviado."
-    }
+    },
+    "leftOutReplied_one": "Se ha dejado fuera a {{count, number}} invitado que ya ha respondido.",
+    "leftOutReplied_other": "Se ha dejado fuera a {{count, number}} invitados que ya han respondido.",
+    "leftOutReplied_many": "Se ha dejado fuera a {{count, number}} de invitados que ya han respondido.",
+    "leftOutNotInvited_one": "Se ha dejado fuera a {{count, number}} invitado que nunca ha recibido una invitación.",
+    "leftOutNotInvited_other": "Se ha dejado fuera a {{count, number}} invitados que nunca han recibido una invitación.",
+    "leftOutNotInvited_many": "Se ha dejado fuera a {{count, number}} de invitados que nunca han recibido una invitación.",
+    "leftOutChange": "Cambiar"
   },
   "service": {
     "stage": {
@@ -9135,6 +9153,21 @@
       "moveFailed": "No se ha podido pasar. Inténtelo de nuevo.",
       "tryAgain": "Reintentar",
       "modes": "Además o En su lugar"
+    },
+    "runOut": {
+      "held": "{{item}}: agotado · esperando al responsable de sala",
+      "heldAsking": "{{item}}: agotado · preguntando en la mesa",
+      "now": "Ahora: {{item}}",
+      "without": "Sin {{item}}"
+    },
+    "ask": {
+      "now": "Ahora",
+      "dishing": "El plato de {{name}} ya se está emplatando y no puede cambiar. No ha cambiado nada.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Cambiar",
+      "changeSaid": "Cambiar la respuesta de {{name}}",
+      "cancel": "Cancelar",
+      "cancelSaid": "Cancelar y mantener la respuesta de {{name}}"
     }
   },
   "checkIn": {

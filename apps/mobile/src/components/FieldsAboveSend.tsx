@@ -17,7 +17,9 @@ import {
 import { keyboardTopNow, settledLift, watchKeyboardTop } from './keyboardWatch.ts';
 import { fieldUnderToast, landingToastTop, watchLandingToastTop } from './landingToastTop.ts';
 import { ScreenScroll, type ScreenScrollView } from './Screen.tsx';
+import { watchTurn } from './turnWatch.ts';
 import { type LiftFromTop, SETTLED_MS, shownEnd } from '../kit/keyboard.ts';
+import { restAfterTurn } from '../kit/turn.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
   type EventField,
@@ -27,7 +29,7 @@ import {
   offsetAboveSend,
   offsetKeepingStatus,
   type Placed,
-  restAfterTyping,
+  restingOffset,
 } from '../kit/fieldsAboveSend.ts';
 
 export interface EventFieldRefs {
@@ -184,11 +186,24 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
 
   useEffect(() => {
     if (scroll == null) return undefined;
-    const { lift, cancel } = settledLift(() => {
+    // From the top, as `scroll.offset` may lag.
+    const restFromTop = async () => {
+      const y = restingOffset(await measure(scroll, refs, last, 0));
+      if (y != null) scroll.ref.current?.scrollTo({ y, animated: true });
+
+      return y != null;
+    };
+    const turn = restAfterTurn(restFromTop);
+    const unwatchTurn = watchTurn(turn.turned);
+    const { lift: liftNow, cancel } = settledLift(() => {
       void measure(scroll, refs, last, scroll.offset.current).then((y) => {
         if (typeof y === 'number') scroll.ref.current?.scrollTo({ y, animated: true });
       });
     });
+    const lift = () => {
+      liftNow();
+      turn.moved();
+    };
     const unwatchKeys = watchKeyboardTop(() => scroll.origin.current, lift);
     const unwatchFocus = watchFocusedField(lift);
     const unwatchToast = watchLandingToastTop(lift);
@@ -196,16 +211,11 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
       void measure(scroll, refs, last, 0).then(done);
     };
     again.current = lift;
-    // Measured from the top, as `scroll.offset` may lag; SETTLED_MS must outlast `settledLift`'s second pass.
+    // SETTLED_MS must outlast `settledLift`'s second pass.
     let typing: ReturnType<typeof setTimeout> | undefined;
     const unwatchTyped = watchFocusedFieldTyped(() => {
       clearTimeout(typing);
-      typing = setTimeout(() => {
-        void measure(scroll, refs, last, 0).then((asked) => {
-          const y = restAfterTyping(asked);
-          if (y != null) scroll.ref.current?.scrollTo({ y, animated: true });
-        });
-      }, SETTLED_MS);
+      typing = setTimeout(() => void restFromTop(), SETTLED_MS);
     });
     scroll.resized.add(lift);
     scroll.lifts.add(fromTop);
@@ -213,6 +223,8 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
 
     return () => {
       cancel();
+      turn.cancel();
+      unwatchTurn();
       unwatchKeys();
       unwatchFocus();
       unwatchToast();

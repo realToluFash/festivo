@@ -13,7 +13,7 @@ final readonly class UsageForecast
 {
     /**
      * @param list<bool>           $covered      one per use, in the order given; true for one with no price, which waits for no credits
-     * @param array<int, PriceGap> $unpriced     the texts that cannot be sent for want of a price, by their place in the order given
+     * @param array<int, PriceGap> $unpriced     the uses that cannot be sent for want of a price, by their place in the order given
      * @param array<string, int>   $formulaRates credits per SMS segment of each country the formula priced (sc-148721)
      */
     public function __construct(

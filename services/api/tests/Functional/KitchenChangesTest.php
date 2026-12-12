@@ -197,6 +197,62 @@ final class KitchenChangesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCompanionRemovedByEditingTheirGuestLeavesEveryCopyAndNobodyElseDoes(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->records($bisi, ['peanuts']);
+        $this->records($chidi, ['sesame']);
+        $this->records($ngozi, ['celery']);
+        $this->give();
+        $this->records($chidi, ['sesame', 'milk']);
+        $this->records($ngozi, ['celery', 'milk']);
+        self::mockTime(new DateTimeImmutable('2026-10-04T09:00:00+00:00'));
+        $this->give();
+        $before = $this->sheets();
+        self::assertStringContainsString('<li>New allergy: Milk (Chidi Okonkwo)</li>', $this->copyHtml($this->copyIds()[1]));
+
+        $this->edit($bisi, [['id' => $ngozi, 'fullName' => 'Ngozi Eze']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        foreach ($this->sheets() as $at => $sheet) {
+            self::assertSame([$bisi, $ngozi], self::peopleIn($sheet));
+            self::assertStringNotContainsString('Chidi', Json\encode($sheet));
+            self::assertStringNotContainsString($chidi, Json\encode($sheet));
+
+            foreach (['coming', 'allergicCount', 'allergyCounts', 'dietCounts', 'courses'] as $count) {
+                self::assertSame($before[$at][$count], $sheet[$count], $count);
+            }
+        }
+
+        $html = $this->copyHtml($this->copyIds()[1]);
+        self::assertStringContainsString('<li>New allergy: Milk (1 guest)</li>', $html);
+        self::assertStringContainsString('<li>New allergy: Milk (Ngozi Eze)</li>', $html);
+        self::assertStringContainsString('3 coming', $html);
+        self::assertSame(['allergyGone::1', 'allergyGone::1'], Vec\filter($this->lines(), static fn (string $line): bool => Str\starts_with($line, 'allergy')));
+    }
+
+    #[Test]
+    public function anEditThatRemovesNobodyOrIsRefusedChangesNoCopy(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo']]);
+        [$bisi, $chidi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo')];
+        $this->records($chidi, ['sesame']);
+        $this->give();
+        $before = $this->sheets();
+
+        $this->edit($bisi, [['id' => $chidi, 'fullName' => 'Chidi Okoro']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($before, $this->sheets());
+
+        self::service(Connection::class)->executeStatement('UPDATE guests SET arrived_at = NOW() WHERE id = :id', ['id' => $chidi]);
+        self::em()->clear();
+        $this->edit($bisi, []);
+        self::assertSame(409, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($before, $this->sheets());
+    }
+
+    #[Test]
     public function theCountLineOnThePdfPutsAColonAfterTheDishAsTheWebDoes(): void
     {
         $line = self::service(TranslatorInterface::class)->trans('kitchen_sheet.changes.count', ['dish' => 'Pepper soup', 'old' => 50, 'new' => 52], 'messages', 'en');
@@ -331,6 +387,34 @@ final class KitchenChangesTest extends ApiTestCase
     {
         $this->as('POST', $this->sheetPath() . '/copies');
         self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+    }
+
+    /** @param list<array{id: string, fullName: string}> $companions */
+    private function edit(string $guestId, array $companions): void
+    {
+        $path = '/api/events/' . $this->eventId . '/guests/' . $guestId;
+        $this->as('GET', $path);
+        $etag = (string) $this->client->getResponse()->headers->get('ETag');
+        $this->as('PUT', $path, ['fullName' => 'Bisi Adewale', 'companions' => $companions], headers: ['HTTP_IF_MATCH' => $etag]);
+    }
+
+    /** @return list<array<string, mixed>> each copy as it is stored, oldest first */
+    private function sheets(): array
+    {
+        return Vec\map(
+            self::service(Connection::class)->fetchFirstColumn('SELECT sheet::text FROM kitchen_copies WHERE event_id = :id ORDER BY recorded_at, id', ['id' => $this->eventId]),
+            static fn (mixed $sheet): array => Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Type\string()->coerce($sheet))),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $sheet
+     *
+     * @return list<string>
+     */
+    private static function peopleIn(array $sheet): array
+    {
+        return Vec\map(Type\vec(Type\shape(['id' => Type\string()], true))->coerce($sheet['allergic']), static fn (array $one): string => $one['id']);
     }
 
     private function copyHtml(string $copy, string $language = 'en'): string
