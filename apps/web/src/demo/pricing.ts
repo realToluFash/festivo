@@ -171,9 +171,8 @@ function folded(text: string): string {
     .toLowerCase();
 }
 
-/** The owner's founding offer (sc-127912, #131616): 40% off Enterprise, a contract of up to 12 months starting on or before 31 Mar 2027 (UTC), for GB and NG. */
+/** The owner's founding offer (sc-127912, #131616): 40% off Enterprise, a contract of up to 12 months starting on or before 31 Mar 2027 (UTC), in every country plans are sold in (sc-158800). */
 export const OFFER = {
-  countries: ['GB', 'NG'] as readonly string[],
   off: 0.4,
   months: 12,
   lastStart: Date.UTC(2027, 2, 31),
@@ -181,7 +180,7 @@ export const OFFER = {
 };
 
 export function offerShows(country: string, now: number): boolean {
-  return OFFER.countries.includes(country) && now < OFFER.endsBefore;
+  return rowOf(country).sold && now < OFFER.endsBefore;
 }
 
 export const SUPPORT = 'support@soirely.com';
