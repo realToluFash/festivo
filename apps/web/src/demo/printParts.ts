@@ -47,6 +47,8 @@ const KEY_PLAN_GAP = 10;
 /** The strip of a neighbouring part a page shows past each match line, which holds the line's name. */
 export const BLEED = 16;
 export const MATCH_PT = 8;
+/** sc-155551: a reference ends this far inside its part on a match-line edge, the gap it keeps from another reference. */
+const MATCH_CLEAR = 1;
 export const PART_NAME_PT = 12;
 export const PART_NAME_PAD = 5;
 
@@ -370,10 +372,10 @@ function tryGrid(
       (item) => !mine.has(item.id) && crosses(scaledBox(bounds(item), fit), frame),
     );
     const within = {
-      x0: bleed.left > 0 ? part.x0 : PRINTABLE,
-      y0: bleed.top > 0 ? part.y0 : top,
-      x1: bleed.right > 0 ? part.x1 : (fit.right ?? size[0]),
-      y1: bleed.bottom > 0 ? part.y1 : part.y1 + 12,
+      x0: bleed.left > 0 ? part.x0 + MATCH_CLEAR : PRINTABLE,
+      y0: bleed.top > 0 ? part.y0 + MATCH_CLEAR : top,
+      x1: bleed.right > 0 ? part.x1 - MATCH_CLEAR : (fit.right ?? size[0]),
+      y1: bleed.bottom > 0 ? part.y1 - MATCH_CLEAR : part.y1 + 12,
     };
     const refs = placeRefs({ ...plan, items: [...own, ...grey] }, fit, marks, [], true, {
       own: mine,
