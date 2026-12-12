@@ -517,13 +517,14 @@
 
 .hig-waiter {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceMd);
+  gap: 0 var(--spaceMd);
   min-height: var(--sizeHit);
 }
 
 .hig-waiter-line {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   font: var(--typeSmall);
 }
