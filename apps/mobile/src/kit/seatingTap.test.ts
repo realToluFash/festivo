@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { TARGET } from './seatingRoom.ts';
-import { building, chairTarget, panelTab, seatingOpening, tapOutcome } from './seatingTap.ts';
+import { afterPick, building, chairTarget, seatingOpening, tapOutcome } from './seatingTap.ts';
 
 const on = { editable: true, arrangeTab: true, floorPlan: true, picking: false };
 
@@ -50,6 +50,7 @@ describe('Seating opened from a guest’s Seat card', () => {
   it('Change picks the seated guest with the tray folded and no sheet open', () => {
     expect(seatingOpening({ guestId: 'g1', seated: true }, true)).toEqual({
       picked: 'g1',
+      panel: 'seat',
       sheet: null,
       trayOpen: false,
     });
@@ -58,31 +59,58 @@ describe('Seating opened from a guest’s Seat card', () => {
   it('Seat picks the guest with no seat with the tray open', () => {
     expect(seatingOpening({ guestId: 'g2', seated: false }, true)).toEqual({
       picked: 'g2',
+      panel: 'seat',
       sheet: null,
       trayOpen: true,
     });
   });
 
   it('picks nobody and opens nothing without seating.manage', () => {
-    const nothing = { picked: null, sheet: null, trayOpen: false };
+    const nothing = { picked: null, panel: 'seat', sheet: null, trayOpen: false };
 
     expect(seatingOpening({ guestId: 'g1', seated: true }, false)).toEqual(nothing);
     expect(seatingOpening({ guestId: 'g2', seated: false }, false)).toEqual(nothing);
   });
 
   it('opens as usual when nothing was asked for', () => {
-    expect(seatingOpening(null, true)).toEqual({ picked: null, sheet: null, trayOpen: false });
+    expect(seatingOpening(null, true)).toEqual({
+      picked: null,
+      panel: 'arrange',
+      sheet: null,
+      trayOpen: false,
+    });
   });
 });
 
 describe('Seating opened from a guest’s Seat card on a tablet (sc-145124)', () => {
-  it('shows the panel on Seat while the guest is picked, whatever tab was chosen', () => {
-    expect(panelTab('arrange', true)).toBe('seat');
-    expect(panelTab('seat', true)).toBe('seat');
+  const opened = [
+    ['Change', { guestId: 'g1', seated: true }],
+    ['Seat', { guestId: 'g2', seated: false }],
+  ] as const;
+
+  it.each(opened)('%s shows the panel on Seat', (_, opens) => {
+    expect(seatingOpening(opens, true).panel).toBe('seat');
   });
 
-  it('goes back to the chosen tab once the pick is cancelled', () => {
-    expect(panelTab('arrange', false)).toBe('arrange');
+  it.each(opened)(
+    '%s leaves the panel on Seat once the guest is seated or moved, and after Cancel',
+    (_, opens) => {
+      expect(afterPick(seatingOpening(opens, true), null)).toEqual({ picked: null, panel: 'seat' });
+    },
+  );
+
+  it('turns the panel to Seat for a guest picked while it was on Arrange', () => {
+    expect(afterPick({ picked: null, panel: 'arrange' }, 'g1')).toEqual({
+      picked: 'g1',
+      panel: 'seat',
+    });
+  });
+
+  it('keeps Arrange, once the planner tapped it, when the pick ends', () => {
+    expect(afterPick({ picked: 'g1', panel: 'arrange' }, null)).toEqual({
+      picked: null,
+      panel: 'arrange',
+    });
   });
 
   it('picks the guest with no sheet open, Change and Seat alike', () => {
