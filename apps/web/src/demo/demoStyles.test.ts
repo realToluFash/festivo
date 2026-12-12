@@ -186,6 +186,7 @@ const SHARED: readonly Family[] = [
     prefix: 'mg',
     sheets: [
       REFLOW,
+      'deliveryMark.css',
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',

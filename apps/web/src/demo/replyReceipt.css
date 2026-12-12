@@ -193,6 +193,7 @@
 }
 
 .rr-mail-column {
+  box-sizing: content-box;
   max-width: 600px;
   margin: 0 auto;
   padding: var(--spaceXl);
@@ -270,7 +271,11 @@
 .rr-facts {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--rrLineGap);
+  gap: var(--rrLineGap) var(--space3xl);
+}
+
+.rr-action {
+  gap: var(--spaceMd);
 }
 
 .rr-button {
@@ -279,13 +284,17 @@
   justify-content: center;
   box-sizing: border-box;
   min-height: 48px;
-  margin-top: var(--spaceXs);
   padding: 0 var(--space3xl);
   border-radius: var(--radiusRow);
   background: var(--colorInk);
   color: var(--colorCard);
   font: 700 15px/20px var(--rrMailFont);
   text-decoration: none;
+}
+
+.rr-recorded {
+  color: var(--colorInkSecondary);
+  font: 400 15px/22px var(--rrMailFont);
 }
 
 .rr-quiet,
@@ -299,7 +308,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--spaceXs);
-  padding: var(--spaceLg) var(--spaceSm) 0;
+  padding: var(--spaceXxl) var(--spaceSm) 0;
   text-align: center;
 }
 
@@ -320,7 +329,7 @@
     grid-template-columns: 1fr;
   }
 
-  .rr-block:has(.rr-button) {
+  .rr-action {
     align-items: stretch;
   }
 }

@@ -130,7 +130,7 @@ function Card({ email }: { email: ReceiptEmail }) {
         <p>{s.opening}</p>
         <div className="rr-answer">
           <p className="rr-answer-line">{s.answer}</p>
-          {s.recorded != null && <p className="rr-quiet">{s.recorded}</p>}
+          {s.recorded != null && <p className="rr-recorded">{s.recorded}</p>}
         </div>
         {s.with != null && (
           <div className="rr-block">
@@ -155,7 +155,7 @@ function Card({ email }: { email: ReceiptEmail }) {
           )}
         </div>
         {s.needs != null && <p>{s.needs}</p>}
-        <div className="rr-block">
+        <div className="rr-block rr-action">
           <Link className="rr-button" to="/demo/guest">
             {s.change}
           </Link>
