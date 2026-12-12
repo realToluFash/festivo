@@ -156,14 +156,14 @@ class Desk:
     def open(self, key, argv, cwd, env, cols=None, rows=None):
         with self.lock:
             again = [each for each, (held, _) in self.open_now.items() if held == key]
-            closing = [self.open_now.pop(each)[1] for each in again]
-            if len(self.open_now) >= MOST:
+            if len(self.open_now) - len(again) >= MOST:
                 return 409, {"error": f"error: {MOST} terminals are open on this machine "
                                       "already; detach one first"}
             try:
                 terminal = self.make(argv, cwd, env, cols, rows)
             except OSError as error:
                 return 502, {"error": f"error: {argv[0]} did not start ({error})"}
+            closing = [self.open_now.pop(each)[1] for each in again]
             name = uuid.uuid4().hex
             self.open_now[name] = (key, terminal)
             if not self.sweeping:

@@ -6,6 +6,7 @@ import pathlib
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from soirely_queue import sessions, store, terminals
 
@@ -153,6 +154,16 @@ class Desk(unittest.TestCase):
         status, answer = terminals.Desk(make).open("s", ["claude"], "/", {})
         self.assertEqual(status, 502)
         self.assertIn("no pty", answer["error"])
+
+    def test_a_terminal_whose_replacement_cannot_start_stays_open(self):
+        first = self.open()[1]["id"]
+        started, self.desk.make = self.desk.make, mock.Mock(side_effect=OSError("no pty"))
+        self.assertEqual(self.open()[0], 502)
+        self.assertFalse(self.made[0].closed)
+        self.assertEqual(self.desk.act("/terminal/read", {"id": first})[0], 200)
+        self.desk.make = started
+        self.assertEqual(self.open()[0], 200)
+        self.assertTrue(self.made[0].closed)
 
 
 class Attach(unittest.TestCase):
