@@ -1032,6 +1032,22 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function lengtheningTheItemBeforeTheCueSendsTheCueOneCorrection(): void
+    {
+        $this->turnOn($this->tokenFor('Bisi'), self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'start');
+        $this->runAt('2027-03-06T13:20:00Z');
+        self::assertContains('Ceremony', $this->textedCues());
+
+        $this->runAt('2027-03-06T13:21:00Z');
+        $this->edit('Welcome', ['lengthMinutes' => 45]);
+        $this->runAt('2027-03-06T13:22:00Z');
+
+        self::assertSame([['Bisi', 'Ceremony', '14:45']], Vec\map($this->corrections(), static fn (array $sent): array => [$sent[2][1], $sent[2][2], $sent[2][3]]), 'Ceremony was not edited; Welcome running 45 minutes moved it');
+    }
+
+    #[Test]
     public function aMoveThatPutsTheCueLaterAfterTheTextSendsOneCorrection(): void
     {
         $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
