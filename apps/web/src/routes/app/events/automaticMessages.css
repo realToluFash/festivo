@@ -140,3 +140,33 @@
     padding-inline: 0;
   }
 }
+
+.am-paid {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spaceXs) var(--spaceLg);
+  min-height: var(--sizeHit);
+  padding-block: var(--spaceXxs);
+}
+
+.am-paid .am-paid-switch {
+  flex: 0 1 auto;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  min-width: 0;
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  text-align: start;
+}
+
+.am-paid-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.am-paid-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceSm);
+}

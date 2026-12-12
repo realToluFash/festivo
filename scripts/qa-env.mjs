@@ -1881,7 +1881,7 @@ function checkout(args) {
 
   const steps = dependencySteps(
     state.npmLock === npmLock && existsSync(join(root, 'node_modules')),
-    state.composerLock === composerLock && vendorHasLockedPackages(root),
+    state.composerLock === composerLock && stalePackages(root).length === 0,
   );
   for (const entry of steps) {
     if (entry === 'clearApiCache') {
@@ -1921,14 +1921,20 @@ function checkout(args) {
   );
 }
 
-// An install that died partway leaves a vendor directory the recorded hash still vouches for (sc-126590).
-export function vendorHasLockedPackages(root) {
+// Compares versions, not directories: an install that died partway (sc-126590) and a lock that
+// moved a package both leave vendor short of what composer.lock names.
+export function stalePackages(root) {
   const api = join(root, 'services/api');
-  if (!existsSync(join(api, 'vendor/autoload.php'))) return false;
-  const lock = JSON.parse(readFileSync(join(api, 'composer.lock'), 'utf8'));
-  return [...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])].every((pkg) =>
-    existsSync(join(api, 'vendor', pkg.name)),
-  );
+  const lockPath = join(api, 'composer.lock');
+  if (!existsSync(lockPath)) return [];
+  const versions = (packages) => new Map(packages.map((entry) => [entry.name, entry.version]));
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  const wanted = versions([...(lock.packages ?? []), ...(lock['packages-dev'] ?? [])]);
+  const installedPath = join(api, 'vendor/composer/installed.json');
+  const installed = existsSync(installedPath)
+    ? versions(JSON.parse(readFileSync(installedPath, 'utf8')).packages ?? [])
+    : new Map();
+  return [...wanted].filter(([name, version]) => installed.get(name) !== version).map(([n]) => n);
 }
 
 // The api cache is cleared again once the new vendor is in: a worker restarting during the
@@ -3374,6 +3380,65 @@ async function android(args) {
   await new Promise((done) => started.metro.on('exit', done));
 }
 
+// The sandbox's sign-in page is open in Chrome on the emulator, and Android does not hand its
+// soirely:// redirect back to Expo Go. Chrome's devtools list the tab; the form is posted from
+// here and the redirect it answers with goes to the experience as `link` does (sc-98774).
+export function sandboxTab(tabs) {
+  const tab = tabs.find(
+    (t) => t.type === 'page' && /\/(google|apple)\/authorize\?/.test(t.url ?? ''),
+  );
+  if (!tab)
+    throw new Error('no Chrome tab on the sandbox sign-in page: open it from the app first');
+  return tab.url;
+}
+
+export function sandboxForm(who) {
+  const name = String(who ?? '')
+    .trim()
+    .replace(/\s+/g, '-');
+  if (!name) throw new Error('who signs in? `sandbox-return owner-a`');
+  const email = name.includes('@') ? name : `${name}@example.com`;
+  return new URLSearchParams({
+    username: name,
+    claims: JSON.stringify({ email, email_verified: true }),
+  });
+}
+
+export function sandboxRedirect(status, location) {
+  if (status >= 300 && status < 400 && /^soirely:\/\//.test(location ?? '')) return location;
+  throw new Error(
+    `the sandbox answered ${status}${location ? ` to ${location}` : ''}, not a soirely:// redirect`,
+  );
+}
+
+async function sandboxReturn(args) {
+  const tools = androidTools();
+  if (!emulatorOnline(tools)) {
+    throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
+  }
+  const port = adbOut(tools, ['forward', 'tcp:0', 'localabstract:chrome_devtools_remote']);
+  if (!/^\d+$/.test(port ?? '')) throw new Error('adb gave no port for Chrome on the emulator');
+  try {
+    const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    const seen = new URL(sandboxTab(tabs));
+    const open = tabs.filter((t) => /\/(google|apple)\/authorize\?/.test(t.url ?? '')).length;
+    if (open > 1) console.log(`${open} sandbox tabs are open; using the first Chrome lists.`);
+    const url = new URL(`${seen.pathname}${seen.search}`, CONFIG.urls.oidc);
+    const answer = await fetch(url, {
+      method: 'POST',
+      redirect: 'manual',
+      body: sandboxForm(args.find((a) => !a.startsWith('--'))),
+    });
+    const target = sandboxRedirect(answer.status, answer.headers.get('location'));
+    run(tools.adb, ['-s', emulatorSerial(), ...linkIntent(target)], { env: tools.env });
+  } finally {
+    run(tools.adb, ['-s', emulatorSerial(), 'forward', '--remove', `tcp:${port}`], {
+      env: tools.env,
+      optional: true,
+    });
+  }
+}
+
 function link(args) {
   const intent = linkIntent(args.find((a) => !a.startsWith('--')));
   const tools = androidTools();
@@ -4396,6 +4461,12 @@ async function api(path, { method = 'POST', body, token } = {}) {
   return answer;
 }
 
+// Founding accepts the Terms in force, so a request sends the date the app would (sc-150522).
+async function termsAccepted() {
+  const terms = await api('/api/terms', { method: 'GET' });
+  return terms ? { termsAccepted: terms.effectiveOn } : {};
+}
+
 // Kept across runs: five batches in a row are five processes, and each must use a later step.
 function usedSteps() {
   const file = join(qaWorktree(), '.qa/two-factor-steps.json');
@@ -4615,7 +4686,14 @@ function openHubLine(url, token) {
 
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
-export function membershipChanges({ email, member, ownerOf, sql, alone }) {
+export function membershipChanges({
+  email,
+  member,
+  ownerOf,
+  sql,
+  alone,
+  terms = async () => ({}),
+}) {
   let owning = null;
   let away = false;
   const newOwner = (fresh = false) =>
@@ -4625,7 +4703,7 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
     }));
   // Each owner may make five organisations an hour, so a refused one hands over to a new owner.
   const create = async (name) => {
-    const body = { name, countryCode: 'GB', timezone: 'Europe/London' };
+    const body = { name, countryCode: 'GB', timezone: 'Europe/London', ...(await terms()) };
     const owner = await (owning ?? newOwner());
     try {
       return { owner, ...(await owner('/api/orgs', { body })) };
@@ -5589,6 +5667,7 @@ async function batch(args) {
   const setLocale = locale?.set;
   const member = apiSession(email, password, secret);
   const changeMembership = membershipChanges({
+    terms: termsAccepted,
     email,
     member,
     ownerOf: (asked) => organisationOwner(root, asked),
@@ -6064,6 +6143,24 @@ export function madeAccount({ status, signal, error, stdout, stderr }) {
   throw new Error(`scripts/qa-account.mjs registered no account: ${why}`);
 }
 
+export async function completeProfile(
+  registered,
+  organisationName,
+  { terms = termsAccepted, request = api } = {},
+) {
+  return request('/api/auth/complete-profile', {
+    method: 'PATCH',
+    token: registered.accessToken,
+    body: {
+      name: registered.name,
+      organisationName,
+      countryCode: 'GB',
+      timezone: 'Europe/London',
+      ...(await terms()),
+    },
+  });
+}
+
 async function founder(root, organisationName, args = []) {
   const registered = madeAccount(
     spawnSync('node', ['scripts/qa-account.mjs', '--json', ...args], {
@@ -6072,11 +6169,7 @@ async function founder(root, organisationName, args = []) {
       env: { ...process.env, SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit },
     }),
   );
-  await api('/api/auth/complete-profile', {
-    method: 'PATCH',
-    token: registered.accessToken,
-    body: { name: registered.name, organisationName, countryCode: 'GB', timezone: 'Europe/London' },
-  });
+  await completeProfile(registered, organisationName);
   return registered;
 }
 
@@ -6690,6 +6783,7 @@ const COMMANDS = {
   'release-build': releaseBuildInUnit,
   push,
   link,
+  'sandbox-return': sandboxReturn,
   talkback,
   maestro,
   'google-sign-in': googleSignIn,

@@ -853,6 +853,8 @@ export interface Organisation {
   subscription: OrganisationSubscription;
   /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
   features: string[];
+  /** When Soirely support stopped its messages to guests, staff and clients (sc-156159); null while they go. Every Send is refused `messages_stopped` meanwhile. */
+  messagesStoppedAt?: string | null;
 }
 
 export type Plan = 'free' | 'enterprise';
@@ -5274,14 +5276,16 @@ export class ApiClient {
     return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
   }
 
-  /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
+  /** A day's Reminders to answer (sc-3974), or with `before-you-come` the event's Before you come (sc-4329), and every guest in its audience; 404 when it sent nothing. */
   async automaticSend(
     eventId: string,
     day: string,
     { signal }: { signal?: AbortSignal | undefined } = {},
   ): Promise<AutomaticSendDetails> {
     const body = await this.get<{ send: AutomaticSendDetails }>(
-      `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+      day === 'before-you-come'
+        ? `${this.messagesPath(eventId)}/automatic/before-you-come`
+        : `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
       signal == null ? undefined : { signal },
     );
 
@@ -5303,6 +5307,22 @@ export class ApiClient {
   async switchAnswerReminders(eventId: string, on: boolean): Promise<AutomaticMessages> {
     return this.put<AutomaticMessages>(
       `/api/events/${encodeURIComponent(eventId)}/automatic-messages/reminders`,
+      { on },
+    );
+  }
+
+  /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/before-you-come`,
+      { on },
+    );
+  }
+
+  /** Before you come also by SMS and WhatsApp (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchBeforeYouComeTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/before-you-come/texts`,
       { on },
     );
   }
@@ -10169,6 +10189,8 @@ function asOrganisation(raw: unknown): Organisation | null {
     features: Array.isArray(candidate.features)
       ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
       : [],
+    messagesStoppedAt:
+      typeof candidate.messagesStoppedAt === 'string' ? candidate.messagesStoppedAt : null,
   };
 }
 

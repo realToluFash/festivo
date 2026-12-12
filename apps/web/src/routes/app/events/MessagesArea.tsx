@@ -4,6 +4,7 @@ import {
   type AutomaticMessageRow,
   type AutomaticSendDetails,
   type AutomaticSendRow,
+  type BeforeYouComeRow,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageChannel,
@@ -101,9 +102,16 @@ import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 import { api } from '../../../api.ts';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import {
+  refusalWords as stoppedRefusalWords,
+  stoppedAtOf,
+  stoppedWhen,
+  useMessagesStop,
+} from '../../../messagesStopped.ts';
 import { meshFor } from '../../../mesh.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
@@ -116,7 +124,14 @@ import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
 import { AskOwner } from './MessagesWaysPast.tsx';
-import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
+import {
+  type Asking,
+  type CardLoad,
+  automaticLine,
+  beforeOf,
+  remindersOf,
+  shownOn,
+} from './automaticMessages.ts';
 import {
   type Field,
   type Refusals,
@@ -319,7 +334,7 @@ export function MessagesArea({
   const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
   const navigate = useNavigate();
   const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<Asking | null>(null);
   const switching = useRef(false);
   const sent = useRef<Sent | null>(null);
   const onePane = useMatches(ONE_PANE);
@@ -439,7 +454,7 @@ export function MessagesArea({
   }
 
   function backToList(): void {
-    setAsking(false);
+    setAsking(null);
     setPane({ kind: 'idle' });
     if (automatic) {
       backFromCard.current = true;
@@ -470,17 +485,28 @@ export function MessagesArea({
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  function switchReminders(on: boolean): void {
+  function switchRow(key: Asking | 'beforeYouComeTexts', on: boolean): void {
     switching.current = true;
-    api
-      .switchAnswerReminders(event.id, on)
+    const call =
+      key === 'reminders'
+        ? api.switchAnswerReminders(event.id, on)
+        : key === 'beforeYouCome'
+          ? api.switchBeforeYouCome(event.id, on)
+          : api.switchBeforeYouComeTexts(event.id, on);
+    call
       .then(
         (shown) => {
           setCard({ kind: 'loaded', card: shown });
-          const row = remindersOf(shown);
-          const name = t('eventMessages.automatic.reminders');
+          const before = beforeOf(shown);
+          const reminders = remindersOf(shown);
+          const [name, nowOn] =
+            key === 'reminders'
+              ? [t('eventMessages.automatic.reminders'), reminders != null && shownOn(reminders)]
+              : key === 'beforeYouCome'
+                ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
+                : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
           say(
-            row != null && shownOn(row)
+            nowOn
               ? t('eventMessages.automatic.isOn', { name })
               : t('eventMessages.automatic.isOff', { name }),
           );
@@ -489,15 +515,20 @@ export function MessagesArea({
       )
       .finally(() => {
         switching.current = false;
-        focus('switch:reminders');
+        focus(`switch:${key}`);
       });
   }
 
-  function pressReminders(row: AutomaticMessageRow): void {
+  function pressRow(row: AutomaticMessageRow | BeforeYouComeRow): void {
     if (!manage || !row.available || switching.current) return;
-    if (!shownOn(row)) switchReminders(true);
-    else if (row.waiting > 0) setAsking(true);
-    else switchReminders(false);
+    if (!shownOn(row)) switchRow(row.key, true);
+    else if (row.waiting > 0) setAsking(row.key);
+    else switchRow(row.key, false);
+  }
+
+  function pressTexts(row: BeforeYouComeRow): void {
+    if (!manage || !row.available || switching.current) return;
+    switchRow('beforeYouComeTexts', !row.texts);
   }
 
   function startNew(): void {
@@ -619,7 +650,7 @@ export function MessagesArea({
             on={automatic}
             onOpen={() => {
               remember('row:automatic');
-              setAsking(false);
+              setAsking(null);
               focus('automatic');
             }}
           />
@@ -684,14 +715,15 @@ export function MessagesArea({
               manage={manage}
               whyId={cardWhyId}
               asking={asking}
-              onPress={pressReminders}
+              onPress={pressRow}
+              onPressTexts={pressTexts}
               onKeep={() => {
-                setAsking(false);
-                focus('switch:reminders');
+                if (asking != null) focus(`switch:${asking}`);
+                setAsking(null);
               }}
               onTurnOff={() => {
-                setAsking(false);
-                switchReminders(false);
+                if (asking != null) switchRow(asking, false);
+                setAsking(null);
               }}
               onAgain={again}
             />
@@ -831,8 +863,14 @@ function sentKey(send: Pick<AutomaticSendRow, 'name' | 'id'>): string {
   return `automatic:${send.name}:${send.id}`;
 }
 
-function sentTitle(t: TFunction): string {
-  return t('eventMessages.automatic.sentTitle', { name: t('eventMessages.automatic.reminders') });
+function automaticName(name: AutomaticSendRow['name'], t: TFunction): string {
+  return name === 'beforeYouCome'
+    ? t('eventMessages.automatic.before')
+    : t('eventMessages.automatic.reminders');
+}
+
+function sentTitle(name: AutomaticSendRow['name'], t: TFunction): string {
+  return t('eventMessages.automatic.sentTitle', { name: automaticName(name, t) });
 }
 
 /** When an automatic send went, in the event's own time, as its time on the card is. */
@@ -929,6 +967,12 @@ function endedRow(
         tag: { kind: 'ended', word: t('eventMessages.notSentTooLate') },
       };
     case 'cancelled':
+      if (message.reason === 'messages_stopped')
+        return {
+          line: `${audience} · ${goes}`,
+          when: '',
+          tag: { kind: 'ended', word: t('messagesStopped.rowStatus') },
+        };
       return {
         line: t('eventMessages.cancelledByRow', {
           name: message.cancelledBy ?? t('eventMessages.soirely'),
@@ -1062,7 +1106,7 @@ function Rows({
   const sentRow = (send: AutomaticSendRow) => {
     const key = sentKey(send);
     const on = key === lit;
-    const title = sentTitle(t);
+    const title = sentTitle(send.name, t);
     const line = [
       ...channelsWords(send.channels, t),
       send.sending
@@ -1336,6 +1380,8 @@ function ComposePane({
   const [channels, setChannels] = useState<GuestMessageChannel[]>(first.channels ?? ['email']);
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [later, setLater] = useState<{ refused: string | null; busy: boolean } | null>(null);
+  const halt = useMessagesStop();
+  const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
   const guests = desk.guests;
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
@@ -1376,9 +1422,19 @@ function ComposePane({
       desk.focus(field === 'who' ? 'to-chip' : field === 'subject' ? 'subject' : 'body');
   }
 
+  function stopRefused(): void {
+    setStep({ kind: 'write' });
+    setStopRefusals((n) => n + 1);
+    desk.focus(STOPPED_FOCUS);
+  }
+
   function fromApi(error: unknown): void {
     if (readOnly.refuse(error)) {
       setStep({ kind: 'write' });
+      return;
+    }
+    if (halt.learn(error)) {
+      stopRefused();
       return;
     }
 
@@ -1426,6 +1482,11 @@ function ComposePane({
       desk.focus('refused');
       return;
     }
+    if (halt.stop != null) {
+      stopRefused();
+      return;
+    }
+    setStopRefusals(0);
     setCancelled(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
@@ -1485,6 +1546,7 @@ function ComposePane({
   function notSent(error: unknown, check: GuestMessageCheck): void {
     if (
       readOnly.refuse(error) ||
+      stoppedAtOf(error) != null ||
       audienceRefusalOf(error) != null ||
       (error instanceof ApiError && error.status === 422)
     ) {
@@ -1630,12 +1692,20 @@ function ComposePane({
           ? t('eventMessages.chooseGuests')
           : `${t('eventMessages.chooseGuests')} · ${numberFormat(currentLocale()).format(chosen.length)}`;
 
-  const said = step.kind === 'write' && cancelled && (
-    <p className="mg-status" role="status">
-      <Glyph name="info" size={15} weight={2.2} />
-      {t('eventMessages.cancelledBack')}
-    </p>
-  );
+  const said =
+    step.kind !== 'write' ? null : stopRefusals > 0 && halt.stop != null ? (
+      <StoppedSlot
+        refusals={stopRefusals}
+        words={stoppedRefusalWords('message', halt.stop.organisation, t)}
+      />
+    ) : (
+      cancelled && (
+        <p className="mg-status" role="status">
+          <Glyph name="info" size={15} weight={2.2} />
+          {t('eventMessages.cancelledBack')}
+        </p>
+      )
+    );
   const check = step.kind !== 'write' && (
     <CheckCard
       step={step}
@@ -1785,6 +1855,12 @@ function ComposePane({
           {check}
           {laterDialog}
         </div>
+      )}
+      {halt.stop != null && (
+        <StoppedNotice
+          organisation={halt.stop.organisation}
+          when={stoppedWhen(halt.stop.stoppedAt, desk.event.timeZone, t)}
+        />
       )}
       <form
         className={[
@@ -1939,6 +2015,8 @@ function InviteCompose({
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [previewing, setPreviewing] = useState(false);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
+  const halt = useMessagesStop();
+  const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
   const chip = useRef<HTMLButtonElement>(null);
   const ids = useId();
@@ -1976,9 +2054,19 @@ function InviteCompose({
   const firstGuest = people[0] ?? null;
   const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
 
+  function stopRefused(): void {
+    setStep(null);
+    setStopRefusals((n) => n + 1);
+    desk.focus(STOPPED_FOCUS);
+  }
+
   function fromApi(error: unknown): void {
     if (readOnly.refuse(error)) {
       setStep(null);
+      return;
+    }
+    if (halt.learn(error)) {
+      stopRefused();
       return;
     }
 
@@ -2064,6 +2152,11 @@ function InviteCompose({
       return;
     }
     setNoteWrong(null);
+    if (halt.stop != null) {
+      stopRefused();
+      return;
+    }
+    setStopRefusals(0);
     setCancelled(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
@@ -2257,7 +2350,13 @@ function InviteCompose({
       </header>
       <div className="mg-compose-body">
         <InviteInset eventId={desk.event.id} guest={firstGuest} />
-        {step == null && cancelled && (
+        {step == null && halt.stop != null && (
+          <StoppedSlot
+            refusals={stopRefusals}
+            words={stoppedRefusalWords('invitations', halt.stop.organisation, t)}
+          />
+        )}
+        {step == null && stopRefusals === 0 && cancelled && (
           <p className="mg-status" role="status">
             <Glyph name="info" size={15} weight={2.2} />
             {t('eventMessages.invite.cancelled')}
@@ -2289,6 +2388,12 @@ function InviteCompose({
           />
         )}
       </div>
+      {halt.stop != null && (
+        <StoppedNotice
+          organisation={halt.stop.organisation}
+          when={stoppedWhen(halt.stop.stoppedAt, desk.event.timeZone, t)}
+        />
+      )}
       <NoteBox
         note={note}
         wrong={noteWrong}
@@ -3353,6 +3458,8 @@ function MessagePane({
   const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
+  const [stopRefused, setStopRefused] = useState<{ id: string; presses: number } | null>(null);
+  const halt = useMessagesStop();
 
   /** Nothing went: a follow-up or New goes back in the box, and a Send now is Scheduled again with focus on its Send now. */
   function stopped(one: GuestMessageDetails): void {
@@ -3506,6 +3613,9 @@ function MessagePane({
       setEditing(null);
       setChecking(null);
     },
+    stopRefused,
+    onStopRefused: (id) =>
+      setStopRefused((was) => ({ id, presses: was?.id === id ? was.presses + 1 : 1 })),
   };
 
   if (message == null) return <Bones />;
@@ -3586,6 +3696,12 @@ function MessagePane({
           )}
           {follow != null && <li ref={setEnd} className="mg-stream-end" />}
         </ol>
+      )}
+      {!covered && unsent(message.state) && halt.stop != null && (
+        <StoppedNotice
+          organisation={halt.stop.organisation}
+          when={stoppedWhen(halt.stop.stoppedAt, desk.event.timeZone, t)}
+        />
       )}
       {editing != null && message.id === editing.id && (
         <EditBox
@@ -4059,7 +4175,10 @@ function HeldPane({
 function heldTitle(one: HeldMessage, messages: readonly GuestMessageRow[], t: TFunction): string {
   if (one.automatic != null)
     return t('eventMessages.held.fromAutomatic', {
-      name: one.automatic === 'reminders' ? t('eventMessages.automatic.reminders') : one.automatic,
+      name:
+        one.automatic === 'reminders' || one.automatic === 'beforeYouCome'
+          ? automaticName(one.automatic, t)
+          : one.automatic,
     });
   const message = messages.find((row) => row.id === one.messageId);
 
@@ -4227,6 +4346,32 @@ function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null
   return null;
 }
 
+/** A delivery the stop cancelled (sc-156159): Not sent, and a text says it waited for the morning. */
+function caughtOf(
+  delivery: GuestMessageDelivery,
+  t: TFunction,
+): { word: string; why: string | null } | null {
+  if (delivery.state !== 'not_sent' || delivery.reason !== 'messages_stopped') return null;
+
+  return {
+    word: `${t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} · ${t('eventMessages.stateNotSent')}`,
+    why:
+      delivery.channel === 'sms' ? t('messagesStopped.caughtLine', { time: morningTime() }) : null,
+  };
+}
+
+function CaughtLine({ caught }: { caught: { word: string; why: string | null } }) {
+  return (
+    <li>
+      <DeliveryMark kind="notsent" />
+      <span>
+        <strong>{caught.word}</strong>
+        {caught.why != null && ` · ${caught.why}`}
+      </span>
+    </li>
+  );
+}
+
 /** One way a guest was told: its state, why, when, and the address it went to. */
 function ReachedLine({
   delivery,
@@ -4238,6 +4383,7 @@ function ReachedLine({
   timeZone: string;
 }) {
   const { t } = useTranslation();
+  const caught = caughtOf(delivery, t);
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
   const ended = endedWords(delivery, t);
   const stated = waiting ? t('eventMessages.heldForCredits') : ended;
@@ -4267,6 +4413,8 @@ function ReachedLine({
           : t(delivery.channel === 'email' ? 'eventMessages.noEmail' : 'eventMessages.noPhone')))
       : null,
   ].filter((line): line is string => line != null && line !== '');
+
+  if (caught != null) return <CaughtLine caught={caught} />;
 
   return (
     <li>
@@ -4350,7 +4498,7 @@ function AutomaticSentPane({
         <ClockMark eventId={event.id} size={44} />
         <div className="mg-head-words">
           <h2 tabIndex={-1} data-focus="heading">
-            {sentTitle(t)}
+            {sentTitle(row.name, t)}
           </h2>
           <p>
             {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
@@ -4359,7 +4507,11 @@ function AutomaticSentPane({
         <PaneBell />
       </header>
       <div className="mg-reached-body">
-        <p className="mg-reached-line">{t('eventMessages.automatic.sentWhat')}</p>
+        <p className="mg-reached-line">
+          {row.name === 'beforeYouCome'
+            ? t('eventMessages.automatic.beforeWhen')
+            : t('eventMessages.automatic.sentWhat')}
+        </p>
         {send == null ? (
           <ReceiptBones />
         ) : send === 'failed' ? (
@@ -4383,7 +4535,10 @@ function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone:
   return (
     <>
       <h3 className="mg-reached-sum">
-        {t('eventMessages.reached', { count: send.reached, total: of })}
+        {[
+          t('eventMessages.reached', { count: send.reached, total: of }),
+          ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
+        ].join(' · ')}
       </h3>
       <ReachBar
         parts={legendOrder(groups).map(({ group, guests }) => ({
@@ -4448,6 +4603,7 @@ function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; t
 /** A channel's line: its state and why, or when it reached them; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
 function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; timeZone: string }) {
   const { t } = useTranslation();
+  const caught = caughtOf(delivery, t);
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
   const morning = queued && delivery.waitsForMorning === true;
@@ -4484,6 +4640,8 @@ function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; time
       : queued && (morning || delivery.held === 'credits')
         ? 'held'
         : MARKS[delivery.state];
+
+  if (caught != null) return <CaughtLine caught={caught} />;
 
   return (
     <li>
