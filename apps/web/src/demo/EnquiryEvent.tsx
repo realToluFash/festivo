@@ -16,6 +16,7 @@ import {
 } from './enquiryToEvent.ts';
 import { CURRENCY_CHOICES } from './events.ts';
 import { ORG_DEFAULTS } from './newEvent.ts';
+import '../routes/app/enquiries/enquiries.css';
 import './enquiryEvent.css';
 
 type Status = 'open' | 'won' | 'lost';
@@ -43,7 +44,7 @@ function statusOf(state: EnquiryEventState, stale: boolean): Status {
   return 'open';
 }
 
-/** An enquiry's page with sc-31232's parts: Create event in the head, or what it became once Won. The rest is sc-31226's. */
+/** An enquiry's page with sc-31232's parts: Create event in the head, or what it became once Won. Close as lost stays at the foot, where sc-31226 has it. */
 export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -98,7 +99,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
       <button
         ref={closer}
         type="button"
-        className="button enq-close"
+        className="button enq-lose enq-close"
         onClick={() => {
           if (state !== 'lost-has-event') return tell(ENQUIRY_WORDS.ownDesign(W.closeAsLost));
           setStale(false);
@@ -131,12 +132,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
             </h1>
             <StatusLine status={status} />
           </div>
-          {!phone && status === 'open' && (
-            <div className="enq-made-actions">
-              {close}
-              {create}
-            </div>
-          )}
+          {!phone && create != null && <div className="enq-made-actions">{create}</div>}
         </div>
         {phone && create}
         {refused != null && <Broken>{refused}</Broken>}
@@ -185,7 +181,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
             </button>
           </div>
         )}
-        {phone && close}
+        {close != null && <div className="enq-made-foot">{close}</div>}
       </div>
     </div>
   );
