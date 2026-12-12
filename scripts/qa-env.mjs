@@ -2960,9 +2960,14 @@ function checkMaestro() {
     );
   }
   const output = capture(binary, ['--version']);
+  if (maestroVersion(output) === null) {
+    throw new Error(
+      `Maestro printed no version, so it did not run. It needs Java; check \`java -version\`. ${MAESTRO_MINIMUM} or later is needed. Upgrade with: ${MAESTRO_INSTALL}`,
+    );
+  }
   if (maestroTooOld(output)) {
     throw new Error(
-      `Maestro ${output?.trim() || '(no version)'} is older than ${MAESTRO_MINIMUM}. Upgrade with: ${MAESTRO_INSTALL}`,
+      `Maestro ${output.trim()} is older than ${MAESTRO_MINIMUM}. Upgrade with: ${MAESTRO_INSTALL}`,
     );
   }
   console.log(`  ${output.trim()}`);
