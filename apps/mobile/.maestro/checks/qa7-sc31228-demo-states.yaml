@@ -35,11 +35,11 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: consultations.calendar.view
+      id: consultations.calendar.4
     timeout: 30000
 - waitForAnimationToEnd
 - assertVisible:
-    id: consultations.calendar.view
+    id: consultations.calendar.4
 - takeScreenshot: demo-calendarEventsAndMilestones
 - openLink: ${METRO_URL}/--/demo/consultations?state=notifications
 - waitForAnimationToEnd

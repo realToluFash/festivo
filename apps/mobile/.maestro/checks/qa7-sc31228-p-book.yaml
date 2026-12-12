@@ -1,4 +1,4 @@
-# sc-31228 (qa7): Book a consultation open on ENQ, top and foot, for the side-by-side with the demo's ownerBooking.
+# sc-31228 (qa7): Book a consultation open on ENQ, top and foot, for the side-by-side with the demo's ownerBooking. The account must be an Owner or an Admin: only they have the Led by chips.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/enquiries/${ENQ}
@@ -23,9 +23,9 @@ appId: host.exp.Exponent
 - takeScreenshot: book-top
 - scrollUntilVisible:
     element:
-      id: consultations.form.ledBy
+      id: 'consultations\.form\.ledBy\..*'
     direction: DOWN
 - waitForAnimationToEnd
 - assertVisible:
-    id: consultations.form.ledBy
+    id: 'consultations\.form\.ledBy\..*'
 - takeScreenshot: book-foot
