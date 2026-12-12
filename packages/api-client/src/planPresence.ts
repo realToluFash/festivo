@@ -1,4 +1,4 @@
-import { initials, listFormat } from '@soirely/domain';
+import { copyLocale, initials, listFormat } from '@soirely/domain';
 
 import { type ColleagueChoice, type PlanSubscriber } from './seatingPresence.ts';
 
@@ -196,23 +196,25 @@ function without(
   return { ...next, tabs, quiet, chosen, spoken, arrived: arrive(next, tab.userId) };
 }
 
+function compareIds(one: string, other: string): number {
+  return one < other ? -1 : one > other ? 1 : 0;
+}
+
 function madeAt(choice: ColleagueChoice): number {
   const at = choice.since == null ? Number.NaN : Date.parse(choice.since);
 
   return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
 }
 
-/** An editor's choice, kept in the order the choices were first made, so one told again to a newcomer stays where it was; a viewer's is never shared, and is dropped should one arrive. */
+/** An editor's choice, in place of any earlier one of theirs; a viewer's is never shared, and is dropped should one arrive. */
 export function chose(state: PresenceState, choice: ColleagueChoice): PresenceState {
   const by = hereNow(state.tabs, choice.userId);
   if (by != null && !by.editor) return state;
 
-  const others = state.chosen.filter((one) => one.userId !== choice.userId);
-  const at = madeAt(choice);
-  const after = others.findIndex((one) => madeAt(one) > at);
-  const place = after === -1 ? others.length : after;
-
-  return { ...state, chosen: [...others.slice(0, place), choice, ...others.slice(place)] };
+  return {
+    ...state,
+    chosen: [...state.chosen.filter((one) => one.userId !== choice.userId), choice],
+  };
 }
 
 export function colleaguesOf(state: PresenceState, me: string): Colleague[] {
@@ -234,21 +236,35 @@ export function colleaguesOf(state: PresenceState, me: string): Colleague[] {
   });
 }
 
-/** None while your own connection is lost: a ring you cannot hear cleared is as stale as its chip (#62213). */
-export function ringsOf(state: PresenceState, me: string): Record<string, ColleagueRing[]> {
+/** Each item's colleagues in the order they chose it; a tie, or several choices that never said when, by name in the viewer's language, then by account, so every watcher sees one order that a re-tell never changes (sc-154013). None while your own connection is lost: a ring you cannot hear cleared is as stale as its chip (#62213). */
+export function ringsOf(
+  state: PresenceState,
+  me: string,
+  locale: string,
+): Record<string, ColleagueRing[]> {
   if (state.connection === 'lost') return {};
   const editors = new Map(
     colleaguesOf(state, me)
       .filter((colleague) => colleague.editor)
       .map((colleague) => [colleague.userId, colleague]),
   );
+  const byName = new Intl.Collator(copyLocale(locale));
   const rings: Record<string, ColleagueRing[]> = {};
+  const ringed = state.chosen.flatMap((choice) => {
+    const colleague = editors.get(choice.userId);
+    if (colleague == null || choice.chosen == null) return [];
 
-  for (const { userId, chosen } of state.chosen) {
-    const colleague = editors.get(userId);
-    if (colleague == null || chosen == null) continue;
+    return [{ colleague, chosen: choice.chosen, at: madeAt(choice) }];
+  });
+  ringed.sort(
+    (one, other) =>
+      (one.at === other.at ? 0 : one.at < other.at ? -1 : 1) ||
+      byName.compare(one.colleague.name, other.colleague.name) ||
+      compareIds(one.colleague.userId, other.colleague.userId),
+  );
+
+  for (const { colleague, chosen } of ringed)
     (rings[chosen.id] ??= []).push({ ...colleague, chair: chosen.chair });
-  }
 
   return rings;
 }
