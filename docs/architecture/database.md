@@ -63,17 +63,21 @@ flag, and that is the only query sign-in may use.
 
 **"Is this address already taken" is a different question** and spans every address:
 `EmailAddressRepository::findOneByAddress()`. Registration asks that one, so registering
-with an address that is already somebody else's alternative is refused with the same clean
+with an address that is somebody else's verified alternative is refused with the same clean
 409 rather than reaching the unique constraint. Collapsing the two queries is what would
 turn an alternative into credentials.
 
-**Taken means taken by an account that proved itself.** An address held only by an account
-that never verified any address is released: the new registration deletes that account and
-takes it. Such an account owns nothing, and refusing would let a typo keep somebody else's
-address hostage. Only an account with at least one verified address gets the 409 — for any
-of its addresses, verified or not. Accounts that stay unverified are deleted a week after
-registering by `bin/console app:prune-unverified-accounts` (`--dry-run` counts them), which
-runs daily with the other prunes (see "Pruning spent sessions" in `sessions.md`).
+**Taken means verified by the account that holds it.** An address nobody proved is released
+to whoever registers with it and proves it: refusing would let a typo keep somebody else's
+address hostage. Its holder loses that address alone when it has a verified mobile number or
+another verified email address, and is deleted when it has neither (sc-154617).
+
+**An account nobody can sign in to is deleted a week after it is made**, by `bin/console
+app:prune-unverified-accounts` (`--dry-run` counts them), which runs daily with the other
+prunes (see "Pruning spent sessions" in `sessions.md`). That is an account with no verified
+email address and no verified mobile number. An old door-code account (sc-72), which has
+neither an address nor a number, is kept while one of its sessions is live and goes at the
+next run after.
 
 ### What is enforced, and where
 

@@ -12,9 +12,12 @@ use App\Domain\User\Password\PasswordResolver;
 use App\Domain\User\Password\ScriptedBreachedPasswordChecker;
 use App\Domain\User\Registration\PendingRegistrations;
 use App\Domain\User\UserRegistrar;
+use App\Entity\EmailAddress;
+use App\Entity\PhoneNumber;
 use App\Entity\RefreshToken;
 use App\Entity\User;
 use App\Entity\VerificationChallenge;
+use App\Enum\AccountOrigin;
 use App\Enum\ErrorCode;
 use App\Http\CodeField;
 use App\Http\Exception\ApiException;
@@ -234,6 +237,49 @@ final class RegisterTest extends ApiTestCase
 
         self::assertSame(201, $this->statusCode());
         self::assertNull(self::em()->find(User::class, $mistypedId), 'the unverified holder was released');
+    }
+
+    /** @param non-empty-string|null $email */
+    #[Test]
+    #[DataProvider('otherProofs')]
+    public function anUnverifiedAddressIsReleasedAloneFromAnAccountThatProvedAnotherWayIn(?string $email, ?string $number): void
+    {
+        $holder = new User('Ada Obi', null, AccountOrigin::Staff);
+        new EmailAddress($holder, 'mistyped@example.com');
+
+        if (null !== $email) {
+            new EmailAddress($holder, $email, isPrimary: true)->setVerifiedAt(new DateTimeImmutable());
+        }
+
+        if (null !== $number) {
+            $phone = new PhoneNumber($holder, $number, true, 'NG');
+            $phone->setVerifiedAt(new DateTimeImmutable());
+            $holder->addPhoneNumber($phone);
+        }
+
+        self::em()->persist($holder);
+        self::em()->persist(new RefreshToken($holder, 'the holder session', new DateTimeImmutable('+60 days')));
+        self::em()->flush();
+        self::em()->clear();
+
+        $handle = Type\string()->coerce($this->register('mistyped@example.com', 'Real owner', self::GOOD_PASSWORD)['registration']);
+        $this->confirm($handle, $this->codeSentTo('mistyped@example.com'));
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        self::assertSame('Real owner', self::service(UserRepository::class)->findOneByPrimaryEmailAddress('mistyped@example.com')?->getName());
+        $kept = self::em()->find(User::class, $holder->getId()) ?? self::fail('the holder was deleted');
+        self::assertSame('Ada Obi', $kept->getName());
+        self::assertSame(null === $email ? [] : [$email], Vec\map($kept->getEmailAddresses(), static fn (EmailAddress $held): string => $held->getAddress()));
+        self::assertSame($number, $kept->getPrimaryPhoneNumber()?->getNumber());
+        self::assertSame(1, self::em()->getRepository(RefreshToken::class)->count(['user' => $kept]));
+    }
+
+    /** @return iterable<string, array{non-empty-string|null, string|null}> */
+    public static function otherProofs(): iterable
+    {
+        yield 'a verified mobile number' => [null, '+2348031110019'];
+        yield 'a verified email address' => ['ada@example.com', null];
     }
 
     /** "Not your address?" starts again: a fresh handle, and the old one still answers only for itself. */
