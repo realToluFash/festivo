@@ -1,6 +1,6 @@
 import { deviceCountry } from '@soirely/domain';
 
-import { rowOf } from './pricing.ts';
+import { rowOf } from './countryRows.ts';
 
 export const NOT_AVAILABLE_LINE = 'Soirely isn’t available in this country.';
 
