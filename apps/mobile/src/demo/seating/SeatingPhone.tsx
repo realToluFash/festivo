@@ -18,16 +18,14 @@ import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import type { Action } from './SeatingActs.ts';
-import { free } from './SeatingGeometry.ts';
 import {
   type ListTab,
   type Seating,
   editable,
   listed,
+  litNow,
   namesLine,
   ofWords,
-  partyOf,
-  partySize,
   partyWho,
   nobodyComing,
   sectionName,
@@ -238,9 +236,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
       </View>
     );
   const grown = atAccessibilitySizes(fontScale);
-  const party = partyOf(m, m.picked);
-  const lit =
-    party == null ? m.lit : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
+  const lit = litNow(m);
   return (
     <View style={styles.page}>
       {m.offline && (
