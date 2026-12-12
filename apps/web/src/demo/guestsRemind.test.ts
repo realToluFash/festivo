@@ -26,14 +26,28 @@ describe('Send reminder (sc-3981)', () => {
     expect(reminder.replied + reminder.notInvited).toBe(0);
   });
 
-  it('says each reason that applies, and nothing with nobody left out', () => {
+  it('says one whole sentence per reason that applies, and nothing with nobody left out', () => {
     expect(leftOutLine({ replied: 0, notInvited: 0 })).toBeNull();
-    expect(leftOutLine({ replied: 1, notInvited: 0 })).toBe('Left out: 1 has replied.');
+    expect(leftOutLine({ replied: 1, notInvited: 0 })).toBe(
+      '1 guest who has replied was left out.',
+    );
+    expect(leftOutLine({ replied: 3, notInvited: 0 })).toBe(
+      '3 guests who have replied were left out.',
+    );
+    expect(leftOutLine({ replied: 0, notInvited: 1 })).toBe(
+      '1 guest who was never sent an invitation was left out.',
+    );
     expect(leftOutLine({ replied: 0, notInvited: 2 })).toBe(
-      'Left out: 2 were never sent an invitation.',
+      '2 guests who were never sent an invitation were left out.',
     );
     expect(leftOutLine({ replied: 3, notInvited: 1 })).toBe(
-      'Left out: 3 have replied and 1 was never sent an invitation.',
+      '3 guests who have replied were left out. 1 guest who was never sent an invitation was left out.',
+    );
+    expect(leftOutLine({ replied: 1, notInvited: 2 })).toBe(
+      '1 guest who has replied was left out. 2 guests who were never sent an invitation were left out.',
+    );
+    expect(leftOutLine({ replied: 1200, notInvited: 0 })).toBe(
+      '1,200 guests who have replied were left out.',
     );
   });
 
@@ -43,7 +57,28 @@ describe('Send reminder (sc-3981)', () => {
     expect(reminder.chosen).toEqual([]);
     expect(nobodyWords(reminder)).toEqual([
       'Nobody to remind.',
-      '1 has replied and 2 were never sent an invitation.',
+      '1 selected guest has replied.',
+      '2 selected guests were never sent an invitation.',
+    ]);
+  });
+
+  it('gives the nobody line only the reasons that apply, each its own plural', () => {
+    expect(nobodyWords({ replied: 1, notInvited: 0 })).toEqual([
+      'Nobody to remind.',
+      '1 selected guest has replied.',
+    ]);
+    expect(nobodyWords({ replied: 3, notInvited: 0 })).toEqual([
+      'Nobody to remind.',
+      '3 selected guests have replied.',
+    ]);
+    expect(nobodyWords({ replied: 0, notInvited: 1 })).toEqual([
+      'Nobody to remind.',
+      '1 selected guest was never sent an invitation.',
+    ]);
+    expect(nobodyWords({ replied: 3, notInvited: 1 })).toEqual([
+      'Nobody to remind.',
+      '3 selected guests have replied.',
+      '1 selected guest was never sent an invitation.',
     ]);
   });
 

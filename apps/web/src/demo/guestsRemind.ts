@@ -10,11 +10,23 @@ export const RDW = {
   nobody: 'Nobody to remind.',
 } as const;
 
-const haveReplied = (count: number) =>
-  count === 1 ? '1 has replied' : `${figure(count)} have replied`;
+const repliedLeftOut = (count: number) =>
+  count === 1
+    ? '1 guest who has replied was left out.'
+    : `${figure(count)} guests who have replied were left out.`;
 
-const neverInvited = (count: number) =>
-  count === 1 ? '1 was never sent an invitation' : `${figure(count)} were never sent an invitation`;
+const notInvitedLeftOut = (count: number) =>
+  count === 1
+    ? '1 guest who was never sent an invitation was left out.'
+    : `${figure(count)} guests who were never sent an invitation were left out.`;
+
+const selectedReplied = (count: number) =>
+  count === 1 ? '1 selected guest has replied.' : `${figure(count)} selected guests have replied.`;
+
+const selectedNotInvited = (count: number) =>
+  count === 1
+    ? '1 selected guest was never sent an invitation.'
+    : `${figure(count)} selected guests were never sent an invitation.`;
 
 /** Who Send reminder left out, by reason: replied (Coming, Not sure yet, Not coming) and never sent an invitation (not yet invited, or a walk-in). */
 export interface LeftOut {
@@ -45,28 +57,21 @@ export function reminderOf(list: readonly Guest[], selected: ReadonlySet<string>
   };
 }
 
-/** The reasons that apply, joined: "2 have replied and 1 was never sent an invitation". Null with nobody left out. */
-export function leftOutReasons({ replied, notInvited }: LeftOut): string | null {
-  const reasons = [
-    ...(replied > 0 ? [haveReplied(replied)] : []),
-    ...(notInvited > 0 ? [neverInvited(notInvited)] : []),
+/** One sentence per reason that applies, joined by a space. Null with nobody left out. */
+export function leftOutLine({ replied, notInvited }: LeftOut): string | null {
+  const sentences = [
+    ...(replied > 0 ? [repliedLeftOut(replied)] : []),
+    ...(notInvited > 0 ? [notInvitedLeftOut(notInvited)] : []),
   ];
 
-  return reasons.length === 0 ? null : reasons.join(' and ');
+  return sentences.length === 0 ? null : sentences.join(' ');
 }
 
-export function leftOutLine(left: LeftOut): string | null {
-  const reasons = leftOutReasons(left);
-
-  return reasons == null ? null : `Left out: ${reasons}.`;
-}
-
-export function nobodyWords(left: LeftOut): string[] {
-  const reasons = leftOutReasons(left);
-
+export function nobodyWords({ replied, notInvited }: LeftOut): string[] {
   return [
     RDW.nobody,
-    ...(reasons == null ? [] : [`${reasons.charAt(0).toUpperCase()}${reasons.slice(1)}.`]),
+    ...(replied > 0 ? [selectedReplied(replied)] : []),
+    ...(notInvited > 0 ? [selectedNotInvited(notInvited)] : []),
   ];
 }
 

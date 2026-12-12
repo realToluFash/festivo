@@ -95,7 +95,7 @@ describe('Send reminder from the bar (sc-3981)', () => {
       ]);
       expect(
         await screen.findByText(
-          'Left out: 3 have replied and 2 were never sent an invitation.',
+          '3 guests who have replied were left out. 2 guests who were never sent an invitation were left out.',
           {},
           WAIT,
         ),
@@ -103,6 +103,21 @@ describe('Send reminder from the bar (sc-3981)', () => {
       expect(screen.getByRole('textbox', { name: /^Subject/u })).toHaveProperty('value', '');
     },
   );
+
+  it.each([
+    ['remindReplied', '3 guests who have replied were left out.'],
+    ['remindNotInvited', '2 guests who were never sent an invitation were left out.'],
+    [
+      'remindBoth',
+      '3 guests who have replied were left out. 2 guests who were never sent an invitation were left out.',
+    ],
+  ])('says on %s who was left out, a sentence per reason', SLOW, async (state, words) => {
+    await at(`/demo/guests/many?state=${state}`);
+    await newMessage();
+
+    await screen.findByText(words, {}, WAIT);
+    expect(document.querySelector('.mgc-left-line > span')?.textContent).toBe(words);
+  });
 
   it('shows no line when nobody was left out', SLOW, async () => {
     await at('/demo/guests/many?state=remindAll');
@@ -125,13 +140,25 @@ describe('Send reminder from the bar (sc-3981)', () => {
 
       expect(router.state.location.pathname).toBe('/demo/guests/many');
       expect(screen.getByText('Nobody to remind.')).toBeDefined();
-      expect(screen.getByText('1 has replied.')).toBeDefined();
+      expect(screen.getByText('1 selected guest has replied.')).toBeDefined();
       expect(screen.getByRole('checkbox', { name: /Sophie Laurent/u })).toHaveProperty(
         'checked',
         true,
       );
     },
   );
+
+  it('says on remindNobody why nobody is left, a line per reason', SLOW, async () => {
+    await guests('/demo/guests/many?state=remindNobody');
+
+    expect(
+      [...document.querySelectorAll('.gm-line.is-quiet p > span')].map((one) => one.textContent),
+    ).toEqual([
+      'Nobody to remind.',
+      '3 selected guests have replied.',
+      '2 selected guests were never sent an invitation.',
+    ]);
+  });
 });
 
 describe('Send reminder on a guest’s details (sc-3981)', () => {
