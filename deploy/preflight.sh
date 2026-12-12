@@ -44,6 +44,14 @@ keys_of_channel() {
 
 keys_of() { sed -nE 's/^([A-Z0-9_]+)=.*/\1/p' "$1"; }
 
+# Compose reads `KEY=   # note` as the value "# note", where value_of reads it as empty.
+comments_as_values() {
+  local key
+  for key in $(sed -nE 's/^([A-Z0-9_]+)=[[:space:]]+#.*/\1/p' "$1"); do
+    fail "$key holds only a comment, which compose reads as its value: move the comment to its own line in $2"
+  done
+}
+
 value_of() {
   local line
   line="$(grep -E "^$1=" "$env_file" | tail -n 1)"
@@ -98,6 +106,7 @@ for key in $(keys_of "$here/env.example"); do
   fi
 done
 [ "$missing" = 0 ] && ok "every variable in env.example is set"
+comments_as_values "$env_file" deploy/.env
 
 if [ "$qa" = 1 ]; then
   for key in INBOX_HOST INBOX_PASSWORD; do
@@ -275,6 +284,7 @@ else
     fi
   done
   [ "$missing" = 0 ] && ok "every variable in backup.env.example is set"
+  comments_as_values "$env_file" deploy/backup.env
   for key in $(keys_of "$env_file"); do
     grep -qE "^$key=" "$here/backup.env.example" || fail "$key is not in backup.env.example: nothing reads it, so remove it"
   done
