@@ -32,4 +32,13 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
   it('keeps a tap on To or its chips from only putting the keys away', () => {
     expect(outer.match(/keyboardShouldPersistTaps="handled"/g)).toHaveLength(2);
   });
+
+  it('counts each refusal beside To, so the same one twice moves the page up twice', () => {
+    for (const said of ['const nobody = (', 'const chooseNone = (']) {
+      const from = messages.indexOf(said);
+      expect(messages.slice(from, messages.indexOf('\n  };', from))).toContain(
+        'setToRefusals((was) => was + 1);',
+      );
+    }
+  });
 });

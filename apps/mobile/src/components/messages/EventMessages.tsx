@@ -131,12 +131,13 @@ import {
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
-import { HOLD_STARTS, type Hold, holdAfter, settleTo } from '../../kit/checkSettle.ts';
+import { HOLD_STARTS, type Hold, holdAfter, settleTo, toHeadAt } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -446,6 +447,7 @@ export function EventMessages({
   const [nobodyLeft, setNobodyLeft] = useState<{ name: string; to: string } | null>(null);
   const [book, setBook] = useState<AudienceBook | null>(null);
   const [toRefused, setToRefused] = useState<string | null>(null);
+  const [toRefusals, setToRefusals] = useState(0);
   const [failed, setFailed] = useState<Readonly<Record<Unloaded, boolean>>>({
     saved: false,
     guests: false,
@@ -922,6 +924,7 @@ export function EventMessages({
 
   const nobody = (to: Who) => {
     setCounts((was) => ({ ...was, [whoKey(to)]: 0 }));
+    setToRefusals((was) => was + 1);
     change((was) => ({ ...was, step: { kind: 'write' }, cancelled: false }));
     readOut(t('eventMessages.nobodyMatches'));
     moveScreenReaderFocus(chipRef.current);
@@ -943,6 +946,7 @@ export function EventMessages({
   const chooseNone = () => {
     setPicks(false);
     setToRefused(t('eventMessages.chooseOne'));
+    setToRefusals((was) => was + 1);
     setTimeout(() => moveScreenReaderFocus(chipRef.current), SETTLED_MS);
   };
 
@@ -2150,6 +2154,7 @@ export function EventMessages({
         to={{
           chip: chip(draft.written.to),
           refused: toRefused,
+          refusals: toRefusals,
           picker: {
             eventId: event.id,
             book,
@@ -2966,6 +2971,8 @@ function NewPage({
   to: {
     chip: string;
     refused: string | null;
+    /** How many times To has been refused, so a press refused again for the same reason still shows its line. */
+    refusals: number;
     picker: Omit<
       Parameters<typeof ToAudience>[0],
       'open' | 'to' | 'counts' | 'offline' | 'phone' | 'opener' | 'onTo' | 'onClose'
@@ -2981,7 +2988,8 @@ function NewPage({
   // composer. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556).
   const sideways = onItsSideTyping({ phone, width, height: windowHeight, keysUp });
   const page = useRef<ScrollViewInstance>(null);
-  const pageView = useRef({ content: 0, height: 0, streamAt: 0, footAt: 0 });
+  const pageView = useRef({ content: 0, height: 0, streamAt: 0, footAt: 0, toAt: 0, lineFoot: 0 });
+  const reduced = useReducedMotion();
   const stream = useRef<ScrollViewInstance>(null);
   const view = useRef<{ content: number; height: number; checkAt: number | null }>({
     content: 0,
@@ -2993,19 +3001,6 @@ function NewPage({
 
   for (const field of draft.over) refused[field] = limits[field];
 
-  const toHead = (
-    <ToHead
-      chip={to.chip}
-      nobody={written.to.kind !== 'chosen' && countOf(written.to, counts) === 0}
-      refused={to.refused}
-      picking={picks}
-      chipRef={chipRef}
-      onPicking={onPicks}
-      channels={written.channels}
-      onChannels={onChannels}
-      reach={reach}
-    />
-  );
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
   const toFixed = !(phone && keysUp);
@@ -3022,7 +3017,7 @@ function NewPage({
   const refusedSideways = sideways && lined;
   const settle = useCallback(() => {
     const { content, height } = sideways ? pageView.current : view.current;
-    const { streamAt, footAt } = pageView.current;
+    const { streamAt, footAt, toAt, lineFoot } = pageView.current;
     const checkAt =
       view.current.checkAt == null ? null : view.current.checkAt + (sideways ? streamAt : 0);
     const scroller = sideways ? page : stream;
@@ -3040,6 +3035,11 @@ function NewPage({
     if (to === 'end' && sideways && heldAtTop)
       page.current?.scrollTo({ y: Math.max(footAt - height, 0), animated: false });
     else if (to === 'end') scroller.current?.scrollToEnd({ animated: false });
+    else if (to === 'toHead')
+      page.current?.scrollTo({
+        y: toHeadAt({ top: streamAt + toAt, lineFoot, content, height }),
+        animated: !reduced,
+      });
     else if (to === 'footTop')
       scroller.current?.scrollTo({
         y: Math.min(footAt, Math.max(content - height, 0)),
@@ -3050,7 +3050,7 @@ function NewPage({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
-  }, [heldAtTop, sideways, lined, subjectRef]);
+  }, [heldAtTop, sideways, lined, reduced, subjectRef]);
 
   useLayoutEffect(() => {
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
@@ -3065,6 +3065,40 @@ function NewPage({
       kind: notSent != null ? 'pressFailed' : 'pressAgain',
     });
   }, [notSent]);
+
+  // After the others, as a refusal that closes the check or drops a line starts the hold afresh in the same commit.
+  const refusalsSeen = useRef(to.refusals);
+  useLayoutEffect(() => {
+    if (refusalsSeen.current === to.refusals) return;
+    refusalsSeen.current = to.refusals;
+    hold.current = holdAfter(hold.current, { kind: 'toRefused' });
+    settle();
+  }, [to.refusals, settle]);
+
+  const toHead = (
+    <View
+      onLayout={(event) => {
+        pageView.current.toAt = event.nativeEvent.layout.y;
+        settle();
+      }}
+    >
+      <ToHead
+        chip={to.chip}
+        nobody={written.to.kind !== 'chosen' && countOf(written.to, counts) === 0}
+        refused={to.refused}
+        picking={picks}
+        chipRef={chipRef}
+        onPicking={onPicks}
+        channels={written.channels}
+        onChannels={onChannels}
+        reach={reach}
+        onLineFoot={(foot) => {
+          pageView.current.lineFoot = foot;
+          settle();
+        }}
+      />
+    </View>
+  );
 
   // The check's last row scrolls whole above whatever reaches into the conversation from below, the keys as well as
   // the composer (ux, #137461 on sc-126757; sc-137714).
@@ -3257,7 +3291,10 @@ function NewPage({
               onCaret={onCaret}
               onInsert={onInsert}
               onPreview={onPreview}
-              onSend={onSend}
+              onSend={() => {
+                hold.current = holdAfter(hold.current, { kind: 'sendPressed' });
+                onSend();
+              }}
             />
           </View>
         </View>

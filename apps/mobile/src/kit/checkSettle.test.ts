@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { HOLD_STARTS, type HoldEvent, holdAfter, settleTo } from './checkSettle.ts';
+import { HOLD_STARTS, type HoldEvent, holdAfter, settleTo, toHeadAt } from './checkSettle.ts';
 
 const after = (...events: HoldEvent[]) => events.reduce(holdAfter, HOLD_STARTS);
-const dragged = { dragged: true, failed: false };
+const dragged = after({ kind: 'drag', kept: true });
 
 describe('settleTo (sc-126757, sc-137714)', () => {
   it('keeps the end of the conversation in view while no check is held', () => {
@@ -109,6 +109,54 @@ describe('the whole page scrolling, a phone on its side with the keys up (sc-315
       { kind: 'drag', kept: true },
       { kind: 'settleAfresh' },
     );
-    expect(hold).toEqual({ dragged: false, failed: true });
+    expect(hold).toEqual({ dragged: false, failed: true, toRefused: false });
+  });
+});
+
+describe('Send refused beside To, the whole page scrolling (ux, #153894 on sc-31556)', () => {
+  const writing = { heldAtTop: false, measured: false };
+  const drag = { kind: 'drag', kept: true } as const;
+  const refused = { kind: 'toRefused' } as const;
+
+  it('moves up to To, dropping a drag made before the press, whichever field is typed', () => {
+    const hold = after(drag, { kind: 'sendPressed' }, refused);
+
+    expect(settleTo({ ...writing, hold, sideways: { footFirst: false } })).toBe('toHead');
+    expect(settleTo({ ...writing, hold, sideways: { footFirst: true } })).toBe('toHead');
+  });
+
+  it('moves up again when the next press is refused too', () => {
+    const hold = after(refused, drag, { kind: 'sendPressed' }, refused);
+
+    expect(settleTo({ ...writing, hold, sideways: { footFirst: false } })).toBe('toHead');
+  });
+
+  it('leaves the page to a drag made after it, and to what the next press shows', () => {
+    const sideways = { footFirst: true };
+
+    expect(settleTo({ ...writing, hold: after(refused, drag), sideways })).toBe('stays');
+    expect(settleTo({ ...writing, hold: after(refused, { kind: 'sendPressed' }), sideways })).toBe(
+      'footTop',
+    );
+    expect(settleTo({ ...writing, hold: after(refused, { kind: 'settleAfresh' }), sideways })).toBe(
+      'footTop',
+    );
+  });
+
+  it('changes nothing upright, where To sits just over the composer', () => {
+    expect(settleTo({ ...writing, hold: after(refused) })).toBe('end');
+  });
+
+  it('puts To’s row at the top of the room when its line fits under it', () => {
+    expect(toHeadAt({ top: 16, lineFoot: 72, content: 420, height: 150 })).toBe(16);
+  });
+
+  it('goes on until the line sits at the foot of the room when the row is taller than it', () => {
+    expect(toHeadAt({ top: 16, lineFoot: 210, content: 560, height: 150 })).toBe(76);
+  });
+
+  it('never scrolls past the end of the page', () => {
+    expect(toHeadAt({ top: 60, lineFoot: 72, content: 190, height: 150 })).toBe(40);
+    expect(toHeadAt({ top: 16, lineFoot: 72, content: 120, height: 150 })).toBe(0);
   });
 });
