@@ -26,6 +26,8 @@ import {
   refusedAccess,
   rememberPick,
   runOutTaken,
+  shownStationNames,
+  shownStations,
   stationAsOf,
   stationTime,
   stationView,
@@ -673,6 +675,46 @@ describe('openingStation', () => {
     expect(openingStation(list(null), GRILL)).toBe(GRILL);
     expect(openingStation(list(null), null)).toBeNull();
     expect(openingStation(list(null), 'gone')).toBeNull();
+  });
+});
+
+describe('the stations the screen shows and its title names (sc-36034)', () => {
+  const list = (allYours: string[]) => ({
+    event: 'Adaeze & Tunde’s wedding',
+    you: 'Gbenga Salami',
+    stations: [
+      { id: PASS, name: 'Pass', people: [] },
+      { id: GRILL, name: 'Grill', people: [] },
+      { id: COLD, name: 'Fryer', people: [] },
+    ],
+    yours: allYours[0] ?? null,
+    allYours,
+    fired: [],
+  });
+
+  it('are both of a disher’s two, whichever of them is open', () => {
+    const two = list([GRILL, COLD]);
+
+    expect(shownStations(two, GRILL).map((one) => one.id)).toEqual([GRILL, COLD]);
+    expect(shownStationNames(two, GRILL, 'en')).toBe('Grill and Fryer');
+    expect(shownStationNames(two, COLD, 'en')).toBe('Grill and Fryer');
+    expect(shownStationNames(two, GRILL, 'es')).toBe('Grill y Fryer');
+  });
+
+  it('are the one picked when it is not theirs, and their own when they are on one', () => {
+    expect(shownStationNames(list([GRILL, COLD]), PASS, 'en')).toBe('Pass');
+    expect(shownStationNames(list([GRILL]), GRILL, 'en')).toBe('Grill');
+    expect(shownStationNames(list([]), GRILL, 'en')).toBe('Grill');
+  });
+
+  it('name the title, its spoken label and the title Back shows', () => {
+    const view = readFileSync(
+      new URL('../components/station/KitchenStationView.tsx', import.meta.url),
+      'utf8',
+    );
+
+    expect(view.match(/t\('station\.title(Said)?', \{ station: shownNames \}\)/g)).toHaveLength(3);
+    expect(view).not.toMatch(/t\('station\.title(Said)?', \{ station: (?!shownNames )/);
   });
 });
 

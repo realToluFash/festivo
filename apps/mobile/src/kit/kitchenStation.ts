@@ -426,6 +426,26 @@ export function stationsView(
   };
 }
 
+/** The stations the screen shows together: both of a disher's two, or the one shown alone. */
+export function shownStations(
+  list: KitchenStationsRead,
+  station: string,
+): { id: string; name: string }[] {
+  const ids = list.allYours.includes(station) ? list.allYours : [station];
+
+  return ids.map((id) => ({ id, name: list.stations.find((one) => one.id === id)?.name ?? '' }));
+}
+
+export function shownStationNames(
+  list: KitchenStationsRead,
+  station: string,
+  locale: string,
+): string {
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+    shownStations(list, station).map((one) => one.name),
+  );
+}
+
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */
 export function openingStation(
   stations: KitchenStationsRead,
