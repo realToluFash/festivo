@@ -1,4 +1,4 @@
-# sc-154140: on a fresh door code's event step in ${ORIENT}, keys up on an empty Your name, press Return to Mobile number. Screenshots: empty-name, empty-return-number.
+# sc-154140: on a fresh door code's event step in ${ORIENT}, keys up on an empty Your name, press Return to Mobile number. Needs ORIENT, CODE and METRO_URL. Screenshots: empty-name, empty-return-number.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
