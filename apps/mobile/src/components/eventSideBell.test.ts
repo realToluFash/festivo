@@ -8,6 +8,7 @@ const screen = readFileSync(join('src', 'components', 'EventScreen.tsx'), 'utf8'
 const page = readFileSync(join('src', 'components', 'EventPage.tsx'), 'utf8');
 const guests = readFileSync(join('src', 'components', 'GuestsHeading.tsx'), 'utf8');
 const button = readFileSync(join('src', 'components', 'SearchButton.tsx'), 'utf8');
+const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
 
 describe('the sidebar on an iPad on its side (sc-68052)', () => {
   it('draws no Search inside an event', () => {
@@ -44,6 +45,9 @@ describe('the bell on an iPad on its side (sc-68052)', () => {
     expect(screen).toMatch(/untitled=\{cardNamed \|\| titledInList\}/u);
     expect(screen).toMatch(/<GuestsHeading\b/u);
     expect(guests.match(/<PaneBell \/>/gu)).toHaveLength(2);
+    expect(budget).toMatch(
+      /<LiveMark word=\{t\('eventBudget\.liveMark'\)\} \/>\n\s*\)\}\n\s*<PaneBell \/>\n\s*<\/View>/u,
+    );
     expect(screen).toMatch(/\{cardNamed && event == null && !bare && <BellRow \/>\}/u);
     expect(page).toMatch(/card=\{<BellRow>\{card\}<\/BellRow>\}/u);
   });

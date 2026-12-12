@@ -888,6 +888,11 @@ export function CodeStep({
             ) : (
               <p className="rd-quiet is-off">{sendNewIn(step.resend)}</p>
             )}
+            {step.textFailed === true && (
+              <Says id="rd-text-failed" alert>
+                {R.textFailed}
+              </Says>
+            )}
           </div>
         </>
       )}

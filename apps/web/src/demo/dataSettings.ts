@@ -1,4 +1,4 @@
-import { writtenTime } from './clock.ts';
+import { writtenTime, zoneName } from './clock.ts';
 import type { Load } from './members.ts';
 import { SAMPLE } from './rules.ts';
 import { VIEWERS, type Viewer } from './settings.ts';
@@ -80,35 +80,25 @@ export function eventsInRun(
     .sort((one, other) => one.endedAt.localeCompare(other.endedAt));
 }
 
-/** The reader's own zone by sc-868's rule, or labelled UTC for an account with none. */
-export type ReaderZone = 'Africa/Lagos' | 'Europe/London' | null;
+/** The reader's own zone by sc-868's rule, named as CLDR names it (sc-138899), or labelled UTC for an account with none. */
+export type ReaderZone = 'Europe/London' | 'Europe/Paris' | null;
 
-export function zoneWord(at: string, zone: ReaderZone): string {
-  if (zone == null) return 'UTC';
-  if (zone === 'Africa/Lagos') return 'WAT';
-
-  return (
-    new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'short' })
-      .formatToParts(new Date(at))
-      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC'
-  );
-}
-
-function dayWords(at: string, zone: ReaderZone, locale: string): string {
+function dayWords(at: string, zone: ReaderZone, locale: string, year = false): string {
   return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
+    ...(year ? { year: 'numeric' } : {}),
     timeZone: zone ?? 'UTC',
   }).format(new Date(at));
 }
 
 export function instantWords(at: string, zone: ReaderZone, locale: string): string {
-  return `${dayWords(at, zone, locale)} at ${writtenTime(at, locale, zone ?? 'UTC')} ${zoneWord(at, zone)}`;
+  return `${dayWords(at, zone, locale)} at ${writtenTime(at, locale, zone ?? 'UTC')} ${zoneName(at, zone)}`;
 }
 
 export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): string {
-  return `Ended ${dayWords(event.endedAt, zone, locale)}`;
+  return `Ended ${dayWords(event.endedAt, zone, locale, true)}`;
 }
 
 export function nextRunLine(runAt: string, zone: ReaderZone, locale: string): string {
@@ -405,9 +395,9 @@ export function dataViewerKey(as: string | null, state: string): string | null {
   return AS_ADMIN.includes(state) ? VIEWERS.julien.key : as;
 }
 
-/** The reader's own zone (sc-868): Julien, an admin, reads in London; everyone else here in Lagos. */
+/** The reader's own zone (sc-868): Julien, an admin, reads in Paris; everyone else here in London. */
 export function zoneFor(viewer: Pick<Viewer, 'key'>): ReaderZone {
-  return viewer.key === VIEWERS.julien.key ? 'Europe/London' : 'Africa/Lagos';
+  return viewer.key === VIEWERS.julien.key ? 'Europe/Paris' : 'Europe/London';
 }
 
 export function zoneOf(viewer: Pick<Viewer, 'key'>, state: string): ReaderZone {

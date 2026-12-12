@@ -184,6 +184,19 @@ export function rowsTop(look: WeekLook): number {
   return look.padT + look.numH + look.numGap;
 }
 
+export type ItemKind = Item['kind'];
+
+const KINDS: readonly ItemKind[] = ['event', 'milestone', 'consultation'];
+
+/** The kinds the weeks draw, in the key's order. */
+export function kindsIn(weeks: readonly Week[]): ItemKind[] {
+  const found = new Set(
+    weeks.flatMap((week) => week.cells.flatMap((cell) => cell.items)).map((item) => item.kind),
+  );
+
+  return KINDS.filter((kind) => found.has(kind));
+}
+
 export function weekHeight(week: Week, look: WeekLook): number {
   const days = week.cells.map((cell) => shownIn(cell, look.fit));
   const rows = Math.max(0, ...days.map((day) => day.shown.length));
@@ -374,7 +387,9 @@ export function rowWhen(
 
 export function rowTitle(item: Item, t: TFunction): string {
   if (item.kind === 'consultation')
-    return t('calendar.consultationLine', { client: item.consultation.clientName });
+    return t('calendar.consultationLine', {
+      client: item.consultation.clientName ?? t('enquiries.erased.title'),
+    });
 
   return item.kind === 'event' ? item.event.name : item.milestone.title;
 }

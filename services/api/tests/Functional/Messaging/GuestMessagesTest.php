@@ -968,7 +968,7 @@ final class GuestMessagesTest extends ApiTestCase
             ['row' => 2, 'fullName' => 'Emeka Nwosu', 'email' => 'Emeka@example.test'],
             ['row' => 3, 'fullName' => 'Ada Obi', 'email' => 'ada@example.test'],
             ['row' => 4, 'fullName' => 'Kemi Bello', 'mobile' => ['countryCode' => 'NG', 'number' => '+2348031234567']],
-        ]], 'import-1');
+        ], 'file' => 'Guests.xlsx', 'read' => 3], 'import-1');
         self::assertSame(201, $this->statusCode(), Json\encode($imported));
         self::assertSame($kept, self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions ORDER BY address_hash'));
 

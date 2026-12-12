@@ -17,6 +17,8 @@ use App\Domain\Guest\GuestRules;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
+use App\Domain\Guest\Nigeria\CountOnLargeAdd;
+use App\Domain\Guest\Nigeria\PeopleInNigeria;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -63,19 +65,21 @@ final readonly class GuestImporter
         private AfterResponse $afterResponse,
         private GuestImports $guestImports,
         private BulkInserter $bulkInserter,
+        private CountOnLargeAdd $countOnLargeAdd,
     ) {
     }
 
     /**
-     * @param non-empty-list<ImportedRow>                              $rows
-     * @param array{fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry
-     * @param IdempotencyKey                                           $sent   kept with what was created, in the same transaction, so a created import is never without its key
+     * @param non-empty-list<ImportedRow>                                                       $rows
+     * @param array{file: string, read: int, fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry and the run (sc-3783)
+     * @param IdempotencyKey                                                                    $sent   kept with what was created, in the same transaction, so a created import is never without its key
      *
      * @return array{created: list<string>, updated: int}
      */
     public function import(Event $event, array $rows, array $counts, User $by, IdempotencyKey $sent): array
     {
-        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent): array {
+        $nigerianMobiles = 0;
+        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent, &$nigerianMobiles): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
             $listed = $this->guestRepository->findContactsOnList($event);
@@ -168,6 +172,9 @@ final readonly class GuestImporter
                 )) + Math\sum(Vec\values($companionsAdded)),
             );
 
+            $nigerianMobiles =
+                Iter\count(Vec\filter($creating, static fn (ImportedRow $row): bool => PeopleInNigeria::isNigerian($row->guest->mobile)))
+                + Iter\count(Vec\filter($updates, static fn (array $update): bool => null === $update[1]->getMobile() && PeopleInNigeria::isNigerian($update[0]->guest->mobile)));
             $updated = Iter\count(Vec\filter($updates, fn (array $update): bool => $this->update(
                 $update[1],
                 $update[0]->guest,
@@ -205,13 +212,21 @@ final readonly class GuestImporter
                     'kept' => [null, $counts['kept']],
                 ],
             );
-            $this->guestImports->keep($event, $by, $sent, ['created' => $created, 'updated' => $updated]);
+            $this->guestImports->keep(
+                $event,
+                $by,
+                $sent,
+                $counts['file'],
+                ['read' => $counts['read'], 'fixed' => $counts['fixed'], 'leftOut' => $counts['skipped'] + $counts['dropped'] + $counts['kept']],
+                ['created' => $created, 'updated' => $updated],
+            );
             $this->entityManager->flush();
 
             return ['created' => $created, 'updated' => $updated];
         });
 
         $this->afterResponse->defer(fn () => $this->publish($event->getId()));
+        $this->countOnLargeAdd->added($nigerianMobiles);
 
         return $done;
     }

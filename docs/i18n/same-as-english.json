@@ -90,6 +90,7 @@
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
     "mobile:eventMessages.byWhatsApp",
+    "mobile:seatingPrint.pdf",
     "web:seatingPrint.pdf",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
@@ -129,7 +130,12 @@
     "mobile:enquiries.page.whatsapp",
     "mobile:station.print.roll",
     "web:enquiries.consultations.linkPlaceholder",
-    "mobile:enquiries.consultations.linkPlaceholder"
+    "mobile:enquiries.consultations.linkPlaceholder",
+    "web:guestNeeds.dietAfterNothing.halal",
+    "web:guestNeeds.dietAfterNothing.kosher",
+    "web:dietaryNeeds.cannotEat.gluten",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes"
   ],
   "fr": [
     "web:enquiries.erase.dates",
@@ -358,7 +364,9 @@
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
     "mobile:eventMessages.byWhatsApp",
+    "mobile:seatingPrint.pdf",
     "web:seatingPrint.pdf",
+    "mobile:seatingPrint.png",
     "web:seatingPrint.png",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
@@ -372,6 +380,7 @@
     "mobile:service.room.view.plan",
     "web:service.room.column.table",
     "mobile:service.room.column.table",
+    "messagesCounts:audit.field.table",
     "web:service.room.tables_one",
     "web:service.room.tables_other",
     "mobile:service.room.tables_one",
@@ -392,6 +401,8 @@
     "web:planAndBilling.compare.features.invitations",
     "web:planAndBilling.compare.features.budget",
     "web:planAndBilling.compare.features.assistant",
+    "web:dataControl.assistantTitle",
+    "messagesCounts:audit.field.assistant",
     "web:eventMessages.soirely",
     "mobile:eventMessages.soirely",
     "mobile:eventMessages.whatsApp",
@@ -456,7 +467,15 @@
     "mobile:enquiries.consultations.lengths.45",
     "mobile:enquiries.consultations.linkPlaceholder",
     "messages:calendar_feed.consultation",
-    "messages:calendar_feed.consultation_of"
+    "messages:calendar_feed.consultation_of",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes",
+    "web:howServiceWent.column.tables",
+    "web:howServiceWent.column.table",
+    "mobile:howServiceWent.column.tables",
+    "mobile:howServiceWent.column.table",
+    "messagesCounts:how_service_went.column.tables",
+    "messagesCounts:how_service_went.column.table"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -555,6 +574,7 @@
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
     "mobile:eventMessages.byWhatsApp",
+    "mobile:seatingPrint.pdf",
     "web:seatingPrint.pdf",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
@@ -594,6 +614,10 @@
     "mobile:enquiries.page.whatsapp",
     "mobile:station.print.roll",
     "web:enquiries.consultations.linkPlaceholder",
-    "mobile:enquiries.consultations.linkPlaceholder"
+    "mobile:enquiries.consultations.linkPlaceholder",
+    "web:guestNeeds.dietAfterNothing.halal",
+    "web:guestNeeds.dietAfterNothing.kosher",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes"
   ]
 }

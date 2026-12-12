@@ -1,18 +1,20 @@
-import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
+import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
+  countdownNow,
   countdownReads,
   countdownShows,
   formatEventClock,
   formatEventDate,
   holdCountdown,
 } from '@soirely/domain';
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
+import { cancelWent } from '../../kit/focusAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -21,12 +23,17 @@ import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { readOut } from '../ReadOut.tsx';
-import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import {
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  useScreenReaderOn,
+} from '../screenReaderFocus.ts';
 import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
-import { Bubble } from './Thread.tsx';
+import { Bubble, SendingLine } from './Thread.tsx';
+import { gate } from './messagesGate.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const TICK_MS = 250;
@@ -41,7 +48,7 @@ export function laterParts(at: string, timeZone: string): { date: string; time: 
   };
 }
 
-/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. They run from when it shows, which tells Soirely so, and a Cancel holds it until Soirely answers (sc-134137). Leaving the page does not stop it; the API sends it when they end. */
+/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. They run from when it shows, which tells Soirely so, a Cancel holds it until Soirely answers, and at 0 it reads Sending… with no Cancel (sc-134137). Leaving the page does not stop it; the API sends it when they end. */
 export function CountdownLine({
   eventId,
   message,
@@ -54,7 +61,7 @@ export function CountdownLine({
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
-  cancelRef?: Ref<ViewInstance> | undefined;
+  cancelRef?: RefObject<ViewInstance | null> | undefined;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
@@ -67,7 +74,14 @@ export function CountdownLine({
   const round = 2 * Math.PI * 12;
   const counting = useRef(message);
   const over = useRef(onOver);
+  const own = useRef<ViewInstance>(null);
+  const cancel = cancelRef ?? own;
+  const holds = useRef(false);
+  const reading = useScreenReaderOn();
   const { id } = message;
+  const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
+  const [counted, setCounted] = useState(false);
+  const wentOver = useRef(false);
 
   useEffect(() => {
     counting.current = message;
@@ -75,14 +89,45 @@ export function CountdownLine({
   });
 
   useEffect(() => {
-    api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
+    gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
   }, [eventId, id]);
+
+  // A Cancel that goes once the ten seconds are over hands the screen reader's focus to the message (sc-147622).
+  useEffect(() => {
+    if (!reading) return undefined;
+    let gone = false;
+    const timer = setInterval(() => {
+      if (wentOver.current) return;
+      void screenReaderHolds(cancel.current).then((now) => {
+        if (!gone && !wentOver.current) holds.current = now;
+      });
+    }, TICK_MS);
+
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [reading, cancel]);
+
+  // Soirely's word that it went can come before this device's 0, and the Cancel goes with it (sc-147622).
+  useEffect(
+    () => () => {
+      if (!wentOver.current) cancelWent(id, holds.current);
+    },
+    [id],
+  );
 
   useEffect(() => {
     let ended = false;
     const timer = setInterval(() => {
-      setSeconds(countdownReads(counting.current, { lowest: 1 }));
-      if (ended || countdownReads(counting.current) > 0) return;
+      const now = countdownNow(counting.current);
+      if (!now.sending) setSeconds(now.count);
+      if (!wentOver.current && now.sending) {
+        wentOver.current = true;
+        cancelWent(counting.current.id, holds.current);
+        setCounted(true);
+      }
+      if (ended || over.current == null || countdownReads(counting.current) > 0) return;
       ended = true;
       over.current?.();
     }, TICK_MS);
@@ -114,6 +159,8 @@ export function CountdownLine({
 
     return () => run.stop();
   }, [seconds, reduced, left]);
+
+  if (counted) return <SendingLine words={t('eventMessages.sending')} />;
 
   return (
     <View style={styles.countdown} testID="messages.countdown">
@@ -150,19 +197,19 @@ export function CountdownLine({
             accessible={false}
             style={[styles.accent, styles.figures]}
           >
-            {seconds}
+            {shown}
           </Text>
         </View>
       </View>
       <Text size={14.5} weight="semibold" style={styles.figures}>
-        {t('eventMessages.sendingIn', { count: seconds })}
+        {t('eventMessages.sendingIn', { count: shown })}
       </Text>
       <TextAction
-        ref={cancelRef}
+        ref={cancel}
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
         onPress={() => {
-          holdCountdown(message, seconds);
+          holdCountdown(message, shown, CANCEL_ANSWER_MS);
           onCancel();
         }}
         testID="messages.countdown.cancel"

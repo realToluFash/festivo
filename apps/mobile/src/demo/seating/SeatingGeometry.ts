@@ -151,6 +151,20 @@ export function chairPoints(it: Item): Point[] {
   return [{ x: 0, y: 0 }];
 }
 
+/** A chair's tap target on a Tables card, centred from the drawing's centre: as wide as CHAIR_HIT allows without reaching the next chair, as on the Floor plan, never smaller than the chair drawn. */
+export function chairTarget(it: Item, seat: number, s: number): Point & { side: number } {
+  const at = chairPoints(it).map((p) => turn(p, it.rot));
+  const own = at[seat] ?? { x: 0, y: 0 };
+  const nearest = Math.min(
+    ...at.filter((_, i) => i !== seat).map((p) => Math.hypot(p.x - own.x, p.y - own.y) * s),
+  );
+  return {
+    x: own.x * s,
+    y: own.y * s,
+    side: Math.max(2 * CHAIR_R * s, Math.min(CHAIR_HIT, nearest)),
+  };
+}
+
 export function turn(p: Point, deg: number): Point {
   const a = (deg * Math.PI) / 180;
   return { x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) };
@@ -228,6 +242,34 @@ export function wordsBox(x: number, y: number, words: string, size: number, star
 export function lettersBox(x: number, y: number, words: string, size: number, start: boolean): Box {
   const b = wordsBox(x, y, words, size, start);
   return { ...b, y: y - size / 2 - 2, h: size + 4 };
+}
+
+export const TIP_RIGHT = 26;
+export const TIP_DOWN = 30;
+
+/** Where the drag label may sit: the room under its bar, down to the top of the controls at its foot (sc-150266). */
+export function tipArea(
+  width: number,
+  height: number,
+  bar: { bottom: number } | null,
+  foot: number | null,
+): Box {
+  const top = bar?.bottom ?? 0;
+  return { x: 0, y: top, w: width, h: Math.max(0, Math.min(height, foot ?? height) - top) };
+}
+
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits or the point is past it (sc-150266). */
+export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
+  return {
+    x: tipSide(at.x, w, TIP_RIGHT, area.x, area.x + area.w),
+    y: tipSide(at.y, h, TIP_DOWN, area.y, area.y + area.h),
+  };
+}
+
+function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
+  if (at + gap + size <= end) return Math.max(start, at + gap);
+  if (at - gap - size >= start) return Math.min(at - gap - size, end - size);
+  return Math.max(start, end - size);
 }
 
 /** A colleague's ring as drawn: its centre, the outer edge's half-width and half-height (a round one's are its radius), and the stroke's width inward. */
@@ -350,12 +392,38 @@ export interface Marks {
   faint?: boolean;
 }
 
-/** What the room says below 50% (sc-31783): every name and count where none meet each other or a colleague's ring; else the names alone, placed as the iPhone's card places them, a ringed item reaching to its ring, where those sit apart; else none. From 50% it says everything. */
-export type RoomWords =
-  | { says: 'all' }
-  | { says: 'names'; names: { id: string; x: number; y: number }[] }
-  | { says: 'none' };
+/** One item's words below 50%: its name, and a table's count and bar under it, or no count. */
+export interface ItemWords {
+  id: string;
+  name: Point;
+  count: Point | null;
+}
 
+/** What the room says below 50% (sc-31783, sc-5033): everything where every word keeps its usual place; else each item's words on their own, as a map places its labels, so one meeting never empties the room. From 50% it says everything. */
+export type RoomWords = { says: 'all' } | { says: 'some'; words: ItemWords[] };
+
+/** An item's body as drawn below 50%, and a row's tab: what no other item's word may sit on (sc-5033). */
+export function drawnBodies(it: Item, v: View): Box[] {
+  const cx = v.ox + it.x * v.s;
+  const cy = v.oy + it.y * v.s;
+  if (it.kind === 'single') {
+    const r = Math.max(5, CHAIR_R * v.s);
+    return [{ x: cx - r, y: cy - r, w: 2 * r, h: 2 * r }];
+  }
+  const half = aboutHalf(it, 'out');
+  const a = (it.rot * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const n = Math.abs(Math.sin(a));
+  const hx = (isCircle(it) ? half.x : half.x * c + half.y * n) * v.s;
+  const hy = (isCircle(it) ? half.y : half.x * n + half.y * c) * v.s;
+  const body = { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
+  if (it.kind !== 'row') return [body];
+  const tab = turn({ x: -((it.chairs.length - 1) / 2) * it.spacing - 52, y: 0 }, it.rot);
+  const th = Math.max(20, 2 * CHAIR_R * v.s);
+  return [body, { x: cx + tab.x * v.s - 12, y: cy + tab.y * v.s - th / 2, w: 24, h: th }];
+}
+
+/** Below 50%, in the room's reading order: each name at its usual place, else the first clear one of the iPhone card's places, else none; then each table's count and bar under a name at its usual place, where clear. Clear means inside the walls and off every word kept, every colleague's ring, and every other item's body and tab (sc-5033). */
 export function roomWords(
   items: readonly Item[],
   marks: Readonly<Record<string, Marks>>,
@@ -376,22 +444,57 @@ export function roomWords(
     ringed.set(it.id, ringAt(it, c.x, c.y, ringAbout(it, v.s, detail, mark?.lit === true), deep));
   });
   const rings = [...ringed.values()];
-  const said = items.filter((it) => marks[it.id]?.faint !== true);
-  const all = said.flatMap((it) => {
-    const c = centre(it);
-    const w = outWords(it, c.x, c.y, v.s, floor, ringed.get(it.id)?.hy ?? 0);
-    const name = lettersBox(w.name.x, w.name.y, it.name, 12, false);
-    return w.count == null
-      ? [name]
-      : [name, lettersBox(w.count.x, w.count.y, count(it), 12, false)];
+  const walls: Box = { x: v.ox, y: v.oy, w: room.w * v.s, h: room.l * v.s };
+  const bodies = items.map((it) => ({ id: it.id, boxes: drawnBodies(it, v) }));
+  const kept: Box[] = [];
+  const clear = (it: Item, b: Box) =>
+    b.x >= walls.x &&
+    b.y >= walls.y &&
+    b.x + b.w <= walls.x + walls.w &&
+    b.y + b.h <= walls.y + walls.h &&
+    kept.every((k) => !meets(b, k)) &&
+    rings.every((ring) => !crosses(ring, b)) &&
+    bodies.every((o) => o.id === it.id || o.boxes.every((d) => !meets(b, d)));
+  const said = inReadingOrder(items).filter((it) => marks[it.id]?.faint !== true);
+  const usual = new Map(
+    said.map((it) => {
+      const c = centre(it);
+      return [it.id, outWords(it, c.x, c.y, v.s, floor, ringed.get(it.id)?.hy ?? 0)] as const;
+    }),
+  );
+  const names = new Map<string, { at: Point; usual: boolean }>();
+  said.forEach((it) => {
+    const w = usual.get(it.id);
+    if (w == null) return;
+    const letters = (p: Point) => lettersBox(p.x, p.y, it.name, 12, false);
+    const there = clear(it, letters(w.name));
+    const at = there
+      ? w.name
+      : cardSides(it.name, cardBody(it, v, ringed.get(it.id)))
+          .flat()
+          .map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }))
+          .find((p) => clear(it, letters(p)));
+    if (at == null) return;
+    kept.push(letters(at));
+    names.set(it.id, { at, usual: there });
   });
-  if (wordsApart(all, rings)) return { says: 'all' };
-  const names = cardNames(items, v, room, ringed);
-  const named = names.flatMap((n) => {
-    const it = said.find((one) => one.id === n.id);
-    return it == null ? [] : [lettersBox(n.x, n.y, it.name, 12, false)];
+  const words = said.flatMap((it): ItemWords[] => {
+    const name = names.get(it.id);
+    const w = usual.get(it.id);
+    if (name == null || w == null) return [];
+    if (w.count == null || !name.usual) return [{ id: it.id, name: name.at, count: null }];
+    const letters = lettersBox(w.count.x, w.count.y, count(it), 12, false);
+    const bar = { x: w.count.x - 22, y: w.name.y + 10, w: 44, h: 5 };
+    if (!clear(it, letters) || !clear(it, bar)) return [{ id: it.id, name: name.at, count: null }];
+    kept.push(letters, bar);
+    return [{ id: it.id, name: name.at, count: w.count }];
   });
-  return wordsApart(named, rings) ? { says: 'names', names } : { says: 'none' };
+  const everything =
+    words.length === said.length &&
+    words.every(
+      (w) => names.get(w.id)?.usual === true && (w.count != null || usual.get(w.id)?.count == null),
+    );
+  return everything ? { says: 'all' } : { says: 'some', words };
 }
 
 /** Whether every word in the room sits apart: no two meet, and no colleague's ring runs through one (sc-31783). */
@@ -406,38 +509,61 @@ function meets(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** Where each pill of one stack sits at place i: at its own ring's place, or higher where that would bring it within a 2 px gap of the pill inside it, so no pill covers another whichever place the stack takes (sc-140932). */
+/** The places, of each ring's six, at its bottom left and bottom right, where a stack grows down, away from its item (sc-140932, #144101). */
+const GROWS_DOWN = [2, 3];
+
+/** Where each pill of one stack sits at place i: at its own ring's place, or a pill further out where that would bring it within a 2 px gap of the pill inside it, so no pill covers another whichever place the stack takes. A stack grows away from its item: up from a top or side place, down from a bottom one (sc-140932). */
 export function stackPlaces(stack: readonly (readonly Point[])[], i: number, h: number): Point[] {
+  const down = GROWS_DOWN.includes(i);
   const placed: Point[] = [];
   stack.forEach((places) => {
     const p = places[i];
     if (p == null) return;
     const inside = placed[placed.length - 1];
-    placed.push(inside == null ? p : { x: p.x, y: Math.min(p.y, inside.y - h - 2) });
+    if (inside == null) placed.push(p);
+    else
+      placed.push({
+        x: p.x,
+        y: down ? Math.max(p.y, inside.y + h + 2) : Math.min(p.y, inside.y - h - 2),
+      });
   });
   return placed;
 }
 
-/** Which of the places one stack of pills takes together, each set by stackPlaces: the first where none covers a word, or the one that covers least (sc-140932). */
+/** How much of a pill lies off the canvas: none when its four edges are on or inside the canvas's, so a fractional pan leaves no remainder (sc-152731, as the desk's offCanvas). */
+function offCanvas(p: Box, canvas: Box): number {
+  const on =
+    p.x >= canvas.x &&
+    p.x + p.w <= canvas.x + canvas.w &&
+    p.y >= canvas.y &&
+    p.y + p.h <= canvas.y + canvas.h;
+
+  return on ? 0 : p.w * p.h - overlapArea(p, canvas);
+}
+
+/** Which of the places one stack of pills takes together, each set by stackPlaces: the first where every pill is on the canvas and none covers a word, else the one that leaves least of it off the canvas, then covers least (sc-140932). Nothing is reserved about the room for a stack, and no pill is cut by the canvas's edge (#144101). */
 export function clearStack(
   stack: readonly (readonly Point[])[],
   w: number,
   h: number,
   words: readonly Box[],
+  canvas: Box | null = null,
 ): number {
   const at = (i: number): Box[] => stackPlaces(stack, i, h).map((p) => ({ x: p.x, y: p.y, w, h }));
   const covered = (i: number) =>
     at(i).reduce((n, p) => n + words.reduce((t, b) => t + overlapArea(p, b), 0), 0);
+  const off = (i: number) =>
+    canvas == null ? 0 : at(i).reduce((n, p) => n + offCanvas(p, canvas), 0);
   const count = stack[0]?.length ?? 0;
   let best = 0;
   for (let i = 0; i < count; i += 1) {
-    if (!at(i).some((p) => words.some((b) => meets(p, b)))) return i;
-    if (covered(i) < covered(best)) best = i;
+    if (off(i) === 0 && !at(i).some((p) => words.some((b) => meets(p, b)))) return i;
+    if (off(i) < off(best) || (off(i) === off(best) && covered(i) < covered(best))) best = i;
   }
   return best;
 }
 
-/** Where a w × h pill may sit on the k-th ring of an item's stack about (cx, cy), before stackPlaces sets it above the one inside it. */
+/** Where a w × h pill may sit on the k-th ring of an item's stack about (cx, cy), before stackPlaces sets it further out than the one inside it. */
 export function ringPills(
   it: Item,
   cx: number,
@@ -701,8 +827,18 @@ export function zoomStep(view: View, up: boolean, w: number, h: number): View {
   return zoomAbout(view, ((next / 100) * 0.5) / view.s, w / 2, h / 2);
 }
 
-export function centreOn(p: Point, s: number, w: number, h: number): View {
-  return { s, ox: w / 2 - p.x * s, oy: h / 2 - p.y * s };
+export function centreOn(
+  p: Point,
+  s: number,
+  w: number,
+  h: number,
+  from: { right?: number; bottom?: number } = {},
+): View {
+  return {
+    s,
+    ox: (from.right == null ? w / 2 : w - from.right) - p.x * s,
+    oy: (from.bottom == null ? h / 2 : h - from.bottom) - p.y * s,
+  };
 }
 
 export function metres(cm: number): string {
@@ -892,6 +1028,33 @@ function overlapArea(a: Box, b: Box): number {
 
 const ROW_SLACK = 20;
 
+/** An item's room on the iPhone card: its chairs' bounds, or its colleague's ring where that reaches further. */
+function cardBody(it: Item, v: View, ring?: Ring): Box {
+  const b = bounds(it);
+  const hx = Math.max(b.x * v.s, ring?.hx ?? 0);
+  const hy = Math.max(b.y * v.s, ring?.hy ?? 0);
+  const cx = v.ox + it.x * v.s;
+  const cy = v.oy + it.y * v.s;
+  return { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
+}
+
+/** A name's places about its item's room, in the card's order: below, above (each up to 12 px aside), then right and left. */
+function cardSides(name: string, body: Box): Box[][] {
+  const w = wordsBox(0, 0, name, 12, false).w;
+  const cx = body.x + body.w / 2;
+  const cy = body.y + body.h / 2;
+  const nudged = (y: number) =>
+    [0, 6, -6, 12, -12].map((dx) => ({ x: cx - w / 2 + dx, y, w, h: CARD_LINE }));
+  return [
+    nudged(body.y + body.h + 1),
+    nudged(body.y - 1 - CARD_LINE),
+    [
+      { x: body.x + body.w + 3, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
+      { x: body.x - 3 - w, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
+    ],
+  ];
+}
+
 /** The iPhone room card's words (sc-31783): each item's name alone, the List carrying the counts. From the bottom of the room up, each name goes below its item, else above (either up to 12 px aside), right or left: the first place inside the walls that keeps 8 px off every other item and 2 px off each name already placed, so a name sits nearer its own item than any other, or else the place that covers least. Tables whose centres lie within 20 cm of each other's are a row, and a row's names all go below it, else all above, else on whichever side covers least, so no name reads as the next row's. */
 export function cardNames(
   items: readonly Item[],
@@ -906,32 +1069,11 @@ export function cardNames(
     w: b.w + 2 * n,
     h: b.h + 2 * n,
   });
-  const bodies = items.map((it) => {
-    const b = bounds(it);
-    const ring = rings.get(it.id);
-    const hx = Math.max(b.x * v.s, ring?.hx ?? 0);
-    const hy = Math.max(b.y * v.s, ring?.hy ?? 0);
-    const cx = v.ox + it.x * v.s;
-    const cy = v.oy + it.y * v.s;
-    return { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
-  });
+  const bodies = items.map((it) => cardBody(it, v, rings.get(it.id)));
   const sides = (i: number): Box[][] => {
     const it = items[i];
     const body = bodies[i];
-    if (it == null || body == null) return [];
-    const w = wordsBox(0, 0, it.name, 12, false).w;
-    const cx = body.x + body.w / 2;
-    const cy = body.y + body.h / 2;
-    const nudged = (y: number) =>
-      [0, 6, -6, 12, -12].map((dx) => ({ x: cx - w / 2 + dx, y, w, h: CARD_LINE }));
-    return [
-      nudged(body.y + body.h + 1),
-      nudged(body.y - 1 - CARD_LINE),
-      [
-        { x: body.x + body.w + 3, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
-        { x: body.x - 3 - w, y: cy - CARD_LINE / 2, w, h: CARD_LINE },
-      ],
-    ];
+    return it == null || body == null ? [] : cardSides(it.name, body);
   };
   const cost = (i: number, p: Box, placed: readonly Box[]) =>
     p.w * p.h -

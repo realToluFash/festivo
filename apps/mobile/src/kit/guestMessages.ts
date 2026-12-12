@@ -24,7 +24,10 @@ import {
   smsFailed,
   smsFailureLine,
   byGuest,
+  conditionKey,
+  eventFormat,
   untoldKeys,
+  type Who,
   wallDayNumber,
   whatsAppFailed,
 } from '@soirely/domain';
@@ -43,8 +46,52 @@ export const TO_WORD = {
   notReplied: 'eventMessages.hasntReplied',
 } as const;
 
+export const ALL_GUESTS: Who = { kind: 'all' };
+
+/** All guests, or Coming or Hasn't replied as quick picks: the three To offered before saved audiences, counted as the list opens. */
+export function quickWho(choice: ToChoice): Who {
+  return choice === 'all'
+    ? ALL_GUESTS
+    : { kind: 'conditions', conditions: [{ type: choice }], pick: choice };
+}
+
+/** One of the three, when To is exactly that. */
+export function quickOf(who: Who): ToChoice | null {
+  if (who.kind === 'all') return 'all';
+  if (who.kind !== 'conditions' || who.conditions.length !== 1) return null;
+  const only = who.conditions[0]?.type;
+
+  return only === 'coming' || only === 'notReplied' ? only : null;
+}
+
+/** The same string for the same people asked for: a count or a reach is kept under it. */
+export function whoKey(who: Who): string {
+  const quick = quickOf(who);
+  if (quick != null) return quick;
+  if (who.kind === 'chosen') return `chosen:${[...who.ids].sort().join(',')}`;
+  if (who.kind === 'all') return 'all';
+
+  return `who:${who.conditions.map(conditionKey).sort().join('|')}`;
+}
+
+export type Unloaded = 'saved' | 'guests';
+
+export function unloadedOf(
+  failed: Readonly<Record<Unloaded, boolean>>,
+  held: Readonly<Record<Unloaded, unknown>>,
+): Unloaded[] {
+  return (['saved', 'guests'] as const).filter((list) => failed[list] && held[list] == null);
+}
+
+export type Counts = Partial<Record<string, number | null>>;
+
+/** How many To reaches as last counted; chosen guests are counted as they are ticked. */
+export function countOf(who: Who, counts: Counts): number | null {
+  return who.kind === 'chosen' ? who.ids.length : (counts[whoKey(who)] ?? null);
+}
+
 export interface Written {
-  to: ToChoice;
+  to: Who;
   subject: string;
   message: string;
   /** What is ticked under Let them know by, in the order the chips show (sc-126757). */
@@ -53,12 +100,15 @@ export interface Written {
 
 export const CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
-export const BLANK: Written = { to: 'all', subject: '', message: '', channels: ['email'] };
+export const BLANK: Written = { to: ALL_GUESTS, subject: '', message: '', channels: ['email'] };
 
-export function audienceInput(to: ToChoice): Pick<GuestMessageInput, 'audience' | 'conditions'> {
-  return to === 'all'
-    ? { audience: 'all' as const }
-    : { audience: 'conditions' as const, conditions: [{ type: to }] };
+export function audienceInput(
+  to: Who,
+): Pick<GuestMessageInput, 'audience' | 'conditions' | 'guestIds'> {
+  if (to.kind === 'all') return { audience: 'all' as const };
+  if (to.kind === 'chosen') return { audience: 'chosen' as const, guestIds: [...to.ids] };
+
+  return { audience: 'conditions' as const, conditions: [...to.conditions] };
 }
 
 /** A follow-up names the message it follows and no audience of its own: the API sends it to whom that message went (sc-3942). */
@@ -321,6 +371,11 @@ export function checkLine(
       )}`;
 }
 
+/** "To Choose guests · 1 · not sent yet", the line under a message still being written in Messages' list, starting with To as a sent row's does. */
+export function draftLine(t: TFunction, chip: string): string {
+  return `${t('eventMessages.toAudience', { audience: chip })} · ${t('eventMessages.notSentYet')}`;
+}
+
 /** A conversation's row line: who its first message went to, then how far its newest has got. */
 export function rowLine(
   t: TFunction,
@@ -345,7 +400,7 @@ export function rowWhen(at: string, now: Date, locale: string, timeZone: string)
         ? { weekday: 'short' }
         : { month: 'short', day: 'numeric' };
 
-  return new Intl.DateTimeFormat(locale, { ...shape, timeZone }).format(new Date(at));
+  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {

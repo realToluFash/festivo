@@ -8,6 +8,7 @@ use App\AI\Resource\ResourceRegistry;
 use App\AI\Tool\AssistantTool;
 use App\AI\Tool\ToolRegistry;
 use App\Enum\AssistantContext;
+use App\Enum\ToolAccess;
 use App\Locale\SupportedLocales;
 use App\Tests\Double\Assistant\DirectoryReachingTool;
 use App\Tests\FunctionalTestCase;
@@ -27,7 +28,7 @@ use SplFileInfo;
 use Symfony\Component\Translation\TranslatorBagInterface;
 use Throwable;
 
-/** Every assistant tool and resource is found, tools declare read or write, and both load ids only through the person's reach (sc-79, sc-78). */
+/** Every assistant tool and resource is found, tools declare read or propose, and both load ids only through the person's reach (sc-79, sc-78, sc-3985). */
 final class AssistantToolDeclarationTest extends FunctionalTestCase
 {
     /** What may load a row by its id alone; a tool reaches none of it except through `ToolReach`. */
@@ -85,7 +86,7 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function everyToolDeclaresReadOrWrite(): void
+    public function everyToolDeclaresReadOrPropose(): void
     {
         $undeclared = [];
 
@@ -101,7 +102,7 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
             }
         }
 
-        self::assertSame([], $undeclared, 'a tool that names no access: read or write');
+        self::assertSame([], $undeclared, 'a tool that names no access: read or propose');
     }
 
     /** Every resource, those later stories add included, names the permission its data's own route needs and the Looked at label the person reads, in every locale (sc-3984). */
@@ -122,6 +123,15 @@ final class AssistantToolDeclarationTest extends FunctionalTestCase
         }
 
         self::assertSame([], $unlabelled, 'a resource whose Looked at label is missing from a catalogue');
+    }
+
+    /** A propose tool's parts are checked against the shape it declares, so it must declare one; a read tool proposes nothing (sc-3985). */
+    #[Test]
+    public function aProposeToolDeclaresItsPartsShapeAndOnlyAProposeToolDoes(): void
+    {
+        foreach (self::service(ToolRegistry::class)->all() as $name => $tool) {
+            self::assertSame(ToolAccess::Propose === $tool->declaration->access, [] !== $tool->declaration->proposes, $name);
+        }
     }
 
     #[Test]

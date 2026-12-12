@@ -312,6 +312,92 @@ describe('No organisation starts one with the walk (sc-30412)', () => {
     });
   });
 
+  it('keeps Cuba on Where is it based?, its line under Search countries, focus there (sc-158854)', async () => {
+    inNone();
+    const sent = answering({ 'GET /api/invitations': () => json({ invitations: [] }) });
+    app();
+
+    const walk = await openWalk();
+    fireEvent.change(within(walk).getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.click(within(walk).getByRole('button', { name: 'Continue' }));
+    const search = within(walk).getByRole('searchbox', { name: 'Search countries' });
+    fireEvent.change(search, { target: { value: 'Cuba' } });
+    fireEvent.click(within(walk).getByRole('option', { name: /^Cuba/u }));
+
+    const line = within(walk).getByRole('alert');
+    expect(line.textContent).toBe('Soirely isn’t available in this country.');
+    expect(search.getAttribute('aria-describedby')).toBe(line.id);
+
+    fireEvent.click(within(walk).getByRole('button', { name: 'Continue' }));
+    expect(
+      within(walk).getByRole('heading', { level: 1, name: 'Where is it based?' }),
+    ).toBeDefined();
+    expect(document.activeElement).toBe(search);
+    expect(sent.some((one) => one.line === 'POST /api/orgs')).toBe(false);
+
+    fireEvent.change(search, { target: { value: 'Nigeria' } });
+    fireEvent.click(within(walk).getByRole('option', { name: /^Nigeria/u }));
+    expect(within(walk).queryByText('Soirely isn’t available in this country.')).toBeNull();
+    fireEvent.click(within(walk).getByRole('button', { name: 'Continue' }));
+    expect(
+      within(walk).getByRole('heading', { level: 1, name: 'Ready to create it?' }),
+    ).toBeDefined();
+  });
+
+  it('opens Where is it based? on Cuba from an English (Cuba) browser, the line plain (sc-158854)', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-CU']);
+    inNone();
+    answering({ 'GET /api/invitations': () => json({ invitations: [] }) });
+    app();
+
+    const walk = await openWalk();
+    fireEvent.change(within(walk).getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.click(within(walk).getByRole('button', { name: 'Continue' }));
+
+    const line = within(walk).getByText('Soirely isn’t available in this country.');
+    expect(line.getAttribute('role')).toBeNull();
+    expect(
+      within(walk)
+        .getByRole('searchbox', { name: 'Search countries' })
+        .getAttribute('aria-describedby'),
+    ).toBe(line.id);
+  });
+
+  it('comes back to Where is it based? with the reason when the API refuses the country at Create (sc-158854)', async () => {
+    inNone();
+    answering({
+      'GET /api/invitations': () => json({ invitations: [] }),
+      'POST /api/orgs': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/validation_failed',
+            title: 'No.',
+            status: 422,
+            violations: [
+              {
+                propertyPath: 'countryCode',
+                message: 'Soirely isn’t available in this country.',
+                code: 'x',
+              },
+            ],
+          },
+          422,
+        ),
+    });
+    app();
+
+    const walk = await walkToReady('Ìrè Events');
+    fireEvent.click(within(walk).getByRole('button', { name: 'Create organisation' }));
+    expect(await within(walk).findByText('Soirely isn’t available in this country.')).toBeDefined();
+    expect(
+      within(walk).getByRole('heading', { level: 1, name: 'Where is it based?' }),
+    ).toBeDefined();
+  });
+
   it('shows the currency the API gives each country, a country with none as none yet', async () => {
     inNone();
     answering({

@@ -52,6 +52,7 @@ export type CueTextRefusal =
   | 'codes_today'
   | 'link_codes_spent'
   | 'no_credits'
+  | 'no_country_price'
   | 'cannot_move'
   | 'too_close';
 

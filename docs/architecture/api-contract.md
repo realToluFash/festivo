@@ -333,6 +333,32 @@ none, gives `UTC`. A refusal names only `name` and `countryCode`, the fields the
 has. `201` answers `{organisation}`, the membership as `GET /api/orgs` lists it, and the
 entry `organisation.created` is audited on the new organisation.
 
+Founding is also the acceptance of Soirely's Terms for the organisation (sc-150522).
+`termsAccepted` (optional, on `POST /api/orgs` and on `PATCH /api/auth/complete-profile`
+when it founds) is the effective date, `YYYY-MM-DD`, of the Terms the screen showed over
+its button. When it is the date in force, the organisation records who accepted, when, and
+that date. While Terms are in force, a date other than theirs, or none, is refused `409`
+`terms_not_accepted` (sc-158263), with `termsInForce`, their date, so the screen can show
+the line it lacked and the person can press again. Nothing is created, the account's own
+details are not saved, and the refusal spends nothing from the five-an-hour limit. The
+limit and the fields are checked first: a request refused for one of them is refused as
+before. While none are in force, whatever is sent is ignored and nothing is recorded.
+
+- `termsAcceptance` rides on each membership `GET /api/orgs` lists, and on the `201`'s, for
+  an Owner only: `{by: {id, name} | null, at, effectiveOn}`, or `null` when nothing was
+  accepted. `by` is who accepted as they were then: a later change of name, or the account's
+  deletion, changes nothing in it (sc-154600). It is `null` only where that account was gone
+  before the record was made. The email address or phone number the record also keeps is in
+  no response (see "What outlives a purge" in `database.md`).
+- `GET /api/terms` gives the Terms in force to any request, signed in or not:
+  `{ "effectiveOn": "2027-01-15" }`, or `null` while they are not published. Clients ask
+  each time a founding screen opens and send back what it showed.
+- **Where it is set.** `TERMS_EFFECTIVE_DATE` in the API's environment, read when it
+  starts: a change takes a restart, and the owner sets it when publishing revised Terms.
+  Empty is not published, which is the default and how the local and QA stacks ship.
+  Anything that is not a date `YYYY-MM-DD` stops the API from starting:
+  `bin/docker-entrypoint` runs `app:terms-in-force:check`, which names the setting.
+
 ## Roles and permissions
 
 An organisation's roles (sc-66). Every organisation is created with five, in this order:
@@ -449,7 +475,9 @@ events, preparing}`: 50 entries a page, newest first, from the last 365 days. Ea
   carries `at` (UTC), `day` (`YYYY-MM-DD`) and `time` (`HH:mm`) in the caller's zone, `who`
   (`{kind: person|support|system, name, email}`), `what` in words, `on` (`{name, eventId,
 gone}`, `eventId` null once the event is gone), `changes`, `recorded`, `type`, `action`
-  (sc-73's code), and `address` and `device` on Sign-in and security entries only.
+  (sc-73's code), `assistantProposedIn` (sc-3985: the assistant interaction whose proposal a
+  person accepted to make the change, null for a change made by hand), and `address` and
+  `device` on Sign-in and security entries only.
   `recorded` (sc-76228) is `[{label, value}]` in the reader's words: what an entry records
   beside a change, an export's Format, Filters and Entries and a plan change's Reason, which
   no longer come in `changes`; `[]` on every other entry. A start after the end is `422` on
@@ -460,8 +488,9 @@ gone}`, `eventId` null once the event is gone), `changes`, `recorded`, `type`, `
   answer the file (`200`); up to 1,000,000 answer `202 {id, count, email}`, prepared after the
   response and emailed (`audit_export_ready`) to the person who asked only; more is `422
 audit_export_too_many` before anything starts. Each export is an entry of its own. The
-  file keeps its twelve columns; its `changes` column joins an entry's `changes` and then its
-  `recorded`, `; ` between.
+  file has thirteen columns, `assistant_proposed_in` the last (sc-3985, empty for a change
+  made by hand); its `changes` column joins an entry's `changes` and then its `recorded`,
+  `; ` between.
 - `POST …/audit-log/exports/{exportId}/download` hands the prepared file to the person who
   asked, signed in, for 24 hours from its being ready: `404` for anyone else, `410
 export_expired` after.

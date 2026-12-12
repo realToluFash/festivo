@@ -79,9 +79,14 @@ describe('the assistant beside an event area (sc-3982)', () => {
     expect(within(panel()).queryByText(/^Working…/)).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(within(panel()).getByText(/^Working… 3/)).toBeDefined();
-    expect(within(panel()).queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Stop' })).toBeDefined();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(within(panel()).queryByText(/^Working…/)).toBeNull();
+    expect(within(panel()).queryByText('28 unseated guests')).toBeNull();
+    expect(within(panel()).getByRole('status', { hidden: false, name: '' }).textContent).toBe('');
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(within(panel()).getByText('28 unseated guests')).toBeDefined();
+    expect(within(panel()).queryByRole('button', { name: 'Stop' })).toBeNull();
     expect(within(panel()).getByText('3 tables with space')).toBeDefined();
     expect(within(panel()).getByRole('link', { name: 'Seating' })).toBeDefined();
     expect(within(panel()).getByRole('status', { hidden: false, name: '' }).textContent).toMatch(
@@ -196,7 +201,100 @@ describe('the assistant beside an event area (sc-3982)', () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(within(panel()).getByText(/^Working… 3/)).toBeDefined();
     await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(within(panel()).getByText('28 unseated guests')).toBeDefined();
+  });
+
+  it('swaps Ask for Stop while it works, and Stop keeps the question marked Stopped (sc-3988)', async () => {
+    guests('working');
+    const stop = await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('button', { name: 'Stop' });
+
+    expect(within(panel()).queryByRole('button', { name: 'Ask' })).toBeNull();
+    fireEvent.click(stop);
+    expect(within(panel()).getByText('Stopped', { selector: '.ap-ended' })).toBeDefined();
+    expect(
+      within(panel()).getByText('Who still needs a seat, and where is there room?'),
+    ).toBeDefined();
+    expect(within(panel()).queryByText('Looked at:')).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Ask' })).toBeDefined();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Ask about this event');
+    expect(within(panel()).getByRole('status', { hidden: false, name: '' }).textContent).toBe(
+      'Stopped',
+    );
+  });
+
+  it('keeps the text already written when stopped part way, with no Looked at (sc-3988)', async () => {
+    guests('writing');
+    const stop = await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('button', { name: 'Stop' });
+
+    expect(within(panel()).getByText(/^28 guests who are coming/)).toBeDefined();
+    expect(within(panel()).queryByText(/^Working…/)).toBeNull();
+    fireEvent.click(stop);
+    expect(within(panel()).getByText(/^28 guests who are coming/)).toBeDefined();
+    expect(within(panel()).getByText('Stopped', { selector: '.ap-ended' })).toBeDefined();
+    expect(within(panel()).queryByText('Looked at:')).toBeNull();
+    expect(within(panel()).queryByRole('link', { name: 'Seating' })).toBeNull();
+  });
+
+  it('says a dropped answer was cut off, keeps its text, and Try again asks the same question (sc-3988)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guests('cutOff');
+    const again = await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('button', { name: 'Try again' });
+
+    expect(within(panel()).getByText('The answer was cut off.')).toBeDefined();
+    expect(within(panel()).getByText('Table 7, 2 chairs free')).toBeDefined();
+    expect(within(panel()).queryByText('Looked at:')).toBeNull();
+    fireEvent.click(again);
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: 'Stop' })).toBeDefined();
+    expect(
+      within(panel()).getAllByText('Who still needs a seat, and where is there room?'),
+    ).toHaveLength(2);
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(within(panel()).getByText('28 unseated guests')).toBeDefined();
+    expect(within(panel()).getAllByText('The answer was cut off.')).toHaveLength(1);
+    expect(within(panel()).queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('holds a cut-off turn’s Try again while offline, tied to the offline line (sc-3988)', async () => {
+    guests('cutOffOffline');
+    const again = (await within(
+      await screen.findByRole('complementary', { name: 'Assistant' }),
+    ).findByRole('button', { name: 'Try again' })) as HTMLButtonElement;
+    const line = within(panel()).getByText('You are offline. Your question has been kept.');
+
+    expect(again.disabled).toBe(true);
+    expect(again.getAttribute('aria-describedby')).toBe(line.closest('[id]')?.id);
+    fireEvent.click(again);
+    expect(within(panel()).queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('cuts a stream off part way when the demo drops it, announcing that and not the fragments (sc-3988)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guests('empty');
+    const aside = await screen.findByRole('complementary', { name: 'Assistant' });
+
+    fireEvent.change(within(aside).getByRole('combobox'), { target: { value: 'cutOff' } });
+    const input = within(panel()).getByRole('textbox', { name: 'Ask about this event' });
+    fireEvent.change(input, { target: { value: 'Who still needs a seat?' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(
+      within(panel()).getByText('The answer was cut off.', { selector: '.ap-cut > p' }),
+    ).toBeDefined();
+    expect(within(panel()).getByRole('button', { name: 'Try again' })).toBeDefined();
+    expect(within(panel()).getByRole('status', { hidden: false, name: '' }).textContent).toBe(
+      'The answer was cut off.',
+    );
   });
 
   it('returns focus to the unavailable line when the assistant goes unavailable with the panel open', async () => {

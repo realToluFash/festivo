@@ -15,6 +15,9 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class Auditor
 {
+    /** The request attribute holding the interaction whose answer proposed the change this request makes, once its call is accepted (sc-3985). */
+    public const string PROPOSED_IN = '_audit_assistant_proposed_in';
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private RequestStack $requestStack,
@@ -36,6 +39,7 @@ final readonly class Auditor
         $request = $this->requestStack->getCurrentRequest();
         $scope = $this->auditScopes->of($subjectType, $subjectId);
         $userAgent = $request?->headers->get('User-Agent');
+        $proposedIn = Actor::User === $actorType ? $request?->attributes->get(self::PROPOSED_IN) : null;
 
         $entry = new AuditEntry(
             $actorType,
@@ -53,6 +57,7 @@ final readonly class Auditor
             null === $scope->eventName ? null : Str\truncate($scope->eventName, 0, 240),
             null === $scope->target ? null : Str\truncate($scope->target, 0, 720),
             null === $userAgent || '' === $userAgent ? null : Str\truncate($userAgent, 0, 512),
+            $proposedIn instanceof Uuid ? $proposedIn : null,
         );
 
         $this->entityManager->persist($entry);

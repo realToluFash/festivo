@@ -28,6 +28,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { ledByWords } from '../kit/enquiries.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -154,7 +155,7 @@ export function ErasedConsultations({ wide, enquiry }: { wide: boolean; enquiry:
           consultationDay(one, locale),
           consultationTimes(one, zone, locale),
           t(`enquiries.consultations.how.${one.how}`),
-          one.ledBy == null ? null : t('enquiries.consultations.ledBy', { name: one.ledBy.name }),
+          ledByWords(one.ledBy, t),
         ].filter((part) => part != null);
 
         return (
@@ -239,11 +240,7 @@ function ConsultationRow({
       )}
       {ledBy != null ? (
         <Text size={15} weight="medium" style={styles.secondary}>
-          {t('enquiries.consultations.ledBy', {
-            name: ledBy.you
-              ? t('enquiries.consultations.ledByYou', { name: ledBy.name })
-              : ledBy.name,
-          })}
+          {ledByWords(ledBy, t)}
         </Text>
       ) : (
         manages && (

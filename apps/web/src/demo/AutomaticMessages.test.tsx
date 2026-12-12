@@ -39,7 +39,7 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('true');
     expect(toggle('Before you come').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Next on Friday, Dec 4, to 63 guests as things stand.')).toBeTruthy();
-    expect(screen.getByText('Next on Friday, Dec 18, to 12 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
     expect(
       screen.getAllByText(
         /by email, text or both, as their invitation went, and by email if it went another way\./,
@@ -347,5 +347,198 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
     conversation(/^Invitation/).focus();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'k' });
     await vi.waitFor(() => expect(document.activeElement).toBe(sendRow()));
+  });
+});
+
+describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
+  const paid = () => toggle('Also by SMS and WhatsApp');
+  const NOTE =
+    'Before you come and its SMS and WhatsApp setting are AC, not yet built: the API’s automatic messages have Reminders to answer only (sc-4329, sc-5937).';
+
+  it('shows the second switch off, by email only, with what turning it on would add as its description', async () => {
+    await open('bycEmailOnly');
+    expect(paid().getAttribute('aria-checked')).toBe('false');
+    expect(paid().textContent).toContain('Off');
+    const figure = document.getElementById(paid().getAttribute('aria-describedby') ?? '');
+    expect(figure?.textContent).toBe('About 56 credits');
+    expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText(NOTE)).toBeTruthy();
+  });
+
+  it('turns on and off without asking, keeps focus, says it, and counts the guests it now reaches', async () => {
+    await open('bycEmailOnly');
+    paid().focus();
+    fireEvent.click(paid());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(paid().getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(paid());
+    expect(screen.getByText('Also by SMS and WhatsApp is on.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday, Dec 18, to 12 guests as things stand.')).toBeTruthy();
+    expect(screen.getByText('About 56 credits')).toBeTruthy();
+    fireEvent.click(paid());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(paid().getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Also by SMS and WhatsApp is off.')).toBeTruthy();
+    expect(screen.getByText('Next on Friday, Dec 18, to 9 guests as things stand.')).toBeTruthy();
+  });
+
+  it('asks for the 12 it reaches when on, hides the inset once off, and remembers it when back on', async () => {
+    await open('bycPaidOn');
+    expect(paid().getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle('Before you come'));
+    const asked = screen.getByRole('dialog', { name: 'Turn off Before you come?' });
+    expect(within(asked).getByText('12 guests who are coming will not get it.')).toBeTruthy();
+    fireEvent.click(within(asked).getByRole('button', { name: 'Turn off' }));
+    expect(screen.queryByRole('switch', { name: 'Also by SMS and WhatsApp' })).toBeNull();
+    fireEvent.click(toggle('Before you come'));
+    expect(paid().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('says when the day’s message went in place of the next, with what texting the guests with no email would take, and turns off at once', async () => {
+    await open('alreadyGone');
+    expect(screen.getByText('Sent on Friday, Dec 18, to 10 guests.')).toBeTruthy();
+    expect(screen.queryByText(/^Next on Friday, Dec 18/)).toBeNull();
+    const figure = document.getElementById(paid().getAttribute('aria-describedby') ?? '');
+    expect(figure?.textContent).toBe('About 34 credits');
+    fireEvent.click(toggle('Before you come'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toggle('Before you come').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('once sent by SMS and WhatsApp too, says it went to 13 with nothing left to add', async () => {
+    await open('alreadyGonePaid');
+    expect(screen.getByText('Sent on Friday, Dec 18, to 13 guests.')).toBeTruthy();
+    expect(paid().getAttribute('aria-checked')).toBe('true');
+    expect(paid().getAttribute('aria-describedby')).toBeNull();
+    expect(screen.queryByText(/^About \d+ credits?$/)).toBeNull();
+  });
+
+  it('goes to nobody while the coming have a phone only, and turns off at once', async () => {
+    await open('beforeNobody');
+    expect(screen.getByText('Next on Friday, Dec 18, to nobody as things stand.')).toBeTruthy();
+    expect(screen.getByText('About 12 credits')).toBeTruthy();
+    fireEvent.click(toggle('Before you come'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toggle('Before you come').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows its word and figure without messages.manage, and cannot be pressed', async () => {
+    await open('viewOnly');
+    expect(paid().getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('About 56 credits')).toBeTruthy();
+    fireEvent.click(paid());
+    expect(paid().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('is not shown in a draft, and appears off once published', async () => {
+    await open('draft');
+    expect(screen.queryByRole('switch', { name: 'Also by SMS and WhatsApp' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
+    expect(paid().getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('A day’s Before you come, sent (sc-4329)', () => {
+  const body = () => document.querySelector('.mg-reached-body') as HTMLElement;
+  const linesOf = (name: string) =>
+    Array.from(
+      within(body())
+        .getByText(name)
+        .closest('.mg-person')
+        ?.querySelectorAll('.mg-person-lines li') ?? [],
+    ).map((line) => line.textContent);
+  const HELD = 'No credits left. It goes once you add credits, if that is before the event starts.';
+  const LATE = 'No credits left when the event started. It was not charged.';
+  const WHEN =
+    'To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.';
+
+  async function sent(state: string): Promise<void> {
+    await at(`${MESSAGES}?state=${state}`);
+    await screen.findByRole('heading', { level: 2, name: 'Automatic · Before you come' });
+  }
+
+  it('lands in Done with its channels and reach, and opens with its own When line', async () => {
+    await sent('beforeSentHeld');
+    const row = conversation(/^Automatic · Before you come/);
+    expect(row.textContent).toContain('Email, SMS and WhatsApp · Reached 9 of 12');
+    expect(row.textContent).toContain('Dec 18');
+    expect(screen.getByText('Email, SMS and WhatsApp · Fri, Dec 18, 10:00')).toBeTruthy();
+    expect(screen.getByText(WHEN)).toBeTruthy();
+    expect(
+      screen.queryByText('A reminder to each guest of what they still owed that day.'),
+    ).toBeNull();
+  });
+
+  it('holds the texts with no credits: 3 held, each line saying why, and Add credits', async () => {
+    await sent('beforeSentHeld');
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Reached 9 of 12 · 3 held' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Held · 3' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Reached · 9' })).toBeTruthy();
+    expect(linesOf('Kwame Mensah')).toEqual(['Email · Delivered · 10:01', `SMS · Held${HELD}`]);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:01',
+      `WhatsApp · Held${HELD}`,
+    ]);
+    expect(linesOf('Joaquín Ruiz')).toEqual([`SMS · Held${HELD}`]);
+    expect(linesOf('Chidi Okeke')).toEqual([`WhatsApp · Held${HELD}`]);
+    expect(linesOf('Abena Mensah')).toEqual(['Email · Delivered · 10:00']);
+    const inset = body().querySelector('.am-sent-held') as HTMLElement;
+    expect(inset.textContent).toContain(`Held${HELD}`);
+    expect(within(inset).getByRole('link', { name: 'Add credits' }).getAttribute('href')).toBe(
+      '/demo/settings/plan-and-billing',
+    );
+  });
+
+  it('never sends them once the event has started: 3 not sent, not charged, no action', async () => {
+    await sent('beforeSentTooLate');
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Reached 9 of 12 · 3 not sent' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Not sent · 3' })).toBeTruthy();
+    expect(linesOf('Mei Lin Chen')).toEqual([`SMS · Not sent: too late${LATE}`]);
+    expect(linesOf('Kwame Mensah')[1]).toBe(`SMS · Not sent: too late${LATE}`);
+    const inset = body().querySelector('.am-sent-held') as HTMLElement;
+    expect(inset.textContent).toContain(`Not sent: too late${LATE}`);
+    expect(within(inset).queryByRole('link')).toBeNull();
+  });
+
+  it('goes by email only: no SMS or WhatsApp line, and the three with no email not reached', async () => {
+    await sent('beforeSentEmailOnly');
+    expect(screen.getByText('Email · Fri, Dec 18, 10:00')).toBeTruthy();
+    expect(conversation(/^Automatic · Before you come/).textContent).toContain(
+      'Email · Reached 9 of 12',
+    );
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: 'Reached 9 of 12 · 3 with no email address',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'No email address · 3' })).toBeTruthy();
+    expect(linesOf('Joaquín Ruiz')).toEqual(['Not reached · No email address']);
+    expect(linesOf('Kwame Mensah')).toEqual(['Email · Delivered · 10:01']);
+    expect(body().textContent).not.toMatch(/SMS|WhatsApp/);
+    expect(body().querySelector('.am-sent-held')).toBeNull();
+  });
+
+  it('spends 34 credits on the guests with no email first, and holds the rest: all 12 reached', async () => {
+    await sent('beforeSentPartial');
+    expect(screen.getByRole('heading', { level: 3, name: 'Reached 12 of 12' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Reached · 12' })).toBeTruthy();
+    expect(linesOf('Joaquín Ruiz')).toEqual(['SMS · Delivered · 10:01']);
+    expect(linesOf('Chidi Okeke')).toEqual(['WhatsApp · Delivered · 10:01']);
+    expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Delivered · 10:01']);
+    expect(linesOf('Kwame Mensah')).toEqual(['Email · Delivered · 10:01', `SMS · Held${HELD}`]);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:01',
+      `WhatsApp · Held${HELD}`,
+    ]);
+    expect(
+      within(body().querySelector('.am-sent-held') as HTMLElement).getByRole('link', {
+        name: 'Add credits',
+      }),
+    ).toBeTruthy();
   });
 });

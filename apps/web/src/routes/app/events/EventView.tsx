@@ -45,7 +45,8 @@ import { JobsShiftsArea } from './JobsShiftsArea.tsx';
 import { RosterArea, StaffRefused } from './RosterArea.tsx';
 import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
-import { PAGE_NEEDS } from './handoff.ts';
+import { PAGE_NEEDS, seesHowServiceWent } from './handoff.ts';
+import { HowServiceWentArea } from './HowServiceWentArea.tsx';
 import { MessagesArea } from './MessagesArea.tsx';
 import { MessagesWaiting } from './MessagesWaiting.tsx';
 import { ServiceArea } from './ServiceArea.tsx';
@@ -83,6 +84,7 @@ type Page =
   | 'menuPicks'
   | 'kitchenSheet'
   | 'service'
+  | 'howServiceWent'
   | PlaceholderEventArea;
 
 export function EventView() {
@@ -138,6 +140,10 @@ export function EventMessages() {
 
 export function EventService() {
   return <ForEvent page="service" />;
+}
+
+export function EventHowServiceWent() {
+  return <ForEvent page="howServiceWent" />;
 }
 
 export function EventKitchenSheet() {
@@ -264,13 +270,19 @@ function EventOf({
   const failedLine = useRef<HTMLParagraphElement>(null);
   const land = useFocusOnceShown();
   const answered = useRef<Date | null>(null);
-  const { watch, keep, stale, refreshing } = useOffline({
+  const {
+    watch,
+    beside: read,
+    keep,
+    stale,
+    refreshing,
+  } = useOffline({
     loaded: load.kind === 'loaded',
     reload: () => setRefresh((n) => n + 1),
     title: heading,
     event: true,
   });
-  const beside: Beside = { reloads: refresh, underBand: stale != null };
+  const beside: Beside = { reloads: refresh, underBand: stale != null, read };
 
   useEffect(() => {
     let current = true;
@@ -370,6 +382,15 @@ function EventOf({
   if (page === 'service' && load.kind === 'loaded')
     return shown(
       canOn(load.event, PAGE_NEEDS.service) ? <ServiceArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'howServiceWent' && load.kind === 'loaded')
+    return shown(
+      seesHowServiceWent(load.event) ? (
+        <HowServiceWentArea event={load.event} notYet={<Withheld />} />
+      ) : (
+        <Withheld />
+      ),
     );
 
   if (page === 'seating' && load.kind === 'loaded')

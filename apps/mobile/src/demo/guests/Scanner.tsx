@@ -21,10 +21,10 @@ import { shownEvent } from '../events/EventsModel.ts';
 import { sampleEvent } from '../events/EventsSample.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { ArrivedButton } from './CheckIn.tsx';
-import { clockOf, countAfter, replyLine } from './GuestsModel.ts';
+import { clockOf, countAfter } from './GuestsModel.ts';
 import { GuestsCard } from './GuestsParts.tsx';
-import { ARRIVALS, GUESTS, READER, WEDDING, replyByOf } from './GuestsSample.ts';
-import { REPLY_WORD, W, say } from './GuestsWords.ts';
+import { ARRIVALS, READER, WEDDING } from './GuestsSample.ts';
+import { W, say } from './GuestsWords.ts';
 import { DoorGlyph, MarkSlot } from '../../components/ReplyMark.tsx';
 import { type Seating, seatLineOf } from './DoorSeats.ts';
 import {
@@ -34,6 +34,7 @@ import {
   type ScanState,
   type Scanned,
   isOffline,
+  lineOf,
   nextRead,
   readOf,
   resultOf,
@@ -58,17 +59,6 @@ function leave(from: DoorFrom): void {
 /** Search by name: back on Check-in, in its search, as sc-1301's not-on-list answer says; each tap a new ask. */
 function toSearch(from: DoorFrom): void {
   router.dismissTo(searchHref(Date.now(), from) as Href);
-}
-
-function lineOf(p: Scanned, locale: string, twice: boolean): string {
-  if (p.arrivedAt != null) {
-    const at = say.arrivedAt(p.arrivedAt, p.by ?? '');
-    if (p.companion) return say.companionOf(at);
-    return twice ? at : `${REPLY_WORD[p.kind]} · ${at}`;
-  }
-  if (p.companion) return p.kind === 'held' ? W.companionHeld : say.companionOf(REPLY_WORD[p.kind]);
-  const g = GUESTS.find((one) => one.key === p.key);
-  return g == null ? REPLY_WORD[p.kind] : replyLine(g, locale, replyByOf(WEDDING));
 }
 
 function saidOf(result: ScanResult, locale: string, seating: Seating): string {

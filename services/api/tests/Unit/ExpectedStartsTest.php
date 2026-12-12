@@ -83,4 +83,21 @@ final class ExpectedStartsTest extends TestCase
 
         self::assertSame($expected, Dict\map_keys($actual, static fn (string $id): string => $items[$id]->getTitle()));
     }
+
+    #[Test]
+    public function anEarlierDaysTrackIsWorkedOutFromNowAsTheNightShowsIt(): void
+    {
+        $zone = new DateTimeZone('Europe/London');
+        $by = new User('Funmi Adeyemi');
+        $event = new Event(new Organisation('Ìrè Events', 'GB', 'GBP', 'Europe/London', 'hello@ire.events', 'en'), 'Owambe', EventType::Wedding, new DateTimeImmutable('2026-11-18T17:00:00Z'), new DateTimeImmutable('2026-11-20T03:00:00Z'), 'GBP');
+        $carriages = new ScheduleItem($event, 'Carriages', new DateTimeImmutable('2026-11-18T21:30', new DateTimeZone('UTC')), $by);
+        $carriages->setStartedAt(new DateTimeImmutable('2026-11-18T21:30:00Z'));
+        $carriages->setEndedAt(new DateTimeImmutable('2026-11-19T23:18:00Z'));
+        $taxis = new ScheduleItem($event, 'Taxis', new DateTimeImmutable('2026-11-18T22:00', new DateTimeZone('UTC')), $by);
+        $now = new DateTimeImmutable('2026-11-19T23:18:00Z');
+        $id = $taxis->getId()->toRfc4122();
+
+        self::assertSame('2026-11-18T22:00:00+00:00', ExpectedStarts::of([$carriages, $taxis], $now, $zone)[$id]->format(\DATE_ATOM));
+        self::assertSame('2026-11-19T23:18:00+00:00', ExpectedStarts::onTrack([$carriages, $taxis], $now, $zone)[$id]->format(\DATE_ATOM));
+    }
 }

@@ -14,7 +14,6 @@ import {
 } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   type GestureResponderEvent,
   type LayoutChangeEvent,
   Modal,
@@ -36,9 +35,9 @@ import {
   LAYER_WIDTH,
   sheetDragCloses,
   sheetDragSpeed,
+  sheetDragRises,
   sheetDragStarts,
   sheetTouchHolds,
-  sheetAvoidsKeys,
   sheetKeysCover,
   sheetPadding,
   sheetWindows,
@@ -52,7 +51,7 @@ import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
 import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
-import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { type ScreenReaderTarget, moveFocusBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
@@ -158,11 +157,10 @@ function SheetFrame({
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
-  const avoids = sheetAvoidsKeys(Platform.OS, phone);
   const keysUp = useKeysUp();
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const keysTop = useKeyboardTopAhead();
-  const keysCover = sheetKeysCover({ avoids, keysUp, windowHeight, keysTop });
+  const keysCover = sheetKeysCover({ keysUp, windowHeight, keysTop });
   const padding = sheetPadding({ phone, docks, keysCover, insets });
   useFocusBack(open, opener);
   const reduced = useReducedMotion();
@@ -212,11 +210,9 @@ function SheetFrame({
     >
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
       <EscapeAsBack />
-      {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
-      <KeyboardAvoidingView
+      {/* A modal is its own window: neither iOS nor Android, with the props above, resizes it for the keyboard. */}
+      <View
         style={styles.fill}
-        behavior="padding"
-        enabled={avoids}
         onLayout={(event) => {
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
@@ -280,11 +276,9 @@ function SheetFrame({
               </StripHeld.Provider>
             </Drags.Provider>
             {drags && <View style={styles.grabber} pointerEvents="none" />}
-            {/* The avoiding view's padding can stop short of the keys as they rise, so card shows there, never the screen. */}
-            {avoids && <View style={[styles.skirt, { height }]} pointerEvents="none" />}
           </Animated.View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -438,6 +432,11 @@ function sheetDrag(first: SheetDragNow) {
         if (touch == null) return;
         const { pageX, pageY, timestamp } = nativeEvent;
         const dy = pageY - touch.y0;
+        if (!touch.dragging && sheetDragRises({ dx: pageX - touch.x0, dy })) {
+          touch = null;
+          now.holdStrip(false);
+          return;
+        }
         touch.dragging ||= sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy });
         if (!touch.dragging) return;
         touch.samples = [...touch.samples, { y: pageY, t: timestamp }];
@@ -574,8 +573,13 @@ const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined)
 /** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
 export function SheetScrollView({
   holdsHeading = false,
+  reveal = null,
   ...props
-}: ScrollViewProps & { holdsHeading?: boolean }) {
+}: ScrollViewProps & {
+  holdsHeading?: boolean;
+  /** An offset to scroll to, once per new object; `jump` goes there at once, for content that has just been replaced. */
+  reveal?: { y: number; jump?: boolean } | null;
+}) {
   const drags = useContext(Drags);
   const held = useContext(StripHeld);
   const scrolledAway = useContext(ScrolledAway);
@@ -588,6 +592,11 @@ export function SheetScrollView({
 
     return () => scrolledAway(false);
   }, [holdsHeading, scrolledAway]);
+
+  useEffect(() => {
+    if (reveal != null)
+      scrollRef.current?.scrollTo({ y: reveal.y, animated: reveal.jump !== true });
+  }, [reveal]);
 
   const scroll = (
     <ScrollView
@@ -642,7 +651,7 @@ export function useSheetRevealed(): boolean {
   return useContext(Revealed);
 }
 
-/** Hands screen reader focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
+/** Hands focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
 export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget | null>): void {
   const wasOpen = useRef(open);
 
@@ -651,7 +660,7 @@ export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget
     wasOpen.current = open;
     if (!closed) return;
 
-    const focus = setTimeout(() => moveScreenReaderFocus(opener.current), SETTLED_MS);
+    const focus = setTimeout(() => moveFocusBack(opener.current), SETTLED_MS);
 
     return () => clearTimeout(focus);
   }, [open, opener]);
@@ -717,11 +726,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   stripScrolled: { borderBottomColor: tokens.colorBorder },
-  skirt: {
-    position: 'absolute',
-    top: '100%',
-    left: -1,
-    right: -1,
-    backgroundColor: tokens.colorCard,
-  },
 });

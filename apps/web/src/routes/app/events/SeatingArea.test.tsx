@@ -2159,9 +2159,23 @@ class StubSource {
     this.readyState = StubSource.CLOSED;
   }
 
+  static told = 0;
+
   publish(data: unknown): void {
-    act(() => this.onmessage?.({ data: JSON.stringify(data) }));
+    act(() => this.onmessage?.({ data: JSON.stringify(stamped(data)) }));
   }
+}
+
+/** The API tells every choice with its since; one a test sends without is stamped a second after the last, so it keeps the order it was sent in. */
+function stamped(data: unknown): unknown {
+  if (typeof data !== 'object' || data === null || !('chosen' in data) || 'since' in data)
+    return data;
+  StubSource.told += 1;
+
+  return {
+    ...data,
+    since: new Date(Date.UTC(2026, 11, 8, 17) + StubSource.told * 1_000).toISOString(),
+  };
 }
 
 const TABLE_1 = 'Table 1, round, 0 of 10 seats taken';
@@ -4359,12 +4373,131 @@ describe('Who else is on the plan (sc-4719)', () => {
     expect(document.querySelector('.st-ring')).toBeNull();
   });
 
+  it('moves a colleague’s pill off a tool that comes over it, and back once the tool goes (sc-146691)', async () => {
+    let tool = { left: 0, top: 0, width: 0, height: 0 };
+    const measured = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const { left, top, width, height } = this.classList.contains('st-test-tool')
+          ? tool
+          : { left: 0, top: 0, width: 0, height: 0 };
+
+        return {
+          width,
+          height,
+          left,
+          top,
+          right: left + width,
+          bottom: top + height,
+          x: left,
+          y: top,
+        } as DOMRect;
+      });
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { source } = await onPlanWith([ME, PRIYA]);
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
+      const at = () => {
+        const pill = document.querySelector('[data-table="t1"] .st-pill rect')!;
+
+        return [Number(pill.getAttribute('x')), Number(pill.getAttribute('y'))] as const;
+      };
+      const [x, y] = at();
+      const float = document.createElement('div');
+
+      float.className = 'st-float st-test-tool';
+      tool = { left: x - 10, top: y - 10, width: 50, height: 42 };
+      act(() => document.querySelector('.st-canvas.is-plan')!.append(float));
+      await waitFor(() => expect(at()).not.toEqual([x, y]));
+      const [mx, my] = at();
+      const clear =
+        mx + 30 <= tool.left ||
+        mx >= tool.left + tool.width ||
+        my + 22 <= tool.top ||
+        my >= tool.top + tool.height;
+      expect(clear).toBe(true);
+
+      act(() => float.remove());
+      await waitFor(() => expect(at()).toEqual([x, y]));
+    } finally {
+      measured.mockRestore();
+    }
+  });
+
+  it('keeps a colleague’s pill where a column of tools is only empty canvas (sc-146691)', async () => {
+    let column = { left: 0, top: 0, width: 0, height: 0 };
+    let tool = { left: 0, top: 0, width: 0, height: 0 };
+    const measured = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const { left, top, width, height } = this.classList.contains('st-test-tool')
+          ? tool
+          : this.classList.contains('st-under-views')
+            ? column
+            : { left: 0, top: 0, width: 0, height: 0 };
+
+        return {
+          width,
+          height,
+          left,
+          top,
+          right: left + width,
+          bottom: top + height,
+          x: left,
+          y: top,
+        } as DOMRect;
+      });
+
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { source } = await onPlanWith([ME, PRIYA]);
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
+      const at = () => {
+        const pill = document.querySelector('[data-table="t1"] .st-pill rect')!;
+
+        return [Number(pill.getAttribute('x')), Number(pill.getAttribute('y'))] as const;
+      };
+      const [x, y] = at();
+      const holder = document.querySelector('.st-canvas.is-plan .st-under-views')!;
+      const part = document.createElement('div');
+
+      column = { left: x - 200, top: y - 200, width: 520, height: 400 };
+      tool = { left: x - 10, top: y - 10, width: 50, height: 42 };
+      part.className = 'st-test-tool';
+      act(() => holder.append(part));
+      await waitFor(() => expect(at()).not.toEqual([x, y]));
+
+      tool = { left: x - 200, top: y - 200, width: 60, height: 40 };
+      act(() => part.classList.add('is-moved'));
+      await waitFor(() => expect(at()).toEqual([x, y]));
+    } finally {
+      measured.mockRestore();
+    }
+  });
+
   it('rings two colleagues on one table in the order they chose it, and a chosen seat on its chair (#60871)', async () => {
     const KEMI = tab('urn:uuid:k1', 'u_kemi', 'Kemi Adeyemi');
     const JULIEN = tab('urn:uuid:j1', 'u_julien', 'Julien Moreau');
     const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN]);
     const pills = () =>
-      [...document.querySelectorAll('[data-table="t1"] .st-ring .st-initials')].map(
+      [...document.querySelectorAll('[data-table="t1"] .st-pill .st-initials')].map(
         (one) => one.textContent,
       );
 
@@ -4375,6 +4508,17 @@ describe('Who else is on the plan (sc-4719)', () => {
       name: `${TABLE_1}, chosen by Kemi Adeyemi and Priya Shah, seat 2 chosen by Julien Moreau`,
     });
     expect(pills()).toEqual(['KA', 'PS', 'JM']);
+    const drawn = [
+      ...document.querySelectorAll('[data-table="t1"] .st-ring, [data-table="t1"] .st-pill'),
+    ];
+    expect(drawn.map((one) => one.classList[0])).toEqual([
+      'st-ring',
+      'st-ring',
+      'st-ring',
+      'st-pill',
+      'st-pill',
+      'st-pill',
+    ]);
     const [inner, outer] = [...document.querySelectorAll('[data-table="t1"] .st-ring-gap')].map(
       (one) => Number(one.getAttribute('r')),
     );
@@ -4402,7 +4546,7 @@ describe('Who else is on the plan (sc-4719)', () => {
         seating(withTables(table(), table({ id: 't2', name: 'Table 2', xCm: 400 }))),
     });
     const pills = () =>
-      [...document.querySelectorAll('[data-table="t1"] .st-ring .st-initials')].map(
+      [...document.querySelectorAll('[data-table="t1"] .st-pill .st-initials')].map(
         (one) => one.textContent,
       );
 
@@ -5487,6 +5631,24 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     );
   });
 
+  it('keeps the pick and says nothing when the seat answer moved nobody (sc-145124)', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([guest()], table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests([guest()], table()), []),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+
+    await waitFor(() => expect(sent.some((one) => one.line.endsWith('/guests/seat'))).toBe(true));
+    expect(await screen.findByRole('button', { name: /Ada Obi/, pressed: true })).toBeDefined();
+    expect(screen.queryByText(/are at|is at/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('says a full table and a short one, keeping the pick, and seats just the guest when asked', async () => {
     signedIn();
     const sent = await onSeating({
@@ -5546,6 +5708,51 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
     expect(
       await screen.findByText('Someone just took that seat. Ada Obi is still without a seat.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it.each([
+    [{ kind: 'table', id: 't9', seat: 2, name: 'Table 9' }, 'Table 9'],
+    [{ kind: 'row', id: 'r1', seat: 3, name: 'B' }, 'Row B'],
+  ])('says where a colleague has seated the picked guest (sc-145506)', async (nowAt, place) => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([guest()], table())),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        problem('seating_seat_taken', 409, { nowAt }),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ada Obi/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+    expect(
+      await screen.findByText(`Someone just took that seat. Ada Obi is now at ${place}.`),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('says on a refused Swap with where a colleague has seated the picked guest (sc-145506)', async () => {
+    signedIn();
+    const funmi = guest({ id: 'g_funmi', fullName: 'Funmi Adeyemi', position: 2 });
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(
+          withGuests([guest({ seat: { kind: 'table', id: 't1', seat: 3 } }), funmi], table()),
+        ),
+      'POST /api/events/ev_1/seating-plan/guests/swap': () =>
+        problem('seating_seat_taken', 409, {
+          nowAt: { kind: 'row', id: 'r1', seat: 3, name: 'B' },
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    fireEvent.click(screen.getByRole('button', { name: /Funmi Adeyemi/ }));
+    press('Zoom in', 6);
+    fireEvent.click(screen.getByRole('button', { name: 'Table 1, Seat 3, Ada Obi, Coming' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Swap with Ada Obi' }));
+    expect(
+      await screen.findByText('Someone just took that seat. Funmi Adeyemi is now at Row B.'),
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
@@ -6012,7 +6219,10 @@ describe('An item moved by keys stays clear of the keys strip (sc-61042)', () =>
       below = 520 - was;
       act(() => {
         for (const show of shows)
-          show([{ addedNodes: [strip] as unknown as NodeList } as MutationRecord], {} as never);
+          show(
+            [{ addedNodes: [strip], removedNodes: [] } as unknown as MutationRecord],
+            {} as never,
+          );
       });
       await nextFrame();
       expect(floorTop()).toBeCloseTo(was - 28, 0);
@@ -6034,7 +6244,10 @@ describe('An item moved by keys stays clear of the keys strip (sc-61042)', () =>
       below = 520 - was;
       act(() => {
         for (const show of shows)
-          show([{ addedNodes: [small] as unknown as NodeList } as MutationRecord], {} as never);
+          show(
+            [{ addedNodes: [small], removedNodes: [] } as unknown as MutationRecord],
+            {} as never,
+          );
       });
       await nextFrame();
       expect(floorTop()).toBe(was);
@@ -7672,7 +7885,8 @@ describe('the save line beside the switch (sc-91971)', () => {
   it('steps the save line one line down, and what stood on that line a line further', () => {
     const SHEET = stylesheet(import.meta.dirname, 'seating.css');
 
-    expect(cssRule('.is-row-down > .st-top-right', SHEET)).toContain('top: 72px;');
+    expect(cssRule('.st-top-right', SHEET)).toContain('top: var(--stPrintTop);');
+    expect(cssRule('.is-row-down', SHEET)).toContain('--stPrintTop: 72px;');
     expect(
       cssRule('.is-row-down > :is(.st-bar:not(.is-floor), .st-under-views, .st-view-wrap)', SHEET),
     ).toContain('top: 132px;');
@@ -8709,6 +8923,52 @@ describe('Print (sc-4024), as its demo draws it', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(open);
   });
+
+  it.each([
+    ['in the middle', false, () => plan()],
+    [
+      'at the top right',
+      true,
+      () => ({
+        ...plan(),
+        features: [
+          {
+            id: 'f_stage',
+            kind: 'stage',
+            name: null,
+            shape: 'rectangle',
+            widthCm: 600,
+            lengthCm: 300,
+            rotation: 0,
+            xCm: 1200,
+            yCm: 900,
+            version: 1,
+            changedBy: null,
+          },
+        ],
+      }),
+    ],
+  ])(
+    'draws the open panel above the empty room’s hint %s, the two side by side in the canvas (sc-146637)',
+    async (_, top, room) => {
+      const SHEET = stylesheet(import.meta.dirname, 'seating.css');
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(room()) });
+      const hint = (
+        await screen.findByText('Add your first table, row or seat from the bar below.')
+      ).parentElement!;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+      const panel = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(panel.parentElement).toBe(hint.parentElement);
+      expect(panel.parentElement!.classList.contains('st-canvas')).toBe(true);
+      expect(cssRule('.st-print', SHEET)).toContain('z-index: 8;');
+      expect(cssRule('.st-bar', SHEET)).toContain('z-index: 5;');
+      expect(hint.textContent).toBe('Add your first table, row or seat from the bar below.');
+      expect(hint.classList.contains('is-top')).toBe(top);
+    },
+  );
 
   it('has one Print button in each view', async () => {
     localStorage.clear();

@@ -30,6 +30,8 @@ final class ServiceHeartbeatCommand extends Command implements SignalableCommand
         private readonly EntityManagerInterface $entityManager,
         #[Autowire(service: 'services_resetter')]
         private readonly ResetInterface $servicesResetter,
+        #[Autowire('%kernel.project_dir%/var/service-heartbeat.heartbeat')]
+        private readonly string $heartbeatPath,
     ) {
         parent::__construct();
     }
@@ -39,7 +41,8 @@ final class ServiceHeartbeatCommand extends Command implements SignalableCommand
         $this
             ->addOption('once', null, InputOption::VALUE_NONE, 'Beat once, then exit')
             ->addOption('time-limit', null, InputOption::VALUE_REQUIRED, 'Exit after this many seconds', '3600')
-            ->addOption('memory-limit', null, InputOption::VALUE_REQUIRED, 'Exit once memory use passes this, in megabytes', '128');
+            ->addOption('memory-limit', null, InputOption::VALUE_REQUIRED, 'Exit once memory use passes this, in megabytes', '128')
+            ->addOption('heartbeat', null, InputOption::VALUE_REQUIRED, 'The file touched on every loop', $this->heartbeatPath);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -47,11 +50,13 @@ final class ServiceHeartbeatCommand extends Command implements SignalableCommand
         $once = Type\bool()->coerce($input->getOption('once'));
         $deadline = \microtime(true) + self::number($input->getOption('time-limit'));
         $memoryLimit = (int) (self::number($input->getOption('memory-limit')) * 1024 * 1024);
+        $heartbeat = Type\string()->coerce($input->getOption('heartbeat'));
         $beats = 0;
         $on = [];
         $beatAt = 0.0;
 
         while (!$this->stopping) {
+            \touch($heartbeat);
             $next = \microtime(true) + ServiceHeartbeat::LOOK_SECONDS;
             $on = $this->serviceHeartbeat->look($on);
 

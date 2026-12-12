@@ -26,7 +26,7 @@ final class AuditTypeTest extends TestCase
     private const array PERSONAL = ['name', 'email', 'phone', 'provider', 'sessions', 'two_factor_recovery'];
 
     /** Areas about Soirely itself rather than an organisation. */
-    private const array NOT_AN_ORGANISATION = ['catalogue', 'support'];
+    private const array NOT_AN_ORGANISATION = ['catalogue', 'support', 'whatsapp_rate_card'];
 
     /** Codes and areas the scan finds that name something other than an audited action. */
     private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
@@ -54,6 +54,7 @@ final class AuditTypeTest extends TestCase
         'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
         'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
         'guest_data.period_changed',
+        'assistant.turned_on', 'assistant.turned_off',
         AuditType::VIEWED, AuditType::EXPORTED,
         'guest.updated',
         'guest.marked_invited',
@@ -82,6 +83,8 @@ final class AuditTypeTest extends TestCase
         'guest.data_downloaded',
         'guest.erased',
         'guests.imported',
+        'guests.import_reversed',
+        'guests.import_reverse_undone',
         'guest.arrived',
         'guest.arrival_undone',
         'menu.course_changed',

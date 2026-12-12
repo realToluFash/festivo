@@ -1,4 +1,5 @@
 import {
+  type AskCount,
   ITEM_MARKS,
   ITEM_STATES,
   type ItemMark,
@@ -35,7 +36,49 @@ export interface ServiceGuest {
   id: string;
   seat: string;
   flags: ServiceFlags;
-  order: (ServicePlate & { owed: ServicePlate[]; held: boolean; holding: string[] }) | null;
+  order:
+    | (ServicePlate & {
+        owed: ServicePlate[];
+        held: boolean;
+        holding: string[];
+        /** The items run out on their order or owed to them, with nothing chosen instead yet (sc-59384). */
+        waitingForChoice: string[];
+        replacements: ServiceReplacement[];
+      })
+    | null;
+}
+
+/** What a guest gets in place of an item run out (sc-59384); `with` null is without. */
+export interface ServiceReplacement {
+  item: string;
+  with: string | null;
+  withName: string | null;
+  at: string;
+  by: string | null;
+  /** The guest's own answer, asked at their table (sc-59426), rather than a person's choice for them. */
+  byGuest: boolean;
+  /** The plates the choice changed. */
+  plates: string[];
+}
+
+/** A guest asked at their table about an item run out (sc-59426): open while `ended` is null. */
+export interface ServiceAsk {
+  guestId: string;
+  at: string;
+  by: string | null;
+  endedAt: string | null;
+  ended: 'answered' | 'leadChose' | 'available' | null;
+  has: string[];
+  refused: Record<string, { why: 'allergen'; flag: string } | { why: 'notStated' }>;
+  emptied: boolean;
+}
+
+/** An item's run out (sc-59384), with when it was marked available again once it was. */
+export interface ServiceRunOut {
+  at: string;
+  by: string;
+  availableAt: string | null;
+  availableBy: string | null;
 }
 
 export interface ServiceTable {
@@ -60,6 +103,16 @@ export interface ServiceCourseItem {
   changedAt: string | null;
   changedBy: string | null;
   preparingSince: string | null;
+  /** While it is run out (sc-59384). */
+  runOut: ServiceRunOut | null;
+  /** The bulk choice that stands while it is run out: `with` null is without, unless `ask`, Ask each guest (sc-59426). */
+  standing: { with: string | null; ask: boolean; at: string; by: string } | null;
+  /** The plates of the course waiting for a choice on it. */
+  waiting: number;
+  runOuts: ServiceRunOut[];
+  /** Its guests asked at their tables in its last run out, including once it is available again (sc-59426). */
+  asks: ServiceAsk[];
+  asking: AskCount | null;
 }
 
 export interface ServiceTrayMark {
@@ -192,7 +245,34 @@ function asGuest(raw: Raw): ServiceGuest | null {
     const owed = each(raw.order.owed ?? [], asPlate);
 
     if (plate == null || owed == null) return null;
-    order = { ...plate, owed, held: raw.order.held === true, holding: texts(raw.order.holding) };
+    order = {
+      ...plate,
+      owed,
+      held: raw.order.held === true,
+      holding: texts(raw.order.holding),
+      waitingForChoice: texts(raw.order.waitingForChoice),
+      replacements: (Array.isArray(raw.order.replacements) ? raw.order.replacements : []).flatMap(
+        (one): ServiceReplacement[] => {
+          if (!isRecord(one)) return [];
+          const item = text(one.item);
+          const at = text(one.at);
+
+          return item == null || at == null
+            ? []
+            : [
+                {
+                  item,
+                  with: text(one.with),
+                  withName: text(one.withName),
+                  at,
+                  by: text(one.by),
+                  byGuest: one.byGuest === true,
+                  plates: texts(one.plates),
+                },
+              ];
+        },
+      ),
+    };
   }
 
   return { id, seat, flags: asFlags(raw.flags), order };
@@ -237,7 +317,79 @@ function asItem(raw: Raw): ServiceCourseItem | null {
     changedAt: text(raw.changedAt),
     changedBy: text(raw.changedBy),
     preparingSince: text(raw.preparingSince),
+    runOut: asRunOut(raw.runOut),
+    standing: asStanding(raw.standing),
+    waiting: number(raw.waiting) ?? 0,
+    runOuts: (Array.isArray(raw.runOuts) ? raw.runOuts : []).flatMap((one): ServiceRunOut[] => {
+      const runOut = asRunOut(one);
+
+      return runOut == null ? [] : [runOut];
+    }),
+    asks: (Array.isArray(raw.asks) ? raw.asks : []).flatMap((one): ServiceAsk[] => {
+      if (!isRecord(one)) return [];
+      const guestId = text(one.guestId);
+      const at = text(one.at);
+      const ended = oneOf(ASK_ENDS, one.ended);
+
+      return guestId == null || at == null
+        ? []
+        : [
+            {
+              guestId,
+              at,
+              by: text(one.by),
+              endedAt: text(one.endedAt),
+              ended,
+              has: texts(one.has),
+              refused: asRefused(one.refused),
+              emptied: one.emptied === true,
+            },
+          ];
+    }),
+    asking: asAskCount(raw.asking),
   };
+}
+
+const ASK_ENDS = ['answered', 'leadChose', 'available'] as const;
+
+function asRefused(raw: unknown): ServiceAsk['refused'] {
+  if (!isRecord(raw)) return {};
+  const refused: ServiceAsk['refused'] = {};
+
+  for (const [key, one] of Object.entries(raw)) {
+    if (!isRecord(one)) continue;
+    const flag = text(one.flag);
+    if (one.why === 'allergen' && flag != null) refused[key] = { why: 'allergen', flag };
+    else if (one.why === 'notStated') refused[key] = { why: 'notStated' };
+  }
+
+  return refused;
+}
+
+function asAskCount(raw: unknown): AskCount | null {
+  if (!isRecord(raw)) return null;
+  const chosen = number(raw.chosen);
+  const asked = number(raw.asked);
+
+  return chosen == null || asked == null ? null : { chosen, asked };
+}
+
+function asRunOut(raw: unknown): ServiceRunOut | null {
+  if (!isRecord(raw)) return null;
+  const at = text(raw.at);
+  const by = text(raw.by);
+
+  return at == null || by == null
+    ? null
+    : { at, by, availableAt: text(raw.availableAt), availableBy: text(raw.availableBy) };
+}
+
+function asStanding(raw: unknown): ServiceCourseItem['standing'] {
+  if (!isRecord(raw)) return null;
+  const at = text(raw.at);
+  const by = text(raw.by);
+
+  return at == null || by == null ? null : { with: text(raw.with), ask: raw.ask === true, at, by };
 }
 
 function asTray(raw: Raw): ServiceTray | null {
@@ -269,6 +421,11 @@ function asTray(raw: Raw): ServiceTray | null {
 
     return name == null || at == null ? null : { step: name, at, by: text(step.by) ?? '' };
   });
+  const pause = isRecord(raw.paused) ? raw.paused : null;
+  const pausedBy = isRecord(pause?.by) ? pause.by : null;
+  const pausedAt = text(pause?.at);
+  const pausedById = text(pausedBy?.id);
+  const pausedByName = text(pausedBy?.name);
 
   if (
     id == null ||
@@ -289,6 +446,10 @@ function asTray(raw: Raw): ServiceTray | null {
     plates: texts(raw.plates),
     stops,
     steps,
+    paused:
+      pausedAt == null || pausedById == null || pausedByName == null
+        ? null
+        : { at: pausedAt, by: { id: pausedById, name: pausedByName } },
     done: raw.done === true,
   };
 }

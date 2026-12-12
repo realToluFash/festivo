@@ -2616,7 +2616,7 @@ function Details({ page, hosts, dayOrder }: { page: GuestPage; hosts: string; da
           {address != null && (
             <a
               className="gp-text gp-maps"
-              href={googleMapsLink({ formatted: address })}
+              href={googleMapsLink({ formatted: address, placeId: event.venue?.placeId ?? null })}
               target="_blank"
               rel="noopener noreferrer"
             >

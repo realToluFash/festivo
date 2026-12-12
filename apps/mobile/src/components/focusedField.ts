@@ -178,11 +178,33 @@ export function controlTaken(): void {
   takers.forEach((taken) => taken());
 }
 
+/** `controlTaken`, then the control's own focus handler. */
+export function controlTakenThen(then: (() => void) | undefined): () => void {
+  return () => {
+    controlTaken();
+    then?.();
+  };
+}
+
 /** Calls `taken` each time a control other than a field is taken. Returns the unsubscribe. */
 export function watchControlTaken(taken: () => void): () => void {
   takers.add(taken);
 
   return () => takers.delete(taken);
+}
+
+const pickerWatchers = new Set<() => void>();
+
+/** A person opened a picker. Not `controlTaken`, which Android also sends with no tap, as a window arriving gives its first button focus. */
+export function pickerOpened(): void {
+  pickerWatchers.forEach((opened) => opened());
+}
+
+/** Calls `opened` each time a picker is opened. Returns the unsubscribe. */
+export function watchPickerOpened(opened: () => void): () => void {
+  pickerWatchers.add(opened);
+
+  return () => pickerWatchers.delete(opened);
 }
 
 /** Calls `moved` as focus leaves the field the screen settled on, for another field or a control taken. Anything before `settled` is the screen landing, not moving on (sc-37519). */

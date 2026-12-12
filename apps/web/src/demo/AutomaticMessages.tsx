@@ -12,6 +12,7 @@ import {
   type AutoKey,
   type AutoState,
   NO_SWITCH,
+  type PaidView,
   SAID_WORDS,
   autoStateOf,
   confirmOff,
@@ -19,6 +20,7 @@ import {
   draftLine,
   keepOn,
   press,
+  pressPaid,
   publish,
   rowOf,
 } from './automaticMessages.ts';
@@ -79,6 +81,10 @@ export function AutomaticPane({
       <div className="am-demo-only">
         <p>{`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}”`}</p>
         <span className="am-pill">{SAID_WORDS.proposed}</span>
+        <p>
+          Before you come and its SMS and WhatsApp setting are AC, not yet built: the API’s
+          automatic messages have Reminders to answer only (sc-4329, sc-5937).
+        </p>
         {!manage && <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>}
         {draft != null && manage && (
           <>
@@ -196,6 +202,13 @@ function Row({
         {row.limit != null && <p className="am-line">{row.limit}</p>}
         <p className="am-line">{row.time}</p>
       </div>
+      {row.paid != null && <Paid s={s} paid={row.paid} act={act} manage={manage} />}
+      {row.gone != null && (
+        <p className="am-inset am-next">
+          <Glyph name="tick" size={16} weight={2.4} />
+          {row.gone}
+        </p>
+      )}
       {row.next != null && (
         <p className="am-inset am-next">
           <Glyph name="clock" size={16} weight={2.2} />
@@ -209,6 +222,72 @@ function Row({
         </p>
       )}
     </li>
+  );
+}
+
+/** Before you come's own SMS and WhatsApp (sc-4329): pressed either way it asks nothing, and its figure is what it adds or would add. */
+function Paid({
+  s,
+  paid,
+  act,
+  manage,
+}: {
+  s: AutoState;
+  paid: PaidView;
+  act: (next: AutoState, focus?: string) => void;
+  manage: boolean;
+}) {
+  const off = !paid.live || !manage;
+  const told = [manage ? null : 'am-why', paid.credits == null ? null : 'am-paid-credits']
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className="am-inset am-paid">
+      <button
+        type="button"
+        role="switch"
+        className="general-switch am-switch am-paid-switch"
+        aria-checked={paid.on}
+        aria-describedby={told === '' ? undefined : told}
+        data-am="switch-paid"
+        data-dim={off || undefined}
+        {...offButton(off, { dim: false })}
+        onClick={() => act(pressPaid(s), '[data-am="switch-paid"]')}
+      >
+        <span className="am-paid-name">{paid.name}</span>
+        <span className="am-paid-control" aria-hidden="true">
+          <span className="general-track">
+            <span className="general-knob" />
+          </span>
+          <span className="general-word">{paid.on ? AW.on : AW.off}</span>
+        </span>
+      </button>
+      {paid.credits != null && (
+        <span id="am-paid-credits" className="am-paid-credits">
+          <Coin />
+          {paid.credits}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Coin() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+    </svg>
   );
 }
 

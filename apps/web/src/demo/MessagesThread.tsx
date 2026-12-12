@@ -3,7 +3,6 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'reac
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import {
-  type Answer,
   type Audience,
   type Channel,
   type ConvoId,
@@ -22,6 +21,7 @@ import {
   PARKING,
   PARKING_OF,
   READER,
+  STOPPED_CAUGHT,
   TICKS,
   UNKNOWN,
   CLOCK,
@@ -56,7 +56,10 @@ import { InviteCompose } from './MessagesInvite.tsx';
 import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
 import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
+import { answerBits, answerSaid } from './messagesAnswer.ts';
 import { LaterDialog, MatchPicker } from './MessagesDialogs.tsx';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import {
   type NoticeCase,
   NW,
@@ -101,7 +104,7 @@ import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
-import { newestInView } from './newestInView.ts';
+import { newestInView } from '../newestInView.ts';
 
 const SHARERS = [
   { name: 'Kwame Mensah', line: SHARED_NUMBER },
@@ -276,7 +279,11 @@ function Thread({
   if (isSentTo(id)) return <SentToThread id={id} />;
   if (id === 'auto')
     return (
-      <AutomaticSent loading={state === 'automaticSentLoading'} both={inbox.autoBoth === true} />
+      <AutomaticSent
+        loading={state === 'automaticSentLoading'}
+        both={inbox.autoBoth === true}
+        before={inbox.autoBefore}
+      />
     );
   if (isSched(id) && outsIn(inbox, id).length === 0) {
     const sched = inbox.scheds.find((one) => one.id === id);
@@ -287,34 +294,6 @@ function Thread({
   return <ManyThread id={id} />;
 }
 
-function answerBits(answer: Answer, toldBy: Channel, reader = READER): Bit[] {
-  const base: Bit[] = [{ words: MW.onTheirPage }, { words: `${reader} · ${answer.at}` }];
-  const by = answer.by ?? toldBy;
-  const seen: Bit = {
-    words: answer.seen == null ? MW.notSeenYet : filled(MW.seen, { time: answer.seen }),
-  };
-
-  if (answer.stage === 'sending') return [...base, { words: MW.sending, mark: 'sending' }];
-  if (answer.refused != null)
-    return [
-      ...base,
-      {
-        words: `${channelWord(by)} · ${MW.notSent} · ${answer.refused.reason}`,
-        mark: answer.refused.mark,
-      },
-      seen,
-    ];
-  if (answer.waits != null)
-    return [...base, { words: `${channelWord(by)} · ${answer.waits}`, mark: 'held' }, seen];
-  if (answer.notice === 'held')
-    return [...base, { words: `${channelWord(by)} · ${MW.heldForCredits}`, mark: 'held' }, seen];
-  if (answer.notice === 'tooLate')
-    return [...base, { words: `${channelWord(by)} · ${MW.notSentTooLate}`, mark: 'notsent' }, seen];
-
-  return [...base, { words: TOLD_BY[by], mark: 'delivered' }, seen];
-}
-
-const TOLD_BY = { email: MW.toldByEmail, sms: MW.toldBySms, whatsApp: MW.toldByWhatsApp } as const;
 const ANSWER_BY = {
   email: MW.answerChannelEmail,
   sms: MW.answerChannelSms,
@@ -425,7 +404,7 @@ function GuestThread({
         }
       />
       {stop.inset}
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={name}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={name}>
         {id === 'ines' && (
           <>
             <DayRule>Oct 12</DayRule>
@@ -620,6 +599,7 @@ function AnswerBox({
   const [text, setText] = useState(typed);
   const [by, setBy] = useState<Channel>(toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
+  const stop = useSendingStopped('composer', `answer:${id}`);
 
   if (!to.manage) return <NoManage />;
 
@@ -642,18 +622,34 @@ function AnswerBox({
   function send(event?: FormEvent): void {
     event?.preventDefault();
     if (blank) return;
-    act({
-      kind: 'answer',
-      id,
-      text: text.trim(),
-      ...(by === toldBy ? {} : { by }),
+    if (stop.confirm()) {
+      focus(STOPPED_FOCUS);
+      return;
+    }
+    const outcome = {
       ...(block == null
         ? {}
         : { refused: { reason: notSentWhy(block, language), mark: markOf(block) } }),
       ...(quiet == null || kase?.quiet == null
         ? {}
         : { waits: filled(NW.waitingUntil, { time: kase.quiet }) }),
+    };
+    const settled = outcome.refused != null || outcome.waits != null;
+
+    act({
+      kind: 'answer',
+      id,
+      text: text.trim(),
+      ...(by === toldBy ? {} : { by }),
+      ...outcome,
     });
+    say(
+      answerSaid(
+        { text: text.trim(), at: NOW, stage: settled ? 'told' : 'sending', by, ...outcome },
+        name,
+        toldBy,
+      ),
+    );
     setText('');
     setClosed(false);
   }
@@ -666,6 +662,7 @@ function AnswerBox({
 
   return (
     <form className="mg-answer" onSubmit={send}>
+      <StoppedAbove stop={stop} />
       {closed && <WindowClosed again={refusal == null} />}
       {refusal != null ? (
         <RefusedNotice
@@ -725,6 +722,7 @@ function AnswerBox({
           )}
         </div>
       )}
+      <StoppedSlot stop={stop} />
       <div className="mg-answer-row">
         <textarea
           className="mg-answer-field"
@@ -817,7 +815,7 @@ function ManyThread({ id }: { id: ConvoId }) {
   return (
     <div className="mg-in">
       <ManyHead id={id} />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={title}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <StreamItems thread={id} />
         {resending && (
           <li className="mg-said is-host">
@@ -865,6 +863,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     seed: 0,
   });
   const [later, setLater] = useState(false);
+  const stop = useSendingStopped('composer', `sched:${sched.id}`);
   const ended = endedOf(sched);
   const ending = endLine(sched);
   const why = endWhy(sched);
@@ -886,7 +885,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
         title={title}
         line={[toLine(sched.to, event.book.groups), count, statusWord(sched)].join(' · ')}
       />
-      <ol className="mg-stream" role="log" ref={newestInView} aria-label={title}>
+      <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <DayRule>{sched.day === CLOCK.slice(0, 10) ? NW.today : when.date}</DayRule>
         <HostBubble
           subject={sched.subject}
@@ -973,6 +972,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                   type="button"
                   className="button button-primary mg-go"
                   onClick={() => {
+                    if (stop.confirm()) {
+                      act({ kind: 'resched', id: sched.id, sched: STOPPED_CAUGHT });
+                      to('waiting', STOPPED_FOCUS);
+                      return;
+                    }
                     act({ kind: 'sendNow', id: sched.id });
                     focus('cancel');
                   }}
@@ -988,6 +992,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                 </button>
               </div>
             </div>
+          </li>
+        )}
+        {stop.refusals > 0 && (
+          <li className="mg-said is-host">
+            <StoppedSlot stop={stop} />
           </li>
         )}
         {mode === 'cancelAsk' && !ended && (
@@ -1021,6 +1030,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
           />
         )}
       </ol>
+      <StoppedAbove stop={stop} />
       {mode === 'edit' && !ended && (
         <Composer
           draft={words}

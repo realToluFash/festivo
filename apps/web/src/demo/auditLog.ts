@@ -1,6 +1,6 @@
 import { CLOCK, ORG, dayOf } from './dataControl.ts';
-import { writtenTime } from './clock.ts';
-import { type ReaderZone, zoneWord } from './dataSettings.ts';
+import { writtenTime, zoneName } from './clock.ts';
+import { type ReaderZone } from './dataSettings.ts';
 import { SAMPLE } from './rules.ts';
 import { VIEWERS } from './settings.ts';
 import { areaPath } from './handoff.ts';
@@ -342,6 +342,16 @@ export const ENTRIES: readonly Entry[] = [
     address: ADDRESS,
   },
   {
+    id: 'assistantOn',
+    at: '2026-10-16T12:30:18+01:00',
+    what: 'Turned the assistant on',
+    who: FOLAKE,
+    type: 'Organisation',
+    action: 'organisation.assistant_changed',
+    reference: '6f1c8a3e-4b27-4d95-8e0a-b3d7c2f91e64',
+    changes: 'Assistant: Off → On',
+  },
+  {
     id: 'held',
     at: '2026-10-16T11:05:40+01:00',
     what: 'Held back Tola & Seun’s wedding from deleting guest data',
@@ -502,7 +512,7 @@ export function datesFault(from: string, to: string): string | null {
 export function matching(
   entries: readonly Entry[],
   filters: Filters,
-  zone: ReaderZone = 'Africa/Lagos',
+  zone: ReaderZone = 'Europe/London',
 ): Entry[] {
   return entries.filter(
     (entry) =>
@@ -584,7 +594,7 @@ export function factsOf(
   lang: TypeLang = 'en',
 ): Fact[] {
   const seconds = String(new Date(entry.at).getUTCSeconds()).padStart(2, '0');
-  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneWord(entry.at, zone)}`;
+  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneName(entry.at, zone)}`;
   const person = PEOPLE.find((one) => one.name === entry.who);
   const who = person == null ? entry.who : `${entry.who} · ${person.email}`;
   const facts: Fact[] = [

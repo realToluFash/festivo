@@ -1149,10 +1149,155 @@ export function shownProblems(
 ): ImportProblem[] {
   if (filter === 'all') return [...problems];
   const decided = filter === 'decided';
+  const closed = closedRows(problems, decisions);
 
-  return problems.filter(
-    (problem) => (decidedFix(problem, problems, decisions) != null) === decided,
+  return problems.filter((problem) => !stillOpen(problem, decisions, closed) === decided);
+}
+
+function closedRows(problems: readonly ImportProblem[], decisions: Decisions): Set<number> {
+  const closed = new Set<number>();
+  for (const problem of problems) {
+    const own = decisions[problem.id];
+    if (own == null) continue;
+    const fix = fixesOf(problem).find((one) => fixId(one) === own);
+    if (fix?.outcome === 'drop' || fix?.outcome === 'skip') closed.add(problem.row);
+  }
+
+  return closed;
+}
+
+const LIKE_KINDS: ReadonlySet<ProblemKind> = new Set<ProblemKind>(['noCode', 'group', 'dietary']);
+
+/** Letter for letter, ends trimmed: a looser match would put a fix on a row whose own buttons never offered it (sc-147758). */
+function likeKey(problem: ImportProblem, fix: ImportFix): string | null {
+  if (!LIKE_KINDS.has(problem.kind) || fix.outcome === 'drop') return null;
+  const like = problem.kind === 'noCode' ? '' : problem.inFile.trim();
+
+  return [problem.kind, like, fixId(fix), String(fix.value ?? '')].join('\n');
+}
+
+function ownFix(problem: ImportProblem, decisions: Decisions): ImportFix | null {
+  const own = decisions[problem.id];
+
+  return own == null ? null : (fixesOf(problem).find((fix) => fixId(fix) === own) ?? null);
+}
+
+function stillOpen(
+  problem: ImportProblem,
+  decisions: Decisions,
+  closed: ReadonlySet<number>,
+): boolean {
+  return ownFix(problem, decisions) == null && !closed.has(problem.row);
+}
+
+export function likeProblems(
+  problems: readonly ImportProblem[],
+  decisions: Decisions,
+  id: string,
+): string[] {
+  const at = problems.find((problem) => problem.id === id);
+  const fix = at == null ? null : ownFix(at, decisions);
+  const key = at == null || fix == null ? null : likeKey(at, fix);
+  if (key == null) return [];
+  const closed = closedRows(problems, decisions);
+
+  return problems
+    .filter(
+      (other) =>
+        other.id !== id &&
+        stillOpen(other, decisions, closed) &&
+        other.fixes.some((one) => likeKey(other, one) === key),
+    )
+    .map((other) => other.id);
+}
+
+export function applyLike(decisions: Decisions, ids: readonly string[], key: string): Decisions {
+  return { ...decisions, ...Object.fromEntries(ids.map((id) => [id, key])) };
+}
+
+export interface Bulk {
+  key: string;
+  ids: readonly string[];
+}
+
+export type Bulks = Readonly<Record<string, Bulk>>;
+
+/** The problems a press decided that are still decided by it, which Undo all returns. */
+export function stillBulk(bulk: Bulk | undefined, decisions: Decisions): string[] {
+  return bulk == null ? [] : bulk.ids.filter((id) => decisions[id] === bulk.key);
+}
+
+export function forgetProblem(bulks: Bulks, id: string): Bulks {
+  return Object.fromEntries(
+    Object.entries(bulks)
+      .filter(([at]) => at !== id)
+      .map(([at, bulk]) => [at, { ...bulk, ids: bulk.ids.filter((one) => one !== id) }]),
   );
+}
+
+export interface UndonePress {
+  decisions: Decisions;
+  bulks: Bulks;
+  back: readonly string[];
+}
+
+export function undoPress(decisions: Decisions, bulks: Bulks, id: string): UndonePress {
+  const back = stillBulk(bulks[id], decisions);
+  const gone = new Set(back);
+  const left = Object.fromEntries(Object.entries(bulks).filter(([at]) => at !== id));
+
+  return {
+    decisions: Object.fromEntries(Object.entries(decisions).filter(([at]) => !gone.has(at))),
+    bulks: back.reduce(forgetProblem, left),
+    back,
+  };
+}
+
+export type LikeOffer = { kind: 'apply' | 'undoAll'; count: number } | null;
+
+/** How many problems still to decide offer each fix, counted once per screen so a 5,000-row file never walks every row per row. */
+export type LikeCounts = ReadonlyMap<string, number>;
+
+export function likeCounts(problems: readonly ImportProblem[], decisions: Decisions): LikeCounts {
+  const closed = closedRows(problems, decisions);
+  const counts = new Map<string, number>();
+  for (const problem of problems) {
+    if (!stillOpen(problem, decisions, closed)) continue;
+    for (const fix of problem.fixes) {
+      const key = likeKey(problem, fix);
+      if (key != null) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+
+  return counts;
+}
+
+export function likeOffer(
+  problem: ImportProblem,
+  decisions: Decisions,
+  bulks: Bulks,
+  counts: LikeCounts,
+): LikeOffer {
+  const back = stillBulk(bulks[problem.id], decisions);
+  if (back.length > 0) return { kind: 'undoAll', count: back.length };
+  const fix = ownFix(problem, decisions);
+  const key = fix == null ? null : likeKey(problem, fix);
+  const count = key == null ? 0 : (counts.get(key) ?? 0);
+
+  return count > 0 ? { kind: 'apply', count } : null;
+}
+
+/** Still to decide keeps the problem just decided in view while it offers a press (sc-147758). */
+export function shownHeld(
+  problems: readonly ImportProblem[],
+  decisions: Decisions,
+  filter: ImportFilter,
+  held: string | null,
+): ImportProblem[] {
+  if (filter !== 'open' || held == null) return shownProblems(problems, decisions, filter);
+  const closed = closedRows(problems, decisions);
+
+  return problems.filter((problem) => problem.id === held || stillOpen(problem, decisions, closed));
 }
 
 export type RowFate = 'create' | 'update' | 'skip' | 'drop' | 'merge' | 'open';

@@ -14,7 +14,6 @@ import { useNavigate } from 'react-router';
 import { api } from '../../../api.ts';
 import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
-import { PageLoading } from '../../../components/DataControlParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
   Ask,
@@ -80,11 +79,12 @@ function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone:
   const { layers, covered, setHost } = useDeskLayers();
   const title = useRef<HTMLHeadingElement>(null);
   const { load, show, reload, refreshing } = useGuestDataRetention(organisation.id, title);
-  const day: DayWords = (at) =>
+  const day: DayWords = (at, year = false) =>
     new Intl.DateTimeFormat(dateLocale(), {
       weekday: 'long',
       month: 'short',
       day: 'numeric',
+      ...(year ? { year: 'numeric' } : {}),
       timeZone: zone ?? 'UTC',
     }).format(new Date(at));
 
@@ -98,7 +98,7 @@ function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone:
           bell={desk.bell}
         />
         <TitleRow title={t('guestData.title')} titleRef={title} underBack />
-        {load.kind === 'loading' && <PageLoading words={t('guestData.loading')} />}
+        {load.kind === 'loading' && <Loading />}
         {load.kind === 'failed' && (
           <div className="desk-failed" role="alert">
             <h2>{t('guestData.failed')}</h2>
@@ -118,6 +118,27 @@ function GuestDataDesk({ organisation, zone }: { organisation: Membership; zone:
       </div>
       <div ref={setHost} className="desk-layers" />
     </DeskPage>
+  );
+}
+
+function Loading() {
+  const { t } = useTranslation();
+
+  return (
+    <div className="desk-loading" role="status" aria-label={t('guestData.loading')}>
+      <span className="desk-unseen">{t('guestData.loading')}</span>
+      <span className="desk-sunk is-card" aria-hidden="true" />
+      <ul className="desk-rows" aria-hidden="true">
+        {[1, 2].map((bar) => (
+          <li key={bar} className="desk-row is-bones">
+            <span className="desk-row-words">
+              <span className={`desk-sunk is-title b${bar}`} />
+              <span className={`desk-sunk is-line b${bar}`} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -151,7 +172,7 @@ function Loaded({
   const changes = page.ownerChanges && !locked;
   const card = cardOf(t, page, organisation.name, day, said);
   const toSaid = () => focusWhenFree(() => saidLines.current);
-  const ended = (event: RunEvent) => t('guestData.ended', { day: day(event.endedAt) });
+  const ended = (event: RunEvent) => t('guestData.ended', { day: day(event.endedAt, true) });
 
   async function setPeriod(days: GuestDataPeriod | null): Promise<boolean> {
     setBusy(true);

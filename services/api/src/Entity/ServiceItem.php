@@ -9,9 +9,16 @@ use App\Enum\ItemState;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Psl\Iter;
 use Symfony\Component\Uid\Uuid;
 
-/** One course item's state at its station, the same for every plate that has it (sc-4005). An item with no row is Ready. */
+/**
+ * One course item's state at its station, the same for every plate that has it (sc-4005). An item with no row is Ready.
+ *
+ * @phpstan-type RunOutRecord array{at: string, by: string, availableAt: ?string, availableBy: ?string}
+ * @phpstan-type Standing array{with: ?string, ask: bool, at: string, by: string}
+ * @phpstan-type StoredStanding array{with: ?string, ask?: bool, at: string, by: string}
+ */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_items')]
 #[ORM\UniqueConstraint(name: 'uniq_service_item', columns: ['course_id', 'item_key'])]
@@ -49,6 +56,21 @@ class ServiceItem
     /** When it went from Ready to Preparing: a new time keeps it, so Held up counts from here (sc-4015, sc-34107). */
     #[ORM\Column(type: MillisecondDateTimeType::NAME, nullable: true)]
     private ?DateTimeImmutable $preparingSince = null;
+
+    /** @var list<RunOutRecord> each time it ran out, and when it was marked available again (sc-59384), for How service went (sc-4029) */
+    #[ORM\Column(type: Types::JSON, options: ['default' => '[]'])]
+    private array $runOuts = [];
+
+    /** @var ?StoredStanding the bulk choice that stands while it is run out: the item key it is served as, or null for without; or each guest asked at their table (sc-59426) */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $standing = null;
+
+    /** @var list<string> the guests waiting for a choice on it when a write last looked, so a guest who starts waiting raises the alert again */
+    #[ORM\Column(type: Types::JSON, options: ['default' => '[]'])]
+    private array $waitingGuests = [];
+
+    #[ORM\Column(type: MillisecondDateTimeType::NAME, nullable: true)]
+    private ?DateTimeImmutable $raisedAt = null;
 
     public function __construct(MenuCourse $course, string $itemKey)
     {
@@ -96,6 +118,89 @@ class ServiceItem
     public function getPreparingSince(): ?DateTimeImmutable
     {
         return $this->preparingSince;
+    }
+
+    public function getEvent(): Event
+    {
+        return $this->event;
+    }
+
+    /** @return list<RunOutRecord> */
+    public function getRunOuts(): array
+    {
+        return $this->runOuts;
+    }
+
+    /** @return ?RunOutRecord the run out that stands now */
+    public function runOut(): ?array
+    {
+        $last = $this->runOuts[Iter\count($this->runOuts) - 1] ?? null;
+
+        return ItemState::RunOut === $this->state ? $last : null;
+    }
+
+    /** @return ?Standing */
+    public function getStanding(): ?array
+    {
+        return ItemState::RunOut !== $this->state || null === $this->standing ? null : [...$this->standing, 'ask' => $this->standing['ask'] ?? false];
+    }
+
+    /** @return list<string> */
+    public function getWaitingGuests(): array
+    {
+        return $this->waitingGuests;
+    }
+
+    public function getRaisedAt(): ?DateTimeImmutable
+    {
+        return $this->raisedAt;
+    }
+
+    public function markRunOut(DateTimeImmutable $at, User $by): void
+    {
+        $this->state = ItemState::RunOut;
+        $this->readyIn = null;
+        $this->preparingSince = null;
+        $this->changedAt = $at;
+        $this->changedBy = $by;
+        $this->standing = null;
+        $this->waitingGuests = [];
+        $this->raisedAt = $at;
+        $this->runOuts[] = ['at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122(), 'availableAt' => null, 'availableBy' => null];
+    }
+
+    /** Ready again: the run out closes on its record, and its standing choice ends. */
+    public function markAvailable(DateTimeImmutable $at, User $by): void
+    {
+        $last = Iter\count($this->runOuts) - 1;
+
+        if ($last >= 0) {
+            $this->runOuts[$last]['availableAt'] = $at->format(\DATE_RFC3339_EXTENDED);
+            $this->runOuts[$last]['availableBy'] = $by->getId()->toRfc4122();
+        }
+
+        $this->state = ItemState::Ready;
+        $this->changedAt = $at;
+        $this->changedBy = $by;
+        $this->standing = null;
+        $this->waitingGuests = [];
+        $this->raisedAt = null;
+    }
+
+    public function stand(?string $with, bool $ask, DateTimeImmutable $at, User $by): void
+    {
+        $this->standing = ['with' => $with, 'ask' => $ask, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
+    }
+
+    /** @param list<string> $guests
+     *  @param list<string> $quiet those of them asked at their tables, who raise no alert by starting to wait */
+    public function waiting(array $guests, array $quiet, DateTimeImmutable $at): void
+    {
+        if (Iter\any($guests, fn (string $guest): bool => !Iter\contains($this->waitingGuests, $guest) && !Iter\contains($quiet, $guest))) {
+            $this->raisedAt = $at;
+        }
+
+        $this->waitingGuests = $guests;
     }
 
     public function mark(ItemState $state, ?int $readyIn, DateTimeImmutable $at, User $by): void

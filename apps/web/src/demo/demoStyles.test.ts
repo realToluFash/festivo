@@ -72,6 +72,7 @@ const SHARED: readonly Family[] = [
       'menu.css',
       'menuCourses.css',
       'menuLibrary.css',
+      'messageRates.css',
       'messages.css',
       'messagesChoose.css',
       'messagesStop.css',
@@ -89,6 +90,7 @@ const SHARED: readonly Family[] = [
       'shareTables.css',
       'singleSignOn.css',
       'stations.css',
+      'supportOverride.css',
       'thankYou.css',
       WIDE,
       'zonePicker.css',
@@ -184,6 +186,7 @@ const SHARED: readonly Family[] = [
     prefix: 'mg',
     sheets: [
       REFLOW,
+      'deliveryMark.css',
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
@@ -198,6 +201,11 @@ const SHARED: readonly Family[] = [
       'messagesWaits.css',
     ],
     part: 'Messages (MessagesParts), and its waits on Make live (EventMakeLive)',
+  },
+  {
+    prefix: 'mgc',
+    sheets: [REFLOW, 'messagesChoose.css'],
+    part: 'who Send reminder left out (LeftOutLine), which steps down at 320 px',
   },
   {
     prefix: 'mgt',
@@ -233,6 +241,11 @@ const SHARED: readonly Family[] = [
     part: 'the initials of the Queue, which Team reuses',
   },
   {
+    prefix: 'queue',
+    sheets: ['howItsGoing.css', 'queue.css'],
+    part: 'the Queue (QueueBody), which How it’s going shows beside its own Sections once service has started',
+  },
+  {
     prefix: 'rd',
     sheets: ['redeem.css', 'staffSignIn.css'],
     part: 'the redeem page (Redeem), whose column and fields the staff link reuses',
@@ -246,6 +259,11 @@ const SHARED: readonly Family[] = [
     prefix: 'rs',
     sheets: ['briefing.css', 'roster.css', WIDE],
     part: 'the Roster (Roster) from 961 to 1279 px',
+  },
+  {
+    prefix: 'sb',
+    sheets: ['supportBilling.css', 'supportOverride.css'],
+    part: 'the Billing page (SupportBilling) that Overrides sits on',
   },
   {
     prefix: 'sn',

@@ -685,6 +685,8 @@ interface DialogProps {
   on?: boolean;
   red?: boolean;
   locked?: boolean;
+  /** The verb's words while its answer is on its way, as Adding… is (sc-149967). */
+  busy?: string | undefined;
   first?: RefObject<HTMLElement | null> | undefined;
   onDismiss: () => void;
   onConfirm: () => void;
@@ -699,6 +701,7 @@ function DialogBox({
   on = true,
   red = false,
   locked = false,
+  busy,
   first,
   onDismiss,
   onConfirm,
@@ -762,10 +765,11 @@ function DialogBox({
                 ref={verbButton}
                 type="button"
                 className={verbClass}
+                aria-busy={busy != null || undefined}
                 {...offButton(!on || locked, { dim: false })}
                 onClick={onConfirm}
               >
-                {verb}
+                {busy ?? verb}
               </button>
             )
           }

@@ -147,7 +147,8 @@ down or its month is used up, Docker's log has every line.
   from one container, written nonstop for a month, sends 4,320 events; the Developer
   plan's 5,000 are shared by every kind, container and environment, so **ops reads
   Sentry's usage page each month**.
-- **Sentry not answering** delays the request that writes the line by at most 0.4 s.
+- **Sentry not answering** delays the request that writes the line by under a
+  second: the handler gives up connecting after 0.4 s, and sending after another 0.4 s.
 - **The plan.** The organisation is on the free Developer plan, within USD 30 a month.
   On a paid plan its pay-as-you-go budget is USD 0. Seer and every other paid add-on stay
   off. Its one user is the owner's alert address (sc-86645).
@@ -160,17 +161,19 @@ this as two issue alert rules, each emailing the organisation's user: _daily_, f
 whose message is one of the two daily lines, with the action interval at one day; _hourly_,
 for every other issue, at one hour. Both fire on any event of the issue.
 
-| Story    | The line's message                                                                                                                                                                                                                                                                           | Alert                         |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| sc-117   | `The revoked-session list is unreachable; ended sessions last until their access tokens expire` (`RevokedSessions::UNREACHABLE`), on every signed-in request while Redis is down                                                                                                             | within 5 minutes, then hourly |
-| sc-4332  | `Email bounces are at …` / `Email complaints are at …`, from the hourly `app:mail:check-rates` (over 2% bounces or 0.08% complaints in 24 hours)                                                                                                                                             | within 5 minutes, then hourly |
-| sc-104   | `Notifications have stopped: …`, `Notifications are behind: …`, `Notifications are failing: …`, from `app:notifications:check` every minute                                                                                                                                                  | within 5 minutes, then hourly |
-| sc-45470 | `Meta refused a WhatsApp message for the account's payment (131042).`                                                                                                                                                                                                                        | within 5 minutes, then daily  |
-| sc-46367 | `WhatsAppSubsidy::CAP_REACHED`, with the month and its USD total in its context, once in a month                                                                                                                                                                                             | within 5 minutes, then hourly |
-| sc-30204 | `The database backup of <date> failed: …`, `The database backup of <date> is … bytes, less than half of the previous one (…)`, `No database backup for <date> is in the bucket by 06:00 UTC` and `No database backup could be found for <date> by 06:00 UTC: …`, from the `backup` container | within 5 minutes, then hourly |
-| sc-80876 | `Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`                                                                                                                                                                                                    | within 5 minutes, then daily  |
-| sc-80876 | `Anthropic refused an assistant request: the organisation's monthly usage cap for its tier is reached.`                                                                                                                                                                                      | within 5 minutes, then hourly |
-| —        | every other `critical` line, such as `Billing reconciliation: …` and `An organisation's storage is above twice its included amount: …`                                                                                                                                                       | within 5 minutes, then hourly |
+| Story     | The line's message                                                                                                                                                                                                                                                                                                                                             | Alert                         |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| sc-117    | `The revoked-session list is unreachable; ended sessions last until their access tokens expire` (`RevokedSessions::UNREACHABLE`), on every signed-in request while Redis is down                                                                                                                                                                               | within 5 minutes, then hourly |
+| sc-4332   | `Email bounces are at …` / `Email complaints are at …`, from the hourly `app:mail:check-rates` (over 2% bounces or 0.08% complaints in 24 hours)                                                                                                                                                                                                               | within 5 minutes, then hourly |
+| sc-104    | `Notifications have stopped: …`, `Notifications are behind: …`, `Notifications are failing: …`, from `app:notifications:check` every minute                                                                                                                                                                                                                    | within 5 minutes, then hourly |
+| sc-45470  | `Meta refused a WhatsApp message for the account's payment (131042).`                                                                                                                                                                                                                                                                                          | within 5 minutes, then daily  |
+| sc-46367  | `WhatsAppSubsidy::CAP_REACHED`, with the month and its USD total in its context, once in a month                                                                                                                                                                                                                                                               | within 5 minutes, then hourly |
+| sc-30204  | `The database backup of <date> failed: …`, `The database backup of <date> is … bytes, less than half of the previous one (…)`, `No database backup for <date> is in the bucket by 06:00 UTC` and `No database backup could be found for <date> by 06:00 UTC: …`, from the `backup` container                                                                   | within 5 minutes, then hourly |
+| sc-80876  | `Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`                                                                                                                                                                                                                                                                      | within 5 minutes, then daily  |
+| sc-80876  | `Anthropic refused an assistant request: the organisation's monthly usage cap for its tier is reached.`                                                                                                                                                                                                                                                        | within 5 minutes, then hourly |
+| sc-150600 | `People in Nigeria on guest lists are at <count>; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).`, from `app:people-in-nigeria:count` every Monday at 08:00 UTC, at 150 or more distinct `+234` guest mobiles                                                                                                                              | within 5 minutes, then hourly |
+| sc-158866 | `Soirely has <organisations> organisations and <contracts> contracts in <country code>; [legal] reads its law before more are sold there (sc-127912).`, from `app:organisations-by-country:count` every Monday at 08:00 UTC, for a billing country outside `services/api/config/legal/countries-read.yaml` with 5 or more organisations or 1 or more contracts | within 5 minutes, then hourly |
+| —         | every other `critical` line, such as `Billing reconciliation: …` and `An organisation's storage is above twice its included amount: …`                                                                                                                                                                                                                         | within 5 minutes, then hourly |
 
 ### The whole log, to Axiom
 
@@ -178,11 +181,19 @@ for every other issue, at one hour. Both fire on any event of the issue.
 log is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
 (Vector, `deploy/log-shipper/vector.yaml`) sends every line that `api`,
 `notification-worker`, `service-heartbeat`, `scheduler` and `backup` write, at every level,
-to `AXIOM_URL` with `AXIOM_TOKEN`. It reads them through the Docker socket, mounted
-read-only, which still lets it ask Docker anything: it runs only while Axiom is on.
+to `AXIOM_URL` with `AXIOM_TOKEN`. It reads Docker's own log files, mounted read-only
+from `/var/lib/docker/containers`: it runs only while Axiom is on, and keeps no access to
+Docker itself. That folder also holds each container's `config.v2.json` and `hostconfig.json`,
+its environment and so its secrets included. Vector reads only the `*-json.log` files in it,
+but the mount lets it see the rest.
 
 To turn it on, once the owner approves the spend and a professional has signed off
-Axiom's processor terms:
+Axiom's processor terms. **The first start sends what is already logged**: the shipper
+reads each log file from its beginning, so it sends every line already in each of the five
+containers' current log file, written before the approval, up to 50 MB a container
+(x-logging's `max-size`) and 250 MB in all, on top of the month's own lines. Its checkpoints
+stay in the `log-shipper-data` volume, so turning it off and on again sends every line
+written while it was off, from the same files.
 
 1. Create the Axiom organisation with **EU Central 1** as its default edge, then a dataset
    named `soirely` and an API token that may ingest into it.
@@ -208,16 +219,20 @@ start=$(date -u +%FT%TZ)
 # five minutes or more, forcing a critical line from api on the way; then, a minute later:
 end=$(date -u -d '-1 minute' +%FT%TZ)
 for s in api notification-worker service-heartbeat scheduler backup; do
-  DEPLOY_SHA=<deployed sha> "${c[@]}" logs --no-log-prefix --since "$start" --until "$end" "$s" \
+  id=$(DEPLOY_SHA=<deployed sha> "${c[@]}" ps -aq "$s")
+  { docker logs --since "$start" --until "$end" "$id" 2>/dev/null
+    docker logs --since "$start" --until "$end" "$id" 2>&1 >/dev/null; } \
     | "${c[@]}" --profile axiom-stand-in exec -T axiom-stand-in python /stand-in.py check "$s"
 done
 ```
 
-Each `check` prints the lines the record lacks and `<container>: N of N lines received; 0
-without the token`, and exits non-zero otherwise. `backup` writes nothing between its nightly runs,
-so run `"${c[@]}" restart backup` within the window: supercronic's start lines are its lines.
-Then set `AXIOM_ENABLED=false` again, deploy, and `"${c[@]}" --profile axiom-stand-in rm
---stop --force axiom-stand-in`.
+Each stream is read on its own: in a merged view a line over 16 KiB, written while the other
+stream writes, shows in two pieces, though the shipper sent it whole. Each `check` prints the
+lines the record lacks and `<container>: N of N lines received; 0 without the token`, and exits
+non-zero otherwise. `backup` writes nothing between its nightly runs, so run
+`"${c[@]}" restart backup` within the window: supercronic's start lines are its lines. Then set
+`AXIOM_ENABLED=false` again, deploy, and
+`"${c[@]}" --profile axiom-stand-in rm --stop --force axiom-stand-in`.
 
 ## Backups
 
@@ -240,8 +255,9 @@ one, and none is restored to the QA stack or a local stack.
   ```
 
 - **Named `<YYYY-MM-DD>.dump.age`**, written once: the upload refuses a key already there.
-- **Credentials.** The backup job's (`deploy/backup.env`) list the bucket and write a new
-  backup; they cannot read, overwrite or delete one. The API's cannot reach the bucket.
+- **Credentials.** The backup job's list the bucket and write a new backup; they cannot
+  read, overwrite or delete one. They are kept in the production secret store, and in
+  `deploy/backup.env` on the server (mode 600). The API's cannot reach the bucket.
   The restore credentials and the backup identity are in the production secret store,
   held by the owner and ops; they are brought to the server for a restore and taken away
   after it. sc-558 creates all three and shows the refusals in production.
@@ -257,16 +273,46 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 2. Stops `proxy`, `api`, `notification-worker`, `service-heartbeat`, `scheduler` and `backup`: no request is
    served from here until the last step.
 3. Drops the database and restores the backup into a new one.
-4. Runs the migrations, then every `app:prune-*` and `app:erase-*` in
+4. Runs the migrations, then `app:replay-deletions`, then every `app:prune-*` and `app:erase-*` in
    `services/api/config/crontab`, read from the API image about to serve, so nothing whose window has closed
-   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again.
+   (sc-3592, sc-68) and no guest or staff contact whose erasure is due is served again. Then
+   `app:replay-guest-erasures`.
 5. Starts what it stopped and waits for every health check.
 
-A step that fails stops the script with the API still closed, and says so. The record
-of erasures (sc-30193) is kept in the private bucket, outside the database: each guest
-erasure's guest ids and time, and nothing else, for 36 days. Step 4 ends with
-`app:replay-guest-erasures`, which replays it, so every guest erased after the backup
-was taken is erased again before step 5. Only a restore runs it; the scheduler does not.
+A step that fails stops the script with the API still closed, and says so. An entry under
+`deletions/` or `guest-erasures/` that `app:replay-deletions` or `app:replay-guest-erasures`
+cannot read (not JSON, or a field missing or of the wrong kind) stops step 4: the replay reads
+its whole record first, logs every such entry by its full key, replays nothing from that record,
+and exits non-zero, so the API stays closed until a person has looked at each named entry and
+the restore is run again (sc-159352).
+
+The record of deletions and erasures is kept in the private bucket, outside the database. It
+holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
+does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
+covers, and `app:prune-deletion-records` discards it then, every night. One under
+`guest-erasures/` is kept 40 days too, and `app:prune-erasure-records` discards it, every
+night. An entry either discard cannot read cannot be dated, so it is left where it is and
+logged by its key at error level, and the rest are discarded as usual. It covers:
+
+| What                                                               | Under             | Step 4 replays it with      |
+| ------------------------------------------------------------------ | ----------------- | --------------------------- |
+| An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`      | `app:replay-deletions`      |
+| An organisation Soirely closed (sc-156089)                         | `deletions/`      | `app:replay-deletions`      |
+| An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
+| An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
+| A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
+| A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
+| A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
+
+`app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An
+organisation, an event or a guest is deleted again at its original time, so its restore
+deadline, its purge and its erasure are the ones it had. One that support restored, or a host
+put back with Undo, stays put back, which is why the replay runs before any prune. An entry
+for something the backup does not hold is skipped.
+
+A deletion reaches the bucket as soon as it has been answered. One the bucket refused waits in
+`unsent_deletions`, and the scheduler tries it again every five minutes
+(`app:deletions:send-unsent`).
 
 ### Rehearsed
 

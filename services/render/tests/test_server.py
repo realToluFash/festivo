@@ -1,6 +1,11 @@
 """The service fetches nothing: its fetcher refuses every URL, so a guest name cannot load one."""
 
+import http.client
+import json
+import os
 import re
+import signal
+import socket
 import threading
 import time
 import unittest
@@ -59,12 +64,12 @@ class Slots(unittest.TestCase):
     def test_a_third_render_waits_for_a_slot(self):
         started, release = [], threading.Event()
 
-        def slow(html, title, language):
+        def slow(html, title, language, client=None):
             started.append(html)
             release.wait(5)
             return b"%PDF-"
 
-        with mock.patch.object(server, "SLOTS", threading.BoundedSemaphore(2)), mock.patch.object(server, "render", slow):
+        with mock.patch.object(server, "SLOTS", threading.BoundedSemaphore(2)), mock.patch.object(server, "render_watched", slow):
             threads = [threading.Thread(target=server.render_when_free, args=(str(n), "", "")) for n in range(3)]
             for t in threads:
                 t.start()
@@ -74,6 +79,95 @@ class Slots(unittest.TestCase):
             for t in threads:
                 t.join(5)
         self.assertEqual(len(started), 3)
+
+
+class Apart(unittest.TestCase):
+    """sc-149889: a render the client has given up on stops, and one the kernel kills takes only itself with it."""
+
+    SLOW = "".join(f"<p>Line {n}</p>" for n in range(40000))
+
+    def setUp(self):
+        self.workers = []
+        context = server.PROCESSES
+
+        class Watched:
+            Pipe = staticmethod(context.Pipe)
+
+            @staticmethod
+            def Process(*args, **kwargs):
+                worker = context.Process(*args, **kwargs)
+                self.workers.append(worker)
+                return worker
+
+        patched = mock.patch.object(server, "PROCESSES", Watched)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.service = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=self.service.serve_forever, daemon=True).start()
+        self.addCleanup(self.service.server_close)
+        self.addCleanup(self.service.shutdown)
+        self.port = self.service.server_address[1]
+
+    def post(self, html):
+        body = json.dumps({"html": html, "title": "t", "lang": "en"}).encode()
+        client = socket.create_connection(("127.0.0.1", self.port))
+        client.sendall(b"POST /pdf HTTP/1.1\r\nHost: render\r\nContent-Type: application/json\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+        return client
+
+    def rendering(self):
+        deadline = time.monotonic() + 30
+        while not (self.workers and self.workers[-1].pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(self.workers, "no render started")
+        return self.workers[-1]
+
+    def stopped(self, worker):
+        deadline = time.monotonic() + 5
+        while worker.exitcode is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return worker.exitcode is not None
+
+    def get(self, path):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request("GET", path)
+        status = connection.getresponse().status
+        connection.close()
+        return status
+
+    def made(self):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        connection.request("POST", "/pdf", json.dumps({"html": "<p>next</p>", "title": "t", "lang": "en"}), {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        made = response.status, response.read()
+        connection.close()
+        return made
+
+    def test_a_render_whose_client_goes_away_stops_and_the_service_makes_the_next_pdf(self):
+        client = self.post(self.SLOW)
+        worker = self.rendering()
+        time.sleep(0.5)
+        client.close()
+
+        self.assertTrue(self.stopped(worker), "the render went on after its client went away")
+        self.assertEqual(worker.exitcode, -signal.SIGKILL)
+        self.assertEqual(self.get("/health"), 200)
+        status, pdf = self.made()
+        self.assertEqual(status, 200)
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+
+    def test_a_render_the_kernel_kills_answers_500_and_the_service_makes_the_next_pdf(self):
+        client = self.post(self.SLOW)
+        worker = self.rendering()
+        os.kill(worker.pid, signal.SIGKILL)
+        client.settimeout(10)
+        answer = client.recv(256)
+        client.close()
+
+        self.assertTrue(answer.startswith(b"HTTP/1.1 500 "), answer)
+        self.assertEqual(self.get("/health"), 200)
+        status, pdf = self.made()
+        self.assertEqual(status, 200)
+        self.assertTrue(pdf.startswith(b"%PDF-"))
 
 
 class Margins(unittest.TestCase):
@@ -104,6 +198,20 @@ class Margins(unittest.TestCase):
     def test_the_body_is_still_tagged(self):
         pdf = self.readable(server.render(self.HTML, "t", "en"))
         self.assertEqual(len(re.findall(rb"/S\s*/P\b", pdf)), 61)
+
+
+class DrawsOnce(unittest.TestCase):
+    def test_an_svg_placed_many_times_is_drawn_once_and_each_place_is_still_a_figure(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="1.5" fill="#fff" stroke="#000" stroke-width="0.3"/></svg>'
+        url = "data:image/svg+xml," + urllib.parse.quote(svg)
+        pages = "".join('<div class="p">' + "".join(f'<img alt="Table {p}-{n}" src="{url}" style="width: 8mm">' for n in range(30)) + "</div>" for p in range(2))
+        pdf = server.render("<style>@page { size: A6 } .p { break-after: page }</style>" + pages, "t", "en")
+        streams = [zlib.decompress(body) for body in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S)]
+        readable = b"\n".join([pdf, *streams])
+        self.assertEqual(len(re.findall(rb"/Type\s*/Page\b", readable)), 2)
+        self.assertEqual(sum(1 for stream in streams if re.search(rb" c\s", stream)), 1)
+        self.assertEqual(sum(stream.count(b" Do") for stream in streams), 60)
+        self.assertEqual(len(re.findall(rb"/S\s*/Figure\b", readable)), 60)
 
 
 if __name__ == "__main__":

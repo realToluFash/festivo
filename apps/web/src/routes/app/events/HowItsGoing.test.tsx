@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { HowItsGoing } from './HowItsGoing.tsx';
 
 const read = vi.hoisted(() => ({ now: null as unknown, again: vi.fn() }));
@@ -19,7 +20,7 @@ function going(): HowItsGoingRead {
   return {
     phase: 'on',
     course: { id: 'main', name: 'Mains' },
-    counts: { due: 10, served: 4, onTray: 2, kitchen: 1, toServe: 3, notHere: 2 },
+    counts: { due: 10, served: 4, onTray: 2, kitchen: 1, choice: 0, toServe: 3, notHere: 2 },
     sections: [
       {
         id: 'c',
@@ -72,6 +73,8 @@ function going(): HowItsGoingRead {
         readyIn: null,
         waiting: 1,
         heldUp: 18,
+        course: null,
+        runOut: null,
       },
       {
         key: 'bread',
@@ -82,6 +85,8 @@ function going(): HowItsGoingRead {
         readyIn: null,
         waiting: 0,
         heldUp: null,
+        course: null,
+        runOut: null,
       },
     ],
     alerts: [
@@ -119,7 +124,7 @@ beforeEach(() => {
 });
 
 const show = (online = true, onGoToTable = vi.fn()) =>
-  render(<HowItsGoing eventId="e1" online={online} onGoToTable={onGoToTable} />);
+  render(<HowItsGoing eventId="e1" online={online} onGoToTable={onGoToTable} onChoose={vi.fn()} />);
 
 describe('How it’s going (sc-34107)', () => {
   it('reads the course line, the four counts and Not here yet as the API worked them out', () => {
@@ -148,6 +153,20 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByText('1 left each')).toBeTruthy();
     expect(screen.getByText('Kunle Ajayi · Table 9 · 2 plates · Checked')).toBeTruthy();
     expect(screen.getByText('Bisi Lawal · No tray')).toBeTruthy();
+  });
+
+  it('lists each finished course under Earlier courses, and draws no card before one has finished', () => {
+    const { unmount } = show();
+
+    expect(screen.getByRole('region', { name: 'Earlier courses' })).toBeTruthy();
+    expect(screen.getByText('Starters · 10 of 10 served · 22 min')).toBeTruthy();
+
+    unmount();
+    read.now = { ...going(), earlier: [] };
+    const { container } = show();
+
+    expect(screen.queryByRole('heading', { name: 'Earlier courses' })).toBeNull();
+    expect(container.querySelector('.hg-grid')?.hasAttribute('data-first')).toBe(true);
   });
 
   it('says Held up with its minutes, and lists an item no station dishes under No station', () => {
@@ -265,6 +284,34 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByText('Nobody else is on Section A.')).toBeTruthy();
   });
 
+  it('closes Give to… and opens Team on the section when nobody else is on it', () => {
+    const now = going();
+    now.sections[1]!.waiters = now.sections[1]!.waiters.slice(0, 1);
+    read.now = now;
+    const give = vi.spyOn(api, 'giveServiceTray');
+    const onTeam = vi.fn();
+    render(
+      <HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onTeam={onTeam} onChoose={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Team' }));
+
+    expect(onTeam).toHaveBeenCalledExactlyOnceWith('a');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(give).not.toHaveBeenCalled();
+  });
+
+  it('offers no Team in Give to… while someone else is on the section', () => {
+    render(
+      <HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onTeam={vi.fn()} onChoose={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Team' })).toBeNull();
+  });
+
   it('picks the section Queue shows from the Sections card, marked with a tick and a word (sc-36033)', () => {
     const onSelect = vi.fn();
     render(
@@ -272,6 +319,7 @@ describe('How it’s going (sc-34107)', () => {
         eventId="e1"
         online
         onGoToTable={vi.fn()}
+        onChoose={vi.fn()}
         queue={{ selected: 'a', sections: ['a', 'c'], onSelect, panel: <p>The queue</p> }}
       />,
     );
@@ -286,5 +334,77 @@ describe('How it’s going (sc-34107)', () => {
 
     fireEvent.click(c);
     expect(onSelect).toHaveBeenCalledWith('c');
+  });
+
+  it('reads how many asked guests have chosen under a run-out alert (sc-59426)', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'runOut',
+        id: 'runOut:chicken',
+        item: { key: 'chicken', name: 'Chicken' },
+        course: { id: 'main', name: 'Mains' },
+        station: { id: 'g', name: 'Grill' },
+        waiting: 8,
+        asking: { chosen: 1, asked: 9 },
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    show();
+
+    expect(screen.getByText('1 of 9 guests have chosen at the table')).toBeTruthy();
+  });
+});
+
+describe('How it’s going in a narrow desk window (sc-156471)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'going.css');
+  const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);
+
+  it('stands in one column from 641 to 960 px, each card the full width', () => {
+    const grid = cssRule('.hg-grid', narrow);
+    expect(grid).toContain('flex-direction: column;');
+    expect(grid).toContain('align-items: stretch;');
+    expect(narrow).not.toMatch(/\border:|-reverse/u);
+  });
+
+  it('draws the cards in the order they are read: Sections, Queue, The kitchen', () => {
+    const { container } = render(
+      <HowItsGoing
+        eventId="e1"
+        online
+        onGoToTable={vi.fn()}
+        onChoose={vi.fn()}
+        queue={{ sections: ['a'], selected: 'a', onSelect: vi.fn(), panel: <p>Panel</p> }}
+      />,
+    );
+    const cards = [...container.querySelector('.hg-grid')!.children].map(
+      (card) => card.classList[card.classList.length - 1],
+    );
+    expect(cards).toEqual([
+      'hg-course',
+      'hg-sections',
+      'hg-queue',
+      'hg-kitchen',
+      'hg-alerts',
+      'hg-earlier',
+    ]);
+  });
+
+  it('sets the counts two by two up to 1056 px, an odd last one across both, and five in a row from 1057 (sc-157847)', () => {
+    const counts = mediaBlock('(40rem < width <= 66rem)', sheet);
+    expect(cssRule('.hg-counts', counts)).toContain('flex-direction: column;');
+    expect(cssRule('.hg-count-list', counts)).toContain('repeat(2, minmax(0, 1fr))');
+    expect(cssRule('.hg-count:last-child:nth-child(odd)', counts)).toContain(
+      'grid-column: 1 / -1;',
+    );
+    expect(cssRule('.hg-not-here', counts)).toContain('min-width: 0;');
+    expect(cssRule('.hg-count-list', narrow)).toBe('');
+  });
+
+  it('keeps a waiter’s words beside their initials above a phone', () => {
+    expect(cssRule('.hg-waiter-line', mediaBlock('(width > 40rem)', sheet))).toContain(
+      'flex-basis: min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));',
+    );
   });
 });

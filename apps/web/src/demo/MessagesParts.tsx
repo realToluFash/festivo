@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
 import {
   type Delivery,
   type Kind,
@@ -30,45 +31,6 @@ export function WhatsAppReach({ line }: { line: string }) {
       <span>{line}</span>
     </p>
   );
-}
-
-/** A delivery's shape, always beside its word: never colour alone. */
-export function DeliveryMark({ kind }: { kind: Delivery }) {
-  switch (kind) {
-    case 'delivered':
-    case 'sent':
-      return (
-        <span className={`mg-mark is-${kind}`} aria-hidden="true">
-          <Glyph name="tick" size={8} weight={3.6} />
-        </span>
-      );
-    case 'bounced':
-      return (
-        <span className="mg-mark is-bounced" aria-hidden="true">
-          <Glyph name="clear" size={8} weight={3.4} />
-        </span>
-      );
-    case 'unconfirmed':
-      return (
-        <span className="mg-mark is-unconfirmed" aria-hidden="true">
-          <Glyph name="question" size={12} weight={2.6} />
-        </span>
-      );
-    case 'held':
-      return (
-        <span className="mg-mark is-held" aria-hidden="true">
-          <Glyph name="clock" size={14} weight={2.4} />
-        </span>
-      );
-    case 'optout':
-      return (
-        <span className="mg-mark is-optout" aria-hidden="true">
-          <Glyph name="slash" size={14} weight={2.2} />
-        </span>
-      );
-    default:
-      return <span className={`mg-mark is-${kind}`} aria-hidden="true" />;
-  }
 }
 
 export function Meta({ bits, end = false }: { bits: readonly Bit[]; end?: boolean }) {
@@ -295,10 +257,12 @@ const BAR: Record<'reached' | Kind, string> = {
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'not-sent',
+  stopped: 'not-sent',
   notConfirmed: 'not-confirmed',
   optedOut: 'opted-out',
   none: 'none',
   cant: 'none',
+  noEmail: 'none',
 };
 
 const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
@@ -309,10 +273,12 @@ const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'notsent',
+  stopped: 'notsent',
   notConfirmed: 'unconfirmed',
   optedOut: 'optout',
   none: 'none',
   cant: 'none',
+  noEmail: 'none',
 };
 
 export function Legend({ reach }: { reach: Reach }) {

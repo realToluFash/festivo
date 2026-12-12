@@ -5,7 +5,19 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
+import { NEW_ORG } from './createOrg.ts';
 import { ManagedBanner } from './managed.tsx';
+import { CUBAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
+import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
+import { TermsLine } from './TermsLine.tsx';
+import { Notice as Refusal } from '../components/Notice.tsx';
+import {
+  type TermsAsk,
+  type TermsMode,
+  TERMS_REFUSED,
+  linedAtOpening,
+  refusesFirst,
+} from './termsAtFounding.ts';
 import {
   type Answer,
   Answers,
@@ -467,6 +479,25 @@ export type Arrival = 'Google' | 'Apple';
 /** What the page offers before the organisation fields: the company at the address's domain, or an invitation. */
 export type Offer = 'company' | 'invitation';
 
+/** The page's own states for sc-150522, a name typed and the Terms not published yet, and sc-158263's press that did not accept the Terms in force. */
+const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode; ask?: TermsAsk }> = {
+  'terms-typed': { organisation: NEW_ORG.name, terms: 'line' },
+  'terms-unpublished': { organisation: NEW_ORG.name, terms: 'unpublished' },
+  'terms-changed': { organisation: NEW_ORG.name, terms: 'line', ask: 'changed' },
+  'terms-missing': { organisation: NEW_ORG.name, terms: 'line', ask: 'missing' },
+  'terms-refused': { organisation: NEW_ORG.name, terms: 'line', ask: 'refused' },
+};
+
+/** sc-150613's states, on Cuba since sc-158854: opened in a Spanish (Cuba) browser, Save and continue pressed there, and pressed with a blank organisation name and a short number too (three lines at once, frame 19). */
+const NOT_AVAILABLE_STATES: Record<string, { saved: boolean; three?: boolean }> = {
+  'country-not-available': { saved: false },
+  'country-not-available-saved': { saved: true },
+  'country-not-available-three': { saved: true, three: true },
+};
+
+const SHORT_NUMBER = '7400 12';
+const SHORT_ANYWHERE = '7400';
+
 const DOMAIN = SAMPLE.email.split('@')[1] ?? '';
 
 /** sc-68's "You are not in an organisation", where a managed sign-up with nothing to join ends. */
@@ -478,6 +509,7 @@ export function Details({
   arrival,
   offer: offered,
   managed = false,
+  accepted = false,
 }: {
   state: string;
   flow: Flow;
@@ -485,30 +517,56 @@ export function Details({
   offer?: Offer;
   /** The address's organisation manages it (sc-563): nothing offers to start another. */
   managed?: boolean;
+  /** The waiting invitation already accepted on this page: saving founds nothing (sc-150522). */
+  accepted?: boolean;
 }) {
   const navigate = useNavigate();
   const refusedAtOpening = state === 'refused';
   const [offer, setOffer] = useState<Offer | 'declined' | null>(offered ?? null);
   const [pressed, setPressed] = useState<Answer | null>(null);
+  const opening = TERMS_STATES[state];
+  const refusedHere = NOT_AVAILABLE_STATES[state];
+  const three = refusedHere?.three === true;
   const [name, setName] = useState(flow.name);
-  const [organisation, setOrganisation] = useState('');
-  const [country, setCountry] = useState<string>(SAMPLE.country);
-  const [phone, setPhone] = useState(() =>
-    followCountry({ code: '', picked: false }, SAMPLE.country),
+  const [organisation, setOrganisation] = useState(
+    opening?.organisation ?? (refusedHere?.saved === true && !three ? SAMPLE.organisation : ''),
   );
-  const [number, setNumber] = useState(refusedAtOpening ? '7400 12' : '');
+  const termsAsk = opening?.ask ?? null;
+  const [lined, setLined] = useState(linedAtOpening(termsAsk));
+  const [refused, setRefused] = useState(termsAsk === 'refused');
+  const refuses = useRef(refusesFirst(termsAsk));
+  const terms = opening?.terms ?? 'line';
+  const [startedOn] = useState(() =>
+    startingCountry(refusedHere == null ? navigator.languages : CUBAN_BROWSER, SAMPLE.country),
+  );
+  const [country, setCountry] = useState<string>(startedOn);
+  const [chosen, setChosen] = useState(false);
+  const [phone, setPhone] = useState(() => followCountry({ code: '', picked: false }, startedOn));
+  const [number, setNumber] = useState(
+    refusedAtOpening ? SHORT_NUMBER : three ? SHORT_ANYWHERE : '',
+  );
   const [lines, setLines] = useState(() =>
-    refusedAtOpening ? detailsLines(name, '', '7400 12', SAMPLE.country) : {},
+    refusedAtOpening
+      ? detailsLines(name, '', SHORT_NUMBER, SAMPLE.country)
+      : three
+        ? detailsLines(flow.name, '', SHORT_ANYWHERE, startedOn)
+        : {},
   );
   const [busy, after] = useBusy();
+  const founds = !managed && !accepted && offer !== 'company';
+  const termsShown = founds && terms === 'line' && lined;
   const nameField = useRef<HTMLInputElement>(null);
   const organisationField = useRef<HTMLInputElement>(null);
+  const countryField = useRef<HTMLSelectElement>(null);
   const numberField = useRef<HTMLInputElement>(null);
+  const countryLine = founds ? notAvailableLine(country) : null;
 
   useEffect(() => {
     if (refusedAtOpening) organisationField.current?.focus();
+    if (three) organisationField.current?.focus();
+    else if (refusedHere?.saved === true) countryField.current?.focus();
     if (arrival != null && nameField.current?.value === '') nameField.current.focus();
-  }, [refusedAtOpening, arrival]);
+  }, [refusedAtOpening, arrival, refusedHere, three]);
 
   function ask(): void {
     if (busy) return;
@@ -539,17 +597,20 @@ export function Details({
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (busy || offer === 'company') return;
+    setRefused(false);
 
-    const found = detailsLines(name, managed ? null : organisation, number, phone.code);
+    const found = detailsLines(name, founds ? organisation : null, number, phone.code);
     setLines(found);
     const first =
       found.name != null
         ? nameField
         : found.organisation != null
           ? organisationField
-          : found.number != null
-            ? numberField
-            : null;
+          : countryLine != null
+            ? countryField
+            : found.number != null
+              ? numberField
+              : null;
     if (first != null) {
       first.current?.focus();
       return;
@@ -557,6 +618,12 @@ export function Details({
 
     const landing = managed ? NO_ORGANISATION : undefined;
     after(() => {
+      if (founds && terms === 'line' && refuses.current) {
+        refuses.current = false;
+        setLined(true);
+        setRefused(true);
+        return;
+      }
       if (number.trim() === '') {
         void navigate(landing ?? '/demo/today');
         return;
@@ -610,7 +677,8 @@ export function Details({
             />
           ) : (
             <>
-              {offer === 'invitation' && (
+              {accepted && <AcceptedInvitation />}
+              {offer === 'invitation' && !accepted && (
                 <WaitingInvitation
                   pressed={pressed}
                   held={busy && pressed == null}
@@ -625,7 +693,7 @@ export function Details({
 
               {managed ? (
                 <ManagedBanner level={3} way={false} />
-              ) : (
+              ) : accepted ? null : (
                 <>
                   <div className={fieldClass(lines.organisation != null)}>
                     <label htmlFor="organisation">Organisation name</label>
@@ -653,14 +721,18 @@ export function Details({
                     )}
                   </div>
 
-                  <div className="demo-field">
+                  <div className={fieldClass(countryLine != null)}>
                     <label htmlFor="country">Country</label>
                     <select
+                      ref={countryField}
                       className="demo-input demo-select"
                       id="country"
                       value={country}
+                      aria-invalid={countryLine != null}
+                      aria-describedby={countryLine == null ? undefined : 'country-line'}
                       onChange={(event) => {
                         setCountry(event.target.value);
+                        setChosen(true);
                         setPhone((was) => followCountry(was, event.target.value));
                       }}
                     >
@@ -670,6 +742,9 @@ export function Details({
                         </option>
                       ))}
                     </select>
+                    {countryLine != null && (
+                      <NotAvailableLine id="country-line" line={countryLine} announce={chosen} />
+                    )}
                   </div>
                 </>
               )}
@@ -698,14 +773,19 @@ export function Details({
         </div>
 
         {offer !== 'company' && (
-          <button
-            className="button button-primary demo-wide"
-            type="submit"
-            aria-busy={busy && pressed == null}
-            {...offButton(pressed != null)}
-          >
-            {busy && pressed == null ? 'Saving…' : 'Save and continue'}
-          </button>
+          <div className="tf-close">
+            {refused && <Refusal kind="attention">{TERMS_REFUSED}</Refusal>}
+            {termsShown && <TermsLine id="terms-line" />}
+            <button
+              className="button button-primary demo-wide"
+              type="submit"
+              aria-busy={busy && pressed == null}
+              aria-describedby={termsShown ? 'terms-line' : undefined}
+              {...offButton(pressed != null)}
+            >
+              {busy && pressed == null ? 'Saving…' : 'Save and continue'}
+            </button>
+          </div>
         )}
       </form>
     </BoardPage>
@@ -791,6 +871,21 @@ function WaitingInvitation({
         <Answers pressed={pressed} held={held} onAnswer={onAnswer} sized />
       </div>
       <OrLine words="Or start your own organisation" />
+    </section>
+  );
+}
+
+/** The invitation accepted on the page, as the product leaves it: joined, and Save and continue goes there; no organisation to name. */
+function AcceptedInvitation() {
+  return (
+    <section className="demo-offer" aria-labelledby="invitations-heading">
+      <div className="demo-offer-intro">
+        <h2 id="invitations-heading">Invitations</h2>
+        <p className="demo-muted">You do not need to start an organisation now.</p>
+      </div>
+      <div className="demo-invitation">
+        <Organisation line={`Joined · ${SAMPLE.role}`} until="Save and continue takes you there." />
+      </div>
     </section>
   );
 }

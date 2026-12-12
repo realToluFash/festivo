@@ -42,10 +42,10 @@ final class HowItsGoingTest extends ServiceTestCase
         $this->arrive('Adaeze Obi', 'Bola Ade', 'Chidi Eze', 'Dayo Ola');
         $this->fire();
 
-        self::assertSame(['due' => 4, 'served' => 0, 'onTray' => 0, 'kitchen' => 0, 'toServe' => 4, 'notHere' => 1], $this->counts(), 'Ese is not here yet');
+        self::assertSame(['due' => 4, 'served' => 0, 'onTray' => 0, 'kitchen' => 0, 'choice' => 0, 'toServe' => 4, 'notHere' => 1], $this->counts(), 'Ese is not here yet');
 
         $this->itemState('plantain', 'preparing');
-        self::assertSame(['due' => 4, 'served' => 0, 'onTray' => 0, 'kitchen' => 4, 'toServe' => 0, 'notHere' => 1], $this->counts(), 'all four are held');
+        self::assertSame(['due' => 4, 'served' => 0, 'onTray' => 0, 'kitchen' => 4, 'choice' => 0, 'toServe' => 0, 'notHere' => 1], $this->counts(), 'all four are held');
 
         $order = Type\string()->coerce($this->orderOf('Adaeze Obi')['id']);
         $this->put('/plates/' . $order . '/choice', ['choice' => 'whatsReadyNow']);
@@ -61,7 +61,7 @@ final class HowItsGoingTest extends ServiceTestCase
         self::assertSame(['kitchen' => 4, 'served' => 0], self::some($this->counts(), 'kitchen', 'served'), 'the plantain owed To follow is still Preparing');
 
         $this->itemState('plantain', 'ready');
-        self::assertSame(['due' => 4, 'served' => 0, 'onTray' => 0, 'kitchen' => 0, 'toServe' => 4, 'notHere' => 1], $this->counts(), 'Adaeze is owed her plantain');
+        self::assertSame(['due' => 4, 'served' => 0, 'onTray' => 0, 'kitchen' => 0, 'choice' => 0, 'toServe' => 4, 'notHere' => 1], $this->counts(), 'Adaeze is owed her plantain');
 
         self::assertSame(4, Iter\reduce(Vec\values(self::some($this->counts(), 'served', 'onTray', 'kitchen', 'toServe')), static fn (int $sum, int $n): int => $sum + $n, 0));
     }

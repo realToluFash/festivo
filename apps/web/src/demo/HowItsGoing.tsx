@@ -26,6 +26,7 @@ import {
   openingView,
   pause,
   people,
+  queueOf,
   sectionName,
   sectionOrder,
   seed,
@@ -34,6 +35,8 @@ import {
   waitersOn,
 } from './howItsGoing.ts';
 import './howItsGoing.css';
+import { QueueBody } from './Queue.tsx';
+import { goOnline, type QueueState, select as selectQueue } from './queue.ts';
 import { AskCount, RunOutPanel } from './RunOutPanel.tsx';
 import { RunOutRoom } from './RunOutRoom.tsx';
 import {
@@ -63,6 +66,8 @@ import {
   HOURGLASS_GLYPH,
 } from './serviceGlyphs.ts';
 
+const TICK_GLYPH = ['M20 6 9 17l-5-5'];
+
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 
 type View = 'going' | 'plan' | 'list';
@@ -91,6 +96,7 @@ export function HowItsGoingPage() {
 
 function HowItsGoing({ name }: { name: ServiceStateName }) {
   const [state, setState] = useState(() => seed(name));
+  const [queue, setQueue] = useState(() => queueOf(name));
   const [view, setView] = useState<View>(() => openingView(name));
   const [note, setNote] = useState('');
   const focusTo = useRef('');
@@ -216,9 +222,20 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
                 </section>
               )
             ) : !state.started ? (
-              <NotStarted note={note} setNote={setNote} />
+              <>
+                <NotStarted note={note} setNote={setNote} />
+                {queue != null && <QueueBody state={queue} onChange={setQueue} withList />}
+              </>
             ) : (
-              <Going state={state} act={act} note={note} setNote={setNote} choose={choose} />
+              <Going
+                state={state}
+                act={act}
+                queue={queue}
+                setQueue={setQueue}
+                note={note}
+                setNote={setNote}
+                choose={choose}
+              />
             )}
           </div>
         </main>
@@ -243,6 +260,9 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
       <div className="visually-hidden" aria-live="polite">
         {ro?.say ?? ''}
       </div>
+      <div className="visually-hidden" aria-live="polite">
+        {queue?.say ?? ''}
+      </div>
       <section className="hig-demo" aria-labelledby="hig-demo-heading">
         <h2 id="hig-demo-heading" className="hig-label">
           Try it · the board’s own switches, not in the product
@@ -253,6 +273,7 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
             type="button"
             onClick={() => {
               act(seed(name));
+              setQueue(queueOf(name));
               setView(openingView(name));
             }}
           >
@@ -261,15 +282,16 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
           <button
             className="button demo-dense"
             type="button"
-            onClick={() =>
+            onClick={() => {
               act({
                 ...state,
                 online: !state.online,
                 refused: '',
                 say: '',
                 runOut: ro == null ? null : { ...ro, refused: '' },
-              })
-            }
+              });
+              if (queue != null) setQueue(goOnline(queue, !state.online));
+            }}
           >
             {state.online ? 'Go offline' : 'Back online'}
           </button>
@@ -362,12 +384,16 @@ function NotStarted({ note, setNote }: { note: string; setNote: (n: string) => v
 function Going({
   state,
   act,
+  queue,
+  setQueue,
   note,
   setNote,
   choose,
 }: {
   state: ServiceState;
   act: (next: ServiceState) => void;
+  queue: QueueState | null;
+  setQueue: (next: QueueState) => void;
   note: string;
   setNote: (n: string) => void;
   choose: (from: 'choose' | 'kitchen') => void;
@@ -401,7 +427,10 @@ function Going({
       {ro != null && ro.refused !== '' && !ro.panel && (
         <RunOutRefused ro={ro} online={state.online} />
       )}
-      <div className="hig-grid">
+      <div
+        className={s.earlier.length > 0 ? 'hig-grid' : 'hig-grid hig-grid-first'}
+        data-queue={queue != null || undefined}
+      >
         <section className="hig-card hig-course" aria-labelledby="hig-course-line">
           <h2 id="hig-course-line" className="hig-course-line">
             {c.served} of {c.due} guests have had {c.name}
@@ -432,13 +461,28 @@ function Going({
           <h2 id="hig-sections-heading" className="hig-card-title">
             Sections
           </h2>
-          <p className="hig-meta">Nobody on it first, then the most left each.</p>
+          <p className="hig-meta">
+            Sections with nobody first, then the most left for each person.
+          </p>
           <ul className="hig-rows">
             {[...s.sections].sort(sectionOrder).map((sec) => (
-              <SectionRow key={sec.id} sec={sec} state={state} act={act} />
+              <SectionRow
+                key={sec.id}
+                sec={sec}
+                state={state}
+                act={act}
+                selected={queue == null ? null : sec.id === queue.selected}
+                onSelect={() => queue != null && setQueue(selectQueue(queue, sec.id))}
+              />
             ))}
           </ul>
         </section>
+
+        {queue != null && (
+          <div className="hig-queue">
+            <QueueBody state={queue} onChange={setQueue} withList={false} />
+          </div>
+        )}
 
         <section className="hig-card hig-kitchen" aria-labelledby="hig-kitchen-heading">
           <h2 id="hig-kitchen-heading" className="hig-card-title" tabIndex={-1}>
@@ -500,18 +544,20 @@ function Going({
           )}
         </section>
 
-        <section className="hig-card hig-earlier" aria-labelledby="hig-earlier-heading">
-          <h2 id="hig-earlier-heading" className="hig-card-title">
-            Earlier courses
-          </h2>
-          <ul className="hig-rows">
-            {s.earlier.map((e) => (
-              <li key={e.course} className="hig-earlier-row">
-                {e.course} · {e.served} of {e.due} served · {e.minutes} min
-              </li>
-            ))}
-          </ul>
-        </section>
+        {s.earlier.length > 0 && (
+          <section className="hig-card hig-earlier" aria-labelledby="hig-earlier-heading">
+            <h2 id="hig-earlier-heading" className="hig-card-title">
+              Earlier courses
+            </h2>
+            <ul className="hig-rows">
+              {s.earlier.map((e) => (
+                <li key={e.course} className="hig-earlier-row">
+                  {e.course} · {e.served} of {e.due} served · {e.minutes} min
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </>
   );
@@ -521,15 +567,21 @@ function SectionRow({
   sec,
   state,
   act,
+  selected,
+  onSelect,
 }: {
   sec: Section;
   state: ServiceState;
   act: (next: ServiceState) => void;
+  /** Whether Queue shows this section; null when Queue is not on the page. */
+  selected: boolean | null;
+  onSelect: () => void;
 }) {
   const nobody = sec.people === 0;
+  const title = `${sec.name} · ${people(sec.people)}`;
 
   return (
-    <li className="hig-section">
+    <li className="hig-section" data-selected={selected === true || undefined}>
       <span className="hig-tile" data-nobody={nobody || undefined} aria-hidden="true">
         {sec.id}
       </span>
@@ -537,9 +589,25 @@ function SectionRow({
         <div className="hig-section-head">
           <div className="hig-section-words">
             <div className="hig-title">
-              <strong>
-                {sec.name} · {people(sec.people)}
-              </strong>
+              {selected == null ? (
+                <strong>{title}</strong>
+              ) : (
+                <button
+                  className="hig-select"
+                  type="button"
+                  aria-pressed={selected}
+                  aria-label={`Show ${sec.name} in Queue`}
+                  onClick={onSelect}
+                >
+                  {title}
+                </button>
+              )}
+              {selected === true && (
+                <span className="hig-chip hig-selected">
+                  <Glyph paths={TICK_GLYPH} size={12} />
+                  Selected
+                </span>
+              )}
               {nobody && (
                 <span className="hig-chip">
                   <Glyph paths={NOBODY_GLYPH} size={12} />

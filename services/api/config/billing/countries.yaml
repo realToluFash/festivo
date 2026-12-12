@@ -48,12 +48,33 @@ countries:
     CA: { currency: USD, tax_name: gst, with_tax: false, tax_id: true, sold: true }
     NG: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
     US: { currency: USD, tax_name: sales_tax, with_tax: false, tax_id: false, sold: true }
-    # Not sold to: the countries under comprehensive sanctions. Paddle blocks these and names no
-    # list of its own (developer.paddle.com, "Supported countries"); its GET /countries, read
-    # with the live key, says which others it does not sell to.
+    # Not sold to, and no organisation is founded in or moved to one (sc-158854): the countries
+    # under comprehensive sanctions, and those on Paddle's help-centre list, "Which countries are
+    # supported by Paddle?", under "Unsupported Countries", read on 12 Dec 2026. The Netherlands
+    # Antilles are CW, SX and BQ. Its GET /countries, read with the live key, says which others
+    # it does not sell to.
     BY: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
     CU: { currency: USD, tax_name: sales_tax, with_tax: true, tax_id: false, sold: false }
     IR: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
     KP: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
     RU: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
     SY: { currency: USD, tax_name: sales_tax, with_tax: true, tax_id: false, sold: false }
+    AF: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    AQ: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    MM: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    CF: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    CD: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    HT: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    IQ: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    LY: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    ML: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    NI: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SO: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SS: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SD: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    VE: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    YE: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    ZW: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    CW: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    SX: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
+    BQ: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }

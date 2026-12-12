@@ -1,6 +1,7 @@
 import { readerTag } from './guest.ts';
 import { type Category } from './vendors.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
+import { BUDGET_WORDS } from './budgetWords.ts';
 
 /** Budget A's sample (budget-a-spec.md §1): the wedding as Guests A counts it, in pounds, read on Tue, Nov 3 at 09:41 London time. */
 export const BUDGET_EVENT = 'evt-wed-4';
@@ -110,7 +111,7 @@ export function categoriesOf(lines: readonly CostLine[] = COST_LINES): Category[
 
 const minus = (text: string): string => text.replace('-', '−');
 
-/** A row's, a field's or a payment's amount, in the minor unit, so the rows add up exactly (pm, 7 Nov 2026). */
+/** An amount as typed, quoted or paid, in the minor unit; summaries and cost rows use `whole()` (sc-85). */
 export function money(minor: number, currency = CURRENCY, locale = LOCALE): string {
   return minus(new Intl.NumberFormat(locale, { style: 'currency', currency }).format(minor / 100));
 }
@@ -135,8 +136,17 @@ export function moneyRange(low: number, high: number): string {
   return low === high ? money(low) : `${money(low)} to ${money(high)}`;
 }
 
+/** As printed: two amounts that round to the same whole figure are one figure (sc-149071). */
+export function oneFigure(low: number, high: number): boolean {
+  return whole(low) === whole(high);
+}
+
 export function wholeRange(low: number, high: number): string {
-  return low === high ? whole(low) : `${whole(low)} to ${whole(high)}`;
+  return oneFigure(low, high) ? whole(low) : `${whole(low)} to ${whole(high)}`;
+}
+
+export function figureLine(low: number, high: number): string {
+  return oneFigure(low, high) ? BUDGET_WORDS.repliesDoNot : BUDGET_WORDS.rangeLine;
 }
 
 export function shortDay(day: string, locale = LOCALE): string {

@@ -46,6 +46,7 @@ import {
   cardSentence,
   dayWords,
   dueSoonestFirst,
+  figureLine,
   planRows,
   rangeWords,
   staleOf,
@@ -59,9 +60,10 @@ import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { PaneBell } from '../BellButton.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
-import { OverFrame } from '../FrameOverlay.tsx';
+import { OverTabs } from '../FrameOverlay.tsx';
 import { readOut } from '../ReadOut.tsx';
 import type { PageBack } from '../messages/EventMessages.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
@@ -387,10 +389,11 @@ export function EventBudget({
   }, [dueAsked]);
 
   const heading = (
-    <View style={styles.heading}>
+    <View style={[styles.heading, !phone && styles.tabletHeading]}>
       <View style={styles.titleRow}>
         <BodyTitle
           size={PAGE_TITLE}
+          line={1.12}
           accessibilityRole="header"
           ref={titleRef}
           style={[pageTitle, styles.grow]}
@@ -401,7 +404,10 @@ export function EventBudget({
               ? t('eventBudget.payers.title')
               : (openPayer?.name ?? page.name)}
         </BodyTitle>
-        {seen.kind === 'shown' && seen.live && <LiveMark word={t('eventBudget.liveMark')} />}
+        {seen.kind === 'shown' && seen.live && seen.liveMark === true && (
+          <LiveMark word={t('eventBudget.liveMark')} />
+        )}
+        <PaneBell />
       </View>
       {phone && onTab && (
         <Text size={15} weight="medium" style={styles.secondary}>
@@ -413,23 +419,19 @@ export function EventBudget({
 
   const bar =
     phone && openPayer != null && ['first', 'again'].includes(sends.offer(openPayer)) ? (
-      <OverFrame covers={false}>
+      <OverTabs>
         <View
           style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
           onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
         >
           <SendBar sends={sends} payer={openPayer} />
         </View>
-      </OverFrame>
+      </OverTabs>
     ) : null;
 
   return (
     <>
-      <Screen
-        key={pageKey}
-        edges={bodyEdges(kind)}
-        contentStyle={phone ? styles.phone : styles.tablet}
-      >
+      <Screen key={pageKey} edges={bodyEdges(kind)} contentStyle={styles[kind]}>
         {heading}
         {seen.kind === 'shown' && (onTab ? news?.words : news?.payers.words) != null && (
           <LiveLine words={(onTab ? news?.words : news?.payers.words) ?? ''} />
@@ -763,7 +765,7 @@ function BudgetCard({
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
-      <OnCard text={t('eventBudget.rangeLine')} />
+      <OnCard text={figureLine(t, budget, locale)} />
       {says != null && <OnCard text={says} strong />}
     </SummaryCard>
   );
@@ -1116,13 +1118,20 @@ const styles = StyleSheet.create({
     left: tokens.spaceXxl,
     right: tokens.spaceXxl,
   },
-  tablet: {
+  tabletPortrait: {
     gap: 18,
-    paddingHorizontal: tokens.space4xl,
-    paddingTop: tokens.spaceXl,
+    paddingHorizontal: tokens.space5xl,
+    paddingTop: tokens.space3xl,
+    paddingBottom: tokens.space6xl,
+  },
+  tabletLandscape: {
+    gap: 18,
+    paddingHorizontal: 30,
+    paddingTop: 26,
     paddingBottom: tokens.space6xl,
   },
   heading: { gap: tokens.spaceXxs },
+  tabletHeading: { paddingTop: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },

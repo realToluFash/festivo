@@ -8,6 +8,7 @@ use App\Domain\Service\FloorRead;
 use App\Domain\Service\GuestRequests;
 use App\Domain\Service\Model\Expected;
 use App\Domain\Service\QuickWords;
+use App\Domain\Service\RunOuts;
 use App\Domain\Service\ServiceRead;
 use App\Domain\Service\ServiceSteps;
 use App\Domain\Service\ServiceTaps;
@@ -61,6 +62,7 @@ final readonly class ServiceController
         private KitchenStationList $kitchenStationList,
         private GuestRequests $guestRequests,
         private QuickWords $quickWords,
+        private RunOuts $runOuts,
     ) {
     }
 
@@ -180,6 +182,68 @@ final readonly class ServiceController
         return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
             $body = Input::body($request, Type\shape(['item' => Type\string(), 'state' => Type\backed_enum(ItemState::class), 'readyIn' => Type\optional(Type\nullable(Type\int())), 'expected' => self::expectedShape()]));
             $this->serviceSteps->markItem($course, $body['item'], $body['state'], $body['readyIn'] ?? null, self::expected($body, 'item'), $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course);
+        });
+    }
+
+    /** An item run out, marked available again: at its station, or on the choice panel with service.manage (sc-59384). */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/available', name: 'service_item_available', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function available(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'expected' => self::expectedShape()]));
+            $this->serviceSteps->markAvailable($course, $body['item'], $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course);
+        });
+    }
+
+    /** The choice panel for an item run out (sc-59384), for service.manage. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/choices', name: 'service_item_choices', methods: ['GET'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function choices(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        $this->grants($course->getEvent())->require(Permission::ServiceManage);
+
+        return new JsonResponse($this->runOuts->panel($course, $request->query->getString('item')));
+    }
+
+    /** What guests get in place of an item run out (sc-59384): `with` an item of the course or null for without; `guest` for one guest, or none for everyone it covers. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/replacements', name: 'service_item_replace', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function replace(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'with' => Type\nullable(Type\string()), 'guest' => Type\optional(Type\nullable(Type\string())), 'expected' => self::expectedShape()]));
+            $changed = $this->serviceSteps->replace($course, $body['item'], $body['with'], $body['guest'] ?? null, $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course, extra: ['changed' => $changed]);
+        });
+    }
+
+    /** Guests asked at their tables what they have in place of an item run out (sc-59426): `guest` for one guest, or none for each guest waiting, and the ask stands. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/asks', name: 'service_item_ask', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function ask(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'guest' => Type\optional(Type\nullable(Type\string())), 'expected' => self::expectedShape()]));
+            $asked = $this->serviceSteps->ask($course, $body['item'], $body['guest'] ?? null, $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course, extra: ['asked' => $asked]);
+        });
+    }
+
+    /** A guest's answer at their table (sc-59426), or a change to it: `with` an item of the course, or null for without. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/answers', name: 'service_item_answer', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function answer(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'guest' => Type\string(), 'with' => Type\nullable(Type\string()), 'expected' => self::expectedShape()]));
+            $this->serviceSteps->answer($course, $body['item'], $body['guest'], $body['with'], $this->grants($course->getEvent()), $this->user());
 
             return $this->answered($course);
         });

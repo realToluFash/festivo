@@ -32,6 +32,10 @@ export function columnOrder(
   ];
 }
 
+export function alertsWidth(shape: Exclude<RoomShape, 'phone'>): number | undefined {
+  return shape === 'side' ? 320 : undefined;
+}
+
 export interface ViewsA11y {
   row: 'tablist' | undefined;
   role: 'tab' | 'togglebutton';
@@ -55,4 +59,12 @@ export function offlineLines(
   const inCard = shape === 'column' && cardOpen;
 
   return { page: inCard ? 'quiet' : 'said', card: inCard };
+}
+
+/** The narrowest a List column may be: its widest word as drawn, rounded up a whole point, so a word wraps between words and is never cut inside one, as the demo's table keeps it (sc-114849). */
+export function columnFloor(
+  words: readonly string[],
+  widths: Readonly<Record<string, number>>,
+): number {
+  return Math.ceil(Math.max(0, ...words.map((word) => widths[word] ?? 0))) + 1;
 }

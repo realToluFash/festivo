@@ -92,4 +92,61 @@ describe('a stack of pills (sc-140932)', () => {
 
     expect(clearStack([inner, outer], 30, 22, [{ x: 0, y: 70, w: 50, h: 16 }])).toBe(1);
   });
+
+  it('grows down from a bottom place, a pill lower than the one inside it (#144101)', () => {
+    const at = (x: number, y: number) => [
+      { x, y: y - 40 },
+      { x: x + 40, y: y - 40 },
+      { x, y },
+      { x: x + 40, y },
+    ];
+
+    expect(stackPlaces([at(10, 100), at(6, 104), at(2, 108)], 2, 22)).toEqual([
+      { x: 10, y: 100 },
+      { x: 6, y: 124 },
+      { x: 2, y: 148 },
+    ]);
+  });
+
+  it('passes over a place that would cut a pill at the canvas’s edge, as it does one covering a word (#144101)', () => {
+    const at = (x: number, y: number) => [
+      { x, y: y - 40 },
+      { x: x + 40, y: y - 40 },
+      { x, y },
+      { x: x + 40, y },
+    ];
+    const stack = [at(10, 60), at(6, 64), at(2, 68)];
+    const canvas = { x: 0, y: 0, w: 800, h: 600 };
+
+    expect(clearStack(stack, 30, 22, [])).toBe(0);
+    expect(clearStack(stack, 30, 22, [], canvas)).toBe(2);
+    expect(clearStack(stack, 30, 22, [{ x: 0, y: 0, w: 800, h: 72 }], canvas)).toBe(2);
+  });
+});
+
+describe('a stack measured off the canvas by its edges (sc-152731)', () => {
+  const canvas = { x: -0.3, y: 0.3, w: 400.1, h: 300.3 };
+  const off = { x: 12.3, y: -40 };
+  const clean = { x: 33.3, y: 100.1 };
+
+  it('takes bottom left when it is wholly on the canvas at a fractional pan', () => {
+    const one = [off, off, { x: 12.3, y: 100.1 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('counts a pill whose edge lies on the canvas’s edge as on it', () => {
+    const one = [off, off, { x: 12.3, y: 0.3 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('still counts the part of a pill past the canvas’s edge', () => {
+    const one = [
+      { x: -10.3, y: 100.1 },
+      { x: -4.3, y: 100.1 },
+    ];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(1);
+  });
 });

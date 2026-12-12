@@ -16,6 +16,9 @@ export const AW = {
   lookedAtNothing: 'nothing from this event',
   unseen: 'a guest you can’t see',
   working: (duration: string) => `Working… ${duration}`,
+  stop: 'Stop',
+  stopped: 'Stopped',
+  cutOff: 'The answer was cut off.',
   busy: 'The assistant is busy right now. Your question has been kept.',
   refused: 'The assistant cannot answer that.',
   failed: 'The assistant could not answer. Your question has been kept.',
@@ -95,10 +98,14 @@ export type Part =
 export type Block =
   { kind: 'para'; parts: readonly Part[] } | { kind: 'list'; items: readonly (readonly Part[])[] };
 
+/** sc-3988: how a turn ended. A turn stopped or cut off keeps the text already shown, and no Looked at, since that event comes after the text. */
+export type TurnEnd = 'stopped' | 'cutOff';
+
 export interface Turn {
   question: string;
   blocks: readonly Block[];
   lookedAt: readonly string[];
+  end?: TurnEnd;
 }
 
 /** A guest reference (sc-3984's g7) reads as the guest's name, or as "a guest you can't see" when it does not resolve for this person or this conversation never issued it. */
@@ -116,6 +123,74 @@ export function spokenOf(turn: Turn, issued: Readonly<Record<string, string>>): 
   );
 
   return [...lines, `${AW.lookedAt} ${lookedAt(turn.lookedAt).join(' · ')}`].join(' ');
+}
+
+function wordsOf(part: Part): readonly string[] {
+  return part.kind === 'text' ? (part.text.match(/\S+\s*/g) ?? []) : [''];
+}
+
+function partWords(part: Part): number {
+  return wordsOf(part).length;
+}
+
+/** sc-3988: the answer's length in words, a guest or an area link counting as one, since it arrives whole. */
+export function wordsIn(turn: Turn): number {
+  return turn.blocks.reduce(
+    (sum, block) =>
+      sum +
+      (block.kind === 'para'
+        ? block.parts.reduce((n, part) => n + partWords(part), 0)
+        : block.items.reduce((n, item) => n + item.reduce((m, part) => m + partWords(part), 0), 0)),
+    0,
+  );
+}
+
+/** The first `words` words of an answer as they were written: blocks and list items not reached yet are not there at all, and Looked at waits for its own event. */
+export function partOf(turn: Turn, words: number): Turn {
+  let left = Math.max(0, Math.floor(words));
+  const cut = (parts: readonly Part[]): Part[] => {
+    const kept: Part[] = [];
+    for (const part of parts) {
+      if (left <= 0) break;
+      const all = wordsOf(part);
+      if (part.kind !== 'text' || all.length <= left) {
+        kept.push(part);
+        left -= all.length;
+      } else {
+        kept.push({ kind: 'text', text: all.slice(0, left).join('').trimEnd() });
+        left = 0;
+      }
+    }
+    return kept;
+  };
+  const blocks: Block[] = [];
+  for (const block of turn.blocks) {
+    if (left <= 0) break;
+    if (block.kind === 'para') {
+      blocks.push({ kind: 'para', parts: cut(block.parts) });
+      continue;
+    }
+    const items: Part[][] = [];
+    for (const item of block.items) {
+      if (left <= 0) break;
+      items.push(cut(item));
+    }
+    blocks.push({ kind: 'list', items });
+  }
+
+  return { question: turn.question, blocks, lookedAt: [] };
+}
+
+/** Stop, or a stream that drops: the words already shown stay, marked with how it ended, and nothing more is added. */
+export function endedAt(turn: Turn, words: number, end: TurnEnd): Turn {
+  return { ...partOf(turn, words), end };
+}
+
+/** What the live region says once a turn ends: the finished answer once (WCAG 2.2 §4.1.3), never its fragments, or how it ended. */
+export function spokenAtEnd(turn: Turn, issued: Readonly<Record<string, string>>): string {
+  if (turn.end === 'stopped') return AW.stopped;
+  if (turn.end === 'cutOff') return AW.cutOff;
+  return spokenOf(turn, issued);
 }
 
 export function messagesIn(turns: readonly Turn[], toolTurns = 0): number {
@@ -226,6 +301,7 @@ export const OUTCOMES = [
   'answered',
   'nothing',
   'guests',
+  'cutOff',
   'busy',
   'busy429',
   'refused',
@@ -238,6 +314,7 @@ export const OUTCOME_NAMES: Record<Outcome, string> = {
   answered: 'An answer with Looked at',
   nothing: 'An answer that looked at nothing',
   guests: 'An answer naming two guests',
+  cutOff: 'The stream drops part way (sc-3988)',
   busy: 'assistant_busy',
   busy429: '429, Retry-After 6 s',
   refused: 'assistant_refused (422)',
@@ -249,7 +326,17 @@ export const TURN_OF: Partial<Record<Outcome, Turn>> = {
   answered: ANSWERED,
   nothing: NOTHING,
   guests: GUESTS,
+  cutOff: ANSWERED,
 };
+
+/** sc-3988's samples, in words of the seating answer: Writing is frozen inside its list, Stopped after its second table, Cut off inside its third. */
+export const WRITTEN_WORDS = 18;
+export const STOPPED_WORDS = 25;
+export const CUT_WORDS = 27;
+
+/** The demo writes a fragment of a few words at a time, the first at ANSWER_AFTER_S, so Working shows before it. */
+export const FRAGMENT_WORDS = 3;
+export const FRAGMENT_MS = 120;
 
 export const RETRY_AFTER_S = 6;
 export const ANSWER_AFTER_S = 5;
@@ -265,6 +352,11 @@ export const PANEL_STATES = [
   'nothing',
   'guests',
   'working',
+  'writing',
+  'stopped',
+  'stoppedEarly',
+  'cutOff',
+  'cutOffOffline',
   'busy',
   'busy429',
   'refused',
@@ -289,7 +381,13 @@ export const STATE_NAMES: Record<PanelState, string> = {
   answered: 'Answered, with Looked at: 28 unseated guests · 3 tables with space',
   nothing: 'Answered, with Looked at: nothing from this event',
   guests: 'An answer naming a guest, and a guest you can’t see',
-  working: 'Working, from the third second, no Stop',
+  working: 'Working, from the third second, with Stop (sc-3988)',
+  writing: 'Writing: the answer appearing as it is written, with Stop (sc-3988)',
+  stopped: 'Stopped part way: the text so far kept, marked Stopped (sc-3988)',
+  stoppedEarly: 'Stopped before any text: the question kept, marked Stopped (sc-3988)',
+  cutOff: 'Cut off: the text so far kept, The answer was cut off., Try again (sc-3988)',
+  cutOffOffline:
+    'Cut off while offline: Try again shown, disabled until the connection is back (sc-3988)',
   busy: 'Busy, the question kept, Try again',
   busy429: 'Busy after a 429, Try again held for Retry-After',
   refused: 'Refused: the question back in the input, no Try again',
@@ -312,6 +410,7 @@ export interface Start {
   typed: string;
   pending: string | null;
   working: number | null;
+  writing: number | null;
   notice: 'busy' | 'busy429' | 'refused' | 'failed' | 'unavailable' | null;
   offline: boolean;
   messages: number;
@@ -326,6 +425,7 @@ const CLOSED: Start = {
   typed: '',
   pending: null,
   working: null,
+  writing: null,
   notice: null,
   offline: false,
   messages: 0,
@@ -351,6 +451,16 @@ export function startOf(state: PanelState): Start {
       return one(GUESTS);
     case 'working':
       return { ...open, pending: KEPT_QUESTION, working: 4, messages: 1 };
+    case 'writing':
+      return { ...open, pending: KEPT_QUESTION, working: 6, writing: WRITTEN_WORDS, messages: 1 };
+    case 'stopped':
+      return one(endedAt(ANSWERED, STOPPED_WORDS, 'stopped'));
+    case 'stoppedEarly':
+      return { ...one(endedAt(ANSWERED, 0, 'stopped')), messages: 1 };
+    case 'cutOff':
+      return one(endedAt(ANSWERED, CUT_WORDS, 'cutOff'));
+    case 'cutOffOffline':
+      return { ...one(endedAt(ANSWERED, CUT_WORDS, 'cutOff')), offline: true };
     case 'busy':
       return { ...open, typed: KEPT_QUESTION, notice: 'busy' };
     case 'busy429':

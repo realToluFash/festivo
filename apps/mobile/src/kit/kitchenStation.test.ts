@@ -25,10 +25,15 @@ import {
   pickedKey,
   refusedAccess,
   rememberPick,
+  runOutTaken,
+  shownStationNames,
+  shownStations,
   stationAsOf,
   stationTime,
   stationView,
+  stationsMoved,
   stationsView,
+  topOfHere,
   topicMessage,
   undoCloses,
   undoOpen,
@@ -91,8 +96,9 @@ function read(
   items: {
     key: string;
     at: keyof typeof stations;
-    state?: 'ready' | 'preparing';
+    state?: 'ready' | 'preparing' | 'runOut';
     readyIn?: number | null;
+    waiting?: number;
   }[],
   guests: Guest[],
   trays: ServiceTray[] = [],
@@ -109,6 +115,15 @@ function read(
       changedAt: one.state === 'preparing' ? at(0) : null,
       changedBy: null,
       preparingSince: one.state === 'preparing' ? at(0) : null,
+      runOut:
+        one.state === 'runOut'
+          ? { at: at(6), by: 'u1', availableAt: null, availableBy: null }
+          : null,
+      standing: null,
+      waiting: one.waiting ?? 0,
+      runOuts: [],
+      asks: [],
+      asking: null,
     })),
     tables: [
       {
@@ -130,6 +145,8 @@ function read(
                   owed: guest.owed ?? [],
                   held: (guest.held ?? []).length > 0,
                   holding: guest.held ?? [],
+                  waitingForChoice: [],
+                  replacements: [],
                 },
         })),
       },
@@ -299,6 +316,51 @@ describe('stationView', () => {
     expect(stationView(GRILL, [nobodyHeld], new Date(at(9)), say, PASS).left[0]?.heldUp).toBeNull();
   });
 
+  it('reads a run-out item by when it was marked and the plates waiting for a choice, never Held up (sc-59384)', () => {
+    const main = read(
+      MAIN,
+      [
+        { key: 'jollof', at: GRILL, state: 'runOut', waiting: 2 },
+        { key: 'beef', at: GRILL },
+      ],
+      [{ id: 'a', seat: '1', order: plate('p1', 'a', 'main', ['jollof']), held: ['jollof'] }],
+    );
+    const [out, beef] = stationView(GRILL, [main], new Date(at(40)), say, PASS).left;
+
+    expect([out?.runOut, out?.waitingForChoice, out?.heldUp, out?.toDish]).toEqual([
+      { at: at(6) },
+      2,
+      null,
+      1,
+    ]);
+    expect([beef?.runOut, beef?.waitingForChoice]).toEqual([null, 0]);
+  });
+
+  it('keeps an earlier course’s run-out item on Left to dish while a plate still needs it (sc-59384)', () => {
+    const owed = plate('o1', 'a', 'starter', ['puff'], { isOrder: false, owedReason: 'toFollow' });
+    const starter = read(
+      STARTER,
+      [{ key: 'puff', at: GRILL, state: 'runOut', waiting: 1 }],
+      [{ id: 'a', seat: '1', order: null }],
+    );
+    starter.tables[0]!.plates.push(owed);
+    starter.tables[0]!.guests[0]!.order = {
+      ...plate('s1', 'a', 'starter', ['puff'], { stage: 'served' }),
+      owed: [owed],
+      held: false,
+      holding: [],
+      waitingForChoice: ['puff'],
+      replacements: [],
+    };
+    const main = read(MAIN, [{ key: 'jollof', at: GRILL }], []);
+    const left = stationView(GRILL, [starter, main], now, say, PASS).left;
+
+    expect(left.map((one) => [one.course, one.key, one.runOut != null])).toEqual([
+      [null, 'jollof', false],
+      ['Starter', 'puff', true],
+    ]);
+  });
+
   it('lists started trays heading here oldest first, with each item’s count and the flagged plates', () => {
     const p = (id: string, guest: string) =>
       plate(id, guest, 'main', ['jollof', 'plantain'], { stage: 'dishing', trayId: 'x' });
@@ -385,6 +447,65 @@ describe('stationView', () => {
 
     expect(view(paused)).toEqual([['Chidi Okafor', true]]);
     expect(view(given)).toEqual([['Bisi Lawal', false]]);
+  });
+
+  it('moves a tray already here back under Heading here while it is paused, and Carry on faces it again (sc-34107)', () => {
+    const p = (id: string, guest: string) =>
+      plate(id, guest, 'main', ['jollof'], { stage: 'dishing', trayId: 'x' });
+    const pause = { at: at(5), by: { id: 'lead', name: 'Ada Lead' } };
+    const unmarkedPass: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      {
+        id: GRILL,
+        marks: [
+          ['p1', 'jollof'],
+          ['p2', 'jollof'],
+        ],
+      },
+    ];
+    const markedHere: Parameters<typeof tray>[2] = [
+      { id: PASS, marks: [] },
+      {
+        id: GRILL,
+        marks: [
+          ['p1', 'jollof', 'on', 4],
+          ['p2', 'jollof'],
+        ],
+      },
+    ];
+    const view = (
+      stops: Parameters<typeof tray>[2],
+      paused: NonNullable<ServiceTray['paused']> | null,
+      shown: string = GRILL,
+    ) => {
+      const { heading, here } = stationView(
+        shown,
+        [
+          read(
+            MAIN,
+            [...ITEMS],
+            [
+              { id: 'a', seat: '1', order: p('p1', 'a') },
+              { id: 'b', seat: '2', order: p('p2', 'b') },
+            ],
+            [tray('x', ['p1', 'p2'], stops, { paused })],
+          ),
+        ],
+        now,
+        say,
+        PASS,
+      );
+      return {
+        heading: heading.map((row) => [row.id, row.paused, row.needs.map((need) => need.count)]),
+        here: here.map((one) => [one.tray.id, one.tray.hereSince]),
+      };
+    };
+
+    expect(view(unmarkedPass, pause)).toEqual({ heading: [['x', true, [2]]], here: [] });
+    expect(view(markedHere, pause)).toEqual({ heading: [['x', true, [1]]], here: [] });
+    expect(view(unmarkedPass, null)).toEqual({ heading: [], here: [['x', at(1)]] });
+    expect(view(markedHere, null)).toEqual({ heading: [], here: [['x', at(1)]] });
+    expect(view(unmarkedPass, pause, PASS)).toEqual({ heading: [], here: [['x', at(1)]] });
   });
 
   it('has a tray here by its earlier stops, by a mark at this stop, and at the Pass as it starts', () => {
@@ -480,6 +601,39 @@ describe('stationView', () => {
       [3, '3', null, false, [['Starter', 'puff', null, false]]],
     ]);
     expect(JSON.stringify(here)).not.toMatch(/name":"(?!Jollof|Puff|Plantain|Chidi)/);
+  });
+
+  it('reads Run out on a plate as you face it for an item run out (sc-59384)', () => {
+    const one = plate('p1', 'a', 'main', ['jollof', 'beef'], { stage: 'dishing', trayId: 't' });
+    const t = tray(
+      't',
+      ['p1'],
+      [
+        { id: PASS, marks: [] },
+        {
+          id: GRILL,
+          marks: [
+            ['p1', 'jollof'],
+            ['p1', 'beef'],
+          ],
+        },
+      ],
+    );
+    const main = read(
+      MAIN,
+      [
+        { key: 'jollof', at: GRILL, state: 'runOut' },
+        { key: 'beef', at: GRILL },
+      ],
+      [{ id: 'a', seat: '1', order: one }],
+      [t],
+    );
+    const [here] = stationView(GRILL, [main], now, say, PASS).here;
+
+    expect(here?.faced[0]?.items.map((i) => [i.key, i.runOut, i.preparing])).toEqual([
+      ['jollof', true, false],
+      ['beef', false, false],
+    ]);
   });
 
   it('lets a tray go once every plate is marked here, once it is taken to the table, and once its last plate needing here is taken off', () => {
@@ -587,6 +741,97 @@ describe('openingStation', () => {
   });
 });
 
+describe('the stations the screen shows and its title names (sc-36034)', () => {
+  const list = (allYours: string[]) => ({
+    event: 'Adaeze & Tunde’s wedding',
+    you: 'Gbenga Salami',
+    stations: [
+      { id: PASS, name: 'Pass', people: [] },
+      { id: GRILL, name: 'Grill', people: [] },
+      { id: COLD, name: 'Fryer', people: [] },
+    ],
+    yours: allYours[0] ?? null,
+    allYours,
+    fired: [],
+  });
+
+  it('are both of a disher’s two, whichever of them is open', () => {
+    const two = list([GRILL, COLD]);
+
+    expect(shownStations(two, GRILL).map((one) => one.id)).toEqual([GRILL, COLD]);
+    expect(shownStationNames(two, GRILL, 'en')).toBe('Grill and Fryer');
+    expect(shownStationNames(two, COLD, 'en')).toBe('Grill and Fryer');
+    expect(shownStationNames(two, GRILL, 'es')).toBe('Grill y Fryer');
+  });
+
+  it('join in the copy’s English on a phone set to American', () => {
+    const three = list([PASS, GRILL, COLD]);
+
+    expect(shownStationNames(three, GRILL, 'en-US')).toBe('Pass, Grill and Fryer');
+  });
+
+  it('are the one picked when it is not theirs, and their own when they are on one', () => {
+    expect(shownStationNames(list([GRILL, COLD]), PASS, 'en')).toBe('Pass');
+    expect(shownStationNames(list([GRILL]), GRILL, 'en')).toBe('Grill');
+    expect(shownStationNames(list([]), GRILL, 'en')).toBe('Grill');
+  });
+
+  it('leave the screen where it is while theirs are the same, whatever station was picked', () => {
+    expect(stationsMoved([GRILL, COLD], list([GRILL, COLD]))).toBeNull();
+    expect(stationsMoved([GRILL, COLD], list([COLD, GRILL]))).toBeNull();
+    expect(stationsMoved([GRILL], list([]))).toBeNull();
+  });
+
+  it('move the screen when the lead adds, swaps or takes one', () => {
+    expect(stationsMoved([GRILL], list([GRILL, COLD]))).toEqual({
+      opens: GRILL,
+      station: 'Fryer',
+      asWellAs: 'Grill',
+    });
+    expect(stationsMoved([GRILL], list([COLD]))).toEqual({
+      opens: COLD,
+      station: 'Fryer',
+      asWellAs: null,
+    });
+    expect(stationsMoved([GRILL, COLD], list([GRILL]))).toEqual({
+      opens: GRILL,
+      station: 'Grill',
+      asWellAs: null,
+    });
+  });
+
+  it('take the screen’s move from stationsMoved alone, never from the station on screen', () => {
+    const view = readFileSync(
+      new URL('../components/station/KitchenStationView.tsx', import.meta.url),
+      'utf8',
+    );
+    const effect =
+      /useEffect\(\(\) => \{(?:(?!useEffect\()[\s\S])*?yours\.current = list\.allYours;[\s\S]*?\n {2}\}, \[[^\]]*\]\);/u.exec(
+        view,
+      )?.[0] ?? '';
+
+    expect(effect).toMatch(
+      /const to = stationsMoved\(was, list\);\s+if \(to == null\) return;\s+setStation\(to\.opens\);/u,
+    );
+    expect(effect.match(/setStation\([^;]*\);/gu)).toEqual([
+      'setStation(openingStation(list, picked));',
+      'setStation(to.opens);',
+    ]);
+    expect(effect).not.toMatch(/(?<![.'])\bstation\b(?!:)/u);
+    expect(effect).toContain('}, [loaded, picked, t]);');
+  });
+
+  it('name the title, its spoken label and the title Back shows', () => {
+    const view = readFileSync(
+      new URL('../components/station/KitchenStationView.tsx', import.meta.url),
+      'utf8',
+    );
+
+    expect(view.match(/t\('station\.title(Said)?', \{ station: shownNames \}\)/g)).toHaveLength(3);
+    expect(view).not.toMatch(/t\('station\.title(Said)?', \{ station: (?!shownNames )/);
+  });
+});
+
 describe('undo after a mark (sc-4015)', () => {
   const marked = Date.parse(at(0));
   const mark: StationMark = {
@@ -611,6 +856,12 @@ describe('undo after a mark (sc-4015)', () => {
         changedAt: at(0),
         changedBy: 'Kemi',
         preparingSince: at(0),
+        runOut: null,
+        standing: null,
+        waiting: 0,
+        runOuts: [],
+        asks: [],
+        asking: null,
       },
     ],
   });
@@ -715,6 +966,12 @@ describe('a mark kept offline, and its Not sent line (sc-4015)', () => {
         changedAt: at(0),
         changedBy: 'Kemi',
         preparingSince: at(0),
+        runOut: null,
+        standing: null,
+        waiting: 0,
+        runOuts: [],
+        asks: [],
+        asking: null,
       },
     ],
   });
@@ -826,7 +1083,7 @@ describe('picking a station from the list (sc-4015)', () => {
     expect(writes).toEqual([[pickedKey('a1', 'e1'), GRILL]]);
   });
 
-  it('changes no roster: the screen calls the API only to read and to send service taps', () => {
+  it('changes no roster: the screen calls the API only to read, to send service taps and to run an item out', () => {
     const source = readFileSync(
       new URL('../components/station/KitchenStationView.tsx', import.meta.url),
       'utf8',
@@ -837,6 +1094,7 @@ describe('picking a station from the list (sc-4015)', () => {
 
     expect(calls).toEqual([
       'kitchenStations',
+      'runOutItem',
       'sendServiceTap',
       'serviceRead',
       'serviceSubscription',
@@ -849,6 +1107,24 @@ describe('the view’s wiring QA failed (sc-4015)', () => {
     readFileSync(new URL('../components/station/KitchenStationView.tsx', import.meta.url), 'utf8');
   const refused = (status: number, worksAt?: 'floor' | 'pass') =>
     new ApiError({ type: 'about:blank', title: 'No', status, ...(worksAt ? { worksAt } : {}) });
+
+  it('reads who marked an item run out first, and when, from a 409 item_run_out only (sc-59384)', () => {
+    const taken = new ApiError({
+      type: 'https://soirely.com/errors/item_run_out',
+      title: 'That item has already been marked run out.',
+      status: 409,
+      runOut: { at: at(6), by: { id: 'u1', name: 'Tayo Bamidele' } },
+    } as never);
+    const other = new ApiError({
+      type: 'https://soirely.com/errors/item_not_run_out',
+      title: 'x',
+      status: 409,
+    });
+
+    expect(runOutTaken(taken)).toEqual({ name: 'Tayo Bamidele', at: at(6) });
+    expect(runOutTaken(other)).toBeNull();
+    expect(runOutTaken(new Error('offline'))).toBeNull();
+  });
 
   it('sends a floor worker refused here to the floor card, and anyone else to no access', () => {
     expect(refusedAccess(refused(403, 'floor'))).toBe('floor');
@@ -987,6 +1263,89 @@ describe('the Pass sees every tray (sc-4012)', () => {
       ]).here,
     ).toHaveLength(0);
     expect(view(PASS, [{ ...noPassItem(), plates: [] }]).here).toHaveLength(0);
+  });
+
+  it('keeps a paused tray as you face it, marked Paused after the trays not paused, and back in its place by start time on Carry on (sc-34107)', () => {
+    const pause = { at: at(5), by: { id: 'lead', name: 'Ada Lead' } };
+    const started = (id: string, minute: number, paused = false) => ({
+      ...noPassItem(),
+      id,
+      steps: [{ step: 'start' as const, at: at(minute), by: 'w' }],
+      paused: paused ? pause : null,
+    });
+    const shown = (...trays: ServiceTray[]) => {
+      const { heading, here } = view(PASS, trays);
+
+      expect(heading).toEqual([]);
+      return {
+        here: here.map((one) => [one.tray.id, one.tray.paused]),
+        top: topOfHere(here),
+      };
+    };
+
+    expect(shown(started('c', 3, true), started('a', 1, true), started('b', 2))).toEqual({
+      here: [
+        ['b', false],
+        ['a', true],
+        ['c', true],
+      ],
+      top: { framed: true, arrivedFirst: false },
+    });
+    expect(shown(started('c', 3, true), started('a', 1), started('b', 2))).toEqual({
+      here: [
+        ['a', false],
+        ['b', false],
+        ['c', true],
+      ],
+      top: { framed: true, arrivedFirst: true },
+    });
+    expect(shown(started('b', 2, true), started('a', 1, true)).top).toEqual({
+      framed: false,
+      arrivedFirst: false,
+    });
+    expect(shown(started('a', 1)).top).toEqual({ framed: false, arrivedFirst: false });
+  });
+
+  it('keeps the Pass’s paused tray after the trays not paused for a disher on the Pass and another station (sc-34107)', () => {
+    const p = (id: string, guest: string, trayId: string) =>
+      plate(id, guest, 'main', ['jollof'], { stage: 'dishing', trayId });
+    const trayOf = (id: string, plateId: string, minute: number, paused: boolean) =>
+      tray(
+        id,
+        [plateId],
+        [
+          { id: PASS, marks: [] },
+          { id: GRILL, marks: [[plateId, 'jollof']] },
+        ],
+        {
+          steps: [{ step: 'start', at: at(minute), by: 'w' }],
+          paused: paused ? { at: at(5), by: { id: 'w', name: 'Chidi Okafor' } } : null,
+        },
+      );
+    const both = stationsView(
+      [station(PASS), station(GRILL)],
+      [
+        read(
+          MAIN,
+          items,
+          [
+            { id: 'a', seat: '1', order: p('p1', 'a', 'old') },
+            { id: 'b', seat: '2', order: p('p2', 'b', 'new') },
+          ],
+          [trayOf('old', 'p1', 1, true), trayOf('new', 'p2', 2, false)],
+        ),
+      ],
+      now,
+      say,
+      PASS,
+    );
+
+    expect(both.here.map((one) => [one.tray.id, one.tray.station])).toEqual([
+      ['new', 'Pass'],
+      ['new', 'Grill'],
+      ['old', 'Pass'],
+    ]);
+    expect(both.heading.map((one) => [one.id, one.station])).toEqual([['old', 'Grill']]);
   });
 
   const owing = (marks: ('on' | 'notOn' | null)[], later: 'on' | null = null) =>

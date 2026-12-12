@@ -20,6 +20,7 @@ import {
 import { GGW, type GuestGroup, groupNameOf } from './guestGroups.ts';
 import { MOST_AT_ONCE, MW } from './guestsMark.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
+import { RDW } from './guestsRemind.ts';
 import { COUNTRIES, codeChoice } from './rules.ts';
 import { CardStep, Chevron, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
 import './guests.css';
@@ -95,6 +96,7 @@ export function SelectBar({
   companions,
   pretend,
   onMark,
+  onRemind = null,
   onAdd,
   onAssign = null,
   onRemove,
@@ -104,6 +106,8 @@ export function SelectBar({
   companions: number;
   pretend: number | null;
   onMark: (() => void) | null;
+  /** sc-3981: with messages.manage, while the event can send. */
+  onRemind?: (() => void) | null;
   onAdd: () => void;
   onAssign?: (() => void) | null;
   onRemove: () => void;
@@ -121,6 +125,16 @@ export function SelectBar({
         {onMark != null && (
           <button type="button" className="gs-pill is-primary" data-focus="mark" onClick={onMark}>
             {MW.markAsInvited}
+          </button>
+        )}
+        {onRemind != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="remind"
+            onClick={onRemind}
+          >
+            {RDW.sendReminder}
           </button>
         )}
         <button type="button" className="gs-pill is-secondary" data-focus="add" onClick={onAdd}>

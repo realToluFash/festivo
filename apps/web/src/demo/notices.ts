@@ -51,6 +51,7 @@ export interface Reachable {
 
 export const REMINDER_AT = '10:00';
 export const NO_CREDITS = 'no credits left';
+export const NO_COUNTRY_PRICE = 'texts cannot be sent to this country';
 
 const people = (n: number, one: string, other: string) =>
   (n === 1 ? one : other).replace('{count}', String(n));

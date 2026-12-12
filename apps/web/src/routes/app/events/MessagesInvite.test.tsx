@@ -247,6 +247,7 @@ describe('The invitation in New message (sc-3971)', () => {
         note: 'Dress code: {colours} of the sunset.',
         channels: ['email', 'sms'],
         goes: 'countdown',
+        pressedAt: expect.any(String),
         kind: 'invitation',
         again: false,
       }),
@@ -534,7 +535,7 @@ describe('The Invitation conversation (sc-3971)', () => {
   });
 
   it('counts only the guests a channel reaches when the ten seconds end', async () => {
-    const ends = Date.now() + 300;
+    const ends = Date.now() + 1_500;
     const sendsAt = new Date(ends).toISOString();
     onMessages(
       {
@@ -544,7 +545,14 @@ describe('The Invitation conversation (sc-3971)', () => {
           json({
             message:
               Date.now() < ends
-                ? { ...INVITED, goes: 'countdown', state: 'countdown', sendsAt, deliveries: [] }
+                ? {
+                    ...INVITED,
+                    goes: 'countdown',
+                    state: 'countdown',
+                    sendsAt,
+                    countdownShownAt: new Date(ends - 10_000).toISOString(),
+                    deliveries: [],
+                  }
                 : { ...INVITED, goes: 'countdown', sending: true },
           }),
         'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\AI\Tool;
 
+use App\Enum\AssistantContext;
+use App\Enum\ToolAccess;
 use LogicException;
 use Psl\Str;
 use ReflectionMethod;
@@ -44,7 +46,11 @@ final class ToolRegistry
         foreach ($this->services as $service) {
             foreach (new ReflectionObject($service)->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
                 foreach ($method->getAttributes(AssistantTool::class) as $attribute) {
-                    $tool = new Tool($attribute->newInstance(), $service, $method);
+                    $tool = new Tool($attribute->newInstance(), $service, $method, self::contextsOf($method));
+
+                    if (ToolAccess::Propose === $tool->declaration->access && [] === $tool->contexts) {
+                        throw new LogicException(Str\format('The propose tool "%s" names no context.', $tool->name()));
+                    }
 
                     if (isset($tools[$tool->name()])) {
                         throw new LogicException(Str\format('Two tools are called "%s".', $tool->name()));
@@ -56,5 +62,17 @@ final class ToolRegistry
         }
 
         return $tools;
+    }
+
+    /** @return list<AssistantContext> the class's contexts, then the method's beside them */
+    private static function contextsOf(ReflectionMethod $method): array
+    {
+        $contexts = [];
+
+        foreach ([...$method->getDeclaringClass()->getAttributes(ToolContext::class), ...$method->getAttributes(ToolContext::class)] as $attribute) {
+            $contexts = [...$contexts, ...$attribute->newInstance()->contexts];
+        }
+
+        return $contexts;
     }
 }

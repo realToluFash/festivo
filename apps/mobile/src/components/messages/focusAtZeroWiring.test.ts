@@ -1,0 +1,95 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
+const page = read('EventMessages.tsx');
+const thread = read('Thread.tsx');
+const countdown = read('Unsent.tsx');
+const bubble = thread.slice(
+  thread.indexOf('export function Bubble'),
+  thread.indexOf('type ReachPart'),
+);
+
+describe('at 0, the screen reader’s focus on Cancel goes to the message, in the app (sc-147622)', () => {
+  it('asks where the screen reader’s focus is only while one is on', () => {
+    expect(countdown).toContain('const reading = useScreenReaderOn();');
+    expect(countdown).toMatch(
+      /if \(!reading\) return undefined;[\s\S]*?screenReaderHolds\(cancel\.current\)/,
+    );
+  });
+
+  it('hands it to the message when the Cancel goes before this device’s 0 because the message went', () => {
+    expect(countdown).toMatch(
+      /\(\) => \(\) => \{\s*if \(!wentOver\.current\) cancelWent\(id, holds\.current\);\s*\}/,
+    );
+  });
+
+  it('hands it to the message once, at 0, not again when the countdown goes after it', () => {
+    expect(countdown).toMatch(
+      /if \(!wentOver\.current && now\.sending\) \{\s*wentOver\.current = true;\s*cancelWent\(counting\.current\.id, holds\.current\);/,
+    );
+  });
+
+  it('puts the keys and the screen reader’s focus in the field with the words when a Cancel stops a follow-up', () => {
+    expect(page).toMatch(
+      /setDraft\(\{ \.\.\.NEW_DRAFT, written, follows: [^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+    );
+  });
+
+  it('puts it on the bubble, one place that says the words, without bringing the keys up', () => {
+    expect(bubble).toMatch(
+      /if \(takesFocus\(focusId\)\) moveScreenReaderFocus\(bubble\.current\);/,
+    );
+    expect(bubble).toContain('return watchFocusAtZero(take);');
+    expect(bubble).toMatch(/ref=\{bubble\}\s*accessible/);
+    expect(bubble).not.toContain('.focus()');
+  });
+
+  it('keeps one bubble from the countdown to sent, so the focus on it is not moved again', () => {
+    const host = thread.slice(
+      thread.indexOf('export function HostMessage'),
+      thread.indexOf('export function SentMessage'),
+    );
+    expect(host).toMatch(
+      /<View style=\{onPage \? styles\.stream : styles\.counting\}>\s*<Bubble[^>]*focusId=\{id\}[^>]*\/>\s*\{children\}/,
+    );
+    expect(page).not.toContain('<Bubble');
+    expect(page.match(/<HostMessage/g)).toHaveLength(4);
+    expect(
+      page.match(
+        /\{countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/g,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('puts the message waiting on the list in the place the list’s will take, so its bubble stays', () => {
+    expect(page).toMatch(/open\?\.kind === 'message' \? \(\s*<>\s*<HostMessage id=\{sent\.id\}/);
+    expect(page).toMatch(/open\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{shown\.id\}/);
+  });
+
+  it('keys the follow-up waiting on the list as the list’s will be, in the same list, so its bubble stays', () => {
+    expect(page).toMatch(
+      /\{\[\s*\.\.\.followUps\.map\(asShown\)\.map\(\(one, index\) => \(\s*<Fragment key=\{one\.id\}>/,
+    );
+    expect(page).toMatch(
+      /pendingFollow != null && \(\s*<Fragment key=\{pendingFollow\.id\}>[\s\S]*?\{null\}\s*<FollowLine count=\{followPeople\} \/>\s*<HostMessage/,
+    );
+  });
+
+  it('settles it once the message reads as sent', () => {
+    const parts = thread.slice(thread.indexOf('export function SentMessage'));
+    expect(parts).toMatch(/if \(!sending\) focusSettled\(id\);/);
+  });
+
+  it('says It went after the message, not instead of it', () => {
+    expect(thread).toContain(
+      'readOut(words, takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : undefined);',
+    );
+  });
+
+  it('forgets it when Messages is left', () => {
+    expect(page).toContain('useEffect(() => forgetFocusAtZero, []);');
+  });
+});

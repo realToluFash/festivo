@@ -92,6 +92,9 @@ function ClipboardPaste({ onText, testID }: { onText: (text: string) => void; te
   );
 }
 
+/** A press on Apple's Paste is the ring's own, so a scroller with the keys up does not take it to put them away: on an iPad the press did not paste while they went (sc-57731). */
+const holdsPress = () => true;
+
 /** iOS 16 on: Apple's Paste, memoised because a press while the control is rebuilt does nothing. */
 const ApplePaste = memo(function ApplePaste({
   onText,
@@ -110,6 +113,7 @@ const ApplePaste = memo(function ApplePaste({
 
   return (
     <View
+      onStartShouldSetResponder={holdsPress}
       style={[
         styles.appleRing,
         { height, borderRadius: height / 2 },

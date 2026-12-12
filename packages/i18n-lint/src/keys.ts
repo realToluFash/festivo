@@ -55,9 +55,17 @@ function isTranslator(callee: ts.Expression): boolean {
   return ts.isPropertyAccessExpression(callee) && callee.name.text === 't';
 }
 
-/** A message or the base of a plural family; a branch renders as an object, not a string. */
-export function resolves(catalogue: Catalogue | readonly string[], key: string): boolean {
+/** The test for one catalogue, its keys and plural bases gathered once, not on every use. */
+export function resolver(catalogue: Catalogue | readonly string[]): (key: string) => boolean {
   const keys = Array.isArray(catalogue) ? catalogue : keysOf(catalogue);
+  const known = new Set<string>();
 
-  return keys.some((each) => each === key || pluralForm(each)?.base === key);
+  for (const each of keys) {
+    known.add(each);
+
+    const form = pluralForm(each);
+    if (form != null) known.add(form.base);
+  }
+
+  return (key) => known.has(key);
 }

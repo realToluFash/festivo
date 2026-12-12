@@ -83,3 +83,38 @@ one in use.
 Secrets do not expire. Google deletes a client unused for six months, which a client made
 before launch can reach. Smoke-test each client once it is made and again in the month before
 launch.
+
+## The testing account on a QA stack
+
+A tester signs in at Google's own page with a real Google account. Its address and password
+live in two places only: the owner's `~/.config/soirely/google-testing.env`, and each QA
+stack's ignored root `.env` as `GOOGLE_TEST_ACCOUNT_EMAIL` and `GOOGLE_TEST_ACCOUNT_PASSWORD`,
+copied from that file once per stack on each machine that runs one. No tracked file holds
+either, and no run changes the owner's file. The owner kept the current password on
+12 Dec and had it copied into the stacks as it is (sc-135116, "Reversed, 12 Dec").
+
+Open Google's sign-in page from **Confirm it's you** → **Continue with Google**, then run:
+
+```sh
+node scripts/qa-env.mjs google-sign-in --android
+```
+
+- The password reaches Maestro as `MAESTRO_GOOGLE_PASSWORD` in its environment, never as a
+  `-e` argument and never on a command line. Do not use `maestro sign-in PASSWORD=…` for this
+  account: a stack's own accounts do, this one does not.
+- It types the password at most once. With Google's page not open it types nothing and fails
+  with "Google's sign-in page is not open". If Google answers with **Wrong password**, a
+  CAPTCHA or **Verify it's you**, it stops and names that page.
+- A missing or empty variable stops it before anything is typed, naming the variable.
+- Maestro's output is masked as it is printed, and `.qa/google-sign-in` and the run's folder
+  under `~/.maestro/tests/` are rewritten with the value masked when the run ends. A
+  screenshot is not rewritable: none is taken after the password.
+
+The check, which prints paths and never the value:
+
+```sh
+node scripts/qa-env.mjs google-leaks
+```
+
+It searches `.qa`, `~/.maestro` and every tracked file, and lists the files that hold the
+password. After a run it lists none and prints `no file holds the password`.

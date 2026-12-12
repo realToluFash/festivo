@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Service;
 
+use App\Domain\Service\Command\ServiceHeartbeatCommand;
 use App\Domain\Service\ServiceHeartbeat;
 use App\Entity\Event;
 use App\Enum\EventStatus;
 use App\Tests\Double\Messaging\RecordingHub;
 use Closure;
 use DateTimeImmutable;
+use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\SecureRandom;
 use Psl\Str;
 use Psl\Vec;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Mercure\Update;
 
 /** sc-4028: a heartbeat on the service topic every 10 seconds while service is on, none while it is off, and each change of phase. */
@@ -119,6 +124,25 @@ final class ServiceHeartbeatTest extends ServiceTestCase
 
         self::assertSame([], $heartbeat->look($on));
         self::assertSame([['type' => 'phase', 'phase' => 'ended', 'at' => '2027-03-07T01:00:00.000+00:00']], $this->phases());
+    }
+
+    #[Test]
+    public function onceBeatsOnceAndLeavesTheHeartbeatTheHealthcheckReads(): void
+    {
+        $this->makeLive();
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $kernel = self::$kernel ?? throw new LogicException('No kernel.');
+        $heartbeat = $kernel->getProjectDir() . '/var/service-heartbeat-' . SecureRandom\string(12) . '.heartbeat';
+        $command = new Application($kernel)->find(ServiceHeartbeatCommand::NAME);
+
+        $exit = new CommandTester($command)->execute(['--once' => true, '--memory-limit' => '4096', '--heartbeat' => $heartbeat]);
+
+        self::assertSame(0, $exit);
+        self::assertCount(1, $this->beats());
+        self::assertFileExists($heartbeat);
+        \unlink($heartbeat);
+        self::assertSame($kernel->getProjectDir() . '/var/service-heartbeat.heartbeat', $command->getDefinition()->getOption('heartbeat')->getDefault(), 'The compose healthcheck reads this file.');
     }
 
     /** @return list<mixed> */

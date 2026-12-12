@@ -18,3 +18,26 @@ describe('Add a phone number opens on Mobile number to add (sc-91027)', () => {
     expect(phoneEntry).toContain('opensFocused');
   });
 });
+
+describe('Add reads Adding… while its request is out (sc-149967)', () => {
+  const nav = readFileSync(join('src', 'components', 'FocusNav.tsx'), 'utf8');
+
+  it('hands the header its busy words', () => {
+    expect(add).toMatch(/busy: sending,\s*busyLabel: t\('contacts\.adding'\),/u);
+  });
+
+  it('shows and names the verb by them while busy, and reads them out once', () => {
+    expect(nav).toContain('verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label');
+    expect(nav).toContain('useSendingWords(verb?.busy === true ? verb.busyLabel : undefined)');
+    expect(nav).toContain('accessibilityLabel={verbLabel}');
+  });
+
+  it('with the words in all four catalogues, ending in one ellipsis character', () => {
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      const { contacts } = JSON.parse(
+        readFileSync(join('src', 'i18n', 'locales', `${locale}.json`), 'utf8'),
+      ) as { contacts: Record<string, string> };
+      expect(contacts.adding).toMatch(/^[^…]*[^.…]…$/u);
+    }
+  });
+});

@@ -8,7 +8,11 @@ busy engine can hold one start for minutes, and while a build runs, or more is w
 than the machine has cores, they must hang for twenty (sc-139038). On Linux a restart can leave
 the VM up with its dockerd exited on the build cache: that cache is set aside and Desktop
 restarted once more. A restart that mends neither files one `machine` item, and nothing
-restarts again while it is open (sc-119708)."""
+restarts again while it is open (sc-119708).
+
+A Linux Desktop that is running with no VM (its unit active, its socket silent, no qemu process)
+is restarted, since a start does nothing to an active unit: up to three times while one item is
+open (sc-139150). A host under pressure holds two hung probes as a build does."""
 
 import os
 import pathlib
@@ -27,6 +31,9 @@ PROBE_SECONDS = 60
 # A wedge can hold a build too, so a build only delays the restart.
 BUILD_PATIENCE_SECONDS = 20 * 60
 RESTART_SECONDS = 15 * 60
+NO_VM_RESTARTS = 3
+# `some avg60` of this or more, for cpu or io, means tasks were stalled a quarter of the minute.
+LOADED = 25.0
 # systemd gives a wedged unit 90 seconds to stop before it kills it.
 COMMAND_SECONDS = 180
 QUIT_SECONDS = 60
@@ -108,20 +115,65 @@ def restart_mac(run=subprocess.run, sleep=time.sleep):
     open_docker(["open", "-a", "Docker"])
 
 
+def no_vm_linux(run=subprocess.run, uid=None):
+    """Whether Desktop's unit is active while no qemu process runs for this user."""
+    try:
+        unit = run(["systemctl", "--user", "is-active", "docker-desktop"], capture_output=True,
+                   text=True, timeout=30)
+        if unit.stdout.strip() != "active":
+            return False
+        names = run(["ps", "-u", str(os.getuid() if uid is None else uid), "-o", "comm="],
+                    capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return not any(name.startswith("qemu-system-") for name in names.stdout.split())
+
+
+def no_vm_mac():
+    return False
+
+
+def read_pressure(directory="/proc/pressure"):
+    """The `some avg60` figures for cpu and io, None where the kernel does not give them."""
+    figures = {}
+    try:
+        for kind in ("cpu", "io"):
+            with open(os.path.join(directory, kind)) as handle:
+                line = next(row for row in handle if row.startswith("some "))
+            figures[kind] = float(dict(part.split("=") for part in line.split()[1:])["avg60"])
+    except (OSError, StopIteration, KeyError, ValueError):
+        return None
+    return figures
+
+
+def load_figures(pressure, load):
+    figures = "" if not pressure else (
+        f"; cpu some avg60 {pressure['cpu']:.2f}, io some avg60 {pressure['io']:.2f}")
+    return figures if not load else f"{figures}; one-minute load {load[0]:.2f} on {load[1]} cores"
+
+
+def load_and_cores():
+    try:
+        return os.getloadavg()[0], os.cpu_count() or 1
+    except OSError:
+        return None
+
+
 class Desktop(typing.NamedTuple):
     app: pathlib.Path
     socket: str
     start: list
     restart: typing.Callable
+    no_vm: typing.Callable
     mend: typing.Optional[typing.Callable] = None
 
 
 DOCKER_DESKTOP = {
     "darwin": Desktop(pathlib.Path("/Applications/Docker.app"), "~/.docker/run/docker.sock",
-                      ["open", "-a", "Docker"], restart_mac),
+                      ["open", "-a", "Docker"], restart_mac, no_vm_mac),
     "linux": Desktop(pathlib.Path("/opt/docker-desktop"), "~/.docker/desktop/docker.sock",
                      ["systemctl", "--user", "start", "docker-desktop"], restart_linux,
-                     set_cache_aside),
+                     no_vm_linux, set_cache_aside),
 }
 
 
@@ -161,6 +213,8 @@ def load(db):
                            "and fingerprint like ?",
                            (f"%:{KEY}:{item['period']}",)).fetchone():
         del state["item"]
+        state.pop("no_vm_restarts", None)
+        state.pop("no_vm_said", None)
     return state
 
 
@@ -203,17 +257,33 @@ def restart_desktop(db, state, now, restart, why, say):
     say(f"restarted Docker Desktop: {why}")
 
 
-def machine_busy(load=os.getloadavg, cores=os.cpu_count):
+def machine_busy(reading):
     """Whether more is waiting to run than the machine has cores. A start then takes minutes
     on an engine a restart would not make faster."""
-    try:
-        return load()[0] > (cores() or 1)
-    except OSError:
+    return bool(reading) and reading[0] > reading[1]
+
+
+def restart_without_vm(db, state, now, restart, say):
+    """The one restart a held item does not stop: three, at least fifteen minutes apart."""
+    done = state.get("no_vm_restarts", 0)
+    if done >= NO_VM_RESTARTS:
+        if not state.get("no_vm_said"):
+            state["no_vm_said"] = True
+            save(db, state)
+            say(f"Docker Desktop is running with no VM after {NO_VM_RESTARTS} of "
+                f"{NO_VM_RESTARTS} restarts: nothing restarts it again until ops closes the item")
         return False
+    if now - state.get("restarted", 0) < RESTART_SECONDS:
+        return False
+    state["no_vm_restarts"] = done + 1
+    restart_desktop(db, state, now, restart,
+                    f"unit active, socket silent, no VM process ({done + 1} of {NO_VM_RESTARTS})",
+                    say)
+    return True
 
 
 def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=None,
-                restart=None, mend=None):
+                restart=None, mend=None, no_vm=None):
     """Docker Desktop, started from this tick when its socket does not answer, and restarted
     at the next try when that start did not bring it back. True when it did either."""
     desktop = installed(system, app)
@@ -223,6 +293,9 @@ def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=N
     if (answers or (lambda: docker_answers(desktop.socket)))():
         state.pop("started", None)
         state["back"] = True
+        if "item" not in state:
+            state.pop("no_vm_restarts", None)
+            state.pop("no_vm_said", None)
         save(db, state)
         return False
     if state.get("unproven") and not state.get("back"):
@@ -249,6 +322,8 @@ def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=N
         save(db, state)
     if now - state.get("tried", 0) < WAKE_SECONDS:
         return False
+    if (no_vm or desktop.no_vm)():
+        return restart_without_vm(db, state, now, restart or desktop.restart, say)
     started = state.get("started")
     if started and may_restart(state, now):
         at = time.strftime("%H:%M", time.localtime(started))
@@ -314,7 +389,7 @@ def build_running(run=subprocess.run):
 
 
 def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=subprocess.run,
-                 restart=None, building=build_running, busy=machine_busy):
+                 restart=None, building=build_running, pressure=None, cores=load_and_cores):
     """Starts a tiny container at most every five minutes, and restarts Desktop when two in a
     row have not finished in a minute while the socket still answers. `ps` and `info` answer
     through such a wedge, so only a start shows it."""
@@ -356,13 +431,19 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
     # A first pull on a slow line is not a hung start, and a dead socket is wake_docker's.
     if image_missing(sock, run) or not answers():
         return
-    hung = f"`docker run --rm {IMAGE} true` had not finished within {PROBE_SECONDS} seconds"
+    linux = (system or sys.platform) == "linux"
+    figures = (pressure or read_pressure)() if linux else None
+    loaded = bool(figures) and max(figures.values()) >= LOADED
+    reading = cores()
+    hung = (f"`docker run --rm {IMAGE} true` had not finished within {PROBE_SECONDS} seconds"
+            f"{load_figures(figures, reading if linux else None)}")
     before, state["hung"] = state.get("hung"), now
     since = state["hung_since"] = state.get("hung_since", before) if before else now
     save(db, state)
     held = None
     if before and now - since < BUILD_PATIENCE_SECONDS:
-        held = "a build runs" if building() else "the machine is busy" if busy() else None
+        held = ("a build runs" if building() else "the host is loaded" if loaded
+                else "the machine is busy" if machine_busy(reading) else None)
     if held:
         at = time.strftime("%H:%M", time.localtime(since))
         say(f"the Docker probe timed out, nothing restarted while {held}: {hung}; "

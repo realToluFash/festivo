@@ -8,7 +8,9 @@ use App\AI\Availability;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
+use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
 use App\AI\ScriptedAssistant;
@@ -29,13 +31,12 @@ final class ScriptedAssistantTest extends TestCase
     public function itIdentifiesItselfAsTheStandIn(): void
     {
         self::assertSame('scripted', $this->assistant()->provider());
-        self::assertSame('scripted', $this->assistant()->model());
     }
 
     #[Test]
     public function itAnswersWithTextThatNamesTheContextAndTheLanguage(): void
     {
-        $answer = $this->assistant()->chat($this->ask('how many have replied?', locale: 'pt'));
+        $answer = $this->chat($this->ask('how many have replied?', locale: 'pt'));
 
         self::assertFalse($answer->isToolCall());
         self::assertStringContainsString('organiser', (string) $answer->text);
@@ -48,7 +49,7 @@ final class ScriptedAssistantTest extends TestCase
     {
         $this->expectException(AssistantRefused::class);
 
-        $this->assistant()->chat($this->ask('!refuse'));
+        $this->chat($this->ask('!refuse'));
     }
 
     #[Test]
@@ -56,7 +57,40 @@ final class ScriptedAssistantTest extends TestCase
     {
         $this->expectException(AssistantUnavailable::class);
 
-        $this->assistant()->chat($this->ask('!busy'));
+        $this->chat($this->ask('!busy'));
+    }
+
+    #[Test]
+    public function theBusyDirectiveCarriesTheRetryAfterItIsGiven(): void
+    {
+        try {
+            $this->chat($this->ask('!busy 12'));
+            self::fail('it answered');
+        } catch (AssistantUnavailable $e) {
+            self::assertSame('12', $e->retryAfter);
+        }
+    }
+
+    /** sc-3987: the fallback is testable with no provider. */
+    #[Test]
+    public function busyPrimaryFailsThePrimaryAndTheFallbackAnswersOnItsOwnModel(): void
+    {
+        $ask = $this->ask('!busy-primary');
+
+        try {
+            $this->chat($ask);
+            self::fail('the primary answered');
+        } catch (AssistantUnavailable) {
+        }
+
+        $answer = $this->assistant()->chat($ask, Setting::fallback(AssistantContext::Organiser));
+        self::assertStringContainsString('on ' . Setting::fallback(AssistantContext::Organiser)->model, (string) $answer->text);
+    }
+
+    #[Test]
+    public function theReplyNamesTheModelThatAnswered(): void
+    {
+        self::assertStringContainsString('on ' . Setting::primary(AssistantContext::Organiser)->model, (string) $this->chat($this->ask('hello'))->text);
     }
 
     #[Test]
@@ -64,13 +98,13 @@ final class ScriptedAssistantTest extends TestCase
     {
         $this->expectException(AssistantFailed::class);
 
-        $this->assistant()->chat($this->ask('!fail'));
+        $this->chat($this->ask('!fail'));
     }
 
     #[Test]
     public function theToolDirectiveCallsTheFirstOfferedToolWithAFixedCallId(): void
     {
-        $answer = $this->assistant()->chat($this->ask('!tool', tools: [
+        $answer = $this->chat($this->ask('!tool', tools: [
             new ToolDefinition('count_replies', 'Count RSVPs', []),
             new ToolDefinition('move_guest', 'Move a guest', []),
         ]));
@@ -86,7 +120,7 @@ final class ScriptedAssistantTest extends TestCase
     #[Test]
     public function theToolDirectiveCanNameWhichTool(): void
     {
-        $answer = $this->assistant()->chat($this->ask('!tool move_guest', tools: [
+        $answer = $this->chat($this->ask('!tool move_guest', tools: [
             new ToolDefinition('count_replies', 'Count RSVPs', []),
             new ToolDefinition('move_guest', 'Move a guest', []),
         ]));
@@ -104,7 +138,7 @@ final class ScriptedAssistantTest extends TestCase
         $this->expectException(AssistantFailed::class);
         $this->expectExceptionMessage('none named "nonexistent"');
 
-        $this->assistant()->chat($this->ask('!tool nonexistent', tools: [
+        $this->chat($this->ask('!tool nonexistent', tools: [
             new ToolDefinition('count_replies', 'Count RSVPs', []),
         ]));
     }
@@ -114,7 +148,7 @@ final class ScriptedAssistantTest extends TestCase
     {
         $this->expectExceptionMessage('offered none');
 
-        $this->assistant()->chat($this->ask('!tool'));
+        $this->chat($this->ask('!tool'));
     }
 
     /**
@@ -124,7 +158,7 @@ final class ScriptedAssistantTest extends TestCase
     #[Test]
     public function aDirectiveMentionedMidSentenceIsJustText(): void
     {
-        $answer = $this->assistant()->chat($this->ask('what does !refuse do?'));
+        $answer = $this->chat($this->ask('what does !refuse do?'));
 
         self::assertFalse($answer->isToolCall());
         self::assertNotNull($answer->text);
@@ -142,7 +176,12 @@ final class ScriptedAssistantTest extends TestCase
             conversation: [Turn::toolResult('scripted_call_1', ['replied' => 42])],
         );
 
-        self::assertStringContainsString('(nothing)', (string) $this->assistant()->chat($ask)->text);
+        self::assertStringContainsString('(nothing)', (string) $this->chat($ask)->text);
+    }
+
+    private function chat(Ask $ask): Answer
+    {
+        return $this->assistant()->chat($ask, Setting::primary($ask->context));
     }
 
     private function assistant(): ScriptedAssistant

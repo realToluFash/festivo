@@ -26,6 +26,7 @@ import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
 import { BA_PAGES } from './billingAccount.ts';
 import { A_PAGES } from './planBillingA.ts';
+import { RATES_PAGES } from './messageRates.ts';
 import { TI_PAGES } from './taxInvoices.ts';
 import { ContractBilling } from './ContractBilling.tsx';
 import { ContractEmail } from './ContractEmail.tsx';
@@ -33,6 +34,7 @@ import { CONTRACT_PAGES } from './contract.ts';
 import { AllCredits } from './Credits.tsx';
 import { CREDITS_PAGES } from './credits.ts';
 import { StaffContract } from './StaffContract.tsx';
+import { SupportBilling } from './SupportBilling.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
 import { LimitReached } from './LimitReached.tsx';
@@ -46,6 +48,7 @@ import { TellClient } from './TellClient.tsx';
 import { TELL_PAGES } from './tellClient.ts';
 import { CALENDAR_PAGES } from './calendar.ts';
 import { CREATE_PAGES } from './createOrg.ts';
+import { TERMS_AT_FOUNDING_PAGES, TERMS_REFUSED_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
@@ -59,6 +62,10 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { OVERVIEW_PAGES } from './overviewAnswers.ts';
+import { SEAT_PAGES } from './seatAssistSeed.ts';
+import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
+import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
 import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
@@ -132,6 +139,10 @@ import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
 import { ServiceFirePage } from './ServiceFire.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
+import { BeforeYouCome } from './BeforeYouCome.tsx';
+import { ReplyReceipt } from './ReplyReceipt.tsx';
+import { RR_AT, RR_STATES, RR_STATE_WHAT } from './replyReceipt.ts';
+import { BYC_AT, BYC_PREVIEWS, BYC_PREVIEW_WHAT } from './beforeYouCome.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { HowServiceWentPage } from './HowServiceWent.tsx';
 import { HSW_STATES, HSW_STATE_WHAT } from './howServiceWent.ts';
@@ -156,6 +167,12 @@ import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
 import { StationsPage } from './Stations.tsx';
 import { STAFF_TAB_PAGES } from './staffTabs.ts';
+import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
+import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
+import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
+import { SUPPORT_VERSION_PAGES } from './supportPlansVersion.ts';
+import { SUPPORT_REFUND_PAGES } from './supportRefund.ts';
+import { SUPPORT_TRIAL_PAGES } from './supportTrial.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
 import { TEAM_STATES, type TeamStateName } from './team.ts';
@@ -376,6 +393,7 @@ export default function Demo() {
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
       <Route path="events/:id/assistant" element={<AssistantAreas />} />
+      <Route path="events/:id/assistant/budget" element={<BudgetAssistant />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
       <Route path="cue/:who" element={<CuePageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
@@ -425,6 +443,7 @@ export default function Demo() {
       <Route path="settings/plan-and-billing/credits" element={<AllCredits />} />
       <Route path="settings/plan-and-billing/contract" element={<ContractBilling />} />
       <Route path="support/contract" element={<StaffContract />} />
+      <Route path="support/billing" element={<SupportBilling />} />
       <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
       <Route path="limit-reached" element={<LimitReached />} />
@@ -458,6 +477,8 @@ export default function Demo() {
       <Route path="service-fire" element={<ServiceFirePage />} />
       <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
+      <Route path="before-you-come" element={<BeforeYouCome />} />
+      <Route path="reply-receipt" element={<ReplyReceipt />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -584,6 +605,13 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CALENDAR_PAGES} />
           <h3>Create an organisation in B · A short walk · desktop</h3>
           <BoardPages pages={CREATE_PAGES} />
+          <h3>Founding accepts Soirely’s Terms · sc-150522 · desktop and 320 px</h3>
+          <BoardPages pages={TERMS_AT_FOUNDING_PAGES} />
+          <h3>
+            A press that did not accept the Terms founds nothing, and asks again · sc-158263 ·
+            desktop and 320 px
+          </h3>
+          <BoardPages pages={TERMS_REFUSED_PAGES} />
           <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PAGES} />
           <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
@@ -857,6 +885,23 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="38" title="38 · AI assistance">
           <h3>The assistant beside any event area (sc-3982) · desktop, 1280 × 800</h3>
           <BoardPages pages={ASSISTANT_PAGES} />
+          <h3>The assistant drafts a budget and costs a question (sc-108) · desktop, 1280 × 800</h3>
+          <BoardPages pages={BUDGET_ASSIST_PAGES} />
+          <h3>
+            An organiser asks where their event stands, beside Overview, each line linked to its
+            area (sc-3992) · desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={OVERVIEW_PAGES} />
+          <h3>
+            The assistant proposes seats beside Seating, accepted a table at a time (sc-3993) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={SEAT_PAGES} />
+          <h3>
+            The assistant drafts a running order beside Schedule, accepted line by line (sc-3995) ·
+            desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={RUNNING_ORDER_PAGES} />
         </DemoPage>
 
         <DemoPage id="37" title="37 · Billing">
@@ -865,6 +910,12 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             method and the page’s states (sc-3934) · desktop, and 320 px in English and French
           </h3>
           <BoardPages pages={A_PAGES} />
+          <h3>
+            Message rates: what a message to each country costs, and a provider’s rate change before
+            it applies, from the Credits card and the packs’ note (sc-149077) · desktop, and 320 px
+            in English and French
+          </h3>
+          <BoardPages pages={RATES_PAGES} />
           <h3>
             Tax and invoices in A: the tax ID, Invoices and payments and the card’s states (sc-3940)
             · desktop, and 320 px in English and French
@@ -885,6 +936,38 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             and the emails (sc-613) · desktop, the emails at 600 px
           </h3>
           <BoardPages pages={CONTRACT_PAGES} />
+          <h3>
+            Billing in the support console: every section, empty, one failed to load, and
+            Organisation not found (sc-3952) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_BILLING_PAGES} />
+          <h3>
+            Credits on Billing in the support console: Grant credits, Credit back, their refusals,
+            and Awaiting approval above 10,000 (sc-147455) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_CREDITS_PAGES} />
+          <h3>
+            Change plans version, one organisation’s subscription moved by staff with a reason, on
+            Billing in the support console (sc-147458) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_VERSION_PAGES} />
+          <h3>
+            Refunds on Billing in the support console: Refund, Full or Part, through Paddle, each
+            refund’s status, and Awaiting approval above USD 100 (sc-147456) · desktop, and the desk
+            reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_REFUND_PAGES} />
+          <h3>
+            Overrides on Billing in the support console: Add override, its refusals, the list and
+            End now (sc-147454) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_OVERRIDE_PAGES} />
+          <h3>
+            One 30-day Enterprise trial, given by staff and extended once, on Billing in the support
+            console, and the trial on Plan and billing (sc-147457) · desktop, and the desk reflowed
+            at 320
+          </h3>
+          <BoardPages pages={SUPPORT_TRIAL_PAGES} />
           <h3>
             The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
             English and French
@@ -970,6 +1053,10 @@ const QUEUE_WHAT: Record<QueueStateName, string> = {
   waiterSame: 'Row C moved up: Kunle’s next table is still Table 5',
   asWell: 'Kunle is on Section B as well, Table 6 owed since 20:28',
   asWellTie: 'Kunle is on Section B as well, a tie for first',
+  choice: 'Run out holds guests for a choice: Table 5, Table 4’s started tray, two seats',
+  choiceOwed: 'Table 10’s only owed plate waits for a choice: no tag; Row C keeps its tag',
+  choiceMade: 'After the choices: Table 5 to serve, the seats waiting on the kitchen',
+  choiceOwedMade: 'Table 10’s replacement chosen: owed since 20:31, it goes before Row C',
 };
 
 const QUEUE_PAGES = [
@@ -997,7 +1084,6 @@ const TEAM_WHAT: Record<TeamStateName, string> = {
   offlineTried: 'No connection, a Move pressed: it says why',
   conflict: 'Tobi Adeyemi moved Grace Udo first: refused with 409',
   fromAlert: 'Opened from the alert for Section A, left with nobody',
-  empty: 'No sections and no kitchen stations',
   noManage: 'Viewed without service.manage: no Team view',
 };
 
@@ -1037,6 +1123,20 @@ const AUTO_PAGES = [
     states: AUTO_STATES.map((state) => ({
       to: `/demo/automatic-messages?state=${state}`,
       name: AUTO_STATE_WHAT[state],
+    })),
+  },
+  {
+    name: 'What the guest gets from Before you come (sc-4329)',
+    states: BYC_PREVIEWS.map((state) => ({
+      to: `${BYC_AT}?state=${state}`,
+      name: BYC_PREVIEW_WHAT[state],
+    })),
+  },
+  {
+    name: 'The email a guest gets after replying (sc-4328)',
+    states: RR_STATES.map((state) => ({
+      to: `${RR_AT}?state=${state}`,
+      name: RR_STATE_WHAT[state],
     })),
   },
 ];

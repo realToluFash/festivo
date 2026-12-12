@@ -46,7 +46,11 @@ import { sendOffered, whatsAppHref } from './whatsAppSend.ts';
 import { useLater } from '../useLater.ts';
 import { GGW } from './guestGroups.ts';
 import { RMW, removable, staysBecause } from './guestRemove.ts';
+import { RDW, remindable } from './guestsRemind.ts';
 import { CardStep, Chevron, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
+import { ReceiptRows } from './ReplyReceiptRows.tsx';
+import { DemoOnly } from './SingleSignOnParts.tsx';
+import { receiptWaitingLine } from './replyReceiptRows.ts';
 
 export interface GuestActions {
   onRecord: () => void;
@@ -54,6 +58,8 @@ export interface GuestActions {
   onReopen: () => void;
   onCopy: () => void;
   onSendInvitation: () => void;
+  /** sc-3981: New message with this guest alone chosen. */
+  onSendReminder?: () => void;
   onReplace: () => void;
   onInvite: (invite: Invite | null) => void;
   onMark: (how: HowInvited) => void;
@@ -85,6 +91,7 @@ export function GuestView({
   theirData,
   asked = false,
   askFailed = false,
+  reminds = false,
 }: {
   guest: Guest;
   /** sc-3775: their group's name, beside their name; none shows nothing. */
@@ -101,6 +108,8 @@ export function GuestView({
   theirData?: ReactNode;
   asked?: boolean;
   askFailed?: boolean;
+  /** sc-3981: messages.manage on an event that can send. */
+  reminds?: boolean;
 }) {
   const heading = useId();
   const acts = manages && erase == null;
@@ -173,7 +182,15 @@ export function GuestView({
               <MarkLead reply={guest.reply} />
               <RowWords title={REPLY_WORDS[guest.reply]} lines={[replyTail(guest, replyBy)]} />
             </li>
+            {manages && guest.receipts != null && (
+              <ReceiptRows receipts={guest.receipts} lang={guest.receiptLang} />
+            )}
           </ul>
+          {manages && guest.receiptDue != null && (
+            <DemoOnly>
+              <p>{receiptWaitingLine(guest.receiptDue)}</p>
+            </DemoOnly>
+          )}
           {acts && !closed && (
             <button
               type="button"
@@ -208,6 +225,7 @@ export function GuestView({
           send={sendOffered(guest, event, clock, acts) ? whatsAppHref(guest, event, LINK) : null}
           asked={asked}
           askFailed={askFailed}
+          remind={reminds && erase == null && remindable(guest)}
         />
       ) : (
         !manages && <p className="gs-inset gs-read-only">{GW.readOnlyInvited}</p>
@@ -509,6 +527,7 @@ function Invitation({
   send,
   asked,
   askFailed,
+  remind,
 }: {
   guest: Guest;
   acts: boolean;
@@ -519,6 +538,7 @@ function Invitation({
   send: string | null;
   asked: boolean;
   askFailed: boolean;
+  remind: boolean;
 }) {
   const notYet = guest.reply === 'notYet';
   const marking = invite === 'mark' || invite === 'markRefused' || invite === 'markNotSaved';
@@ -527,7 +547,7 @@ function Invitation({
   return (
     <section className="desk-block" aria-labelledby={`${heading}-invitation`}>
       <Head level={3} title={<span id={`${heading}-invitation`}>{GW.invitation}</span>} />
-      {(acts || line != null || guest.replaced != null) && (
+      {(acts || remind || line != null || guest.replaced != null) && (
         <ul className="desk-rows gs-rows">
           {line != null && (
             <li className="desk-row">
@@ -566,6 +586,19 @@ function Invitation({
               >
                 <IconLead name="mail" />
                 <RowWords title={GW.sendInvitation} lines={[GW.sendInvitationLine]} />
+              </button>
+            </li>
+          )}
+          {remind && (
+            <li>
+              <button
+                type="button"
+                className="desk-row gs-do"
+                data-focus="send-reminder"
+                onClick={actions.onSendReminder}
+              >
+                <IconLead name="bell" />
+                <RowWords title={RDW.sendReminder} lines={[RDW.sendReminderLine]} />
               </button>
             </li>
           )}

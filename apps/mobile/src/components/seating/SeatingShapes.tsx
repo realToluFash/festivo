@@ -174,17 +174,9 @@ export function placeShape({
 
   if (look.lit === true || look.chosen === true) {
     const [hx, hy] = litHalf(item, chairs);
-    const ring = look.chosen === true ? { stroke: tokens.colorAccent, strokeWidth: RING } : {};
     out.push(
       round ? (
-        <Circle
-          key="lit"
-          cx={cx}
-          cy={cy}
-          r={hx * s + LIT_PAD}
-          fill={tokens.colorAccentTint}
-          {...ring}
-        />
+        <Circle key="lit" cx={cx} cy={cy} r={hx * s + LIT_PAD} fill={tokens.colorAccentTint} />
       ) : (
         <Rect
           key="lit"
@@ -195,7 +187,6 @@ export function placeShape({
           rx={LIT_CORNER}
           fill={tokens.colorAccentTint}
           transform={turned}
-          {...ring}
         />
       ),
     );
@@ -418,7 +409,7 @@ export function placeShape({
   }
 
   return (
-    <G key={item.one.id} opacity={look.faint === true ? 0.35 : 1}>
+    <G key={item.one.id} opacity={look.faint === true ? 0.45 : 1}>
       {out}
     </G>
   );

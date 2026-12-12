@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Tool;
 
+use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
@@ -11,7 +12,6 @@ use LogicException;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
-use Psl\Type;
 use Psl\Vec;
 use ReflectionMethod;
 use ReflectionNamedType;
@@ -21,11 +21,24 @@ use Symfony\Component\Uid\Uuid;
 /** One method carrying `#[AssistantTool]`, on the service that holds it. */
 final readonly class Tool
 {
+    /** @param list<AssistantContext> $contexts its own and its class's; none is every context */
     public function __construct(
         public AssistantTool $declaration,
         private object $service,
         private ReflectionMethod $method,
+        public array $contexts = [],
     ) {
+    }
+
+    public function isIn(AssistantContext $context): bool
+    {
+        return [] === $this->contexts || Iter\contains($this->contexts, $context);
+    }
+
+    /** @return class-string the class that declares it */
+    public function declaredOn(): string
+    {
+        return $this->method->getDeclaringClass()->getName();
     }
 
     public function name(): string
@@ -46,18 +59,18 @@ final readonly class Tool
     }
 
     /**
+     * @param ToolScope            $scope running this tool's permission
      * @param array<string, mixed> $args
      *
-     * @return array<string, mixed>
+     * @return mixed what the method returned: a read tool's answer, a propose tool's `Proposal`
      */
-    public function call(ToolScope $scope, array $args): array
+    public function call(ToolScope $scope, array $args): mixed
     {
-        $scope = $scope->running($this->declaration->permission);
         $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => ToolScope::class === self::typeOf($parameter)
             ? $scope
             : $this->argument($parameter, $args));
 
-        return Type\dict(Type\string(), Type\mixed())->coerce($this->method->invokeArgs($this->service, $values));
+        return $this->method->invokeArgs($this->service, $values);
     }
 
     /** @return list<ReflectionParameter> the parameters the model fills, the scope left out */

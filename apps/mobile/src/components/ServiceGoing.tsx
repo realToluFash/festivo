@@ -1,4 +1,5 @@
 import {
+  type Freshness,
   type GoingItem,
   type GoingSection,
   type GoingTray,
@@ -19,17 +20,21 @@ import { api } from '../api.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { alertWords, givenLine, itemName } from '../kit/goingWords.ts';
+import { type CountKey, askCountLine, shownCounts } from '../kit/runOutWords.ts';
 import { useHowItsGoing } from '../kit/useHowItsGoing.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { type Shape, ShapeMark } from './FloorScreen.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { Refusal, RunOutPanel, useRunOutChoice } from './RunOutPanel.tsx';
 import { Sheet } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import { Text } from './Text.tsx';
 
 export type PausedAlert = Extract<RoomAlertRead, { kind: 'paused' }>;
+
+export type RunOutAlert = Extract<RoomAlertRead, { kind: 'runOut' }>;
 
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'request',
@@ -40,6 +45,7 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   leftBehind: 'flag',
   stationNobody: 'userX',
   paused: 'pause',
+  runOut: 'slash',
 };
 
 const hidden = {
@@ -59,7 +65,7 @@ export interface GoingQueue {
 /** How it's going (sc-34107), service.manage's view of the current course: one column on a phone, two on a tablet on its side, read column by column. */
 export function ServiceGoing({
   eventId,
-  online,
+  freshness,
   wide,
   giveFirst = null,
   onGiveOpened,
@@ -68,7 +74,7 @@ export function ServiceGoing({
   queue,
 }: {
   eventId: string;
-  online: boolean;
+  freshness: Freshness;
   wide: boolean;
   queue?: GoingQueue | undefined;
   /** A paused tray's alert pressed on Plan or List, whose Give to… opens once the read is in. */
@@ -85,6 +91,18 @@ export function ServiceGoing({
   const [give, setGive] = useState<PausedAlert | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const heard = useRef<Set<string> | null>(null);
+  const [runOutRefused, setRunOutRefused] = useState('');
+  const online = freshness.state !== 'noConnection';
+  const choice = useRunOutChoice({
+    eventId,
+    freshness,
+    onRefused: (line) => {
+      setRunOutRefused(line);
+      announce(line);
+    },
+    onSaid: announce,
+    onChanged: () => void readAgain(),
+  });
 
   useReadOut(say?.words ?? null, { answer: say?.n ?? 0 });
 
@@ -126,6 +144,7 @@ export function ServiceGoing({
 
   const going = seen.read;
   if (going.phase === 'notStarted' || going.course == null || going.counts == null) return null;
+  const courseId = going.course.id;
   const nameOf = (key: string) => {
     const table = going.tables.find((one) => one.key === key);
 
@@ -150,6 +169,15 @@ export function ServiceGoing({
       setRefused(givenLine(t, error) ?? t('service.going.failed'));
     }
     await readAgain();
+  }
+
+  function choose(
+    item: { key: string; name: string | null },
+    course: string,
+    from: ViewInstance | null,
+  ) {
+    setRunOutRefused('');
+    void choice.open(course, { key: item.key, name: itemName(t, item.name) }, from);
   }
 
   const closeGive = () => {
@@ -188,11 +216,19 @@ export function ServiceGoing({
       </View>
     ),
     queue: queue?.panel,
-    kitchen: <Kitchen items={going.kitchen} />,
+    kitchen: (
+      <Kitchen
+        items={going.kitchen}
+        onChoose={(item, from) => choose(item, item.course?.id ?? courseId, from)}
+      />
+    ),
     alerts: (
       <View style={styles.card} testID="going.alerts">
         <Text size={20} weight="bold" accessibilityRole="header">
           {t('service.room.alerts.title')}
+        </Text>
+        <Text size={14} style={styles.secondary}>
+          {t('service.room.alerts.newestFirst')}
         </Text>
         {going.alerts.length === 0 ? (
           <Text size={15} style={styles.secondary}>
@@ -213,12 +249,13 @@ export function ServiceGoing({
               }}
               onGo={onGoToTable}
               onTeam={onTeam}
+              onChoose={(runOut, from) => choose(runOut.item, runOut.course.id, from)}
             />
           ))
         )}
       </View>
     ),
-    earlier: (
+    earlier: going.earlier.length > 0 && (
       <View style={styles.card} testID="going.earlier">
         <Text size={20} weight="bold" accessibilityRole="header">
           {t('service.going.earlier')}
@@ -252,6 +289,7 @@ export function ServiceGoing({
           </Text>
         </View>
       )}
+      <Refusal words={runOutRefused} offline={!online} />
       {wide ? (
         <>
           {parts.course}
@@ -281,17 +319,28 @@ export function ServiceGoing({
         online={online}
         opener={opener}
         onClose={closeGive}
+        onTeam={
+          onTeam == null
+            ? undefined
+            : (section) => {
+                // Team takes the screen reader's focus, so the sheet has no opener to hand it back to.
+                opener.current = null;
+                closeGive();
+                onTeam(section);
+              }
+        }
         onGiven={(said) => {
           closeGive();
           announce(said);
           void readAgain();
         }}
       />
+      <RunOutPanel {...choice.panel} stamp={going} />
     </View>
   );
 }
 
-const COUNT_SHAPE: Record<'onTray' | 'kitchen' | 'toServe' | 'served', Shape> = {
+const COUNT_SHAPE: Record<Exclude<CountKey, 'choice'>, Shape> = {
   onTray: 'dot',
   kitchen: 'hatched',
   toServe: 'ring',
@@ -299,6 +348,7 @@ const COUNT_SHAPE: Record<'onTray' | 'kitchen' | 'toServe' | 'served', Shape> = 
 };
 
 const BAR_PART = {
+  choice: { backgroundColor: tokens.colorInk },
   served: { backgroundColor: tokens.colorAccent },
   onTray: { backgroundColor: tokens.colorAccentTintBorder },
   kitchen: { backgroundColor: tokens.colorTrack },
@@ -309,9 +359,9 @@ function Course({ read, wide }: { read: HowItsGoingRead; wide: boolean }) {
   const { t } = useTranslation();
   const counts = read.counts;
   if (counts == null || read.course == null) return null;
-  const parts = (['onTray', 'kitchen', 'toServe', 'served'] as const).map((key) => ({
+  const parts = shownCounts(counts).map((key) => ({
     key,
-    word: t(`service.going.${key}`),
+    word: key === 'choice' ? t('service.going.runOut.count') : t(`service.going.${key}`),
     n: counts[key],
   }));
 
@@ -344,7 +394,13 @@ function Course({ read, wide }: { read: HowItsGoingRead; wide: boolean }) {
             style={wide ? styles.countTile : [styles.countRow, at > 0 && styles.sep]}
             testID={`going.count.${part.key}`}
           >
-            <ShapeMark shape={COUNT_SHAPE[part.key]} />
+            {part.key === 'choice' ? (
+              <View {...hidden}>
+                <Glyph name="slash" size={14} ink={tokens.colorInk} />
+              </View>
+            ) : (
+              <ShapeMark shape={COUNT_SHAPE[part.key]} />
+            )}
             <Text size={16} weight="semibold" style={styles.grow}>
               {part.word}
             </Text>
@@ -455,6 +511,17 @@ function SectionRow({
           {t('service.going.servedOf', { served: section.served, due: section.due })}
         </Text>
         {section.leftEach != null && (
+          <Text
+            size={14}
+            weight="semibold"
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            ·
+          </Text>
+        )}
+        {section.leftEach != null && (
           <Text size={14} weight="semibold" style={styles.number}>
             {t('service.going.leftEach', { count: section.leftEach })}
           </Text>
@@ -529,7 +596,13 @@ function Initials({ name }: { name: string }) {
   );
 }
 
-function Kitchen({ items }: { items: readonly GoingItem[] }) {
+function Kitchen({
+  items,
+  onChoose,
+}: {
+  items: readonly GoingItem[];
+  onChoose: (item: GoingItem, from: ViewInstance | null) => void;
+}) {
   const { t } = useTranslation();
   const atStations = items.filter((item) => item.station != null);
   const noStation = items.filter((item) => item.station == null);
@@ -542,12 +615,26 @@ function Kitchen({ items }: { items: readonly GoingItem[] }) {
       <Text size={14} style={styles.secondary}>
         {t('service.going.kitchenMeta')}
       </Text>
-      {atStations.map((item, at) => (
-        <KitchenRow key={item.key} item={item} first={at === 0} />
-      ))}
+      {atStations.map((item, at) =>
+        item.state === 'runOut' ? (
+          <RunOutRow
+            key={`${item.course?.id ?? ''}:${item.key}`}
+            item={item}
+            first={at === 0}
+            onChoose={onChoose}
+          />
+        ) : (
+          <KitchenRow key={item.key} item={item} first={at === 0} />
+        ),
+      )}
       {noStation.length > 0 && (
         <View style={[styles.kitchen, atStations.length > 0 && styles.sep]}>
-          <Text size={13} weight="semibold" style={styles.kicker} accessibilityRole="header">
+          <Text
+            size={13}
+            weight="semibold"
+            style={[styles.kicker, styles.upper]}
+            accessibilityRole="header"
+          >
             {t('service.going.noStation')}
           </Text>
           {noStation.map((item) => (
@@ -608,6 +695,56 @@ function KitchenRow({ item, first }: { item: GoingItem; first: boolean }) {
   );
 }
 
+function RunOutRow({
+  item,
+  first,
+  onChoose,
+}: {
+  item: GoingItem;
+  first: boolean;
+  onChoose: (item: GoingItem, from: ViewInstance | null) => void;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<ViewInstance | null>(null);
+  const station = item.station?.name ?? '';
+  const name = itemName(t, item.name);
+  const line =
+    item.course == null
+      ? t('service.going.runOut.kitchenLine', { item: name, station })
+      : t('service.going.runOut.kitchenEarlier', { course: item.course.name, item: name, station });
+  const sub = item.waiting > 0 ? t('service.going.runOut.waiting', { count: item.waiting }) : '';
+
+  return (
+    <Pressable
+      ref={ref}
+      onPress={() => onChoose(item, ref.current)}
+      accessibilityRole="button"
+      accessibilityLabel={sub === '' ? line : `${line}, ${sub}`}
+      style={({ pressed }) => [styles.runOut, !first && styles.sep, pressed && styles.pressed]}
+      testID={`going.item.${item.key}`}
+    >
+      <View style={[styles.grow, styles.tight]}>
+        <View style={styles.kitchenHead}>
+          <View {...hidden}>
+            <Glyph name="slash" size={16} ink={tokens.colorInk} />
+          </View>
+          <Text size={16} weight="semibold" style={styles.grow}>
+            {line}
+          </Text>
+        </View>
+        {sub !== '' && (
+          <Text size={14} weight="medium">
+            {sub}
+          </Text>
+        )}
+      </View>
+      <View {...hidden}>
+        <Glyph name="arrow" size={18} ink={tokens.colorAccentText} />
+      </View>
+    </Pressable>
+  );
+}
+
 export function AlertRow({
   alert,
   first,
@@ -615,6 +752,7 @@ export function AlertRow({
   onGive,
   onGo,
   onTeam,
+  onChoose,
 }: {
   alert: RoomAlertRead;
   first: boolean;
@@ -622,6 +760,7 @@ export function AlertRow({
   onGive: (alert: PausedAlert, opener: ViewInstance | null) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onTeam?: ((place: string) => void) | undefined;
+  onChoose: (alert: RunOutAlert, opener: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
   const ref = useRef<ViewInstance | null>(null);
@@ -629,6 +768,7 @@ export function AlertRow({
   const teamPlace = alertTeamPlace(alert, '');
   const words = alertWords(t, alert, nameOf);
   const flags = alert.kind === 'leftBehind' ? flagWords(t, alert.guest.flags, 'meal') : [];
+  const asking = alert.kind === 'runOut' ? askCountLine(t, alert.asking) : '';
 
   return (
     <View style={[styles.alert, !first && styles.sep]} testID={`going.alert.${alert.id}`}>
@@ -643,6 +783,11 @@ export function AlertRow({
           <Text size={14} style={styles.secondary}>
             {words.line}
           </Text>
+          {asking !== '' && (
+            <Text size={14} weight="semibold" testID={`going.alert.${alert.id}.asking`}>
+              {asking}
+            </Text>
+          )}
           {flags.map((word) => (
             <View key={word} style={styles.flag}>
               <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
@@ -666,6 +811,16 @@ export function AlertRow({
           onPress={() => onTeam(teamPlace)}
           testID={`going.team.${alert.id}`}
         />
+      ) : alert.kind === 'runOut' ? (
+        <PrimaryButton
+          ref={ref}
+          label={t('service.going.runOut.choose')}
+          accessibilityLabel={t('service.going.runOut.chooseLabel', {
+            item: itemName(t, alert.item.name),
+          })}
+          onPress={() => onChoose(alert, ref.current)}
+          testID={`going.choose.${alert.id}`}
+        />
       ) : (
         button === 'goToTable' &&
         'table' in alert && (
@@ -688,6 +843,7 @@ function GiveSheet({
   online,
   opener,
   onClose,
+  onTeam,
   onGiven,
 }: {
   eventId: string;
@@ -697,6 +853,7 @@ function GiveSheet({
   online: boolean;
   opener: React.RefObject<ViewInstance | null>;
   onClose: () => void;
+  onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
@@ -761,9 +918,21 @@ function GiveSheet({
             </View>
           )}
           {candidates.length === 0 ? (
-            <Text size={16} weight="semibold" testID="going.give.nobody">
-              {t('service.going.nobodyElse', { section: sectionWord })}
-            </Text>
+            <View style={styles.nobody}>
+              <Text size={16} weight="semibold" testID="going.give.nobody">
+                {t('service.going.nobodyElse', { section: sectionWord })}
+              </Text>
+              {section != null && onTeam != null && (
+                <SecondaryButton
+                  label={t('service.team.title')}
+                  onPress={() => {
+                    setRefused('');
+                    onTeam(section.id);
+                  }}
+                  testID="going.give.team"
+                />
+              )}
+            </View>
           ) : (
             candidates.map((one, at) => {
               const inHand =
@@ -910,6 +1079,13 @@ const styles = StyleSheet.create({
   },
   kitchen: { gap: 4, paddingVertical: 10 },
   kitchenHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  runOut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    minHeight: tokens.sizeHitPhonePrimary,
+    paddingVertical: 10,
+  },
   alert: { gap: tokens.spaceSm, paddingVertical: tokens.spaceMd },
   alertHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   alertIcon: {
@@ -923,7 +1099,8 @@ const styles = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   flagText: { color: tokens.colorBrokenText },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  nobody: { gap: tokens.spaceSm, paddingVertical: tokens.spaceSm },
   candidate: {
     flexDirection: 'row',
     alignItems: 'center',

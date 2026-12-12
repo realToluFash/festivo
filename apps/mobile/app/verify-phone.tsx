@@ -23,6 +23,7 @@ import {
 import { CodeForm } from '../src/components/CodeForm.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
 import { Notice } from '../src/components/Notice.tsx';
+import { AnswerInView } from '../src/components/Screen.tsx';
 import { rereadAccount } from '../src/signedIn.ts';
 import { CodeStep, NEXT_STEP_MS } from '../src/steps/CodeStep.tsx';
 import { Says } from '../src/steps/Lines.tsx';
@@ -146,7 +147,11 @@ export default function VerifyPhone() {
               testID="verifyPhone.textInstead"
             />
           )}
-          {textingFailed != null && <Says words={t('verifyPhone.textInsteadFailed')} />}
+          {textingFailed != null && (
+            <AnswerInView answer={textingFailed}>
+              <Says words={t('verifyPhone.textInsteadFailed')} />
+            </AnswerInView>
+          )}
         </CodeStep>
       </StepScreen>
     );
@@ -207,12 +212,14 @@ export default function VerifyPhone() {
             />
           )}
           {textingFailed != null && (
-            <Notice
-              tone="broken"
-              mark={tokens.marks.broken.glyph}
-              body={t('verifyPhone.textInsteadFailed')}
-              answer={textingFailed}
-            />
+            <AnswerInView answer={textingFailed}>
+              <Notice
+                tone="broken"
+                mark={tokens.marks.broken.glyph}
+                body={t('verifyPhone.textInsteadFailed')}
+                answer={textingFailed}
+              />
+            </AnswerInView>
           )}
 
           <Footnotes>

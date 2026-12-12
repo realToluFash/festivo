@@ -17,7 +17,14 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
-import { cannotBeReached, noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
+import {
+  briefingDue,
+  cannotBeReached,
+  noticeClock,
+  noticeLines,
+  roleHolds,
+  sendsAgain,
+} from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
 import { briefingDock } from '../../layout/briefingDock.ts';
@@ -175,6 +182,12 @@ export function StaffRosterList({
       held.current = held.current.map((one) => (one.id === entry.id ? entry : one));
   }
 
+  function tookAll(staff: StaffEntry[]): void {
+    ++ticket.current;
+    held.current = staff;
+    setSeen((was) => (was.kind === 'shown' ? { ...was, staff } : was));
+  }
+
   function said(words: string): void {
     tell(words);
     readOut(words);
@@ -187,6 +200,7 @@ export function StaffRosterList({
       const check = await api.checkStaffLinkTexts(eventId);
       setBulkFailed(false);
       if (check.people > 0) setBulkCheck(check);
+      else if (check.unpriced > 0) tookAll((await api.textStaffLinks(eventId, null, true)).staff);
       else read();
     } catch {
       said(t('staffLink.notIssued'));
@@ -201,10 +215,8 @@ export function StaffRosterList({
     setBulkBusy('text');
     setBulkFailed(false);
     try {
-      const answer = await api.textStaffLinks(eventId);
-      ++ticket.current;
-      held.current = answer.staff;
-      setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+      const answer = await api.textStaffLinks(eventId, bulkCheck?.rates);
+      tookAll(answer.staff);
       setBulkCheck(null);
       const lines = resultLines(t, answer.result);
       if (lines.length > 0) said(lines.join(' '));
@@ -214,6 +226,13 @@ export function StaffRosterList({
     } finally {
       setBulkBusy(null);
     }
+  }
+
+  /** Only people no text can be priced for are left: nothing goes, and their rows come back saying why. */
+  async function recordUnpriced(scope: BriefingTextScope | StaffEntry): Promise<void> {
+    if (typeof scope === 'string')
+      tookAll((await api.sendBriefingTexts(eventId, scope, null, true)).staff);
+    else took((await api.sendBriefingTextAgain(eventId, scope.id, null, true)).staff);
   }
 
   async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
@@ -231,8 +250,9 @@ export function StaffRosterList({
       setBriefFailed(false);
       if (check.people > 0) setBrief({ scope, check });
       else {
+        if (check.unpriced > 0) await recordUnpriced(scope);
+        else read();
         setBrief(null);
-        read();
       }
     } catch (error) {
       if (concluded(error)) {
@@ -256,14 +276,12 @@ export function StaffRosterList({
       let result: StaffTextResult;
       let heldIds: string[];
       if (typeof scope === 'string') {
-        const answer = await api.sendBriefingTexts(eventId, scope);
-        ++ticket.current;
-        held.current = answer.staff;
-        setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+        const answer = await api.sendBriefingTexts(eventId, scope, brief.check?.rates);
+        tookAll(answer.staff);
         result = answer.result;
         heldIds = answer.heldPeople.map(({ id }) => id);
       } else {
-        const answer = await api.sendBriefingTextAgain(eventId, scope.id);
+        const answer = await api.sendBriefingTextAgain(eventId, scope.id, brief.check?.rates);
         took(answer.staff);
         result = answer.result;
         heldIds = answer.heldPeople.map(({ id }) => id);
@@ -271,7 +289,7 @@ export function StaffRosterList({
       setBrief(null);
       const lines = briefLines(t, result);
       setBriefResult({ lines, held: heldIds });
-      if (lines.length > 0) said(lines.join(' '));
+      if (lines.length > 0) readOut(lines.join(' '));
     } catch (error) {
       if (concluded(error)) {
         setBrief(null);
@@ -578,7 +596,7 @@ export function StaffRosterList({
               held: seen.staff
                 .filter((one) => briefResult.held.includes(one.id))
                 .map((one) => (
-                  <View key={one.id} style={styles.rowActs} testID={`briefing.result.${one.id}`}>
+                  <View key={one.id} style={styles.heldRow} testID={`briefing.result.${one.id}`}>
                     <Text size={15} weight="semibold">
                       {one.fullName}
                     </Text>
@@ -636,7 +654,9 @@ export function StaffRosterList({
         brief != null && typeof brief.scope !== 'string'
           ? t('briefing.sendAgain')
           : t(brief?.scope === 'changed' ? 'briefing.sendChanged' : 'briefing.sendAll', {
-              count: brief?.check?.people ?? 0,
+              count:
+                brief?.check?.people ??
+                briefingDue(seen.staff, brief?.scope === 'changed' ? 'changed' : 'unsent').length,
             })
       }
       open={brief != null}
@@ -778,6 +798,12 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
   shrink: { flexShrink: 1 },
+  heldRow: {
+    gap: tokens.spaceXs,
+    paddingTop: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
   rowActs: {
     paddingHorizontal: tokens.spaceLg,
     paddingBottom: tokens.spaceMd,

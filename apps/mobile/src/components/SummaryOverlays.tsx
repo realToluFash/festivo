@@ -38,7 +38,9 @@ import {
   BodyTop,
   OwnWindowOrigin,
   SETTLED_MS,
+  ScreenScroll,
   bothRefs,
+  useBodyScreenScroll,
   useFocusOnAnswer,
   useWindowOrigin,
 } from './Screen.tsx';
@@ -305,6 +307,7 @@ export function FocusedScreen({
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const origin = useRef(0);
+  const screenScroll = useBodyScreenScroll(scroll, offset, origin);
   const {
     hold: holdField,
     resized,
@@ -312,14 +315,18 @@ export function FocusedScreen({
     touched,
     dragged,
     glided,
-  } = useFocusedFieldInSight(scroll, offset, origin);
+  } = useFocusedFieldInSight(scroll, offset, origin, screenScroll.answeringNow);
   const [bodyScroll] = useState<BodyScroll>(() => ({
     ref: scroll,
     scrollEventThrottle: 16,
-    onLayout: () => resized(),
+    onLayout: () => {
+      resized();
+      screenScroll.resized.forEach((follow) => follow());
+    },
     onScroll: (event) => {
       offset.current = event.nativeEvent.contentOffset.y;
       scrolled();
+      screenScroll.scrolled.forEach((landed) => landed(offset.current));
     },
     onTouchStart: () => touched(true),
     onTouchEnd: () => touched(false),
@@ -387,7 +394,9 @@ export function FocusedScreen({
                 style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: pinnedBottom }]}
               >
                 <BodyScrollContext.Provider value={bodyScroll}>
-                  <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                  <ScreenScroll.Provider value={screenScroll}>
+                    <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                  </ScreenScroll.Provider>
                 </BodyScrollContext.Provider>
               </View>
             ) : (
@@ -402,7 +411,9 @@ export function FocusedScreen({
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
-                <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                <ScreenScroll.Provider value={screenScroll}>
+                  <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                </ScreenScroll.Provider>
               </ScrollView>
             )}
           </View>

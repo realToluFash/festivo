@@ -1,7 +1,8 @@
 import { Glyph } from '../components/Glyph.tsx';
 import { type Channel, channelWord, filled, whereWord } from './messages.ts';
 import { type Extra, type Refusal, NW, attachmentsWords } from './messagesNotice.ts';
-import { DayRule, DeliveryMark, GuestBubble, SystemLine } from './MessagesParts.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
+import { DayRule, GuestBubble, SystemLine } from './MessagesParts.tsx';
 import './messagesNotice.css';
 
 /** What Soirely wrote into a conversation after the guest's question (sc-3976): a stop or start keyword, a shared number, a later message. */

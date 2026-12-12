@@ -158,7 +158,7 @@ export function hits(box: Box, solid: Solid): boolean {
   return Math.hypot(dx, dy) < solid.r;
 }
 
-function gapTo(box: Box, solid: Solid): number {
+export function gapTo(box: Box, solid: Solid): number {
   if (!solid.round) return apart(box, solid);
   const dx = Math.max(box.x0 - solid.x, 0, solid.x - box.x1);
   const dy = Math.max(box.y0 - solid.y, 0, solid.y - box.y1);
@@ -200,7 +200,7 @@ export const CHIP_PAD = 4;
 export const PRINTABLE = 12;
 export const CHIP_MOST = 132;
 export const EXIT_MARK = 13;
-const RINGS = [3, 22, 44] as const;
+export const RINGS = [3, 22, 44] as const;
 export const BESIDE_MOST = RINGS[2];
 
 const SLIVER = 1;
@@ -312,9 +312,14 @@ export function segmentsOf(leader: readonly Point[] | null): Segment[] {
   return (leader ?? []).slice(1).map((to, i): Segment => [leader![i]!, to]);
 }
 
-function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
+export function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   const exit = feature.kind === 'exit';
-  const lines = exit ? [FW.exit] : chipLines(nameOf(feature));
+  const name = nameOf(feature);
+  const lines = !exit
+    ? chipLines(name)
+    : name === FW.exit
+      ? [FW.exit]
+      : [FW.exit, ...chipLines(name)];
   const text = Math.max(...lines.map((line) => semiBold(line)));
 
   return {
@@ -350,7 +355,7 @@ function holds(feature: Feature, box: Box, fit: Fit): boolean {
   });
 }
 
-function onFeature(feature: Feature, fit: Fit, w: number, h: number): Point[] {
+export function onFeature(feature: Feature, fit: Fit, w: number, h: number): Point[] {
   const cx = fit.ox + feature.x * fit.s;
   const cy = fit.oy + feature.y * fit.s;
   const [ux, uy] = turn(feature.w >= feature.l ? [1, 0] : [0, 1], feature.rot);
@@ -366,7 +371,7 @@ function onFeature(feature: Feature, fit: Fit, w: number, h: number): Point[] {
   return spots;
 }
 
-function inward(feature: Feature, room: Room): 'right' | 'left' | 'below' | 'above' {
+export function inward(feature: Feature, room: Room): 'right' | 'left' | 'below' | 'above' {
   const walls = [
     { side: 'right', d: feature.x },
     { side: 'left', d: room.w - feature.x },
@@ -377,18 +382,19 @@ function inward(feature: Feature, room: Room): 'right' | 'left' | 'below' | 'abo
   return walls.reduce((least, one) => (one.d < least.d ? one : least)).side;
 }
 
-function besideFeature(
+export function besideFeature(
   feature: Feature,
   fit: Fit,
   room: Room,
   w: number,
   h: number,
   gap: number,
+  within: Box = { x0: 0, y0: 0, x1: room.w, y1: room.l },
 ): { side: string; at: Point; out?: boolean }[] {
   const box = featureBox(feature, fit);
   const cx = (box.x0 + box.x1) / 2;
   const cy = (box.y0 + box.y1) / 2;
-  const walls = scaled({ x0: 0, y0: 0, x1: room.w, y1: room.l }, fit);
+  const walls = scaled(within, fit);
   const inside = ([x, y]: Point): Point => [
     Math.min(Math.max(x, walls.x0 + 3 + w / 2), walls.x1 - 3 - w / 2),
     Math.min(Math.max(y, walls.y0 + 3 + h / 2), walls.y1 - 3 - h / 2),
@@ -552,7 +558,7 @@ export function scaleBar(fit: Fit, walls: Box): ScaleBar {
   };
 }
 
-function dotsOn(feature: Feature, fit: Fit): Point[] {
+export function dotsOn(feature: Feature, fit: Fit): Point[] {
   const cx = fit.ox + feature.x * fit.s;
   const cy = fit.oy + feature.y * fit.s;
   const [ux, uy] = turn(feature.w >= feature.l ? [1, 0] : [0, 1], feature.rot);

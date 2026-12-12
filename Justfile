@@ -55,7 +55,7 @@ logs service="api":
 #
 # Rebuild the API image and restart it.
 rebuild-api:
-    {{COMPOSE}} build api notification-worker service-heartbeat
+    {{COMPOSE}} build api
     {{COMPOSE}} up -d api notification-worker service-heartbeat
 
 # A shell in the API container.
@@ -79,6 +79,7 @@ psql:
 # Bring the development database up to the current migrations.
 migrate-database-dev:
     {{CONSOLE}} doctrine:migrations:migrate --no-interaction --allow-no-migration
+    {{CONSOLE}} app:dev:whatsapp-rates
 
 # An unreleased migration edited in place leaves this database stale, and
 # silently: Doctrine records which version ran, not what it contained, so
@@ -137,6 +138,15 @@ test-api filter="":
 
 test-packages:
     npm run test:packages
+
+# A context's evaluation set against Anthropic, with the owner's test key from
+# ~/.config/soirely/assistant-test.key, and nowhere else (sc-3986). Never in CI.
+#
+# Run the context's evaluation set and write its report: `just assistant-eval organiser`
+# Another setting than the context's primary, under a ceiling: `just assistant-eval organiser --model=claude-sonnet-5-5 --effort=low --ceiling=<USD the story has left>`
+# The story's ceiling covers every run, so --ceiling is it less what the earlier reports spent.
+assistant-eval context="" *options:
+    node scripts/assistant-eval.mjs "{{context}}" {{options}}
 
 test-scripts:
     npm run test:scripts

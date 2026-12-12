@@ -253,6 +253,10 @@
   font-weight: 600;
 }
 
+:is(.mc-picks-head, .mc-close-pill, .mc-said-line) svg {
+  flex: none;
+}
+
 .mc-close {
   display: flex;
   flex-wrap: wrap;
@@ -602,7 +606,7 @@
 /* Up to 40rem (390 and 320 px windows, WCAG 2.2 1.4.10): one column, and an open form in the menu's place. */
 @media (width <= 40rem) {
   .shell-content:has(.mc.desk-page) {
-    padding-inline: var(--spaceSm);
+    --shellInline: var(--spaceSm);
   }
 
   .mc.desk-page {
@@ -630,6 +634,10 @@
 
   .mc-top {
     flex-wrap: wrap;
+  }
+
+  .mc-top > .mn-head {
+    flex-basis: 100%;
   }
 
   .mc-add-wrap,

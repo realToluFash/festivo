@@ -494,6 +494,23 @@ final class SchedulePressTest extends ApiTestCase
     }
 
     #[Test]
+    public function anEarlierDaysTrackPressedAfterItsPlannedTimesExpectsItsNextFromNow(): void
+    {
+        self::mockTime(new DateTimeImmutable('2027-03-01T10:00:00Z'));
+        $this->eventId = $this->newEvent('2027-03-05T16:00', '2027-03-07T02:00', 'Africa/Lagos');
+        $carriages = $this->add('Carriages', '2027-03-05T21:30', 'Foyer');
+        $this->add('Taxis', '2027-03-05T22:00', 'Foyer');
+        self::mockTime(new DateTimeImmutable('2027-03-06T22:18:00Z'));
+
+        $this->press($this->owner, $carriages, 'start', '2027-03-06T23:18:00+01:00');
+
+        self::assertSame(
+            [['Carriages · since 23:18', 'Next: Taxis · about 23:18', 'As of 23:18']],
+            Vec\map($this->cards(), static fn (array $card): array => $card['lines']),
+        );
+    }
+
+    #[Test]
     public function aTracksLastItemDoneOrSkippedSaysThatsEverything(): void
     {
         $speeches = $this->add('Speeches', '2027-03-06T19:00', 'Ballroom');

@@ -10,7 +10,10 @@ use App\AI\Exception\AssistantUnavailable;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
 use App\AI\Model\ToolCall;
+use Psl\Async;
+use Psl\DateTime\Duration;
 use Psl\Str;
 
 final readonly class ScriptedAssistant implements AssistantInterface
@@ -29,23 +32,35 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Availability::STAND_IN;
     }
 
-    public function model(): string
-    {
-        return 'scripted';
-    }
-
-    public function chat(Ask $ask): Answer
+    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987). */
+    public function chat(Ask $ask, Setting $setting): Answer
     {
         $message = Str\trim($ask->lastUserMessage() ?? '');
         [$directive, $argument] = $this->directive($message);
+        $onPrimary = $setting->model === Setting::primary($ask->context)->model;
 
-        return match ($directive) {
-            '!refuse' => throw new AssistantRefused('assistant.refused'),
-            '!busy' => throw new AssistantUnavailable('The assistant is busy. Please try again.'),
-            '!fail' => throw new AssistantFailed('A scripted failure.'),
-            '!tool' => $this->toolCall($ask, $argument),
-            default => Answer::text($this->reply($ask, $message), inputTokens: 0, outputTokens: 0),
+        return match (true) {
+            '!refuse' === $directive => throw new AssistantRefused('assistant.refused'),
+            '!busy' === $directive => throw new AssistantUnavailable('The assistant is busy. Please try again.', retryAfter: $argument),
+            '!busy-primary' === $directive && $onPrimary => throw new AssistantUnavailable('The assistant is busy. Please try again.'),
+            '!slow-primary' === $directive => $this->slow($ask, $setting, $onPrimary, $message),
+            '!fail' === $directive => throw new AssistantFailed('A scripted failure.'),
+            '!tool' === $directive => $this->toolCall($ask, $argument),
+            default => Answer::text($this->reply($ask, $setting, $message)),
         };
+    }
+
+    private function slow(Ask $ask, Setting $setting, bool $onPrimary, string $message): Answer
+    {
+        if ($onPrimary) {
+            Async\sleep(Duration::seconds($setting->timeoutSeconds));
+
+            throw new AssistantUnavailable('The assistant ran out of time.');
+        }
+
+        Async\sleep(Duration::seconds($setting->timeoutSeconds - 1));
+
+        return Answer::text($this->reply($ask, $setting, $message));
     }
 
     /** @return array{0: string, 1: ?string} */
@@ -85,11 +100,12 @@ final readonly class ScriptedAssistant implements AssistantInterface
         ));
     }
 
-    private function reply(Ask $ask, string $message): string
+    private function reply(Ask $ask, Setting $setting, string $message): string
     {
         return \sprintf(
-            'Scripted reply in the %s context, answering in %s. You said: %s',
+            'Scripted reply in the %s context on %s, answering in %s. You said: %s',
             $ask->context->value,
+            $setting->model,
             $ask->locale,
             '' === $message ? '(nothing)' : $message,
         );

@@ -257,7 +257,7 @@ export function useMakeLive({
 
   async function send(offer: LiveOffer): Promise<void> {
     setAsking({ ...offer, sending: true, failed: false });
-    const sent = await sendInvitationOffer(api, event.id, offer.key);
+    const sent = await sendInvitationOffer(api, event.id, offer.key, offer.check.rates);
 
     if (sent.kind === 'sent') {
       setAsking(null);

@@ -251,6 +251,18 @@ class Checked(unittest.TestCase):
         named = config(self.root, chromeProfiles={"qa@example.com": "Profile 3"})
         self.assertNotIn("chromeProfiles", " ".join(machine.check(named)[0]))
 
+    def test_a_role_under_a_folder_sq_leaves_alone_is_refused(self):
+        work = self.root / "claude-work"
+        login(work)
+        changed = config(self.root, ignoredClaudeDirs=[str(work)],
+                         roles={"ops": {}, "dev2": {"claudeConfigDir": str(work)}})
+        errors, refused, ready = machine.check(changed)
+        self.assertEqual(errors, [])
+        self.assertIn("ignoredClaudeDirs", refused["dev2"])
+        self.assertIn("ops", ready)
+        self.assertIn("ignoredClaudeDirs",
+                      " ".join(machine.check(config(self.root, ignoredClaudeDirs="~/x"))[0]))
+
     def test_the_workers_share_16G_unless_the_file_says_otherwise(self):
         self.assertEqual(machine.slice_memory(config(self.root)), "16G")
         self.assertEqual(machine.slice_memory(config(self.root, sliceMemoryMax="28G")), "28G")

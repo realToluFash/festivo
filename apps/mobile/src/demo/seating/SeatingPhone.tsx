@@ -18,18 +18,14 @@ import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import type { Action } from './SeatingActs.ts';
-import { free } from './SeatingGeometry.ts';
 import {
   type ListTab,
   type Seating,
   editable,
-  itemOf,
   listed,
+  litNow,
   namesLine,
   ofWords,
-  partyOf,
-  seatedId,
-  partySize,
   partyWho,
   nobodyComing,
   sectionName,
@@ -40,7 +36,8 @@ import {
 import { Tray } from './SeatingPanel.tsx';
 import { MessageBar, SeatIcon, Segments, SUNK } from './SeatingParts.tsx';
 import { RoomCard } from './SeatingRoom.tsx';
-import { COMING, EVENT_NAME, type Item, OFFLINE_AT } from './SeatingSample.ts';
+import { seatRow } from './SeatingGuest.tsx';
+import { COMING, EVENT_NAME, type Item, KWAME, OFFLINE_AT } from './SeatingSample.ts';
 import { Sheets, tile } from './SeatingSheets.tsx';
 import { Overlays } from './SeatingTablet.tsx';
 import { FailedView } from './SeatingViews.tsx';
@@ -180,7 +177,6 @@ function Without({ m, go }: { m: Seating; go: Go }) {
 
 function GuestPage({ m, go }: { m: Seating; go: Go }) {
   const seated = m.guest === 'seat';
-  const t8 = itemOf(m, 't8');
   return (
     <View style={styles.page}>
       <View>
@@ -195,37 +191,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
         <Text size={17} weight="bold" accessibilityRole="header">
           {W.seatBlock}
         </Text>
-        {seated && t8 != null ? (
-          <Row
-            title={say.tableSeat('Table 8', 6)}
-            line={`${sectionName(m, t8)} · ${shapeWord(t8)}`}
-            lead={tile(m, t8)}
-            trail={
-              <TextAction
-                label={W.change}
-                onPress={() => go({ type: 'fromGuest', pick: seatedId('t8', 5), seated: true })}
-                testID="seating.guest.change"
-              />
-            }
-          />
-        ) : (
-          <Row
-            title={W.noSeat}
-            line={W.notSeatedYet}
-            lead={
-              <View style={styles.seatTile}>
-                <Glyph name="seating" size={20} ink={tokens.colorInkSecondary} />
-              </View>
-            }
-            trail={
-              <TextAction
-                label={W.seatBlock}
-                onPress={() => go({ type: 'fromGuest', pick: 'marta', seated: false })}
-                testID="seating.guest.seat"
-              />
-            }
-          />
-        )}
+        {seatRow(m, go, seated ? KWAME : 'Marta Silva')}
       </View>
       <View>
         <Text size={17} weight="bold" accessibilityRole="header">
@@ -238,6 +204,25 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
           ]}
         />
       </View>
+    </View>
+  );
+}
+
+/** The phone's offline band; with no plan there is nothing to change, so it only says how old what it shows is (#154509). */
+function OfflineBand({ changes }: { changes: boolean }) {
+  return (
+    <View style={styles.band}>
+      <View style={styles.bandHead}>
+        <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
+        <Text size={15} weight="semibold">
+          {say.offline(OFFLINE_AT)}
+        </Text>
+      </View>
+      {changes && (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
+          {W.changesNeedConnection}
+        </Text>
+      )}
     </View>
   );
 }
@@ -261,6 +246,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
   if (m.load !== 'ready')
     return (
       <View style={styles.noPlan}>
+        {m.offline && <OfflineBand changes={false} />}
         <View style={styles.laptop}>
           <Glyph name="laptop" size={26} ink={tokens.colorInkSecondary} weight={1.9} />
         </View>
@@ -270,24 +256,10 @@ function Body({ m, go }: { m: Seating; go: Go }) {
       </View>
     );
   const grown = atAccessibilitySizes(fontScale);
-  const party = partyOf(m, m.picked);
-  const lit =
-    party == null ? m.lit : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
+  const lit = litNow(m);
   return (
     <View style={styles.page}>
-      {m.offline && (
-        <View style={styles.band}>
-          <View style={styles.bandHead}>
-            <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
-            <Text size={15} weight="semibold">
-              {say.offline(OFFLINE_AT)}
-            </Text>
-          </View>
-          <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
-            {W.changesNeedConnection}
-          </Text>
-        </View>
-      )}
+      {m.offline && <OfflineBand changes />}
       <View style={styles.summary}>
         <Text size={15} weight="semibold" style={[styles.grow, styles.figures]}>
           {summaryLine(m, nobodyComing(m) ? 0 : COMING)}
@@ -474,12 +446,4 @@ const styles = StyleSheet.create({
   },
   bandHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   bandLine: { paddingLeft: 26, lineHeight: 14 * 1.4 },
-  seatTile: {
-    width: 40,
-    height: 40,
-    borderRadius: tokens.spaceLg,
-    backgroundColor: tokens.colorInset,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

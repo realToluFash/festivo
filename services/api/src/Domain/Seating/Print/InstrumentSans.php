@@ -6,10 +6,11 @@ namespace App\Domain\Seating\Print;
 
 use Normalizer;
 use Psl\Html;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 
-/** How wide the render service sets a line of Instrument Sans, from the font's own advance widths in em: `width()` measures SemiBold (600) and `medium()` Medium (500). Neither stands in for the other, as 500 is wider than 600 at the space and the hyphen. Its characters are the keys of ADVANCE. */
+/** How wide the render service sets a line of Instrument Sans, from the font's own advance widths in em: `width()` measures SemiBold (600), `medium()` Medium (500) and `regular()` Regular (400). Neither stands in for the other, as 500 is wider than 600 at the space and the hyphen. Its characters are the keys of ADVANCE. */
 final class InstrumentSans
 {
     /** The face a paper is set in, with the Noto families the render service falls back to for what it lacks; `.noto` sets a run in Noto alone. */
@@ -21,6 +22,11 @@ final class InstrumentSans
 
     /** A letter the font lacks comes from Noto, at most this wide, and an East Asian one at a whole em. */
     private const float OTHER = 0.75;
+
+    /** A Hangul letter's advance in every weight of Noto Sans CJK; a circled or bracketed one is a whole em. */
+    public const float HANGUL = 0.92;
+
+    private const string HANGUL_LETTER = '/^(?![\x{3200}-\x{327F}])\p{Hangul}/u';
 
     /** @var array<array-key, float> Instrument Sans SemiBold's advances, in em */
     private const array ADVANCE = [
@@ -80,6 +86,36 @@ final class InstrumentSans
         'ž' => 0.505, '’' => 0.265, '‘' => 0.265, '“' => 0.44, '”' => 0.44, '–' => 0.593, '—' => 0.893, '…' => 0.692, '€' => 0.708,
     ];
 
+    /** @var array<array-key, float> Instrument Sans Regular's advances for the same characters: Table lists' head and foot are set at 400 */
+    private const array REGULAR = [
+        ' ' => 0.2, '!' => 0.273, '"' => 0.384, '#' => 0.716, '$' => 0.608, '%' => 0.786, '&' => 0.755, "'" => 0.232, '(' => 0.406, ')' => 0.406, '*' => 0.408,
+        '+' => 0.531, ',' => 0.255, '-' => 0.506, '.' => 0.255, '/' => 0.443, '0' => 0.666, '1' => 0.391, '2' => 0.545, '3' => 0.574, '4' => 0.6, '5' => 0.574,
+        '6' => 0.599, '7' => 0.532, '8' => 0.582, '9' => 0.61, ':' => 0.255, ';' => 0.255, '<' => 0.531, '=' => 0.531, '>' => 0.531, '?' => 0.567, '@' => 0.853,
+        'A' => 0.728, 'B' => 0.636, 'C' => 0.741, 'D' => 0.752, 'E' => 0.638, 'F' => 0.602, 'G' => 0.765, 'H' => 0.736, 'I' => 0.254, 'J' => 0.455, 'K' => 0.692,
+        'L' => 0.588, 'M' => 0.906, 'N' => 0.736, 'O' => 0.786, 'P' => 0.656, 'Q' => 0.787, 'R' => 0.656, 'S' => 0.608, 'T' => 0.648, 'U' => 0.712, 'V' => 0.728,
+        'W' => 1.089, 'X' => 0.688, 'Y' => 0.676, 'Z' => 0.623, '[' => 0.406, '\\' => 0.443, ']' => 0.406, '^' => 0.531, '_' => 0.426, '`' => 0.354, 'a' => 0.533,
+        'b' => 0.606, 'c' => 0.533, 'd' => 0.606, 'e' => 0.564, 'f' => 0.354, 'g' => 0.606, 'h' => 0.599, 'i' => 0.24, 'j' => 0.24, 'k' => 0.535, 'l' => 0.24, 'm' => 0.922,
+        'n' => 0.599, 'o' => 0.584, 'p' => 0.606, 'q' => 0.606, 'r' => 0.375, 's' => 0.473, 't' => 0.377, 'u' => 0.589, 'v' => 0.523, 'w' => 0.767, 'x' => 0.551,
+        'y' => 0.523, 'z' => 0.496, '{' => 0.406, '|' => 0.242, '}' => 0.406, '~' => 0.531, "\u{a0}" => 0.2, '¡' => 0.273, '¢' => 0.533, '£' => 0.588, '¥' => 0.616,
+        '§' => 0.498, '¨' => 0.441, '©' => 0.85, 'ª' => 0.371, '«' => 0.494, '®' => 0.85, '¯' => 0.411, '°' => 0.386, '´' => 0.354, '¶' => 0.711, '·' => 0.103,
+        '¸' => 0.301, 'º' => 0.414, '»' => 0.494, '¿' => 0.567, 'À' => 0.728, 'Á' => 0.728, 'Â' => 0.728, 'Ã' => 0.728, 'Ä' => 0.728, 'Å' => 0.728, 'Æ' => 0.936,
+        'Ç' => 0.741, 'È' => 0.638, 'É' => 0.638, 'Ê' => 0.638, 'Ë' => 0.638, 'Ì' => 0.254, 'Í' => 0.254, 'Î' => 0.254, 'Ï' => 0.254, 'Ð' => 0.752, 'Ñ' => 0.736,
+        'Ò' => 0.786, 'Ó' => 0.786, 'Ô' => 0.786, 'Õ' => 0.786, 'Ö' => 0.786, '×' => 0.531, 'Ø' => 0.786, 'Ù' => 0.712, 'Ú' => 0.712, 'Û' => 0.712, 'Ü' => 0.712,
+        'Ý' => 0.676, 'Þ' => 0.656, 'ß' => 0.612, 'à' => 0.533, 'á' => 0.533, 'â' => 0.533, 'ã' => 0.533, 'ä' => 0.533, 'å' => 0.533, 'æ' => 0.865, 'ç' => 0.533,
+        'è' => 0.564, 'é' => 0.564, 'ê' => 0.564, 'ë' => 0.564, 'ì' => 0.24, 'í' => 0.24, 'î' => 0.24, 'ï' => 0.24, 'ð' => 0.592, 'ñ' => 0.599, 'ò' => 0.584, 'ó' => 0.584,
+        'ô' => 0.584, 'õ' => 0.584, 'ö' => 0.584, '÷' => 0.531, 'ø' => 0.584, 'ù' => 0.589, 'ú' => 0.589, 'û' => 0.589, 'ü' => 0.589, 'ý' => 0.523, 'þ' => 0.606,
+        'ÿ' => 0.523, 'Ā' => 0.728, 'ā' => 0.533, 'Ă' => 0.728, 'ă' => 0.533, 'Ą' => 0.728, 'ą' => 0.533, 'Ć' => 0.741, 'ć' => 0.533, 'Ċ' => 0.741, 'ċ' => 0.533,
+        'Č' => 0.741, 'č' => 0.533, 'Ď' => 0.752, 'ď' => 0.651, 'Đ' => 0.752, 'đ' => 0.606, 'Ē' => 0.638, 'ē' => 0.564, 'Ė' => 0.638, 'ė' => 0.564, 'Ę' => 0.638,
+        'ę' => 0.564, 'Ě' => 0.638, 'ě' => 0.564, 'Ğ' => 0.765, 'ğ' => 0.606, 'Ġ' => 0.765, 'ġ' => 0.606, 'Ģ' => 0.765, 'ģ' => 0.606, 'Ħ' => 0.736, 'ħ' => 0.599,
+        'Ī' => 0.254, 'ī' => 0.24, 'Į' => 0.254, 'į' => 0.24, 'İ' => 0.254, 'ı' => 0.24, 'Ĳ' => 0.709, 'ĳ' => 0.477, 'Ķ' => 0.692, 'ķ' => 0.535, 'Ĺ' => 0.588, 'ĺ' => 0.24,
+        'Ļ' => 0.588, 'ļ' => 0.24, 'Ľ' => 0.588, 'ľ' => 0.285, 'Ł' => 0.588, 'ł' => 0.26, 'Ń' => 0.736, 'ń' => 0.599, 'Ņ' => 0.736, 'ņ' => 0.599, 'Ň' => 0.736,
+        'ň' => 0.599, 'Ŋ' => 0.736, 'ŋ' => 0.599, 'Ō' => 0.786, 'ō' => 0.584, 'Ő' => 0.786, 'ő' => 0.584, 'Œ' => 1.064, 'œ' => 0.946, 'Ŕ' => 0.656, 'ŕ' => 0.375,
+        'Ŗ' => 0.656, 'ŗ' => 0.375, 'Ř' => 0.656, 'ř' => 0.375, 'Ś' => 0.608, 'ś' => 0.473, 'Ş' => 0.608, 'ş' => 0.473, 'Š' => 0.608, 'š' => 0.473, 'Ť' => 0.648,
+        'ť' => 0.377, 'Ū' => 0.712, 'ū' => 0.589, 'Ŭ' => 0.712, 'ŭ' => 0.589, 'Ů' => 0.712, 'ů' => 0.589, 'Ű' => 0.712, 'ű' => 0.589, 'Ų' => 0.712, 'ų' => 0.589,
+        'Ŵ' => 1.089, 'ŵ' => 0.767, 'Ŷ' => 0.676, 'ŷ' => 0.523, 'Ÿ' => 0.676, 'Ź' => 0.623, 'ź' => 0.496, 'Ż' => 0.623, 'ż' => 0.496, 'Ž' => 0.623, 'ž' => 0.496,
+        '’' => 0.255, '‘' => 0.255, '“' => 0.409, '”' => 0.409, '–' => 0.586, '—' => 0.886, '…' => 0.655, '€' => 0.701,
+    ];
+
     /** @var array<array-key, float> Noto Sans Medium's advances for the Latin letters with a mark beneath or above that the font lacks, Yoruba's ẹ, ọ and ṣ among them; a tone mark over one adds nothing */
     private const array NOTO_MEDIUM = [
         'Ḁ' => 0.654, 'ḁ' => 0.574, 'Ḃ' => 0.656, 'ḃ' => 0.62, 'Ḅ' => 0.656, 'ḅ' => 0.62, 'Ḇ' => 0.656, 'ḇ' => 0.62, 'Ḉ' => 0.633, 'ḉ' => 0.49, 'Ḋ' => 0.733, 'ḋ' => 0.62,
@@ -113,10 +149,22 @@ final class InstrumentSans
         return self::measured($text, $size, self::ADVANCE, []);
     }
 
+    /** How wide the render service sets a line at 700, as a table card's name is: wider than SemiBold, except Noto's East Asian letters, which are as wide in every weight. */
+    public static function bold(string $text, float $size): float
+    {
+        return self::measured($text, $size, self::ADVANCE, [], self::HANGUL, PlanKey::BOLD);
+    }
+
     /** How wide the render service sets a line of Instrument Sans Medium, with a Latin letter it lacks at Noto Sans Medium's own width. */
     public static function medium(string $text, float $size): float
     {
         return self::measured($text, $size, self::MEDIUM, self::NOTO_MEDIUM);
+    }
+
+    /** How wide the render service sets a line of Instrument Sans Regular, with a Latin letter it lacks at Noto Sans Medium's width, which is no narrower than Noto's 400. Table lists and Who sits where still count a Hangul letter at a whole em (sc-134110). */
+    public static function regular(string $text, float $size, float $hangul = 1.0): float
+    {
+        return self::measured($text, $size, self::REGULAR, self::NOTO_MEDIUM, $hangul);
     }
 
     /** The text as HTML, each run of characters the font lacks in a span of class "noto": the renderer falls back one code point at a time, so "ẹ́" would take its letter from Noto and its accent from Instrument Sans, set apart (sc-5032). */
@@ -149,12 +197,19 @@ final class InstrumentSans
      * @param array<array-key, float> $advances
      * @param array<array-key, float> $noto
      */
-    private static function measured(string $text, float $size, array $advances, array $noto): float
+    private static function measured(string $text, float $size, array $advances, array $noto, float $hangul = 1.0, float $stretch = 1.0): float
     {
         $em = 0.0;
         foreach (self::characters($text) as $one) {
             $letter = Str\slice($one, 0, 1);
-            $em += $advances[$one] ?? $noto[$letter] ?? (2 === Str\width($letter) ? 1.0 : self::OTHER);
+            $em += match (true) {
+                isset($advances[$one]) => $advances[$one] * $stretch,
+                isset($noto[$letter]) => $noto[$letter] * $stretch,
+                2 !== Str\width($letter) => self::OTHER * $stretch,
+                Regex\matches($letter, self::HANGUL_LETTER) => $hangul,
+                LineBreaks::eastAsian($letter) => 1.0,
+                default => $stretch,
+            };
         }
 
         return $em * $size;

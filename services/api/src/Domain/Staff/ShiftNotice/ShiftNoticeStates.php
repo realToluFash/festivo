@@ -22,12 +22,13 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent, or while the last reminder could not go for want of credits. A call-off or **End now** by text reads `told` only once Twilio reports it sent, at that time, `failed` once it was not delivered, and nothing while Twilio has not reported (sc-96965). A date line's values are days, not instants.
+ * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent, or while the last reminder could not go for want of credits or of a price. A call-off or **End now** by text reads `told` only once Twilio reports it sent, at that time, `failed` once it was not delivered, and nothing while Twilio has not reported (sc-96965). A date line's values are days, not instants.
  *
  * @phpstan-type Known array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, string>, held: array<string, array{at: string, address: string}>, texts: array<string, array{state: string, reason: ?string, code: ?string, at: ?string, change: bool, concluded: bool}>, routes: array<string, ShiftNoticeRoute>}
  */
@@ -150,7 +151,7 @@ final readonly class ShiftNoticeStates
         if (null !== $held) {
             $at = self::instant($held['at']);
 
-            return ['state' => 'quiet', 'goesAt' => $at->setTimezone(SmsRecipientZoneResolver::resolve($held['address'], $zone, $at)[0])->format(\DATE_ATOM)];
+            return ['state' => 'quiet', 'goesAt' => $at->setTimezone(SmsRecipientZoneResolver::releasedIn($held['address'], $zone, $at))->format(\DATE_ATOM)];
         }
 
         $changed = [] !== $this->toldShifts->changesOf($entry, $shifts);
@@ -193,7 +194,7 @@ final readonly class ShiftNoticeStates
     {
         return [
             'state' => 'failed',
-            'reason' => ShiftTextOutcomes::NO_CREDITS === $reason ? ShiftTextOutcomes::NO_CREDITS : SmsFailureReason::fromCode($code)->value,
+            'reason' => null !== $reason && Iter\contains(ShiftTextOutcomes::NEVER_HANDED_OVER, $reason) && null === $code ? $reason : SmsFailureReason::fromCode($code)->value,
             'code' => $code,
         ];
     }

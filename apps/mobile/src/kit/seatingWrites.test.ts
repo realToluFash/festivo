@@ -61,4 +61,18 @@ describe("The tablet's writes", () => {
     expect(addSeatingTable).toHaveBeenCalledTimes(1);
     expect(arrangeSeating).toHaveBeenCalledTimes(2);
   });
+
+  it('says saving before its send resolves', async () => {
+    const said = hooks();
+    const writer = seatingWriter(said);
+    let resolve: (seating: Seating) => void = () => {};
+    const sent = new Promise<Seating>((done) => (resolve = done));
+    const written = writer.write(() => sent);
+
+    expect(said.saveLine).toHaveBeenCalledWith('saving');
+    expect(said.saveLine).not.toHaveBeenCalledWith('saved');
+    resolve(seatingWith(tableAt(1)));
+    await written;
+    expect(said.saveLine).toHaveBeenLastCalledWith('saved');
+  });
 });

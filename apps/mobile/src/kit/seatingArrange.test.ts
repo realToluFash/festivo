@@ -1,13 +1,16 @@
 import type { SeatingPlan, SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   arranged,
+  barOnSave,
   chairChosen,
   fieldText,
   itemChosen,
+  savingListener,
+  metricUnit,
   readField,
   readWhole,
   snapper,
@@ -48,9 +51,39 @@ const table = (one: Partial<SeatingTable>): FloorItem => ({
 const plan = { widthCm: 1200, lengthCm: 900 } as SeatingPlan;
 
 describe("Arrange's fields", () => {
-  it('shows a metric position in metres and a size in whole centimetres', () => {
-    expect(fieldText(t, 'en', 'position', 350, 'metric')).toBe('3.5');
+  it('shows a metric position in metres with its unit and a size in whole centimetres', () => {
+    expect(fieldText(t, 'en', 'position', 620, 'metric')).toBe('6.20 m');
+    expect(fieldText(t, 'en', 'position', 1400, 'metric')).toBe('14 m');
+    expect(fieldText(t, 'fr', 'position', 620, 'metric')).toMatch(/^6,20\s?m$/u);
     expect(fieldText(t, 'en', 'size', 180, 'metric')).toBe('180');
+  });
+
+  it('writes "cm" after a metric size and "m" after a room side in every locale', () => {
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      expect(metricUnit(locale, 'centimeter')).toBe('cm');
+      expect(metricUnit(locale, 'meter')).toBe('m');
+    }
+  });
+
+  it('reads a room side back with or without its "m"', () => {
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      expect(
+        readField('room', fieldText(t, locale, 'room', 2450, 'metric'), 'metric', locale),
+      ).toEqual({ kind: 'cm', cm: 2450 });
+      expect(
+        readField('room', `${fieldText(t, locale, 'room', 2450, 'metric')} m`, 'metric', locale),
+      ).toEqual({ kind: 'cm', cm: 2450 });
+    }
+  });
+
+  it('reads a position back as it is shown, in each locale', () => {
+    for (const locale of ['en', 'es', 'fr', 'pt'])
+      expect(
+        readField('position', fieldText(t, locale, 'position', 620, 'metric'), 'metric', locale),
+      ).toEqual({
+        kind: 'cm',
+        cm: 620,
+      });
   });
 
   it('shows feet and inches on a US plan, which reads back as typed', () => {
@@ -132,5 +165,37 @@ describe('choosing a chair while building', () => {
 
   it('lets go of the chair when an item is chosen', () => {
     expect(itemChosen('t1')).toEqual({ chosen: 't1', chair: null });
+  });
+});
+
+describe('barOnSave', () => {
+  it('takes an earlier refusal off the bar once a change saves', () => {
+    expect(barOnSave({ tone: 'amber', words: 'Table 1 would sit outside the room' })).toBeNull();
+  });
+
+  it('keeps a bar that is not a refusal', () => {
+    const done = { tone: 'done', words: 'Added Table 2' };
+    expect(barOnSave(done)).toBe(done);
+    expect(barOnSave({ tone: 'pick', words: 'Pick a place' })).toEqual({
+      tone: 'pick',
+      words: 'Pick a place',
+    });
+    expect(barOnSave(null)).toBeNull();
+  });
+});
+
+describe('savingListener', () => {
+  it('clears the bar when a write starts, and only then', () => {
+    const setSave = vi.fn();
+    const onSaving = vi.fn();
+    const listen = savingListener(setSave, onSaving);
+
+    listen('saving');
+    expect(onSaving).toHaveBeenCalledTimes(1);
+    expect(setSave).toHaveBeenLastCalledWith('saving');
+
+    for (const line of ['saved', 'retrying', 'notSaved'] as const) listen(line);
+    expect(onSaving).toHaveBeenCalledTimes(1);
+    expect(setSave).toHaveBeenLastCalledWith('notSaved');
   });
 });

@@ -30,7 +30,7 @@ import {
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { fieldText, readField, tableSizeText } from '../../kit/seatingArrange.ts';
+import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
   type RoomView,
@@ -40,16 +40,16 @@ import {
   zoomStep,
 } from '../../kit/seatingRoom.ts';
 import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
-import { building } from '../../kit/seatingTap.ts';
+import { type PanelTab, building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../BellButton.tsx';
-import { Field, TextField } from '../Field.tsx';
+import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
-import { useKeyboardTop } from '../keyboardWatch.ts';
+import { putKeysAway, useKeyboardTop } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
@@ -65,10 +65,10 @@ import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
-import { usePlanPresence } from './usePlanPresence.ts';
+import { PrintButton } from './SeatingPrintSheet.tsx';
+import { OfflineNote } from './SeatingSheets.tsx';
+import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
-
-type Tab = 'arrange' | 'seat';
 
 const PANEL_WIDTH = 300;
 const UPRIGHT_ROOM = 560;
@@ -92,6 +92,8 @@ export function SeatingTablet({
   rows,
   lit,
   party,
+  tab,
+  onTab,
   editable,
   manages,
   filter,
@@ -106,12 +108,17 @@ export function SeatingTablet({
   adopt,
   reload,
   tell,
+  onSaving,
   list,
   sheets,
   bar,
   summary,
   titleRef,
   onView,
+  live,
+  offlineAt,
+  onPrint,
+  printOpener,
 }: {
   kind: Exclude<LayoutKind, 'phone'>;
   event: OrganisationEvent;
@@ -119,6 +126,8 @@ export function SeatingTablet({
   rows: readonly ListRow[];
   lit: readonly string[];
   party: WaitingParty | null;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
   editable: boolean;
   manages: boolean;
   filter: TrayFilter;
@@ -133,29 +142,46 @@ export function SeatingTablet({
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
-  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  onSaving: () => void;
+  /** The List owns its scroll, so it can show what a tap opens under a row (sc-138425); `top` is the room the bar and the view switcher take over it. */
+  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) => ReactNode;
   sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
   onView: (was: SeatingView, now: SeatingView) => void;
+  /** Colleagues' changes, heard on the presence line (sc-5034). */
+  live: PlanLive;
+  /** "Offline · as of 18:42" in place of who is here and Saved, while the plan shown is the one last read (sc-5034). */
+  offlineAt: string | null;
+  onPrint: () => void;
+  printOpener: RefObject<ViewInstance | null>;
 }) {
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const plan = seating.plan;
+  const offline = offlineAt != null;
   const [view, setView] = useState<SeatingView>('plan');
-  const [chosenTab, setTab] = useState<Tab>(manages ? 'arrange' : 'seat');
-  const tab: Tab = party != null ? 'seat' : chosenTab;
   const [starting, setStarting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
-  const arrange = useSeatingArrange({ event, seating, rows, adopt, reload, tell });
+  const arrange = useSeatingArrange({
+    event,
+    seating,
+    rows,
+    offline,
+    adopt,
+    reload,
+    tell,
+    onSaving,
+  });
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
+  const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<RoomCaption['bar']>(null);
   const viewsTop = bar != null || arrange.placing != null ? VIEWS_TOP_UNDER_BAR : VIEWS_TOP;
   const formUp =
@@ -168,6 +194,9 @@ export function SeatingTablet({
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
   }, [roomHeight]);
+  useEffect(() => {
+    if (offline) putKeysAway();
+  }, [offline]);
 
   useEffect(() => {
     let live = true;
@@ -191,7 +220,13 @@ export function SeatingTablet({
     floorPlan: view === 'plan',
     picking: party != null,
   });
-  const presence = usePlanPresence(event.id, manages);
+  const adds = building({
+    editable: manages,
+    arrangeTab: tab === 'arrange',
+    floorPlan: view === 'plan',
+    picking: party != null,
+  });
+  const presence = usePlanPresence(event.id, manages, live);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
   const ownChoice = tabletChoiceOf(rows, {
@@ -225,11 +260,13 @@ export function SeatingTablet({
   const room =
     plan == null ? (
       <NoPlan
+        manages={manages}
         editable={editable}
+        offline={offline}
         starting={starting}
         onStart={() => {
           setStarting(true);
-          setTab('arrange');
+          onTab('arrange');
         }}
       />
     ) : view === 'plan' ? (
@@ -239,11 +276,13 @@ export function SeatingTablet({
         lit={lit}
         arrange={arrange}
         builds={builds}
+        adds={adds}
         picking={party != null}
         onTapPlace={tapPlace}
         onTapChair={tapChair}
         system={seating.measurementSystem}
         viewsEnd={viewsEnd}
+        printStart={printStart}
         bar={bar != null || arrange.placing != null ? barBox : null}
         rings={presence.rings}
       />
@@ -254,12 +293,12 @@ export function SeatingTablet({
         lit={lit}
         top={viewsTop}
         rings={presence.rings}
+        held={party?.lead.seat ?? null}
         onTap={onTapPlace}
+        onTapChair={onTapChair}
       />
     ) : (
-      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: viewsTop }]}>
-        {list(presence.rings)}
-      </ScrollView>
+      list(presence.rings, viewsTop)
     );
 
   const roomArea = (style: object) => (
@@ -294,12 +333,20 @@ export function SeatingTablet({
           />
         </View>
       )}
+      {plan != null && (
+        <View
+          style={styles.topRight}
+          onLayout={(e) => setPrintStart(Math.floor(e.nativeEvent.layout.x))}
+        >
+          <PrintButton raised onPress={onPrint} opener={printOpener} />
+        </View>
+      )}
       {peopleOpen && plan != null && presence.people.length > 0 && !presence.lost && (
         <SeatingPeopleList people={presence.people} onClose={() => setPeopleOpen(false)} />
       )}
-      {(bar != null || arrange.placing != null) && plan != null && (
+      {(bar != null || arrange.placing != null) && (plan != null || (starting && offline)) && (
         <View
-          style={[styles.bars, { top: VIEWS_TOP }]}
+          style={[styles.bars, { top: plan == null ? tokens.spaceXl : VIEWS_TOP }]}
           onLayout={(e) => {
             const { x, y, width, height } = e.nativeEvent.layout;
             setBarBox({ top: y, bottom: y + height, right: x + width });
@@ -329,7 +376,7 @@ export function SeatingTablet({
           ]}
           on={tab}
           onPick={(next) => {
-            setTab(next);
+            onTab(next);
             arrange.choose(null);
           }}
           testID="seating.tab"
@@ -340,6 +387,7 @@ export function SeatingTablet({
           <StartForm
             event={event}
             seating={seating}
+            off={offline}
             onStarted={(now) => {
               adopt(now);
               setStarting(false);
@@ -385,7 +433,8 @@ export function SeatingTablet({
       >
         {t('eventNav.seating')}
       </BodyTitle>
-      {plan != null && (
+      {offlineAt != null && <OfflinePill words={offlineAt} />}
+      {plan != null && offlineAt == null && (
         <SeatingPresence
           people={presence.people}
           lost={presence.lost}
@@ -408,6 +457,7 @@ export function SeatingTablet({
       {plan != null && (
         <DeletePlan
           plan={plan}
+          offline={offline}
           onKeep={() => setDeleting(false)}
           onDelete={() => {
             setDeleting(false);
@@ -490,11 +540,13 @@ function RoomPlan({
   lit,
   arrange,
   builds,
+  adds,
   picking,
   onTapPlace,
   onTapChair,
   system,
   viewsEnd,
+  printStart,
   bar,
   rings,
 }: {
@@ -503,11 +555,13 @@ function RoomPlan({
   lit: readonly string[];
   arrange: ReturnType<typeof useSeatingArrange>;
   builds: boolean;
+  adds: boolean;
   picking: boolean;
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
   system: MeasurementSystem;
   viewsEnd: number;
+  printStart: number;
   bar: RoomCaption['bar'];
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
@@ -524,11 +578,15 @@ function RoomPlan({
         ? t('seating.roomGroupUnnamed', size)
         : t('seating.roomGroup', { ...size, name: plan.roomName }),
     viewsEnd,
+    printStart,
     bar,
   };
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<RoomView | null>(null);
   const [zoomWidth, setZoomWidth] = useState(0);
+  const [addTop, setAddTop] = useState<number | null>(null);
+  const [zoomTop, setZoomTop] = useState<number | null>(null);
+  const footTops = [adds ? addTop : null, zoomTop].filter((top) => top != null);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
   const fittedFor = useRef<string | null>(null);
 
@@ -574,13 +632,18 @@ function RoomPlan({
           arranging={builds}
           picking={picking}
           snap={arrange.snap}
+          system={system}
           touch={touch}
+          footTops={footTops}
           caption={caption}
           rings={rings}
         />
       )}
-      {builds && (
-        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
+      {adds && (
+        <View
+          style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
+          onLayout={(e) => setAddTop(e.nativeEvent.layout.y)}
+        >
           {arrange.placing != null && (
             <Pressable
               onPress={() => arrange.setAnother(!arrange.another)}
@@ -600,11 +663,11 @@ function RoomPlan({
               </Text>
             </Pressable>
           )}
-          <AddTools arrange={arrange} system={system} />
+          <AddTools arrange={arrange} system={system} off={!builds} />
         </View>
       )}
       {box != null && view != null && pct != null && (
-        <View style={styles.bottomRight}>
+        <View style={styles.bottomRight} onLayout={(e) => setZoomTop(e.nativeEvent.layout.y)}>
           {pct >= SMALL_MAP_FROM && (
             <SeatingMiniMap plan={plan} rows={rows} view={view} box={box} />
           )}
@@ -645,12 +708,20 @@ function RoomPlan({
 function AddTools({
   arrange,
   system,
+  off,
 }: {
   arrange: ReturnType<typeof useSeatingArrange>;
   system: MeasurementSystem;
+  off: boolean;
 }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
+  const ink = off ? tokens.colorInkTertiary : tokens.colorInk;
+  const [wasOff, setWasOff] = useState(off);
+  if (off !== wasOff) {
+    setWasOff(off);
+    if (off) setMenu(false);
+  }
   const addLine = (shape: TableShape) => {
     const made = TABLE_DEFAULTS[shape];
 
@@ -691,17 +762,28 @@ function AddTools({
         <Tool
           label={t('seating.addTable')}
           on={menu || arrange.placing != null}
+          off={off}
           expanded={menu}
           onPress={() => setMenu(!menu)}
           testID="seating.addTable"
         >
-          <SeatIcon name="plus" size={18} ink={tokens.colorInk} weight={2.2} />
+          <SeatIcon name="plus" size={18} ink={ink} weight={2.2} />
         </Tool>
-        <Tool label={t('seating.addRow')} onPress={arrange.addRow} testID="seating.addRow">
-          <SeatIcon shape="row" size={18} ink={tokens.colorInk} weight={2.2} />
+        <Tool
+          label={t('seating.addRow')}
+          off={off}
+          onPress={arrange.addRow}
+          testID="seating.addRow"
+        >
+          <SeatIcon shape="row" size={18} ink={ink} weight={2.2} />
         </Tool>
-        <Tool label={t('seating.addSeat')} onPress={arrange.addSeat} testID="seating.addSeat">
-          <SeatIcon shape="seat" size={18} ink={tokens.colorInk} weight={2.2} />
+        <Tool
+          label={t('seating.addSeat')}
+          off={off}
+          onPress={arrange.addSeat}
+          testID="seating.addSeat"
+        >
+          <SeatIcon shape="seat" size={18} ink={ink} weight={2.2} />
         </Tool>
       </View>
     </>
@@ -711,6 +793,7 @@ function AddTools({
 function Tool({
   label,
   on = false,
+  off = false,
   expanded,
   onPress,
   children,
@@ -718,6 +801,7 @@ function Tool({
 }: {
   label: string;
   on?: boolean;
+  off?: boolean;
   expanded?: boolean;
   onPress: () => void;
   children: ReactNode;
@@ -725,15 +809,21 @@ function Tool({
 }) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={off ? undefined : onPress}
+      disabled={off}
       style={({ pressed }) => [styles.tool, on && styles.toolOn, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityState={expanded == null ? undefined : { expanded }}
+      accessibilityState={expanded == null ? { disabled: off } : { disabled: off, expanded }}
       accessibilityLabel={label}
       testID={testID}
     >
       {children}
-      <Text size={14} weight="semibold" accessible={false} style={on ? styles.accent : undefined}>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={off ? styles.offInk : on ? styles.accent : undefined}
+      >
         {label}
       </Text>
       {expanded != null && (
@@ -843,11 +933,15 @@ function SaveLineView({ arrange }: { arrange: ReturnType<typeof useSeatingArrang
 }
 
 function NoPlan({
+  manages,
   editable,
+  offline,
   starting,
   onStart,
 }: {
+  manages: boolean;
   editable: boolean;
+  offline: boolean;
   starting: boolean;
   onStart: () => void;
 }) {
@@ -865,7 +959,7 @@ function NoPlan({
             {t('seating.noPlan')}
           </Text>
           <Text size={15} weight="medium" style={styles.secondary}>
-            {t(editable ? 'seating.noPlanLine' : 'seating.readOnly')}
+            {t(manages ? 'seating.noPlanLine' : 'seating.readOnly')}
           </Text>
           {editable && (
             <Pill
@@ -876,6 +970,13 @@ function NoPlan({
               testID="seating.startPlan"
             />
           )}
+          {manages && offline && (
+            <ReadOut words={t('seating.changesNeedConnection')}>
+              <Text size={15} weight="semibold" testID="seating.noPlan.offline">
+                {t('seating.changesNeedConnection')}
+              </Text>
+            </ReadOut>
+          )}
         </View>
       )}
     </View>
@@ -885,10 +986,12 @@ function NoPlan({
 function StartForm({
   event,
   seating,
+  off,
   onStarted,
 }: {
   event: OrganisationEvent;
   seating: Seating;
+  off: boolean;
   onStarted: (seating: Seating) => void;
 }) {
   const { t } = useTranslation();
@@ -899,6 +1002,7 @@ function StartForm({
   const [length, setLength] = useState('');
   const [refused, setRefused] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const mUnit = system === 'us' ? undefined : metricUnit(locale, 'meter');
   const said = (key: 'width' | 'length', typed: string): number | null => {
     const reading = readField('room', typed, system, locale);
     if (reading.kind === 'cm') return reading.cm;
@@ -939,6 +1043,8 @@ function StartForm({
         <TextField
           value={name}
           onChangeText={setName}
+          editable={!off}
+          style={off && styles.offInk}
           accessibilityLabel={t('seating.roomName')}
           testID="seating.start.name"
         />
@@ -946,12 +1052,15 @@ function StartForm({
       <View style={styles.two}>
         <View style={styles.half}>
           <Field label={t('seating.width')} error={refused.width}>
-            <TextField
+            <UnitField
               value={width}
+              unit={mUnit}
               wrong={refused.width != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 2400, system)}
               onChangeText={setWidth}
+              editable={!off}
+              style={off && styles.offInk}
               accessibilityLabel={t('seating.width')}
               testID="seating.start.width"
             />
@@ -959,12 +1068,15 @@ function StartForm({
         </View>
         <View style={styles.half}>
           <Field label={t('seating.length')} error={refused.length}>
-            <TextField
+            <UnitField
               value={length}
+              unit={mUnit}
               wrong={refused.length != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 1800, system)}
               onChangeText={setLength}
+              editable={!off}
+              style={off && styles.offInk}
               accessibilityLabel={t('seating.length')}
               testID="seating.start.length"
             />
@@ -986,6 +1098,7 @@ function StartForm({
         full={false}
         height={48}
         busy={busy}
+        kind={off ? 'off' : 'primary'}
         onPress={start}
         testID="seating.start.go"
       />
@@ -995,10 +1108,12 @@ function StartForm({
 
 function DeletePlan({
   plan,
+  offline,
   onKeep,
   onDelete,
 }: {
   plan: SeatingPlan;
+  offline: boolean;
   onKeep: () => void;
   onDelete: () => void;
 }) {
@@ -1015,15 +1130,30 @@ function DeletePlan({
           ? t('seating.deletePlanNobody')
           : t('seating.deletePlanSeated', { count: seated })}
       </Text>
+      {offline && <OfflineNote />}
       <View style={styles.actions}>
         <TextAction label={t('seating.keepPlan')} onPress={onKeep} testID="seating.ask.keep" />
-        <TextAction
-          label={t('seating.deletePlan')}
-          removes
-          onPress={onDelete}
-          testID="seating.ask.confirm"
-        />
+        {!offline && (
+          <TextAction
+            label={t('seating.deletePlan')}
+            removes
+            onPress={onDelete}
+            testID="seating.ask.confirm"
+          />
+        )}
       </View>
+    </View>
+  );
+}
+
+/** Beside the title on a tablet while offline, where who is here and Saved sit online (sc-5034). */
+function OfflinePill({ words }: { words: string }) {
+  return (
+    <View style={styles.offline} testID="seating.offline">
+      <SeatIcon name="cloudoff" size={16} ink={tokens.colorInkSecondary} />
+      <Text size={13.5} weight="semibold">
+        {words}
+      </Text>
     </View>
   );
 }
@@ -1033,6 +1163,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttention },
   accent: { color: tokens.colorAccent },
+  offInk: { color: tokens.colorInkTertiary },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   pressedFill: { backgroundColor: tokens.colorInset },
@@ -1062,8 +1193,17 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXxl,
   },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
-  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
+  topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
+  offline: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 18,
+    backgroundColor: tokens.colorNeutralFill,
+  },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
   bottomLeft: {
     position: 'absolute',

@@ -29,6 +29,7 @@ import Svg, { Path } from 'react-native-svg';
 import { QuietButton } from '../components/Buttons.tsx';
 import { controlTaken } from '../components/focusedField.ts';
 import {
+  useBarOver,
   useKeysCover,
   useKeysUp,
   useOnScreenKeysUp,
@@ -44,12 +45,14 @@ import {
   useScreenScrollView,
   useWindowOrigin,
 } from '../components/Screen.tsx';
-import { dockInline, stepAvoidsKeys } from '../kit/keyboard.ts';
+import { watchTurn } from '../components/turnWatch.ts';
+import { dockInline, sheetPinnedBelowTop, stepAvoidsKeys, stepFoot } from '../kit/keyboard.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { stepFill } from '../kit/stepFill.ts';
+import { backAfterDip } from '../kit/turn.ts';
 
 /** Inside the iPad's sheet, which UIKit lifts away from the keys itself and which has no safe area of its own. */
 export const InSheet = createContext(false);
@@ -163,8 +166,7 @@ export function StepBar({ step, steps }: { step: number; steps: number }) {
   );
 }
 
-/** Where UIKit pins a sheet too tall to clear the keys, under the status bar: 14pt on iPadOS 26, taken a little lower so the foot never runs under. */
-const SHEET_LIFTED_GAP = tokens.spaceXl;
+const SHEET_PINNED = sheetPinnedBelowTop(Platform.OS, Platform.Version);
 
 export function StepScreen({
   nav,
@@ -190,15 +192,26 @@ export function StepScreen({
   const { width } = useWindowDimensions();
   const side = inSheet ? tokens.space5xl : width < 380 ? tokens.spaceXl : tokens.space3xl;
   const top = inSheet ? tokens.spaceLg : insets.top;
-  const bottom = keysUp || inSheet ? tokens.spaceXl : Math.max(insets.bottom, tokens.spaceLg);
-  const page = useRef<ViewInstance>(null);
+  const barOver = useBarOver();
   const measured = !stepAvoidsKeys(Platform.OS, kind === 'phone');
-  const sheetTop = inSheet ? insets.top + SHEET_LIFTED_GAP : 0;
+  const { bottom, avoids } = stepFoot({
+    measured,
+    keysOnScreen,
+    barOver,
+    keysUp,
+    inSheet,
+    safeBottom: insets.bottom,
+    gap: tokens.spaceXl,
+    edge: tokens.spaceLg,
+  });
+  const page = useRef<ViewInstance>(null);
+  const sheetTop = inSheet ? insets.top + SHEET_PINNED : 0;
   const origin = useWindowOrigin();
   // Neither avoiding view hears of keys already up as a screen opens, and UIKit lifts an iPad's sheet only to the top, where a tall one still runs under them.
   const { cover, measure: measureCover } = useKeysCover(page, origin, {
     on: measured,
     offset: sheetTop,
+    bar: keysOnScreen ? 0 : barOver,
   });
   // The lifts read the keys against the sheet's own frame, as the cover does.
   const { screenScroll, scrollProps } = useScreenScrollView(sheetTop);
@@ -209,6 +222,7 @@ export function StepScreen({
     const height = event.nativeEvent.layout.height;
     setSizes((was) => (was[key] === height ? was : { ...was, [key]: height }));
   };
+  const [contentHeight, setContentHeight] = useState(0);
   const [inline, setInline] = useState(false);
   const nextInline = dockInline({
     keysUp: keysOnScreen,
@@ -297,34 +311,22 @@ export function StepScreen({
 
   // In that dip the scroll view grows over the keys' room, and a screen too short to fill it is pulled back by as much: the keys return with Paste under the docked foot (sc-99215).
   useEffect(() => {
-    let before: number | null = null;
-    let forget: ReturnType<typeof setTimeout> | undefined;
-    let back: ReturnType<typeof setTimeout> | undefined;
-    const hidden = Keyboard.addListener(ANDROID ? 'keyboardDidHide' : 'keyboardWillHide', () => {
-      before = screenScroll.offset.current;
-      clearTimeout(forget);
-      clearTimeout(back);
-      forget = setTimeout(() => {
-        before = null;
-      }, SETTLED_MS);
-    });
-    const shown = Keyboard.addListener(ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', () => {
-      const was = before;
-      before = null;
-      clearTimeout(forget);
-      if (was == null) return;
-      clearTimeout(back);
-      back = setTimeout(() => {
-        if (screenScroll.offset.current < was)
-          screenScroll.ref.current?.scrollTo({ y: was, animated: false });
-      }, SETTLED_MS);
-    });
+    const dip = backAfterDip(
+      () => screenScroll.offset.current,
+      (y) => screenScroll.ref.current?.scrollTo({ y, animated: false }),
+    );
+    const hidden = Keyboard.addListener(
+      ANDROID ? 'keyboardDidHide' : 'keyboardWillHide',
+      dip.hidden,
+    );
+    const shown = Keyboard.addListener(ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', dip.shown);
+    const unwatchTurn = watchTurn(dip.turned);
 
     return () => {
-      clearTimeout(forget);
-      clearTimeout(back);
+      dip.cancel();
       hidden.remove();
       shown.remove();
+      unwatchTurn();
     };
   }, [screenScroll]);
 
@@ -376,7 +378,7 @@ export function StepScreen({
       style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
       onLayout={measured ? measureCover : undefined}
     >
-      <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={!measured}>
+      <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={avoids}>
         {nav != null && (
           <View style={[styles.edge, { paddingHorizontal: side }]}>
             <View style={styles.column}>{nav}</View>
@@ -396,6 +398,11 @@ export function StepScreen({
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
+          onContentSizeChange={(_, height) => setContentHeight(height)}
+          // Android makes a scrolling ScrollView focusable, so TalkBack stops on it and reads the hidden text under it; out of the tree, TalkBack cannot scroll to a field below the fold, so it stays in while the form overflows (sc-35415).
+          importantForAccessibility={
+            Platform.OS === 'android' && contentHeight <= sizes.shown ? 'no' : 'auto'
+          }
         >
           <ScreenScroll.Provider value={screenScroll}>
             <View ref={columnRef} style={styles.column} onLayout={placeStep}>

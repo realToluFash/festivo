@@ -327,3 +327,28 @@
     min-height: var(--sizeHitPhonePrimary);
   }
 }
+
+/* From 641 px a row wraps by its column, never inside its own words (sc-156471): in a card under 444 px the moves go under the words, every row at once. The words' basis stops short of the disc, so the disc never stands alone above them. */
+@media (width > 40rem) {
+  .qu-row {
+    flex-wrap: wrap;
+    row-gap: var(--spaceSm);
+  }
+
+  .qu-row > .qu-what {
+    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
+  }
+
+  .qu-controls {
+    margin-left: auto;
+  }
+
+  .qu-tag {
+    flex: 0 1 auto;
+    max-width: 100%;
+    padding-block: var(--spaceHair);
+    font: var(--typePillWrapped);
+    overflow-wrap: normal;
+    white-space: normal;
+  }
+}

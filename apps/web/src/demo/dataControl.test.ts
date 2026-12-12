@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import {
   RUN_AT,
+  assistantAnswer,
+  assistantFailedLine,
+  assistantNotOffered,
+  assistantPressed,
+  assistantRow,
+  assistantSettled,
+  assistantStart,
   asksOf,
   dataControlPath,
   dataControlViewerKey,
   hubCard,
   hubRows,
   hubStart,
+  notOfferedLine,
   soonestAsk,
   when,
   zoneFor,
@@ -16,7 +24,7 @@ import { DATA_CONTROL_PAGES } from './dataControlPages.ts';
 import { VIEWERS, groupsFor, settingsPath } from './settings.ts';
 
 const LOCALE = 'en-US';
-const LAGOS = 'Africa/Lagos';
+const LONDON = 'Europe/London';
 const view = (state: string) => hubStart(state).view;
 
 describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
@@ -40,26 +48,26 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
     );
   });
 
-  it('reads each instant in the reader’s own zone, the same instant in Lagos and London', () => {
-    expect(when(RUN_AT, LOCALE, LAGOS)).toBe('Saturday, Oct 24 at 14:20 WAT');
-    expect(when(RUN_AT, LOCALE, zoneFor(VIEWERS.julien))).toBe('Saturday, Oct 24 at 14:20 BST');
+  it('reads each instant in the reader’s own zone, the same instant in London and Paris', () => {
+    expect(when(RUN_AT, LOCALE, LONDON)).toBe('Saturday, Oct 24 at 14:20 BST');
+    expect(when(RUN_AT, LOCALE, zoneFor(VIEWERS.julien))).toBe('Saturday, Oct 24 at 15:20 CEST');
     expect(hubCard(view('hub'), VIEWERS.julien, LOCALE).line).toBe(
-      'We check every hour until Friday, Oct 23 at 16:45 BST.',
+      'We check every hour until Friday, Oct 23 at 17:45 CEST.',
     );
     expect(hubRows(view('hub'), VIEWERS.julien, LOCALE).data[1]?.line).toBe(
-      'After 90 days · next run Saturday, Oct 24 at 14:20 BST, 2 events',
+      'After 90 days · next run Saturday, Oct 24 at 15:20 CEST, 2 events',
     );
   });
 
   it('puts the soonest instant asking the person something on the card', () => {
     expect(hubCard(view('hub'), VIEWERS.folake, LOCALE)).toEqual({
       says: 'Your export is ready',
-      line: 'It downloads once, until Tuesday, Oct 20 at 09:52 WAT, and only for you, signed in.',
+      line: 'It downloads once, until Tuesday, Oct 20 at 09:52 BST, and only for you, signed in.',
       step: 'download',
     });
     expect(hubCard(view('hub'), VIEWERS.julien, LOCALE)).toEqual({
       says: 'ireevents.com is waiting for its record',
-      line: 'We check every hour until Friday, Oct 23 at 16:45 BST.',
+      line: 'We check every hour until Friday, Oct 23 at 17:45 CEST.',
       step: 'seeRecord',
     });
     expect(hubCard({ ...view('hub'), exported: 'used' }, VIEWERS.folake, LOCALE).step).toBe(
@@ -70,7 +78,7 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
   it('puts a ready export before the standing line, on every plan (#72630)', () => {
     const ready = {
       says: 'Your export is ready',
-      line: 'It downloads once, until Tuesday, Oct 20 at 09:52 WAT, and only for you, signed in.',
+      line: 'It downloads once, until Tuesday, Oct 20 at 09:52 BST, and only for you, signed in.',
       step: 'download',
     };
 
@@ -89,8 +97,8 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
     const asks = asksOf(view('hub'));
     const run = asks.filter((ask) => ask.at === RUN_AT);
 
-    expect(soonestAsk(run, VIEWERS.julien)?.card(LOCALE, LAGOS)).toEqual({
-      says: 'Next run · Saturday, Oct 24 at 14:20 WAT',
+    expect(soonestAsk(run, VIEWERS.julien)?.card(LOCALE, LONDON)).toEqual({
+      says: 'Next run · Saturday, Oct 24 at 14:20 BST',
       line: '2 events are in the next run.',
       step: 'checkRun',
     });
@@ -99,6 +107,16 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
       says: 'Nothing needs your attention',
       line: 'ire.events is proved. Deleting guest data is off.',
       step: null,
+    });
+  });
+
+  it('says an empty next run on its row, and puts no card up for it (sc-30194 #143178)', () => {
+    const empty = view('run_empty');
+
+    expect(asksOf(empty).some((ask) => ask.at === RUN_AT)).toBe(false);
+    expect(hubRows(empty, VIEWERS.folake, LOCALE).data[1]).toMatchObject({
+      line: 'After 90 days · next run Saturday, Oct 24 at 14:20 BST, no events',
+      state: 'rt_on_empty',
     });
   });
 
@@ -126,10 +144,10 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
       ['Audit log', 'Who did what, for 365 days'],
     ]);
     expect(rows.data.map((row) => [row.title, row.line, row.tag, row.state])).toEqual([
-      ['Export all data', 'Ready until Tuesday, Oct 20 at 09:52 WAT', 'ready', 'ex_ready'],
+      ['Export all data', 'Ready until Tuesday, Oct 20 at 09:52 BST', 'ready', 'ex_ready'],
       [
         'Delete guest data after an event',
-        'After 90 days · next run Saturday, Oct 24 at 14:20 WAT, 2 events',
+        'After 90 days · next run Saturday, Oct 24 at 14:20 BST, 2 events',
         null,
         'rt_held',
       ],
@@ -170,6 +188,8 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
     expect(dataControlViewerKey('export', null, 'ex_ready_other')).toBe('julien');
     expect(dataControlViewerKey('deleteGuestData', null, 'not_owner')).toBe('julien');
     expect(dataControlViewerKey('hub', 'ana', 'hub')).toBe('ana');
+    expect(dataControlViewerKey('hub', null, 'assistant_admin_on')).toBe('julien');
+    expect(dataControlViewerKey('hub', null, 'assistant_admin_off')).toBe('julien');
   });
 
   it('lists a group per page on the demo’s home, each link once in its group', () => {
@@ -179,5 +199,98 @@ describe('Data and control, the hub (sc-560, enterprise-b-spec §4)', () => {
       expect(new Set(links).size).toBe(links.length);
     }
     expect(DATA_CONTROL_PAGES.map((group) => group.name)).toContain('Email domains');
+  });
+});
+
+describe('Control › Assistant (sc-3991)', () => {
+  const owner = { shown: true, saved: true, busy: false, failed: false, canChange: true };
+
+  it('is on until an owner turns it off, an organisation that never chose included', () => {
+    expect(assistantStart('hub', true).shown).toBe(true);
+    expect(assistantStart('assistant_on', true)).toEqual(owner);
+    expect(assistantStart('assistant_off', true)).toMatchObject({ shown: false, saved: false });
+    expect(assistantStart('assistant_admin_off', false)).toMatchObject({
+      shown: false,
+      canChange: false,
+    });
+  });
+
+  it('gives an owner the switch, and an admin the words with no switch', () => {
+    expect(assistantRow(true)).toMatchObject({ title: 'Assistant', canChange: true, note: null });
+    expect(assistantRow(false)).toMatchObject({
+      canChange: false,
+      note: 'Only an owner can change this.',
+    });
+  });
+
+  it('keeps the latest flip once saved, and puts it back where it was when the save fails', () => {
+    const off = assistantPressed(assistantStart('assistant_on', true), false);
+
+    expect(off).toMatchObject({ shown: false, saved: true, busy: true, failed: false });
+    expect(assistantPressed(off, true)).toMatchObject({ shown: true, busy: true });
+    expect(assistantSettled(off, 'saved')).toMatchObject({
+      shown: false,
+      saved: false,
+      failed: false,
+    });
+    expect(assistantSettled(off, 'failed')).toMatchObject({
+      shown: true,
+      saved: true,
+      failed: true,
+    });
+    expect(assistantPressed(assistantSettled(off, 'failed'), false).failed).toBe(false);
+    expect(assistantAnswer('assistant_save_failed')).toBe('failed');
+    expect(assistantAnswer('assistant_save_refused')).toBe('refused');
+    expect(assistantAnswer('assistant_on')).toBe('saved');
+  });
+
+  it('says which way it still is when the save fails, from on and from off', () => {
+    const fromOff = assistantSettled(
+      assistantPressed(assistantStart('assistant_off', true), true),
+      'failed',
+    );
+
+    expect(fromOff).toMatchObject({ shown: false, saved: false, failed: true });
+    expect(assistantFailedLine(fromOff.saved)).toBe(
+      'Not saved, so the assistant is still off. Check your connection and try again.',
+    );
+    expect(assistantFailedLine(true)).toBe(
+      'Not saved, so the assistant is still on. Check your connection and try again.',
+    );
+  });
+
+  it('turns the row into an admin’s when the save is refused 403 owner_required, with no connection line', () => {
+    const refused = assistantSettled(assistantPressed(owner, false), 'refused');
+
+    expect(refused).toMatchObject({ shown: true, saved: true, failed: false, canChange: false });
+    expect(assistantPressed(refused, false)).toBe(refused);
+  });
+
+  it('keeps it a switch on the free plan, and says so on the locked card', () => {
+    expect(view('assistant_free').plan).toBe('free');
+    expect(hubCard(view('assistant_free'), VIEWERS.folake, LOCALE).line).toBe(
+      'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
+    );
+  });
+});
+
+describe('Control › Assistant, the country not served (sc-159250)', () => {
+  it('reads the country and language from the state, and nothing from the served ones', () => {
+    expect(assistantNotOffered('assistant_on')).toBeNull();
+    expect(assistantNotOffered('assistant_admin_off')).toBeNull();
+    expect(assistantNotOffered('assistant_not_offered')).toEqual({ country: 'CN', lang: 'en' });
+    expect(assistantNotOffered('assistant_not_offered_hk')).toEqual({ country: 'HK', lang: 'en' });
+    expect(assistantNotOffered('assistant_not_offered_pt')).toEqual({ country: 'CN', lang: 'pt' });
+  });
+
+  it('draws the admin’s state for Julien', () => {
+    expect(dataControlViewerKey('hub', null, 'assistant_admin_not_offered')).toBe('julien');
+  });
+
+  it('names the country in each language', () => {
+    expect((['es', 'pt'] as const).map((lang) => notOfferedLine({ country: 'CN', lang }))).toEqual([
+      'El asistente no se ofrece a organizaciones en China, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.',
+      'O assistente não é oferecido a organizações deste país (China), porque a Anthropic, o fornecedor de IA em que funciona, não presta serviço lá.',
+    ]);
   });
 });

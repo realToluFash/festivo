@@ -92,6 +92,22 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
   }, [said, s.say, s.focus]);
 
   const panel = <QueuePanel s={s} apply={apply} phone={phone} controls={controls} />;
+  const heading = (
+    <>
+      <Text size={22} weight="bold" accessibilityRole="header">
+        {sectionOf(s.selected).name}
+      </Text>
+      <Text size={15} weight="medium" style={styles.secondary}>
+        {sectionLine(s.selected, s.queues[s.selected].length)}
+      </Text>
+    </>
+  );
+  const titled = (
+    <View style={[styles.titled, phone && styles.titledSheet]} testID="queue.titled">
+      {heading}
+      {panel}
+    </View>
+  );
   const sections = (
     <SectionList
       s={s}
@@ -121,14 +137,14 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
         {kind === 'tabletLandscape' ? (
           <View style={styles.side}>
             <View style={styles.sideList}>{sections}</View>
-            <View style={styles.sidePanel}>{panel}</View>
+            <View style={styles.sidePanel}>{titled}</View>
           </View>
         ) : phone ? (
           sections
         ) : (
           <>
             {sections}
-            {panel}
+            {titled}
           </>
         )}
         <DemoOnly title="Demo only: the board’s switches">
@@ -161,15 +177,7 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
           opener={sheetOpener}
           testID="queue.sheet"
         >
-          <View style={styles.sheet}>
-            <Text size={22} weight="bold" accessibilityRole="header">
-              {sectionOf(s.selected).name}
-            </Text>
-            <Text size={15} weight="medium" style={styles.secondary}>
-              {sectionLine(s.selected, s.queues[s.selected].length)}
-            </Text>
-            {panel}
-          </View>
+          {titled}
         </Sheet>
       )}
     </View>
@@ -514,7 +522,8 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
     gap: tokens.spaceSm,
   },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  titled: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  titledSheet: { padding: tokens.spaceXxl, paddingTop: 27, paddingBottom: tokens.spaceXxl },
   queue: { gap: tokens.spaceSm, marginTop: tokens.spaceMd },
   queueHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1 },

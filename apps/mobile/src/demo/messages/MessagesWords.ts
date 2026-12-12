@@ -382,6 +382,7 @@ export const say = {
   changes: (count: number) => `${count} changes`,
   changedSubject: (event: string) => `Changed: ${event}`,
   inviteTitle: (event: string, hosts: string) => `${event}: an invitation from ${hosts}`,
+  noteFrom: (hosts: string) => `A note from ${hosts}`,
   invitedTo: (event: string, date: string) => `You are invited to ${event} on ${date}.`,
   replyBy: (date: string) => `Will you be there? Please reply by ${date}.`,
   sentWhenLive: (name: string) => `Sent when ${name} made the event live and chose Send them.`,

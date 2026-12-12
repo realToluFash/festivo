@@ -585,7 +585,7 @@ final class NotificationWorker implements StopsReleasedInterface
         if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
             $line = $type instanceof UsageLineInterface ? $type->usageLine(self::dict($row['payload'])) : UsageLine::Other;
             $use = NotificationChannel::Sms === $channel
-                ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts, $line)
+                ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts, $line, SmsMeteredUse::checkedRates(self::dict($row['payload'])))
                 : WhatsAppMeteredUse::of($recipient->emailAddress, $this->whatsAppNoticeTemplate->category, $line);
 
             if (null === $use) {
@@ -605,8 +605,11 @@ final class NotificationWorker implements StopsReleasedInterface
             $waits = !$type instanceof PaidTextInterface || $type->waitsForCredits();
 
             if (null !== $morning) {
+                $forecast = $this->usageMeter->forecast($organisation, [$use]);
+
                 match (true) {
-                    $this->usageMeter->forecast($organisation, [$use])->covered[0] => $this->waitForMorning($id, $morning),
+                    isset($forecast->unpriced[0]) => $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $forecast->unpriced[0]->notSent()),
+                    $forecast->covered[0] => $this->waitForMorning($id, $morning),
                     $waits => $this->waitForCredits($id, $row, $now),
                     default => $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits),
                 };
@@ -622,8 +625,8 @@ final class NotificationWorker implements StopsReleasedInterface
                     : $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'no credits', notSent: DeliveryNotSentReason::NoCredits);
 
                 return;
-            } catch (Unpriced) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', attempted: true);
+            } catch (Unpriced $unpriced) {
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $unpriced->gap->notSent());
 
                 return;
             }

@@ -141,7 +141,12 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   carries a WhatsApp flag.
 - **SMS and WhatsApp are priced by destination**: credits per message = ⌈provider cost ÷
   0.0063⌉, about a 30% margin in the smallest pack, with the table by country in #4131. SMS
-  is charged per segment, and WhatsApp by the category Meta charged for the message. AI is
+  is charged per segment, and WhatsApp by the category Meta charged for the message. An SMS to
+  a country the table leaves out takes the same formula on Twilio's published list price, read
+  at most once in 24 hours (sc-148721); with no published price it is not sent. A read that
+  fails leaves the country's last price in use and is not tried again for 60 seconds. A
+  WhatsApp message to a country its category leaves out takes the formula on Meta's rate card
+  in force (sc-149052); with no card in force it is not sent. AI is
   13 credits per delivered proposal on the model in force (claude-opus-5-5); questions about
   the host's own event cost 0 (sc-3928 #4278). Guest email takes no credits and has no quota.
 - **Payment rails** (epic 37, bm #5168): Enterprise is USD 249 a month or 2,490 a year, sold
@@ -184,6 +189,25 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - Staff act through `app:catalogue:show`, `app:catalogue:publish`,
   `app:catalogue:move-subscribers` (says how many moved) and `app:catalogue:withdraw` (only a
   version nothing uses), each audited. A version is never updated: a trigger refuses it.
+
+## Built, sc-149052: Meta's WhatsApp rate cards
+
+- `whatsapp_rate_cards` holds each of Meta's cards as dated data: its markets, each with a USD
+  price for `utility` and `marketing` (kept in micro-dollars) and its countries, and **Other**
+  for every country no market names. `WhatsAppPriceBook` reads the card in force, and
+  `UnitPricer` applies the formula to it only where the unit costs list no figure. A service
+  message takes the utility price.
+- A card applies from 00:00 UTC on its effective date, or from its load when that is later,
+  until the next card applies. With no later card it stays in force. A reservation keeps its
+  price; a message Meta bills in another category is priced from the card in force at its
+  reserve.
+- Staff load a card with `app:whatsapp-rates:load <file> <date> --agent --note`, checked first
+  with `--dry-run`, and take back one not yet in force with
+  `app:whatsapp-rates:withdraw <date> --agent --reason`. Both are audited.
+  `docs/ops/whatsapp-rate-cards.md` is the runbook.
+- The local and QA stacks put `config/billing/whatsapp-rates/stand-in.json` in force from
+  2026-10-01 (`app:dev:whatsapp-rates`, run when the notification worker starts). The command
+  does not exist in production.
 
 ## Built, sc-3933: Paddle, the first rail
 

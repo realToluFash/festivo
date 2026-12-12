@@ -22,9 +22,14 @@ need no permission prompt. **Never write to it**: it is the designer's, and the 
 belongs to the `/design-sync` skill, which the user starts. A change you want goes back as
 a request, not a push.
 
-**The epics' screens are in an Artifact, Soirely — Redesign**
-(`https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`), one page per epic, which a story's
-Design section links to. Read it with the `Artifact` tool: `action: "read"` with `path:
+**The epics' screens are in an Artifact**, one page per epic. There have been three, and a
+story's Design section links the one its board is in; that link wins:
+
+- Soirely — Redesign 3, `https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB`, from 8 Dec 2026
+- "Soirely Settings · Summary first", `https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW`, from 22 Nov 2026
+- Soirely — Redesign, `https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`, before that
+
+Read it with the `Artifact` tool: `action: "read"` with `path:
 "canvas.json"` for the pages, then the board the story names. It is not a doc, so the Claude
 Docs tools are not for artifacts and fail on it. Never publish to it; it is the designer's.
 The epics' boards are read here, not in the old Claude Design project through `DesignSync`.
@@ -405,7 +410,7 @@ a TalkBack or VoiceOver pass:
   `header` (sc-11462). A ref on a plain wrapper `View` drops the move, because the view can
   be flattened away and is no focus stop (sc-9950).
 - A move to something the same change draws, or one that follows a sheet closing, waits
-  `SETTLED_MS` first, as `useBroughtIntoView` does. TalkBack drops a hover on a view not
+  `SETTLED_MS` first, as `useBroughtIntoViewOn` does. TalkBack drops a hover on a view not
   yet in its tree, and VoiceOver drops a focus asked for while a sheet slides away
   (sc-9950, sc-9382).
 - A `Text` hidden from screen readers also carries `accessible={false}`, after any spread,
@@ -424,7 +429,7 @@ Maestro's `tapOn` fails the flow when the id is not on screen, so a stale flow c
 pass on the harness before it reaches the product (sc-29072, twice). A screen that drops a
 state drops that state's screenshot from the flows too.
 
-**Never verify in a browser unless asked.** Use `tsc --noEmit`, the affected suites, and a
+**Never verify in a browser unless asked.** Use `tsc --noEmit`, the affected test files, and a
 reading of the branch you did not change. Put the judgement in a **pure function with
 tests** — the layout classifier is the model: that is the check that survives the session,
 and a screenshot cannot catch what it catches. State plainly what you did and did not
@@ -507,7 +512,7 @@ missing list is ambiguous.
 
 ## 11. Before you report done
 
-- `tsc --noEmit` clean for the files touched; the screen's suites green; locale parity
+- `tsc --noEmit` clean for the files touched; the screen's own tests green; locale parity
   green.
 - Every layout its codebase owns is written deliberately, and you can say what changes at
   each.

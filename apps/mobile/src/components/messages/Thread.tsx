@@ -6,12 +6,13 @@ import type {
 import {
   byGuest,
   dayLineWords,
+  eventFormat,
   heldCountsOf,
   initials,
   messageDayAt,
   numberFormat,
 } from '@soirely/domain';
-import { type ReactNode, type Ref, type RefObject, useEffect, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -27,12 +28,14 @@ import {
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
+import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
 import { readOut } from '../ReadOut.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
@@ -45,7 +48,7 @@ const CANT_SHOWN = 2;
 
 /** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
 export function whenWords(at: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
+  return eventFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -86,10 +89,13 @@ export function Bubble({
   line,
   onPage = false,
   look = 'sent',
+  focusId,
 }: {
   subject: string | null;
   message: string;
   line?: string | undefined;
+  /** The message it shows, which takes the screen reader's focus when its countdown's Cancel had it at 0 (sc-147622). */
+  focusId?: string | undefined;
   /** Sent: the line opens with the page mark and On their page, as the demo's sent message. */
   onPage?: boolean;
   /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
@@ -98,10 +104,23 @@ export function Bubble({
   const { t } = useTranslation();
   const heading = plainWords(t, subject?.trim() ?? '');
   const ink = look === 'sent' ? styles.onAccent : look === 'greyed' ? styles.secondary : styles.ink;
+  const bubble = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    if (focusId == null) return undefined;
+    const take = () => {
+      if (takesFocus(focusId)) moveScreenReaderFocus(bubble.current);
+    };
+    take();
+
+    return watchFocusAtZero(take);
+  }, [focusId]);
 
   return (
     <View style={styles.right}>
       <View
+        ref={bubble}
+        accessible
         style={[
           styles.host,
           look !== 'sent' && look !== 'greyed' && styles.dashed,
@@ -220,6 +239,9 @@ const NOT_CANCELLED_KEY = {
   went: 'eventMessages.notCancelledWent',
 } as const;
 
+/** The message that took the screen reader's focus at 0 is said first, then its It went (sc-147622). */
+const AFTER_THE_MESSAGE_MS = 1500;
+
 /** What each message's line last said, so the line moving from under the countdown to above the receipt is not said twice. */
 const saidLines = new Map<string, string>();
 
@@ -245,7 +267,7 @@ export function NotCancelledLine({
   useEffect(() => {
     if (saidLines.get(id) === key) return undefined;
     saidLines.set(id, key);
-    readOut(words);
+    readOut(words, takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : undefined);
 
     return undefined;
   }, [id, key, words]);
@@ -264,29 +286,56 @@ export function NotCancelledLine({
   );
 }
 
-/** One sent message: its words, how far it has got, a Cancel that did not stop it, and Who it reached. */
+/** The line under a sent message's words: who sent it, and when. */
+export function sentLine(message: GuestMessageDetails, timeZone: string): string {
+  return `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
+}
+
+/** A message the host wrote, its bubble one view from the countdown to sent, so focus the screen reader put on it stays without being moved again (sc-147622). */
+export function HostMessage({
+  id,
+  subject,
+  message,
+  line,
+  onPage = false,
+  children,
+}: {
+  id: string;
+  subject: string | null;
+  message: string;
+  line?: string | undefined;
+  /** Sent: the line opens with the page mark, and how far it has got follows. */
+  onPage?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View style={onPage ? styles.stream : styles.counting}>
+      <Bubble subject={subject} message={message} line={line} focusId={id} onPage={onPage} />
+      {children}
+    </View>
+  );
+}
+
+/** Under a sent message's words: how far it has got, a Cancel that did not stop it, and Who it reached. */
 export function SentMessage({
   message,
-  timeZone,
   notCancelled = null,
   onWho,
 }: {
   message: GuestMessageDetails;
-  timeZone: string;
   notCancelled?: ReactNode;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
   const counts = { count: message.reached, total: byGuest(message.deliveries).length };
+  const { id, sending } = message;
+
+  useEffect(() => {
+    if (!sending) focusSettled(id);
+  }, [id, sending]);
 
   return (
-    <View style={styles.stream}>
-      <Bubble
-        subject={message.subject}
-        message={message.message}
-        line={`${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`}
-        onPage
-      />
+    <>
       {message.sending ? (
         <SendingLine
           words={
@@ -320,7 +369,7 @@ export function SentMessage({
         </View>
       )}
       {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
-    </View>
+    </>
   );
 }
 
@@ -525,7 +574,12 @@ export function CheckCard({
           accessibilityState={{ disabled: busy || waiting, busy }}
           testID="messages.check.go"
         >
-          <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
+          <Text
+            size={16}
+            weight="semibold"
+            accessible={false}
+            style={busy || waiting ? styles.secondary : styles.onAccent}
+          >
             {send}
           </Text>
         </Pressable>
@@ -653,6 +707,7 @@ const styles = StyleSheet.create({
   end: { textAlign: 'right' },
   words: { lineHeight: 15 * 1.45 },
   stream: { gap: 14 },
+  counting: { gap: tokens.spaceMd },
   right: { alignItems: 'flex-end', gap: 5 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '86%' },
   host: {

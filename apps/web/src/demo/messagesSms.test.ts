@@ -62,6 +62,9 @@ describe('SMS, the rules (sc-3946)', () => {
     expect(asSent('Adaeze & Tunde’s “wedding” – soon… — ‘ok’').text).toBe(
       "Adaeze & Tunde's \"wedding\" - soon... - 'ok'",
     );
+    expect(asSent('‹Bisi› «Tunde» 18\u00A0h\u202F: 2\u2212 3 ‚a‛ „b‟ 5′ 6″').text).toBe(
+      '\'Bisi\' "Tunde" 18 h : 2- 3 \'a\' "b" 5\' 6"',
+    );
 
     const wedding = noticeSmsOf(HOSTS, 'Adaeze & Tunde – wedding');
     expect([wedding.unicode, wedding.parts]).toEqual([false, 1]);
@@ -102,5 +105,6 @@ describe('SMS, the rules (sc-3946)', () => {
     expect(failedWhy('30007')).toBe('Blocked by their network (30007)');
     expect(failedWhy('other', '30008')).toBe('No reason given (30008)');
     expect(failedWhy('none')).toBe('No reason given');
+    expect(failedWhy('country')).toBe('Texts cannot be sent to this country');
   });
 });

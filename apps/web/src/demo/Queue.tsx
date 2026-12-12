@@ -69,35 +69,6 @@ export function QueuePage() {
 
 function Queue({ name }: { name: QueueStateName }) {
   const [state, setState] = useState(() => seed(name));
-  const after = useRef<After>(null);
-  const controls = useRef(new Map<string, HTMLButtonElement>());
-  const buildButton = useRef<HTMLButtonElement>(null);
-  const firstPick = useRef<HTMLButtonElement>(null);
-
-  function act(next: QueueState, then: After = null): void {
-    after.current = then;
-    setState(next);
-  }
-
-  useEffect(() => {
-    const then = after.current;
-    after.current = null;
-    if (then === 'build') firstPick.current?.focus();
-    if (then === 'leave') buildButton.current?.focus();
-    if (then === 'move' && state.focus != null)
-      controls.current.get(`${state.focus.place}|${state.focus.control}`)?.focus();
-  }, [state]);
-
-  const section = sectionOf(state.selected);
-  const queue = state.queues[section.id];
-  const count = queue.length;
-  const build = state.build?.section === section.id ? state.build : null;
-  const notice =
-    state.notice?.kind === 'offline'
-      ? OFFLINE_LINE
-      : state.notice?.kind === 'conflict' && state.notice.section === section.id
-        ? conflictLine(state.notice.by)
-        : null;
 
   return (
     <div className="queue-page">
@@ -150,168 +121,7 @@ function Queue({ name }: { name: QueueStateName }) {
               )}
             </div>
           </header>
-          <div className="queue-body">
-            <nav className="queue-sections" aria-labelledby="queue-sections-heading">
-              <h2 id="queue-sections-heading">Sections</h2>
-              {SECTIONS.map((each) => (
-                <button
-                  key={each.id}
-                  className="queue-section"
-                  type="button"
-                  aria-current={each.id === section.id || undefined}
-                  onClick={() => act(select(state, each.id))}
-                >
-                  <span className="queue-section-name">{each.name}</span>
-                  <span className="queue-meta">{sectionLine(each)}</span>
-                </button>
-              ))}
-            </nav>
-            <div className="queue-panel">
-              <div>
-                <h2 className="queue-panel-title">{section.name}</h2>
-                <p className="queue-meta">{sectionLine(section)}</p>
-              </div>
-              <section className="queue-card" aria-labelledby="queue-on-it">
-                <h2 id="queue-on-it" className="queue-label">
-                  On it
-                </h2>
-                {onIt(state, section.id).map((person) => (
-                  <div key={person.name} className="queue-person">
-                    <span className="queue-initials" aria-hidden="true">
-                      {person.initials}
-                    </span>
-                    <span className="queue-person-words">
-                      <strong>{person.name}</strong>
-                      <span className="queue-meta">{person.line}</span>
-                    </span>
-                  </div>
-                ))}
-              </section>
-              {count === 0 && (
-                <p className="queue-empty">
-                  No tables in {section.name} yet. A table added to it joins the end of its queue.
-                </p>
-              )}
-              {count > 0 && (
-                <section className="queue-card" aria-labelledby="queue-heading">
-                  <div className="queue-card-head">
-                    <h2 id="queue-heading" className="queue-label">
-                      Queue
-                    </h2>
-                    {build == null && count > 1 && (
-                      <button
-                        ref={buildButton}
-                        className="button queue-build"
-                        type="button"
-                        onClick={() => {
-                          const next = startBuild(state, section.id);
-                          act(next, next.build == null ? null : 'build');
-                        }}
-                      >
-                        Build the queue
-                      </button>
-                    )}
-                  </div>
-                  <p className="queue-meta">
-                    Each tray goes to the first table here with someone to serve. Owed plates go
-                    first, oldest first, and a tray already out carries on.
-                  </p>
-                  {notice != null && (
-                    <div className="queue-notice" role="status">
-                      <Glyph
-                        paths={state.notice?.kind === 'offline' ? OFFLINE_GLYPH : INFO_GLYPH}
-                        size={18}
-                      />
-                      <span>{notice}</span>
-                    </div>
-                  )}
-                  {build == null ? (
-                    <ol className="queue-rows">
-                      {queue.map((place, index) => {
-                        const p = state.places[place];
-                        if (p == null) return null;
-
-                        return (
-                          <li key={place} className="queue-row">
-                            <span
-                              className="queue-n"
-                              data-next={upNext(state, section.id) === place || undefined}
-                              aria-hidden="true"
-                            >
-                              {index + 1}
-                            </span>
-                            <div className="queue-what">
-                              <div className="queue-title">
-                                <span className="visually-hidden">
-                                  {index + 1} of {count}.{' '}
-                                </span>
-                                <strong>{place}</strong>
-                                {tagsFor(state, section.id, place).map((tag) => (
-                                  <span key={tag.kind} className="queue-tag" data-kind={tag.kind}>
-                                    <Glyph paths={TAG_GLYPH[tag.kind]} size={13} />
-                                    {tag.label}
-                                  </span>
-                                ))}
-                              </div>
-                              <div className="queue-meta">{placeLine(p)}</div>
-                              {p.flag !== '' && (
-                                <div className="queue-flag">
-                                  <Glyph paths={FLAG_GLYPH} size={12} />
-                                  {p.flag}
-                                </div>
-                              )}
-                            </div>
-                            {count > 1 && (
-                              <div className="queue-controls">
-                                {CONTROLS.map((control) => {
-                                  if (!drawn(control, index, count))
-                                    return (
-                                      <span
-                                        key={control}
-                                        className="queue-gap"
-                                        aria-hidden="true"
-                                      />
-                                    );
-                                  const key = `${place}|${control}`;
-
-                                  return (
-                                    <button
-                                      key={control}
-                                      ref={(element) => {
-                                        if (element == null) controls.current.delete(key);
-                                        else controls.current.set(key, element);
-                                      }}
-                                      className="queue-control"
-                                      type="button"
-                                      aria-label={CONTROL_WORDS[control].label(place)}
-                                      title={CONTROL_WORDS[control].title}
-                                      onClick={() =>
-                                        act(move(state, section.id, place, control), 'move')
-                                      }
-                                    >
-                                      <Glyph paths={CONTROL_GLYPH[control]} size={20} />
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  ) : (
-                    <Build
-                      state={state}
-                      queue={queue}
-                      picked={build.picked}
-                      firstPick={firstPick}
-                      act={act}
-                    />
-                  )}
-                </section>
-              )}
-            </div>
-          </div>
+          <QueueBody state={state} onChange={setState} withList />
         </main>
       </div>
       <div className="visually-hidden" aria-live="polite">
@@ -322,20 +132,20 @@ function Queue({ name }: { name: QueueStateName }) {
           Try it · the board’s own switches, not in the product
         </h2>
         <div className="queue-demo-buttons">
-          <button className="button demo-dense" type="button" onClick={() => act(seed(name))}>
+          <button className="button demo-dense" type="button" onClick={() => setState(seed(name))}>
             Start again
           </button>
           <button
             className="button demo-dense"
             type="button"
-            onClick={() => act(goOnline(state, !state.online))}
+            onClick={() => setState(goOnline(state, !state.online))}
           >
             {state.online ? 'Go offline' : 'Back online'}
           </button>
           <button
             className="button demo-dense"
             type="button"
-            onClick={() => act({ ...state, rivalFirst: !state.rivalFirst })}
+            onClick={() => setState({ ...state, rivalFirst: !state.rivalFirst })}
           >
             {state.rivalFirst
               ? `${RIVAL} will change it first · on`
@@ -343,6 +153,210 @@ function Queue({ name }: { name: QueueStateName }) {
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** The section list and its queue; How it’s going shows the queue alone beside its own Sections once service has started (sc-156471). */
+export function QueueBody({
+  state,
+  onChange,
+  withList,
+}: {
+  state: QueueState;
+  onChange: (next: QueueState) => void;
+  withList: boolean;
+}) {
+  const after = useRef<After>(null);
+  const controls = useRef(new Map<string, HTMLButtonElement>());
+  const buildButton = useRef<HTMLButtonElement>(null);
+  const firstPick = useRef<HTMLButtonElement>(null);
+
+  function act(next: QueueState, then: After = null): void {
+    after.current = then;
+    onChange(next);
+  }
+
+  useEffect(() => {
+    const then = after.current;
+    after.current = null;
+    if (then === 'build') firstPick.current?.focus();
+    if (then === 'leave') buildButton.current?.focus();
+    if (then === 'move' && state.focus != null)
+      controls.current.get(`${state.focus.place}|${state.focus.control}`)?.focus();
+  }, [state]);
+
+  const section = sectionOf(state.selected);
+  const queue = state.queues[section.id];
+  const count = queue.length;
+  const build = state.build?.section === section.id ? state.build : null;
+  const notice =
+    state.notice?.kind === 'offline'
+      ? OFFLINE_LINE
+      : state.notice?.kind === 'conflict' && state.notice.section === section.id
+        ? conflictLine(state.notice.by)
+        : null;
+
+  const panel = (
+    <div className="queue-panel">
+      <div>
+        <h2 className="queue-panel-title">{section.name}</h2>
+        <p className="queue-meta">{sectionLine(section)}</p>
+      </div>
+      <section className="queue-card" aria-labelledby="queue-on-it">
+        <h2 id="queue-on-it" className="queue-label">
+          On it
+        </h2>
+        {onIt(state, section.id).map((person) => (
+          <div key={person.name} className="queue-person">
+            <span className="queue-initials" aria-hidden="true">
+              {person.initials}
+            </span>
+            <span className="queue-person-words">
+              <strong>{person.name}</strong>
+              <span className="queue-meta">{person.line}</span>
+            </span>
+          </div>
+        ))}
+      </section>
+      {count === 0 && (
+        <p className="queue-empty">
+          No tables in {section.name} yet. A table added to it joins the end of its queue.
+        </p>
+      )}
+      {count > 0 && (
+        <section className="queue-card" aria-labelledby="queue-heading">
+          <div className="queue-card-head">
+            <h2 id="queue-heading" className="queue-label">
+              Queue
+            </h2>
+            {build == null && count > 1 && (
+              <button
+                ref={buildButton}
+                className="button queue-build"
+                type="button"
+                onClick={() => {
+                  const next = startBuild(state, section.id);
+                  act(next, next.build == null ? null : 'build');
+                }}
+              >
+                Build the queue
+              </button>
+            )}
+          </div>
+          <p className="queue-meta">
+            Each tray goes to the first table here with someone to serve. Owed plates go first,
+            oldest first, and a tray already out carries on.
+          </p>
+          {notice != null && (
+            <div className="queue-notice" role="status">
+              <Glyph
+                paths={state.notice?.kind === 'offline' ? OFFLINE_GLYPH : INFO_GLYPH}
+                size={18}
+              />
+              <span>{notice}</span>
+            </div>
+          )}
+          {build == null ? (
+            <ol className="queue-rows">
+              {queue.map((place, index) => {
+                const p = state.places[place];
+                if (p == null) return null;
+
+                return (
+                  <li key={place} className="queue-row">
+                    <span
+                      className="queue-n"
+                      data-next={upNext(state, section.id) === place || undefined}
+                      aria-hidden="true"
+                    >
+                      {index + 1}
+                    </span>
+                    <div className="queue-what">
+                      <div className="queue-title">
+                        <span className="visually-hidden">
+                          {index + 1} of {count}.{' '}
+                        </span>
+                        <strong>{place}</strong>
+                        {tagsFor(state, section.id, place).map((tag) => (
+                          <span key={tag.kind} className="queue-tag" data-kind={tag.kind}>
+                            <Glyph paths={TAG_GLYPH[tag.kind]} size={13} />
+                            {tag.label}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="queue-meta">{placeLine(p)}</div>
+                      {p.flag !== '' && (
+                        <div className="queue-flag">
+                          <Glyph paths={FLAG_GLYPH} size={12} />
+                          {p.flag}
+                        </div>
+                      )}
+                    </div>
+                    {count > 1 && (
+                      <div className="queue-controls">
+                        {CONTROLS.map((control) => {
+                          if (!drawn(control, index, count))
+                            return <span key={control} className="queue-gap" aria-hidden="true" />;
+                          const key = `${place}|${control}`;
+
+                          return (
+                            <button
+                              key={control}
+                              ref={(element) => {
+                                if (element == null) controls.current.delete(key);
+                                else controls.current.set(key, element);
+                              }}
+                              className="queue-control"
+                              type="button"
+                              aria-label={CONTROL_WORDS[control].label(place)}
+                              title={CONTROL_WORDS[control].title}
+                              onClick={() => act(move(state, section.id, place, control), 'move')}
+                            >
+                              <Glyph paths={CONTROL_GLYPH[control]} size={20} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <Build
+              state={state}
+              queue={queue}
+              picked={build.picked}
+              firstPick={firstPick}
+              act={act}
+            />
+          )}
+        </section>
+      )}
+    </div>
+  );
+
+  if (!withList) return panel;
+
+  return (
+    <div className="queue-body">
+      <nav className="queue-sections" aria-labelledby="queue-sections-heading">
+        <h2 id="queue-sections-heading">Sections</h2>
+        {SECTIONS.map((each) => (
+          <button
+            key={each.id}
+            className="queue-section"
+            type="button"
+            aria-current={each.id === section.id || undefined}
+            onClick={() => act(select(state, each.id))}
+          >
+            <span className="queue-section-name">{each.name}</span>
+            <span className="queue-meta">{sectionLine(each)}</span>
+          </button>
+        ))}
+      </nav>
+      {panel}
     </div>
   );
 }

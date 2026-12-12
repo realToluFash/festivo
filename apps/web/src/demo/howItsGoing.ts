@@ -1,5 +1,6 @@
 /** How it's going (sc-34107, HowItsGoing.dc.html on page 35): the floor lead's view of the current course, on the API's service summary read. */
 
+import { type QueueState, seed as seedQueue } from './queue.ts';
 import {
   type RunOut,
   answer,
@@ -539,6 +540,7 @@ export const SERVICE_STATES = [
   'giveTaken',
   'offline',
   'notStarted',
+  'firstCourse',
   'noManage',
   'runOutAlert',
   'runOutPanel',
@@ -560,6 +562,8 @@ export const SERVICE_STATES = [
   'runOutAskLater',
   'runOutServeWhileAsked',
   'runOutAskOffline',
+  'queue',
+  'queueNotStarted',
 ] as const;
 
 export type ServiceStateName = (typeof SERVICE_STATES)[number];
@@ -578,6 +582,8 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   giveTaken: 'Give to… after another lead gave the tray first: refused, naming who has it',
   offline: 'No connection · as of 20:22: the figures as last read, Pause and Give to… refused',
   notStarted: 'Before service starts: sc-4009’s not-started state and nothing else',
+  firstCourse:
+    'The first course under way: no course has finished, so Earlier courses is not drawn',
   noManage: 'Without service.manage: no How it’s going, Service opens on Plan',
   runOutAlert:
     'Run out (sc-59384): Chicken has run out with Choose, Waiting for a choice first, the kitchen line',
@@ -614,9 +620,20 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   runOutServeWhileAsked:
     'Asked at the table: two guests asked, Serve Beef counts 2, and asked guests stay asked',
   runOutAskOffline: 'Asked at the table with no connection: Ask Tunde Bakare refused, nothing kept',
+  queue:
+    'Queue beside Sections (sc-156471): Section A’s tables, one waiting for a choice and one on the kitchen, Chicken run out',
+  queueNotStarted:
+    'Before service starts, with Queue under it and its own section list (sc-156471)',
 };
 
 export type OpeningView = 'going' | 'plan';
+
+/** The lead's section queue on How it's going (sc-156471): beside Sections once service has started, under the page before. */
+export function queueOf(name: ServiceStateName): QueueState | null {
+  if (name === 'queue') return seedQueue('choice');
+  if (name === 'queueNotStarted') return seedQueue('beforeStart');
+  return null;
+}
 
 export function openingView(name: ServiceStateName): OpeningView {
   return name === 'noManage' || name === 'runOutNoManage' || name === 'runOutPlan'
@@ -667,6 +684,7 @@ function runOutSeed(name: ServiceStateName): RunOut | null {
     confirmBulk(askBulk(ro, { kind: 'serve', item: 'Beef' }, LEAD_ACCESS), LEAD_ACCESS);
   switch (name) {
     case 'runOutAlert':
+    case 'queue':
     case 'runOutPlan':
     case 'runOutNoManage':
       return base;
@@ -741,7 +759,10 @@ export function seed(name: ServiceStateName): ServiceState {
     case 'offline':
       return { ...s, online: false, refused: OFFLINE_LINE };
     case 'notStarted':
+    case 'queueNotStarted':
       return { ...s, started: false };
+    case 'firstCourse':
+      return { ...s, summary: { ...s.summary, earlier: [] } };
     case 'noManage':
     case 'runOutNoManage':
       return { ...s, manage: false };
@@ -796,7 +817,7 @@ export function nextSeed(name: NextStateName): NextState {
         name,
         waiter: 'Kunle Ajayi',
         paused: true,
-        pausedLine: `${LEAD} paused your tray.`,
+        pausedLine: `Paused since 13:11 · ${LEAD}`,
         rows: [{ kind: 'inHand', table: 'Table 4', plates: 3, line: 'Dishing' }],
         refused: '',
         say: '',
@@ -825,7 +846,7 @@ export function nextSeed(name: NextStateName): NextState {
         name,
         waiter: 'Funmi Bakare',
         paused: true,
-        pausedLine: 'You paused this tray.',
+        pausedLine: 'Paused since 13:04 · Funmi Bakare',
         rows: [{ kind: 'inHand', table: 'Table 9', plates: 3, line: 'On its way' }],
         refused: '',
         say: '',

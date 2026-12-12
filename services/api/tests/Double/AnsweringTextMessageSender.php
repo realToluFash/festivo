@@ -15,6 +15,8 @@ final class AnsweringTextMessageSender
 {
     private ?TwilioTextMessageSender $twilio = null;
 
+    private int $asked = 0;
+
     public function __construct(
         private readonly RecordingTextMessageSender $recorder,
     ) {
@@ -22,7 +24,7 @@ final class AnsweringTextMessageSender
 
     public function answerWith(MockResponse ...$answers): void
     {
-        $this->twilio = new TwilioTextMessageSender(new MockHttpClient($answers), 'https://api.twilio.test', 'AC0', 'token', '+447700900999');
+        $this->twilio = new TwilioTextMessageSender(new MockHttpClient($answers), 'https://api.twilio.test', 'AC0', 'SK0', 'secret', '+447700900999');
     }
 
     /**
@@ -32,8 +34,17 @@ final class AnsweringTextMessageSender
      */
     public function send(TextPayer $payer, string $to, string $body, ?string $statusCallback = null, ?string $from = null): ?string
     {
+        if (null !== $this->twilio) {
+            ++$this->asked;
+        }
+
         return null === $this->twilio
             ? $this->recorder->send($payer, $to, $body, $statusCallback, $from)
             : $this->twilio->send($to, $body, $statusCallback, $from);
+    }
+
+    public function asked(): int
+    {
+        return $this->asked;
     }
 }

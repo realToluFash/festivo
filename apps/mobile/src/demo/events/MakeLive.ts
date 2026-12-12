@@ -4,6 +4,7 @@ import type { AskConfirm } from '../../components/AskLayer.tsx';
 import { DRAFT_COUNTS, DRAFT_GUESTS } from '../guests/GuestsSample.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 import { LIVE, W, liveCounted, sayLive, t } from './EventsWords.ts';
 import type { SampleEvent } from './EventsSample.ts';
 
@@ -36,6 +37,7 @@ export const MAKE_LIVE_STATES = [
   'makeLivePlanLimit',
   'makeLiveNoOffer',
   'madeLive',
+  'makeLiveOfferMessagesStopped',
 ] as const;
 export type MakeLiveState = (typeof MAKE_LIVE_STATES)[number];
 
@@ -85,6 +87,7 @@ const SEEDS: Record<MakeLiveState, LiveSeed> = {
   makeLiveOfferSent: HOSTED_LIVE,
   makeLiveOfferNotYet: HOSTED_LIVE,
   makeLiveOfferNotSent: HOSTED_LIVE,
+  makeLiveOfferMessagesStopped: HOSTED_LIVE,
   makeLiveOfferNobody: HOSTED_LIVE,
   makeLiveOfferRefused: HOSTED_LIVE,
   makeLiveOfferForbidden: HOSTED_LIVE,
@@ -132,21 +135,22 @@ export function smsEncoding(text: string): 'GSM-7' | 'UCS-2' {
   return isGsm7(text) ? 'GSM-7' : 'UCS-2';
 }
 
-const PLAIN_MARKS: Record<string, string> = {
-  '‘': "'",
-  '’': "'",
-  '“': '"',
-  '”': '"',
-  '–': '-',
-  '—': '-',
-  '…': '...',
-};
+/** sc-3946's rule, as the API's PlainPunctuation has it: typographic punctuation goes as its plain equivalent, letters never change. */
+const PLAIN_MARKS: readonly [RegExp, string][] = [
+  [/[\u2018\u2019\u201A\u201B\u2032\u2039\u203A]/gu, "'"],
+  [/[\u201C-\u201F\u2033\u00AB\u00BB]/gu, '"'],
+  [/[\u2010-\u2015\u2212]/gu, '-'],
+  [/\u2026/gu, '...'],
+  [/[\u00A0\u2009\u202F]/gu, ' '],
+];
+
+export function plain(value: string): string {
+  return PLAIN_MARKS.reduce((text, [from, to]) => text.replace(from, to), value);
+}
 
 /** Every text Soirely sends, as sent: typographic punctuation plain; a first text to a number ends on the STOP line. */
 export function asSent(written: string, first: boolean): string {
-  const plain = written.replace(/[‘’“”–—…]/gu, (one) => PLAIN_MARKS[one] ?? one);
-
-  return first ? `${plain}\n${LIVE.smsStop}` : plain;
+  return first ? `${plain(written)}\n${LIVE.smsStop}` : plain(written);
 }
 
 /** GSM-7 to 160 characters, then 153 a part; any other character makes it UCS-2, 70 then 67. */
@@ -383,6 +387,7 @@ export interface MakeLive {
   turn: Turn;
   live: boolean;
   toast: 'madeLive' | 'queued' | null;
+  soirelyStop?: SoirelyStop;
 }
 
 const CLOSED: Turn = { at: 'closed' };
@@ -423,6 +428,7 @@ const STARTS: Record<MakeLiveState, MakeLive> = {
   makeLiveOfferSent: { turn: CLOSED, live: true, toast: 'queued' },
   makeLiveOfferNotYet: LIVE_NOW(CLOSED),
   makeLiveOfferNotSent: LIVE_NOW({ ...OFFER, failed: true }),
+  makeLiveOfferMessagesStopped: { ...LIVE_NOW(OFFER), soirelyStop: STOP_SEEN },
   makeLiveOfferNobody: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferRefused: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferForbidden: LIVE_NOW({ at: 'stopped', why: 'forbidden' }),
@@ -478,9 +484,10 @@ export function reduceMakeLive(s: MakeLive, action: LiveAction, reach: Reach): M
       if (turn.at === 'offer' && turn.sending) return s;
       return { ...s, turn: CLOSED, toast: null };
     case 'send':
-      return turn.at === 'offer' && !turn.sending
-        ? { ...s, turn: { ...turn, sending: true, failed: false } }
-        : s;
+      if (turn.at !== 'offer' || turn.sending) return s;
+      if (s.soirelyStop != null && onSendPress(s.soirelyStop) === 'refuse')
+        return { ...s, soirelyStop: refusedNow(s.soirelyStop) };
+      return { ...s, turn: { ...turn, sending: true, failed: false } };
     case 'sent':
       return turn.at === 'offer' && turn.sending ? { ...s, turn: CLOSED, toast: 'queued' } : s;
     case 'toastClosed':

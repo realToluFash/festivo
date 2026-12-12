@@ -19,6 +19,8 @@ import { useDialogKeys } from '../../../dialogFocus.ts';
 import { FlagLine } from './FlagLine.tsx';
 import { servingTableName } from './servingTableName.ts';
 import { alertWords, givenLine, itemName, useHowItsGoing } from './howItsGoingRead.ts';
+import { type RunOutTarget, runOutOpener } from './runOutChoice.ts';
+import { AskCountLine } from './RunOutPanel.tsx';
 import './going.css';
 
 /** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it, and the queue sits beside the card. */
@@ -38,6 +40,7 @@ const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   leftBehind: 'flag',
   stationNobody: 'userX',
   paused: 'pause',
+  runOut: 'slash',
 };
 
 export function HowItsGoing({
@@ -48,6 +51,8 @@ export function HowItsGoing({
   onGoToTable,
   onTeam,
   queue,
+  onChoose,
+  changed = 0,
 }: {
   eventId: string;
   online: boolean;
@@ -58,9 +63,17 @@ export function HowItsGoing({
   onGoToTable: (alert: RoomAlertRead & { table: string }) => void;
   /** Team on an alert's section or station (sc-36034). */
   onTeam?: ((place: string) => void) | undefined;
+  /** Opens the choice panel for an item run out (sc-59384), from its alert's Choose or its kitchen line. */
+  onChoose: (target: RunOutTarget, opener: string) => void;
+  /** Counts the writes made on the choice panel, each one read again here. */
+  changed?: number;
 }) {
   const { t } = useTranslation();
   const { seen, readAgain } = useHowItsGoing(eventId);
+
+  useEffect(() => {
+    if (changed > 0) void readAgain();
+  }, [changed, readAgain]);
   const [refused, setRefused] = useState('');
   const [say, setSay] = useState('');
   const [give, setGive] = useState<Extract<RoomAlertRead, { kind: 'paused' }> | null>(null);
@@ -112,6 +125,14 @@ export function HowItsGoing({
     return true;
   }
 
+  function refuseRunOut(): boolean {
+    if (online) return false;
+    setRefused(t('service.needsConnection.replace'));
+    setSay(t('service.needsConnection.replace'));
+
+    return true;
+  }
+
   async function pause(waiter: GoingWaiter, tray: GoingTray): Promise<void> {
     if (refuseOffline()) return;
     setRefused('');
@@ -132,7 +153,11 @@ export function HowItsGoing({
           <span>{refused}</span>
         </div>
       )}
-      <div className="hg-grid" data-queue={queue != null || undefined}>
+      <div
+        className="hg-grid"
+        data-queue={queue != null || undefined}
+        data-first={going.earlier.length === 0 || undefined}
+      >
         <Course read={going} />
         <section className="hg-card hg-sections" aria-labelledby="hg-sections-heading">
           <h2 id="hg-sections-heading" className="hg-card-title">
@@ -157,7 +182,14 @@ export function HowItsGoing({
           </ul>
         </section>
         {queue != null && <div className="hg-queue">{queue.panel}</div>}
-        <Kitchen items={going.kitchen} />
+        <Kitchen
+          items={going.kitchen}
+          course={going.course.id}
+          onChoose={(target, opener) => {
+            if (refuseRunOut()) return;
+            onChoose(target, opener);
+          }}
+        />
         <section className="hg-card hg-alerts" aria-labelledby="hg-alerts-heading">
           <h2 id="hg-alerts-heading" className="hg-card-title">
             {t('service.room.alerts.title')}
@@ -178,28 +210,34 @@ export function HowItsGoing({
                   }}
                   onGo={onGoToTable}
                   onTeam={onTeam}
+                  onChoose={(target, opener) => {
+                    if (refuseRunOut()) return;
+                    onChoose(target, opener);
+                  }}
                 />
               ))}
             </ul>
           )}
         </section>
-        <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
-          <h2 id="hg-earlier-heading" className="hg-card-title">
-            {t('service.going.earlier')}
-          </h2>
-          <ul className="hg-rows">
-            {going.earlier.map((one) => (
-              <li key={one.course.id} className="hg-earlier-row">
-                {t('service.going.earlierLine', {
-                  course: one.course.name,
-                  served: one.served,
-                  due: one.due,
-                  count: one.minutes,
-                })}
-              </li>
-            ))}
-          </ul>
-        </section>
+        {going.earlier.length > 0 && (
+          <section className="hg-card hg-earlier" aria-labelledby="hg-earlier-heading">
+            <h2 id="hg-earlier-heading" className="hg-card-title">
+              {t('service.going.earlier')}
+            </h2>
+            <ul className="hg-rows">
+              {going.earlier.map((one) => (
+                <li key={one.course.id} className="hg-earlier-row">
+                  {t('service.going.earlierLine', {
+                    course: one.course.name,
+                    served: one.served,
+                    due: one.due,
+                    count: one.minutes,
+                  })}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
       {giving != null && (
         <GiveDialog
@@ -214,6 +252,14 @@ export function HowItsGoing({
             closeGive();
             focusTo.current = `[data-give="${giving.id}"]`;
           }}
+          onTeam={
+            onTeam == null
+              ? undefined
+              : (section) => {
+                  closeGive();
+                  onTeam(section);
+                }
+          }
           onGiven={(said) => {
             closeGive();
             setSay(said);
@@ -233,6 +279,9 @@ function Course({ read }: { read: HowItsGoingRead }) {
   const counts = read.counts;
   if (counts == null || read.course == null) return null;
   const parts = [
+    ...(counts.choice > 0
+      ? [{ key: 'choice', word: t('service.going.runOut.choiceCount'), n: counts.choice }]
+      : []),
     { key: 'tray', word: t('service.going.onTray'), n: counts.onTray },
     { key: 'kitchen', word: t('service.going.kitchen'), n: counts.kitchen },
     { key: 'serve', word: t('service.going.toServe'), n: counts.toServe },
@@ -265,7 +314,11 @@ function Course({ read }: { read: HowItsGoingRead }) {
         <ul className="hg-count-list">
           {parts.map((part) => (
             <li key={part.key} className="hg-count" data-kind={part.key}>
-              <span className="hg-swatch" data-kind={part.key} aria-hidden="true" />
+              {part.key === 'choice' ? (
+                <Glyph name="slash" size={16} />
+              ) : (
+                <span className="hg-swatch" data-kind={part.key} aria-hidden="true" />
+              )}
               <span className="hg-count-word">{part.word}</span>
               <span className="hg-count-n">{part.n}</span>
             </li>
@@ -404,30 +457,48 @@ function SectionRow({
   );
 }
 
-function Kitchen({ items }: { items: readonly GoingItem[] }) {
+function Kitchen({
+  items,
+  course,
+  onChoose,
+}: {
+  items: readonly GoingItem[];
+  course: string;
+  onChoose: (target: RunOutTarget, opener: string) => void;
+}) {
   const { t } = useTranslation();
   const atStations = items.filter((item) => item.station != null);
   const noStation = items.filter((item) => item.station == null);
+  const row = (item: GoingItem) =>
+    item.state === 'runOut' ? (
+      <RunOutKitchenRow
+        key={`${item.course?.id ?? course}:${item.key}`}
+        item={item}
+        course={course}
+        onChoose={onChoose}
+      />
+    ) : null;
 
   return (
     <section className="hg-card hg-kitchen" aria-labelledby="hg-kitchen-heading">
-      <h2 id="hg-kitchen-heading" className="hg-card-title">
+      <h2 id="hg-kitchen-heading" className="hg-card-title" tabIndex={-1}>
         {t('service.going.theKitchen')}
       </h2>
       <ul className="hg-rows">
-        {atStations.map((item) => (
-          <KitchenRow key={item.key} item={item} />
-        ))}
+        {atStations.map((item) => row(item) ?? <KitchenRow key={item.key} item={item} />)}
       </ul>
       {noStation.length > 0 && (
         <>
           <h3 className="hg-sub">{t('service.going.noStation')}</h3>
           <ul className="hg-rows">
-            {noStation.map((item) => (
-              <li key={item.key} className="hg-kitchen-row">
-                <strong>{itemName(t, item.name)}</strong>
-              </li>
-            ))}
+            {noStation.map(
+              (item) =>
+                row(item) ?? (
+                  <li key={item.key} className="hg-kitchen-row">
+                    <strong>{itemName(t, item.name)}</strong>
+                  </li>
+                ),
+            )}
           </ul>
         </>
       )}
@@ -485,18 +556,67 @@ function KitchenRow({ item }: { item: GoingItem }) {
   );
 }
 
+function RunOutKitchenRow({
+  item,
+  course,
+  onChoose,
+}: {
+  item: GoingItem;
+  course: string;
+  onChoose: (target: RunOutTarget, opener: string) => void;
+}) {
+  const { t } = useTranslation();
+  const target = { course: item.course?.id ?? course, item: item.key, name: item.name };
+  const line = {
+    item: itemName(t, item.name),
+    station: item.station?.name ?? t('service.going.noStation'),
+  };
+
+  return (
+    <li className="hg-kitchen-row rout-kitchen-row">
+      <button
+        className="rout-kitchen-line"
+        type="button"
+        data-run-out-line={runOutOpener(target)}
+        onClick={() => onChoose(target, `[data-run-out-line="${runOutOpener(target)}"]`)}
+      >
+        <span className="hg-alert-icon" aria-hidden="true">
+          <Glyph name="slash" size={18} />
+        </span>
+        <span className="hg-kitchen-words">
+          <span className="hg-title rout-kitchen-title">
+            <strong>
+              {item.course == null
+                ? t('service.going.runOut.kitchenLine', line)
+                : t('service.going.runOut.earlierLine', { ...line, course: item.course.name })}
+            </strong>
+          </span>
+          {item.waiting > 0 && (
+            <span className="hg-waiting">
+              {t('service.going.runOut.waiting', { count: item.waiting })}
+            </span>
+          )}
+        </span>
+        <Glyph name="chevron" size={18} />
+      </button>
+    </li>
+  );
+}
+
 function AlertRow({
   alert,
   nameOf,
   onGive,
   onGo,
   onTeam,
+  onChoose,
 }: {
   alert: RoomAlertRead;
   nameOf: (key: string) => string;
   onGive: (alert: Extract<RoomAlertRead, { kind: 'paused' }>) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onTeam?: ((place: string) => void) | undefined;
+  onChoose: (target: RunOutTarget, opener: string) => void;
 }) {
   const { t } = useTranslation();
   const button = alertButton(alert, onTeam != null);
@@ -511,9 +631,12 @@ function AlertRow({
       <div className="hg-alert-words">
         <strong>{words.title}</strong>
         <span className="hg-meta">{words.line}</span>
+        {alert.kind === 'runOut' && <AskCountLine asking={alert.asking} />}
         {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
       </div>
-      {alert.kind === 'paused' ? (
+      {alert.kind === 'runOut' ? (
+        <ChooseButton className="hg-alert-button" alert={alert} onChoose={onChoose} />
+      ) : alert.kind === 'paused' ? (
         <button
           className="button button-primary hg-alert-button"
           type="button"
@@ -538,6 +661,31 @@ function AlertRow({
   );
 }
 
+/** An alert's Choose, which opens the choice panel for its item run out (sc-59384). */
+export function ChooseButton({
+  alert,
+  className,
+  onChoose,
+}: {
+  alert: Extract<RoomAlertRead, { kind: 'runOut' }>;
+  className: string;
+  onChoose: (target: RunOutTarget, opener: string) => void;
+}) {
+  const { t } = useTranslation();
+  const target = { course: alert.course.id, item: alert.item.key, name: alert.item.name };
+
+  return (
+    <button
+      className={`button button-primary ${className}`}
+      type="button"
+      data-run-out-choose={runOutOpener(target)}
+      onClick={() => onChoose(target, `[data-run-out-choose="${runOutOpener(target)}"]`)}
+    >
+      {t('service.going.runOut.choose')}
+    </button>
+  );
+}
+
 function GiveDialog({
   eventId,
   read,
@@ -547,6 +695,7 @@ function GiveDialog({
   refused,
   onRefused,
   onClose,
+  onTeam,
   onGiven,
 }: {
   eventId: string;
@@ -558,6 +707,7 @@ function GiveDialog({
   refused: string;
   onRefused: (line: string) => void;
   onClose: () => void;
+  onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
@@ -621,6 +771,15 @@ function GiveDialog({
                 section: section?.name ?? t('service.room.noSection'),
               })}
             </p>
+            {section != null && onTeam != null && (
+              <button
+                className="button hg-alert-button"
+                type="button"
+                onClick={() => onTeam(section.id)}
+              >
+                {t('service.team.title')}
+              </button>
+            )}
           </div>
         ) : (
           <ul className="hg-rows hg-candidates">

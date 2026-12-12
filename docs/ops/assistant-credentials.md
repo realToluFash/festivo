@@ -20,12 +20,10 @@ never borrows production's.
 | ---------------------- | ------------ | ----------------- | ---------------------------------------------------- |
 | `ASSISTANT_API_KEY`    | owner        | owner             | the production secret store, and nowhere else        |
 | `ASSISTANT_PROVIDER`   | ops          | –                 | `anthropic` in `deploy/.env`                         |
-| `ASSISTANT_MODEL`      | ops          | –                 | `deploy/.env`, set explicitly: `claude-opus-5-5`     |
-| `ASSISTANT_EFFORT`     | ops          | –                 | `deploy/.env`, set explicitly: `medium`              |
 | `ASSISTANT_MAX_TOKENS` | ops          | –                 | `deploy/.env`, set explicitly: `16000`               |
 | `ASSISTANT_ENABLED`    | ops          | –                 | `deploy/.env`: `true`, or `false` if counsel says no |
 
-All six are listed in `deploy/env.example`. The owner hands the key to ops for the secret
+All four are listed in `deploy/env.example`. The owner hands the key to ops for the secret
 store. It never goes into the repository, an image, a web or app bundle, a log, a comment or
 a ticket; name it by variable only. With `ASSISTANT_ENABLED=false` or no key, the API answers
 `503 assistant_unavailable` and calls nothing.
@@ -35,7 +33,7 @@ a ticket; name it by variable only. With `ASSISTANT_ENABLED=false` or no key, th
 ## The test key
 
 A second key, apart from production's, for sc-3986's evaluation run
-(`make assistant-eval CONTEXT=…`) and nothing else (sc-5344, decided 9 Dec).
+(`just assistant-eval <context>`) and nothing else (sc-5344, decided 9 Dec).
 
 - **Whose:** the owner's own Anthropic account, not the company organisation. It is not
   production's key, and the DPA in sc-5344's AC does not attach to it. It moves to a workspace
@@ -43,8 +41,9 @@ A second key, apart from production's, for sc-3986's evaluation run
 - **Who reads it:** only the evaluation run, and only on invented fixtures, never guest data.
 - **Where it sits:** `~/.config/soirely/assistant-test.key` on the owner's machine, mode 600,
   one line. sc-3986 owns the wiring and reads the file itself; the key is never `export`ed
-  in a shell, where `docker compose` would pass `ASSISTANT_API_KEY` on into a container. If it
-  must come from the shell, set it on that one command only: `ASSISTANT_API_KEY="$(cat …)" make …`.
+  in a shell, where `docker compose` would pass `ASSISTANT_API_KEY` on into a container. `just
+assistant-eval` reads the file and hands the key to the API container on standard input,
+  for that one command.
 - **Where it never goes:** any `.env`, compose file, image, CI secret, log, comment or ticket.
   Every stack (local, QA, the demo) and every suite, CI included, stays
   `ASSISTANT_PROVIDER=scripted` with no key. QA calls nothing.

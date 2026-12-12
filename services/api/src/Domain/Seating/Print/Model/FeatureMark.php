@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print\Model;
 
 use App\Domain\Seating\FeatureGeometry;
+use App\Domain\Seating\Print\FeatureChips;
+use App\Domain\Seating\Print\InstrumentSans;
 use App\Enum\FeatureShape;
 use App\Enum\RoomFeatureKind;
+use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 
@@ -38,6 +41,34 @@ final readonly class FeatureMark
         $box = Box::of(FeatureGeometry::box($shape, $widthCm, $lengthCm, $rotation, $xCm, $yCm))->scaled($pt);
 
         return new self($kind, $lines, $shape, $xCm * $pt, $yCm * $pt, $widthCm * $pt, $lengthCm * $pt, $rotation, $box);
+    }
+
+    /** sc-145401: a mark measured in centimetres, drawn on the paper at the frame's scale and origin. */
+    public function onPaper(Frame $fit): self
+    {
+        return new self($this->kind, $this->lines, $this->shape, $fit->ox + $this->x * $fit->s, $fit->oy + $this->y * $fit->s, $this->w * $fit->s, $this->l * $fit->s, $this->rotation, $this->box->scaled($fit->s)->moved($fit->ox, $fit->oy));
+    }
+
+    /** sc-145401: the part of the mark inside the box, as an unturned rectangle. */
+    public function cut(Box $inside): self
+    {
+        return new self($this->kind, $this->lines, FeatureShape::Rectangle, ($inside->x0 + $inside->x1) / 2, ($inside->y0 + $inside->y1) / 2, $inside->x1 - $inside->x0, $inside->y1 - $inside->y0, 0, $inside);
+    }
+
+    /** Its name's chip across: the widest line, the chip's sides, and an Exit's sign. */
+    public function chipWidth(): float
+    {
+        $text = 0.0;
+        foreach ($this->lines as $line) {
+            $text = Math\maxva($text, InstrumentSans::width($line, 12.0));
+        }
+
+        return $text + 2 * FeatureChips::PAD + (RoomFeatureKind::Exit === $this->kind ? FeatureChips::EXIT_MARK + 4 : 0.0);
+    }
+
+    public function chipHeight(): float
+    {
+        return Iter\count($this->lines) * FeatureChips::LINE + 3;
     }
 
     public static function turn(float $x, float $y, float $degrees): Point

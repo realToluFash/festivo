@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { NOT_OFFLINE, type ScreenOffline, type Stale, useOffline } from '../offline.ts';
+import { type RemindedFrom, returnsTo, stillFrom } from '../kit/guestReminder.ts';
 import { failedReadKeepsPage } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import { forgetFigures } from '../kit/budgetStore.ts';
@@ -104,6 +105,7 @@ import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
 import { overviewGivesWay } from '../kit/eventBack.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
+import { LIST_EDGES } from './listFrame.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
 import { useLeaveEvent } from './useLeaveEvent.ts';
 import { useSystemBack } from './useSystemBack.ts';
@@ -202,7 +204,7 @@ export function EventScreen({
       >,
   );
   const [guestsOffline, setGuestsOffline] = useState<ScreenOffline>(NOT_OFFLINE);
-  const [refreshingBesideBack, setRefreshingBesideBack] = useState(false);
+  const [refreshingBesideBack, setRefreshingBesideBack] = useState<boolean | null>(null);
   const [guestsTop, setGuestsTop] = useState<GuestsTop>({
     add: null,
     exports: null,
@@ -345,6 +347,23 @@ export function EventScreen({
     setSeatingOpens(opens);
     chooseArea('seating');
   };
+  const [reminding, setReminding] = useState<string | null>(null);
+  const reminderOpened = useCallback(() => setReminding(null), []);
+  const [remindedFrom, setRemindedFrom] = useState<RemindedFrom | null>(null);
+  const guestShown = useCallback(
+    (open: string | null) => setRemindedFrom((was) => stillFrom(was, open)),
+    [],
+  );
+  const reminded = returnsTo(remindedFrom, changedSince);
+  const remind = (guestId: string) => {
+    setReminding(guestId);
+    setRemindedFrom({ guestId, since: changedSince });
+    navigation.setParams({ [EVENT_AREA]: 'messages' });
+  };
+  const toGuests = (choice?: Choice) => {
+    setRemindedFrom(null);
+    chooseArea('guests', choice);
+  };
   const eventLeave = useLeaveEvent(eventId, { searched, copiedFrom });
   const { behind } = eventLeave;
   const leave = eventLeave.onPress;
@@ -417,7 +436,7 @@ export function EventScreen({
             held={outside}
             you={kind === 'tabletLandscape' ? null : { name: account?.name ?? '' }}
             nameRef={cardNamed ? cardName : undefined}
-            onGuests={() => chooseArea('guests')}
+            onGuests={() => toGuests()}
             onPeople={() => chooseArea('people')}
             onCheckIn={
               outside.role === 'can_check_in' && kind !== 'tabletLandscape'
@@ -431,7 +450,7 @@ export function EventScreen({
           <EventPage
             kind={kind}
             event={event}
-            onGuests={(choice) => chooseArea('guests', choice)}
+            onGuests={toGuests}
             onPeople={() => chooseArea('people')}
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
@@ -570,11 +589,12 @@ export function EventScreen({
     overview: overviewGivesWay(kind, overviewBack),
   });
   const ownLine =
-    besideBackRow === 'givingWay' && area === 'overview' && !refreshingBesideBack
+    besideBackRow === 'givingWay' && area === 'overview' && refreshingBesideBack === false
       ? refreshing
       : null;
   const titledInList = areaTitled || guests || menu || messages || seating || budget;
   const comingArea = event != null && !seating && COMING_AREAS.includes(area);
+  const underAreaTitle = comingArea || (event == null && top.inEvent && area !== 'overview');
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
@@ -615,6 +635,8 @@ export function EventScreen({
 
   // New message on a phone draws its own one bar, and the as-of band goes under it rather than under the clock (sc-32077).
   const ownBar = phone && messages && messagesBack?.ownBar === true;
+  // Seating says offline in its own band or pill, with the time its plan was read (sc-5034).
+  const ownOffline = ownBar || (area === 'seating' && !noSeating);
 
   return (
     <AppFrame
@@ -624,7 +646,7 @@ export function EventScreen({
       untitled={cardNamed || titledInList}
       shownTitle={cardNamed ? null : t(`eventNav.${area}`)}
       bareList={!top.inEvent}
-      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownBar ? null : opened.stale}
+      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownOffline ? null : opened.stale}
       besideBack={
         besideBackRow === 'givingWay'
           ? { status: refreshing, onPlaced: setRefreshingBesideBack }
@@ -665,8 +687,8 @@ export function EventScreen({
           event={event}
           filter={filter}
           changedSince={changedSince}
-          opens={opensGuest}
-          leave={fromSearch ? leave : undefined}
+          opens={reminded ?? opensGuest}
+          leave={fromSearch && (reminded ?? opensGuest) === opensGuest ? leave : undefined}
           phase={phase}
           now={now}
           onEventChange={change}
@@ -678,7 +700,9 @@ export function EventScreen({
             navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: messageId })
           }
           withdrawAction={withdrawToastAction}
-          onSeating={seatInDetails(phone, event.permissions) ? toSeating : undefined}
+          onSeating={seatInDetails(event.permissions) ? toSeating : undefined}
+          onRemind={remind}
+          onShown={guestShown}
           onTop={setGuestsTop}
           heading={
             <>
@@ -686,7 +710,9 @@ export function EventScreen({
                 kind={kind}
                 titleRef={title}
                 refreshing={
-                  besideBackRow === 'givingWay' && refreshingBesideBack ? null : refreshing
+                  besideBackRow === 'givingWay' && refreshingBesideBack !== false
+                    ? null
+                    : refreshing
                 }
                 exports={exportGuests}
                 exportsWidest={exportWidest}
@@ -704,7 +730,7 @@ export function EventScreen({
           event={event}
           kind={kind}
           titleRef={title}
-          onGuests={() => chooseArea('guests')}
+          onGuests={() => toGuests()}
           switched={switched}
         />
       ) : budget && event != null ? (
@@ -735,6 +761,9 @@ export function EventScreen({
           key={`${event.id}.${opensMessage ?? ''}`}
           event={event}
           opens={opensMessage}
+          remind={reminding}
+          onReminded={reminderOpened}
+          onLeaveReminder={() => navigation.setParams({ [EVENT_AREA]: 'guests' })}
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}
@@ -760,7 +789,8 @@ export function EventScreen({
                   ? styles.landscapeUntitled
                   : styles.tabletLandscape),
             ...(area === 'people' ? PEOPLE_UNDER_NAME[kind] : null),
-            ...(comingArea ? COMING_UNDER_TITLE[kind] : null),
+            ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
+            ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
           }}
         >
           {kind === 'tabletLandscape' && cardNamed && refreshing}
@@ -1069,8 +1099,8 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
 
 const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'reports'];
 
-/** An area still coming has its event 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
-const COMING_UNDER_TITLE = StyleSheet.create({
+/** An area still coming, and any area but Overview while its event loads or has failed, starts 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
+const AREA_UNDER_TITLE = StyleSheet.create({
   phone: { paddingTop: 0 },
   tabletPortrait: { gap: tokens.spaceXl + 18 },
   tabletLandscape: { paddingTop: 18 - tokens.spaceLg },

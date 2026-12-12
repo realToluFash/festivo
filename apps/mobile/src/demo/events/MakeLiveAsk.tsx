@@ -8,6 +8,8 @@ import { Text } from '../../components/Text.tsx';
 import { OWNER, type WaitsCheck } from '../messages/CheckWaits.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { WaitBlock } from '../messages/WaitBlock.tsx';
+import { onSendPress, refusalOf } from '../messages/SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { LIVE, t } from './EventsWords.ts';
 import {
   type LiveAction,
@@ -67,7 +69,7 @@ export function useMakeLive(
     send: () => {
       if (s.turn.at !== 'offer' || s.turn.sending) return;
       act({ type: 'send' });
-      answer({ type: 'sent' }, SENDING_MS);
+      if (onSendPress(s.soirelyStop) === 'carryOn') answer({ type: 'sent' }, SENDING_MS);
     },
   };
 }
@@ -131,7 +133,11 @@ export function MakeLiveAsk({
     else onConfirm(typed);
   };
   const credits = alert?.credits;
+  const offer = alert?.turn === 'offer';
   const extra = [
+    offer && live.soirelyStop != null && (
+      <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
+    ),
     credits?.line != null && (
       <Text
         key="credits"
@@ -150,6 +156,14 @@ export function MakeLiveAsk({
         waits={OWNER}
         onWithout={() => {}}
         linesOnly
+      />
+    ),
+    offer && (live.soirelyStop?.refused ?? 0) > 0 && (
+      <StopRefusalLine
+        key="refused"
+        refusal={refusalOf('invitations')}
+        press={live.soirelyStop?.refused ?? 0}
+        testID="event.makeLive.soirelyStop.refused"
       />
     ),
   ].filter(Boolean);

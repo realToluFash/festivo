@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\Actor;
+use App\Enum\ProposalOutcome;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -52,11 +53,16 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 60)]
     private string $usageFeature;
 
-    #[ORM\Column(type: Types::STRING, length: 40)]
-    private string $provider;
+    /** Null for a turn refused before any provider was asked (sc-3991). */
+    #[ORM\Column(type: Types::STRING, length: 40, nullable: true)]
+    private ?string $provider;
 
-    #[ORM\Column(type: Types::STRING, length: 80)]
-    private string $model;
+    /** The model that took the turn last: the one that answered, or the one whose failure the person was shown. */
+    #[ORM\Column(type: Types::STRING, length: 80, nullable: true)]
+    private ?string $model;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $fellBack;
 
     #[ORM\Column(type: Types::STRING, length: 8)]
     private string $locale;
@@ -66,6 +72,10 @@ class AssistantInteraction
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $systemPrompt;
+
+    /** SHA-256 of the context's prompt files as sent; the erasure keeps it, and turns recorded before sc-3986 have none. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true, options: ['fixed' => true])]
+    private ?string $promptVersion;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $userPrompt;
@@ -97,8 +107,29 @@ class AssistantInteraction
     #[ORM\Column(type: Types::INTEGER)]
     private int $outputTokens;
 
+    /** Anthropic's names: the prompt written to its cache and read from it, billed apart from `inputTokens` (sc-80924). */
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $cacheCreationInputTokens;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
+    private int $cacheReadInputTokens;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $textErasedAt = null;
+
+    /** Whether a propose call this turn asked for returned a proposal that was charged (sc-3989). */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $deliveredProposal = false;
+
+    /** The usage record the delivered proposal was charged on; a bare id, as the row outlives it. */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $usageRecordId = null;
+
+    #[ORM\Column(type: Types::STRING, length: 20, nullable: true, enumType: ProposalOutcome::class)]
+    private ?ProposalOutcome $proposalOutcome = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $proposalOutcomeAt = null;
 
     /**
      * @param list<string> $toolsOffered
@@ -113,11 +144,11 @@ class AssistantInteraction
         ?Uuid $eventId,
         string $context,
         string $usageFeature,
-        string $provider,
-        string $model,
+        ?string $provider,
+        ?string $model,
         string $locale,
         string $outcome,
-        string $systemPrompt,
+        ?string $systemPrompt,
         ?string $userPrompt,
         ?string $resourceContext,
         array $toolsOffered,
@@ -127,6 +158,10 @@ class AssistantInteraction
         int $inputTokens = 0,
         int $outputTokens = 0,
         array $resources = [],
+        int $cacheCreationInputTokens = 0,
+        int $cacheReadInputTokens = 0,
+        ?string $promptVersion = null,
+        bool $fellBack = false,
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = new DateTimeImmutable();
@@ -140,9 +175,11 @@ class AssistantInteraction
         $this->usageFeature = $usageFeature;
         $this->provider = $provider;
         $this->model = $model;
+        $this->fellBack = $fellBack;
         $this->locale = $locale;
         $this->outcome = $outcome;
         $this->systemPrompt = $systemPrompt;
+        $this->promptVersion = $promptVersion;
         $this->userPrompt = $userPrompt;
         $this->resourceContext = $resourceContext;
         $this->toolsOffered = $toolsOffered;
@@ -152,6 +189,8 @@ class AssistantInteraction
         $this->response = $response;
         $this->inputTokens = $inputTokens;
         $this->outputTokens = $outputTokens;
+        $this->cacheCreationInputTokens = $cacheCreationInputTokens;
+        $this->cacheReadInputTokens = $cacheReadInputTokens;
     }
 
     public function getId(): Uuid
@@ -199,14 +238,19 @@ class AssistantInteraction
         return $this->usageFeature;
     }
 
-    public function getProvider(): string
+    public function getProvider(): ?string
     {
         return $this->provider;
     }
 
-    public function getModel(): string
+    public function getModel(): ?string
     {
         return $this->model;
+    }
+
+    public function fellBack(): bool
+    {
+        return $this->fellBack;
     }
 
     public function getLocale(): string
@@ -222,6 +266,11 @@ class AssistantInteraction
     public function getSystemPrompt(): ?string
     {
         return $this->systemPrompt;
+    }
+
+    public function getPromptVersion(): ?string
+    {
+        return $this->promptVersion;
     }
 
     public function getUserPrompt(): ?string
@@ -271,8 +320,51 @@ class AssistantInteraction
         return $this->outputTokens;
     }
 
+    public function getCacheCreationInputTokens(): int
+    {
+        return $this->cacheCreationInputTokens;
+    }
+
+    public function getCacheReadInputTokens(): int
+    {
+        return $this->cacheReadInputTokens;
+    }
+
     public function getTextErasedAt(): ?DateTimeImmutable
     {
         return $this->textErasedAt;
+    }
+
+    public function delivered(Uuid $usageRecordId): void
+    {
+        $this->deliveredProposal = true;
+        $this->usageRecordId = $usageRecordId;
+    }
+
+    public function hasDeliveredProposal(): bool
+    {
+        return $this->deliveredProposal;
+    }
+
+    public function getUsageRecordId(): ?Uuid
+    {
+        return $this->usageRecordId;
+    }
+
+    /** A later outcome replaces an earlier one: the last thing that happened to the proposal is what counts. */
+    public function resolve(ProposalOutcome $outcome, DateTimeImmutable $at): void
+    {
+        $this->proposalOutcome = $outcome;
+        $this->proposalOutcomeAt = $at;
+    }
+
+    public function getProposalOutcome(): ?ProposalOutcome
+    {
+        return $this->proposalOutcome;
+    }
+
+    public function getProposalOutcomeAt(): ?DateTimeImmutable
+    {
+        return $this->proposalOutcomeAt;
     }
 }

@@ -23,6 +23,8 @@ import {
   surfaceOf,
 } from './lockCard.ts';
 
+const IOS_COLLAPSED_BODY_LINES = 4;
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
@@ -55,7 +57,7 @@ export function RunCardView({
         title={card.title}
         age={age}
         body={card.lines.join('\n')}
-        lines={card.lines.length}
+        lines={IOS_COLLAPSED_BODY_LINES}
         startOpen={surface === 'held'}
         onPress={() => onPress(card)}
         accessibilityLabel={card.spoken}

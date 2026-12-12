@@ -14,6 +14,7 @@ export function leadsOnTheDay(page: GuestPage): boolean {
 export interface Place {
   name: string | null;
   address: string | null;
+  placeId: string | null;
   note: string | null;
 }
 
@@ -23,6 +24,7 @@ export function placeOf(page: GuestPage): Place {
   return {
     name: venue?.name ?? null,
     address: venue?.address ?? null,
+    placeId: venue?.placeId ?? null,
     note: page.phase === 'live' ? arrivalNote : null,
   };
 }
@@ -80,7 +82,7 @@ export function WhereBlock({ page, when }: { page: GuestPage; when: string }) {
             <p className="gp-day-address">{place.address}</p>
             <a
               className="gp-text"
-              href={googleMapsLink({ formatted: place.address })}
+              href={googleMapsLink({ formatted: place.address, placeId: place.placeId })}
               target="_blank"
               rel="noopener noreferrer"
             >

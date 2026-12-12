@@ -487,7 +487,7 @@ export function FieldBox({
           onSubmitEditing={onDone}
           accessibilityHint={unit}
           accessibilityLabel={label}
-          style={unit == null ? undefined : styles.withUnit}
+          style={[unit != null && styles.withUnit, off === true && styles.offInk]}
           testID={testID}
         />
         {unit != null && (
@@ -533,7 +533,13 @@ export function SelectBox({
         accessibilityState={{ disabled: off }}
         testID={testID}
       >
-        <Text size={15} weight="medium" numberOfLines={1} accessible={false} style={styles.grow}>
+        <Text
+          size={15}
+          weight="medium"
+          numberOfLines={1}
+          accessible={false}
+          style={[styles.grow, off && styles.offInk]}
+        >
           {value}
         </Text>
         {!off && <SeatIcon name="chevdown" size={16} ink={tokens.colorInkSecondary} weight={2.3} />}
@@ -547,6 +553,7 @@ export function ChoiceSheet({
   title,
   choices,
   value,
+  off = false,
   onPick,
   onClose,
 }: {
@@ -554,6 +561,7 @@ export function ChoiceSheet({
   title: string;
   choices: readonly { label: string; hex?: string | null }[];
   value: string;
+  off?: boolean;
   onPick: (label: string) => void;
   onClose: () => void;
 }) {
@@ -568,6 +576,7 @@ export function ChoiceSheet({
     >
       <View style={styles.choicesHead}>
         <SheetTitle title={title} onClose={onClose} />
+        {off && <Notice words={W.changesNeedConnection} tone="note" />}
       </View>
       <SheetScrollView
         style={styles.choiceList}
@@ -577,10 +586,11 @@ export function ChoiceSheet({
         {choices.map((choice) => (
           <Pressable
             key={choice.label}
-            onPress={() => onPick(choice.label)}
+            onPress={off ? undefined : () => onPick(choice.label)}
+            disabled={off}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: choice.label === value }}
+            accessibilityState={{ checked: choice.label === value, disabled: off }}
             accessibilityLabel={choice.label}
             testID={`seating.choice.${choice.label}`}
           >
@@ -590,6 +600,7 @@ export function ChoiceSheet({
               size={16}
               weight={choice.label === value ? 'semibold' : 'medium'}
               accessible={false}
+              style={off && styles.offInk}
             >
               {choice.label}
             </Text>
@@ -662,6 +673,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ink: { color: tokens.colorInk },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   onDark: { color: tokens.colorInkOnDark },
   pressed: { opacity: tokens.opacityPressed },
   noSwatch: { borderWidth: 2, borderStyle: 'dashed', borderColor: tokens.colorFieldBorder },

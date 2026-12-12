@@ -78,6 +78,7 @@ const ANSWERS: Record<string, unknown> = {
   },
   '/api/orgs/org_1/domains': { domains: [] },
   '/api/orgs/org_1/email-domains': { plan: 'enterprise', domains: [] },
+  '/api/orgs/org_1/assistant': { on: true, ownerChanges: true },
   '/api/orgs/org_1/guest-data-retention': {
     plan: 'enterprise',
     leftEnterpriseAt: null,
