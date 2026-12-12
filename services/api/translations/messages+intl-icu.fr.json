@@ -281,6 +281,8 @@
     "audit.what.guests.import_reversed": "A retiré une importation d’invités",
     "audit.what.guests.import_reverse_undone": "A annulé le retrait d’une importation d’invités",
     "audit.what.guests.answer_reminders_switched": "A modifié les rappels de réponse",
+    "audit.what.guests.before_you_come_switched": "Changed Before you come",
+    "audit.what.guests.before_you_come_texts_switched": "Changed Before you come by SMS and WhatsApp",
     "audit.what.guest_message.sent": "A envoyé un message aux invités",
     "audit.what.guest.arrived": "A enregistré l’arrivée d’un invité",
     "audit.what.guest.arrival_undone": "A annulé l’arrivée d’un invité",

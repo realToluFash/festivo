@@ -80,6 +80,8 @@ enum AuditType: string
         'guests.import_reversed' => self::Guests,
         'guests.import_reverse_undone' => self::Guests,
         'guests.answer_reminders_switched' => self::Guests,
+        'guests.before_you_come_switched' => self::Guests,
+        'guests.before_you_come_texts_switched' => self::Guests,
         'guest_message.sent' => self::Messages,
         'guest.arrived' => self::Guests,
         'guest.arrival_undone' => self::Guests,

@@ -281,6 +281,8 @@
     "audit.what.guests.import_reversed": "Reversed an import of guests",
     "audit.what.guests.import_reverse_undone": "Undid the reverse of an import of guests",
     "audit.what.guests.answer_reminders_switched": "Changed the reminders to answer",
+    "audit.what.guests.before_you_come_switched": "Changed Before you come",
+    "audit.what.guests.before_you_come_texts_switched": "Changed Before you come by SMS and WhatsApp",
     "audit.what.guest_message.sent": "Sent a message to the guests",
     "audit.what.guest.arrived": "Checked a guest in",
     "audit.what.guest.arrival_undone": "Undid a guest’s check-in",
