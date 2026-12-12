@@ -117,6 +117,41 @@ describe('the live line (sc-85, sc-93)', () => {
   });
 });
 
+describe('the live line when only the upper figure moved (sc-160227)', () => {
+  it('names the upper figure and the difference between the printed figures, up and down', () => {
+    const range = totals({ potential: '9124.00' });
+
+    expect(liveWords(t, totals(), range, 'en-GB')).toBe(
+      'live.counts {"change":"live.upperUp {\\"amount\\":\\"£80\\"}"}',
+    );
+    expect(liveWords(t, range, totals(), 'en-GB')).toBe(
+      'live.counts {"change":"live.upperDown {\\"amount\\":\\"£80\\"}"}',
+    );
+  });
+
+  it('ends a cost change that moves only the upper figure the same way', () => {
+    const now = totals({ potential: '9134.00', lines: [line(), line({ id: 'drinks' })] });
+
+    expect(liveWords(t, totals(), now, 'en-GB')).toMatch(
+      /^live\.added .*live\.upperUp \{\\"amount\\":\\"£90\\"\}/u,
+    );
+  });
+
+  it('says the total is the same when the printed upper figure did not move, never by £0', () => {
+    const now = totals({ potential: '9044.40' });
+
+    expect(liveWords(t, totals(), now, 'en-GB')).toBe('live.counts {"change":"live.same"}');
+  });
+
+  it('leads with the settled total whenever it moved, whatever the upper figure did', () => {
+    const now = totals({ confirmed: '6664.00', potential: '9200.00' });
+
+    expect(liveWords(t, totals(), now, 'en-GB')).toBe(
+      'live.counts {"change":"live.up {\\"amount\\":\\"£136\\"}"}',
+    );
+  });
+});
+
 describe('a Mark paid refusal no field can fix (sc-88)', () => {
   const problem = (code: string, fields: Record<string, string> = {}): ProblemReader => ({
     is: (asked) => asked === code,

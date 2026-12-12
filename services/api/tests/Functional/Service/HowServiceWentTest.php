@@ -232,6 +232,19 @@ final class HowServiceWentTest extends ServiceTestCase
     }
 
     #[Test]
+    public function guestsWithFlagsWhomNoCourseWasFiredForHaveNoRow(): void
+    {
+        $this->flag('Adaeze Obi', NeedKind::Allergen, ['peanuts']);
+        $this->flag('Bola Ade', NeedKind::Diet, ['vegetarian']);
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->started(self::em()->find(MenuCourse::class, $this->course->getId()));
+        $this->endService('19:30');
+
+        self::assertSame([], $this->rows('flags'));
+        self::assertSame("\u{FEFF}Flag,Guests,Served,\"Served an item their allergy rules out\"\r\n", $this->files()['flagged-guests.csv']);
+    }
+
+    #[Test]
     public function aGuestWhoseOnlyPlateWasSentBackIsNotServedYetWasServedWhatTheirAllergyRulesOut(): void
     {
         self::em()->persist(new MenuDish($this->course, null, 'Satay', null, ['peanuts'], [], 1));

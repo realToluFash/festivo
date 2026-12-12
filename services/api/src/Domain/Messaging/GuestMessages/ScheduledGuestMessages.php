@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Messaging\Model\Trigger;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
@@ -32,6 +33,7 @@ final readonly class ScheduledGuestMessages
         private Connection $connection,
         private GuestMessageSender $guestMessageSender,
         private ClockInterface $clock,
+        private MessagesStop $messagesStop,
     ) {
     }
 
@@ -119,6 +121,7 @@ final readonly class ScheduledGuestMessages
     public function sendNow(Event $event, GuestMessage $message, array $dropped = [], ?DateTimeImmutable $pressedAt = null, array $rates = []): DateTimeImmutable
     {
         return $this->connection->transactional(function () use ($event, $message, $dropped, $pressedAt, $rates): DateTimeImmutable {
+            $this->messagesStop->require($event->getOrganisation());
             $due = $this->waiting($event, $message);
             $at = GuestMessageSender::unshownUntil($this->clock->now(), $pressedAt);
             $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped, checked_rates = :rates, countdown_shown_at = NULL WHERE id = :id', [

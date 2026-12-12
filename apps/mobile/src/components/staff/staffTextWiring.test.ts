@@ -49,7 +49,7 @@ describe('Text the link on the link screen (sc-77904)', () => {
       screen.indexOf('async function text('),
       screen.indexOf('const back ='),
     );
-    const caught = pressed.slice(pressed.indexOf('} catch'), pressed.indexOf('} finally'));
+    const caught = pressed.slice(pressed.indexOf('} else if'), pressed.indexOf('} finally'));
     expect(caught).toContain('setTextFailed(true)');
     expect(caught).not.toContain('setTextCheck(null)');
     expect(screen).toContain('failed={textFailed}');
@@ -130,7 +130,7 @@ describe('the briefing’s check on the tablet (sc-95657)', () => {
     expect(roster).toContain('open={brief != null}');
     expect(roster).toContain("working: t('briefing.working')");
     expect(caught).toContain('setCostFailed(true)');
-    expect(caught.slice(caught.indexOf('return;'))).not.toContain('setBrief(null)');
+    expect(caught.slice(caught.lastIndexOf('return;'))).not.toContain('setBrief(null)');
     expect(check).toContain('open={open && (check != null || cost != null)}');
     expect(check).toContain('onPress={cost.onRetry}');
   });

@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Billing\Meter\CheckedRateSealer;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\Text\Model\StaffTextCheck;
 use App\Domain\Staff\Link\Text\Model\StaffTextResult;
@@ -46,11 +47,13 @@ final readonly class StaffLinkTexts
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private CheckedRateSealer $checkedRateSealer,
+        private MessagesStop $messagesStop,
     ) {
     }
 
     public function check(Event $event, ?StaffMember $one): StaffTextCheck
     {
+        $this->messagesStop->require($event->getOrganisation());
         $now = $this->clock->now();
         $staff = $this->staffMemberRepository->findOnEvent($event);
         $stopped = $this->staffTextStops->among($event, $staff);
@@ -85,6 +88,7 @@ final readonly class StaffLinkTexts
     public function textOne(StaffMember $entry, User $by, ?string $seal = null): StaffTextResult
     {
         $event = $entry->getEvent();
+        $this->messagesStop->require($event->getOrganisation());
         $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $result = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $event, $rates): StaffTextResult {
             $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
@@ -117,6 +121,7 @@ final readonly class StaffLinkTexts
      */
     public function textOwed(Event $event, User $by, ?string $seal = null, bool $unpricedOnly = false): StaffTextResult
     {
+        $this->messagesStop->require($event->getOrganisation());
         $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $staff = $this->staffMemberRepository->findOnEvent($event);
         $stopped = $this->staffTextStops->among($event, $staff);
