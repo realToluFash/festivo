@@ -255,7 +255,7 @@ batch's screenshots under the same check-and-language prefix, so `held-1` in an 
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
 On Xcode 27 Expo Go's launch brings an iPhone's on-screen keys back after `qa-env keys off`, so a
 check that types with the keys away asks `ASK: /keys?to=off` once the app is open, right before it
-types (`to=on` brings them back). On Android it answers `keys: null` and changes nothing.
+types (`to=on` brings them back); a check that asks `to=off` asks `to=on` in its `onFlowComplete`, so the checks after it keep the keys. On Android it answers `keys: null` and changes nothing.
 `ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
 turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
 `onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
