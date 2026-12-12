@@ -40,6 +40,7 @@ import {
 } from '../src/components/Screen.tsx';
 import type { ScreenReaderTarget } from '../src/components/screenReaderFocus.ts';
 import { TermsLine } from '../src/components/TermsLine.tsx';
+import { TermsRefused } from '../src/components/TermsRefused.tsx';
 import { Text } from '../src/components/Text.tsx';
 import { dateLocale } from '../src/i18n/index.ts';
 import { type WaitingInvitations, useInvitationsOnOpen } from '../src/invitations.ts';
@@ -244,10 +245,15 @@ function FoundOrganisation() {
   const [failed, setFailed] = useState<object | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
-  const terms = useTermsInForce();
+  const termsRead = useTermsInForce();
+  // Once a press is refused for them, the Terms the refusal named (sc-158263).
+  const [termsNamed, setTermsNamed] = useState<string | null>(null);
+  const [termsTold, setTermsTold] = useState<object | null>(null);
+  const terms = termsNamed ?? termsRead;
 
   async function found(): Promise<void> {
     if (saving) return;
+    setTermsTold(null);
 
     const checked: Errors = {};
     if (name.trim() === '') checked.organisationName = t('completeProfile.organisationBlank');
@@ -274,6 +280,13 @@ function FoundOrganisation() {
       router.replace('/');
     } catch (error) {
       setSaving(false);
+
+      const named = termsInForceOf(error);
+      if (named != null) {
+        setTermsNamed(named);
+        setTermsTold({});
+        return;
+      }
 
       if (error instanceof ApiError && error.is('validation_failed')) {
         const fields = error.fieldErrors();
@@ -343,6 +356,7 @@ function FoundOrganisation() {
         </Field>
       </View>
       <View style={styles.foot}>
+        {termsTold != null && <TermsRefused answer={termsTold} gap="xs" />}
         {terms != null && <TermsLine name={null} testID="completeProfile.terms" />}
         <PrimaryButton
           label={saving ? t('completeProfile.saving') : t('completeProfile.save')}
@@ -434,7 +448,11 @@ function Details({
     };
   }, [account.needsOrganisation]);
 
-  const terms = useTermsInForce();
+  const termsRead = useTermsInForce();
+  // Once a press is refused for them, the Terms the refusal named (sc-158263).
+  const [termsNamed, setTermsNamed] = useState<string | null>(null);
+  const [termsTold, setTermsTold] = useState<object | null>(null);
+  const terms = termsNamed ?? termsRead;
   const offers = offered?.offers ?? [];
   const managed = offered?.managed ?? null;
   const managedBanner = managed != null && (
@@ -489,6 +507,7 @@ function Details({
     if (showOffers && askToJoin == null) return;
 
     const founds = joined == null && asksForOrganisation && askToJoin == null;
+    setTermsTold(null);
     // Checked before sending, every field at once, and the first that needs attention is focused.
     const checked: Errors = {};
     if (name.trim() === '') checked.name = t('completeProfile.nameBlank');
@@ -545,6 +564,13 @@ function Details({
         return;
       }
 
+      const named = termsInForceOf(error);
+      if (named != null) {
+        setTermsNamed(named);
+        setTermsTold({});
+        return;
+      }
+
       if (error instanceof ApiError && error.is('validation_failed')) {
         setErrors(error.fieldErrors() as Errors);
         return;
@@ -575,6 +601,7 @@ function Details({
   let foot: ReactNode =
     asksForOrganisation && terms != null ? (
       <View style={styles.foot}>
+        {termsTold != null && <TermsRefused answer={termsTold} gap="xs" />}
         <TermsLine name={null} testID="completeProfile.terms" />
         {continueButton}
       </View>
@@ -922,3 +949,10 @@ const styles = StyleSheet.create({
   },
   panelWords: { flex: 1, minWidth: 0, gap: tokens.spaceHair },
 });
+
+/** The Terms in force a refusal named, when the press did not accept them (sc-158263). */
+function termsInForceOf(error: unknown): string | null {
+  return error instanceof ApiError && error.is('terms_not_accepted')
+    ? (error.problem.termsInForce ?? null)
+    : null;
+}

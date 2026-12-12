@@ -13,7 +13,7 @@ import { type Turned, phoneOnItsSide } from './keyboard';
 export type Step = 1 | 2 | 3;
 export const STEPS = 3;
 
-export type Sent = 'idle' | 'creating' | 'limited' | 'failed';
+export type Sent = 'idle' | 'creating' | 'limited' | 'terms' | 'failed';
 
 export interface Device {
   country: string | null;
@@ -28,6 +28,8 @@ export interface Walk {
   refusal: string | null;
   sent: Sent;
   lifts: Date | null;
+  /** The Terms in force as a refusal named them, which the line shows and the next press accepts (sc-158263). */
+  termsNamed: string | null;
   asking: boolean;
   toPick: boolean;
   device: Device;
@@ -44,6 +46,7 @@ export function freshWalk(device: Device): Walk {
     refusal: null,
     sent: 'idle',
     lifts: null,
+    termsNamed: null,
     asking: false,
     toPick: false,
     device,
@@ -139,6 +142,7 @@ export function answered(
   answer: Exclude<WalkAnswer<unknown>, { kind: 'created' }>,
 ): Walk {
   if (answer.kind === 'limited') return { ...walk, sent: 'limited', lifts: answer.until };
+  if (answer.kind === 'termsRefused') return { ...walk, sent: 'terms', termsNamed: answer.terms };
   if (answer.kind === 'failed') return { ...walk, sent: 'failed' };
 
   const name = answer.errors.name;

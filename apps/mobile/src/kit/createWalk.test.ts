@@ -44,6 +44,14 @@ describe('what Create is answered', () => {
     });
   });
 
+  it('tells a press refused for the Terms which they are, on the same step (sc-158263)', () => {
+    expect(answered(READY, { kind: 'termsRefused', terms: '2027-01-15' })).toMatchObject({
+      step: 3,
+      sent: 'terms',
+      termsNamed: '2027-01-15',
+    });
+  });
+
   it('says it did not work, on the same step', () => {
     expect(answered(READY, { kind: 'failed' })).toMatchObject({ step: 3, sent: 'failed' });
   });

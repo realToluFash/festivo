@@ -845,7 +845,8 @@
     "termsLine": "En créant {{organisation}}, vous acceptez les {{terms}} de Soirely pour cette organisation, y compris l’accord de traitement des données.",
     "termsLineYours": "En créant votre organisation, vous acceptez les {{terms}} de Soirely pour elle, y compris l’accord de traitement des données.",
     "termsWord": "Conditions",
-    "termsHint": "Ouvre les Conditions de Soirely."
+    "termsHint": "Ouvre les Conditions de Soirely.",
+    "termsRefused": "Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again."
   },
   "roles": {
     "owner": "Propriétaire",

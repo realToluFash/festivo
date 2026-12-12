@@ -53,7 +53,7 @@ interface WalkProps<Made> {
   start: Walk;
   email: string;
   currencies: Currencies | null;
-  /** The effective date of the Terms in force, whose line step 3 shows over Create organisation; null shows none (sc-150522). */
+  /** The effective date of the Terms in force, whose line step 3 shows over Create organisation; null shows none (sc-150522) until a refusal names them (sc-158263). */
   terms: string | null;
   create: (walk: Walk) => Promise<WalkAnswer<Made>>;
   onClose: () => void;
@@ -284,7 +284,7 @@ function Panel<Made>({
 
   const refusalId = `${id}-refusal`;
   const limited = newOrganisationLimit(walk.lifts, locale, t).body;
-  const termsShown = walk.step === 3 && terms != null;
+  const termsShown = walk.step === 3 && (walk.termsNamed ?? terms) != null;
 
   return (
     <>
@@ -401,6 +401,11 @@ function Panel<Made>({
             )}
           </div>
           <div className={termsShown ? 'cw-foot tf-foot' : 'cw-foot'}>
+            {walk.step === 3 && walk.answer === 'terms' && (
+              <Notice key={tries} kind="attention">
+                {t('termsAtFounding.refused')}
+              </Notice>
+            )}
             {termsShown && <TermsLine id={`${id}-terms`} organisation={walk.name.trim()} />}
             {walk.step === 1 ? (
               <button type="button" className="cw-button" onClick={goOn}>

@@ -102,6 +102,16 @@ describe('the answer', () => {
     ).toBeNull();
   });
 
+  it('tells a press refused for the Terms which they are, on Ready, focus on Create (sc-158263)', () => {
+    expect(answered(sending, { kind: 'termsRefused', terms: '2027-01-15' })).toMatchObject({
+      step: 3,
+      creating: false,
+      answer: 'terms',
+      termsNamed: '2027-01-15',
+      landing: 'create',
+    });
+  });
+
   it('says it did not work on Ready, focus on Create', () => {
     expect(answered(sending, { kind: 'failed' })).toMatchObject({
       step: 3,
