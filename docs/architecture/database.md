@@ -133,7 +133,18 @@ Anything a user can destroy is soft-deleted and recoverable for a defined period
 cannot help with a hard delete — "it's gone" is the entire conversation — and the people
 who need help most are the ones who deleted something an hour before an event.
 
+**Soirely closes an organisation** (Terms 7.4) with `app:close-organisation <id> --agent
+"<name>" --reason "<text>"` on the API server's console (sc-156089). It is the owner's
+deletion from there on, through `OrganisationDeleter`: the same window, restore, purge and
+replay. Only who did it and the email's first line differ. An event Happening now refuses it
+without `--during-event`.
+
 Hard deletion happens on a schedule after the window, or on an explicit erasure request.
+
+A purge takes rows by the foreign keys' cascade, and the files the cascade cannot reach
+through a `PurgedFileRemoverInterface`: the events' cover photos, and the organisation's
+export files (`PurgedExportRemover`). Anything new kept in the object store for an
+organisation or an event needs one.
 
 ### What outlives a purge
 

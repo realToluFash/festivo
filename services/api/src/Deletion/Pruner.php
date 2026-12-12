@@ -19,8 +19,10 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Uid\Uuid;
+use Throwable;
 
 /** Purges what support can no longer restore, of every kind; what lies beneath each goes with it by the foreign keys' cascade, and the files it cannot reach are removed after. */
 final readonly class Pruner
@@ -35,6 +37,7 @@ final readonly class Pruner
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
         #[AutowireIterator(PurgedFileRemoverInterface::TAG)]
         private iterable $purgedFileRemovers,
         #[AutowireIterator(PurgedRowRemoverInterface::TAG)]
@@ -101,7 +104,11 @@ final readonly class Pruner
         $this->entityManager->flush();
 
         foreach ($files as [$remover, $keys]) {
-            $remover->remove($keys);
+            try {
+                $remover->remove($keys);
+            } catch (Throwable $e) {
+                $this->logger->error('A purge could not delete these files; nothing tries them again.', ['remover' => $remover::class, 'keys' => $keys, 'exception' => $e::class]);
+            }
         }
 
         return $count;
