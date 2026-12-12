@@ -674,7 +674,7 @@
     "service.event_not_happening": "Le service ne peut être lancé que pendant que l’événement est en cours ou en pause.",
     "service.not_started": "Le service n’est pas encore lancé. Lancez-le d’abord.",
     "service.ended": "Le service est terminé : plus rien ne peut être envoyé.",
-    "service.not_ended": "Service has not ended yet, so there is nothing to show of how it went.",
+    "service.not_ended": "Le service n’est pas encore terminé : il n’y a donc encore rien à montrer sur son déroulé.",
     "service.no_menu": "Cet événement n’a pas encore de menu. Ajoutez-en un pour lancer le service.",
     "service.queue_unmatched": "La file doit nommer chaque table de la zone une seule fois.",
     "service.queue_changed_since": "Quelqu’un d’autre a modifié cette file pendant que vous la composiez.",
