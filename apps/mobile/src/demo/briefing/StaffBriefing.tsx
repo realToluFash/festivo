@@ -5,20 +5,29 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { NoteBox } from '../../components/EventEdits.tsx';
-import { Field, TextField } from '../../components/Field.tsx';
+import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ListPicker } from '../../components/ListPicker.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
+import {
+  SHEET_GRABBER_STRIP,
+  Sheet,
+  SheetActions,
+  SheetScrollView,
+} from '../../components/Sheet.tsx';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useKeyboardTopAhead } from '../../components/keyboardWatch.ts';
+import { sheetRoomAboveKeys, sidewaysRulesBox } from '../../kit/noteBox.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
 import { SW, afterResend, reachTallyOf, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { StatusShape } from '../staffLink/StaffLinkScreen.tsx';
+import { refusalOf } from '../messages/SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { type OnRoster, shiftWithMore } from '../staffLink/StaffRosterModel.ts';
 import {
   type Brief,
@@ -27,6 +36,7 @@ import {
   type Check,
   type Person,
   type Side,
+  type Target,
   BW,
   ISSUE_MS,
   SAMPLE_LINK,
@@ -42,6 +52,7 @@ import {
   noteOf,
   offersOf,
   onShift,
+  pressBriefingSend,
   QUIET_ENDS,
   resultLines,
   sendTo,
@@ -103,6 +114,8 @@ export function useBriefing(
   const [draft, setDraft] = useState<string>(opening.draft ?? opening.rules);
   const [cut, setCut] = useState(opening.cut);
   const [saved, setSaved] = useState(opening.saved);
+  const [notSaved, setNotSaved] = useState(false);
+  const [savingRules, setSavingRules] = useState(false);
   const [busy, setBusy] = useState(opening.busy);
   const [missed, setMissed] = useState(opening.missed);
   const [handHeld, setHandHeld] = useState(opening.handHeld);
@@ -113,9 +126,12 @@ export function useBriefing(
   const [result, setResult] = useState(opening.result);
   const [clipFails, setClipFails] = useState(opening.copy === 'refused');
   const [toast, setToast] = useState<string | null>(null);
+  const [soirelyStop, setSoirelyStop] = useState(opening.soirelyStop);
+  const [stopRefusedAt, setStopRefusedAt] = useState<Target | null>(null);
   const opener = useRef<ViewInstance | null>(null);
-  const { kind } = useLayout();
+  const { kind, width, height } = useLayout();
   const insets = useSafeAreaInsets();
+  const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);
 
   useEffect(() => {
     if (side?.kind !== 'check' || checkAt !== 'loading' || stuck) return undefined;
@@ -133,6 +149,8 @@ export function useBriefing(
   const changed = dueChanged(people);
   const { tally, unreachable } = reachTallyOf(people);
   const shown = (id: string) => people.find((one) => one.id === id) as Person;
+  const sidewaysRoom =
+    kind === 'phone' && width > height && side?.kind === 'rules' && side.editing ? room : null;
 
   function commit(next: Person[]) {
     setExtras(extrasOf(next));
@@ -147,6 +165,7 @@ export function useBriefing(
     setDraft(again.draft ?? again.rules);
     setCut(again.cut);
     setSaved(again.saved);
+    setNotSaved(false);
     setBusy(again.busy);
     setMissed(again.missed);
     setHandHeld(again.handHeld);
@@ -157,6 +176,8 @@ export function useBriefing(
     setResult(again.result);
     setClipFails(again.copy === 'refused');
     setToast(null);
+    setSoirelyStop(again.soirelyStop);
+    setStopRefusedAt(null);
   }
 
   function say(words: string, shownToo = false) {
@@ -173,6 +194,17 @@ export function useBriefing(
       setCheckAt('loading');
     }
     setSide(next);
+  }
+
+  function askSend(target: Target) {
+    const pressed = pressBriefingSend(soirelyStop, target);
+    setSoirelyStop(pressed.soirelyStop);
+    setStopRefusedAt(pressed.refusedAt);
+    if (pressed.check == null) {
+      setResult(null);
+      return;
+    }
+    open({ kind: 'check', target: pressed.check });
   }
 
   function change(id: string, to: (one: Person) => Person) {
@@ -271,6 +303,7 @@ export function useBriefing(
   function typed(next: string) {
     const fitted = fitRules(draft, next);
     setDraft(fitted.text);
+    if (sidewaysRoom != null) setNotSaved(false);
     if (fitted.cut) {
       setCut(true);
       say(BW.cut);
@@ -322,12 +355,13 @@ export function useBriefing(
           </View>
         )}
       </View>
+      {acts && sends && <StopNotice stop={soirelyStop} testID="briefing.soirelyStop.notice" />}
       {acts && (
         <View style={styles.acts}>
           {sends && all.length > 0 && (
             <PrimaryButton
               label={BW.sendAll(all.length)}
-              onPress={() => open({ kind: 'check', target: 'all' })}
+              onPress={() => askSend('all')}
               paired
               testID="briefing.send"
             />
@@ -335,10 +369,19 @@ export function useBriefing(
           {sends && changed.length > 0 && (
             <SecondaryButton
               label={BW.sendChanged(changed.length)}
-              onPress={() => open({ kind: 'check', target: 'changed' })}
+              onPress={() => askSend('changed')}
               paired
               testID="briefing.changed"
             />
+          )}
+          {(stopRefusedAt === 'all' || stopRefusedAt === 'changed') && (
+            <View style={styles.wholeRow}>
+              <StopRefusalLine
+                refusal={refusalOf('briefing')}
+                press={soirelyStop?.refused ?? 0}
+                testID="briefing.soirelyStop.refused"
+              />
+            </View>
           )}
           <SecondaryButton
             ref={opener}
@@ -407,7 +450,7 @@ export function useBriefing(
               <SecondaryButton
                 label={BW.sendAgain}
                 accessibilityLabel={BW.forBriefing(BW.sendAgain, one.name)}
-                onPress={() => open({ kind: 'check', target: one.id })}
+                onPress={() => askSend(one.id)}
                 paired
                 testID={`briefing.row.${one.id}.again`}
               />
@@ -428,6 +471,13 @@ export function useBriefing(
               />
             )}
           </View>
+        )}
+        {stopRefusedAt === one.id && (
+          <StopRefusalLine
+            refusal={refusalOf('briefing')}
+            press={soirelyStop?.refused ?? 0}
+            testID={`briefing.row.${one.id}.soirelyStop.refused`}
+          />
         )}
         {missed === one.id && one.brief === 'changed' && <Missed />}
         {handHeld?.id === one.id && side?.kind !== 'copy' && result == null && (
@@ -484,7 +534,7 @@ export function useBriefing(
         docked
         testID="briefing.sheet"
       >
-        <Panels phone={kind === 'phone'}>
+        <Panels phone={kind === 'phone'} tight={sidewaysRoom != null}>
           {side?.kind === 'copy' && (
             <CopyPanel
               people={people}
@@ -502,16 +552,30 @@ export function useBriefing(
             <RulesPanel
               rules={rules}
               draft={side.editing ? draft : null}
+              room={sidewaysRoom}
               manage={acts}
               cut={cut}
               saved={saved}
+              failed={notSaved}
+              saving={savingRules}
               onEdit={() => {
                 setDraft(rules);
                 setSaved(false);
+                setNotSaved(false);
                 setSide({ kind: 'rules', editing: true });
               }}
               onType={typed}
               onSave={() => {
+                if (first.saveFails) {
+                  if (savingRules) return;
+                  setNotSaved(false);
+                  setSavingRules(true);
+                  setTimeout(() => {
+                    setSavingRules(false);
+                    setNotSaved(true);
+                  }, ISSUE_MS);
+                  return;
+                }
                 setRules(draft.trim());
                 setSaved(true);
                 setSide({ kind: 'rules', editing: false });
@@ -519,6 +583,7 @@ export function useBriefing(
               }}
               onCancel={() => {
                 setCut(false);
+                setNotSaved(false);
                 setSide({ kind: 'rules', editing: false });
               }}
               onClose={() => setSide(null)}
@@ -572,14 +637,22 @@ export function useBriefing(
 }
 
 /** On a phone the panel scrolls under its grabber, so with the keys up every line of it, the count and Save changes among them, can be reached (sc-138190). */
-function Panels({ phone, children }: { phone: boolean; children: ReactNode }) {
+function Panels({
+  phone,
+  tight,
+  children,
+}: {
+  phone: boolean;
+  tight: boolean;
+  children: ReactNode;
+}) {
   if (!phone) return <View style={styles.sheet}>{children}</View>;
 
   return (
     <SheetScrollView
       holdsHeading
       style={styles.shrink}
-      contentContainerStyle={[styles.sheet, styles.sheetPhone]}
+      contentContainerStyle={[styles.sheet, styles.sheetPhone, tight && styles.sheetTight]}
     >
       {children}
     </SheetScrollView>
@@ -816,9 +889,12 @@ function CopyPanel({
 function RulesPanel({
   rules,
   draft,
+  room,
   manage,
   cut,
   saved,
+  failed,
+  saving,
   onEdit,
   onType,
   onSave,
@@ -827,9 +903,14 @@ function RulesPanel({
 }: {
   rules: string;
   draft: string | null;
+  /** The room above the keys on a phone on its side while the rules are edited, where the count and the buttons sit beside the box; null elsewhere. */
+  room: number | null;
   manage: boolean;
   cut: boolean;
   saved: boolean;
+  /** Save changes was refused: the line goes under the box, or on a phone on its side with the keys up, in the count's place above Save changes until the next keystroke (sc-138190). */
+  failed: boolean;
+  saving: boolean;
   onEdit: () => void;
   onType: (next: string) => void;
   onSave: () => void;
@@ -838,14 +919,26 @@ function RulesPanel({
 }) {
   const count = draft == null ? null : countLine(draft);
   const phone = useLayout().kind === 'phone';
+  const [labelTop, setLabelTop] = useState<number | null>(null);
+  const sideways =
+    room != null && labelTop != null
+      ? sidewaysRulesBox(room, SHEET_GRABBER_STRIP, tokens.spaceSm, labelTop)
+      : null;
+  const notSavedAside = failed && sideways != null;
   const save = (
-    <PrimaryButton label={BW.save} onPress={onSave} paired={!phone} testID="briefing.rules.save" />
+    <PrimaryButton
+      label={BW.save}
+      busy={saving}
+      onPress={onSave}
+      paired={!phone}
+      testID="briefing.rules.save"
+    />
   );
 
   return (
     <>
-      <PanelHead title={BW.rules} onClose={onClose} />
-      {saved && (
+      {sideways == null && <PanelHead title={BW.rules} onClose={onClose} />}
+      {saved && sideways == null && (
         <View style={styles.inline}>
           <Glyph name="tick" size={16} ink={tokens.colorAccentText} />
           <Text size={15} weight="semibold" style={[styles.accent, styles.shrink]}>
@@ -869,42 +962,58 @@ function RulesPanel({
           )}
         </>
       ) : (
-        <>
-          <Field label={BW.rules} help={BW.rulesWhere}>
-            <NoteBox
-              value={draft}
-              onChangeText={onType}
-              accessibilityLabel={BW.rules}
-              testID="briefing.rules.box"
-            />
-          </Field>
-          {count != null && (
-            <View style={styles.inline} testID="briefing.rules.count">
-              {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
-              <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
-                {count.words}
-              </Text>
-            </View>
-          )}
-          {cut && (
-            <View style={styles.inline}>
-              <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
-              <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
-                {BW.cut}
-              </Text>
-            </View>
-          )}
-          <SheetActions>
-            {phone && save}
-            <QuietButton
-              label={BW.cancel}
-              onPress={onCancel}
-              inset={!phone}
-              testID="briefing.rules.cancel"
-            />
-            {!phone && save}
-          </SheetActions>
-        </>
+        <View style={[styles.editing, sideways != null && styles.sideways]}>
+          <View style={sideways != null && styles.grow}>
+            <Field
+              label={BW.rules}
+              error={failed && sideways == null ? BW.notSaved : null}
+              help={sideways == null ? BW.rulesWhere : undefined}
+            >
+              <NoteBox
+                value={draft}
+                wrong={failed}
+                onChangeText={onType}
+                onLayout={(event) => setLabelTop(event.nativeEvent.layout.y)}
+                accessibilityLabel={BW.rules}
+                tallest={sideways}
+                testID="briefing.rules.box"
+              />
+            </Field>
+          </View>
+          <View style={[styles.editing, sideways != null && styles.sidewaysActs]}>
+            {notSavedAside && (
+              <View testID="briefing.rules.notSaved">
+                <FieldError message={BW.notSaved} />
+              </View>
+            )}
+            {!notSavedAside && count != null && !(sideways != null && cut) && (
+              <View style={styles.inline} testID="briefing.rules.count">
+                {count.limit && <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />}
+                <Text size={14} style={count.limit ? styles.attention : styles.secondary}>
+                  {count.words}
+                </Text>
+              </View>
+            )}
+            {!notSavedAside && cut && (
+              <View style={styles.inline}>
+                <Glyph name="warn" size={16} ink={tokens.colorAttentionText} />
+                <Text size={14} weight="semibold" style={[styles.attention, styles.shrink]}>
+                  {BW.cut}
+                </Text>
+              </View>
+            )}
+            <SheetActions>
+              {phone && save}
+              <QuietButton
+                label={BW.cancel}
+                onPress={onCancel}
+                inset={!phone}
+                testID="briefing.rules.cancel"
+              />
+              {!phone && save}
+            </SheetActions>
+          </View>
+        </View>
       )}
     </>
   );
@@ -1148,6 +1257,7 @@ const styles = StyleSheet.create({
   },
   inline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, flexWrap: 'wrap' },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
+  wholeRow: { flexBasis: '100%' },
   below: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },
   rowActs: {
     flexDirection: 'row',
@@ -1172,6 +1282,10 @@ const styles = StyleSheet.create({
   ringHeavy: { borderWidth: 4, borderColor: tokens.colorAttention },
   sheet: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
   sheetPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
+  sheetTight: { paddingVertical: tokens.spaceSm },
+  sideways: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXl },
+  sidewaysActs: { flexBasis: 280, flexShrink: 1, gap: tokens.spaceSm },
+  editing: { gap: tokens.spaceLg },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   eyebrow: { color: tokens.colorInkSecondary, letterSpacing: 1 },
   copyRow: {
@@ -1225,4 +1339,5 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   broken: { color: tokens.colorBrokenText },
   shrink: { flexShrink: 1 },
+  grow: { flex: 1, minWidth: 0 },
 });

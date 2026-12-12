@@ -10,7 +10,7 @@ describe('Next says where the waiter is now (sc-1361)', () => {
   it("says Floor's line under the strip when a section moves away or joins, and reads it out", () => {
     expect(next).toMatch(/sectionsMoved\(\s*was\.map\(\(one\) => one\.id\),\s*read\.yours,\s*\)/u);
     expect(next).toContain('movedLine(t, was ?? [], read.yours)');
-    expect(next).toMatch(/if \(line != null && says\.current\) setHeard\(line\);/u);
+    expect(next).toMatch(/if \(line != null && says\.current\) announce\(line\);/u);
     expect(next).toMatch(
       /<Strip freshness=\{floor\.freshness\} \/>\s+\{moved != null && <Moved line=\{moved\} testID="next\.moved" \/>\}/u,
     );

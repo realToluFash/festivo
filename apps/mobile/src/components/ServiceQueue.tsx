@@ -43,13 +43,14 @@ import {
   withQueue,
 } from '../kit/queueBoard.ts';
 import { useQueueBoard } from '../kit/useQueueBoard.ts';
+import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Glyph } from './Glyph.tsx';
 import { ControlButton, ControlGap, PlaceNumber, TagPill } from './QueueParts.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
-import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 
@@ -83,6 +84,7 @@ export function ServiceQueue({
   const { t } = useTranslation();
   const { seen, keep, readAgain } = useQueueBoard(eventId, manage);
   const [panel, setPanel] = useState<QueuePanel>(QUEUE_PANEL);
+  const phone = useLayout().kind === 'phone';
   const [sheetOpen, setSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
@@ -214,6 +216,12 @@ export function ServiceQueue({
       </Text>
     </>
   );
+  const titled = (
+    <View style={styles.stack}>
+      {heading}
+      {body}
+    </View>
+  );
   const sheet = (open: boolean, onClose: () => void, from: RefObject<ViewInstance | null>) => (
     <Sheet
       open={open}
@@ -225,7 +233,7 @@ export function ServiceQueue({
       <SheetScrollView
         holdsHeading
         style={styles.sheetScroll}
-        contentContainerStyle={styles.sheet}
+        contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
         bounces={false}
         keyboardShouldPersistTaps="handled"
         testID="queue.sheet.scroll"
@@ -242,10 +250,7 @@ export function ServiceQueue({
         {sheet(picked.sheet.open, picked.sheet.onClose, picked.sheet.opener)}
       </View>
     ) : (
-      <View style={styles.stack} testID="queue">
-        {heading}
-        {body}
-      </View>
+      <View testID="queue">{titled}</View>
     );
 
   const sections = (
@@ -268,14 +273,14 @@ export function ServiceQueue({
     return (
       <View style={styles.side} testID="queue">
         <View style={styles.sideList}>{sections}</View>
-        <View style={styles.sidePanel}>{body}</View>
+        <View style={styles.sidePanel}>{titled}</View>
       </View>
     );
   if (layout === 'portrait')
     return (
       <View style={styles.stack} testID="queue">
         {sections}
-        {body}
+        {titled}
       </View>
     );
 
@@ -649,7 +654,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetScroll: { flexShrink: 1 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   queue: { gap: tokens.spaceSm, marginTop: tokens.spaceMd },
   queueHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   notice: { padding: tokens.spaceMd, borderRadius: 12, backgroundColor: tokens.colorInset },

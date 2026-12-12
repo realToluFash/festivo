@@ -219,6 +219,21 @@ read, the item stays as it was, and the next send starts a new one. `thread_from
 point the item began, for a type that renders everything since. A push on a thread goes
 only while the member's item is there, and carries it.
 
+## The bell's count
+
+Every unread count the API hands a bell, live or in an answer, comes from `UnreadCounter`
+with an `unreadVersion` (sc-21805): a number from the `notification_unread_versions`
+sequence, drawn under the member's advisory lock just before the count is read. So a count
+worked out later has the higher version and saw every write the earlier one did. The hub
+may deliver two events in the other order, so a bell keeps the highest version it has seen
+(`feedCounted` in `@soirely/domain`, `setUnread` in the app) and sets an older count aside;
+the rest of a late event (a row arriving, rising or going) still applies. A count the member
+moves here, by reading an item, keeps the version it had, and the item waits in the feed's
+`reading` until the server answers: every count taken meanwhile leaves it out, since a count
+worked out before the read landed still has it unread. The read's answer, or its live echo,
+settles it; one older than the count held means that count already left the item out, so it
+goes back in.
+
 Event changes (sc-13214, `Domain\Messaging\EventChanges`) are the first: one thread per
 event, `event-changes:{eventId}`. `EventChangeRecorder` writes each change told to members
 to `event_changes`, from the editor, the lifecycle, the deleter and the restore command, and

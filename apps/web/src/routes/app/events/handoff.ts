@@ -1,3 +1,4 @@
+import type { OrganisationEvent } from '@soirely/api-client';
 import { isPlaceholderEventArea } from '@soirely/domain';
 import { useCallback, useEffect, useState } from 'react';
 import { matchPath } from 'react-router';
@@ -28,6 +29,11 @@ export const PAGE_NEEDS = {
   budget: 'budget.read',
 } as const;
 
+/** How service went (sc-4029) opens on either of two permissions, so PAGE_NEEDS cannot name it. */
+export function seesHowServiceWent(event: OrganisationEvent): boolean {
+  return canOn(event, 'service.manage') || canOn(event, 'reports.read');
+}
+
 function needsOf(page: string): string | null {
   return Object.hasOwn(PAGE_NEEDS, page) ? PAGE_NEEDS[page as keyof typeof PAGE_NEEDS] : null;
 }
@@ -55,7 +61,7 @@ export function handoffPage(pathname: string): HandoffPage | null {
   const name = part?.part ?? '';
 
   if (eventId == null) return null;
-  if (name === 'edit' || name === 'dates')
+  if (name === 'edit' || name === 'dates' || name === 'how-service-went')
     return { kind: 'event', eventId, area: 'overview', needs: null };
   if (name === 'run') return { kind: 'event', eventId, area: null, needs: PAGE_NEEDS.run };
   if (name === 'guests' || name === 'people' || isPlaceholderEventArea(name))

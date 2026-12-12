@@ -8,12 +8,14 @@ use App\AI\Exception\DraftingOff;
 use App\AI\Exception\ToolWrote;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\DraftMeterInterface;
+use App\AI\NamedContext;
 use App\AI\Tool\CallTracer;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolCallRecorder;
 use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
 use App\Entity\User;
+use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\ToolAccess;
@@ -55,9 +57,9 @@ final readonly class AssistantToolController
 
     #[Route('/api/assistant/organisations/{organisationId}/tools', name: 'assistant_organisation_tools', methods: ['GET'])]
     #[InOrganisation(null)]
-    public function organisationTools(string $organisationId): JsonResponse
+    public function organisationTools(Request $request, string $organisationId): JsonResponse
     {
-        return $this->list(new ToolScope($this->user(), Uuid::fromString($organisationId), null));
+        return $this->list($request, new ToolScope($this->user(), Uuid::fromString($organisationId), null));
     }
 
     #[Route('/api/assistant/organisations/{organisationId}/tools/call', name: 'assistant_organisation_tool_call', methods: ['POST'])]
@@ -69,9 +71,9 @@ final readonly class AssistantToolController
 
     #[Route('/api/assistant/events/{eventId}/tools', name: 'assistant_event_tools', methods: ['GET'])]
     #[InEvent(Permission::EventsRead)]
-    public function eventTools(string $eventId): JsonResponse
+    public function eventTools(Request $request, string $eventId): JsonResponse
     {
-        return $this->list($this->eventScope($eventId));
+        return $this->list($request, $this->eventScope($eventId));
     }
 
     #[Route('/api/assistant/events/{eventId}/tools/call', name: 'assistant_event_tool_call', methods: ['POST'])]
@@ -81,12 +83,14 @@ final readonly class AssistantToolController
         return $this->call($request, $this->eventScope($eventId));
     }
 
-    private function list(ToolScope $scope): JsonResponse
+    private function list(Request $request, ToolScope $scope): JsonResponse
     {
+        $context = NamedContext::from(Input::query($request, Type\shape(['context' => Type\string()], allowUnknownFields: true))['context']);
+
         return new JsonResponse([
             'success' => true,
             'data' => [
-                'tools' => Vec\map($this->toolRunner->available($scope), static fn (Tool $tool): array => [
+                'tools' => Vec\map($this->toolRunner->available($scope, $context), static fn (Tool $tool): array => [
                     'name' => $tool->name(),
                     'description' => $tool->declaration->description,
                     'inputSchema' => $tool->inputSchema(),
@@ -97,6 +101,7 @@ final readonly class AssistantToolController
         ]);
     }
 
+    /** Judged against the context of the turn that issued the call; a `context` in the body is ignored, since a tampered request could name any (sc-77). */
     private function call(Request $request, ToolScope $scope): JsonResponse
     {
         $this->limit($scope->user);
@@ -106,19 +111,29 @@ final readonly class AssistantToolController
             'callId' => Type\string(),
             'name' => Type\string(),
             'args' => Type\optional(Type\dict(Type\string(), Type\mixed())),
+            'context' => Type\optional(Type\mixed()),
         ]));
         $args = $body['args'] ?? [];
+        $issuedIn = $this->callTracer->contextOf($scope, $body['sessionId'], $body['callId']);
 
-        if (!$this->callTracer->wasIssued($scope, $body['sessionId'], $body['callId'])) {
+        if (null === $issuedIn) {
             $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, ToolCallOutcome::Refused);
 
             throw new ApiException(ErrorCode::BadRequest, 'assistant.call_unknown', parameters: ['{callId}' => $body['callId']]);
         }
 
-        $hold = $this->holdDraft($scope, $body, $args, $request->getLocale());
+        $context = AssistantContext::tryFrom($issuedIn);
+
+        if (null === $context) {
+            $this->toolCallRecorder->record($scope, $body['sessionId'], $body['callId'], $body['name'], $args, ToolCallOutcome::Refused);
+
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.tool_unknown', parameters: ['{tool}' => $body['name']]);
+        }
+
+        $hold = $this->holdDraft($scope, $context, $body, $args, $request->getLocale());
 
         try {
-            $result = $this->toolRunner->run($scope, $body['name'], $args, $request->getLocale());
+            $result = $this->toolRunner->run($scope, $context, $body['name'], $args, $request->getLocale());
         } catch (Throwable $e) {
             $outcome = match (true) {
                 $e instanceof ApiException && ErrorCode::NotFound === $e->errorCode => ToolCallOutcome::NotFound,
@@ -158,9 +173,9 @@ final readonly class AssistantToolController
      * @param array{sessionId: string, callId: string, name: string, ...} $body
      * @param array<string, mixed>                                        $args
      */
-    private function holdDraft(ToolScope $scope, array $body, array $args, string $locale): ?Uuid
+    private function holdDraft(ToolScope $scope, AssistantContext $context, array $body, array $args, string $locale): ?Uuid
     {
-        $tool = $this->toolRunner->available($scope)[$body['name']] ?? null;
+        $tool = $this->toolRunner->available($scope, $context)[$body['name']] ?? null;
 
         if (null === $tool || ToolAccess::Propose !== $tool->declaration->access) {
             return null;

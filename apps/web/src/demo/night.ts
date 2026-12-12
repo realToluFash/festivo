@@ -1,3 +1,13 @@
+import {
+  type Change,
+  type Place,
+  type Slot,
+  MW,
+  choose,
+  reorder,
+  restoreOrder,
+  undone,
+} from './runMove.ts';
 import { writtenTime } from './clock.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -18,6 +28,7 @@ export interface NightItem {
   ended?: number;
   /** sc-3898: the name of the menu course this item is linked to. */
   course?: string;
+  fixed?: boolean;
 }
 
 export interface NightTrack {
@@ -81,8 +92,6 @@ export const NW = {
   schedule: 'Schedule',
   live: 'Live · updated just now',
   sent: 'Connected. Presses sent.',
-  moveStub:
-    'sc-3894’s Move choices open here. They are that story’s and are not wired in this one.',
   readOutNote: 'Read out, polite',
   demoOnly:
     'Demo only: each press moves the sample clock on a minute, so elapsed and expected times move.',
@@ -423,6 +432,114 @@ export function pressStart(night: Night, trackId: string, itemId: string): Night
   return pressed(night, tracks, `${titleOf(night, trackId, itemId)} started.`);
 }
 
+/** sc-3894: a track as Move reads it. Done, running and skipped items are started. */
+export function slotsOf(track: NightTrack): Slot[] {
+  return inOrder(track.items).map((item) => ({
+    id: item.id,
+    title: item.title,
+    start: item.planned,
+    length: item.length,
+    fixed: item.fixed === true,
+    started: item.phase !== 'waiting',
+  }));
+}
+
+/** sc-3894, #154583: the moved item deleted under an open Move. Move keeps its title, and its way out lands on the item that followed it on the track, else the one before it. */
+export function goneOn(track: NightTrack, id: string): { title: string; back: string | null } {
+  const slots = slotsOf(track);
+  const at = slots.findIndex((slot) => slot.id === id);
+
+  return {
+    title: slots[at]?.title ?? '',
+    back: (slots[at + 1] ?? slots[at - 1])?.id ?? null,
+  };
+}
+
+export function withoutItem(tracks: readonly NightTrack[], id: string): NightTrack[] {
+  return tracks.map((track) => ({
+    ...track,
+    items: track.items.filter((item) => item.id !== id),
+  }));
+}
+
+/** A moved start stays on its track's event day, before 05:00 the next morning. */
+export function fitsDay(day: number): (start: number) => boolean {
+  return (start) => start >= day * DAY && start < (day + 1) * DAY;
+}
+
+function changesOnNight(track: NightTrack, id: string, place: Place): Change[] {
+  const step = choose(slotsOf(track), id, place, fitsDay(track.day));
+
+  return step.kind === 'places' || step.kind === 'deleted' ? [] : step.changes;
+}
+
+export function withChanges(
+  tracks: readonly NightTrack[],
+  trackId: string,
+  changes: readonly Change[],
+): NightTrack[] {
+  return tracks.map((track) =>
+    track.id !== trackId
+      ? track
+      : {
+          ...track,
+          items: track.items.map((item) => {
+            const moved = changes.find((one) => one.id === item.id);
+
+            return moved == null ? item : { ...item, planned: moved.to };
+          }),
+        },
+  );
+}
+
+/** The 412's other side: someone made Cake cutting 30 minutes long after the list was shown. */
+export function cakeLonger(tracks: readonly NightTrack[]): NightTrack[] {
+  return tracks.map((track) => ({
+    ...track,
+    items: track.items.map((item) => (item.id === 'cake' ? { ...item, length: 30 } : item)),
+  }));
+}
+
+/** The move's times, and its place in the order: directly after the item it is placed after, ahead of any that start when it does (pm, 12 Dec). */
+function movedTracks(
+  tracks: readonly NightTrack[],
+  trackId: string,
+  changes: readonly Change[],
+  id: string,
+  place: Place,
+): NightTrack[] {
+  return withChanges(tracks, trackId, changes).map((track) =>
+    track.id !== trackId
+      ? track
+      : { ...track, items: reorder(inOrder(track.items), id, place, slotsOf(track)) },
+  );
+}
+
+export function pressMove(
+  night: Night,
+  trackId: string,
+  changes: readonly Change[],
+  id: string,
+  place: Place,
+): Night {
+  return pressed(night, movedTracks(night.tracks, trackId, changes, id, place), '');
+}
+
+export function pressUndoMove(
+  night: Night,
+  trackId: string,
+  changes: readonly Change[],
+  order: readonly string[] | null = null,
+): Night {
+  const tracks = withChanges(night.tracks, trackId, undone(changes)).map((track) =>
+    track.id !== trackId || order == null
+      ? track
+      : { ...track, items: restoreOrder(track.items, order) },
+  );
+
+  return pressed(night, tracks, MW.undone);
+}
+
 export function tryNow(night: Night): Night {
   return { ...night, online: true, queued: 0, age: 0, said: NW.sent };
 }
@@ -463,6 +580,13 @@ const BRUNCH: readonly Plan[] = [
 ];
 
 const GARDEN: readonly Plan[] = [['croquet', '11:00', 'Croquet on the lawn', 60, 'Sade Lawal']];
+
+/** sc-3894's refusal: Sunrise set To the start pushes Breakfast rolls past 05:00. */
+const TERRACE: readonly Plan[] = [
+  ['firepit', '01:00', 'Fire pit', 60, 'Bola Ajayi'],
+  ['rolls', '04:15', 'Breakfast rolls', 30, 'Ronke Alade'],
+  ['sunrise', '04:45', 'Sunrise set', 60, 'Kunle Ade'],
+];
 
 type Marks = Readonly<Record<string, readonly [started: string, ended?: string] | 'skipped'>>;
 type Courses = Readonly<Record<string, string>>;
@@ -526,12 +650,55 @@ interface Scene {
   chosen?: string;
   said?: string;
   courses?: Courses;
+  move?: Place | 'places';
+  /** `next`: the next Move press gets the 412. `shown`: the 412's list is showing. */
+  stale?: 'next' | 'shown';
+  moved?: boolean;
+  changedSince?: string;
+  /** With changedSince: the item was deleted since, and is gone from the hall. */
+  deleted?: boolean;
+  terrace?: boolean;
+  /** What the next Move press gets: First dance started first (the 409), the chosen item deleted (the 412), or no connection. */
+  next?: 'gone' | 'deleted' | 'offline';
+  /** The chosen item was deleted under its open Move, and is gone from the hall (#154583). */
+  gone?: boolean;
+  changed?: boolean;
+  offline?: boolean;
+  fixed?: readonly string[];
+  /** Two cues with no length at 21:05, ahead of The band’s first set. */
+  cues?: boolean;
+  undoFails?: 'offline';
 }
+
+const CUES: readonly Plan[] = [
+  ['lights', '21:05', 'Lights down', 0, 'Kunle Ade'],
+  ['sparklers', '21:05', 'Sparklers out', 0, 'Sade Lawal'],
+];
+
+function hallPlan(scene: Scene): readonly Plan[] {
+  if (scene.cues !== true) return BALLROOM;
+  const at = BALLROOM.findIndex(([id]) => id === 'set');
+
+  return [...BALLROOM.slice(0, at), ...CUES, ...BALLROOM.slice(at)];
+}
+
+/** sc-3894's 409: First dance started at the clock by someone else, after the list was shown. */
+function danceStarted(tracks: readonly NightTrack[], clock: number): NightTrack[] {
+  return tracks.map((track) => ({
+    ...track,
+    items: track.items.map((item) =>
+      item.id === 'dance' ? { ...item, phase: 'now', started: clock } : item,
+    ),
+  }));
+}
+
+const CAKE_AFTER_SPEECHES: Place = { kind: 'after', id: 'speeches', title: 'Speeches' };
 
 const LINKED: Courses = { dinner: 'Starter', cake: 'Dessert' };
 
 const SPEAKING: Marks = { ...DINED, speeches: ['19:50'] };
 const GAP: Marks = { ...DINED, speeches: ['19:50', '20:28'] };
+const LIGHTS_AFTER_SPARKLERS: Place = { kind: 'after', id: 'sparklers', title: 'Sparklers out' };
 
 export const NIGHT_STATES = {
   populated: { name: 'Speeches on, First dance next on plan', clock: '20:02', hall: SPEAKING },
@@ -657,6 +824,145 @@ export const NIGHT_STATES = {
       cake: 'Sobremesa: bolo de casamento com doce de leite e frutas',
     },
   },
+  move_places: {
+    name: 'Move on Cake cutting: the lead line, the places from Speeches on, Leave it',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: 'places',
+  },
+  move_changes: {
+    name: 'Cake cutting After Speeches: the changed times, Move and Cancel · Esc',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+  },
+  move_stale_next: {
+    name: 'Cake cutting After Speeches, someone lengthens it first: press Move for the 412',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    stale: 'next',
+  },
+  move_stale: {
+    name: 'The 412: the list again as the run of show now stands',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    stale: 'shown',
+  },
+  move_gone_next: {
+    name: 'Bouquet toss After Speeches, someone starts First dance first: press Move for the 409',
+    clock: '20:31',
+    hall: GAP,
+    chosen: 'bouquet',
+    move: CAKE_AFTER_SPEECHES,
+    next: 'gone',
+  },
+  move_gone: {
+    name: 'The 409: After Speeches is gone, Bouquet toss’s places again under the amber line',
+    clock: '20:31',
+    hall: { ...GAP, dance: ['20:31'] },
+    chosen: 'bouquet',
+    move: 'places',
+    changed: true,
+  },
+  move_none_left: {
+    name: 'The band’s first set started early, so Cake cutting has no place left: Leave it only',
+    clock: '20:31',
+    hall: { ...GAP, set: ['20:31'] },
+    chosen: 'cake',
+    move: 'places',
+    changed: true,
+  },
+  move_deleted_next: {
+    name: 'Cake cutting After Speeches, someone deletes it first: press Move for the 412',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    next: 'deleted',
+  },
+  move_deleted: {
+    name: 'Cake cutting deleted under its Move: the amber line and Leave it only',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: 'places',
+    changed: true,
+    gone: true,
+  },
+  move_offline_next: {
+    name: 'Cake cutting After Speeches, the connection drops: press Move for the line, again to move',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    next: 'offline',
+  },
+  move_offline: {
+    name: 'Not moved: check your connection, Move and Cancel · Esc again',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    offline: true,
+  },
+  move_collision: {
+    name: 'First dance has a fixed time: Cake cutting After Speeches runs into it, and the flag',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'cake',
+    move: CAKE_AFTER_SPEECHES,
+    fixed: ['dance'],
+  },
+  move_no_times: {
+    name: 'Lights down After Sparklers out: No times change, Move and Cancel · Esc',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'lights',
+    move: LIGHTS_AFTER_SPARKLERS,
+    cues: true,
+  },
+  move_outside: {
+    name: 'Sunrise set To the start: Breakfast rolls would start past 05:00, Cancel · Esc only',
+    clock: '20:02',
+    hall: SPEAKING,
+    chosen: 'sunrise',
+    move: { kind: 'start' },
+    terrace: true,
+  },
+  move_moved: {
+    name: '2 items moved, with Undo for 10 seconds',
+    clock: '20:02',
+    hall: SPEAKING,
+    moved: true,
+  },
+  move_undo_refused: {
+    name: '2 items moved, Cake cutting edited since: Undo restores nothing and says so',
+    clock: '20:02',
+    hall: SPEAKING,
+    moved: true,
+    changedSince: 'Cake cutting',
+  },
+  move_undo_deleted: {
+    name: '2 items moved, Cake cutting deleted since: Undo names it from the move’s own list',
+    clock: '20:02',
+    hall: SPEAKING,
+    moved: true,
+    changedSince: 'Cake cutting',
+    deleted: true,
+  },
+  move_undo_offline: {
+    name: '2 items moved, the connection drops: press Undo for the line, Undo again to restore',
+    clock: '20:02',
+    hall: SPEAKING,
+    moved: true,
+    undoFails: 'offline',
+  },
   picker_earlier_day: {
     name: 'Saturday 09:10: Friday’s Foyer still Now, “Foyer · Friday” in the picker',
     clock: '09:10',
@@ -678,12 +984,30 @@ export function isNightState(raw: string | null | undefined): raw is NightState 
   );
 }
 
+/** sc-3894: an open Move on the chosen item. `gone` once that item was deleted under it (#154583). */
+export interface NightMove {
+  place: Place | null;
+  stale: boolean;
+  offline?: boolean;
+  gone?: { title: string; back: string | null };
+}
+
 export interface NightStart {
   night: Night;
   trackId: string;
   chosen: string | null;
   menuOpen: boolean;
   loading: boolean;
+  moving: NightMove | null;
+  staleNext: boolean;
+  /** The chosen item deleted by someone else: the next Move press gets the 412 without it. */
+  deletedNext: boolean;
+  /** The tracks as someone else left them: the next Move press gets the 409. */
+  goneNext: NightTrack[] | null;
+  offlineNext: boolean;
+  moved: Change[] | null;
+  changedSince: { title: string; deleted: boolean } | null;
+  undoOffline: boolean;
 }
 
 export function nightAt(
@@ -709,8 +1033,13 @@ export function nightAt(
               id: 'hall',
               place: 'Ballroom',
               day: 0,
-              items: planned(BALLROOM, scene.hall, 0, scene.courses),
+              items: planned(hallPlan(scene), scene.hall, 0, scene.courses).map((item) =>
+                scene.fixed?.includes(item.id) === true ? { ...item, fixed: true } : item,
+              ),
             },
+            ...(scene.terrace === true
+              ? [{ id: 'terrace', place: 'Terrace', day: 0, items: planned(TERRACE, {}) }]
+              : []),
             ...(oneTrack
               ? []
               : [
@@ -718,11 +1047,38 @@ export function nightAt(
                 ]),
           ];
 
+  const hallBefore = tracks.find((one) => one.id === 'hall');
+  const gone =
+    scene.gone === true && scene.chosen != null && hallBefore != null
+      ? goneOn(hallBefore, scene.chosen)
+      : null;
+  const moving: NightMove | null =
+    scene.move == null
+      ? null
+      : {
+          place: scene.move === 'places' ? null : scene.move,
+          stale: scene.stale === 'shown' || scene.changed === true,
+          ...(scene.offline === true ? { offline: true } : {}),
+          ...(gone == null ? {} : { gone }),
+        };
+  const shown =
+    scene.stale === 'shown'
+      ? cakeLonger(tracks)
+      : gone != null && scene.chosen != null
+        ? withoutItem(tracks, scene.chosen)
+        : tracks;
+  const hall = shown.find((one) => one.id === 'hall');
+  const moved =
+    scene.moved === true && hall != null ? changesOnNight(hall, 'cake', CAKE_AFTER_SPEECHES) : null;
+
   return {
     night: {
       clock: at(scene.clock, day),
       today: day,
-      tracks,
+      tracks:
+        moved == null
+          ? shown
+          : withoutDeleted(movedTracks(shown, 'hall', moved, 'cake', CAKE_AFTER_SPEECHES), scene),
       online: scene.online ?? true,
       queued: scene.queued ?? 0,
       age: scene.online === false ? 2 : 0,
@@ -733,11 +1089,36 @@ export function nightAt(
       happening: true,
       laterDayHasItems: false,
     },
-    trackId: name === 'end_other_running' ? 'hall' : (tracks[0]?.id ?? ''),
+    trackId:
+      name === 'end_other_running'
+        ? 'hall'
+        : scene.terrace === true
+          ? 'terrace'
+          : (tracks[0]?.id ?? ''),
     chosen: scene.chosen ?? null,
     menuOpen: name === 'picker_earlier_day',
     loading: name === 'loading',
+    moving,
+    staleNext: scene.stale === 'next',
+    deletedNext: scene.next === 'deleted',
+    goneNext: scene.next === 'gone' ? danceStarted(tracks, at(scene.clock, day)) : null,
+    offlineNext: scene.next === 'offline',
+    moved,
+    changedSince:
+      scene.changedSince == null
+        ? null
+        : { title: scene.changedSince, deleted: scene.deleted === true },
+    undoOffline: scene.undoFails === 'offline',
   };
+}
+
+function withoutDeleted(tracks: readonly NightTrack[], scene: Scene): NightTrack[] {
+  const gone = scene.deleted === true ? scene.changedSince : undefined;
+
+  return tracks.map((track) => ({
+    ...track,
+    items: track.items.filter((item) => item.title !== gone),
+  }));
 }
 
 const ORDER: readonly NightState[] = [

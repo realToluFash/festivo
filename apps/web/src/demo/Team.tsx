@@ -72,11 +72,14 @@ function Team({ name }: { name: TeamStateName }) {
   const [state, setState] = useState(() => seed(name));
   const movers = useRef(new Map<string, HTMLButtonElement>());
   const heading = useRef<HTMLHeadingElement>(null);
+  const alert = useRef<HTMLDivElement>(null);
   const opened = state.sheet?.place ?? null;
+  const conflict = state.notice?.kind === 'conflict';
 
   useEffect(() => {
-    if (state.focus != null) movers.current.get(state.focus)?.focus();
-  }, [state.focus, state.say]);
+    if (state.focus != null) movers.current.get(state.focus)?.focus({ preventScroll: conflict });
+    if (conflict) alert.current?.scrollIntoView({ block: 'nearest' });
+  }, [state.focus, state.say, conflict]);
 
   useEffect(() => {
     if (opened != null) heading.current?.focus();
@@ -210,7 +213,7 @@ function Team({ name }: { name: TeamStateName }) {
                     {PLACES.length} places · {peopleCount(state)} people on them
                   </p>
                   {state.notice?.kind === 'conflict' && (
-                    <div className="team-alert" role="alert">
+                    <div className="team-alert" role="alert" ref={alert}>
                       <strong>{state.notice.who} wasn’t moved</strong>
                       <span>
                         {state.notice.by} has just put {state.notice.who} on{' '}

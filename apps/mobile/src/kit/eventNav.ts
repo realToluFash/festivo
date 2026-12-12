@@ -39,9 +39,9 @@ export function hiddenPlaces(permissions: readonly string[]): EventPlace[] {
   ];
 }
 
-/** Whether a guest's details on the phone carry their Seat card (sc-4027): only for a member who may read Seating, so guests.read alone shows no seat. */
-export function seatInDetails(phone: boolean, permissions: readonly string[]): boolean {
-  return phone && permissions.includes('seating.read');
+/** Whether a guest's details carry their Seat card, on a phone (sc-4027) and a tablet (sc-145124): only for a member who may read Seating, so guests.read alone shows no seat. */
+export function seatInDetails(permissions: readonly string[]): boolean {
+  return permissions.includes('seating.read');
 }
 
 /** Back from any area returns to the page on Overview, however many were chosen on the way; from Overview it leaves the event. */

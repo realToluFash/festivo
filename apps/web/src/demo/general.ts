@@ -14,7 +14,7 @@ import {
   withCurrent,
 } from '@soirely/domain';
 
-import { writtenTime } from './clock.ts';
+import { writtenTime, zoneName } from './clock.ts';
 import { type AskWords, HANDOVER_WORDS as H, type HandStart, handStart } from './handover.ts';
 import { DOMAIN, ORGANISATION as ORG, sampleLeads, samplePeople } from './members.ts';
 import { SAMPLE } from './rules.ts';
@@ -184,7 +184,7 @@ export const HOLDS: Record<Hold, { line: string; step: HeldStep }> = {
 
 /** The time zone list's states (sc-125903): what is typed in its search, and in which language. */
 export const ZONE_STATES = {
-  zone: { typed: '', language: 'en', name: 'The list, Lagos chosen' },
+  zone: { typed: '', language: 'en', name: 'The list, London chosen' },
   zoneCity: { typed: 'New York', language: 'en', name: 'Found by city: “New York”' },
   zoneCountry: { typed: 'Iran', language: 'en', name: 'Found by country: “Iran”' },
   zoneCountryPt: { typed: 'Irão', language: 'pt', name: 'Found by country in Portuguese: “Irão”' },
@@ -250,6 +250,9 @@ export const GENERAL_STATES = [
   'domainStopped',
   'deleteUncounted',
   'domainBoth',
+  'countryNotAvailable',
+  'countryNotAvailableSaved',
+  'countryKept',
   ...ZONE_STATES_LIST,
 ] as const;
 
@@ -328,12 +331,18 @@ export interface GeneralStart {
   zone: { typed: string; language: ZoneLanguage } | null;
   /** The zone the organisation holds, when not the sample's. */
   timezone: string | null;
+  /** The country picked in the open details, and whether Save was pressed on it (sc-150613). */
+  country: { chosen: string; pressed: boolean } | null;
+  /** The country the organisation holds, when not the sample's. */
+  savedCountry: string | null;
 }
 
 export const TRANSFERRED_TO = 'Priya Shah';
 export const YOUR_DOMAIN = domainOf(SAMPLE.email) ?? DOMAIN;
 
 const AT_REST: Omit<GeneralStart, 'role' | 'hand' | 'leads'> = {
+  country: null,
+  savedCountry: null,
   leaveChecking: false,
   zone: null,
   timezone: null,
@@ -398,6 +407,15 @@ export function generalStart(
         contactWrong: name === 'contactError',
         picking: name === 'currency' ? 'currency' : name === 'language' ? 'locale' : null,
       };
+    case 'countryNotAvailable':
+    case 'countryNotAvailableSaved':
+      return {
+        ...page,
+        dialog: 'details',
+        country: { chosen: 'CU', pressed: name === 'countryNotAvailableSaved' },
+      };
+    case 'countryKept':
+      return { ...page, dialog: 'details', savedCountry: 'CU' };
     case 'saved':
       return { ...page, said: { kind: 'saved', words: DETAILS_WORDS.saved } };
     case 'addDomain':
@@ -476,10 +494,10 @@ export const RETRY_MS = 1500;
 
 export const SAMPLE_DETAILS: OrganisationDetails = {
   name: ORG,
-  countryCode: 'NG',
+  countryCode: 'GB',
   contactAddress: 'hello@ire.events',
-  currency: 'NGN',
-  timezone: 'Africa/Lagos',
+  currency: 'GBP',
+  timezone: 'Europe/London',
   locale: 'en',
 };
 
@@ -700,7 +718,7 @@ export function countsLine(locale: string): string {
   return `${each('events')}, ${each('guests')} and ${each('members')} are deleted with it.`;
 }
 
-/** Thirty days on in Lagos, named WAT as the server names a zone, the time as the API writes it: Friday, Dec 4 at 10:15 WAT. */
+/** Thirty days on in London, named as the server names the zone on that date (GMT or BST), the time as the API writes it: Friday, Dec 4 at 10:15 GMT. */
 export function restoreDeadline(now: Date, locale: string): string {
   const timeZone = SAMPLE_DETAILS.timezone;
   const at = new Date(now.getTime() + RESTORE_DAYS * 24 * 60 * 60 * 1000);
@@ -710,7 +728,7 @@ export function restoreDeadline(now: Date, locale: string): string {
     day: 'numeric',
     timeZone,
   });
-  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} WAT`;
+  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} ${zoneName(at, 'Europe/London')}`;
 }
 
 export function deleteBody(now: Date, locale: string): string {
@@ -762,6 +780,12 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('currency', 'The currency list'),
       general('language', 'The language list'),
       general('saved', 'Saved'),
+      general(
+        'countryNotAvailable',
+        'The country changed to Cuba: not available (sc-150613, sc-158854)',
+      ),
+      general('countryNotAvailableSaved', 'Cuba, Save pressed: nothing sent'),
+      general('countryKept', 'Already in Cuba: no line, saves'),
     ],
   },
   {

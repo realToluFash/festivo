@@ -15,6 +15,10 @@ npm run ios --workspace @soirely/mobile   # the bundler, in Expo Go on the simul
 just qa-mobile sign-in                    # a flow, by file name
 ```
 
+Maestro must be 2.11.0 or later: 2.8.0's iOS driver never starts under Xcode 26.6 and
+iOS 26.5. `node scripts/qa-env.mjs setup` stops on a missing or older one and prints the
+install line; the minimum lives in `MAESTRO_MINIMUM` there.
+
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
@@ -30,6 +34,40 @@ node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
 node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
 node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
 ```
+
+`said` prints nothing until TalkBack logs its speech, which it does not at its default level.
+Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
+level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` opens it.
+
+Expo Go has none of the app's own native modules (`apps/mobile/modules`), so there the app cannot
+tell where TalkBack's focus is and never moves it off a control that goes, such as the send
+countdown's Cancel at 0. Check where focus goes on a release build
+(`node .qa/bin/qa-env.mjs release`, with `--android` on the Mac).
+
+Maestro waits for animations to settle around a tap, so a tap during a running animation (the
+send countdown's ring) always lands after it ends. Bring the flow up to the tap that starts the
+animation, with `waitToSettleTimeoutMs: 0` on that tap and no step after it, and tap with
+`talkback` or `adb` instead; `checks/qa7-sc147622-release-countdown-up` is the example.
+
+## A scan on the Android emulator
+
+The emulator has no camera to hold a code up to, but its virtual scene has a poster on the
+wall. Put the guest's code on it and point the camera there (`sc60684-scan-seat.yaml`, a standalone
+flow run with `qa-env.mjs maestro`, runs after this):
+
+1. In the AVD's `config.ini`, set `hw.camera.back = virtualscene` and restart the emulator.
+   Set it back to `emulated` afterwards.
+2. Render the guest's `guests.check_in_code` as a PNG QR (BaconQrCode in the api container
+   gives an SVG; any renderer will do).
+3. `adb -s <serial> emu virtualscene-image wall <absolute path>.png`. A relative path, or
+   none, turns the camera black until the scanner is reopened. A blank white PNG clears it
+   between scans.
+4. Point the camera at the poster over gRPC (`adb emu grpc 8574`, token `grpc.token` in
+   `$XDG_RUNTIME_DIR/avd/running/pid_<pid>.ini`): `setPhysicalModel` POSITION
+   `-1.557 0.32 4.016` and ROTATION `0 -150 0`. The jump reads as a shake and opens Expo
+   Go's menu once; close it.
+5. TalkBack's read-out of the result shows as a `TYPE_ANNOUNCEMENT` in
+   `adb shell uiautomator events`.
 
 ## Shared flows
 
@@ -152,6 +190,9 @@ A check is written like a flow, and also:
   `{{count, number}}` is not filled in, so match those in all four languages, values written
   in: `'(?:That code did not work|Ese código no ha funcionado|…).*'`, from
   `services/api/translations/messages.*.json` or the app's locale files.
+  `qa-env.mjs batch` refuses a check, or a subflow it calls, whose text matches one of the app's
+  English strings and not that string's es, fr or pt, naming the key to use. Checks older than the
+  rule are listed in `english-baseline.txt`, and a new one is never added there.
 - **Subflows may sit in `checks/<story>/`, and are not localised.** Only the check itself
   has its `{{t:}}` filled in, so a subflow there matches by id, and any `{{t:}}` text goes in
   the check that calls it.
@@ -177,6 +218,9 @@ A check that needs one request held, not the whole API, runs with `QA_API_URL` p
 which holds requests of that method (GET unless told) whose path matches, and names the command in its header.
 With `--status <code>` or `--body <file>` it answers those requests itself, a failure or an
 edited copy of the API's answer, instead of forwarding them.
+A check that changes the answer part way through sets it on the running proxy with
+`GET ${QA_API_URL}/__qa/mode/<off|status:<code>|delay:<ms>|reset>` (`sc87600/mode.js` does), and
+puts it back with `off` in its `onFlowComplete`; the mode lives in the proxy's memory.
 
 A check that needs the API held asks the harness through `batch/helper.js` with
 `ASK: /api?to=paused`, `/api?to=stopped` or `/api?to=up`. It answers once the QA stack's `api`
@@ -212,7 +256,8 @@ and wait out the unhealthy status a long pause leaves before `up --wait`, which 
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
 unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
-landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below).
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below),
+and so is `sc19104-ios-pad-sections`.
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.
@@ -220,6 +265,9 @@ A picture at a held moment, which `takeScreenshot` would take only once the scre
 `ASK: /shot?name=<name>`: the harness screenshots the device at once and saves it with the
 batch's screenshots under the same check-and-language prefix, so `held-1` in an English batch
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
+On Xcode 27 Expo Go's launch brings an iPhone's on-screen keys back after `qa-env keys off`, so a
+check that types with the keys away asks `ASK: /keys?to=off` once the app is open, right before it
+types (`to=on` brings them back); a check that asks `to=off` asks `to=on` in its `onFlowComplete`, so the checks after it keep the keys. On Android it answers `keys: null` and changes nothing.
 `ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
 turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
 `onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
@@ -395,7 +443,8 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   landscape and `LANDSCAPE_LEFT` portrait. `batch/reset.yaml` asks the harness for `/portrait`, which reads
   `wm size` and turns such a display to real portrait, so every check there starts in
   portrait. A check's own `setOrientation` is still swapped: pass `ORIENT=LANDSCAPE_LEFT` for
-  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there), and a
+  portrait (`checks/sc3785-guest-back-landscape.yaml` takes `SIDE=PORTRAIT` there,
+  `checks/sc19104-ios-pad-sections.yaml` `ORIENT=PORTRAIT`), and a
   hard-coded `setOrientation: PORTRAIT` (`checks/sc19212-regression-upright.yaml`,
   `checks/sc16389-upright.yaml`, the turn back at the end of the landscape checks) leaves the
   tablet in landscape until the next check's reset. A `--cold` run skips the reset, so its
@@ -425,6 +474,8 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
   `sc4235/_q1-out` is the Sign out they share.
+- **`checks/sc4029-how-service-went` opens How service went from Overview's row.** `EVENT` is an
+  event whose service has ended: End service on it, or its close has passed while service was on.
 - **On iOS, set a large text size only after the batch has signed in.** With
   `xcrun simctl ui <device> content_size` at `accessibility-extra-extra-large` or larger
   before the batch, its sign-in types the password into the email field (`--cold`) or misses

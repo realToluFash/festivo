@@ -206,8 +206,12 @@ describe('Tell {client} (sc-37133)', () => {
     expect(message?.textContent).toContain('quinta-feira, 14 de novembro de 2030');
   });
 
-  it('offers Tell after a cancel, in place of the toast', async () => {
+  it('offers Tell after a cancel, in place of the toast, with the focus on it', async () => {
     signedIn();
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement) {
+      if (this.closest('[inert]') == null) focus.call(this);
+    });
     answering(ANA, 204, {
       ...ANA,
       consultations: [
@@ -220,6 +224,7 @@ describe('Tell {client} (sc-37133)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel consultation' }));
 
     const saved = await screen.findByRole('heading', { name: 'Consultation cancelled.' });
+    await waitFor(() => expect(document.activeElement).toBe(saved));
     const offer = saved.closest('aside')!;
     expect(within(offer).getByText('Let Ana Ferreira know it is cancelled.')).toBeTruthy();
     fireEvent.click(within(offer).getByRole('button', { name: 'Tell Ana Ferreira' }));
@@ -241,6 +246,69 @@ describe('Tell {client} (sc-37133)', () => {
     expect(
       screen.getByText('Opened from the notification: “Kemi Ojo moved a consultation”'),
     ).toBeTruthy();
+  });
+
+  it('arrives again when the notification is pressed while its enquiry is already open', async () => {
+    signedIn();
+    answering(ANA);
+    const router = createMemoryRouter(routes, { initialEntries: ['/app/enquiries/e1'] });
+    render(<RouterProvider router={router} />);
+    const tell = await screen.findByRole('button', { name: 'Tell Ana Ferreira' });
+    expect(tell.closest('li')?.classList.contains('is-lit')).toBe(false);
+
+    await router.navigate('/app/enquiries/e1?tell=c1', {
+      state: { notice: 'Kemi Ojo moved a consultation' },
+    });
+
+    await waitFor(() => expect(document.activeElement).toBe(tell));
+    expect(tell.closest('li')?.classList.contains('is-lit')).toBe(true);
+    expect(
+      screen.getByText('Opened from the notification: “Kemi Ojo moved a consultation”'),
+    ).toBeTruthy();
+  });
+
+  it('writes the moved time when the bell arrives over a page loaded before the move', async () => {
+    signedIn();
+    const moved: Enquiry = {
+      ...ANA,
+      consultations: [
+        HELD,
+        {
+          ...VIDEO,
+          startsAt: '2030-11-14T17:00:00Z',
+          endsAt: '2030-11-14T18:00:00Z',
+          told: 'changed',
+        },
+      ],
+    };
+    let reads = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      const read = path === '/api/orgs/org_1/enquiries/e1' && (init?.method ?? 'GET') === 'GET';
+      if (read) reads += 1;
+
+      return new Response(JSON.stringify(read ? (reads === 1 ? ANA : moved) : {}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    const router = createMemoryRouter(routes, { initialEntries: ['/app/enquiries/e1'] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('button', { name: 'Tell Ana Ferreira' });
+
+    await router.navigate('/app/enquiries/e1?tell=c1', {
+      state: { notice: 'Kemi Ojo moved a consultation' },
+    });
+
+    await waitFor(() =>
+      expect(document.activeElement?.closest('li')?.classList.contains('is-lit')).toBe(true),
+    );
+    expect(reads).toBe(2);
+    fireEvent.click(document.activeElement as HTMLElement);
+    const panel = await screen.findByRole('complementary', { name: 'Tell Ana Ferreira' });
+    const message = panel.querySelector('.tc-preview')?.textContent ?? '';
+    expect(message).toContain('17:00');
+    expect(message).not.toContain('15:00');
   });
 
   it('has each of the eleven messages and both subjects as whole sentences in all four languages', () => {

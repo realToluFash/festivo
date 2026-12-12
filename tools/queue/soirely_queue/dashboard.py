@@ -34,7 +34,17 @@ ASKED_MOST_BYTES = 64 << 10
 CONTROL_SECONDS = 180
 # What each control takes, and so all that is passed on to the machine that does it.
 CONTROLLED = {"/control": ("action", "role"), "/settings": ("changes", "revision"),
-              "/settings/undo": ("revision",)}
+              "/settings/undo": ("revision",), "/queue/order": ("role", "order"),
+              "/queue/add": ("role", "text", "story"), "/queue/drop": ("role", "id"),
+              "/terminal/open": ("session", "cols", "rows"), "/terminal/read": ("id", "after"),
+              "/terminal/write": ("id", "data"), "/terminal/resize": ("id", "cols", "rows"),
+              "/terminal/close": ("id",)}
+# The terminal the page draws a live session in: xterm.js, kept beside the page.
+STATIC = pathlib.Path(__file__).with_name("static")
+SERVED = {"/static/xterm/xterm.js": "text/javascript", "/static/xterm/xterm.css": "text/css",
+          "/static/xterm/addon-fit.js": "text/javascript"}
+# What a peer's page is read for through this one.
+READ = ("status.json", "session.json", "settings.json", "queue.json")
 
 
 def first_line(text):
@@ -458,7 +468,10 @@ class ControlDoor:
                                              for key in CONTROLLED[path]}).encode(),
                                  timeout=CONTROL_SECONDS)
         if status == 404 and not body.lstrip().startswith(b"{"):
-            return 404, {"error": too_old(name, "controls" if path == "/control" else "settings")}
+            return 404, {"error": too_old(name, "controls" if path == "/control" else
+                                          "queue controls" if path.startswith("/queue/")
+                                          else "terminal" if path.startswith("/terminal/")
+                                          else "settings")}
         status, said = relay((status, body))
         if "error" in said:
             said = dict(said, error=f"{name}: {said['error']}")
@@ -480,7 +493,7 @@ def named_here(host):
 def serve(read, port, open_page=True, say=print, session=lambda session_id: None,
           host=remote.LOOPBACK, secret=None, peers=dict, fetch=remote.fetch, config=dict,
           desk=None, post=remote.post, opener=logins.open_chrome, bridge=logins.bridge,
-          usage=None, control=None, settings=None):
+          usage=None, control=None, settings=None, queue=None):
     """Serves the page, `/status.json` and `/session.json?id=` until interrupted, and the same
     for each peer under `/m/<name>/`, read through `fetch`. A peer may also post its own
     reading to `/peer.json?from=<name>`. `read` returns a snapshot, which is
@@ -489,7 +502,10 @@ def serve(read, port, open_page=True, say=print, session=lambda session_id: None
     follows a Claude login, here or on a peer, through `LoginDoor`, and `usage`, when given,
     keeps each account's plan usage read behind the page. `/control` pauses, resumes, starts
     and stops, and `/settings` changes agents.json, through `control`, here or on a peer,
-    through `ControlDoor`; `settings` reads what `/settings.json` shows. Loopback needs no
+    through `ControlDoor`; `settings` reads what `/settings.json` shows. `queue` reads one
+    role's whole queue for `/queue.json?role=`, and `/queue/…` orders it, adds to it and
+    takes an added item back, through `control` like the rest, as `/terminal/…` opens, reads
+    and writes a live session's terminal. Loopback needs no
     token to read; anyone else does, and every control does, wherever it comes from. Each
     request has a thread of its own, so a peer that is slow to answer, or a connection left
     idle, holds only itself; the queue is read by one request at a time, and requests within
@@ -554,13 +570,13 @@ def serve(read, port, open_page=True, say=print, session=lambda session_id: None
             if path.startswith("/m/"):
                 name, _, rest = path[len("/m/"):].partition("/")
                 base = peers().get(urllib.parse.unquote(name))
-                if not base or rest not in ("status.json", "session.json", "settings.json"):
+                if not base or rest not in READ:
                     return self.send_error(404)
                 status, body = fetch(base, rest + (f"?{query}" if query else ""), secret)
-                if rest == "settings.json" and status == 404 \
+                if rest in ("settings.json", "queue.json") and status == 404 \
                         and not body.lstrip().startswith(b"{"):
                     body = json.dumps({"error": too_old(urllib.parse.unquote(name),
-                                                        "settings")}).encode()
+                                                        rest.split(".")[0])}).encode()
             elif path == "/status.json":
                 view = shared()
                 if "own=1" not in query.split("&"):
@@ -569,6 +585,9 @@ def serve(read, port, open_page=True, say=print, session=lambda session_id: None
                 body = json.dumps(view).encode()
             elif path == "/settings.json" and settings:
                 status, said = settings()
+                body = json.dumps(said).encode()
+            elif path == "/queue.json" and queue:
+                status, said = queue((urllib.parse.parse_qs(query).get("role") or [""])[0])
                 body = json.dumps(said).encode()
             elif path == "/session.json":
                 with reading:
@@ -581,6 +600,8 @@ def serve(read, port, open_page=True, say=print, session=lambda session_id: None
                 status, said = door.state((asked.get("machine") or [""])[0],
                                           (asked.get("id") or [""])[0])
                 body = json.dumps(said).encode()
+            elif path in SERVED:
+                body, kind = (STATIC / path[len("/static/"):]).read_bytes(), SERVED[path]
             elif path in ("/", "/index.html"):
                 body, kind = PAGE.read_bytes(), "text/html; charset=utf-8"
             else:

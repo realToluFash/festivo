@@ -90,6 +90,8 @@ export const LINK_STATES = [
   'code-wrong',
   'code-expired',
   'code-exhausted',
+  'code-text-fails',
+  'code-text-failed',
   'two-factor',
   'two-factor-no-email',
   'two-factor-blank',
@@ -155,6 +157,8 @@ export type LinkStart = {
   twoFactor: boolean;
   alternative?: boolean;
   providers?: readonly Provider[];
+  /** The first "Text it to me instead" does not get through; the next one does (sc-146027). */
+  textFails?: boolean;
 };
 
 export const refusedStep = (providers: readonly Provider[]): LinkStep => ({
@@ -184,6 +188,10 @@ export function linkStart(state: LinkState): LinkStart {
       return { step: code({ problem: 'expired', resend: 0 }), twoFactor: false };
     case 'code-exhausted':
       return { step: code({ problem: 'exhausted', resend: 0 }), twoFactor: false };
+    case 'code-text-fails':
+      return { step: code(), twoFactor: false, textFails: true };
+    case 'code-text-failed':
+      return { step: code({ textFailed: true }), twoFactor: false, textFails: true };
     case 'two-factor':
     case 'two-factor-no-email':
       return { step: freshTwoFactor(), twoFactor: true };
@@ -254,6 +262,11 @@ export const STAFF_SIGN_IN_PAGES: readonly { name: string; states: readonly Demo
       at('code-wrong', 'A wrong code'),
       at('code-expired', 'An expired code'),
       at('code-exhausted', 'The phone code, tried five times'),
+      at('code-text-fails', 'Text it to me instead does not get through: tap it'),
+      at(
+        'code-text-failed',
+        'Text it to me instead did not get through: the note, until the next tap',
+      ),
       at('two-factor', 'Two-factor next: Enter your code'),
       at('two-factor-no-email', 'Two-factor on an account with no email: the masked number'),
       at('two-factor-blank', 'Two-factor, left blank'),

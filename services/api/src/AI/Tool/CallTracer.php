@@ -17,10 +17,11 @@ final readonly class CallTracer
     {
     }
 
-    public function wasIssued(ToolScope $scope, string $sessionId, string $callId): bool
+    /** @return ?string the context of the turn that issued the call, as it was recorded; null when no turn did */
+    public function contextOf(ToolScope $scope, string $sessionId, string $callId): ?string
     {
         $query = $this->entityManager->createQueryBuilder()
-            ->select('1')
+            ->select('i.context')
             ->from(AssistantInteraction::class, 'i')
             ->where('i.actorType = :actor')
             ->andWhere('i.actorId = :user')
@@ -32,6 +33,7 @@ final readonly class CallTracer
             ->setParameter('session', $sessionId)
             ->setParameter('call', $callId)
             ->setParameter('organisation', $scope->organisationId, 'uuid')
+            ->orderBy('i.id', 'DESC')
             ->setMaxResults(1);
 
         if (null === $scope->eventId) {
@@ -40,7 +42,9 @@ final readonly class CallTracer
             $query->andWhere('i.eventId = :event')->setParameter('event', $scope->eventId, 'uuid');
         }
 
-        return [] !== $query->getQuery()->getScalarResult();
+        $context = $query->getQuery()->getScalarResult()[0]['context'] ?? null;
+
+        return \is_string($context) ? $context : null;
     }
 
     /** The interaction whose answer to this person, in this conversation and organisation, issued the call; a proposal accepted from it is audited against it (sc-3985). */

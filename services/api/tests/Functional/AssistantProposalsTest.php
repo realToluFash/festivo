@@ -187,6 +187,30 @@ final class AssistantProposalsTest extends ApiTestCase
         self::assertNull(self::service(AuditEntryView::class)->exported('en', $entry)[0]['assistant_proposed_in']);
     }
 
+    /** sc-3991: once the owner turns the assistant off, its proposal cannot be accepted; the same change by hand still can, and turning it back on lets the accept through. */
+    #[Test]
+    public function anAcceptNamingACallIsRefusedWhileTheAssistantIsOffAndTheSameChangeByHandIsNot(): void
+    {
+        $this->issueCall($this->eventTools());
+        $this->propose($this->eventTools(), [['eventId' => $this->eventId(), 'name' => 'Ada and Tunde']]);
+        $this->turnAssistant(false);
+
+        $body = $this->rename('Ada and Tunde', self::CALL);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::AssistantOff->type(), $body['type']);
+        self::assertSame('Ada’s Wedding', $this->reload($this->event)->getName(), 'nothing changed');
+
+        $this->rename('Ada and Tunde', null);
+        self::assertResponseIsSuccessful();
+        self::assertSame('Ada and Tunde', $this->reload($this->event)->getName());
+        self::assertNull($this->lastRename()->getAssistantProposedIn());
+
+        $this->turnAssistant(true);
+        $this->rename('Ada, Tunde and friends', self::CALL);
+        self::assertResponseIsSuccessful();
+    }
+
     #[Test]
     public function anAcceptNamingAnotherPersonsCallIsRefusedAndNothingChanges(): void
     {
@@ -299,6 +323,13 @@ final class AssistantProposalsTest extends ApiTestCase
         return $this->decode();
     }
 
+    private function turnAssistant(bool $on): void
+    {
+        $this->client->request('PUT', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/assistant', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['on' => $on]));
+
+        self::assertResponseIsSuccessful();
+    }
+
     /** @return array<string, mixed> */
     private function rename(string $name, ?string $callId): array
     {
@@ -316,7 +347,6 @@ final class AssistantProposalsTest extends ApiTestCase
             'context' => 'organiser',
             'sessionId' => $session,
             'messages' => [['role' => 'user', 'content' => '!tool get_event']],
-            'tools' => [['name' => 'get_event']],
         ]));
 
         self::assertResponseIsSuccessful();

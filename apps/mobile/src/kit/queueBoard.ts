@@ -44,6 +44,30 @@ export interface QueuePanel {
 
 export const QUEUE_PANEL: QueuePanel = { section: null, build: null, notice: null };
 
+export type ServiceMessage =
+  { kind: 'heartbeat' } | { kind: 'queue'; queue: SectionQueueRead } | { kind: 'read' };
+
+/** A queue change carries its queue whole and asks no read after it; a heartbeat asks nothing; any other message says to read again. */
+export function serviceMessage(data: string | null): ServiceMessage {
+  if (data == null) return { kind: 'read' };
+  let message: { type?: unknown; queue?: SectionQueueRead | null };
+  try {
+    message = JSON.parse(data) as typeof message;
+  } catch {
+    return { kind: 'read' };
+  }
+  if (message?.type === 'heartbeat') return { kind: 'heartbeat' };
+  if (message?.type === 'queue' && message.queue != null)
+    return { kind: 'queue', queue: message.queue };
+
+  return { kind: 'read' };
+}
+
+/** Nothing but Floor and Queue reads the queue: no other read on the service topic is asked for again by a queue change. */
+export function readAgainOn(data: string | null): boolean {
+  return serviceMessage(data).kind === 'read';
+}
+
 export function withQueue(board: QueueBoardRead, queue: SectionQueueRead): QueueBoardRead {
   return {
     ...board,
@@ -216,13 +240,20 @@ export function nameOfKey(t: TFunction, board: QueueBoardRead, key: string): str
 export function placeLine(t: TFunction, place: QueuePlaceRead): string {
   return [
     t('service.queue.servedOf', { served: place.course.served, count: place.course.due }),
+    place.course.choice > 0 ? t('service.queue.choice', { count: place.course.choice }) : '',
     place.toServe > 0 ? t('service.queue.toServe', { count: place.toServe }) : '',
     place.course.onTray > 0 ? t('service.queue.onTray', { count: place.course.onTray }) : '',
     place.course.kitchen > 0 ? t('service.queue.kitchen', { count: place.course.kitchen }) : '',
     place.owed > 0 ? t('service.queue.owedCount', { count: place.owed }) : '',
   ]
     .filter((part) => part !== '')
-    .join(' · ');
+    .map(keptWhole)
+    .join('\u00A0· ');
+}
+
+/** A narrow line wraps between counts, never inside one, and a wrapped line ends in the dot rather than starting with it. */
+function keptWhole(count: string): string {
+  return count.replaceAll(' ', '\u00A0');
 }
 
 export function tagWords(

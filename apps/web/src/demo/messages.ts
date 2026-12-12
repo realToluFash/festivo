@@ -13,8 +13,25 @@ import {
 import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
+import {
+  type Halt,
+  HW,
+  STOPPED_GROUP,
+  STOPPED_STATES,
+  caughtLine,
+  haltOf,
+  isStoppedState,
+} from './sendingStopped.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
-import { AW } from './automaticMessages.ts';
+import {
+  AUTO_STATE_WHAT,
+  type AutoStateName,
+  AW,
+  type Phone as BeforePhone,
+  SENT_WORDS,
+  beforeCredits,
+  seed as autoSeed,
+} from './automaticMessages.ts';
 import {
   type Audience,
   type Group,
@@ -97,6 +114,7 @@ import { NW } from './messagesNoticeWords.ts';
 import { smsEncoding } from './inviteSms.ts';
 import { type GuestLanguage, ORGANISATION_LANGUAGE } from './guests.ts';
 import type { DemoLink } from './settings.ts';
+import type { LeftOut } from './guestsRemind.ts';
 import type { Field, TellKind } from './messagesTell.ts';
 import { TELL_GROUP, TELL_STATES, isTellState } from './messagesTellStates.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
@@ -122,6 +140,22 @@ export const AUTO_SENT_STATES = [
   { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
   { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
 ] as const;
+
+/** sc-4329: the day's Before you come, opened from Done, at each way its SMS and WhatsApp can end. */
+export const BEFORE_SENT_STATES = [
+  { key: 'beforeSentHeld', name: 'Before you come, no credits at 10:00: 3 held, Add credits' },
+  { key: 'beforeSentTooLate', name: 'Before you come, the event started with none: 3 not sent' },
+  { key: 'beforeSentEmailOnly', name: 'Before you come by email only: 3 with no email address' },
+  {
+    key: 'beforeSentPartial',
+    name: 'Before you come, 34 credits at 10:00: all 12 reached, 2 held',
+  },
+] as const;
+
+export type BeforeSentKey = (typeof BEFORE_SENT_STATES)[number]['key'];
+
+const isBeforeSent = (state: string | null): state is BeforeSentKey =>
+  BEFORE_SENT_STATES.some((one) => one.key === state);
 
 /** sc-134137: the check while Soirely answers or when it refuses, and the countdown held while a Cancel is on its way. */
 export const SLOW_ANSWER_STATES = [
@@ -273,6 +307,8 @@ export const MESSAGE_STATES = [
   ...HELD_STATES,
   ...SLOW_ANSWER_STATES,
   ...NOT_CANCELLED_STATES,
+  ...BEFORE_SENT_STATES,
+  ...STOPPED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -297,6 +333,14 @@ export function messagesStateOf(raw: string | null): MessagesState | null {
 export const SAMPLE_EVENT = 'evt-wed-4';
 export const MESSAGES_AT = `/demo/events/${SAMPLE_EVENT}/messages`;
 
+const BYC_CARD_STATES: readonly AutoStateName[] = [
+  'bycEmailOnly',
+  'bycPaidOn',
+  'alreadyGone',
+  'alreadyGonePaid',
+  'beforeNobody',
+];
+
 export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Messages',
@@ -311,10 +355,12 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isChooseState(one.key) &&
         one.key !== 'notLoaded' &&
         !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
+        !isBeforeSent(one.key) &&
         !isBellState(one.key) &&
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
-        !isNotCancelledState(one.key),
+        !isNotCancelledState(one.key) &&
+        !isStoppedState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -367,6 +413,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         to: `${MESSAGES_AT}/automatic?state=viewOnly`,
         name: 'The card without messages.manage: On or Off, not pressable',
       },
+      ...BYC_CARD_STATES.map((state) => ({
+        to: `${MESSAGES_AT}/automatic?state=${state}`,
+        name: AUTO_STATE_WHAT[state],
+      })),
       ...AUTO_SENT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
     ],
   },
@@ -391,6 +441,20 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: NOT_CANCELLED_GROUP,
     states: NOT_CANCELLED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'Before you come, sent: who it reached (sc-4329)',
+    states: BEFORE_SENT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: STOPPED_GROUP,
+    states: STOPPED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -1093,7 +1157,9 @@ export type Kind =
   | 'optedOut'
   | 'skipped'
   | 'none'
-  | 'cant';
+  | 'cant'
+  | 'noEmail'
+  | 'stopped';
 export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
 export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms' | 'tellWhatsApp';
 
@@ -1101,6 +1167,7 @@ export interface Line {
   mark: Delivery;
   word: string;
   why?: string;
+  under?: string;
 }
 
 export interface Unreached {
@@ -1356,6 +1423,19 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
   ),
   person('joaquin', 'Joaquín Ruiz', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
   person('mei', 'Mei Lin Chen', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
+];
+
+/** sc-156159: texts still waiting for the morning when Soirely stopped the organisation's messages. */
+const caughtText: Line = {
+  mark: 'notsent',
+  word: `${MW.sms} · ${MW.notSent}`,
+  why: caughtLine(QUIET_UNTIL),
+};
+
+export const STOPPED_UNREACHED: readonly Unreached[] = [
+  ...PARKING_UNREACHED,
+  person('ngozi', 'Ngozi Umeh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
+  person('liam', 'Liam Walsh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
 ];
 
 const REASONS_REACHED: readonly Unreached[] = [
@@ -1647,6 +1727,201 @@ export function autoSentChannels(both: boolean): string {
   return both ? listed([MW.email, MW.sms]) : MW.email;
 }
 
+const BEFORE_PLAN = autoSeed('bycPaidOn').plan;
+
+type BeforeGuest = { name: string; email: boolean; phone: BeforePhone | null };
+
+/** sc-4329: the 12 coming, in the order they said Coming; their emails and phones are the plan's own coming guests'. */
+const BEFORE_NAMES = [
+  'Abena Mensah',
+  'Bruno Alves',
+  'Camille Dubois',
+  'Diego Torres',
+  'Hana Sato',
+  'Inês Duarte',
+  'Jana Weber',
+  'Kwame Mensah',
+  'Lucía Ortega',
+  'Joaquín Ruiz',
+  'Chidi Okeke',
+  'Mei Lin Chen',
+] as const;
+
+const BEFORE_COMING: readonly BeforeGuest[] = BEFORE_PLAN.guests
+  .filter((guest) => guest.answer === 'coming')
+  .map((guest, index) => ({
+    name: BEFORE_NAMES[index] ?? '',
+    email: guest.noEmail !== true,
+    phone: guest.phone ?? null,
+  }));
+
+/** The credits there were at 10:00 when some went: the three phone-only guests' 28 + 2 + 4, as the app's. */
+export const PARTIAL_CREDITS = 34;
+
+const paidWord = (phone: BeforePhone): string => (phone.by === 'sms' ? MW.sms : MW.whatsApp);
+const paidDelivered = (phone: BeforePhone): Line => ({
+  mark: 'delivered',
+  word: `${paidWord(phone)} · ${MW.delivered}`,
+  why: '10:01',
+});
+const paidHeld = (phone: BeforePhone): Line => ({
+  mark: 'held',
+  word: `${paidWord(phone)} · ${MW.held}`,
+  under: MW.heldNoCredits,
+});
+const paidTooLate = (phone: BeforePhone): Line => ({
+  mark: 'notsent',
+  word: `${paidWord(phone)} · ${MW.notSentTooLate}`,
+  under: MW.tooLateNoCredits,
+});
+const NOT_REACHED_NO_EMAIL: Line = { mark: 'none', word: MW.notReachedWord, why: MW.noEmail };
+
+/** The partial send's texts: the budget spent on guests with no email first, then in the order they said Coming, each at its own country's rate (the AC). */
+function partialTexts(): ReadonlyMap<string, Line> {
+  const left = { credits: PARTIAL_CREDITS };
+  const order = [
+    ...BEFORE_COMING.filter((one) => !one.email),
+    ...BEFORE_COMING.filter((one) => one.email),
+  ];
+  const texts = new Map<string, Line>();
+  for (const { name, phone } of order) {
+    if (phone == null) continue;
+    const cost = beforeCredits(BEFORE_PLAN, phone);
+    if (cost <= left.credits) {
+      left.credits -= cost;
+      texts.set(name, paidDelivered(phone));
+    } else texts.set(name, paidHeld(phone));
+  }
+
+  return texts;
+}
+
+const PARTIAL_TEXTS = partialTexts();
+
+function beforeLines(
+  key: BeforeSentKey,
+  index: number,
+  { name, email: emailed, phone }: BeforeGuest,
+): readonly Line[] {
+  const email = emailed ? [emailAt(index < 5 ? '10:00' : '10:01')] : [];
+
+  if (phone == null) return email;
+  switch (key) {
+    case 'beforeSentEmailOnly':
+      return email.length > 0 ? email : [NOT_REACHED_NO_EMAIL];
+    case 'beforeSentHeld':
+      return [...email, paidHeld(phone)];
+    case 'beforeSentTooLate':
+      return [...email, paidTooLate(phone)];
+    case 'beforeSentPartial': {
+      const text = PARTIAL_TEXTS.get(name);
+
+      return text == null ? email : [...email, text];
+    }
+  }
+}
+
+const BEFORE_MISSED: Record<BeforeSentKey, Kind> = {
+  beforeSentHeld: 'held',
+  beforeSentTooLate: 'notSent',
+  beforeSentEmailOnly: 'noEmail',
+  beforeSentPartial: 'held',
+};
+
+function beforeSent(key: BeforeSentKey): { unreached: Unreached[]; reached: Unreached[] } {
+  const people = BEFORE_COMING.map((one, index) => {
+    const { name } = one;
+    const lines = beforeLines(key, index, one);
+    const reached = lines.some((line) => line.mark === 'delivered');
+
+    return person(
+      `before${index}`,
+      name,
+      reached ? 'none' : BEFORE_MISSED[key],
+      lines.slice(0, -1),
+      [],
+      lines.at(-1),
+    );
+  }).sort((a, b) => byGuestName(a.name, b.name));
+
+  return {
+    unreached: people.filter((one) => one.kind !== 'none'),
+    reached: people.filter((one) => one.kind === 'none'),
+  };
+}
+
+/** sc-4329's Who it reached for the day's Before you come, as the spec's table names each state. */
+export const BEFORE_SENT: Readonly<
+  Record<BeforeSentKey, { unreached: Unreached[]; reached: Unreached[] }>
+> = {
+  beforeSentHeld: beforeSent('beforeSentHeld'),
+  beforeSentTooLate: beforeSent('beforeSentTooLate'),
+  beforeSentEmailOnly: beforeSent('beforeSentEmailOnly'),
+  beforeSentPartial: beforeSent('beforeSentPartial'),
+};
+
+type AutoSendOf = { autoBoth?: boolean | undefined; autoBefore?: BeforeSentKey | undefined };
+
+export interface AutoSendView {
+  title: string;
+  channels: string;
+  day: string;
+  at: string;
+  row: string;
+  what: string;
+  reach: Reach;
+  sum: string;
+  unreached: readonly Unreached[];
+  reached: readonly Unreached[];
+  inset: 'held' | 'tooLate' | null;
+}
+
+/** The automatic send the Messages state opens: a day's Reminders to answer, or a day's Before you come (sc-4329). */
+export function autoSendOf({ autoBoth, autoBefore }: AutoSendOf): AutoSendView {
+  if (autoBefore == null) {
+    const both = autoBoth === true;
+    const sent = autoSentOf(both);
+    const reach = autoSentReach(both);
+
+    return {
+      title: autoSentTitle(),
+      channels: autoSentChannels(both),
+      day: sent.day,
+      at: sent.at,
+      row: sent.row,
+      what: SENT_WORDS.what,
+      reach,
+      sum: filled(MW.reached, { count: reach.reached, total: reach.of }),
+      unreached: sent.unreached,
+      reached: sent.reached,
+      inset: null,
+    };
+  }
+
+  const sent = BEFORE_SENT[autoBefore];
+  const reach = reachFrom(BEFORE_COMING.length, 0, sent.unreached);
+
+  return {
+    title: filled(MW.automaticRow, { name: AW.before }),
+    channels:
+      autoBefore === 'beforeSentEmailOnly' ? MW.email : listed([MW.email, MW.sms, MW.whatsApp]),
+    day: 'Fri, Dec 18',
+    at: '10:00',
+    row: 'Dec 18',
+    what: AW.beforeWhen,
+    reach,
+    sum: reachLine(reach, filled(MW.reached, { count: reach.reached, total: reach.of })),
+    unreached: sent.unreached,
+    reached: sent.reached,
+    inset:
+      autoBefore === 'beforeSentTooLate'
+        ? 'tooLate'
+        : autoBefore === 'beforeSentEmailOnly'
+          ? null
+          : 'held',
+  };
+}
+
 export const INVITE_UNREACHED: readonly Unreached[] = [
   person(
     'joaquin',
@@ -1682,6 +1957,7 @@ export const SMS_FAILED: readonly Unreached[] = [
   smsFailed('mateo', 'Mateo García', failedWhy('30007')),
   smsFailed('lea', 'Léa Martin', failedWhy('other', '30008')),
   smsFailed('joao', 'João Santos', failedWhy('none')),
+  smsFailed('ngozi', 'Ngozi Eze', failedWhy('country')),
 ];
 
 /** Who a message just sent reached so far (sentReached): two in progress drawn, the rest counted. */
@@ -1809,9 +2085,11 @@ export const KIND_ORDER: readonly Kind[] = [
   'bounced',
   'failed',
   'notSent',
+  'stopped',
   'notConfirmed',
   'optedOut',
   'skipped',
+  'noEmail',
   'none',
   'cant',
 ];
@@ -1852,6 +2130,10 @@ export function legendWord(kind: 'reached' | Kind): string {
       return MW.legendNotSent;
     case 'cant':
       return MW.legendCantBeTold;
+    case 'noEmail':
+      return MW.legendNoEmail;
+    case 'stopped':
+      return HW.caughtGroup;
     default:
       return MW.legendNoEmailOrPhone;
   }
@@ -1883,6 +2165,10 @@ export function reachLine(
         return [many('noEmailOrPhoneCount', part.count)];
       case 'cant':
         return [many('cantBeToldCount', part.count)];
+      case 'noEmail':
+        return [many('noEmailCount', part.count)];
+      case 'stopped':
+        return [`${HW.caughtGroup} · ${part.count}`];
       default:
         return [];
     }
@@ -2225,6 +2511,8 @@ function baseOf(of: ReachedOf): readonly Unreached[] {
       return REASONS_UNREACHED;
     case 'invite':
       return INVITE_UNREACHED;
+    case 'stopped':
+      return STOPPED_UNREACHED;
     default:
       return SO_FAR.cant;
   }
@@ -2552,6 +2840,8 @@ export interface Draft {
   follows?: number | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused' | undefined;
+  /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
+  leftOut?: LeftOut & { to: Audience };
 }
 
 export interface Sched {
@@ -2569,6 +2859,8 @@ export interface Sched {
   paused?: boolean;
   /** sc-3963: Soirely cancelled it because its event finished first. */
   finished?: boolean;
+  /** sc-156159: Soirely cancelled it when it stopped the organisation's messages. */
+  stopped?: boolean;
 }
 
 export interface Answer {
@@ -2585,7 +2877,8 @@ export interface Answer {
   waits?: string;
 }
 
-export type ReachedOf = 'parking' | 'reasons' | 'invite' | 'receipts' | 'new' | WhatsAppInviteOf;
+export type ReachedOf =
+  'parking' | 'reasons' | 'invite' | 'receipts' | 'new' | 'stopped' | WhatsAppInviteOf;
 
 export type Pane =
   | { kind: 'idle' }
@@ -2640,6 +2933,11 @@ export interface Inbox {
   quietText?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  autoBefore?: BeforeSentKey;
+  /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
+  halt?: Halt;
+  /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
+  refused?: { at: string; count: number } | undefined;
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -2667,6 +2965,16 @@ export const SCHEDULED: Sched = {
   time: '09:00',
   cancelledAt: null,
 };
+
+/** sc-156159: a waiting message Soirely cancelled whole when it stopped Ire Events' messages. */
+export const STOPPED_CAUGHT = { cancelledAt: '09:20', cancelledBy: 'Soirely', stopped: true };
+
+export const STOPPED_SCHED: Sched = { ...SCHEDULED, ...STOPPED_CAUGHT };
+
+/** The stop cancels every message still waiting, so the page shows it caught as soon as it learns of the stop. */
+function caughtIfWaiting(one: Sched): Sched {
+  return one.cancelledAt == null && one.outcome == null ? { ...one, ...STOPPED_CAUGHT } : one;
+}
 
 /** sc-3963's waits and endings, as Messaging-B-Phone-More-2 draws them: paused before its time and after it, cancelled when the event finished, and too late 48 hours on. */
 export function schedOf(
@@ -2963,7 +3271,24 @@ function refusedSeed(base: Inbox, state: Parameters<typeof refusalSeedOf>[0]): I
   };
 }
 
+/** sc-156159: a stop the page knows has cancelled the scheduled message already. */
 export function seedOf(state: MessagesState | null): Inbox {
+  const seeded = stateSeedOf(state);
+
+  if (!isStoppedState(state)) return seeded;
+
+  const halt = haltOf(state);
+
+  return {
+    ...seeded,
+    halt,
+    scheds: halt.known
+      ? seeded.scheds.map((one) => (one.id === SCHEDULED.id ? STOPPED_SCHED : one))
+      : seeded.scheds,
+  };
+}
+
+function stateSeedOf(state: MessagesState | null): Inbox {
   const base: Inbox = {
     loading: false,
     present: ALL,
@@ -3059,6 +3384,11 @@ export function seedOf(state: MessagesState | null): Inbox {
       return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
     case 'automaticSentBoth':
       return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBoth: true };
+    case 'beforeSentHeld':
+    case 'beforeSentTooLate':
+    case 'beforeSentEmailOnly':
+    case 'beforeSentPartial':
+      return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBefore: state };
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
@@ -3112,8 +3442,18 @@ export function seedOf(state: MessagesState | null): Inbox {
       return { ...base, balance: 2, pane: open('lucia') };
     case 'noticeNotSent':
       return { ...base, balance: 2, heldTooLong: true, pane: open('lucia') };
+    case 'stoppedCaught':
+      return {
+        ...base,
+        pane: { kind: 'reached', of: 'stopped', thread: 'parking' },
+        scheds: [STOPPED_SCHED],
+      };
+    case 'stoppedWhole':
+      return { ...base, pane: open('sched'), scheds: [STOPPED_SCHED] };
     case 'to':
     case 'write':
+    case 'messagesStopped':
+    case 'stoppedAtSend':
       return compose(base, COMING, 'write');
     case 'preview':
       return compose(base, COMING, 'preview');
@@ -3349,7 +3689,7 @@ export function seedOf(state: MessagesState | null): Inbox {
 
       if (tap != null) return tapSeed(base, tap);
 
-      const invite = inviteSeedOf(state);
+      const invite = inviteSeedOf(state === 'inviteStopped' ? 'inviteWrite' : state);
 
       if (invite?.kind === 'draft') {
         const seeded: Inbox = {
@@ -3625,14 +3965,14 @@ export function cancelledWords(sched: Sched): string {
 }
 
 /** A day's Reminders to answer (sc-3974, #108088): a sent message with no host-written subject, so its title is [en]'s `Automatic · {name}`; never tagged, so never in Needs you. */
-export function autoSentRow(both = false): Row {
-  const reach = autoSentReach(both);
+export function autoSentRow(inbox: AutoSendOf = {}): Row {
+  const send = autoSendOf(inbox);
 
   return {
     id: 'auto',
-    title: autoSentTitle(),
-    line: `${autoSentChannels(both)} · ${filled(MW.reached, { count: reach.reached, total: reach.of })}`,
-    when: AUTO_SENT.row,
+    title: send.title,
+    line: `${send.channels} · ${filled(MW.reached, { count: send.reach.reached, total: send.reach.of })}`,
+    when: send.row,
     lead: { kind: 'auto' },
     tag: null,
     fresh: false,
@@ -3644,6 +3984,14 @@ export function autoSentTitle(): string {
 }
 
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
+  if (sched.stopped === true)
+    return manyRow(
+      sched.id,
+      outTitle(sched),
+      `${toLine(sched.to, groups)} · ${dayWords(sched.day)}, ${sched.time}`,
+      '',
+      { kind: 'ended', word: HW.rowStatus },
+    );
   if (sched.cancelledAt != null)
     return manyRow(
       sched.id,
@@ -3682,7 +4030,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
   if (isSentTo(id)) return sentToRow(id, groups);
-  if (id === 'auto') return autoSentRow(inbox.autoBoth === true);
+  if (id === 'auto') return autoSentRow(inbox);
 
   const outs = outsIn(inbox, id);
   const last = outs.at(-1);
@@ -3855,7 +4203,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     ),
   );
   if (here('parking') && inbox.unreached.length === 0) done.push(rowOf(inbox, 'parking', groups));
-  if (here('auto')) done.push(autoSentRow(inbox.autoBoth === true));
+  if (here('auto')) done.push(autoSentRow(inbox));
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));
 
   return {
@@ -3947,7 +4295,9 @@ export type Change =
   | { kind: 'resched'; id: ConvoId; sched: Partial<Sched> }
   | { kind: 'sendNow'; id: ConvoId }
   | { kind: 'stop'; id: GuestId; stop: Stop }
-  | { kind: 'letWrite'; id: GuestId };
+  | { kind: 'letWrite'; id: GuestId }
+  | { kind: 'halted'; halt: Halt; refusedAt: string | null }
+  | { kind: 'unrefused'; at: string };
 
 function lastAt(outs: readonly Out[], stage: Stage): number {
   for (let at = outs.length - 1; at >= 0; at -= 1) if (outs[at]?.stage === stage) return at;
@@ -4073,6 +4423,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         pane: { kind: 'convo', id: change.id },
         cancelled: false,
+        refused: undefined,
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };
     case 'idle':
@@ -4129,7 +4480,26 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         },
       };
     case 'compose':
-      return { ...inbox, pane: { kind: 'compose' }, draft: change.draft, cancelled: false };
+      return {
+        ...inbox,
+        pane: { kind: 'compose' },
+        draft: change.draft,
+        cancelled: false,
+        refused: undefined,
+      };
+    case 'unrefused':
+      return inbox.refused?.at === change.at ? { ...inbox, refused: undefined } : inbox;
+    case 'halted': {
+      const at = change.refusedAt;
+      const was = inbox.refused?.at === at ? inbox.refused.count : 0;
+
+      return {
+        ...inbox,
+        halt: change.halt,
+        refused: at == null ? inbox.refused : { at, count: was + 1 },
+        scheds: change.halt.known ? inbox.scheds.map(caughtIfWaiting) : inbox.scheds,
+      };
+    }
     case 'draft':
       return inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, ...change.draft } };
     case 'go': {

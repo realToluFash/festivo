@@ -1,8 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Box, CHIP_LINE, chipBox, crosses, cuts, segmentsOf, sized } from './printFeatures.ts';
-import { denseHall, middlePillarHall, partedHall } from './printKeyPlans.ts';
-import { type PartPage, type Parts, matchBox, partsLayout } from './printParts.ts';
+import {
+  type Box,
+  CHIP_LINE,
+  chipBox,
+  crosses,
+  cuts,
+  furnitureOf,
+  grown,
+  segmentsOf,
+  sized,
+  textWidth,
+} from './printFeatures.ts';
+import { cutHall, denseHall, middlePillarHall, partedHall } from './printKeyPlans.ts';
+import {
+  type PartPage,
+  type Parts,
+  MATCH_PT,
+  matchBox,
+  matchesOf,
+  partsLayout,
+} from './printParts.ts';
 import type { Feature } from './roomFeatures.ts';
 
 const A4 = [842, 595] as const;
@@ -145,4 +163,55 @@ describe('a part page names the features it draws (sc-145401)', () => {
       expect(one.greyFeatures).toEqual([]);
     }
   });
+});
+
+describe('a match line’s name on the two-tables-on-a-cut plan, at each language’s width (sc-149337)', () => {
+  const plan = cutHall();
+  const parts = laid(partsLayout(plan, A4));
+  /** The demo prints its English words (seatingWords.ts); these are the widths the product's es, fr and pt names take. */
+  const words = [
+    ['en', 'Part'],
+    ['es', 'Parte'],
+    ['fr', 'Partie'],
+    ['pt', 'Parte'],
+  ] as const;
+
+  it.each(words)(
+    'places every name in %s clear of the references and their lines, so the 2 × 2 grid holds',
+    (_, word) => {
+      const named = (letter: string) => `${word} ${letter}`;
+
+      expect(parts.grid).toEqual([2, 2]);
+      for (const one of parts.pages) {
+        const solids = furnitureOf({ ...plan, items: one.own }, one.fit);
+        const matches = matchesOf(one.cell, 2, 2, one.part, solids, one.refs, named);
+
+        expect(matches).not.toBeNull();
+        for (const match of matches!) {
+          const half = (textWidth(named(match.letter), MATCH_PT) * 1.04) / 2 + 2;
+          const box = grown(
+            match.label.turn === 0
+              ? {
+                  x0: match.label.x - half,
+                  y0: match.label.y - MATCH_PT / 2,
+                  x1: match.label.x + half,
+                  y1: match.label.y + MATCH_PT / 2,
+                }
+              : {
+                  x0: match.label.x - MATCH_PT / 2,
+                  y0: match.label.y - half,
+                  x1: match.label.x + MATCH_PT / 2,
+                  y1: match.label.y + half,
+                },
+            1,
+          );
+
+          expect(one.refs.some((ref) => crosses(box, ref.box))).toBe(false);
+          expect(
+            one.refs.some((ref) => segmentsOf(ref.leader).some((line) => cuts(line, box))),
+          ).toBe(false);
+        }
+      }
+    },
+  );
 });

@@ -1,0 +1,45 @@
+# sc-31228 (qa7): the Calendar month and its subscribe panel with the iPad on its side, for the white outlined chip at 1194 across. It presses Today first, as the Calendar reopens on the month last viewed.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      id: calendar.month
+    timeout: 30000
+- tapOn:
+    id: calendar.today
+- waitForAnimationToEnd
+- assertVisible:
+    id: calendar.month
+- takeScreenshot: calendar-top
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    id: calendar.month
+- takeScreenshot: calendar-foot
+- scrollUntilVisible:
+    element:
+      id: calendarFeed.open
+    direction: UP
+- tapOn:
+    id: calendarFeed.open
+- extendedWaitUntil:
+    visible:
+      id: calendarFeed.sheet
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: calendarFeed.sheet
+- takeScreenshot: feed-top
+- scrollUntilVisible:
+    element: '{{t:calendarFeed.inConsultations}}'
+    direction: DOWN
+- assertVisible: '{{t:calendarFeed.inConsultations}}'
+- scrollUntilVisible:
+    element: '{{t:calendarFeed.outClients}}'
+    direction: DOWN
+- assertVisible: '{{t:calendarFeed.outClients}}'
+- waitForAnimationToEnd
+- takeScreenshot: feed-foot
+- setOrientation: PORTRAIT

@@ -136,6 +136,8 @@
 }
 
 .enq-page {
+  --enqColumn: 720px;
+
   gap: var(--spaceXl);
 }
 
@@ -196,7 +198,7 @@
 
 .enq-split {
   display: grid;
-  grid-template-columns: minmax(0, 720px);
+  grid-template-columns: minmax(0, var(--enqColumn));
   gap: var(--space3xl);
   align-items: start;
 }
@@ -381,9 +383,24 @@ button.enq-lose:hover {
   border: 0;
 }
 
+.enq-page .con-read-only,
+.enq-head ~ .ev-notice {
+  max-width: var(--enqColumn);
+}
+
 .enq-why legend {
   padding: 0;
   margin-bottom: var(--spaceXs);
+}
+
+@media (width > 70rem) {
+  .enq-split.is-docked:has(> .con-panel) {
+    grid-template-columns: minmax(0, var(--evLeft)) minmax(0, 400px);
+  }
+
+  .enq-split > .con-panel {
+    width: auto;
+  }
 }
 
 @media (40rem < width <= 70rem) {

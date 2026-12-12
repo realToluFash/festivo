@@ -154,6 +154,15 @@ describe('the demo’s states', () => {
   it('opens every state', () => {
     for (const state of BRIEFING_STATES) expect(briefingStart(state).title).not.toBe('');
   });
+
+  it('opens Edit the rules with Save changes refused only in rulesFailed (sc-138190)', () => {
+    expect(briefingStart('rulesFailed')).toMatchObject({
+      side: { kind: 'rules', editing: true },
+      saveFails: true,
+    });
+    const failing = BRIEFING_STATES.filter((state) => briefingStart(state).saveFails);
+    expect(failing).toEqual(['rulesFailed']);
+  });
 });
 
 describe('the check’s lines', () => {

@@ -6,6 +6,7 @@ import {
   type AreaLinkState,
   type Load,
   LOAD_MS,
+  WORKING_IN,
   answerOf,
   eventOrgOf,
   moveOf,
@@ -70,7 +71,7 @@ export function EventLinkPage({
       area={area}
       messages={state === 'refused' ? 'forbidden' : null}
       opened={opened}
-      linked={load === 'loaded'}
+      linked={load === 'loaded' && eventOrgOf(state) !== WORKING_IN}
     />
   );
 }

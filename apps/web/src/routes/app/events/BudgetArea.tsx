@@ -70,6 +70,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import {
   budgetWords,
+  cardFigure,
   NOTE_MAX,
   WHAT_MAX,
   basisLine,
@@ -1176,6 +1177,7 @@ function SummaryCard({
           figure: money(perHead.amount),
           sub: t('budget.coming', { count: perHead.heads }),
         };
+  const figure = cardFigure(t, budget, locale);
   const whole = budget.ceiling.whole;
   const pairs = [
     pair(t('budget.perHeadSettled'), budget.perHead.confirmed),
@@ -1201,10 +1203,8 @@ function SummaryCard({
         </ul>
       )}
       <p className="bt-head">{t('budget.willCost')}</p>
-      <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>
-        {t('budget.range', { low: money(budget.confirmed), high: money(budget.potential) })}
-      </p>
-      <OnCard>{t('budget.rangeLine')}</OnCard>
+      <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>{figure.figure}</p>
+      <OnCard>{figure.line}</OnCard>
       <dl className={washed ? 'bt-pairs is-washed' : 'bt-pairs'}>
         {pairs.map((one) => (
           <div key={one.label} className="bt-pair">

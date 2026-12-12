@@ -11,12 +11,13 @@ import {
   heldCounts,
   heldOwnersOf,
 } from './messagesHeld.ts';
-import { DeliveryMark, LeadMark } from './MessagesParts.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
+import { LeadMark } from './MessagesParts.tsx';
 import { Head } from './MessagesThread.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import './messagesHeld.css';
 
-const BILLING_AT = '/demo/settings/plan-and-billing';
+export const BILLING_AT = '/demo/settings/plan-and-billing';
 
 /** Waiting for credits, pinned under Automatic messages while anything waits (sc-3932); not a conversation, so J and K skip it. */
 export function HeldRow({

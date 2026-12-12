@@ -1,7 +1,16 @@
-import { type NightTrack, type NightView, timeSlot, visibleLength } from '@soirely/domain';
+import { type QueuedPress, type Schedule, withPresses } from '@soirely/api-client';
+import {
+  type NightTrack,
+  type NightView,
+  nightView,
+  timeSlot,
+  tracksOf,
+  visibleLength,
+  zonedAt,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import type { NightShownItem } from './night.ts';
+import { type NightShownItem, nightItemsOf } from './night.ts';
 
 /** The longest title the card shows whole; a longer one keeps its first 39 and "…", counted as the title field counts. */
 export const CARD_TITLE_MAX = 40;
@@ -63,4 +72,35 @@ export function runOfShowCardOf(
       : t('runOfShowCard.asOf', asOf);
 
   return { title, lines: [nowLine, nextLine, asOfLine] };
+}
+
+export interface PressedCard {
+  track: NightTrack<NightShownItem>;
+  view: NightView<NightShownItem>;
+  asOf: string;
+  ends: boolean;
+}
+
+/** This device's cards for the tracks it pressed on: an earlier day's too once nothing on it is Now, as of the newest press still waiting, or of the moment once none is. A card that `ends` its track is its last: the track is no longer carded after it. */
+export function pressedCardsOf(
+  schedule: Schedule,
+  waiting: readonly QueuedPress[],
+  keys: Iterable<string>,
+  moment: Date,
+): PressedCard[] {
+  const newest = waiting.reduce<number | null>(
+    (latest, press) => Math.max(latest ?? 0, Date.parse(press.pressedAt)),
+    null,
+  );
+  const asOf = zonedAt(newest == null ? moment : new Date(newest), schedule.timeZone);
+  const tracks = tracksOf(nightItemsOf(withPresses(schedule, waiting)));
+
+  return [...keys].flatMap((key) => {
+    const track = tracks.find((one) => one.key === key);
+
+    if (track == null) return [];
+    const view = nightView(track, asOf, schedule.timeZone);
+
+    return [{ track, view, asOf, ends: view.now == null && view.next == null }];
+  });
 }

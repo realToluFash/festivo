@@ -53,6 +53,8 @@ import {
 } from '../components/SettingsParts.tsx';
 import { useLater } from '../useLater.ts';
 import { ZonePicker } from './ZonePicker.tsx';
+import { changeLine } from './notAvailable.ts';
+import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 
 function focusSoon(find: () => HTMLElement | null | undefined, tries = 5): void {
   window.requestAnimationFrame(() => {
@@ -89,8 +91,11 @@ export function DetailsDialog({
   const contactWrong = opening?.contactWrong ?? false;
   const [values, setValues] = useState<OrganisationDetails>(() => ({
     ...saved,
+    countryCode: opening?.country?.chosen ?? saved.countryCode,
     contactAddress: contactWrong ? MALFORMED_CONTACT : saved.contactAddress,
   }));
+  const [countryChosen, setCountryChosen] = useState(false);
+  const countryLine = changeLine(saved.countryCode, values.countryCode);
   const [errors, setErrors] = useState<Partial<Record<OrganisationField, string>>>(() =>
     contactWrong ? { contactAddress: W.contactInvalid } : {},
   );
@@ -100,6 +105,7 @@ export function DetailsDialog({
   const [asking, setAsking] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const contactRef = useRef<HTMLInputElement>(null);
+  const countryRef = useRef<HTMLButtonElement>(null);
   const none = useRef<HTMLElement>(null);
   const rows = useRef<Partial<Record<Picked, HTMLButtonElement | null>>>({});
   const changes = changeCount(saved, values);
@@ -114,6 +120,7 @@ export function DetailsDialog({
     const found = detailProblems(values);
     setErrors(found);
     if (found.name != null) return nameRef.current?.focus();
+    if (countryLine != null) return countryRef.current?.focus();
     if (found.contactAddress != null) return contactRef.current?.focus();
 
     setSaving(true);
@@ -129,20 +136,23 @@ export function DetailsDialog({
     setPicking(null);
     setZoneStart(null);
     if (code != null) setValues((now) => ({ ...now, [field]: code }));
+    if (code != null && field === 'countryCode') setCountryChosen(true);
     focusSoon(() => rows.current[field]);
   }
 
-  const pickerRow = (field: Picked) => {
+  const pickerRow = (field: Picked, line: string | null = null) => {
     const chosen = choiceName(field, values[field]);
 
     return (
       <button
         ref={(row) => {
           rows.current[field] = row;
+          if (field === 'countryCode') countryRef.current = row;
         }}
         type="button"
-        className="desk-row is-plain"
+        className={line == null ? 'desk-row is-plain' : 'desk-row is-plain is-wrong'}
         aria-label={`${W[field]}, ${chosen}`}
+        aria-describedby={line == null ? undefined : 'country-not-available'}
         onClick={() => setPicking(field)}
       >
         <RowWords title={chosen} lines={[W[field]]} />
@@ -157,7 +167,7 @@ export function DetailsDialog({
         title={W.editTitle}
         verb={saving ? W.saving : W.save}
         on={changes > 0 && !saving}
-        first={contactWrong ? contactRef : none}
+        first={contactWrong ? contactRef : opening?.country?.pressed === true ? countryRef : none}
         onDismiss={() => (changes > 0 ? setAsking(true) : onClose())}
         onConfirm={save}
       >
@@ -170,7 +180,16 @@ export function DetailsDialog({
             error={errors.name ?? null}
             onChange={(value) => typed('name', value)}
           />
-          {pickerRow('countryCode')}
+          <div>
+            {pickerRow('countryCode', countryLine)}
+            {countryLine != null && (
+              <NotAvailableLine
+                id="country-not-available"
+                line={countryLine}
+                announce={countryChosen}
+              />
+            )}
+          </div>
           <Field
             label={W.contactAddress}
             value={values.contactAddress}

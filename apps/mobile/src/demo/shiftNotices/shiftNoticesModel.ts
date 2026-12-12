@@ -34,6 +34,7 @@ export const NOW_AT = '19:40';
 export const GOES_AT = '19:55';
 export const NO_CREDITS = 'no credits left';
 export const CARRIER_REFUSED = 'the carrier refused the number';
+export const NO_COUNTRY_PRICE = 'texts cannot be sent to this country';
 
 const plural = (n: number, one: string, other: string) =>
   (n === 1 ? one : other).replace('{count}', String(n));
@@ -646,6 +647,15 @@ const STATES = {
       }),
       balance: 0,
     }),
+  no_country_price: () =>
+    start({
+      title: 'No price for the number’s country',
+      what: 'Kelechi reads Not delivered: texts cannot be sent to this country. beside Copy link; Send again stays; the credits do not move',
+      people: edited({
+        ...LIST,
+        kelechi: { brief: 'changed', notice: { kind: 'failed', reason: NO_COUNTRY_PRICE } },
+      }),
+    }),
   cost_short: () =>
     start({
       title: 'Credits short, billing.manage',
@@ -759,6 +769,7 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     draft: null,
     cut: false,
     saved: false,
+    saveFails: false,
     copy: 'works',
     busy: null,
     missed: null,
@@ -770,6 +781,7 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     sendFails: false,
     quiet: false,
     result: null,
+    soirelyStop: null,
   };
 }
 

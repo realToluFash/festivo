@@ -10,6 +10,7 @@ import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { PATHS } from '../service/HowItsGoingParts.tsx';
 import {
   LEAD,
   type QueueState,
@@ -78,8 +79,8 @@ export function WaiterNext({ first }: { first: QueueState }) {
         </Text>
         {s.line !== '' && (
           <View style={styles.line} testID="next.line">
-            <Glyph paths={['M5 12h14', 'm12 5 7 7-7 7']} ink={tokens.colorAccentText} side={15} />
-            <Text size={15} weight="semibold" style={[styles.accent, styles.grow]}>
+            <Glyph paths={PATHS.person} ink={tokens.colorAccentText} side={18} />
+            <Text size={15} weight="semibold" style={styles.grow}>
               {s.line}
             </Text>
           </View>
@@ -272,10 +273,12 @@ const styles = StyleSheet.create({
   line: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceXs,
-    padding: tokens.spaceMd,
+    gap: 10,
+    padding: tokens.spaceLg,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAccentTint,
+    borderWidth: 1,
+    borderColor: tokens.colorAccentTintBorder,
   },
   floorRow: {
     flexDirection: 'row',

@@ -99,6 +99,7 @@ import {
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
+import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
@@ -115,9 +116,16 @@ import {
   touched,
 } from './selection.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { startOf } from './assistantPanel.ts';
+import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
+import { seatStateOf, tableProposedWords } from './seatAssist.ts';
+import { seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
+import { LayoutAsk, LayoutPreview } from './SeatingLayouts.tsx';
+import { LW } from './seatingLayouts.ts';
 import './seating.css';
 
 const SAVE_MS = 700;
@@ -140,8 +148,14 @@ export function SeatingPage() {
 function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) {
   const [event] = useState(() => sampleEvent(id));
   const state = seatingStateOf(raw);
+  const [seat] = useState(() => {
+    const one = seatStateOf(raw);
+
+    return one == null ? null : seatSeedOf(one);
+  });
+  const [api, setApi] = useState<SeatingApi | null>(null);
   const [first] = useState<Ui>(() => {
-    const seeded = seedOf(seatingStateOf(raw));
+    const seeded = seat?.ui ?? seedOf(seatingStateOf(raw));
 
     return event?.id === EVENT_ID
       ? seeded
@@ -166,7 +180,7 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
     );
   const named = crumbOf(state, event.name);
 
-  return (
+  const page = (
     <KeptArea eventId={event.id} area="seating" at={clockWords(clockOf(null), event.timeZone)}>
       <EventsShell
         renderSide={(tell, covered) => (
@@ -179,10 +193,40 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
             waiting={event.id === EVENT_ID ? waitingLine(keptInbox()) : null}
           />
         )}
+        renderAside={
+          seat == null
+            ? undefined
+            : (tell, covered) =>
+                api == null ? null : (
+                  <SeatingContext value={api}>
+                    <SeatAside
+                      start={seat.start}
+                      eventName={event.name}
+                      tell={tell}
+                      inert={covered}
+                    />
+                  </SeatingContext>
+                )
+        }
       >
-        {(tell) => <Seating first={first} event={event} named={named} tell={tell} />}
+        {(tell) => (
+          <Seating
+            first={first}
+            event={event}
+            named={named}
+            tell={tell}
+            onApi={seat == null ? undefined : setApi}
+          />
+        )}
       </EventsShell>
     </KeptArea>
+  );
+
+  /** sc-3993: Seating with sc-3982's panel open beside it, the panel reading the plan the page holds. */
+  return seat == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf('empty')}>{page}</AssistantProvider>
   );
 }
 
@@ -499,20 +543,24 @@ function Seating({
   event,
   named,
   tell,
+  onApi,
 }: {
   first: Ui;
   event: SampleEvent;
   named: Named;
   tell: Tell;
+  /** sc-3993: hands the plan to the assistant panel beside the page. */
+  onApi?: ((api: SeatingApi) => void) | undefined;
 }) {
   const [ui, setUi] = useState<Ui>(first);
   const [setCanvas, size] = useSize();
   const [setFloat, cover] = useCover();
   const [setChoose, chooseBottom] = useChooseBottom();
   const [setBanner, bannerBox] = useCover();
+  const canvas = useRef<HTMLDivElement | null>(null);
+  const [setTools, tools] = useTools();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
-  const canvas = useRef<HTMLDivElement | null>(null);
   const press = useRef<Press | null>(null);
   const held = useRef<string | null>(null);
   const spaceHeld = useRef(false);
@@ -560,8 +608,9 @@ function Seating({
     (node: HTMLDivElement | null) => {
       canvas.current = node;
       setCanvas(node);
+      setTools(node);
     },
-    [setCanvas],
+    [setCanvas, setTools],
   );
 
   useEffect(() => {
@@ -1658,7 +1707,7 @@ function Seating({
       },
       tip: {
         at: [item.x + (round ? (change.d ?? 0) / 2 : (width ?? 0) / 2), item.y],
-        words: say(SW.tipWidth, { n: width ?? 0 }),
+        words: say(round ? SW.tipDiameter : SW.tipWidth, { n: width ?? 0 }),
       },
     }));
   }
@@ -1938,16 +1987,7 @@ function Seating({
       },
       size.w,
       size.h,
-      [...node.querySelectorAll('.st-float')].map((bar) => {
-        const on = bar.getBoundingClientRect();
-
-        return {
-          x0: on.left - box.left,
-          y0: on.top - box.top,
-          x1: on.right - box.left,
-          y1: on.bottom - box.top,
-        };
-      }),
+      floatBoxes(node),
     );
 
     if (dx === 0 && dy === 0) return;
@@ -2061,6 +2101,7 @@ function Seating({
         ? (ui.chosen[0] ?? null)
         : null,
     chair: ui.chair,
+    proposedWords: tableProposedWords(ui),
     picking: ui.picked != null,
     label: ui.picked != null ? ui.chairLabel : null,
     notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),
@@ -2135,6 +2176,7 @@ function Seating({
         <SeatingCrumb id={event.id} named={named} />
         <PlanSummary />
         <Presence />
+        <AssistantButton />
         <DemoBell tell={tell} />
       </header>
     </>
@@ -2175,10 +2217,10 @@ function Seating({
         </div>
       </div>
     );
-  else if (room == null && ui.panel?.kind !== 'start')
+  else if (room == null && ui.panel?.kind !== 'start' && ui.panel?.kind !== 'fromLayout')
     main = (
       <div className="st-main is-none">
-        <div className="st-no-plan">
+        <div className="st-no-plan lay-no-plan">
           <section className="desk-card st-plan-card">
             <span className={`st-card-mesh today-cover is-${event.mesh}`} aria-hidden="true" />
             <span className="st-card-scrim" aria-hidden="true" />
@@ -2196,6 +2238,19 @@ function Seating({
                       ...now,
                       panel: { kind: 'start' },
                       start: { name: 'Main hall', width: '', length: '', errors: {} },
+                    }))
+                  }
+                />
+              )}
+              {!ui.readOnly && (
+                <CardStep
+                  label={LW.startFrom}
+                  onClick={() =>
+                    set((now) => ({
+                      ...now,
+                      panel: { kind: 'fromLayout' },
+                      tab: 'arrange',
+                      lay: { ...now.lay, chosen: null, chooseError: false, conflict: false },
                     }))
                   }
                 />
@@ -2253,7 +2308,11 @@ function Seating({
           )}
           {ui.view === 'plan' ? (
             room == null ? (
-              <StartPreview w={size.w} h={size.h} />
+              ui.panel?.kind === 'fromLayout' ? (
+                <LayoutPreview />
+              ) : (
+                <StartPreview w={size.w} h={size.h} />
+              )
             ) : (
               <RoomDrawing
                 width={size.w}
@@ -2273,6 +2332,7 @@ function Seating({
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                tools={tools}
                 banner={
                   ui.bar?.at === 'floor' && (ui.plan.features ?? []).length > 0 && bannerBox != null
                     ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
@@ -2308,6 +2368,7 @@ function Seating({
                   {ui.pop != null && <PopOver pop={ui.pop} inline />}
                 </div>
               )}
+              {ui.view === 'list' && <ProposedBanner />}
               {ui.view === 'tables' ? <TablesView /> : <ListView />}
             </div>
           )}
@@ -2407,6 +2468,8 @@ function Seating({
         <SeatingPanel />
       </div>
     );
+
+  useEffect(() => onApi?.(api), [api, onApi]);
 
   return (
     <SeatingContext value={api}>
@@ -2673,6 +2736,7 @@ function MessageBar({
                         plan: now.undo.plan,
                         tray: now.undo.tray,
                         auto: now.undo.auto ?? now.auto,
+                        assist: now.undo.assist === undefined ? now.assist : now.undo.assist,
                         chosen: now.undo.chosen ?? now.chosen,
                         undo: null,
                         bar: kept ? { kind: 'undo', words: SW.undone } : null,
@@ -3038,6 +3102,7 @@ function Asking() {
   if (asking == null) return null;
   const keep = () => set((now) => ({ ...now, asking: null }));
 
+  if (asking.kind === 'deleteLayout') return <LayoutAsk id={asking.id} />;
   if (asking.kind === 'deletePlan')
     return (
       <Ask

@@ -146,7 +146,7 @@ export function offsetKeepingStatus({
   return Math.max(0, Math.min(Math.max(offset, fieldShown), status));
 }
 
-/** Where the step goes back to after a character is typed, from what the rule asks measured from the top, so a scroll offset not yet reported cannot stand in for it; null where it cannot tell. */
-export function restAfterTyping(fromTop: LiftFromTop): number | null {
+/** Where the step goes back to after a character is typed or the phone turns, from what the rule asks measured from the top, so a scroll offset not yet reported cannot stand in for it; null where it cannot tell. */
+export function restingOffset(fromTop: LiftFromTop): number | null {
   return fromTop === 'stays' ? 0 : fromTop;
 }

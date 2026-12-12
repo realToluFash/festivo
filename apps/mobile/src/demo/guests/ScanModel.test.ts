@@ -5,6 +5,7 @@ import { W, say } from './GuestsWords.ts';
 import {
   SCAN_STATES,
   isOffline,
+  lineOf,
   nextRead,
   readOf,
   resultOf,
@@ -46,6 +47,17 @@ describe('the scanner’s states, as guests-a-spec §19 names them', () => {
     const twice = resultOf('alreadyArrived');
     expect(twice?.kind === 'guest' && twice.twice).toBe(true);
     expect(twice?.kind === 'guest' && twice.people[0]?.arrivedAt).toBe('18:12');
+  });
+
+  it('reads a scanned guest as the door’s row: only Not coming keeps its reply date', () => {
+    const lead = (state: 'valid' | 'notComingNow') => {
+      const read = resultOf(state);
+      return read?.kind === 'guest' ? read.people[0] : undefined;
+    };
+    const coming = lead('valid');
+    const notComing = lead('notComingNow');
+    expect(coming && lineOf(coming, 'en', false)).toBe('Coming');
+    expect(notComing && lineOf(notComing, 'en', false)).toBe('Not coming · replied Oct 20');
   });
 
   it('gives one answer for any code not on the list, online or offline', () => {

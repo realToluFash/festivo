@@ -36,7 +36,7 @@ final readonly class FeatureChips
 
     private const float STEP = 6.0;
 
-    private const array RINGS = [3.0, 22.0, 44.0];
+    public const array RINGS = [3.0, 22.0, 44.0];
 
     private const float BAND_GAP = 4.0;
 
@@ -113,7 +113,7 @@ final readonly class FeatureChips
     /** @return list<Chip> one per feature, in the features' order: first every name on or just beside its feature, never over a wheelchair space (over furniture only when no clear spot is there and the sheet is not keyed), then the margin's, each taking the first clear line that leaves every later margin name one, or on a keyed sheet its first clear line, a later name left none going to a band */
     public function place(): array
     {
-        $sizes = Vec\map($this->features, fn (FeatureMark $feature): array => [$this->width($feature), Iter\count($feature->lines) * self::LINE + 3]);
+        $sizes = Vec\map($this->features, static fn (FeatureMark $feature): array => [$feature->chipWidth(), $feature->chipHeight()]);
         $chips = $this->memo->of($this->scene, function () use ($sizes): array {
             $chips = [];
             $strips = [];
@@ -151,8 +151,9 @@ final readonly class FeatureChips
      */
     private function nearby(FeatureMark $feature, int $index, float $w, float $h, array $strips, Chip ...$placed): ?array
     {
-        $on = RoomFeatureKind::Exit === $feature->kind ? [] : $this->onFeature($feature, $w, $h);
-        $rings = Vec\map(self::RINGS, fn (float $gap): array => $this->beside($feature, $w, $h, $gap));
+        $on = RoomFeatureKind::Exit === $feature->kind ? [] : self::onFeature($feature, $w, $h);
+        $room = new Box(0.0, 0.0, $this->sheet->roomW, $this->sheet->roomH);
+        $rings = Vec\map(self::RINGS, fn (float $gap): array => self::beside($feature, $w, $h, $gap, $room, $room, $this->furniture, $this->sheet->holds(...)));
         $tiers = [[$on, true, 'on'], ...Vec\map($rings, static fn (array $spots): array => [$spots, true, 'beside'])];
         if (!$this->keyed) {
             $tiers = [...$tiers, [$on, false, 'on'], ...Vec\map($rings, static fn (array $spots): array => [$spots, false, 'beside'])];
@@ -161,7 +162,7 @@ final readonly class FeatureChips
         foreach ($tiers as [$spots, $strict, $where]) {
             foreach ($spots as $at) {
                 $box = Box::around($at->x, $at->y, $w, $h);
-                if (!$this->clear($box, Vec\values($placed), $index) || ($strict && !$this->offFurniture($box)) || Iter\any($strips, $box->crosses(...))) {
+                if (!$this->clear($box, Vec\values($placed), $index) || ($strict && !self::offFurniture($box, $this->furniture, $this->exits)) || Iter\any($strips, $box->crosses(...))) {
                     continue;
                 }
                 $strip = 'on' === $where ? null : $this->clearStrip($box, $feature, ...$placed);
@@ -179,12 +180,21 @@ final readonly class FeatureChips
     /** @return ?Box the strip from a chip just beside its feature to a part of the feature no name covers, with no name across it; null when the chip is not just beside */
     private function clearStrip(Box $box, FeatureMark $feature, Chip ...$placed): ?Box
     {
-        if ($box->gapTo($feature->box) > self::RINGS[2] + 0.01) {
+        return self::besideStrip($box, $feature->box, [...Vec\map($this->labels, static fn (Box $label): Box => $label->grown(-2.0)), ...Vec\map($placed, static fn (Chip $one): Box => $one->box())]);
+    }
+
+    /**
+     * @param list<Box> $names
+     *
+     * @return ?Box the strip from a chip just beside its feature's box to a part of it none of the names covers, with no name across it; null when the chip is not just beside
+     */
+    public static function besideStrip(Box $box, Box $own, array $names): ?Box
+    {
+        if ($box->gapTo($own) > self::RINGS[2] + 0.01) {
             return null;
         }
-        $names = [...Vec\map($this->labels, static fn (Box $label): Box => $label->grown(-2.0)), ...Vec\map($placed, static fn (Chip $one): Box => $one->box())];
 
-        foreach ($feature->box->uncovered(...$names) as $part) {
+        foreach ($own->uncovered(...$names) as $part) {
             $strip = $box->stripTo($part);
             if (!Iter\any($names, $strip->crosses(...))) {
                 return $strip;
@@ -425,16 +435,6 @@ final readonly class FeatureChips
         return [...$this->labels, ...Vec\map($placed, static fn (Chip $one): Box => $one->box()->grown(2.0))];
     }
 
-    private function width(FeatureMark $feature): float
-    {
-        $text = 0.0;
-        foreach ($feature->lines as $line) {
-            $text = Math\maxva($text, InstrumentSans::width($line, 12.0));
-        }
-
-        return $text + 2 * self::PAD + (RoomFeatureKind::Exit === $feature->kind ? self::EXIT_MARK + 4 : 0.0);
-    }
-
     /** @param list<Chip> $placed */
     private function clear(Box $box, array $placed, int $own): bool
     {
@@ -452,16 +452,21 @@ final readonly class FeatureChips
             && Iter\all($one->segments(), static fn (Segment $line): bool => !$line->cuts($box->grown(2.0))));
     }
 
-    private function offFurniture(Box $box): bool
+    /**
+     * @param list<Solid> $furniture
+     * @param list<Box>   $exits
+     */
+    public static function offFurniture(Box $box, array $furniture, array $exits): bool
     {
-        return Iter\all($this->furniture, static fn (Solid $one): bool => !$one->hits($box))
-            && Iter\all($this->exits, static fn (Box $one): bool => !$box->crosses($one));
+        return Iter\all($furniture, static fn (Solid $one): bool => !$one->hits($box))
+            && Iter\all($exits, static fn (Box $one): bool => !$box->crosses($one));
     }
 
-    private function clearance(Point $at, float $w, float $h): float
+    /** @param list<Solid> $furniture */
+    private static function clearance(array $furniture, Point $at, float $w, float $h): float
     {
         $least = \INF;
-        foreach ($this->furniture as $one) {
+        foreach ($furniture as $one) {
             $least = Math\minva($least, $one->gapTo(Box::around($at->x, $at->y, $w, $h)));
         }
 
@@ -469,7 +474,7 @@ final readonly class FeatureChips
     }
 
     /** @return list<Point> */
-    private function onFeature(FeatureMark $feature, float $w, float $h): array
+    public static function onFeature(FeatureMark $feature, float $w, float $h): array
     {
         $along = $feature->along();
         $spots = [];
@@ -487,9 +492,9 @@ final readonly class FeatureChips
     }
 
     /** The side of an Exit's wall that faces into the room. */
-    private function inward(FeatureMark $feature): string
+    public static function inward(FeatureMark $feature, Box $room): string
     {
-        $walls = ['right' => $feature->x, 'left' => $this->sheet->roomW - $feature->x, 'below' => $feature->y, 'above' => $this->sheet->roomH - $feature->y];
+        $walls = ['right' => $feature->x - $room->x0, 'left' => $room->x1 - $feature->x, 'below' => $feature->y - $room->y0, 'above' => $room->y1 - $feature->y];
         $least = 'right';
         foreach ($walls as $side => $distance) {
             if ($distance < $walls[$least]) {
@@ -500,14 +505,22 @@ final readonly class FeatureChips
         return $least;
     }
 
-    /** @return list<Point> an Exit's room side first, then inside before just outside a wall, then furthest from the furniture */
-    private function beside(FeatureMark $feature, float $w, float $h, float $gap): array
+    /**
+     * @param Box                       $walls     what a name beside it stays inside, or sits just outside when the feature is against it: the room, or a part page's part
+     * @param Box                       $room      the room, whose wall an Exit faces in from
+     * @param list<Solid>               $furniture
+     * @param (Closure(Box): bool)|null $fits      whether a name just outside the walls is on the sheet
+     *
+     * @return list<Point> an Exit's room side first, then inside before just outside the walls, then furthest from the furniture
+     */
+    public static function beside(FeatureMark $feature, float $w, float $h, float $gap, Box $walls, Box $room, array $furniture, ?Closure $fits = null): array
     {
         $box = $feature->box;
         $centre = $box->centre();
-        $roomW = $this->sheet->roomW;
-        $roomH = $this->sheet->roomH;
-        $inside = static fn (float $x, float $y): Point => new Point(Math\minva(Math\maxva($x, 3 + $w / 2), $roomW - 3 - $w / 2), Math\minva(Math\maxva($y, 3 + $h / 2), $roomH - 3 - $h / 2));
+        $inside = static fn (float $x, float $y): Point => new Point(
+            Math\minva(Math\maxva($x, $walls->x0 + 3 + $w / 2), $walls->x1 - 3 - $w / 2),
+            Math\minva(Math\maxva($y, $walls->y0 + 3 + $h / 2), $walls->y1 - 3 - $h / 2),
+        );
         $spots = [
             ['right', $inside($box->x1 + $gap + $w / 2, $centre->y), false],
             ['left', $inside($box->x0 - $gap - $w / 2, $centre->y), false],
@@ -518,10 +531,10 @@ final readonly class FeatureChips
         if (self::RINGS[0] === $gap) {
             $near = 1.5;
             $outside = [
-                [$box->x0 < $near, new Point(-4 - $w / 2, $centre->y)],
-                [$roomW - $box->x1 < $near, new Point($roomW + 4 + $w / 2, $centre->y)],
-                [$box->y0 < $near, new Point($centre->x, -4 - $h / 2)],
-                [$roomH - $box->y1 < $near, new Point($centre->x, $roomH + 4 + $h / 2)],
+                [$box->x0 - $walls->x0 < $near, new Point($walls->x0 - 4 - $w / 2, $centre->y)],
+                [$walls->x1 - $box->x1 < $near, new Point($walls->x1 + 4 + $w / 2, $centre->y)],
+                [$box->y0 - $walls->y0 < $near, new Point($centre->x, $walls->y0 - 4 - $h / 2)],
+                [$walls->y1 - $box->y1 < $near, new Point($centre->x, $walls->y1 + 4 + $h / 2)],
             ];
             foreach ($outside as [$against, $at]) {
                 if ($against) {
@@ -531,12 +544,12 @@ final readonly class FeatureChips
         }
 
         $own = $box->grown(1.0);
-        $spots = Vec\filter($spots, fn (array $spot): bool => !Box::around($spot[1]->x, $spot[1]->y, $w, $h)->crosses($own)
-            && (!$spot[2] || $this->sheet->holds(Box::around($spot[1]->x, $spot[1]->y, $w, $h))));
-        $first = RoomFeatureKind::Exit === $feature->kind ? $this->inward($feature) : null;
-        $spots = Vec\sort($spots, fn (array $a, array $b): int => (((int) ($b[0] === $first)) <=> ((int) ($a[0] === $first)))
+        $spots = Vec\filter($spots, static fn (array $spot): bool => !Box::around($spot[1]->x, $spot[1]->y, $w, $h)->crosses($own)
+            && (!$spot[2] || null === $fits || $fits(Box::around($spot[1]->x, $spot[1]->y, $w, $h))));
+        $first = RoomFeatureKind::Exit === $feature->kind ? self::inward($feature, $room) : null;
+        $spots = Vec\sort($spots, static fn (array $a, array $b): int => (((int) ($b[0] === $first)) <=> ((int) ($a[0] === $first)))
             ?: (((int) $a[2]) <=> ((int) $b[2]))
-            ?: ($this->clearance($b[1], $w, $h) <=> $this->clearance($a[1], $w, $h)));
+            ?: (self::clearance($furniture, $b[1], $w, $h) <=> self::clearance($furniture, $a[1], $w, $h)));
 
         return Vec\map($spots, static fn (array $spot): Point => $spot[1]);
     }

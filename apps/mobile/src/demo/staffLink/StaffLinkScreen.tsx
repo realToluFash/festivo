@@ -1,6 +1,6 @@
 import { setStringAsync } from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,7 +14,7 @@ import { Spinner } from '../../components/CalendarControls.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions } from '../../components/Sheet.tsx';
+import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -24,6 +24,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { Notice } from '../../components/Notice.tsx';
+import { STOP_SEEN, refusalOf } from '../messages/SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import {
   ISSUE_MS,
   type LinkState,
@@ -54,6 +56,7 @@ import {
 import { RW, keep, personOf, removeKept, restoreKept } from './StaffRosterModel.ts';
 import {
   BALANCE,
+  MESSAGES_STOPPED,
   QUIET_ENDS,
   SENT_MS,
   TW,
@@ -63,9 +66,11 @@ import {
   creditsNow,
   offersText,
   pressText,
+  pressTextLink,
   reportedSent,
   reportedUndelivered,
   setCredits,
+  stoppedSeed,
   textSeed,
   textStateOf,
   textingFor,
@@ -102,6 +107,7 @@ export function StaffLinkRoute() {
           view,
         );
   const first = (): LinkState => {
+    if (person == null && params.state === MESSAGES_STOPPED) return stoppedSeed();
     if (person == null && texted != null) return textSeed(texted);
     const s = fromList();
     if (person == null || credits == null || Number.isNaN(credits)) return s;
@@ -109,6 +115,7 @@ export function StaffLinkRoute() {
     return {
       ...s,
       texting: textingFor(person, { credits: creditsNow() === BALANCE ? credits : creditsNow() }),
+      ...(params.state === MESSAGES_STOPPED ? { soirelyStop: STOP_SEEN } : {}),
     };
   };
 
@@ -354,14 +361,20 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
           </View>
         </View>
       )}
+      {texts && <StopNotice stop={s.soirelyStop} testID="staffLink.soirelyStop.notice" />}
       {texts && (
         <PrimaryButton
           ref={textOpener}
           label={TW.text}
-          onPress={() => apply(askText(s, true))}
+          onPress={() => apply(pressTextLink(s))}
           testID="staffLink.text"
         />
       )}
+      <StopRefusalLine
+        refusal={refusalOf('staffLink')}
+        press={s.soirelyStop?.refused ?? 0}
+        testID="staffLink.soirelyStop.refused"
+      />
       {t != null && t.stopped && who.mobile != null && s.view === 'manage' && (
         <View style={styles.note} testID="staffLink.stopped">
           <Glyph name="x" size={18} ink={tokens.colorInkSecondary} />
@@ -531,7 +544,7 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
           docked
           testID="staffLink.textCheck"
         >
-          <View style={styles.confirm}>
+          <CheckFrame phone={phone}>
             <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
               {TW.checkOne(who.name)}
             </Text>
@@ -614,7 +627,7 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
                 </>
               )}
             </SheetActions>
-          </View>
+          </CheckFrame>
         </Sheet>
       )}
       <Sheet
@@ -702,6 +715,21 @@ export function StatusShape({ shape, side = 16 }: { shape: Shown; side?: number 
   return <ShapeMark kind={kind} side={side} ink={tokens.colorAccent} />;
 }
 
+/** On a phone the check scrolls whole under the grabber, its heading with it, as the product's does (sc-138190). */
+function CheckFrame({ phone, children }: { phone: boolean; children: ReactNode }) {
+  if (!phone) return <View style={styles.confirm}>{children}</View>;
+
+  return (
+    <SheetScrollView
+      holdsHeading
+      style={styles.shrink}
+      contentContainerStyle={[styles.confirm, styles.confirmPhone]}
+    >
+      {children}
+    </SheetScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { gap: tokens.spaceLg },
@@ -762,4 +790,5 @@ const styles = StyleSheet.create({
   stack: { gap: tokens.spaceSm },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd, flexWrap: 'wrap' },
   confirm: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
+  confirmPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
 });

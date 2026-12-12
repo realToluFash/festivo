@@ -47,6 +47,7 @@ final readonly class ServiceRead
         private TrayRead $trayRead,
         private ServicePhases $servicePhases,
         private ClockInterface $clock,
+        private RunOuts $runOuts,
     ) {
     }
 
@@ -78,7 +79,9 @@ final readonly class ServiceRead
 
         $isYou = null === $viewer ? static fn (StaffMember $one): bool => false : $this->rosterNames->isTheirs($event, $viewer['user']);
 
-        $tableReads = Vec\map($tables, function (ServingTable $table) use ($course, $viewer, $states, $firings, $needs, $ordersByGuest, $owedByGuest, $carriedBy, $isYou): array {
+        $replacements = $this->runOuts->replacementsOf($course);
+
+        $tableReads = Vec\map($tables, function (ServingTable $table) use ($course, $viewer, $states, $firings, $needs, $ordersByGuest, $owedByGuest, $carriedBy, $isYou, $replacements): array {
             $namesHere = null !== $viewer && $this->serviceTables->mayWriteAt($viewer['grants'], $viewer['user'], $table->section);
             $firing = $firings[$table->key] ?? null;
             $theirs = Vec\filter_nulls(Vec\map($table->guests, static fn (array $at): ?ServicePlate => $ordersByGuest[$at['guest']->getId()->toRfc4122()] ?? null));
@@ -86,7 +89,7 @@ final readonly class ServiceRead
             return [
                 ...$this->place($table, $isYou),
                 'firedAt' => $firing?->getFiredAt()->format(\DATE_RFC3339_EXTENDED),
-                'guests' => Vec\map($table->guests, function (array $at) use ($viewer, $namesHere, $states, $firing, $needs, $ordersByGuest, $owedByGuest, $carriedBy): array {
+                'guests' => Vec\map($table->guests, function (array $at) use ($viewer, $namesHere, $states, $firing, $needs, $ordersByGuest, $owedByGuest, $carriedBy, $replacements): array {
                     $guest = $at['guest'];
                     $id = $guest->getId()->toRfc4122();
                     $order = $ordersByGuest[$id] ?? null;
@@ -94,7 +97,7 @@ final readonly class ServiceRead
 
                     return [
                         ...self::seat($at, $named, $needs),
-                        'order' => null === $order ? null : $this->order($order, $states, $owedByGuest[$id] ?? []),
+                        'order' => null === $order ? null : $this->order($order, $states, $owedByGuest[$id] ?? [], $replacements[$id] ?? []),
                         'noOrder' => null !== $order ? null : self::noOrder($guest, $firing)?->value,
                     ];
                 }),
@@ -192,8 +195,11 @@ final readonly class ServiceRead
 
         $rows = Dict\from_entries(Vec\map($this->serviceItemRepository->findOfCourse($course), static fn (ServiceItem $item): array => [$item->getItemKey(), $item]));
 
-        return Vec\map($items, static function (array $item) use ($stops, $states, $rows): array {
+        $runOut = Vec\flat_map($plates, static fn (ServicePlate $plate): array => ServiceRules::runOut($plate, $states));
+
+        return Vec\map($items, function (array $item) use ($stops, $states, $rows, $runOut, $plates): array {
             $row = $rows[$item['key']] ?? null;
+            $standing = $row?->getStanding();
 
             return [
                 'id' => $row?->getId()->toRfc4122(),
@@ -205,25 +211,34 @@ final readonly class ServiceRead
                 'changedAt' => $row?->getChangedAt()?->format(\DATE_RFC3339_EXTENDED),
                 'changedBy' => $row?->getChangedBy()?->getId()->toRfc4122(),
                 'preparingSince' => $row?->getPreparingSince()?->format(\DATE_RFC3339_EXTENDED),
+                'runOut' => $row?->runOut(),
+                'standing' => $standing,
+                'waiting' => Iter\count(Vec\filter($runOut, static fn (string $key): bool => $key === $item['key'])),
+                'runOuts' => $row?->getRunOuts() ?? [],
+                'asks' => null === $row ? [] : $this->runOuts->asksRead($row),
+                'asking' => null === $row ? null : $this->runOuts->asking($row, RunOuts::waitingOn($row, $plates)),
             ];
         });
     }
 
     /**
-     * @param array<string, ItemState> $states
-     * @param list<ServicePlate>       $owed
+     * @param array<string, ItemState>   $states
+     * @param list<ServicePlate>         $owed
+     * @param list<array<string, mixed>> $replacements
      */
-    private function order(ServicePlate $order, array $states, array $owed): array
+    private function order(ServicePlate $order, array $states, array $owed, array $replacements): array
     {
         $held = ServiceRules::isHeld($order, $states);
-        $preparing = ServiceRules::preparing($order, $states);
+        $holding = ServiceRules::holding($order, $states);
 
         return [
             ...$this->plate($order, $states),
             'held' => $held,
-            'holding' => $held ? $preparing : [],
+            'holding' => $held ? $holding : [],
             'choice' => $order->getChoice()?->value,
             'owed' => Vec\map($owed, fn (ServicePlate $plate): array => $this->plate($plate, $states)),
+            'waitingForChoice' => Vec\unique(Vec\flat_map([$order, ...$owed], static fn (ServicePlate $plate): array => ServiceRules::runOut($plate, $states))),
+            'replacements' => $replacements,
         ];
     }
 

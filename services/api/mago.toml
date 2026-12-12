@@ -223,10 +223,11 @@ namespace = "App\\Audit\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:audit"]
 
 # One deletion model for whatever support can restore (sc-68, sc-3592): the window,
-# the typed name, the restore and the purge. Each scope keeps its own deleter.
+# the typed name, the restore and the purge. Each scope keeps its own deleter. The record of
+# deletions a restore from a backup replays is kept in the object store (sc-156088).
 [[guard.perimeter.rules]]
 namespace = "App\\Deletion\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:deletion", "@layer:audit", "@layer:doctrine"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:deletion", "@layer:audit", "@layer:doctrine", "@layer:storage"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Doctrine\\"
@@ -313,10 +314,12 @@ permit = [
 # A person leaving or removed leaves their enquiries assigned to nobody, through
 # EnquiryEditor (sc-31226). The audit log names what a queue change recorded by
 # ServiceQueues' actions, and names its places in the reader's language through
-# ServingPlaceNames (sc-36033); the service floor does not reach back.
+# ServingPlaceNames (sc-36033); the service floor does not reach back. The
+# assistant reads the organisation's own switch through its interface (sc-3991).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\AI\\Interfaces\\AssistantSwitchInterface",
     "App\\Domain\\Service\\ServiceQueues",
     "App\\Domain\\Service\\ServingPlaceNames",
     "App\\Domain\\Enquiry\\EnquiryEditor",
@@ -357,6 +360,7 @@ permit = [
     "@layer:domain_user",
     "@layer:repository",
     "@layer:audit",
+    "@layer:deletion",
     "@layer:locale",
 ]
 
@@ -455,6 +459,7 @@ permit = [
     "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
     "App\\Domain\\Organisation\\Export\\PreparedFiles",
     "App\\Domain\\Organisation\\Export\\DownloadedArchive",
+    "App\\Domain\\Organisation\\OwnOrganisations",
     "App\\AI\\InteractionEraser",
     "App\\Storage\\ObjectStore",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
@@ -470,6 +475,7 @@ permit = [
     "@layer:domain_user",
     "@layer:repository",
     "@layer:audit",
+    "@layer:deletion",
     "@layer:realtime",
     "@layer:locale",
     "@layer:doctrine",
@@ -713,10 +719,18 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:ai"]
 namespace = "App\\Integrations\\Hibp\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
 
-# The SMS provider. It sees the ports it implements, a phone code's and messaging's, and nothing else of ours.
+# The SMS provider. It sees the ports it implements, a phone code's, messaging's and the meter's price list (sc-148721), and nothing else of ours.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Twilio\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user", "@layer:domain_messaging"]
+permit = [
+    "@layer:native",
+    "@layer:external",
+    "@layer:shared",
+    "@layer:domain_user",
+    "@layer:domain_messaging",
+    "App\\Domain\\Billing\\Meter\\Interfaces\\SmsPriceListInterface",
+    "App\\Domain\\Billing\\Meter\\Exception\\PriceListUnreadable",
+]
 
 # WhatsApp, for phone codes (sc-750). It sees the port it implements, and messaging's
 # payment refusal that every WhatsApp sender raises (sc-45470), and nothing else of ours.

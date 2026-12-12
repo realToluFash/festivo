@@ -27,6 +27,7 @@ use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use DateTimeZone;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -84,6 +85,7 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
     #[Test]
     public function switchingItOnEmailsEveryMemberWithoutTwoFactorTheDeadline(): void
     {
+        self::mockTime('2026-10-24 13:20:59 UTC');
         $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
         $tope = $this->member('tope@ire.events', 'Tope Bello', SeededRole::Member);
         $this->turnOnTwoFactor($tope);
@@ -103,8 +105,8 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
         self::assertStringContainsString('Ìrè Events', (string) $mails[0]->getSubject());
         self::assertStringContainsString($deadline['written'], (string) $mails[0]->getSubject());
         self::assertSame(
-            new Clock()->now()->modify('+7 days')->format('Y-m-d H:i'),
-            new DateTimeImmutable($deadline['at'])->setTimezone(new Clock()->now()->getTimezone())->format('Y-m-d H:i'),
+            '2026-10-31 13:20:59 UTC',
+            new DateTimeImmutable($deadline['at'])->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s T'),
         );
     }
 

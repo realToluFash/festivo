@@ -82,6 +82,10 @@ services:
         arguments:
             $taxPreviewsCache: '@cache.tax_previews'
 
+    App\Domain\Billing\Meter\SmsPriceBook:
+        arguments:
+            $smsPriceFailuresCache: '@cache.sms_price_failures'
+
     # One adapter behind the port. Have I Been Pwned is the only corpus worth
     # querying and swapping it is this line plus a class.
     App\Domain\User\Interfaces\BreachedPasswordCheckerInterface: '@App\Integrations\Hibp\HibpBreachedPasswordChecker'
@@ -115,6 +119,11 @@ services:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
+    # Soirely's own organisations (staff and test), left out of the count of people in Nigeria (sc-150600) and of organisations by country (sc-158866).
+    App\Domain\Organisation\OwnOrganisations:
+        arguments:
+            $ids: '%env(default::SOIRELY_OWN_ORGANISATIONS)%'
+
     # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
     App\Integrations\Sentry\SentryHandler:
         arguments:
@@ -132,15 +141,24 @@ services:
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
             $accountSid: '%env(SMS_CODES_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_CODES_AUTH_TOKEN)%'
+            $keySid: '%env(SMS_CODES_API_KEY_SID)%'
+            $keySecret: '%env(SMS_CODES_API_KEY_SECRET)%'
             $from: '%env(SMS_CODES_FROM)%'
     sms.organisation:
         class: App\Integrations\Twilio\TwilioTextMessageSender
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
             $accountSid: '%env(SMS_EVENTS_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_EVENTS_AUTH_TOKEN)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
             $from: '%env(SMS_EVENTS_FROM)%'
+    # The price list of the account that sends what organisations pay for (sc-148721).
+    App\Integrations\Twilio\TwilioPriceList:
+        arguments:
+            $apiBase: '%env(SMS_PRICING_API_BASE)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
+    App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Integrations\Twilio\TwilioPriceList'
     App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
     App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
 
@@ -341,6 +359,7 @@ services:
     App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
     App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
     App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+    App\AI\Interfaces\AssistantSwitchInterface: '@App\Domain\Organisation\Assistant\AssistantSwitch'
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
@@ -373,11 +392,17 @@ when@dev:
 
 when@test:
     services:
-        # Assistant tools only the suite has: a read tool that writes (sc-79), and propose tools (sc-3985).
+        App\Tests\Double\Billing\ScriptedSmsPriceList:
+            public: true
+        App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Tests\Double\Billing\ScriptedSmsPriceList'
+        # Assistant tools only the suite has: a read tool that writes (sc-79), propose tools (sc-3985), and read tools naming contexts (sc-77).
         App\Tests\Double\Assistant\WritingReadTool:
             autowire: true
             autoconfigure: true
         App\Tests\Double\Assistant\ProposingTool:
+            autowire: true
+            autoconfigure: true
+        App\Tests\Double\Assistant\ContextedTools:
             autowire: true
             autoconfigure: true
         App\Tests\Double\Assistant\ScriptedDraftMeter:

@@ -9,6 +9,7 @@ use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\Service\ServiceQueues;
 use App\Domain\Service\ServingPlaceNames;
@@ -18,6 +19,7 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AuditType;
 use App\Enum\SeededRole;
+use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
@@ -36,7 +38,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final readonly class AuditEntryView
 {
     /** Ids, coordinates, file keys and internal stamps: recorded for the trail, never a change a reader is shown (sc-611, #74875). */
-    public const array UNSHOWN_FIELDS = ['deletedAt', 'export', 'eventId', 'membershipId', 'userId', 'organisation', 'user', 'claimant', 'duplicatedFrom', 'newOwnerRoleId', 'owner', 'venueCoordinates', 'photo', 'handedTo', 'events', 'protocol', 'test'];
+    public const array UNSHOWN_FIELDS = ['deletedAt', 'export', 'eventId', 'membershipId', 'userId', 'organisation', 'user', 'claimant', 'duplicatedFrom', 'newOwnerRoleId', 'owner', 'venueCoordinates', 'photo', 'handedTo', 'events', 'protocol', 'test', 'duringEvent'];
 
     /** What an entry records beside any change, each a row of its own and in this order: an export's format, filters and count, a plan change's reason (sc-76228), the section and table a queue change was made in (sc-36033). */
     private const array RECORDED = [
@@ -47,6 +49,9 @@ final readonly class AuditEntryView
         GuestErasures::ERASED => ['guestRecords', 'eventsCovered'],
         ServiceQueues::MOVED => ['section', 'table'],
         ServiceQueues::BUILT => ['section'],
+        GuestDataRetentions::HELD => ['event', 'reason'],
+        GuestDataRetentions::RELEASED => ['event', 'reason'],
+        GuestDataRetentions::RAN => ['eventCount', 'guestCount'],
     ];
 
     /** The filters in the order their menu buttons stand. */
@@ -86,6 +91,7 @@ final readonly class AuditEntryView
         private Connection $connection,
         private SeededRoleLabels $seededRoleLabels,
         private ServingPlaceNames $servingPlaceNames,
+        private LocaleNumbers $localeNumbers,
     ) {
     }
 
@@ -297,11 +303,13 @@ final readonly class AuditEntryView
                 continue;
             }
 
-            $value = $changes[$field][1] ?? null;
+            [$before, $after] = $changes[$field];
+            $value = $after ?? $before;
             $words = match ($field) {
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
+                'eventCount', 'guestCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
                 'table' => $this->servingPlaceNames->named($value, $locale),
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };

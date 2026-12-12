@@ -33,7 +33,7 @@ function inOrganisation(countryCode: string): void {
 }
 
 function openPrint(): void {
-  render(<SeatingPrint eventId="ev_1" readOnly={false} />);
+  render(<SeatingPrint eventId="ev_1" readOnly={false} around={(button) => button} />);
   fireEvent.click(screen.getByRole('button', { name: /print/i }));
 }
 
@@ -88,7 +88,7 @@ describe('SeatingPrint', () => {
       .mockRejectedValueOnce(new Error('no'))
       .mockResolvedValue({ name: 'plan.png', bytes: new Uint8Array() } as never);
 
-    render(<SeatingPrint eventId="ev_1" readOnly={false} />);
+    render(<SeatingPrint eventId="ev_1" readOnly={false} around={(button) => button} />);
     fireEvent.click(screen.getByRole('button', { name: /print/i }));
     fireEvent.click(screen.getByRole('button', { name: /floor plan as an image/i }));
     await screen.findByRole('alert');
@@ -109,7 +109,7 @@ describe('SeatingPrint', () => {
       } as never),
     );
 
-    render(<SeatingPrint eventId="ev_1" readOnly={false} />);
+    render(<SeatingPrint eventId="ev_1" readOnly={false} around={(button) => button} />);
     fireEvent.click(screen.getByRole('button', { name: /print/i }));
     fireEvent.click(screen.getByRole('button', { name: /floor plan as an image/i }));
 
@@ -131,7 +131,7 @@ describe('SeatingPrint', () => {
       }),
     );
 
-    render(<SeatingPrint eventId="ev_1" readOnly />);
+    render(<SeatingPrint eventId="ev_1" readOnly around={(button) => button} />);
     fireEvent.click(screen.getByRole('button', { name: /print/i }));
     expect(screen.getByText('For the door')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Download Who sits where' }));
@@ -157,7 +157,7 @@ describe('SeatingPrint', () => {
       bytes: new Uint8Array(),
     } as never);
 
-    render(<SeatingPrint eventId="ev_1" readOnly={false} />);
+    render(<SeatingPrint eventId="ev_1" readOnly={false} around={(button) => button} />);
     fireEvent.click(screen.getByRole('button', { name: /print/i }));
     fireEvent.click(screen.getByRole('button', { name: /floor plan as an image/i }));
 

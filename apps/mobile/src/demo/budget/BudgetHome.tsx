@@ -571,7 +571,8 @@ export function BudgetHome({
       event={event}
       state={wholeState(m.ceilings, totals)}
       notPriced={totals.notPriced}
-      range={say.range(whole(totals.settled, locale), whole(totals.ifAll, locale))}
+      low={whole(totals.settled, locale)}
+      high={whole(totals.ifAll, locale)}
       says={next?.words ?? null}
       step={
         nextId == null

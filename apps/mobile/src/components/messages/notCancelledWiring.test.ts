@@ -11,7 +11,7 @@ const stop = page.slice(page.indexOf('const stopCountdown ='), page.indexOf('con
 
 describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('keeps the countdown and its Cancel after a refused Cancel, with the line under it', () => {
-    expect(stop).toContain('const after = afterRefusal(was, id, error);');
+    expect(stop).toContain('const after = afterRefusal(was, counting, error);');
     expect(stop).toMatch(
       /if \(after\.stopped\) stopped\(message, id\);\s*else setMissed\(after\.missed\);/,
     );
@@ -20,13 +20,21 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
     );
   });
 
+  it('hands a refused Cancel the countdown it was pressed on, so its run out says It went (sc-151896)', () => {
+    expect(
+      page.match(/stopCountdown\((null|one|shown), (sent|one|pendingFollow|shown)\)/g),
+    ).toHaveLength(4);
+  });
+
   it('puts every countdown on the screen through the one with the line', () => {
     expect(page.match(/<CountingOn\b/g)).toHaveLength(4);
     expect(page.match(/<CountdownLine\b/g)).toHaveLength(1);
   });
 
   it('gives a Cancel Soirely never answers a time limit, so it ends as an offline one (qa #138171)', () => {
-    expect(stop).toContain('cancelAnswered(api.stopGuestMessageCountdown(event.id, id))');
+    expect(stop).toContain(
+      'cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))',
+    );
   });
 
   it('a second Cancel clears the line as it is pressed, and one that works ends as the first would', () => {
@@ -45,6 +53,12 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
     expect(countdown).toContain(
       'if (ended || over.current == null || countdownReads(counting.current) > 0) return;',
     );
+  });
+
+  it('holds the second a Cancel was pressed on, for as long as its answer may take (sc-138230)', () => {
+    expect(countdown).toContain('holdCountdown(message, shown, CANCEL_ANSWER_MS);');
+    expect(countdown.match(/\{shown\}/g)).toHaveLength(1);
+    expect(countdown).toContain("t('eventMessages.sendingIn', { count: shown })");
   });
 
   it('keeps the It went line with the sent message, above Who it reached', () => {

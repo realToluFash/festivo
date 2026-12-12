@@ -3,6 +3,7 @@ import { sampleEvent } from './events.ts';
 import { type Guest, WEDDING, invitationLine, replyByOf } from './guests.ts';
 import { IW } from './messagesInviteWords.ts';
 import type { OneGuest } from './messagesTo.ts';
+import { plain } from './plainPunctuation.ts';
 
 /** The invitation's text message (sc-3971): its words, and its parts with the link as built (sc-1526, sc-3946). */
 const iw = demoWords(IW);
@@ -100,20 +101,9 @@ export function inviteSmsOf(guest: OneGuest, about: SmsAbout, first = true): Inv
   return asSent(words, first);
 }
 
-const PLAIN: Record<string, string> = {
-  '‘': "'",
-  '’': "'",
-  '“': '"',
-  '”': '"',
-  '–': '-',
-  '—': '-',
-  '…': '...',
-};
-
 /** Every text Soirely sends, as sent (sc-3946): typographic punctuation plain, a first text to a number ending on the STOP line, counted with the guest's link as built. */
 export function asSent(words: string, first = false): InviteSms {
-  const plain = words.replace(/[‘’“”–—…]/gu, (one) => PLAIN[one] ?? one);
-  const text = first ? `${plain}\n${IW.smsStop}` : plain;
+  const text = first ? `${plain(words)}\n${IW.smsStop}` : plain(words);
   const built = text.replace(THEIR_LINK, 'x'.repeat(LINK_CHARS));
 
   return { text, chars: [...built].length, parts: smsParts(built), unicode: !isGsm7(built) };

@@ -41,7 +41,7 @@ describe('A chip tapped with the keys up on a phone (sc-126757, ux’s #131510)'
 
   it('shows or hides a reach line at once: the figures are asked per To, for SMS and WhatsApp both (qa3’s #131922)', () => {
     const hook = between(ticks, 'export function useTextsReach(', 'const styles = ');
-    expect(hook).toContain('const key = writing ? JSON.stringify(to) : null;');
+    expect(hook).toContain('const key = writing ? JSON.stringify(audienceInput(to)) : null;');
     expect(hook).toContain('channels: [...PAID]');
     expect(ticks).toContain("const PAID: readonly GuestMessageChannel[] = ['sms', 'whatsapp'];");
     expect(between(messages, 'useTextsReach(', ');')).not.toContain('channels');

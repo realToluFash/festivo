@@ -12,7 +12,7 @@ const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === '
 describe('Send and Later in the app (sc-3963)', () => {
   it('sends through the ten seconds, never at once, a Send without leaving its channels out', () => {
     expect(page).toMatch(
-      /\{\s*\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*goes: 'countdown',?\s*\}/,
+      /\{\s*\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*\.\.\.\(draft\.step\.kind === 'check' && draft\.step\.check\.rates != null\s*\? \{ rates: draft\.step\.check\.rates \}\s*: \{\}\),\s*goes: 'countdown',?\s*\}/,
     );
     expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
   });
@@ -76,7 +76,10 @@ describe('a Scheduled message while its event is paused', () => {
 describe('the ten seconds on the message (qa4, #129149)', () => {
   it('keeps the time under the bubble while it counts down', () => {
     expect(page).toMatch(
-      /<Bubble\s*subject=\{shown\.subject\}\s*message=\{shown\.message\}\s*line=\{laterParts\(shown\.sentAt, event\.timeZone\)\.time\}\s*\/>\s*<CountingOn/,
+      /countingDown\(one\)\s*\? \{ line: laterParts\(one\.sentAt, event\.timeZone\)\.time \}/,
+    );
+    expect(page).toMatch(
+      /\{\.\.\.linesOf\(shown\)\}\s*>\s*\{countingDown\(shown\) \? \(\s*<CountingOn/,
     );
   });
 
@@ -108,7 +111,7 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
     expect(page).toMatch(
       /justSent != null\s*\?\s*followFoot\(\{ state: 'countdown' \}, \{ state: 'countdown' \}, manages\)/,
     );
-    expect(page).toContain('chip(justSent.written.to, counts)');
+    expect(page).toContain('chip(justSent.written.to)');
   });
 });
 
@@ -145,7 +148,7 @@ describe('Past too few credits in the app (sc-114844)', () => {
   it('sends a Send without on Send now’s check through the ten seconds, leaving the channel out', () => {
     expect(page).toContain('onWithout: (without) => kit.onGo(message.id, without)');
     expect(page).toContain('onGo: goNow,');
-    expect(page).toContain('.sendGuestMessageNow(event.id, id, without)');
+    expect(page).toContain('.sendGuestMessageNow(event.id, id, without, sendNow.check?.rates)');
   });
 
   it('tells whoever holds billing.manage credits are not added in the app, with no button, and asks for anyone else', () => {
@@ -205,7 +208,7 @@ describe('a Scheduled follow-up in the app (pm, 7 Dec, on qa3’s #135881)', () 
   );
 
   it('draws under its follow line as a first message does, with its own lines and actions', () => {
-    expect(page).toContain('{followUps.map(asShown).map((one, index) => (');
+    expect(page).toContain('...followUps.map(asShown).map((one, index) => (');
     expect(page).toMatch(
       /<FollowLine count=\{one\.people \?\? followPeople\} \/>[\s\S]*?unsent\(one\.state\) \? \(\s*<UnsentHere message=\{one\} kit=\{unsentKit\} \/>/,
     );

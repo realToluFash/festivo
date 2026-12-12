@@ -4,7 +4,7 @@ import { useInbox } from './messagesContext.ts';
 import { DayRule, HostBubble, LeadMark, Words } from './MessagesParts.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { Head, MiniComposer } from './MessagesThread.tsx';
-import { newestInView } from './newestInView.ts';
+import { newestInView } from '../newestInView.ts';
 import {
   type SentToId,
   REPLY_BY_SEEN,

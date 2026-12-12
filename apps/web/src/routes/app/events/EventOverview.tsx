@@ -63,6 +63,7 @@ import { arrivingPart, asksEndNow } from './openInPlace.ts';
 import { PHASE_WORD } from './eventWords.ts';
 import { typeLabel } from './eventTypes.ts';
 import { GuestNumbers } from './GuestNumbers.tsx';
+import { HowServiceWentRow } from './HowServiceWentRow.tsx';
 import { MuteEvent } from './MuteEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { PauseButton, useResume } from './PauseEvent.tsx';
@@ -326,7 +327,8 @@ export function Overview({
           />
         </div>
         <div className="ev-right">
-          {canOn(event, 'guests.read') && <GuestNumbers event={event} />}
+          <HowServiceWentRow event={event} />
+          {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (
             <ManageList title={t('eventPage.manage')}>

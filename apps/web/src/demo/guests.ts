@@ -8,6 +8,7 @@ import {
 } from '@soirely/domain';
 
 import { CLOCKS, EVENT_WORDS, type SampleEvent, cardOf, localDay, sampleEvent } from './events.ts';
+import { type Receipt, type RowLang } from './replyReceiptRows.ts';
 import {
   NO_NEEDS,
   type Needs,
@@ -162,12 +163,25 @@ export interface Guest {
   group?: string;
   /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. */
   via?: 'emailLink';
+  /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
+  receipts?: readonly Receipt[];
+  /** sc-4328's fr and pt states: the rows' words at their length. */
+  receiptLang?: RowLang;
+  /** sc-4328: a receipt still in its 5 minutes, when it goes; the demo says so, the product shows nothing. */
+  receiptDue?: string;
 }
 
 /** sc-1363: when a guest who answered Not sure yet will be, or was, asked again; Not sent: too late reads as nothing chosen. */
 export type AskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
 
 const ADDED: Said = { by: COLLEAGUE, how: null, on: '2026-09-14' };
+/** sc-4328: Kwame's receipt for his reply of Oct 2, which went 5 minutes after it. */
+const KWAME_RECEIPT: Receipt = {
+  id: 'kwame-r1',
+  state: 'delivered',
+  on: '2026-10-02',
+  at: '18:27',
+};
 const BY_MESSAGE: Said = { by: null, how: null, on: '2026-10-12' };
 
 function guest(id: string, name: string, reply: Reply, extra: Partial<Guest> = {}): Guest {
@@ -420,6 +434,7 @@ function wedding(): Guest[] {
       replied: '2026-10-02',
       email: 'kwame.mensah@outlook.com',
       phone: { country: 'GB', number: '7700 900412' },
+      receipts: [KWAME_RECEIPT],
     }),
     guest('lucia', 'Lucía Ortega', 'notSure', {
       replied: '2026-10-18',
@@ -1671,7 +1686,12 @@ export interface GuestsStart {
   removing: Removing | null;
   /** sc-3774: a guest just removed, Undo open. */
   undo: Removed | null;
+  /** sc-3981: false for a member without messages.manage, whose guest details offer no Send reminder. */
+  messages?: boolean;
 }
+
+/** sc-3981: Can view holds guests.read and not messages.manage, so a guest's details offer no Send reminder. */
+const CAN_VIEW: Pick<GuestsStart, 'role' | 'messages'> = { role: 'viewer', messages: false };
 
 export const THEIRS = { email: 'kwame.mensha@outlook.com', number: '7700 900518' } as const;
 
@@ -1713,6 +1733,99 @@ function fromLinks(list: readonly Guest[]): Guest[] {
 
     return from == null ? one : { ...one, via: from };
   });
+}
+
+type ReceiptStateKey =
+  | 'receiptSending'
+  | 'receiptDelivered'
+  | 'receiptBounced'
+  | 'receiptFailed'
+  | 'receiptOptedOut'
+  | 'receiptNoEmail'
+  | 'receiptTwo'
+  | 'receiptWaiting'
+  | 'receiptFr'
+  | 'receiptPt';
+
+/** sc-4328's rows on the clock's day: Kwame changed his reply at 09:31 and the receipt went at 09:36, unless the state says otherwise. */
+const RECEIPT_TODAY = '2026-11-03';
+
+function receiptStart(start: GuestsStart, state: ReceiptStateKey): GuestsStart {
+  const went = (more: Omit<Receipt, 'id' | 'on' | 'at'>, at = '09:36'): Receipt => ({
+    id: `kwame-${state}`,
+    on: RECEIPT_TODAY,
+    at,
+    ...more,
+  });
+  const kwame = (more: Partial<Guest>): Guest[] =>
+    start.list.map((one) =>
+      one.id === 'kwame' ? { ...one, replied: RECEIPT_TODAY, ...more } : one,
+    );
+  const open = (id: string, list: Guest[]): GuestsStart => ({
+    ...start,
+    choice: 'all',
+    list,
+    pane: { kind: 'guest', id },
+  });
+
+  switch (state) {
+    case 'receiptSending':
+      return open('kwame', kwame({ receipts: [went({ state: 'sending' }, '09:41')] }));
+    case 'receiptDelivered':
+      return open('kwame', kwame({ receipts: [went({ state: 'delivered' })] }));
+    case 'receiptBounced':
+      return open('kwame', kwame({ receipts: [went({ state: 'bounced', why: 'doesntExist' })] }));
+    case 'receiptFailed':
+      return open('kwame', kwame({ receipts: [went({ state: 'failed' })] }));
+    case 'receiptOptedOut':
+      return open(
+        'kwame',
+        recordOptOuts(
+          kwame({ receipts: [went({ state: 'notSent', why: 'unsubscribed' })] }),
+          'kwame',
+          { email: '2026-10-22' },
+        ),
+      );
+    case 'receiptNoEmail':
+      return open(
+        'lucia',
+        start.list.map((one) =>
+          one.id === 'lucia'
+            ? {
+                ...one,
+                receipts: [
+                  {
+                    id: 'lucia-r1',
+                    state: 'notSent',
+                    on: '2026-10-18',
+                    at: '20:17',
+                    why: 'noEmail',
+                  },
+                ],
+              }
+            : one,
+        ),
+      );
+    case 'receiptTwo':
+      return open(
+        'kwame',
+        kwame({ receipts: [{ ...KWAME_RECEIPT }, went({ state: 'delivered' })] }),
+      );
+    case 'receiptWaiting':
+      return open('kwame', kwame({ receipts: [KWAME_RECEIPT], receiptDue: '09:44' }));
+    case 'receiptFr':
+    case 'receiptPt':
+      return open(
+        'kwame',
+        kwame({
+          receiptLang: state === 'receiptFr' ? 'fr' : 'pt',
+          receipts: [
+            { ...KWAME_RECEIPT, state: 'bounced', why: 'doesntExist' },
+            went({ state: 'notSent', why: 'addressBouncing' }),
+          ],
+        }),
+      );
+  }
 }
 
 /** No companion held behind a guest who owes a reply: the card's line loses its bracket. */
@@ -1768,6 +1881,20 @@ export const GUESTS_STATES = [
     key: 'replyFromLink',
     name: 'Where a reply came from: the email link, or the page itself (sc-1291)',
   },
+  { key: 'receiptSending', name: 'Reply received: Sending… (sc-4328)' },
+  { key: 'receiptDelivered', name: 'Reply received: Delivered · Nov 3, 09:36' },
+  { key: 'receiptBounced', name: 'Reply received: Bounced, the provider’s reason under it' },
+  { key: 'receiptFailed', name: 'Reply received: Failed' },
+  {
+    key: 'receiptOptedOut',
+    name: 'Reply received: Not sent, Unsubscribed, beside the opted-out row in Details',
+  },
+  { key: 'receiptNoEmail', name: 'Reply received: Not sent, No email address (Lucía Ortega)' },
+  { key: 'receiptTwo', name: 'Two receipts: a change after the first went, newest first' },
+  { key: 'receiptWaiting', name: 'A change in its 5 minutes: no row yet' },
+  { key: 'receiptLoading', name: 'Kwame Mensah loading: the Reply block in Sunk' },
+  { key: 'receiptFr', name: 'Reply received in French, at its length' },
+  { key: 'receiptPt', name: 'Reply received in Portuguese, at its length' },
   { key: 'closesToday', name: 'Replies close today' },
   { key: 'closesLater', name: 'Replies close on a later date' },
   { key: 'repliesClosedLive', name: 'Replies have closed, the event still to come' },
@@ -1808,6 +1935,14 @@ export const GUESTS_STATES = [
   { key: 'secondDay', name: 'The event’s second day' },
   { key: 'guest', name: 'Dr Emeka Nwosu, no reply' },
   { key: 'guestComing', name: 'Kwame Mensah, Coming' },
+  {
+    key: 'guestNoMessages',
+    name: 'Dr Emeka Nwosu, no reply, without messages.manage: no Send reminder',
+  },
+  {
+    key: 'guestMessagesOnly',
+    name: 'Dr Emeka Nwosu, no reply, messages.manage without guests.manage: Send reminder',
+  },
   { key: 'recorded', name: 'A reply recorded by phone' },
   { key: 'notYetInvited', name: 'Bisi Adewale, not yet invited' },
   { key: 'guestViewer', name: 'Can view: a guest' },
@@ -2149,7 +2284,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return start;
     case 'draftPastReader':
     case 'pausedReader':
-      return { ...start, role: 'viewer' };
+      return { ...start, ...CAN_VIEW };
     case 'draftEmpty':
     case 'draftEmptyPast':
     case 'pausedEmpty':
@@ -2157,7 +2292,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'draftEmptyHost':
       return { ...start, list: [], role: 'host' };
     case 'draftEmptyViewer':
-      return { ...start, list: [], role: 'viewer' };
+      return { ...start, list: [], ...CAN_VIEW };
     case 'draftEmptyEvents':
       return { ...start, list: [], role: 'planner' };
     case 'draftOneLeft':
@@ -2173,6 +2308,10 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'guest':
     case 'inviteGuestInvited':
       return column(guestPane('emeka'));
+    case 'guestNoMessages':
+      return column(guestPane('emeka'), { messages: false });
+    case 'guestMessagesOnly':
+      return column(guestPane('emeka'), { role: 'member' });
     case 'inviteNoneLeft':
       return {
         ...start,
@@ -2218,6 +2357,19 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return { ...start, list: noCompanionWaiting(start.list) };
     case 'replyFromLink':
       return column(guestPane('sophie'), { choice: 'all', list: fromLinks(start.list) });
+    case 'receiptSending':
+    case 'receiptDelivered':
+    case 'receiptBounced':
+    case 'receiptFailed':
+    case 'receiptOptedOut':
+    case 'receiptNoEmail':
+    case 'receiptTwo':
+    case 'receiptWaiting':
+    case 'receiptFr':
+    case 'receiptPt':
+      return receiptStart(start, state);
+    case 'receiptLoading':
+      return column({ kind: 'loading', id: 'kwame' }, { choice: 'coming' });
     case 'closesToday':
       return { ...start, clock: CLOCK_CLOSES };
     case 'closesLater':
@@ -2229,9 +2381,9 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'failed':
       return { ...start, status: 'failed' };
     case 'viewer':
-      return { ...start, role: 'viewer', pane: guestPane('kwame') };
+      return { ...start, ...CAN_VIEW, pane: guestPane('kwame') };
     case 'staffBefore':
-      return { ...start, role: 'staff' };
+      return { ...start, role: 'staff', messages: false };
     case 'onTheDay':
       return { ...start, clock: CLOCK_DAY1, card: 'day1', list: [...start.list, WALK_IN] };
     case 'secondDay':
@@ -2245,7 +2397,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'notYetInvited':
       return column(guestPane('bisi'));
     case 'guestViewer':
-      return column(guestPane('kwame'), { role: 'viewer' });
+      return column(guestPane('kwame'), { ...CAN_VIEW });
     case 'guestLoading':
       return column({ kind: 'loading', id: 'emeka' });
     case 'notFound':
@@ -2253,7 +2405,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'repliesClosed':
       return column(guestPane('emeka'), closed);
     case 'repliesClosedViewer':
-      return column(guestPane('emeka'), { ...closed, role: 'viewer' });
+      return column(guestPane('emeka'), { ...closed, ...CAN_VIEW });
     case 'reopened':
       return column(guestPane('emeka'), {
         ...closed,
@@ -2377,7 +2529,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         list: flagLink(start.list, 'emeka'),
       });
     case 'flaggedViewer':
-      return column(guestPane('emeka'), { list: flagLink(start.list, 'emeka'), role: 'viewer' });
+      return column(guestPane('emeka'), { list: flagLink(start.list, 'emeka'), ...CAN_VIEW });
     case 'draftGuest':
       return { ...start, pane: guestPane('leila') };
     case 'markAsInvited':
@@ -2490,7 +2642,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         told: GW.saved,
       });
     case 'greetAsViewer':
-      return column(guestPane('bisi'), { choice: 'notYet', role: 'viewer' });
+      return column(guestPane('bisi'), { choice: 'notYet', ...CAN_VIEW });
     case 'greetAsAdd':
       return add({ values: { name: 'Olabisi Martins', greetAs: 'Auntie Bisi' }, at: 'greet-as' });
     case 'places':
@@ -2526,7 +2678,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'needsChip':
       return { ...start, dietary: true, pane: guestPane('emeka') };
     case 'needsViewer':
-      return column(guestPane('emeka'), { role: 'viewer' });
+      return column(guestPane('emeka'), { ...CAN_VIEW });
     case 'needsAdd':
       return add({ values: { name: 'Olu Bankole' } });
     case 'needsAddOpen':
@@ -2596,7 +2748,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'whatsAppNoMobile':
       return column(guestPane('ines'), { choice: 'coming' });
     case 'whatsAppViewer':
-      return column(guestPane('kwame'), { choice: 'coming', role: 'viewer' });
+      return column(guestPane('kwame'), { choice: 'coming', ...CAN_VIEW });
     case 'optOutEmail':
       return optOut('kwame', { email: '2026-10-22' });
     case 'optOutTexts':
@@ -2608,7 +2760,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'optOutNoMobile':
       return optOut('ines', { email: '2026-10-25' });
     case 'optOutViewer':
-      return { ...optOut('kwame', { email: '2026-10-22' }), role: 'viewer' };
+      return { ...optOut('kwame', { email: '2026-10-22' }), ...CAN_VIEW };
     case 'export':
       return { ...start, exporting: {} };
     case 'exportNarrowed':
@@ -2635,7 +2787,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         ),
       };
     case 'exportGrantView':
-      return { ...start, role: 'viewer' };
+      return { ...start, ...CAN_VIEW };
     case 'groups':
       return grouped;
     case 'groupsChip':
@@ -2649,7 +2801,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'groupsGuestNone':
       return { ...grouped, pane: guestPane('bisi') };
     case 'groupsViewerList':
-      return { ...grouped, role: 'viewer' };
+      return { ...grouped, ...CAN_VIEW };
     case 'groupsLong':
       return { ...grouped, groups: longNamedGroups() };
     case 'groupsLongChip':
@@ -2710,9 +2862,9 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'groupsDeleteEmpty':
       return groupsPane({ deleting: 'g-cousins' }, { groups: [...WEDDING_GROUPS, cousins] });
     case 'groupsViewer':
-      return groupsPane({}, { role: 'viewer' });
+      return groupsPane({}, { ...CAN_VIEW });
     case 'groupsViewerFirst':
-      return groupsPane({}, { role: 'viewer', groups: [], list: start.list });
+      return groupsPane({}, { ...CAN_VIEW, groups: [], list: start.list });
     case 'removeOffered':
       return column(guestPane('emeka'));
     case 'removeAsk':
@@ -2788,7 +2940,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         removing: { id: 'tomas', ends: 'gone', refused: 'gone' },
       });
     case 'removeViewer':
-      return column(guestPane('kwame'), { choice: 'coming', role: 'viewer' });
+      return column(guestPane('kwame'), { choice: 'coming', ...CAN_VIEW });
   }
 }
 
@@ -2885,6 +3037,8 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
   group('A guest, beside the list', [
     'guest',
     'guestComing',
+    'guestNoMessages',
+    'guestMessagesOnly',
     'recorded',
     'notYetInvited',
     'guestViewer',
@@ -2972,6 +3126,19 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'whatsAppOptedOut',
     'whatsAppNoMobile',
     'whatsAppViewer',
+  ]),
+  group('A reply’s receipt, under the answer row (sc-4328)', [
+    'receiptSending',
+    'receiptDelivered',
+    'receiptBounced',
+    'receiptFailed',
+    'receiptOptedOut',
+    'receiptNoEmail',
+    'receiptTwo',
+    'receiptWaiting',
+    'receiptLoading',
+    'receiptFr',
+    'receiptPt',
   ]),
   group('A guest’s opt-outs (sc-3969)', [
     'optOutEmail',

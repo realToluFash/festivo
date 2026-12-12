@@ -10,10 +10,15 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALL_GUESTS,
   BLANK,
+  countOf,
+  quickWho,
+  whoKey,
   answerFor,
   cantBeTold,
   checkLine,
+  draftLine,
   countedFor,
   deliveryLines,
   firstOver,
@@ -34,6 +39,7 @@ import {
   WAITING,
   toWords,
   toggled,
+  unloadedOf,
 } from './guestMessages.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
@@ -63,15 +69,58 @@ describe('what To sends (sc-32077)', () => {
       message: 'Hello',
       channels: ['email'],
     });
-    expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
+    expect(inputOf({ ...written, to: quickWho('coming') })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'coming' }],
     });
-    expect(inputOf({ ...written, to: 'notReplied', subject: '  ' })).toMatchObject({
+    expect(inputOf({ ...written, to: quickWho('notReplied'), subject: '  ' })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'notReplied' }],
       subject: null,
     });
+    expect(inputOf({ ...written, to: { kind: 'chosen', ids: ['g1', 'g2'] } })).toMatchObject({
+      audience: 'chosen',
+      guestIds: ['g1', 'g2'],
+    });
+    expect(
+      inputOf({
+        ...written,
+        to: {
+          kind: 'conditions',
+          pick: 'saved:a1',
+          conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: null }],
+        },
+      }),
+    ).toMatchObject({
+      audience: 'conditions',
+      conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: null }],
+    });
+  });
+});
+
+describe('whoKey', () => {
+  it('keys All guests and the quick picks by their names, whatever they were picked from', () => {
+    expect(whoKey(ALL_GUESTS)).toBe('all');
+    expect(whoKey({ kind: 'conditions', pick: 'saved:a1', conditions: [{ type: 'coming' }] })).toBe(
+      'coming',
+    );
+  });
+
+  it('keys Guests who… by its conditions in any order, and chosen guests by their ids', () => {
+    const one = whoKey({
+      kind: 'conditions',
+      pick: 'who',
+      conditions: [{ type: 'coming' }, { type: 'hasMobile' }],
+    });
+    const other = whoKey({
+      kind: 'conditions',
+      pick: 'who',
+      conditions: [{ type: 'hasMobile' }, { type: 'coming' }],
+    });
+
+    expect(one).toBe(other);
+    expect(countOf({ kind: 'chosen', ids: ['g1', 'g2'] }, {})).toBe(2);
+    expect(countOf(quickWho('coming'), { coming: 96 })).toBe(96);
   });
 });
 
@@ -84,7 +133,7 @@ describe('Try again after a lost answer (sc-32077)', () => {
     const first = sendKey(null, written, mint);
 
     expect(sendKey(first, { ...written }, mint).key).toBe(first.key);
-    expect(sendKey(first, { ...written, to: 'coming' }, mint).key).not.toBe(first.key);
+    expect(sendKey(first, { ...written, to: quickWho('coming') }, mint).key).not.toBe(first.key);
     expect(sendKey(first, { ...written, message: 'Changed' }, mint).key).not.toBe(first.key);
   });
 
@@ -194,6 +243,18 @@ describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)',
 
   it('names only who it goes to when nothing is ticked', () => {
     expect(checkLine(words, 'Coming · 96', [], 'en')).toBe('To Coming · 96');
+  });
+});
+
+describe('the row of a message still being written (sc-155983)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAudience': `To ${String(values?.audience)}`,
+      'eventMessages.notSentYet': 'not sent yet',
+    })[key] ?? key) as unknown as TFunction;
+
+  it('starts with To, as a sent row and the demo do', () => {
+    expect(draftLine(words, 'Choose guests · 1')).toBe('To Choose guests · 1 · not sent yet');
   });
 });
 
@@ -321,6 +382,7 @@ describe('a sent message in the list (sc-32077)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 5,
     paused: false,
@@ -747,6 +809,7 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 7,
     paused: false,
@@ -769,7 +832,12 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
 
   it('names the message it follows and no audience of its own, so it goes to whom that one went and not to a guest added since', () => {
     const input = inputOf(
-      { to: 'coming', subject: '', message: 'The gate opens at six', channels: ['email'] },
+      {
+        to: quickWho('coming'),
+        subject: '',
+        message: 'The gate opens at six',
+        channels: ['email'],
+      },
       'm1',
     );
 
@@ -824,5 +892,24 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(
       followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
     ).toBe('eventMessages.hasntReplied · 1');
+  });
+});
+
+describe('a list To could not read (sc-31556, #148975)', () => {
+  const none = { saved: false, guests: false };
+
+  it('is not loaded while its read failed and nothing is held for it', () => {
+    expect(unloadedOf({ saved: true, guests: true }, { saved: null, guests: null })).toEqual([
+      'saved',
+      'guests',
+    ]);
+  });
+
+  it('leaves the not-loaded state once a read succeeds, or a list read earlier is held', () => {
+    const book = { audiences: [], groups: [] };
+
+    expect(unloadedOf(none, { saved: book, guests: [] })).toEqual([]);
+    expect(unloadedOf({ saved: true, guests: true }, { saved: book, guests: [] })).toEqual([]);
+    expect(unloadedOf(none, { saved: null, guests: null })).toEqual([]);
   });
 });

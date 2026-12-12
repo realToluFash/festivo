@@ -55,6 +55,17 @@ class Permissions(unittest.TestCase):
         unasked = json.dumps({"rules": [{"rule": "Bash(x:*)", "roles": ["qa"]}]})
         self.assertEqual(self.apply(text=unasked), 1)
 
+    def test_an_mcp_server_or_one_of_its_tools_is_a_rule(self):
+        good = ["mcp__playwright", "mcp__playwright__browser_click", "mcp__claude-in-chrome",
+                "mcp__claude_ai_Claude_Docs__read"]
+        rules = [{"rule": rule, "roles": ["qa"], "ask": 1} for rule in good]
+        self.assertEqual(permissions.parse(json.dumps({"rules": rules}), "x"), rules)
+        for rule in ("mcp__", "mcp__*", "mcp__playwright__*", "mcp__*__click", "mcp____click",
+                     "mcp__playwright__", "mcp__a__b__c", "mcp__play wright", "mcp__playwright(x)"):
+            bad = json.dumps({"rules": [{"rule": rule, "roles": ["all"], "ask": 1}]})
+            self.assertEqual(self.apply(text=bad), 1, rule)
+            self.assertFalse(permissions.valid(rule), rule)
+
     def test_a_rule_granting_a_whole_tool_is_refused(self):
         for rule in ("Bash", "Bash(*)", "Bash(:*)", "Edit(**)", "Write(~/**)", "*",
                      "WebFetch(domain:*)", "WebFetch(domain:)", "WebFetch(domain:*.com)",

@@ -276,6 +276,34 @@ export function partedHall(): Plan {
   };
 }
 
+/** sc-149337: two round tables of 2.4 m and 12 seats, one centred on the 2 × 2 hall's upright cut (in Part A) and one on its level cut (in Part B), placed before dev2's 200 tables of 40 cm. */
+export const ON_CUT: readonly Item[] = [
+  round10(201, 'Table 201', HALL.w / 2, 1000, 240, 12),
+  round10(202, 'Table 202', 4500, HALL.l / 2, 240, 12),
+];
+
+const CUT: { items: Item[] | null } = { items: null };
+
+export function cutHall(): Plan {
+  CUT.items ??= [
+    ...ON_CUT,
+    ...addAll(
+      HALL,
+      [],
+      Array.from({ length: 200 }, (_, index) =>
+        round10(index + 1, `Table ${index + 1}`, 0, 0, SMALL_TOP, 4),
+      ),
+      ON_CUT,
+    ),
+  ];
+  return {
+    room: { ...HALL },
+    items: CUT.items.map((item) => ({ ...item })),
+    sections: [],
+    features: [],
+  };
+}
+
 const ADDED = new Map<string, Item[]>();
 
 /** Tables of 40 cm and 4 seats, Table 1 to Table {count}, added one after another by Add table; each room and count is placed once. */
@@ -396,6 +424,32 @@ export function gridHall(pitch: number, room: Room = HALL): Plan {
 /** sc-145401: tables 1.8 m apart over the whole hall, with a pillar among them in the 3 × 3 middle part, which has no outer wall. */
 export function middlePillarHall(): Plan {
   return { ...gridHall(180), features: [feature('m1', 'pillar', 3090, 2180, 60, 60)] };
+}
+
+/** sc-158577: a host's banquet in the middle of the hall, four rows of ten rectangular tables of 1 m and 4 seats joined end to end, Table 1 at the top left. Keyed on one page, the references of two joined tables share a line. */
+export function banquetHall(): Plan {
+  const [w, cols, rows, pitch] = [100, 10, 4, 260];
+  const x0 = HALL.w / 2 - ((cols - 1) * w) / 2;
+  const y0 = HALL.l / 2 - ((rows - 1) * pitch) / 2;
+  const items: Item[] = Array.from({ length: cols * rows }, (_, index) => ({
+    id: `b${index + 1}`,
+    kind: 'rect',
+    name: `Table ${index + 1}`,
+    x: x0 + (index % cols) * w,
+    y: y0 + Math.floor(index / cols) * pitch,
+    w,
+    l: 76,
+    ends: 0,
+    rot: 0,
+    sec: null,
+    chairs: Array.from({ length: 4 }, (_, at) =>
+      at === 0
+        ? { state: 'taken' as const, who: `Guest ${index + 1}` }
+        : { state: 'empty' as const },
+    ),
+  }));
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
 }
 
 /** QA's 120-table plan: Table 1 to Table 120, round, 10 seats each. */

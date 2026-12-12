@@ -7,7 +7,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 import { listRows } from './seatingList.ts';
-import { freeWords } from './seatingWords.ts';
+import { freeWords, nowAtName } from './seatingWords.ts';
 
 const i18n = createInstance();
 
@@ -66,4 +66,16 @@ it.each([
   const [row] = listRows(plan);
 
   expect(freeWords(i18n.getFixedT(lng), plan, row!)).toBe(words);
+});
+
+it.each([
+  ['en', 'Someone just took that seat. Ada Obi is now at Row B.'],
+  ['es', 'Alguien acaba de ocupar ese asiento. Ada Obi tiene ahora asiento en Fila B.'],
+  ['fr', 'Quelqu’un vient de prendre cette place. Ada Obi a maintenant une place à Rangée B.'],
+  ['pt', 'Alguém acabou de ocupar esse lugar. Ada Obi tem agora lugar em Fila B.'],
+])('says in %s where a colleague has seated the guest (sc-145506)', (lng, words) => {
+  const t = i18n.getFixedT(lng);
+  const place = nowAtName(t, { kind: 'row', id: 'r1', seat: 3, name: 'B' });
+
+  expect(t('seating.raceSeated', { name: 'Ada Obi', place })).toBe(words);
 });

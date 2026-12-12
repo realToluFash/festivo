@@ -10,7 +10,14 @@ import {
   type TwoFactorFactor,
   type TwoFactorStatus,
 } from '@soirely/api-client';
-import { PROOF_MINUTES, confirmWith, othersOf, proveWith, thisDeviceFirst } from '@soirely/domain';
+import {
+  PROOF_MINUTES,
+  confirmWith,
+  othersOf,
+  proveWith,
+  thisDeviceAlone,
+  thisDeviceFirst,
+} from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -87,7 +94,7 @@ import {
   unlinkNote,
   waysOf,
 } from '../../../securityPage.ts';
-import { wayRefusal, wayRefusalLine } from '../../../securityRefusals.ts';
+import { everywhereRefusal, wayRefusal, wayRefusalLine } from '../../../securityRefusals.ts';
 import { opensSetUp } from '../settings/signInRulesDesk.ts';
 import { forgetSession, refreshAccount, rereadCredentials, useSession } from '../../../session.ts';
 import { useSignOut } from '../../../signOut.ts';
@@ -265,6 +272,11 @@ export function SecurityDesk() {
     setDevicesTry((n) => n + 1);
   }
 
+  function othersSignedOut(): void {
+    setDevices((now) => (now == null || now === 'failed' ? now : thisDeviceAlone(now)));
+    rereadDevices();
+  }
+
   function leaveHere(): void {
     forgetSession();
     void navigate('/sign-in');
@@ -338,17 +350,15 @@ export function SecurityDesk() {
   async function everywhere(proof: string): Promise<void> {
     try {
       // Back from a provider the proof can come before the list; without this device's id every session ends.
-      const keep =
-        sessions == null
-          ? othersOf(thisDeviceFirst(await api.sessions())).sessionId
-          : others.sessionId;
-      const result = await api.signOutEverywhereElse(proof, keep);
+      const listed = sessions ?? (await api.sessions());
+      const result = await api.signOutEverywhereElse(proof, othersOf(listed).sessionId);
       if (result.thisDevice) return leaveHere();
       done(everywhereDone(result.signedOut, t));
-      rereadDevices();
-    } catch {
+      if (sessions == null) setDevices(thisDeviceAlone(listed));
+      othersSignedOut();
+    } catch (refusal) {
       setDialog(null);
-      setRowError({ row: 'everywhere', message: t('devices.everywhereFailedBody') });
+      setRowError({ row: 'everywhere', message: everywhereRefusal(refusal, t) });
     }
   }
 
@@ -838,7 +848,7 @@ export function SecurityDesk() {
           onClose={() => setDialog(null)}
           onChanged={(signedOut) => {
             done(t('passwordCard.done', { count: signedOut }));
-            rereadDevices();
+            othersSignedOut();
           }}
         />
       )}

@@ -30,6 +30,7 @@ const entry = {
   linkText: null,
   linkVia: null,
   linkTextNotDeliveredAt: null,
+  linkTextNotDeliveredReason: null,
   textsStopped: false,
   briefing: 'none',
   briefingCopy: null,

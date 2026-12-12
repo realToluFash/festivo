@@ -57,6 +57,13 @@ import { useShell } from '../../components/settingsShell.ts';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
 import { PageToast, Row, RowList } from '../../components/Summary.tsx';
 import { ActionToast } from './ActionToast.tsx';
+import { AssistantButton, UnavailableLine } from '../assistant/AssistantParts.tsx';
+import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import { RunBar } from '../assistant/RunningOrder.tsx';
+import { formOf } from '../assistant/assistantModel.ts';
+
+const PANE_SIDE = 30;
 
 const PHONE_BAR: readonly (readonly [string, GlyphName])[] = [
   ...PHONE_TABS.map((area) => [AREA_WORDS[area], AREA_GLYPH[area]] as const),
@@ -177,6 +184,9 @@ export function EventFrame({
   const bellAt = ownBell ? bellRef : lent?.bellRef;
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
+  const assistant = useAssistant();
+  const form = assistant == null ? null : formOf(shell.layout);
+  const areas = { shown: AREAS.filter((one) => one !== without), onArea };
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
   // As the product's frame: an area is capped only once its body's title says the size it drew at (sc-67338, sc-67659).
   const capped = (node: ReactNode) => (
@@ -200,7 +210,23 @@ export function EventFrame({
       />
     );
 
-  if (shell.layout === 'landscape')
+  if (shell.layout === 'landscape') {
+    const pane = capped(
+      fill ? (
+        <View style={styles.grow}>{children}</View>
+      ) : (
+        <ScrollView
+          ref={scrollRef}
+          style={styles.grow}
+          contentContainerStyle={styles.pane}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {children}
+        </ScrollView>
+      ),
+    );
+
     return (
       <Landscape
         column={null}
@@ -227,26 +253,40 @@ export function EventFrame({
         }
       >
         <PaneBellAt.Provider
-          value={{ bell: <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} /> }}
+          value={{
+            bell:
+              assistant == null ? (
+                <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+              ) : (
+                <View style={styles.ends}>
+                  <AssistantButton assistant={assistant} />
+                  <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+                </View>
+              ),
+          }}
         >
-          {capped(
-            fill ? (
-              <View style={styles.grow}>{children}</View>
-            ) : (
-              <ScrollView
-                ref={scrollRef}
-                style={styles.grow}
-                contentContainerStyle={styles.pane}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-              >
-                {children}
-              </ScrollView>
-            ),
+          {assistant == null || form !== 'panel' ? (
+            pane
+          ) : (
+            <View style={styles.beside}>
+              <View style={styles.grow}>
+                <View style={styles.unavailablePane}>
+                  <UnavailableLine assistant={assistant} />
+                </View>
+                {pane}
+              </View>
+              <AssistantPanel
+                assistant={assistant}
+                eventName={event.name}
+                area={area}
+                areas={areas}
+              />
+            </View>
           )}
         </PaneBellAt.Provider>
       </Landscape>
     );
+  }
 
   const back =
     pushed ??
@@ -286,8 +326,20 @@ export function EventFrame({
             ))
           )}
         </BackSlot>
-        <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+        {assistant == null ? (
+          <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+        ) : (
+          <View style={styles.ends}>
+            <AssistantButton assistant={assistant} />
+            <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+          </View>
+        )}
       </View>
+      {assistant != null && (
+        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+          <UnavailableLine assistant={assistant} />
+        </View>
+      )}
       {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
       {capped(
         fill ? (
@@ -337,6 +389,18 @@ export function EventFrame({
       {overlay}
       {bellPlace}
       {told}
+      {assistant != null && form === 'sheet' && !phone && (
+        <RunBar open={assistant.open} onReview={() => assistant.setOpen(true)} />
+      )}
+      {assistant != null && form === 'sheet' && (
+        <AssistantSheet
+          assistant={assistant}
+          layout={phone ? 'phone' : 'portrait'}
+          eventName={event.name}
+          area={area}
+          areas={areas}
+        />
+      )}
     </View>
   );
 }
@@ -869,6 +933,11 @@ export const areaTrack = StyleSheet.create({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  beside: { flex: 1, flexDirection: 'row' },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  unavailablePhone: { paddingHorizontal: tokens.spaceXxl },
+  unavailableUpright: { paddingHorizontal: tokens.space5xl },
+  unavailablePane: { paddingHorizontal: PANE_SIDE },
   figures: { fontVariant: ['tabular-nums'] },
   tabBar: {
     position: 'absolute',
@@ -942,7 +1011,12 @@ const styles = StyleSheet.create({
   bellRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
   besideBell: { flex: 1, minWidth: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
   blocks: { gap: 18 },
-  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl * 2, gap: 18 },
+  pane: {
+    paddingTop: 26,
+    paddingHorizontal: PANE_SIDE,
+    paddingBottom: tokens.space6xl * 2,
+    gap: 18,
+  },
   more: { gap: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl, paddingTop: 31 },
   moreTitle: { letterSpacing: 22 * -0.015, lineHeight: 22 * 1.2 },
   moreHead: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },

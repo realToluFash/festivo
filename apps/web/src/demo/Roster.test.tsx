@@ -80,7 +80,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
     await open('populated');
     press('Add a person');
     type('Name', 'Funmi Bakare');
-    type(/Mobile number/, '0803 111 0009');
+    type(/Mobile number/, '07700 900509');
     press('Add');
     expect(screen.getByText('Kunle Ajayi already uses this number')).toBeTruthy();
     expect(document.activeElement?.id).toBe('rs-warning');
@@ -120,7 +120,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
     expect(live()?.textContent).toBe('Saved.');
     expect(live()?.firstChild).not.toBe(said);
     press('Edit');
-    type(/Mobile number/, '0803 111 0008');
+    type(/Mobile number/, '07700 900508');
     press('Save changes');
     expect(screen.getByText('Grace Udo already uses this number')).toBeTruthy();
     expect(button('Save anyway')).toBeTruthy();

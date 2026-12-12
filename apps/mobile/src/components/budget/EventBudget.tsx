@@ -46,6 +46,7 @@ import {
   cardSentence,
   dayWords,
   dueSoonestFirst,
+  figureLine,
   planRows,
   rangeWords,
   staleOf,
@@ -387,10 +388,11 @@ export function EventBudget({
   }, [dueAsked]);
 
   const heading = (
-    <View style={styles.heading}>
+    <View style={[styles.heading, !phone && styles.tabletHeading]}>
       <View style={styles.titleRow}>
         <BodyTitle
           size={PAGE_TITLE}
+          line={1.12}
           accessibilityRole="header"
           ref={titleRef}
           style={[pageTitle, styles.grow]}
@@ -426,11 +428,7 @@ export function EventBudget({
 
   return (
     <>
-      <Screen
-        key={pageKey}
-        edges={bodyEdges(kind)}
-        contentStyle={phone ? styles.phone : styles.tablet}
-      >
+      <Screen key={pageKey} edges={bodyEdges(kind)} contentStyle={styles[kind]}>
         {heading}
         {seen.kind === 'shown' && (onTab ? news?.words : news?.payers.words) != null && (
           <LiveLine words={(onTab ? news?.words : news?.payers.words) ?? ''} />
@@ -764,7 +762,7 @@ function BudgetCard({
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
-      <OnCard text={t('eventBudget.rangeLine')} />
+      <OnCard text={figureLine(t, budget, locale)} />
       {says != null && <OnCard text={says} strong />}
     </SummaryCard>
   );
@@ -1117,13 +1115,20 @@ const styles = StyleSheet.create({
     left: tokens.spaceXxl,
     right: tokens.spaceXxl,
   },
-  tablet: {
+  tabletPortrait: {
     gap: 18,
-    paddingHorizontal: tokens.space4xl,
-    paddingTop: tokens.spaceXl,
+    paddingHorizontal: tokens.space5xl,
+    paddingTop: tokens.space3xl,
+    paddingBottom: tokens.space6xl,
+  },
+  tabletLandscape: {
+    gap: 18,
+    paddingHorizontal: 30,
+    paddingTop: 26,
     paddingBottom: tokens.space6xl,
   },
   heading: { gap: tokens.spaceXxs },
+  tabletHeading: { paddingTop: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },

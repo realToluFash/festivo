@@ -52,8 +52,6 @@ import {
   Initials,
   PATHS,
   Strip,
-  TabBar,
-  type TabId,
   TextAction,
   shared,
 } from './HowItsGoingParts.tsx';
@@ -94,16 +92,6 @@ export function HowItsGoingRoute() {
       language={language}
     />
   );
-}
-
-function titleWord(tab: TabId, language: TabLanguage): string {
-  return tab === 'team' ? 'Team' : TAB_WORDS[language][tab];
-}
-
-function serviceTabs(tabs: readonly TabId[]): ServiceTab[] | null {
-  const service = tabs.filter((t): t is ServiceTab => t !== 'team');
-
-  return service.length === tabs.length ? service : null;
 }
 
 const TEAM_PLACE: Partial<Record<Alert['kind'], string>> = {
@@ -179,7 +167,7 @@ function ServiceLead({
   const upright = kind === 'tabletPortrait';
   const [s, setS] = useState<ServiceState>(() => seed(start));
   const [said, setSaid] = useState(0);
-  const [tab, setTab] = useState<TabId>(() => (seed(start).manage ? 'service' : 'next'));
+  const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [note, setNote] = useState<{ id: string; words: string } | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const runOpener = useRef<ViewInstance | null>(null);
@@ -202,11 +190,10 @@ function ServiceLead({
     applyRunOut(openPanel(s.runOut, can));
   }
 
-  const tabs: TabId[] = s.manage
+  const tabs: ServiceTab[] = s.manage
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
-  const fitTabs = serviceTabs(tabs);
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -223,7 +210,7 @@ function ServiceLead({
         </Pressable>
         <View style={styles.header} onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}>
           <WholeTitle
-            words={titleWord(shown, language)}
+            words={TAB_WORDS[language][shown]}
             scale={scale}
             room={titleRoom}
             testID="service.title"
@@ -334,23 +321,14 @@ function ServiceLead({
           )}
         </DemoOnly>
       </ScrollView>
-      {fitTabs != null && shown !== 'team' ? (
-        <FitTabBar
-          tabs={fitTabs}
-          current={shown}
-          onPick={setTab}
-          bottom={Math.max(insets.bottom, tokens.spaceSm)}
-          scale={scale}
-          language={language}
-        />
-      ) : (
-        <TabBar
-          tabs={tabs}
-          current={shown}
-          onPick={setTab}
-          bottom={Math.max(insets.bottom, tokens.spaceSm)}
-        />
-      )}
+      <FitTabBar
+        tabs={tabs}
+        current={shown}
+        onPick={setTab}
+        bottom={Math.max(insets.bottom, tokens.spaceSm)}
+        scale={scale}
+        language={language}
+      />
       <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
       <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
     </View>
@@ -990,7 +968,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
   refused: { padding: tokens.spaceMd, borderRadius: 12, backgroundColor: tokens.colorInset },
   nobody: { gap: tokens.spaceSm, paddingVertical: tokens.spaceSm },
   candidate: {

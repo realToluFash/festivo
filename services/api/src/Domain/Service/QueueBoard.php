@@ -70,7 +70,7 @@ final readonly class QueueBoard
         };
         $nameOf = $this->rosterNames->of($event);
         $accountOf = $this->rosterNames->accountOf($event);
-        $carrying = self::carrying($plates);
+        $carrying = self::carrying($plates, $stateOf);
         $tables = Vec\flat_map(Vec\values($orders), static fn (array $theirs): array => $theirs);
         $guests = Vec\flat_map($tables, static fn (ServingTable $table): array => Vec\map($table->guests, static fn (array $at): Guest => $at['guest']));
         $needs = [] === $guests ? [] : $this->guestNeedsRecord->of($guests);
@@ -112,8 +112,14 @@ final readonly class QueueBoard
     private static function place(ServingTable $table, array $plates, ?MenuCourse $course, Closure $stateOf, Closure $nameOf, array $needs): array
     {
         $orders = Vec\filter($plates, static fn (ServicePlate $plate): bool => $plate->isOrder());
-        $ofCourse = null === $course ? [] : Vec\filter($orders, static fn (ServicePlate $plate): bool => $plate->getCourse()->getId()->equals($course->getId()));
+        $theCourse = null === $course ? [] : Vec\filter($plates, static fn (ServicePlate $plate): bool => $plate->getCourse()->getId()->equals($course->getId()));
+        $ofCourse = Vec\filter($theCourse, static fn (ServicePlate $plate): bool => $plate->isOrder());
         $counts = ServiceCounts::of($ofCourse, [] === $ofCourse ? [] : $stateOf($ofCourse[0]));
+        $choosing = Dict\from_keys(
+            Vec\map(Vec\filter($theCourse, static fn (ServicePlate $plate): bool => [] !== ServiceRules::runOut($plate, $stateOf($plate))), self::guestOf(...)),
+            static fn (): bool => true,
+        );
+        $notChoosing = static fn (ServicePlate $plate): bool => !Iter\contains_key($choosing, self::guestOf($plate));
         $waiting = Vec\filter($plates, static fn (ServicePlate $plate): bool => ServiceRules::isWaiting($plate, $stateOf($plate)));
         $toServe = Dict\from_keys(Vec\map($waiting, static fn (ServicePlate $plate): string => $plate->getGuest()->getId()->toRfc4122()), static fn (): bool => true);
         $owed = Vec\filter($waiting, static fn (ServicePlate $plate): bool => $plate->isOwed());
@@ -129,7 +135,8 @@ final readonly class QueueBoard
             'name' => $table->name,
             'seats' => $table->seats,
             'seated' => Iter\count($table->guests),
-            'toServe' => Iter\count(Vec\filter($waiting, static fn (ServicePlate $plate): bool => !$plate->isOwed())),
+            'offered' => Iter\any($waiting, static fn (ServicePlate $plate): bool => !$plate->isOwed()),
+            'toServe' => Iter\count(Vec\filter($waiting, static fn (ServicePlate $plate): bool => !$plate->isOwed() && $notChoosing($plate))),
             'owedSince' => $owedSince[0] ?? null,
             'owed' => Iter\count($owed),
             'served' => [] !== $orders && Iter\all($orders, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage()),
@@ -137,8 +144,9 @@ final readonly class QueueBoard
             'course' => [
                 'due' => Iter\count($ofCourse),
                 'served' => $counts['stages'][PlateStage::Served->value] ?? 0,
-                'onTray' => Iter\count(Vec\filter($ofCourse, static fn (ServicePlate $plate): bool => null !== $plate->getTray() && PlateStage::Served !== $plate->getStage())),
-                'kitchen' => $counts['held'],
+                'choice' => Iter\count($choosing),
+                'onTray' => Iter\count(Vec\filter($ofCourse, static fn (ServicePlate $plate): bool => null !== $plate->getTray() && PlateStage::Served !== $plate->getStage() && $notChoosing($plate))),
+                'kitchen' => Iter\count(Vec\filter($ofCourse, static fn (ServicePlate $plate): bool => ServiceRules::isHeld($plate, $stateOf($plate)) && $notChoosing($plate))),
             ],
             'flags' => Vec\filter(
                 Vec\map(
@@ -150,8 +158,11 @@ final readonly class QueueBoard
         ];
     }
 
-    /** @param list<ServicePlate> $plates */
-    private static function carrying(array $plates): array
+    /**
+     * @param list<ServicePlate>                              $plates
+     * @param Closure(ServicePlate): array<string, ItemState> $stateOf
+     */
+    private static function carrying(array $plates, Closure $stateOf): array
     {
         $carrying = [];
 
@@ -163,9 +174,22 @@ final readonly class QueueBoard
             }
 
             $id = $tray->getWaiter()->getId()->toRfc4122();
-            $carrying[$id] ??= ['table' => $tray->getTableKey(), 'plates' => Iter\count(Vec\filter($plates, static fn (ServicePlate $one): bool => $one->getTray() === $tray))];
+            $carrying[$id] ??= ['table' => $tray->getTableKey(), 'plates' => Iter\count(Vec\filter($plates, static fn (ServicePlate $one): bool => $one->getTray() === $tray && self::isCarried($one, $stateOf($one))))];
         }
 
         return $carrying;
+    }
+
+    /**
+     * @param array<string, ItemState> $states
+     */
+    private static function isCarried(ServicePlate $plate, array $states): bool
+    {
+        return Iter\all(ServiceRules::runOut($plate, $states), static fn (string $key): bool => Iter\contains($plate->getToFollow(), $key));
+    }
+
+    private static function guestOf(ServicePlate $plate): string
+    {
+        return $plate->getGuest()->getId()->toRfc4122();
     }
 }

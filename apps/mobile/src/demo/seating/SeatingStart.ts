@@ -1,12 +1,14 @@
 import { type Action, reduce } from './SeatingActs.ts';
-import { type Point, free } from './SeatingGeometry.ts';
+import { free } from './SeatingGeometry.ts';
 import {
   type Layout,
   NO_FIELDS,
   type Seating,
   type SeatingState,
   type ViewName,
+  type Zoom,
   itemOf,
+  partyOf,
   partySize,
   seatOf,
   seatedId,
@@ -22,6 +24,7 @@ import {
   KWAME,
   NEXT_FOUR,
   NGOZI,
+  NOT_YET,
   ORG_COUNTRY,
   PRIYA,
   ROOM,
@@ -32,6 +35,7 @@ import {
   sampleItems,
   sampleTray,
 } from './SeatingSample.ts';
+import { type Meanwhile, layoutPick, withLongName } from './SeatingLayouts.ts';
 import { W, say } from './SeatingWords.ts';
 
 const BOTH = [PRIYA, SADE];
@@ -66,6 +70,7 @@ export function blank(layout: Layout): Seating {
     readOnly: false,
     offline: false,
     comingBack: false,
+    goingOff: false,
     incoming: null,
     country: ORG_COUNTRY,
     units: 'metric',
@@ -73,6 +78,7 @@ export function blank(layout: Layout): Seating {
     items: sampleItems(day),
     sections: [...SECTIONS],
     tray: sampleTray(day),
+    notYet: [...NOT_YET],
     view: 'Floor plan',
     tab: 'Arrange',
     arrange: 'room',
@@ -93,6 +99,7 @@ export function blank(layout: Layout): Seating {
     sheet: null,
     fields: NO_FIELDS,
     start: { name: '', width: '', length: '', errors: {} },
+    layouts: layoutPick(),
     roomDraft: { name: ROOM.name, width: '24', length: '18', error: null },
     outside: [],
     wallAt: null,
@@ -158,9 +165,16 @@ function added(
   return { ...m, items: [...m.items, one] };
 }
 
-const at = (s: number, x: number, y: number): { s: number; centre: Point } => ({
+const at = (s: number, x: number, y: number): Zoom => ({
   s,
   centre: { x, y },
+});
+
+const BY_WALL = 44;
+
+const byWall = (s: number, x: number, y: number, from: NonNullable<Zoom['from']>): Zoom => ({
+  ...at(s, x, y),
+  from,
 });
 
 function chosen(m: Seating, id: string, extra: Partial<Seating> = {}): Seating {
@@ -208,6 +222,17 @@ function settled(m: Seating): Seating {
   return { ...m, undo: null, bar: null, lit: [], save: 'saved', held: true };
 }
 
+/** Offline as the connection dropping leaves it, so a state opened offline and one that drops show the same (sc-5034). */
+const offline = (m: Seating): Seating => run(m, { type: 'offline' });
+
+/** Add a section, half typed: the name a dropped connection must not lose (#154413). */
+function windowSi(b: Seating): Seating {
+  return run(run(b, { type: 'arrange', shows: 'sectionAdd' }), {
+    type: 'sectionName',
+    name: 'Window si',
+  });
+}
+
 function tablet(state: SeatingState, b: Seating): Seating {
   const t10Down = moved(b, 't10', { y: 1380 });
   const seat = { ...b, tab: 'Seat' as const };
@@ -252,13 +277,41 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, readOnly: true, people: [FOLAKE] };
     case 'offline':
     case 'backOnline':
-      return {
+      return { ...offline(b), comingBack: state === 'backOnline' };
+    case 'offlineNoPlan':
+      return offline({ ...b, load: 'noPlan' });
+    case 'offlineStart':
+      return offline({
         ...b,
-        offline: true,
-        comingBack: state === 'backOnline',
-        people: [],
-        bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
-      };
+        load: 'start',
+        start: { name: ROOM.name, width: '24', length: '', errors: {} },
+      });
+    case 'offlineRoom':
+      return offline({ ...room, roomDraft: { ...room.roomDraft, width: '26' } });
+    case 'layCard':
+    case 'layCardNone':
+    case 'layFrom':
+    case 'layFromChosen':
+    case 'layFromNothing':
+    case 'layFromNone':
+    case 'layFromDeleted':
+    case 'layFromFailed':
+    case 'layUseFailed':
+    case 'layFromOffline':
+    case 'layFromDrops':
+    case 'layFromFeet':
+    case 'layFromLong':
+    case 'layConflict':
+    case 'layUsed':
+      return fromLayouts(state, b);
+    case 'offlineSectionDrops':
+      return { ...windowSi(b), goingOff: true };
+    case 'offlineSectionBack':
+      return { ...offline(windowSi(b)), comingBack: true };
+    case 'offlineSectionEdit':
+      return offline(stageEdit);
+    case 'offlineDeletePlan':
+      return offline({ ...room, ask: { kind: 'deletePlan' } });
     case 'zoomOut':
       return { ...b, zoom: at(0.2, 1200, 900) };
     case 'corner':
@@ -491,6 +544,33 @@ function tablet(state: SeatingState, b: Seating): Seating {
         tip: { words: say.where('19.80 m', '13.80 m'), at: { x: 1980, y: 1380 } },
         save: 'saving',
       });
+    case 'dragRight':
+      return chosen(moved(b, 't5', { x: 2260 }), 't5', {
+        ghost: itemOf(b, 't5'),
+        zoom: byWall(0.3, 2260, 620, { right: BY_WALL }),
+        tip: { words: say.where('22.60 m', '6.20 m'), at: { x: 2260, y: 620 } },
+        save: 'saving',
+      });
+    case 'dragBottom':
+      return chosen(moved(b, 't10', { y: 1660 }), 't10', {
+        ghost: itemOf(b, 't10'),
+        zoom: byWall(0.3, 1980, 1660, { bottom: BY_WALL }),
+        tip: { words: say.where('19.80 m', '16.60 m'), at: { x: 1980, y: 1660 } },
+        save: 'saving',
+      });
+    case 'dragCorner':
+      return chosen(moved(b, 't10', { x: 2260, y: 1660 }), 't10', {
+        ghost: itemOf(b, 't10'),
+        zoom: byWall(0.3, 2260, 1660, { right: BY_WALL, bottom: BY_WALL }),
+        tip: { words: say.where('22.60 m', '16.60 m'), at: { x: 2260, y: 1660 } },
+        save: 'saving',
+      });
+    case 'resizeRight':
+      return chosen(moved(b, 't9', { x: 2180, y: 1380, w: 400 }), 't9', {
+        zoom: byWall(0.5, 2380, 1380, { right: BY_WALL }),
+        tip: { words: say.widthTip('400 cm'), at: { x: 2380, y: 1380 } },
+        save: 'saving',
+      });
     case 'resize':
       return chosen(moved(b, 't9', { w: 300 }), 't9', {
         zoom: at(0.5, 1590, 1020),
@@ -618,7 +698,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'seat':
       return seat;
     case 'picked':
-      return { ...kwame, lit: ['t8'] };
+      return kwame;
     case 'seated':
       return { ...kwameSeated, held: true };
     case 'apart':
@@ -632,10 +712,11 @@ function tablet(state: SeatingState, b: Seating): Seating {
         ...lucia,
         zoom: at(0.75, 1590, 620),
         pop: { kind: 'swap', id: 't4', chair: 2 },
-        lit: ['t4'],
       };
     case 'race':
       return { ...lucia, people: BOTH, bar: { kind: 'amber', words: say.race('Lucía Ortega') } };
+    case 'raceSeated':
+      return raceSeated({ ...lucia, people: BOTH }, 't8');
     case 'undoRefused':
       return {
         ...kwameSeated,
@@ -661,7 +742,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'tables':
       return { ...seat, view: 'Tables' };
     case 'tablesPicked':
-      return { ...kwame, view: 'Tables', lit: ['t8'] };
+      return { ...kwame, view: 'Tables' };
     case 'list':
       return { ...seat, view: 'List' };
     case 'listOpen':
@@ -682,6 +763,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
         { ...seat, view: 'List', listOpen: 't4', chair: 1 },
         { type: 'mark', id: 't4', chair: 1 },
       );
+    case 'listRaceSeated':
+      return raceSeated({ ...lucia, view: 'List', listOpen: 't8', people: BOTH }, 't8');
     case 'listReadOnly':
       return { ...seat, view: 'List', listOpen: 't4', readOnly: true, people: [FOLAKE] };
     case 'listShort':
@@ -697,6 +780,24 @@ function tablet(state: SeatingState, b: Seating): Seating {
     default:
       return common(state, b);
   }
+}
+
+const LONG_TABLE = 'Table by the long window onto the garden';
+
+/** A colleague seated the picked guest, then someone took the chair tapped: the pick stays on their own chair, Being moved, and the refusal says where they are (sc-145506). */
+function raceSeated(picked: Seating, at: string): Seating {
+  const party = partyOf(picked, picked.picked);
+  const seated = run(picked, { type: 'seatAt', id: at });
+  const it = itemOf(seated, at);
+  const chair = it?.chairs.findIndex((c) => c.who === party?.lead) ?? -1;
+  if (party == null || it == null || chair < 0) return picked;
+  return {
+    ...seated,
+    picked: `seat:${at}:${chair}`,
+    undo: null,
+    lit: [],
+    bar: { kind: 'amber', words: say.raceSeated(party.lead, it.name) },
+  };
 }
 
 /** A colleague seats a party while the plan is open, and it lands live a moment after the state opens (sc-5034). */
@@ -762,6 +863,57 @@ function fromDetails(state: SeatingState, seated: Seating): Seating {
   }
 }
 
+/** Start from a layout on the tablet (sc-158852): the card, the list and each refusal, each the moment after the press. */
+function fromLayouts(state: SeatingState, b: Seating): Seating {
+  const card = { ...b, load: 'noPlan' as const, people: [] };
+  const open = run(card, { type: 'openLayouts' });
+  const chosen = run(open, { type: 'chooseLayout', id: 'lay-garden' });
+  const meanwhile = (m: Seating, change: Partial<Meanwhile>): Seating => ({
+    ...m,
+    layouts: { ...m.layouts, meanwhile: { ...m.layouts.meanwhile, ...change } },
+  });
+  const theirs = { room: b.room, items: b.items, sections: b.sections };
+  switch (state) {
+    case 'layCardNone':
+      return { ...card, layouts: layoutPick([]) };
+    case 'layFrom':
+      return open;
+    case 'layFromChosen':
+      return chosen;
+    case 'layFromNothing':
+      return run(open, { type: 'useLayout' });
+    case 'layFromNone':
+      return run({ ...card, layouts: layoutPick([]) }, { type: 'openLayouts' });
+    case 'layFromDeleted':
+      return run(meanwhile(chosen, { gone: 'lay-garden' }), { type: 'useLayout' });
+    case 'layFromFailed':
+      return { ...open, layouts: { ...open.layouts, listed: 'failed' } };
+    case 'layUseFailed':
+      return run(meanwhile(chosen, { fails: true }), { type: 'useLayout' });
+    case 'layFromOffline':
+      return offline(chosen);
+    case 'layFromDrops':
+      return { ...chosen, goingOff: true };
+    case 'layFromFeet':
+      return { ...chosen, units: 'us', country: 'US', paper: sheetPaper('US') };
+    case 'layFromLong':
+      return run(
+        { ...card, layouts: layoutPick(withLongName()) },
+        { type: 'openLayouts' },
+        {
+          type: 'chooseLayout',
+          id: 'lay-long',
+        },
+      );
+    case 'layConflict':
+      return run(meanwhile(chosen, { plan: theirs }), { type: 'useLayout' });
+    case 'layUsed':
+      return run(chosen, { type: 'useLayout' });
+    default:
+      return card;
+  }
+}
+
 function phone(state: SeatingState, b: Seating): Seating {
   const open = { ...b, trayOpen: true };
   const picked = run(open, { type: 'pick', id: 'joaquin' });
@@ -772,6 +924,24 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'loading':
     case 'failed':
       return { ...b, load: state };
+    case 'offlineNoPlan':
+      return { ...b, load: 'noPlan', offline: true };
+    case 'layCard':
+    case 'layCardNone':
+    case 'layFrom':
+    case 'layFromChosen':
+    case 'layFromNothing':
+    case 'layFromNone':
+    case 'layFromDeleted':
+    case 'layFromFailed':
+    case 'layUseFailed':
+    case 'layFromOffline':
+    case 'layFromDrops':
+    case 'layFromFeet':
+    case 'layFromLong':
+    case 'layConflict':
+    case 'layUsed':
+      return { ...b, load: 'noPlan' };
     case 'readOnly':
       return { ...b, readOnly: true };
     case 'offline':
@@ -797,6 +967,10 @@ function phone(state: SeatingState, b: Seating): Seating {
       };
     case 'race':
       return { ...picked, bar: { kind: 'amber', words: say.race('Joaquín Ruiz') } };
+    case 'raceSeated':
+      return raceSeated(picked, 't8');
+    case 'raceSeatedLong':
+      return raceSeated(moved(picked, 't8', { name: LONG_TABLE }), 't8');
     case 'tableGuests':
       return { ...t8, chair: 1 };
     case 'moveAll':

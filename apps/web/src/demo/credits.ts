@@ -22,7 +22,7 @@ export interface Line {
 }
 
 /** The sample organisation's time zone: days and dates are the organisation's, not the reader's. */
-export const ORG_ZONE = 'Africa/Lagos';
+export const ORG_ZONE = 'Europe/London';
 
 const dayKey = new Intl.DateTimeFormat('en-CA', {
   timeZone: ORG_ZONE,
@@ -229,7 +229,7 @@ export function moreShownSaid(n: number, lang: Lang, locale: string): string {
 
 const at = (day: string, time: string) => `${day}T${time}:00Z`;
 
-/** Every kind on the newest lines, written in UTC; Lagos is an hour ahead. Credits per unit are sample numbers, not sc-3929's rates. */
+/** Every kind on the newest lines, written in UTC, which is London's own time in November. Credits per unit are sample numbers, not sc-3929's rates. */
 const RECENT: readonly LedgerEntry[] = [
   {
     id: 'e-wa-1500',

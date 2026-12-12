@@ -7,10 +7,13 @@ namespace App\AI;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Attempted;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolDefinition;
 use App\Entity\AssistantInteraction;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Enum\ProposalOutcome;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -26,6 +29,7 @@ final readonly class InteractionRecorder
     public const REFUSED = 'refused';
     public const UNAVAILABLE = 'unavailable';
     public const FAILED = 'failed';
+    public const OFF = 'off';
 
     private const RESPONSE_LIMIT = 2000;
 
@@ -37,17 +41,19 @@ final readonly class InteractionRecorder
 
     /**
      * @param array{cacheable: list<string>, perRequest: list<string>} $prompt as sent
-     * @param array{int, int}                                          $spent  the input and output tokens of a turn that ended without an answer
+     * @param Tokens                                                   $spent  what a turn that ended without an answer cost
      */
     public function record(
         Ask $ask,
         User $askedBy,
         AssistantInterface $assistant,
+        Attempted $attempted,
         array $prompt,
         string $outcome,
         ?Answer $answer = null,
-        array $spent = [0, 0],
+        Tokens $spent = new Tokens(),
     ): AssistantInteraction {
+        $tokens = $answer?->tokens ?? $spent;
         $interaction = new AssistantInteraction(
             actorType: Actor::User,
             actorId: $askedBy->getId(),
@@ -58,7 +64,7 @@ final readonly class InteractionRecorder
             context: $ask->context->value,
             usageFeature: $ask->context->usageFeature(),
             provider: $assistant->provider(),
-            model: $assistant->model(),
+            model: $attempted->setting->model,
             locale: $ask->locale,
             outcome: $outcome,
             systemPrompt: Str\join([...$prompt['cacheable'], ...$prompt['perRequest']], "\n\n"),
@@ -68,9 +74,40 @@ final readonly class InteractionRecorder
             toolCalled: $answer?->toolCall?->name,
             toolCallId: $answer?->toolCall?->callId,
             response: null === $answer?->text ? null : Str\slice($answer->text, 0, self::RESPONSE_LIMIT),
-            inputTokens: $answer?->inputTokens ?? $spent[0],
-            outputTokens: $answer?->outputTokens ?? $spent[1],
+            inputTokens: $tokens->input,
+            outputTokens: $tokens->output,
+            cacheCreationInputTokens: $tokens->cacheCreationInput,
+            cacheReadInputTokens: $tokens->cacheReadInput,
             resources: $ask->resources,
+            promptVersion: $ask->context->promptVersion(),
+            fellBack: $attempted->fellBack,
+        );
+
+        $this->entityManager->persist($interaction);
+
+        return $interaction;
+    }
+
+    /** A turn refused because its organisation turned the assistant off (sc-3991): nothing was sent, so it keeps no question, no prompt and no model, and spent nothing. */
+    public function off(User $askedBy, Uuid $organisationId, ?Uuid $eventId, AssistantContext $context, string $locale): AssistantInteraction
+    {
+        $interaction = new AssistantInteraction(
+            actorType: Actor::User,
+            actorId: $askedBy->getId(),
+            actorLabel: null,
+            sessionId: null,
+            organisationId: $organisationId,
+            eventId: $eventId,
+            context: $context->value,
+            usageFeature: $context->usageFeature(),
+            provider: null,
+            model: null,
+            locale: $locale,
+            outcome: self::OFF,
+            systemPrompt: null,
+            userPrompt: null,
+            resourceContext: null,
+            toolsOffered: [],
         );
 
         $this->entityManager->persist($interaction);

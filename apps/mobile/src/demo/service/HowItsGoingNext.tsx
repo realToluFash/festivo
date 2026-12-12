@@ -9,6 +9,7 @@ import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { Kicker, PausedSince } from '../nextTray/TrayInHand.tsx';
 import {
   type NextRow,
   type NextState,
@@ -26,14 +27,14 @@ export function HowItsGoingNextRoute() {
   return <WaiterNext key={state} start={state} />;
 }
 
-const ROW_CHIP: Record<
+const ROW_LABEL: Record<
   NextRow['kind'],
-  { word: string; paths: readonly string[]; tone: ChipTone }
+  { word: string; chip?: { paths: readonly string[]; tone: ChipTone } }
 > = {
-  inHand: { word: 'In hand', paths: PATHS.tray, tone: 'accent' },
-  given: { word: 'Given to you', paths: PATHS.given, tone: 'accent' },
-  owed: { word: 'Owed', paths: PATHS.clock, tone: 'plain' },
-  offered: { word: 'Next tray', paths: PATHS.given, tone: 'plain' },
+  inHand: { word: 'Tray in hand' },
+  given: { word: 'Given to you' },
+  owed: { word: 'Owed', chip: { paths: PATHS.clock, tone: 'plain' } },
+  offered: { word: 'Next tray' },
 };
 
 function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
@@ -84,7 +85,7 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
               </View>
             )}
             {s.rows.map((r, i) => {
-              const chip = ROW_CHIP[r.kind];
+              const label = ROW_LABEL[r.kind];
               const paused = r.kind === 'inHand' && s.paused;
               return (
                 <View
@@ -92,18 +93,19 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
                   style={shared.card}
                   testID={`next.row.${r.kind}`}
                 >
-                  <View style={shared.wrap}>
-                    <Chip word={chip.word} paths={chip.paths} tone={chip.tone} />
-                    {paused && <Chip word="Paused" paths={PATHS.pause} tone="paused" />}
-                  </View>
+                  {label.chip == null ? (
+                    <Kicker>{label.word}</Kicker>
+                  ) : (
+                    <View style={shared.wrap}>
+                      <Chip word={label.word} paths={label.chip.paths} tone={label.chip.tone} />
+                    </View>
+                  )}
                   <Text size={i === 0 ? 26 : 20} weight="bold">
                     {`${r.table} · ${plates(r.plates)}`}
                   </Text>
                   {paused ? (
                     <>
-                      <Text size={15} weight="semibold">
-                        {s.pausedLine}
-                      </Text>
+                      <PausedSince line={s.pausedLine} />
                       <Text size={14} style={shared.secondary}>
                         {r.line}
                       </Text>

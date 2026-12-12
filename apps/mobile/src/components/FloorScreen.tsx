@@ -14,6 +14,7 @@ import {
   type PlateStage,
   type QueueMoved,
   type SentBackReason,
+  type SeatAsk,
   type ServiceGuestRead,
   type ServiceOrderRead,
   type ServicePlateRead,
@@ -29,6 +30,7 @@ import {
   owesSentBack,
   refusalKey,
   roomCourse,
+  seatAsks,
   movedTo,
   sectionsMoved,
   stageLeftBy,
@@ -39,6 +41,8 @@ import { type TFunction } from 'i18next';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  PixelRatio,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -61,12 +65,17 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
+import { seatShowsChoices } from '../kit/askWords.ts';
+import { itemName } from '../kit/goingWords.ts';
+import { heldRunOutLine } from '../kit/runOutWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useQueueFollow } from '../kit/useQueueFollow.ts';
+import { FLAG_GAP, FLAG_MARK, flagRoom } from '../layout/sheetFlag.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
+import { type AnswerPress, AskChoices, AskingLine, Refused, useAnswer } from './AskAtTable.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
@@ -240,6 +249,7 @@ export function FloorScreen({
   const [room, setRoom] = useState(0);
   const foot = useBandFoot();
   const floor = useFloor(eventId);
+  const answering = useAnswer(eventId, floor.freshness, floor.retry);
   const movedUp = useQueueFollow(eventId).follow.moved;
   const [open, setOpen] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
@@ -584,6 +594,8 @@ export function FloorScreen({
                   <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
                 }
                 undoLine={undoLine}
+                answerRefused={answering.refused}
+                onAnswer={answering.answer}
                 onClose={() => showTable(null)}
                 onChoose={(order, guest, choice) =>
                   made(
@@ -1193,7 +1205,11 @@ function TableView({
   onDeclineRequest,
   onRequestRefused,
   undoLine,
+  answerRefused,
+  onAnswer,
 }: {
+  answerRefused: string | null;
+  onAnswer: (press: AnswerPress) => void;
   requestLines: Readonly<Record<string, RequestLine>>;
   addRef: React.RefObject<ViewInstance | null>;
   onAddRequest: () => void;
@@ -1292,6 +1308,7 @@ function TableView({
         </Part>
       )}
       <Part title={t('service.floor.seats')}>
+        <Refused line={answerRefused} />
         <View style={styles.seats}>
           {table.guests.map((guest) => (
             <Seat
@@ -1300,6 +1317,8 @@ function TableView({
               table={table}
               phone={phone}
               keptOn={keptOn}
+              asks={seatAsks(read, table, guest.id)}
+              onAnswer={onAnswer}
               courseOf={courseOf}
               ready={(key) => course?.items.find((item) => item.key === key)}
               onChoose={onChoose}
@@ -1339,18 +1358,25 @@ function GuestWords({
   room,
   dishSize,
   waits,
+  heads = false,
 }: {
   guest: FloorGuest;
   room: number;
   dishSize: number;
   waits: boolean;
+  heads?: boolean;
 }) {
   const { t } = useTranslation();
 
   return (
     <>
       <View style={styles.wrap}>
-        <GrownWords size={16} weight="bold" room={room}>
+        <GrownWords
+          size={16}
+          weight="bold"
+          room={room}
+          {...(heads && { accessibilityRole: 'header' as const })}
+        >
           {seatName(t, guest)}
         </GrownWords>
         {guest.name != null && (
@@ -1378,10 +1404,7 @@ function GuestWords({
   );
 }
 
-const FLAG_MARK = 13;
-const FLAG_GAP = 4;
-
-/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap (sc-142320). */
+/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap, in whole pixels (sc-142320, sc-146172). */
 function GrownFlag({ room, testID, children }: { room: number; testID: string; children: string }) {
   const [first, setFirst] = useState<number | undefined>(undefined);
 
@@ -1395,7 +1418,7 @@ function GrownFlag({ room, testID, children }: { room: number; testID: string; c
           size={14}
           weight="semibold"
           style={styles.flagText}
-          room={Math.max(0, room - FLAG_MARK - FLAG_GAP)}
+          room={flagRoom(room, Platform.OS, PixelRatio.get())}
           onTextLayout={(event) => setFirst(event.nativeEvent.lines[0]?.height)}
         >
           {children}
@@ -1410,6 +1433,8 @@ function Seat({
   table,
   phone,
   keptOn,
+  asks,
+  onAnswer,
   courseOf,
   ready,
   onChoose,
@@ -1419,6 +1444,8 @@ function Seat({
   table: FloorTable;
   phone: boolean;
   keptOn: Set<string | undefined>;
+  asks: SeatAsk[];
+  onAnswer: (press: AnswerPress) => void;
   courseOf: (id: string) => string;
   ready: (key: string) => { readyIn: number | null; name: string | null } | undefined;
   onChoose: (order: ServiceOrderRead, guest: string, choice: HeldChoice) => void;
@@ -1431,9 +1458,15 @@ function Seat({
   const held = order?.held === true ? order : null;
   const anyReady = order != null && order.items.some((item) => item.state === 'ready');
   const readyIn = held?.holding.map((key) => ready(key)?.readyIn).find((n) => n != null) ?? null;
+  const open = asks.filter((one) => one.answer == null);
+  const askedHere = open.filter((one) => one.course.course.id === table.courseId);
+  const runOut = (held?.waitingForChoice ?? []).filter(
+    (key) => !askedHere.some((one) => one.item.key === key),
+  );
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
   const [room, setRoom] = useState(0);
+  const [changing, setChanging] = useState<string | null>(null);
 
   return (
     <View style={styles.seat} testID={`floor.seat.${String(guest.seat)}`}>
@@ -1451,15 +1484,44 @@ function Seat({
         style={[styles.grow, styles.seatText]}
         onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
       >
-        <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
+        <GuestWords
+          guest={guest}
+          room={room}
+          dishSize={15}
+          waits={orderWaits(guest, keptOn)}
+          heads={seatShowsChoices(
+            table.mayWrite,
+            open.length,
+            asks.some((one) => one.answer != null && seatAskKey(one) === changing)
+              ? changing
+              : null,
+          )}
+        />
+        <AskedAt
+          asks={asks}
+          mayWrite={table.mayWrite}
+          side={phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit}
+          changing={changing}
+          setChanging={setChanging}
+          onAnswer={onAnswer}
+        />
         {held != null && (
           <View style={styles.held}>
-            <Text size={14} weight="medium" style={styles.secondary}>
-              {[
-                held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
-                ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
-              ].join(' · ')}
-            </Text>
+            {runOut.length > 0 ? (
+              <Text size={14} weight="semibold" style={styles.attention}>
+                {heldRunOutLine(
+                  t,
+                  runOut.map((key) => heldItem(t, ready(key), key)),
+                )}
+              </Text>
+            ) : askedHere.length > 0 ? null : (
+              <Text size={14} weight="medium" style={styles.secondary}>
+                {[
+                  held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
+                  ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
+                ].join(' · ')}
+              </Text>
+            )}
             {!table.mayWrite && held.choice != null && (
               <Text size={14} weight="semibold">
                 {t(`service.choice.${held.choice}`)}
@@ -1542,6 +1604,99 @@ function Seat({
         ))}
       </View>
     </View>
+  );
+}
+
+function seatAskKey({ course, item }: SeatAsk): string {
+  return `${course.course.id}|${item.key}`;
+}
+
+/** An asked guest's choices at their seat, and an answer that stands with Change while it is theirs and every plate it changed is at To serve (sc-59426). */
+function AskedAt({
+  asks,
+  mayWrite,
+  side,
+  changing,
+  setChanging,
+  onAnswer,
+}: {
+  asks: SeatAsk[];
+  mayWrite: boolean;
+  side: number;
+  changing: string | null;
+  setChanging: (key: string | null) => void;
+  onAnswer: (press: AnswerPress) => void;
+}) {
+  const { t } = useTranslation();
+  const open = asks.filter((one) => one.answer == null);
+  const press = (one: AnswerPress) => {
+    setChanging(null);
+    onAnswer(one);
+  };
+  const choices = (one: SeatAsk) => (
+    <AskChoices
+      key={seatAskKey(one)}
+      course={one.course}
+      guest={one.guest}
+      item={one.item.key}
+      ask={one.ask}
+      side={side}
+      onAnswer={press}
+    />
+  );
+
+  return (
+    <>
+      {open.length > 0 && <AskingLine items={open.map((one) => itemName(t, one.item.name))} />}
+      {mayWrite && open.map(choices)}
+      {asks.map((one) => {
+        const { answer, course, guest, item } = one;
+        if (answer == null) return null;
+        const key = seatAskKey(one);
+        const who = guest.name ?? t('service.floor.seat', { seat: guest.seat });
+        const now =
+          answer.with == null
+            ? t('service.runOut.without', { item: itemName(t, item.name) })
+            : t('service.runOut.now', {
+                item: itemName(
+                  t,
+                  course.items.find((other) => other.key === answer.with)?.name ?? null,
+                ),
+              });
+
+        return (
+          <View key={key} style={styles.held}>
+            <View style={styles.nowChip}>
+              <Glyph name="tick" size={16} ink={tokens.colorAccentText} />
+              <Text size={14} weight="bold" style={styles.accent}>
+                {now}
+              </Text>
+            </View>
+            {changing === key ? (
+              <>
+                {choices(one)}
+                <SecondaryButton
+                  label={t('service.ask.cancel')}
+                  onPress={() => setChanging(null)}
+                  accessibilityLabel={t('service.ask.cancelSaid', { name: who })}
+                  testID={`floor.ask.cancel.${guest.id}.${item.key}`}
+                />
+              </>
+            ) : (
+              mayWrite &&
+              answer.changeable && (
+                <SecondaryButton
+                  label={t('service.ask.change')}
+                  onPress={() => setChanging(key)}
+                  accessibilityLabel={t('service.ask.changeSaid', { name: who })}
+                  testID={`floor.ask.change.${guest.id}.${item.key}`}
+                />
+              )
+            )}
+          </View>
+        );
+      })}
+    </>
   );
 }
 
@@ -1672,6 +1827,7 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   movedUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondary: { color: tokens.colorInkSecondary },
+  attention: { color: tokens.colorAttentionText },
   docked: {
     width: 520,
     borderLeftWidth: 1,
@@ -1819,6 +1975,15 @@ const styles = StyleSheet.create({
   seatText: { gap: tokens.spaceXs },
   shrinks: { flexShrink: 1, minWidth: 0 },
   held: { gap: tokens.spaceSm, alignItems: 'flex-start' },
+  nowChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceXs,
+    paddingHorizontal: tokens.spaceSm,
+    paddingVertical: tokens.spaceXxs,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: tokens.colorAccentTint,
+  },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
     flexDirection: 'row',

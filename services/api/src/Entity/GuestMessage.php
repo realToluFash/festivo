@@ -99,8 +99,16 @@ class GuestMessage
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
     private array $droppedChannels = [];
 
+    /** @var array<string, int> credits per segment the check of its Send or Send now showed, by country, which its texts are held at; none on one that goes later (sc-148721) */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
+    private array $checkedRates = [];
+
     #[ORM\Column(type: Types::STRING, length: 10, options: ['default' => self::NOW])]
     private string $goes = self::NOW;
+
+    /** When Soirely first heard a page show its countdown; its ten seconds run from then, and a Send now again starts without it (sc-134137). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $countdownShownAt = null;
 
     /** A Later message's time; the countdown's end lives on its due row. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
@@ -232,9 +240,20 @@ class GuestMessage
         return $this->droppedChannels;
     }
 
+    /** @return array<string, int> */
+    public function getCheckedRates(): array
+    {
+        return $this->checkedRates;
+    }
+
     public function getGoes(): string
     {
         return $this->goes;
+    }
+
+    public function getCountdownShownAt(): ?DateTimeImmutable
+    {
+        return $this->countdownShownAt;
     }
 
     public function getGoesAt(): ?DateTimeImmutable

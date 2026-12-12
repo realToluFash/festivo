@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Tool;
 
+use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
@@ -20,11 +21,24 @@ use Symfony\Component\Uid\Uuid;
 /** One method carrying `#[AssistantTool]`, on the service that holds it. */
 final readonly class Tool
 {
+    /** @param list<AssistantContext> $contexts its own and its class's; none is every context */
     public function __construct(
         public AssistantTool $declaration,
         private object $service,
         private ReflectionMethod $method,
+        public array $contexts = [],
     ) {
+    }
+
+    public function isIn(AssistantContext $context): bool
+    {
+        return [] === $this->contexts || Iter\contains($this->contexts, $context);
+    }
+
+    /** @return class-string the class that declares it */
+    public function declaredOn(): string
+    {
+        return $this->method->getDeclaringClass()->getName();
     }
 
     public function name(): string

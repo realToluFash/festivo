@@ -365,7 +365,7 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         self::assertNull(Type\dict(Type\string(), Type\mixed())->coerce($this->send('GET', '/api/auth/me'))['waitingFor']);
         self::assertSame(['Ìrè Events', 'Ìrè Events Kitchen'], Vec\map($this->offers(), static fn (array $offer): mixed => $offer['name']), 'withdrawing is not being turned down');
 
-        $this->send('POST', '/api/orgs', ['name' => 'Ada Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $this->send('POST', '/api/orgs', ['name' => 'Ada Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
         self::assertResponseStatusCodeSame(201);
     }
 
@@ -480,7 +480,7 @@ final class CompanyDomainJoiningTest extends ApiTestCase
         $newcomer = $this->newcomer('ada@okafor.family');
         $this->signIn($newcomer);
 
-        $this->send('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $this->send('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertResponseStatusCodeSame(200);
         self::assertCount(1, self::service(MembershipRepository::class)->findActiveFor($newcomer));

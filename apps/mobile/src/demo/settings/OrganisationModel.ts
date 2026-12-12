@@ -53,6 +53,9 @@ export const ORGANISATION_STATES = [
   'zoneHeld',
   'zoneFr',
   'zonePt',
+  'countryNotAvailable',
+  'countryChange',
+  'countryKept',
 ] as const;
 
 export type OrganisationState = (typeof ORGANISATION_STATES)[number];
@@ -114,6 +117,8 @@ export interface OrganisationStart {
   transferTwoFactor: boolean;
   /** Transfer ownership opens with Google or Apple already answered and the first candidate chosen, at the code step. */
   transferCodeStep: boolean;
+  /** sc-150613, sc-158854: the organisation in the UK with Cuba picked under Country or nothing changed yet, or already in Cuba. */
+  country: { saved: string; picked: string | null } | null;
 }
 
 /** Leave's states, as Ana Souza: the Ask with her two events, or today's when she leads none. */
@@ -174,6 +179,7 @@ const AT_REST: Omit<OrganisationStart, 'role'> = {
   transferVia: null,
   transferTwoFactor: false,
   transferCodeStep: false,
+  country: null,
 };
 
 /** What a state link opens on; an owner's states open on the page at rest for a member, who has no way to them. */
@@ -254,6 +260,15 @@ export function organisationStart(
       return { ...page, screen: 'delete', deleteMistyped: true };
     case 'domainBoth':
       return { ...page, proved: [YOUR_DOMAIN] };
+    case 'countryNotAvailable':
+    case 'countryChange':
+      return {
+        ...page,
+        screen: 'details',
+        country: { saved: 'GB', picked: state === 'countryNotAvailable' ? 'CU' : null },
+      };
+    case 'countryKept':
+      return { ...page, screen: 'details', country: { saved: 'CU', picked: null } };
     default:
       return page;
   }
@@ -272,6 +287,26 @@ export const SAMPLE_DETAILS: OrganisationDetails = {
   timezone: 'Africa/Lagos',
   locale: 'en',
 };
+
+export const UK_DETAILS: OrganisationDetails = {
+  ...SAMPLE_DETAILS,
+  countryCode: 'GB',
+  currency: 'GBP',
+  timezone: 'Europe/London',
+};
+
+export const CUBA_DETAILS: OrganisationDetails = {
+  ...SAMPLE_DETAILS,
+  countryCode: 'CU',
+  currency: 'USD',
+  timezone: 'America/Havana',
+};
+
+export function startingDetails(country: { saved: string } | null): OrganisationDetails {
+  if (country == null) return SAMPLE_DETAILS;
+
+  return country.saved === 'CU' ? CUBA_DETAILS : UK_DETAILS;
+}
 
 export const MALFORMED_CONTACT = 'hello@ireevents';
 

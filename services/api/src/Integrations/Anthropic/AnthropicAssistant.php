@@ -24,6 +24,7 @@ use Anthropic\Messages\ToolChoiceAuto;
 use Anthropic\Messages\ToolResultBlockParam;
 use Anthropic\Messages\ToolUseBlock;
 use Anthropic\Messages\ToolUseBlockParam;
+use Anthropic\RequestOptions;
 use App\AI\Availability;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
@@ -32,6 +33,8 @@ use App\AI\Exception\AssistantUnavailable;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolCall;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
@@ -44,6 +47,8 @@ use Psl\Vec;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\HttpClient\Psr18Client;
 
 final readonly class AnthropicAssistant implements AssistantInterface
 {
@@ -55,8 +60,6 @@ final readonly class AnthropicAssistant implements AssistantInterface
 
     private const string TIER_LIMIT_CODE = 'enforced_spend_limit_reached';
 
-    private Effort $effort;
-
     public function __construct(
         private Availability $availability,
         private SystemPrompt $systemPrompt,
@@ -64,14 +67,15 @@ final readonly class AnthropicAssistant implements AssistantInterface
         #[Autowire('%env(ASSISTANT_API_KEY)%')]
         #[SensitiveParameter]
         private string $apiKey,
-        #[Autowire('%env(ASSISTANT_MODEL)%')]
-        private string $model,
-        #[Autowire('%env(ASSISTANT_EFFORT)%')]
-        string $effort = 'medium',
         #[Autowire('%env(int:ASSISTANT_MAX_TOKENS)%')]
         private int $maxTokens = 16000,
     ) {
-        $this->effort = Effort::from($effort);
+    }
+
+    /** The same assistant calling with another key: the owner's test key, for an evaluation run (sc-3986). */
+    public function withKey(#[SensitiveParameter] string $apiKey): self
+    {
+        return new self($this->availability, $this->systemPrompt, $this->logger, $apiKey, $this->maxTokens);
     }
 
     public function isEnabled(): bool
@@ -84,12 +88,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
         return 'anthropic';
     }
 
-    public function model(): string
-    {
-        return $this->model;
-    }
-
-    public function chat(Ask $ask): Answer
+    public function chat(Ask $ask, Setting $setting): Answer
     {
         $prompt = $this->systemPrompt->build($ask);
 
@@ -97,18 +96,29 @@ final readonly class AnthropicAssistant implements AssistantInterface
             $response = new Client(apiKey: $this->apiKey)->messages->create(
                 maxTokens: $this->maxTokens,
                 messages: $this->conversation($ask),
-                model: $this->model,
-                outputConfig: ['effort' => $this->effort],
+                model: $setting->model,
+                outputConfig: ['effort' => Effort::from($setting->effort->value)],
                 system: $this->system($prompt),
                 thinking: ['type' => 'adaptive'],
                 toolChoice: [] === $ask->tools ? null : ToolChoiceAuto::with(disableParallelToolUse: true),
                 tools: $this->tools($ask),
+                requestOptions: self::oneAttempt($setting),
             );
         } catch (APIException $e) {
             throw $this->translated($e);
         }
 
         return $this->answer($response);
+    }
+
+    /** Per call, since the SDK lays each call's defaults (two retries) over the client's; its own timeout reaches no transport (sc-3987). */
+    private static function oneAttempt(Setting $setting): RequestOptions
+    {
+        return RequestOptions::with(
+            timeout: (float) $setting->timeoutSeconds,
+            maxRetries: 0,
+            transporter: new Psr18Client(HttpClient::create(['max_duration' => (float) $setting->timeoutSeconds])),
+        );
     }
 
     private function translated(APIException $e): AssistantSwitchedOff|AssistantUnavailable|AssistantFailed
@@ -124,7 +134,9 @@ final readonly class AnthropicAssistant implements AssistantInterface
         if ($e instanceof RateLimitException || $e instanceof InternalServerException || $e instanceof APIConnectionException) {
             $this->logger->warning('Assistant provider unavailable', ['exception' => $e]);
 
-            return new AssistantUnavailable('The assistant is busy. Please try again.', 0, $e);
+            $retryAfter = $e->response?->getHeaderLine('retry-after') ?? '';
+
+            return new AssistantUnavailable('The assistant is busy. Please try again.', 0, $e, '' === $retryAfter ? null : $retryAfter);
         }
 
         return new AssistantFailed('The assistant provider rejected the request.', 0, $e);
@@ -156,11 +168,15 @@ final readonly class AnthropicAssistant implements AssistantInterface
 
     private function answer(Message $response): Answer
     {
-        $in = $response->usage->inputTokens;
-        $out = $response->usage->outputTokens;
+        $tokens = new Tokens(
+            input: $response->usage->inputTokens,
+            output: $response->usage->outputTokens,
+            cacheCreationInput: $response->usage->cacheCreationInputTokens ?? 0,
+            cacheReadInput: $response->usage->cacheReadInputTokens ?? 0,
+        );
 
         if (StopReason::REFUSAL->value === $response->stopReason) {
-            throw new AssistantRefused('assistant.refused', inputTokens: $in, outputTokens: $out);
+            throw new AssistantRefused('assistant.refused', tokens: $tokens);
         }
 
         $calls = Vec\filter_nulls(Vec\map(
@@ -179,19 +195,19 @@ final readonly class AnthropicAssistant implements AssistantInterface
                 ]);
             }
 
-            return Answer::call(new ToolCall(name: $call->name, args: $call->input, callId: $call->id), $in, $out);
+            return Answer::call(new ToolCall(name: $call->name, args: $call->input, callId: $call->id), $tokens);
         }
 
         foreach ($response->content as $block) {
             if ($block instanceof TextBlock) {
-                return Answer::text($block->text, $in, $out);
+                return Answer::text($block->text, $tokens);
             }
         }
 
         throw new AssistantFailed(\sprintf(
             'The assistant returned nothing usable (stop reason: %s).',
             $response->stopReason ?? 'unknown',
-        ), inputTokens: $in, outputTokens: $out);
+        ), tokens: $tokens);
     }
 
     /**

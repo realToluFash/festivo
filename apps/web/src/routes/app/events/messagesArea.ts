@@ -1,23 +1,6 @@
-import {
-  ApiError,
-  type AutomaticSendRow,
-  type GuestCondition,
-  type GuestMessageState,
-  type PickableGuest,
-  type SavedAudience,
-  type ShownCondition,
-} from '@soirely/api-client';
-import { foldedName, groupNameLength, overLimits, sameGroup } from '@soirely/domain';
-
-export type Quick = 'coming' | 'notReplied';
-export type Picked = Quick | 'notInvited' | 'who' | `saved:${string}`;
-
-export type Who =
-  | { kind: 'all' }
-  | { kind: 'chosen'; ids: readonly string[] }
-  | { kind: 'conditions'; conditions: readonly GuestCondition[]; pick: Picked };
-
-export const QUICKS: readonly Quick[] = ['coming', 'notReplied'];
+import type { AutomaticSendRow, GuestMessageState } from '@soirely/api-client';
+import { type Who, overLimits } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
 export const NOT_REPLIED: Who = {
   kind: 'conditions',
@@ -45,6 +28,54 @@ export function writingToGuests(eventId: string, ids: readonly string[]) {
     to: `/app/events/${encodeURIComponent(eventId)}/messages`,
     state: { write: 'chosen', ids: [...ids] },
   } as const;
+}
+
+/** Who Send reminder left out of the selection, by reason (sc-3981). */
+export interface LeftOut {
+  replied: number;
+  notInvited: number;
+}
+
+/** Send reminder (sc-3981) opens New message to the guests it chose, carrying who it left out for the line under To. */
+export function remindingGuests(eventId: string, ids: readonly string[], left: LeftOut) {
+  const write = writingToGuests(eventId, ids);
+
+  return {
+    to: write.to,
+    state: { ...write.state, leftOut: { replied: left.replied, notInvited: left.notInvited } },
+  } as const;
+}
+
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/** Who Send reminder left out, or null when New message was not opened by it or it left nobody out. */
+export function leftOutOf(state: unknown): LeftOut | null {
+  if (typeof state !== 'object' || state == null || !('leftOut' in state)) return null;
+  const left = state.leftOut;
+
+  if (typeof left !== 'object' || left == null) return null;
+  const replied = count('replied' in left ? left.replied : 0);
+  const notInvited = count('notInvited' in left ? left.notInvited : 0);
+
+  return replied + notInvited === 0 ? null : { replied, notInvited };
+}
+
+/** One sentence per reason that applies, each with its own count, joined by a space. */
+export function leftOutWords(t: TFunction, { replied, notInvited }: LeftOut): string | null {
+  const sentences = [
+    ...(replied > 0 ? [t('eventMessages.leftOutReplied', { count: replied })] : []),
+    ...(notInvited > 0 ? [t('eventMessages.leftOutNotInvited', { count: notInvited })] : []),
+  ];
+
+  return sentences.length === 0 ? null : sentences.join(' ');
+}
+
+export function sameIds(one: readonly string[], other: readonly string[]): boolean {
+  const others = new Set(other);
+
+  return one.length === other.length && one.every((id) => others.has(id));
 }
 
 export function writesToGuests(state: unknown): Who | null {
@@ -87,125 +118,6 @@ export function noteTooLong(note: string): boolean {
   return overLimits('', note).message != null;
 }
 
-export type Addable = GuestCondition['type'];
-
-/** Add a condition's menu, in the drawing's order. */
-export const ADDABLE: readonly Addable[] = [
-  'replied',
-  'notReplied',
-  'coming',
-  'notComing',
-  'notSure',
-  'inGroup',
-  'invited',
-  'notInvited',
-  'hasEmail',
-  'hasMobile',
-];
-
-export const AUDIENCE_NAME_MAXIMUM = 60;
-export const AUDIENCES_MOST = 20;
-
-export function conditionKey(condition: GuestCondition): string {
-  return condition.type === 'inGroup' ? `inGroup:${condition.groupId ?? ''}` : condition.type;
-}
-
-export function asCondition(shown: ShownCondition): GuestCondition {
-  return shown.type === 'inGroup'
-    ? { type: 'inGroup', groupId: shown.groupId }
-    : { type: shown.type };
-}
-
-function sameConditions(a: readonly GuestCondition[], b: readonly GuestCondition[]): boolean {
-  const keys = new Set(a.map(conditionKey));
-
-  return a.length === b.length && b.every((one) => keys.has(conditionKey(one)));
-}
-
-export function savedOf(
-  saved: readonly SavedAudience[],
-  pick: Picked | null,
-): SavedAudience | null {
-  return pick?.startsWith('saved:') === true
-    ? (saved.find((one) => `saved:${one.id}` === pick) ?? null)
-    : null;
-}
-
-/** The message's own copy differs from the quick pick or saved audience it was picked from: this message only. */
-export function changedFrom(who: Who, saved: readonly SavedAudience[]): boolean {
-  if (who.kind !== 'conditions' || who.pick === 'who') return false;
-
-  const from =
-    who.pick === 'coming' || who.pick === 'notReplied' || who.pick === 'notInvited'
-      ? [{ type: who.pick }]
-      : savedOf(saved, who.pick)?.conditions.map(asCondition);
-
-  return from != null && !sameConditions(from, who.conditions);
-}
-
-export type NameProblem = 'nameBlank' | 'nameLong' | 'nameTaken' | 'audiencesFull';
-
-/** A group name's rules (sc-3775): required, at most 60, no other saved audience's name, case and accents aside; then 20 when saving a new one. */
-export function audienceNameProblem(
-  saved: readonly SavedAudience[],
-  name: string,
-  renaming: string | null = null,
-): NameProblem | null {
-  if (name.trim() === '') return 'nameBlank';
-  if (groupNameLength(name) > AUDIENCE_NAME_MAXIMUM) return 'nameLong';
-  if (sameGroup(saved, name, renaming) != null) return 'nameTaken';
-  if (renaming == null && saved.length >= AUDIENCES_MOST) return 'audiencesFull';
-
-  return null;
-}
-
-const NAME_CODES: Record<string, NameProblem> = {
-  audience_name_required: 'nameBlank',
-  audience_name_too_long: 'nameLong',
-  audience_name_taken: 'nameTaken',
-  audiences_full: 'audiencesFull',
-};
-
-export function nameProblemOf(error: unknown): NameProblem | null {
-  if (!(error instanceof ApiError)) return null;
-
-  const code = [error.code, ...(error.problem.violations ?? []).map((one) => one.code)].find(
-    (one) => one in NAME_CODES,
-  );
-
-  return code == null ? null : (NAME_CODES[code] ?? null);
-}
-
-export type AudienceRefusal =
-  { kind: 'noCondition' } | { kind: 'deleted'; group: string } | { kind: 'nobody' };
-
-/** Why Guests who… can't be sent: no condition, a deleted group's, or nobody matching when last counted. */
-export function audienceRefusal(
-  who: Who,
-  deletedGroups: readonly string[],
-  count: number | null,
-): AudienceRefusal | null {
-  if (who.kind !== 'conditions') return null;
-  if (who.conditions.length === 0) return { kind: 'noCondition' };
-
-  const gone = deletedGroups[0];
-  if (gone != null) return { kind: 'deleted', group: gone };
-
-  return count === 0 ? { kind: 'nobody' } : null;
-}
-
-/** The API's 422 for Guests who…: none added, or nobody matching as it goes. */
-export function audienceRefusalOf(error: unknown): AudienceRefusal | null {
-  if (!(error instanceof ApiError) || error.status !== 422) return null;
-
-  const codes = (error.problem.violations ?? []).map((one) => one.code);
-
-  if (codes.includes('conditions_required')) return { kind: 'noCondition' };
-  if (codes.includes('nobody_matches')) return { kind: 'nobody' };
-
-  return null;
-}
-
 export type Field = 'who' | 'subject' | 'message';
 
 /** The form's order, which focus follows to the first refusal (sc-3942). */
@@ -235,23 +147,6 @@ export function fieldOfPath(path: string): Field | null {
   if (path === 'subject' || path === 'message') return path;
 
   return null;
-}
-
-/** Find a guest, as sc-3772's search: any part of the name, case and accents aside; the address too only with guests.manage (sc-3773). */
-export function matching(
-  guests: readonly PickableGuest[],
-  typed: string,
-  addresses: boolean,
-): PickableGuest[] {
-  const sought = foldedName(typed);
-
-  if (sought === '') return [...guests];
-
-  return guests.filter(
-    (guest) =>
-      foldedName(guest.name).includes(sought) ||
-      (addresses && guest.email != null && guest.email.toLowerCase().includes(sought)),
-  );
 }
 
 export type ListItem<C> =

@@ -34,4 +34,10 @@ final class LocaleNumbersTest extends TestCase
     {
         self::assertSame($expected, new LocaleNumbers(new Translator($locale))->decimal($number, $digits));
     }
+
+    #[Test]
+    public function aLocaleNamedOverridesTheReadersLocale(): void
+    {
+        self::assertSame("2\u{202F}000", new LocaleNumbers(new Translator('en'))->decimal(2000, locale: 'fr'));
+    }
 }

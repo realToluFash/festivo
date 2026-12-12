@@ -8,7 +8,10 @@ use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Interfaces\DraftMeterInterface;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolDefinition;
+use App\AI\Tool\Tool;
+use App\AI\Tool\ToolRegistry;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Billing\Entitlements;
@@ -29,6 +32,7 @@ use App\Enum\EventType;
 use App\Enum\MembershipStatus;
 use App\Enum\ProposalOutcome;
 use App\Enum\SeededRole;
+use App\Enum\ToolAccess;
 use App\Enum\ToolCallOutcome;
 use App\Enum\UsageKind;
 use App\Repository\CatalogueVersionRepository;
@@ -108,13 +112,13 @@ final class AssistantDraftMeteringTest extends ApiTestCase
     #[Test]
     public function aRefusedOrFailedTurnIsFreeAndKeepsTheTokensTheProviderCounted(): void
     {
-        $assistant = new RecordingAssistant(failure: new AssistantRefused('assistant.refused', inputTokens: 640, outputTokens: 3));
+        $assistant = new RecordingAssistant(failure: new AssistantRefused('assistant.refused', tokens: new Tokens(640, 3)));
         $this->assistantAnswers($assistant);
         $this->ask('Write something unkind.');
         self::assertResponseStatusCodeSame(422);
         self::assertSame([640, 3], [$this->lastInteraction()->getInputTokens(), $this->lastInteraction()->getOutputTokens()]);
 
-        $assistant->failure = new AssistantFailed('nothing usable', inputTokens: 700, outputTokens: 0);
+        $assistant->failure = new AssistantFailed('nothing usable', tokens: new Tokens(700, 0));
         $this->ask('And now?');
         self::assertResponseStatusCodeSame(500);
         self::assertSame([700, 0], [$this->lastInteraction()->getInputTokens(), $this->lastInteraction()->getOutputTokens()]);
@@ -294,16 +298,19 @@ final class AssistantDraftMeteringTest extends ApiTestCase
     {
         $assistant = new RecordingAssistant('Forty guests.');
         $this->assistantAnswers($assistant);
-        $tools = [['name' => 'get_event'], ['name' => 'test_propose_renames']];
+        $proposing = Vec\keys(Dict\filter(self::service(ToolRegistry::class)->all(), static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access));
+        self::assertNotEmpty($proposing);
 
-        $this->ask('How many guests?', $tools);
-        self::assertSame(['get_event', 'test_propose_renames'], Vec\map($assistant->asked?->tools ?? [], static fn (ToolDefinition $tool): string => $tool->name));
+        $this->ask('How many guests?');
+        $offered = Vec\map($assistant->asked?->tools ?? [], static fn (ToolDefinition $tool): string => $tool->name);
+        self::assertContains('get_event', $offered);
+        self::assertSame($proposing, Vec\values(Dict\intersect($offered, $proposing)));
 
         $this->useIncludedDrafts(5);
-        $this->ask('How many guests now?', $tools);
+        $this->ask('How many guests now?');
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['get_event'], Vec\map($assistant->asked?->tools ?? [], static fn (ToolDefinition $tool): string => $tool->name));
+        self::assertSame(Vec\values(Dict\diff($offered, $proposing)), Vec\map($assistant->asked?->tools ?? [], static fn (ToolDefinition $tool): string => $tool->name));
     }
 
     #[Test]
@@ -420,21 +427,19 @@ final class AssistantDraftMeteringTest extends ApiTestCase
         )), 'open holds');
     }
 
-    /** @param list<array<string, mixed>> $tools */
-    private function ask(string $question, array $tools = []): void
+    private function ask(string $question): void
     {
         $this->client->request('POST', '/api/assistant/events/' . $this->eventId() . '/chat', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
             'context' => 'organiser',
             'sessionId' => self::SESSION,
             'messages' => [['role' => 'user', 'content' => $question]],
-            'tools' => $tools,
         ]));
     }
 
     /** @return Uuid the turn whose answer asked for the call */
     private function issueCall(): Uuid
     {
-        $this->ask('!tool get_event', [['name' => 'get_event']]);
+        $this->ask('!tool get_event');
         self::assertResponseIsSuccessful();
 
         return Uuid::fromString(Type\string()->coerce($this->decode()['data']['interactionId'] ?? null));
@@ -475,7 +480,7 @@ final class AssistantDraftMeteringTest extends ApiTestCase
     /** @return array<string, mixed> */
     private function drafting(?string $path = null): array
     {
-        $this->client->request('GET', $path ?? '/api/assistant/events/' . $this->eventId() . '/tools');
+        $this->client->request('GET', ($path ?? '/api/assistant/events/' . $this->eventId() . '/tools') . '?context=organiser');
         self::assertResponseIsSuccessful();
 
         return Type\dict(Type\string(), Type\mixed())->coerce($this->decode()['data']['drafting'] ?? null);

@@ -23,6 +23,10 @@ enum DeliveryNotSentReason: string
     case StoppedAfter24Hours = 'stopped_after_24h';
     /** A shift notice's text found no credits, and is never queued to go late (sc-96965). */
     case NoCredits = 'no_credits';
+    /** Twilio publishes no SMS price for the number's country, so no text is ever sent there (sc-148721). */
+    case NoCountryPrice = 'no_country_price';
+    /** A text or WhatsApp message never handed over for want of a price: SmsFailureReason's own word, so it reads as any other failed one (sc-148721, sc-149052). */
+    case NoReasonGiven = 'no_reason_given';
     /** Out of retries. */
     case Failed = 'failed';
 }

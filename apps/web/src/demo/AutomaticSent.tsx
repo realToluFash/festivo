@@ -1,30 +1,26 @@
-import {
-  KIND_ORDER,
-  MW,
-  autoSentChannels,
-  autoSentOf,
-  autoSentReach,
-  autoSentTitle,
-  filled,
-  legendWord,
-} from './messages.ts';
-import { SENT_WORDS } from './automaticMessages.ts';
-import { DeliveryMark, LeadMark, Legend, ReachBar } from './MessagesParts.tsx';
+import { Link } from 'react-router';
+
+import { KIND_ORDER, MW, type AutoSendView, autoSendOf, legendWord } from './messages.ts';
+import { BILLING_AT } from './MessagesHeld.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
+import { LeadMark, Legend, ReachBar } from './MessagesParts.tsx';
 import { Head } from './MessagesThread.tsx';
-import type { Unreached } from './messages.ts';
+import type { BeforeSentKey, Unreached } from './messages.ts';
 
 const byName = (a: Unreached, b: Unreached): number => a.name.localeCompare(b.name, 'en');
 
-/** A day's Reminders to answer, opened (sc-3974, #108088): a sent record with no body and no composer, its reach and every guest's delivery by name (pm, 29 Nov, on #108146); `both` when it went by email and by SMS (sc-112821). */
+/** A day's automatic send, opened (sc-3974, #108088): a sent record with no body and no composer, its reach and every guest's delivery by name (pm, 29 Nov, on #108146); `both` when it went by email and by SMS (sc-112821); `before` for a day's Before you come (sc-4329). */
 export function AutomaticSent({
   loading = false,
   both = false,
+  before,
 }: {
   loading?: boolean;
   both?: boolean;
+  before?: BeforeSentKey | undefined;
 }) {
-  const sent = autoSentOf(both);
-  const reach = autoSentReach(both);
+  const sent = autoSendOf({ autoBoth: both, autoBefore: before });
+  const reach = sent.reach;
   const groups = [
     ...KIND_ORDER.map((kind) => ({
       key: kind,
@@ -38,20 +34,19 @@ export function AutomaticSent({
     <div className="mg-in is-reached">
       <Head
         lead={<LeadMark lead={{ kind: 'auto' }} size={44} />}
-        title={autoSentTitle()}
-        line={`${autoSentChannels(both)} · ${sent.day}, ${sent.at}`}
+        title={sent.title}
+        line={`${sent.channels} · ${sent.day}, ${sent.at}`}
       />
       <div className="mg-reached-body">
-        <p className="mg-reached-line">{SENT_WORDS.what}</p>
+        <p className="mg-reached-line">{sent.what}</p>
         {loading ? (
           <Receipt />
         ) : (
           <>
-            <h3 className="mg-reached-sum">
-              {filled(MW.reached, { count: reach.reached, total: reach.of })}
-            </h3>
+            <h3 className="mg-reached-sum">{sent.sum}</h3>
             <ReachBar reach={reach} size="big" />
             <Legend reach={reach} />
+            {sent.inset != null && <Waiting inset={sent.inset} />}
             {groups.map((group) => (
               <section
                 key={group.key}
@@ -72,6 +67,28 @@ export function AutomaticSent({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Above the list when its SMS and WhatsApp wait for credits, or never went (sc-4329). */
+function Waiting({ inset }: { inset: NonNullable<AutoSendView['inset']> }) {
+  const held = inset === 'held';
+
+  return (
+    <div className="am-inset am-sent-held">
+      <p className="am-sent-held-words">
+        <DeliveryMark kind={held ? 'held' : 'notsent'} />
+        <span>
+          <strong>{held ? MW.held : MW.notSentTooLate}</strong>
+          <span className="am-sent-held-line">{held ? MW.heldNoCredits : MW.tooLateNoCredits}</span>
+        </span>
+      </p>
+      {held && (
+        <Link className="button am-sent-add" to={BILLING_AT}>
+          {MW.addCredits}
+        </Link>
+      )}
     </div>
   );
 }
@@ -107,6 +124,7 @@ function Delivered({ person }: { person: Unreached }) {
               <span>
                 <strong>{line.word}</strong>
                 {line.why != null && ` · ${line.why}`}
+                {line.under != null && <span className="am-sent-under">{line.under}</span>}
               </span>
             </li>
           ))}

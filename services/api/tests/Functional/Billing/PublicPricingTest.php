@@ -100,9 +100,37 @@ final class PublicPricingTest extends ApiTestCase
     {
         $us = $this->pricing('US');
 
-        self::assertSame(['USD', ['name' => 'sales_tax', 'shown' => 'plus'], null], [$us['currency'], $us['tax'], $us['offer']]);
+        self::assertSame(['USD', ['name' => 'sales_tax', 'shown' => 'plus']], [$us['currency'], $us['tax']]);
         self::assertSame(['month' => 24900, 'year' => 249000], $us['plans'][1]['price']);
+        self::assertSame(['month' => 14940, 'year' => 149400], $us['plans'][1]['foundingPrice']);
         self::assertSame([], $this->previewed);
+    }
+
+    #[Test]
+    public function theFoundingOfferShowsInEveryCountrySoldInItsCurrency(): void
+    {
+        $founding = [];
+        foreach (['IE', 'NG', 'KE'] as $country) {
+            $pricing = $this->pricing($country);
+            $price = Type\shape(['month' => Type\int(), 'year' => Type\int()])->coerce($pricing['plans'][1]['price']);
+            $founding[$country] = [$pricing['sold'], $pricing['currency'], null !== $pricing['offer'], $pricing['plans'][1]['foundingPrice'] === ['month' => (int) Math\round($price['month'] * 0.6), 'year' => (int) Math\round($price['year'] * 0.6)]];
+        }
+
+        self::assertSame([
+            'IE' => [true, 'EUR', true, true],
+            'NG' => [true, 'USD', true, true],
+            'KE' => [true, 'USD', true, true],
+        ], $founding, 'Enterprise less 40%, to the minor unit, in the country\'s currency');
+    }
+
+    #[Test]
+    public function iraqAndCubaAreNotSoldAndHaveNoFoundingOffer(): void
+    {
+        foreach (['IQ', 'CU'] as $country) {
+            $pricing = $this->pricing($country);
+
+            self::assertSame([false, null, null, null], [$pricing['sold'], $pricing['offer'], $pricing['plans'][0]['price'], $pricing['plans'][1]['foundingPrice']], $country);
+        }
     }
 
     #[Test]
@@ -188,16 +216,16 @@ final class PublicPricingTest extends ApiTestCase
     #[Test]
     public function theProviderIsAskedOnceACountryForAVersionAndANewVersionShowsOnTheNextLoad(): void
     {
-        $this->pricing('NG');
-        $ng = $this->pricing('NG');
+        $this->pricing('IN');
+        $in = $this->pricing('IN');
 
-        self::assertSame(['NG'], $this->previewed);
-        self::assertSame(['USD', ['month' => 29880, 'year' => 298800]], [$ng['currency'], $ng['plans'][1]['price']]);
+        self::assertSame(['IN'], $this->previewed);
+        self::assertSame(['USD', ['month' => 29880, 'year' => 298800]], [$in['currency'], $in['plans'][1]['price']]);
 
         $this->publish('dearer', ['prices' => ['USD' => ['month' => 29900, 'year' => 299000], 'EUR' => ['month' => 27900, 'year' => 279000], 'GBP' => ['month' => 23900, 'year' => 239000]]]);
 
-        self::assertSame(['month' => 35880, 'year' => 358800], $this->pricing('NG')['plans'][1]['price']);
-        self::assertSame(['NG', 'NG'], $this->previewed);
+        self::assertSame(['month' => 35880, 'year' => 358800], $this->pricing('IN')['plans'][1]['price']);
+        self::assertSame(['IN', 'IN'], $this->previewed);
     }
 
     #[Test]
@@ -215,13 +243,13 @@ final class PublicPricingTest extends ApiTestCase
     public function fromTheFirstOfAprilTheOfferShowsForNoCountry(): void
     {
         self::mockTime(new DateTimeImmutable('2027-03-31T23:59:59Z'));
-        self::assertNotNull($this->pricing('NG')['offer']);
+        self::assertNotNull($this->pricing('GB')['offer']);
 
         self::mockTime(new DateTimeImmutable('2027-04-01T00:00:00Z'));
         $gb = $this->pricing('GB');
 
         self::assertSame([null, null], [$gb['offer'], $gb['plans'][1]['foundingPrice']]);
-        self::assertNull($this->pricing('FR')['offer']);
+        self::assertNull($this->pricing('US')['offer']);
     }
 
     #[Test]

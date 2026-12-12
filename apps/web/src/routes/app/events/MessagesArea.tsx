@@ -72,6 +72,7 @@ import {
   countdownDeadline,
   countdownReads,
   holdCountdown,
+  countdownRunOut,
   serverClock,
   shortTitle,
   smsFailed,
@@ -79,6 +80,18 @@ import {
   sortedGroups,
   untoldKeys,
   whatsAppFailed,
+  readFewAtATime,
+  type Picked,
+  type Quick,
+  type Who,
+  QUICKS,
+  asCondition,
+  audienceRefusal,
+  audienceRefusalOf,
+  matching,
+  type Groups,
+  deletedGroups,
+  groupsOf,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -90,6 +103,7 @@ import { SearchField } from '../../../components/SearchField.tsx';
 import { Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
+import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
@@ -103,21 +117,17 @@ import { AskOwner } from './MessagesWaysPast.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
-  type Picked,
-  type Quick,
   type Refusals,
-  type Who,
   NOT_REPLIED,
-  QUICKS,
-  asCondition,
-  audienceRefusal,
-  audienceRefusalOf,
   fieldOfPath,
   firstRefused,
   invitationTo,
   writesToGuests,
+  leftOutOf,
+  leftOutWords,
+  sameIds,
+  type LeftOut,
   listSection,
-  matching,
   newestFirst,
   noteTooLong,
   refusalsOf,
@@ -127,13 +137,10 @@ import {
 import { opensMessage } from './makeLiveOffer.ts';
 import {
   type Counted,
-  type Groups,
   SavedRow,
   WhoBlock,
   conditionsChip,
   conditionsWords,
-  deletedGroups,
-  groupsOf,
   refusalLine,
   useAudienceMatch,
   useFocusLater,
@@ -179,6 +186,8 @@ type Draft = {
   cancelled?: boolean;
   /** Soirely's invitation, `body` being the hosts' note (sc-3971). */
   invite?: boolean;
+  /** Who Send reminder left out of the guests it chose (sc-3981), said while To still holds exactly them. */
+  leftOut?: LeftOut & { ids: readonly string[] };
 };
 
 /** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
@@ -216,7 +225,7 @@ interface Desk {
   guests: PickableGuest[] | null;
   guestsFailed: boolean;
   whyOff: string | undefined;
-  focus: (key: string) => void;
+  focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
   say: (words: string) => void;
@@ -274,8 +283,20 @@ export function MessagesArea({
 
     const writing = writesToGuests(arriving);
 
-    if (writing != null)
-      return { kind: 'compose', who: writing, openTo: false, body: '', follows: null };
+    if (writing != null) {
+      const left = leftOutOf(arriving);
+
+      return {
+        kind: 'compose',
+        who: writing,
+        openTo: false,
+        body: '',
+        follows: null,
+        ...(left != null && writing.kind === 'chosen'
+          ? { leftOut: { ...left, ids: writing.ids } }
+          : {}),
+      };
+    }
 
     return writesToNotReplied(arriving)
       ? { kind: 'compose', who: NOT_REPLIED, openTo: false, body: '', follows: null }
@@ -1436,6 +1457,7 @@ function ComposePane({
         follows: first.follows?.id ?? null,
         channels,
         ...(without.length > 0 ? { without } : {}),
+        ...(check.rates == null ? {} : { rates: check.rates }),
         goes: 'countdown',
       })
       .then((sent) =>
@@ -1709,6 +1731,14 @@ function ComposePane({
               setToOpen(true);
             }}
           />
+          <LeftOutLine
+            who={who}
+            leftOut={first.leftOut}
+            onChange={() => {
+              setChoosing(true);
+              setToOpen(true);
+            }}
+          />
           {wrong.who != null && (
             <p id={`${ids}-who`} className="desk-error mg-field-error">
               <Glyph name="alert" size={15} weight={2.2} />
@@ -1734,7 +1764,11 @@ function ComposePane({
             createPortal(
               <>
                 {said}
-                {check !== false && <div className="mg-said is-host">{check}</div>}
+                {check !== false && (
+                  <div className="mg-said is-host" data-newest="check">
+                    {check}
+                  </div>
+                )}
               </>,
               end,
             )}
@@ -2040,6 +2074,7 @@ function InviteCompose({
         goes: 'countdown',
         kind: 'invitation',
         again,
+        ...(check.rates == null ? {} : { rates: check.rates }),
       })
       .then((sent) =>
         onSent({
@@ -3094,6 +3129,44 @@ function ChosenChips({
   );
 }
 
+/** sc-3981: who Send reminder left out, while To still holds exactly the guests it chose. The region is in the page before it fills, so a screen reader hears it and focus stays where it is. */
+function LeftOutLine({
+  who,
+  leftOut,
+  onChange,
+}: {
+  who: Who;
+  leftOut: (LeftOut & { ids: readonly string[] }) | undefined;
+  onChange: () => void;
+}) {
+  const { t } = useTranslation();
+  const line =
+    leftOut != null && who.kind === 'chosen' && sameIds(who.ids, leftOut.ids)
+      ? leftOutWords(t, leftOut)
+      : null;
+  const [said, setSaid] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSaid(line), 0);
+
+    return () => window.clearTimeout(timer);
+  }, [line]);
+
+  return (
+    <div role="status" className="mgc-left">
+      {said != null && (
+        <p className="mgc-left-line">
+          <Glyph name="info" size={16} weight={2.4} />
+          <span className="mgc-left-words">{said}</span>
+          <button type="button" className="desk-text" data-focus="left-out" onClick={onChange}>
+            {t('eventMessages.leftOutChange')}
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function useMessage(
   eventId: string,
   id: string,
@@ -3120,12 +3193,15 @@ function useMessage(
 /** How long to wait before each read of a message the server has yet to send; the hub re-reads it when it goes, so after these it waits for the hub alone. */
 const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
 
+/** Long enough for a screen reader to finish the queued line before who it reached replaces it. */
+const SAID_APART = 1_500;
+
 /** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
 function going(message: GuestMessageDetails, ended: string | null): boolean {
   return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
 }
 
-/** A conversation's messages, each as it loads, in the order given. */
+/** A conversation's messages, each as it loads, in the order given. They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
 function useMessages(
   eventId: string,
   ids: readonly string[],
@@ -3138,22 +3214,35 @@ function useMessages(
   );
   const key = ids.join(' ');
   const gone = useEffectEvent(onGone);
+  const shown = useRef(new Set<string>());
 
   useEffect(() => {
     let current = true;
+    const all = key.split(' ');
+    const order = [
+      ...all.filter((id) => !shown.current.has(id)),
+      ...all.filter((id) => shown.current.has(id)).reverse(),
+    ];
 
-    for (const id of key.split(' ')) {
-      api.guestMessage(eventId, id).then(
-        (found) => current && setLoaded((was) => ({ ...was, [id]: found })),
-        (error: unknown) => {
-          if (!current) return;
-          if (error instanceof ApiError && error.status === 404) gone(id);
-          setLoaded((was) =>
-            was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
-          );
-        },
-      );
-    }
+    void readFewAtATime(
+      order,
+      (id) =>
+        api.guestMessage(eventId, id).then(
+          (found) => {
+            if (!current) return;
+            shown.current.add(id);
+            setLoaded((was) => ({ ...was, [id]: found }));
+          },
+          (error: unknown) => {
+            if (!current) return;
+            if (error instanceof ApiError && error.status === 404) gone(id);
+            setLoaded((was) =>
+              was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
+            );
+          },
+        ),
+      () => !current,
+    );
 
     return () => {
       current = false;
@@ -3254,6 +3343,7 @@ function MessagePane({
   const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
+  const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -3267,7 +3357,7 @@ function MessagePane({
     }
   }
 
-  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174). */
+  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174), and one whose wait ends with the ten seconds over says it went (sc-151896). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
@@ -3281,7 +3371,7 @@ function MessagePane({
           stopped(one);
         },
         (error: unknown) => {
-          const refusal = cancelRefusal(error);
+          const refusal = cancelRefusal(error, countdownRunOut(one));
           if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
           if (refusal === 'cancelled') return stopped(one);
           desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
@@ -3309,19 +3399,32 @@ function MessagePane({
   }, [waiting]);
 
   const was = useRef(new Map<string, GuestMessageState>());
+  const countedDown = useRef(new Set<string>());
+  const reachedLater = useRef(0);
   const states = read
-    .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}`))
+    .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}:${one.sending}`))
     .join(' ');
-  const sayQueued = useEffectEvent(() => {
+  /** The page's status region is a send's one voice: the queued line once it goes, and who it reached once it reads as sent (sc-144027). */
+  const saySending = useEffectEvent(() => {
     for (const one of read) {
       if (one == null || one === 'failed') continue;
-      if (was.current.get(one.id) === 'countdown' && one.state === 'sent')
-        desk.say(queuedWords(one, t));
+      const queued = was.current.get(one.id) === 'countdown' && one.state === 'sent';
+      if (queued) desk.say(queuedWords(one, t));
+      if (one.state === 'countdown') countedDown.current.add(one.id);
+      else if (one.state !== 'sent') countedDown.current.delete(one.id);
+      else if (!one.sending && countedDown.current.delete(one.id)) {
+        const { reached, of } = reachedOf(one);
+        const words = t('eventMessages.reached', { count: reached, total: of });
+        window.clearTimeout(reachedLater.current);
+        if (queued) reachedLater.current = window.setTimeout(() => desk.say(words), SAID_APART);
+        else desk.say(words);
+      }
       was.current.set(one.id, one.state);
     }
   });
 
-  useEffect(() => sayQueued(), [states]);
+  useEffect(() => saySending(), [states]);
+  useEffect(() => () => window.clearTimeout(reachedLater.current), []);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
@@ -3332,10 +3435,25 @@ function MessagePane({
         say={desk.say}
         onShown={desk.shown}
         onCancel={() => cancel(last)}
-        onOver={setEnded}
+        onOver={(until, hadFocus) => {
+          setEnded(until);
+          if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
+        }}
+        onGoneWithFocus={(id) => {
+          goneWithFocus.current = id;
+        }}
       />
     ) : null;
   const counted = countdown == null ? null : last?.id;
+
+  // Soirely's word that it went came before this device's 0: focus on its Cancel goes to it all the same (sc-147622).
+  useLayoutEffect(() => {
+    const id = goneWithFocus.current;
+    if (id == null) return;
+    goneWithFocus.current = null;
+    const one = loaded.find((it) => it != null && it !== 'failed' && it.id === id);
+    if (one != null && one !== 'failed' && one.state === 'sent') desk.focus(saidKey(id));
+  });
   const missed = desk.missed;
   const missedOne = loaded.find(
     (one) => one != null && one !== 'failed' && one.id === missed?.id,
@@ -3417,7 +3535,13 @@ function MessagePane({
         </header>
       )}
       {!covered && (
-        <ol className="mg-stream" role="log" aria-label={title}>
+        <ol
+          className="mg-stream"
+          role="log"
+          aria-live="off"
+          aria-label={title}
+          ref={newestMarkedInView}
+        >
           {dayRule(message)}
           {message.kind === 'invitation' ? (
             <InvitationSaid
@@ -3551,7 +3675,7 @@ function FollowUp({
   return (
     <>
       {dayRule}
-      <li className="mg-system">
+      <li className="mg-system" data-newest={message.id}>
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
@@ -3602,7 +3726,11 @@ function InvitationSaid({
       <InvitationCard eventId={eventId} guestId={guestId} />
       <li className="mg-said is-host">
         {note !== '' && (
-          <div className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}>
+          <div
+            className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}
+            tabIndex={-1}
+            data-focus={saidKey(message.id)}
+          >
             <p className="mg-subject-line">
               {t('eventMessages.invite.noteFrom', { hosts: hostsLine(hosts, currentLocale()) })}
             </p>
@@ -3650,13 +3778,18 @@ function InvitationSaid({
   );
 }
 
+/** A message's bubble, where focus goes when its countdown's Cancel had it at 0 (sc-147622). */
+function saidKey(id: string): string {
+  return `said:${id}`;
+}
+
 const NOT_CANCELLED_KEY = {
   offline: 'eventMessages.notCancelledOffline',
   retry: 'eventMessages.notCancelledRetry',
   went: 'eventMessages.notCancelledWent',
 } as const;
 
-/** A Cancel that did not stop it (sc-134174), under the countdown and above who it reached. Its words are set after it shows, so each change and each failed Cancel is said once. */
+/** A Cancel that did not stop it (sc-134174), under the countdown and above who it reached. Its words are set after it shows, so each change and each failed Cancel is said once; where its place differs once the message is sent, its key keeps it one live region (sc-151896). */
 function NotCancelledLine({ missed }: { missed: Missed | null }) {
   const { t } = useTranslation();
   const words = missed == null ? '' : t(NOT_CANCELLED_KEY[missed.line]);
@@ -3732,7 +3865,11 @@ function Said({
   if (message.state === 'countdown')
     return (
       <li className="mg-said is-host">
-        <div className="mg-bubble is-host is-arriving">
+        <div
+          className="mg-bubble is-host is-arriving"
+          tabIndex={-1}
+          data-focus={saidKey(message.id)}
+        >
           {message.subject != null && message.subject.trim() !== '' && (
             <p className="mg-subject-line">{message.subject}</p>
           )}
@@ -3744,14 +3881,14 @@ function Said({
           <span className="mg-bit">{whenWords(message.sentAt, held.timeZone)}</span>
         </p>
         {countdown}
-        <NotCancelledLine missed={missed} />
+        <NotCancelledLine key="notCancelled" missed={missed} />
       </li>
     );
 
   return (
     <>
       <li className="mg-said is-host">
-        <div className="mg-bubble is-host is-sent">
+        <div className="mg-bubble is-host is-sent" tabIndex={-1} data-focus={saidKey(message.id)}>
           {message.subject != null && message.subject.trim() !== '' && (
             <p className="mg-subject-line">{message.subject}</p>
           )}
@@ -3773,7 +3910,7 @@ function Said({
           </p>
         )}
         {message.sending && <SendingReceipt message={message} onWho={onWho} />}
-        <NotCancelledLine missed={missed} />
+        <NotCancelledLine key="notCancelled" missed={missed} />
         {!message.sending && (
           <div className="mg-receipt">
             <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />

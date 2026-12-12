@@ -30,6 +30,8 @@ import { useTranslation } from 'react-i18next';
 
 import {
   codeProps,
+  drawnAgain,
+  drawnHolding,
   fieldDefaults,
   fieldName,
   fieldText,
@@ -48,25 +50,20 @@ import {
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
+import { fieldChecked, fieldTyped, useFocusedFieldWatch } from './focusedField.ts';
 import { blurOnPurpose, raiseKeysOn } from './keyboardWatch.ts';
 import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
-import {
-  arrivedFocusStep,
-  holdsMountFocus,
-  mountedKeys,
-  openedFocus,
-  WindowArriving,
-} from './openedFocus.ts';
-import { bothRefs, useFocusOnAnswer } from './Screen.tsx';
-import { moveScreenReaderFocus, useScreenReader } from './screenReaderFocus.ts';
+import { NEW_FIELD_BOUND_MS } from './openedFocus.ts';
+import { AnswerInView, bothRefs, useFocusOnAnswer } from './Screen.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
 import { drawnScale, grownIn } from './grownField.ts';
 import { FIELD_BOX, FIELD_BOX_LIT } from './fieldBox.ts';
+import { useOpenedFocus } from './useOpenedFocus.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -121,6 +118,8 @@ export function Field({
   error,
   errorActions,
   errorAnswer,
+  refusal = null,
+  errorAside = false,
   help,
   helpAnswer,
   helpInHint = false,
@@ -135,6 +134,10 @@ export function Field({
   errorActions?: readonly FieldAction[] | undefined;
   /** What a tap set for the error to answer it, where the tap's button went: the error takes focus in place of being read out (sc-11173). */
   errorAnswer?: unknown;
+  /** The server's refusal the error says: each new one brings the error wholly into sight above the keys (sc-149434). */
+  refusal?: object | null | undefined;
+  /** The caller draws the error's line elsewhere, as a `FieldError`; the control is still refused by it and says it (sc-138190). */
+  errorAside?: boolean;
   help?: string | readonly string[] | undefined;
   /** What a tap set for the help to answer it, where the tap's button went: its first line takes focus (sc-11173). */
   helpAnswer?: unknown;
@@ -152,6 +155,7 @@ export function Field({
   const invalidNameID = useId();
   const { t } = useTranslation();
   const { read: helpRead } = useFocusOnAnswer<TextHandle>(helpAnswer);
+  const errorUnder = errorAside ? null : error;
   const helpLines = typeof help === 'string' ? [help] : (help ?? []);
   const watch = useFocusedFieldWatch(field);
 
@@ -185,13 +189,15 @@ export function Field({
         {error == null ? label : withInvalid(label, t('forms.invalid'))}
       </UnseenName>
       <FieldLabel value={{ labelID, line: error, invalidNameID }}>{children}</FieldLabel>
-      {(error != null || helpLines.length > 0) && (
+      {(errorUnder != null || helpLines.length > 0) && (
         <View
           style={styles.field}
           importantForAccessibility={linesQuiet ? 'no-hide-descendants' : 'auto'}
         >
-          {error != null && (
-            <FieldError message={error} actions={errorActions} answer={errorAnswer} />
+          {errorUnder != null && (
+            <AnswerInView answer={refusal}>
+              <FieldError message={errorUnder} actions={errorActions} answer={errorAnswer} />
+            </AnswerInView>
           )}
           {helpLines.map((line, index) => (
             <Text
@@ -394,9 +400,6 @@ export function focusBeside(field: RefObject<TextInputInstance | null>): void {
   input.focus();
 }
 
-/** Android binds the keyboard to a field only after the field's first layout, and shows no keys for a field focused before that. */
-const NEW_FIELD_BOUND_MS = 150;
-
 /** To a field drawn in this commit, with the keyboard and the screen reader on it. Returns what cancels the moves still to come. */
 export function focusNewField(input: TextInputInstance | null): () => void {
   if (input == null) return () => {};
@@ -410,69 +413,6 @@ export function focusNewField(input: TextInputInstance | null): () => void {
   }, NEW_FIELD_BOUND_MS);
 
   return () => clearTimeout(bound);
-}
-
-/** A field that opens focused in a sliding Android window takes its focus once the window has arrived, not at mount, and held there for a few seconds, sent again whenever Android says the field does not have it (sc-91027). One that opens focused in an Android window that does not slide in, as on a tablet, is focused with its keys once, shortly after mount (sc-92467). Spread `autoFocus` and `onPressIn` after the field's own props; `focused` is the field's own focus, from its focus and blur events. */
-export function useOpenedFocus(
-  autoFocus: boolean | undefined,
-  focused: boolean,
-): {
-  input: RefObject<TextInputInstance | null>;
-  autoFocus: boolean | undefined;
-  onPressIn: () => void;
-} {
-  const input = useRef<TextInputInstance>(null);
-  const arrival = useContext(WindowArriving);
-  const [opened] = useState(() => openedFocus(autoFocus, arrival));
-  const [ticks, setTicks] = useState(0);
-  const readerOn = useScreenReader();
-
-  useEffect(() => {
-    const field = input.current;
-    const step = arrivedFocusStep({
-      opened,
-      arrival,
-      focused,
-      heldElsewhere: !focused && focusedField() != null,
-      readerOn,
-      ticks,
-    });
-    if (step === 'wait' || step === 'done' || field == null) return undefined;
-    // TextInput's focus() skips a field JS already counts as focused, which a lost focus leaves it doing.
-    if (step === 'focus') raiseKeysOn(field);
-    const next = setTimeout(() => setTicks((count) => count + 1), NEW_FIELD_BOUND_MS);
-
-    return () => clearTimeout(next);
-  }, [opened, arrival, focused, readerOn, ticks]);
-
-  const [held] = useState(() => holdsMountFocus(Platform.OS, opened, autoFocus, readerOn));
-  const [keysStep] = useState(() => mountedKeys(held));
-  const [keyTicks, setKeyTicks] = useState(0);
-  const touched = useRef(false);
-
-  useEffect(() => {
-    const field = input.current;
-    if (field == null) return undefined;
-    const step = keysStep({
-      heldElsewhere: !focused && focusedField() != null,
-      readerOn,
-      touched: touched.current,
-      ticks: keyTicks,
-    });
-    if (step === 'raise') raiseKeysOn(field);
-    if (step === 'wait' || step === 'done') return undefined;
-    const next = setTimeout(() => setKeyTicks((count) => count + 1), NEW_FIELD_BOUND_MS);
-
-    return () => clearTimeout(next);
-  }, [keysStep, focused, readerOn, keyTicks]);
-
-  return {
-    input,
-    autoFocus: opened === 'arrived' || held ? false : autoFocus,
-    onPressIn: () => {
-      touched.current = true;
-    },
-  };
 }
 
 /** At a submit the client checks passed: keys hidden over a focused field stay hidden while it runs and after it. */
@@ -541,7 +481,13 @@ export function TextField({
   onChangeText,
   ...rest
 }: TextFieldProps) {
-  const holding = useHeld(submitting, value, rest.defaultValue, onChangeText);
+  const [strays, setStrays] = useState(0);
+  const holding = drawnHolding(
+    useHeld(submitting, value, rest.defaultValue, onChangeText),
+    rest.children != null,
+    submitting,
+    () => setStrays((count) => count + 1),
+  );
   const labelID = useFieldLabel();
   const refused = useRefused(wrong);
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
@@ -572,6 +518,7 @@ export function TextField({
               Platform.OS,
             ),
           style,
+          drawnAgain(strays),
         ],
         'sans',
         bold,
@@ -579,6 +526,39 @@ export function TextField({
       maxFontSizeMultiplier={most}
       aria-invalid={wrong}
     />
+  );
+}
+
+/** A text field that writes its unit after the number ("cm", "m"), fixed, and says it to a screen reader as the hint; with no unit it is a plain TextField. */
+export function UnitField({
+  unit,
+  style,
+  accessibilityLabel,
+  ...rest
+}: TextFieldProps & { unit?: string | undefined; accessibilityLabel: string }) {
+  if (unit == null) {
+    return <TextField accessibilityLabel={accessibilityLabel} style={style} {...rest} />;
+  }
+
+  return (
+    <View>
+      <TextField
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={unit}
+        style={[styles.withUnit, style]}
+        {...rest}
+      />
+      <View
+        style={styles.unit}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text size={15} weight="medium" accessible={false} style={styles.secondary}>
+          {unit}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -605,7 +585,7 @@ export function CodeField({
 
   return (
     <TextInput
-      {...codeProps(Platform.OS, takesRecoveryCode)}
+      {...codeProps(Platform.OS, takesRecoveryCode, Platform.OS === 'ios' && Platform.isPad)}
       autoComplete="sms-otp"
       {...rest}
       autoFocus={opened.autoFocus}
@@ -657,6 +637,14 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXl },
   action: { flexShrink: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
   trailing: { marginLeft: 'auto' },
+  withUnit: { paddingRight: 44 },
+  unit: {
+    position: 'absolute',
+    right: tokens.spaceLg,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
   input: fieldStyles.input,
   code: {
     minHeight: tokens.sizeHitPhoneHero,

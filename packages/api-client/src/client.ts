@@ -33,9 +33,11 @@ import {
   type FireResult,
   type FloorRead,
   type HowItsGoingRead,
+  type HowServiceWentRead,
   type QueueBoardRead,
   type QueueMove,
   type SectionQueueRead,
+  type RunOutPanelRead,
   type TapExpected,
   type GuestRequestRead,
   type LockedPage,
@@ -45,6 +47,7 @@ import {
   MEMBERS_MOST,
   MILESTONE_OWNERS,
   type ServerClock,
+  type ServiceEndedLine,
   type ServiceRoom,
   serverClock,
 } from '@soirely/domain';
@@ -91,7 +94,12 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
+  type ImportedFile,
+  type ImportReversed,
   type ImportRow,
+  type ImportRun,
+  asImportReversed,
+  asImportRun,
   type GuestRoom,
   type PageNeeds,
   type PlaceChoice,
@@ -125,6 +133,7 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
@@ -263,6 +272,7 @@ import {
   asEventMenu,
   asMenuAskedAgain,
 } from './menu.ts';
+import { type MenuNeeds, asMenuNeeds } from './menuNeeds.ts';
 import { type EventPicks, type HostPick, asEventPicks } from './picks.ts';
 import {
   type Schedule,
@@ -270,7 +280,11 @@ import {
   type ScheduleWithItem,
   type ScheduleItemPress,
   type PressSent,
+  type MoveTo,
+  type MoveUndo,
+  type ScheduleMoved,
   asSchedule,
+  isMoveUndo,
 } from './schedule.ts';
 import type { KeptServiceTap } from './serviceTapQueue.ts';
 import { asFireResult, asServiceRoom } from './serviceRoom.ts';
@@ -520,24 +534,27 @@ export interface NotificationItem {
   createdAt: string;
 }
 
-export interface NotificationFeed {
-  items: NotificationItem[];
+/** The bell's count, and the order the server worked it out in: the higher version is the newer count (sc-21805). */
+export interface UnreadCount {
   unreadCount: number;
+  unreadVersion: number;
+}
+
+export interface NotificationFeed extends UnreadCount {
+  items: NotificationItem[];
   next: string | null;
 }
 
 /** A read made in one of the member's sessions, published to the others: one item, or every item when `id` is null. `removed` is an unread item taken away (sc-13214), `updated` one the member's own change rewrote (sc-21643). */
-export interface NotificationRead {
+export interface NotificationRead extends UnreadCount {
   id: string | null;
-  unreadCount: number;
   removed?: boolean;
   updated?: NotificationItem;
 }
 
 /** An item published to the member's bells, new or raised (sc-13214), with the count a reload would show (sc-21785). */
-export interface NotificationArrival {
+export interface NotificationArrival extends UnreadCount {
   item: NotificationItem;
-  unreadCount: number;
 }
 
 /** Mute this event's saved state. Items already delivered keep the Muted mark they were delivered with. */
@@ -695,6 +712,11 @@ export interface Health {
 export interface MinimumAppVersions {
   ios: string | null;
   android: string | null;
+}
+
+/** The Terms in force (sc-150522): their effective date, YYYY-MM-DD, or null while they are not published (sc-150305). */
+export interface TermsInForce {
+  effectiveOn: string | null;
 }
 
 export interface LinkedAddress {
@@ -1571,6 +1593,8 @@ export interface ProfileDetails {
   phoneCountryCode?: string;
   phoneNumber?: string;
   askToJoin?: string;
+  /** The effective date of the Terms the screen showed over its button, when saving founds an organisation (sc-150522); refused `terms_not_accepted` when not those in force (sc-158263). */
+  termsAccepted?: string | null;
 }
 
 /** `userAgent` and `ipAddress` are what the client claimed; nothing verifies either. */
@@ -2150,28 +2174,21 @@ export class ApiClient {
 
     return {
       items: notificationItems(body.items),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+      ...unreadCountOf(body),
       next: optionalString(body.next),
     };
   }
 
-  async readNotification(
-    id: string,
-  ): Promise<{ item: NotificationItem | null; unreadCount: number }> {
+  async readNotification(id: string): Promise<UnreadCount & { item: NotificationItem | null }> {
     const body = await this.post<Record<string, unknown>>(
       `/api/notifications/${encodeURIComponent(id)}/read`,
     );
 
-    return {
-      item: asNotificationItem(body.item),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
-    };
+    return { item: asNotificationItem(body.item), ...unreadCountOf(body) };
   }
 
-  async readAllNotifications(): Promise<number> {
-    const body = await this.post<{ unreadCount?: unknown }>('/api/notifications/read-all');
-
-    return typeof body.unreadCount === 'number' ? body.unreadCount : 0;
+  async readAllNotifications(): Promise<UnreadCount> {
+    return unreadCountOf(await this.post<Record<string, unknown>>('/api/notifications/read-all'));
   }
 
   async notificationSettings(): Promise<NotificationSetting[]> {
@@ -2942,8 +2959,14 @@ export class ApiClient {
   }
 
   /** Waiting for credits (sc-3932): what waits on the event, in the order it was held. */
-  async waitingForCredits(eventId: string): Promise<HeldMessage[]> {
-    const body = await this.get<{ held?: HeldMessage[] }>(`${this.messagesPath(eventId)}/waiting`);
+  async waitingForCredits(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<HeldMessage[]> {
+    const body = await this.get<{ held?: HeldMessage[] }>(
+      `${this.messagesPath(eventId)}/waiting`,
+      signal == null ? undefined : { signal },
+    );
 
     return body.held ?? [];
   }
@@ -3375,6 +3398,20 @@ export class ApiClient {
     );
   }
 
+  /** Data and control › Assistant (sc-3991): any member reads it. */
+  async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`),
+    );
+  }
+
+  /** The Owner's alone: `owner_required` to an Admin or a Member. */
+  async setAssistant(organisationId: string, on: boolean): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.put<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`, { on }),
+    );
+  }
+
   /** Data and control › Delete guest data after an event (sc-30194): an Owner's or an Admin's; a Member is refused, and a change, a hold or a release off Enterprise `plan_required`. */
   async guestDataRetention(organisationId: string): Promise<GuestDataRetentionPage> {
     return this.readGuestDataRetention(
@@ -3419,6 +3456,18 @@ export class ApiClient {
         `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds/${encodeURIComponent(eventId)}`,
       ),
     );
+  }
+
+  private readAssistantSwitch(raw: unknown): AssistantSwitch {
+    const page = asAssistantSwitch(raw);
+
+    if (page == null) {
+      throw new Error(
+        'The API answered /api/orgs/{id}/assistant in a shape this client does not know. Check AssistantSwitchController in services/api.',
+      );
+    }
+
+    return page;
   }
 
   private readGuestDataRetention(raw: unknown): GuestDataRetentionPage {
@@ -3469,11 +3518,12 @@ export class ApiClient {
     return page;
   }
 
-  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. */
+  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522); while Terms are in force, any other is refused `terms_not_accepted` (sc-158263). */
   async createOrganisation(organisation: {
     name: string;
     countryCode: string;
     timezone: string;
+    termsAccepted?: string | null;
   }): Promise<Membership> {
     const body = await this.post<{ organisation?: unknown }>('/api/orgs', organisation);
     const membership = asMembership(body?.organisation);
@@ -4481,9 +4531,11 @@ export class ApiClient {
   async textStaffLink(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
   ): Promise<{ result: StaffTextResult; staff: StaffEntry }> {
     const body = await this.post<{ result?: unknown; staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text`,
+      rates == null ? undefined : { rates },
     );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffAnswerOf(body).staff };
@@ -4496,9 +4548,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts everyone owed a link as the press finds them, answered with the whole roster. */
-  async textStaffLinks(eventId: string): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
-    const body = await this.post<{ result?: unknown }>(`${this.staffPath(eventId)}/link-texts`);
+  /** Texts everyone owed a link as the press finds them, answered with the whole roster. `unpricedOnly` texts nobody and records why on the rows of those with no price, for a check that found only them. */
+  async textStaffLinks(
+    eventId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
+  ): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
+    const body = await this.post<{ result?: unknown }>(
+      `${this.staffPath(eventId)}/link-texts`,
+      staffTextPress(rates, unpricedOnly),
+    );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffRosterOf(body) };
   }
@@ -4543,14 +4602,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. */
+  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. `unpricedOnly` as for textStaffLinks. */
   async sendBriefingTexts(
     eventId: string,
     scope: BriefingTextScope,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry[] }> {
     const body = await this.post<unknown>(
       `/api/events/${encodeURIComponent(eventId)}/briefing/texts`,
-      { scope },
+      { scope, ...staffTextPress(rates, unpricedOnly) },
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffRosterOf(body) };
@@ -4569,9 +4630,12 @@ export class ApiClient {
   async sendBriefingTextAgain(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry }> {
     const body = await this.post<{ staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text`,
+      staffTextPress(rates, unpricedOnly),
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffAnswerOf(body).staff };
@@ -5100,26 +5164,54 @@ export class ApiClient {
     return this.picksOf(await this.get<unknown>(`${this.menuPath(eventId)}/picks`));
   }
 
+  /** Dietary needs (sc-3916): refused 403 without menu.read; no one is named without guests.manage. */
+  async menuNeeds(eventId: string): Promise<MenuNeeds> {
+    const body = await this.get<{ needs?: unknown }>(`${this.menuPath(eventId)}/needs`);
+    const needs = asMenuNeeds(body?.needs);
+
+    if (needs == null)
+      throw new Error(
+        'The API answered the dietary needs in a shape this client does not know. Check RoomNeeds in services/api.',
+      );
+
+    return needs;
+  }
+
   /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
-  async guestMessages(eventId: string): Promise<GuestMessageList> {
-    const body = await this.get<Partial<GuestMessageList>>(this.messagesPath(eventId));
+  async guestMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageList> {
+    const body = await this.get<Partial<GuestMessageList>>(
+      this.messagesPath(eventId),
+      signal == null ? undefined : { signal },
+    );
 
     return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
   }
 
   /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
-  async automaticSend(eventId: string, day: string): Promise<AutomaticSendDetails> {
+  async automaticSend(
+    eventId: string,
+    day: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticSendDetails> {
     const body = await this.get<{ send: AutomaticSendDetails }>(
       `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.send;
   }
 
   /** The Automatic messages card (sc-3974): refused 403 without messages.read. */
-  async automaticMessages(eventId: string): Promise<AutomaticMessages> {
+  async automaticMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticMessages> {
     return this.get<AutomaticMessages>(
       `/api/events/${encodeURIComponent(eventId)}/automatic-messages`,
+      signal == null ? undefined : { signal },
     );
   }
 
@@ -5132,9 +5224,14 @@ export class ApiClient {
   }
 
   /** One message and each delivery's state; the addresses only with guests.manage. */
-  async guestMessage(eventId: string, messageId: string): Promise<GuestMessageDetails> {
+  async guestMessage(
+    eventId: string,
+    messageId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageDetails> {
     const body = await this.get<{ message: GuestMessageDetails }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.message;
@@ -5177,10 +5274,14 @@ export class ApiClient {
   }
 
   /** Send them: at once, with no note. The same `key` again answers as the send it first made, so a retry after a lost answer invites nobody twice. */
-  sendInvitationOffer(eventId: string, key: string): Promise<GuestMessageSent> {
+  sendInvitationOffer(
+    eventId: string,
+    key: string,
+    rates: string | null = null,
+  ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now' },
+      { ...INVITATION_OFFER, goes: 'now', ...(rates == null ? {} : { rates }) },
       { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -5239,7 +5340,7 @@ export class ApiClient {
     );
   }
 
-  /** The countdown is on the host's screen (sc-134137): the ten seconds run from now, never past the time it was due; answers when it now goes. 409 once it has gone, 404 once it has been cancelled. */
+  /** The countdown is on the host's screen (sc-134137): its ten seconds run from the first time Soirely hears so, and a report again answers that same end. 409 once it has gone, 404 once it has been cancelled. */
   async startGuestMessageCountdown(eventId: string, messageId: string): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
@@ -5275,12 +5376,15 @@ export class ApiClient {
     eventId: string,
     messageId: string,
     without: GuestMessageChannel[] = [],
+    rates: string | null = null,
   ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
-      without.length > 0
-        ? { without, pressedAt: this.pressedAt() }
-        : { pressedAt: this.pressedAt() },
+      {
+        ...(without.length > 0 ? { without } : {}),
+        ...(rates == null ? {} : { rates }),
+        pressedAt: this.pressedAt(),
+      },
     );
 
     return body.sendsAt;
@@ -5525,6 +5629,36 @@ export class ApiClient {
     );
   }
 
+  /** Move (sc-3894): `seen` is every item on the track with the version the list was worked out from. Refused 412 with the schedule as it stands, 409 `item_started` or `place_not_offered`, and 422 `move_outside` with `movedOutside`. */
+  async moveScheduleItem(
+    eventId: string,
+    itemId: string,
+    place: MoveTo,
+    seen: { id: string; version: number }[],
+  ): Promise<ScheduleMoved> {
+    const body = await this.post<unknown>(
+      `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}/moves`,
+      { ...place, seen },
+    );
+    const record =
+      typeof body === 'object' && body != null ? (body as Record<string, unknown>) : {};
+    const { moved, undo } = record;
+
+    if (typeof moved !== 'number' || !Array.isArray(undo) || !undo.every(isMoveUndo))
+      throw new Error(
+        'The API answered a move in a shape this client does not know. Check the schedule controller in services/api.',
+      );
+
+    return { schedule: this.scheduleOf(body), moved, undo };
+  }
+
+  /** Sends a move's `undo` back whole; 409 `move_undo_stale` with `changedItem` restores nothing. */
+  async undoScheduleMove(eventId: string, undo: MoveUndo[]): Promise<Schedule> {
+    return this.scheduleOf(
+      await this.post<unknown>(`${this.schedulePath(eventId)}/moves/undo`, { undo }),
+    );
+  }
+
   /** The same key again answers as the first time (sc-3895); 409 with `superseded_by` when it changes nothing, 422 for the key with another press. */
   async pressScheduleItem(
     eventId: string,
@@ -5634,6 +5768,34 @@ export class ApiClient {
     );
   }
 
+  /** How service went (sc-4029), for service.manage or reports.read: 409 `service_not_ended` until it has. */
+  async howServiceWent(eventId: string): Promise<HowServiceWentRead> {
+    return this.get<HowServiceWentRead>(`${this.servicePath(eventId)}/how-it-went`);
+  }
+
+  /** Overview's line once service has ended, null until then. */
+  async serviceEnded(eventId: string): Promise<ServiceEndedLine | null> {
+    const { ended } = await this.get<{ ended: ServiceEndedLine | null }>(
+      `${this.servicePath(eventId)}/ended`,
+    );
+
+    return ended;
+  }
+
+  /** The eight CSV files in a zip, in the request's language; `name` is the server's name for it. */
+  async howServiceWentCsv(
+    eventId: string,
+  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+    const response = await this.answered(`${this.servicePath(eventId)}/how-it-went/csv`, {
+      method: 'GET',
+    });
+
+    return {
+      name: downloadName(response.headers.get('Content-Disposition')),
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    };
+  }
+
   /** Queue on Service (sc-36033): each section's queue with what its tags read; 403 without service.manage. */
   async queueBoard(
     eventId: string,
@@ -5641,6 +5803,54 @@ export class ApiClient {
   ): Promise<QueueBoardRead> {
     return this.get<QueueBoardRead>(
       `${this.servicePath(eventId)}/queues`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** Run out (sc-59384), at the item's station: sent at once and never kept. 409 `item_run_out` names who marked it and when. */
+  async runOutItem(
+    eventId: string,
+    courseId: string,
+    item: string,
+    expected: TapExpected,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items`,
+      {
+        method: 'PUT',
+        body: { item, state: 'runOut', expected },
+        headers: { 'Idempotency-Key': key },
+      },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** Mark available again (sc-59384): a station write, or the floor lead's on the choice panel. Never kept; 409 `item_not_run_out`. */
+  async markItemAvailable(
+    eventId: string,
+    courseId: string,
+    item: string,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/available`,
+      { method: 'POST', body: { item }, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** The choice panel for an item run out (sc-59384), for service.manage. */
+  async runOutChoices(
+    eventId: string,
+    courseId: string,
+    item: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<RunOutPanelRead> {
+    return this.get<RunOutPanelRead>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/choices?item=${encodeURIComponent(item)}`,
       signal == null ? undefined : { signal },
     );
   }
@@ -5719,6 +5929,51 @@ export class ApiClient {
         return { kind: 'beaten', ...beatenOf(error.problem as unknown as Record<string, unknown>) };
       throw error;
     }
+  }
+
+  /** In place of an item run out (sc-59384): `with` null is without; `guest` null is every guest with no flag, and then stands. Never kept. */
+  async replaceRunOut(
+    eventId: string,
+    courseId: string,
+    choice: { item: string; with: string | null; guest: string | null },
+    key: string,
+  ): Promise<{ changed: number; service: ServiceRead | null }> {
+    const body = await this.request<{ changed?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/replacements`,
+      { method: 'POST', body: choice, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { changed: body.changed ?? 0, service: asServiceRead(body.service) };
+  }
+
+  /** Guests asked at their tables (sc-59426): `guest` one guest, or null for each guest waiting, and then it stands. Never kept. */
+  async askRunOut(
+    eventId: string,
+    courseId: string,
+    ask: { item: string; guest: string | null },
+    key: string,
+  ): Promise<{ asked: number; service: ServiceRead | null }> {
+    const body = await this.request<{ asked?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/asks`,
+      { method: 'POST', body: ask, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { asked: body.asked ?? 0, service: asServiceRead(body.service) };
+  }
+
+  /** A guest's answer at their table, or a change to it (sc-59426): `with` null is without. A table write, never kept. */
+  async answerRunOut(
+    eventId: string,
+    courseId: string,
+    answer: { item: string; guest: string; with: string | null },
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/answers`,
+      { method: 'POST', body: answer, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
   }
 
   /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
@@ -6486,16 +6741,17 @@ export class ApiClient {
     return typeof body?.added === 'number' ? body.added : guests.length;
   }
 
-  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). */
+  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). `from` names the run in Imports so far (sc-3783). */
   async importGuests(
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
+    from: ImportedFile,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
       `${this.guestsPath(eventId)}/import`,
-      { rows, ...counts },
+      { rows, ...counts, ...from },
       { headers: { 'Idempotency-Key': key } },
     );
 
@@ -6504,6 +6760,38 @@ export class ApiClient {
         ? body.created.filter((id): id is string => typeof id === 'string')
         : [],
       updated: typeof body?.updated === 'number' ? body.updated : 0,
+    };
+  }
+
+  /** Imports so far, newest first (sc-3783); 403 without guests.manage. */
+  async importRuns(eventId: string): Promise<ImportRun[]> {
+    const body = await this.get<{ runs?: unknown }>(`${this.guestsPath(eventId)}/imports`);
+
+    return Array.isArray(body?.runs) ? body.runs.map(asImportRun).filter((run) => run != null) : [];
+  }
+
+  /** Removes the guests the run created, as one removal whose erasure is eraseGuestsRemoval's; 409 `import_not_reversible` past its deadline or with nothing left, 409 `import_reversed` once reversed. */
+  async reverseImport(eventId: string, runId: string): Promise<ImportReversed> {
+    const body = await this.post<unknown>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+      undefined,
+    );
+
+    return asImportReversed(body) ?? unknownReverse();
+  }
+
+  /** Every guest the reverse removed back, and the run as it was; refused 404 once they are erased. */
+  async undoImportReverse(
+    eventId: string,
+    runId: string,
+  ): Promise<{ restored: number; run: ImportRun | null }> {
+    const body = await this.delete<{ restored?: unknown; run?: unknown }>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+    );
+
+    return {
+      restored: typeof body?.restored === 'number' ? body.restored : 0,
+      run: asImportRun(body?.run),
     };
   }
 
@@ -8516,6 +8804,25 @@ export class ApiClient {
     return minimums;
   }
 
+  /** Signed out too. Throws on a failed answer or a shape it does not know. */
+  async termsInForce(): Promise<TermsInForce> {
+    const response = await this.send('/api/terms', {
+      method: 'GET',
+      anonymous: true,
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    const terms = asTermsInForce(await response.json().catch(() => null));
+
+    if (terms == null) {
+      throw new Error(
+        'The API answered /api/terms in a shape this client does not know. Check TermsController in services/api.',
+      );
+    }
+
+    return terms;
+  }
+
   private async send(path: string, init: RequestOptions): Promise<Response> {
     const doFetch = this.options.fetch ?? fetch;
     const headers: Record<string, string> = {
@@ -8824,6 +9131,15 @@ export function gateOf(
 const MOST_EVENTS_PER_PAGE = 200;
 
 const REQUEST_STANDINGS = ['member', 'waiting', 'cooling_off'] as const;
+
+function staffTextPress(
+  rates: string | null,
+  unpricedOnly: boolean,
+): { rates?: string; unpricedOnly?: true } | undefined {
+  if (unpricedOnly) return { unpricedOnly };
+
+  return rates == null ? undefined : { rates };
+}
 
 function eventPersonOf(body: { person?: unknown }): EventPerson {
   const person = asEventPerson(body.person);
@@ -10467,6 +10783,16 @@ function asMinimumAppVersions(raw: unknown): MinimumAppVersions | null {
   return { ios, android };
 }
 
+function asTermsInForce(raw: unknown): TermsInForce | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { effectiveOn } = raw as Record<string, unknown>;
+
+  if (effectiveOn !== null && typeof effectiveOn !== 'string') return null;
+
+  return { effectiveOn };
+}
+
 function asChallenge(raw: unknown): TwoFactorChallenge | null {
   if (typeof raw !== 'object' || raw === null) return null;
 
@@ -10654,25 +10980,33 @@ export function asNotificationRead(raw: unknown): NotificationRead | null {
 
   const candidate = raw as Record<string, unknown>;
   if (typeof candidate.unreadCount !== 'number') return null;
-  if (candidate.readAll === true) return { id: null, unreadCount: candidate.unreadCount };
-  if (typeof candidate.readId === 'string') {
-    return { id: candidate.readId, unreadCount: candidate.unreadCount };
-  }
+  const count = unreadCountOf(candidate);
+  if (candidate.readAll === true) return { id: null, ...count };
+  if (typeof candidate.readId === 'string') return { id: candidate.readId, ...count };
   if (typeof candidate.removedId === 'string') {
-    return { id: candidate.removedId, unreadCount: candidate.unreadCount, removed: true };
+    return { id: candidate.removedId, ...count, removed: true };
   }
   const updated = asNotificationItem(candidate.updated);
-  if (updated != null) return { id: updated.id, unreadCount: candidate.unreadCount, updated };
+  if (updated != null) return { id: updated.id, ...count, updated };
 
   return null;
 }
 
 export function asNotificationArrival(raw: unknown): NotificationArrival | null {
   const item = asNotificationItem(raw);
-  const unreadCount = (raw as { unreadCount?: unknown } | null)?.unreadCount;
-  if (item == null || typeof unreadCount !== 'number') return null;
+  if (item == null || typeof (raw as { unreadCount?: unknown }).unreadCount !== 'number') {
+    return null;
+  }
 
-  return { item, unreadCount };
+  return { item, ...unreadCountOf(raw as Record<string, unknown>) };
+}
+
+/** A count with no version predates every versioned one, so any versioned count replaces it. */
+function unreadCountOf(body: Record<string, unknown>): UnreadCount {
+  return {
+    unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+    unreadVersion: typeof body.unreadVersion === 'number' ? body.unreadVersion : 0,
+  };
 }
 
 function notificationItems(raw: unknown): NotificationItem[] {
@@ -10743,6 +11077,12 @@ function linkedOrThrow<T>(linked: T | null): T {
   }
 
   return linked;
+}
+
+function unknownReverse(): never {
+  throw new Error(
+    'The API answered Reverse this import in a shape this client does not know. Check GuestImportController in services/api.',
+  );
 }
 
 function together(): never {

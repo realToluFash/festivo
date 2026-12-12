@@ -15,6 +15,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\EventType;
@@ -170,7 +171,7 @@ final class AssistantToolsTest extends ApiTestCase
         }
     }
 
-    /** One walk over every tool, for members who hold each tool's permission and members who do not, in both kinds of conversation. */
+    /** One walk over every tool, in every context, for members who hold each tool's permission and members who do not, in both kinds of conversation (sc-79, sc-77). */
     #[Test]
     public function whatIsListedIsExactlyWhatMayBeCalled(): void
     {
@@ -183,17 +184,56 @@ final class AssistantToolsTest extends ApiTestCase
             self::onEvent($member, $event->getId()->toRfc4122(), $role);
             $this->signIn($member);
 
-            foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
-                $this->issueCall($path);
-                $listed = $this->listedTools($path);
+            foreach (AssistantContext::cases() as $context) {
+                foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
+                    $this->issueCall($path, $context);
+                    $listed = $this->listedTools($path, $context);
 
-                foreach ($tools as $name => $tool) {
-                    $body = $this->callTool($path, $name, ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Renamed']);
-                    $refusedAsUnknown = 400 === $this->client->getResponse()->getStatusCode() && self::toolUnknown($name) === ($body['detail'] ?? null);
+                    foreach ($tools as $name => $tool) {
+                        $body = $this->callTool($path, $name, ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Renamed']);
+                        $refusedAsUnknown = 400 === $this->client->getResponse()->getStatusCode() && self::toolUnknown($name) === ($body['detail'] ?? null);
 
-                    self::assertSame(Iter\contains($listed, $name), !$refusedAsUnknown, "{$role->value} on {$path}: {$name}");
+                        self::assertSame(Iter\contains($listed, $name), !$refusedAsUnknown, "{$role->value} in {$context->value} on {$path}: {$name}");
+                    }
                 }
             }
+        }
+    }
+
+    #[Test]
+    public function aCallIsJudgedByItsTurnsContextAndNotByOneItNames(): void
+    {
+        $event = $this->anEvent($this->organisation);
+        $this->issueCall(self::eventPath($event));
+        self::em()->getConnection()->executeStatement("UPDATE assistant_interactions SET context = 'retired'");
+        $args = ['eventId' => $event->getId()->toRfc4122()];
+
+        $this->client->request('POST', self::eventPath($event) . '/call', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
+            'sessionId' => self::SESSION,
+            'callId' => self::CALL,
+            'name' => 'get_event',
+            'args' => $args,
+            'context' => AssistantContext::Organiser->value,
+        ]));
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame(self::toolUnknown('get_event'), $this->decode()['detail'] ?? null);
+        self::assertSame(ToolCallOutcome::Refused, $this->lastCall()->getOutcome());
+    }
+
+    #[Test]
+    public function theListIsRefusedWithoutAContextOrWithOneThatDoesNotExist(): void
+    {
+        $event = $this->anEvent($this->organisation);
+
+        foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
+            $this->client->request('GET', $path);
+            self::assertResponseStatusCodeSame(422, $path);
+            self::assertSame('context', $this->decode()['violations'][0]['propertyPath'] ?? null, $path);
+
+            $this->client->request('GET', $path . '?context=planner');
+            self::assertResponseStatusCodeSame(400, $path);
+            self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: ['{context}' => 'planner', '{known}' => 'organiser'])), $this->decode()['detail'] ?? null, $path);
         }
     }
 
@@ -202,7 +242,7 @@ final class AssistantToolsTest extends ApiTestCase
     {
         $event = $this->anEvent($this->organisation);
 
-        $this->client->request('GET', self::eventPath($event));
+        $this->client->request('GET', self::eventPath($event) . '?context=organiser');
         $tools = $this->decode()['data']['tools'];
         $getEvent = Vec\filter($tools, static fn (array $tool): bool => 'get_event' === $tool['name'])[0] ?? self::fail('get_event not listed');
 
@@ -375,7 +415,7 @@ final class AssistantToolsTest extends ApiTestCase
         $event = $this->anEvent($this->organisation);
         $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
 
-        $this->client->request('GET', self::eventPath($event));
+        $this->client->request('GET', self::eventPath($event) . '?context=organiser');
         self::assertResponseStatusCodeSame(401);
         $this->callTool(self::eventPath($event), 'get_event', ['eventId' => $event->getId()->toRfc4122()]);
         self::assertResponseStatusCodeSame(401);
@@ -385,7 +425,7 @@ final class AssistantToolsTest extends ApiTestCase
         $this->signIn($stranger);
 
         foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
-            $this->client->request('GET', $path);
+            $this->client->request('GET', $path . '?context=organiser');
             self::assertResponseStatusCodeSame(404);
             self::assertSame(self::worded(ApiException::notFound('access.not_found')), $this->decode()['detail'] ?? null);
         }
@@ -397,22 +437,21 @@ final class AssistantToolsTest extends ApiTestCase
     }
 
     /** @return list<string> */
-    private function listedTools(string $path): array
+    private function listedTools(string $path, AssistantContext $context = AssistantContext::Organiser): array
     {
-        $this->client->request('GET', $path);
+        $this->client->request('GET', $path . '?context=' . $context->value);
         self::assertResponseIsSuccessful();
 
         return Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($this->decode()['data']['tools']), static fn (array $tool): string => $tool['name']);
     }
 
     /** An answer that asks for a call, so a call may then be made with its id. */
-    private function issueCall(string $toolsPath): void
+    private function issueCall(string $toolsPath, AssistantContext $context = AssistantContext::Organiser): void
     {
         $this->client->request('POST', Str\strip_suffix($toolsPath, '/tools') . '/chat', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
-            'context' => 'organiser',
+            'context' => $context->value,
             'sessionId' => self::SESSION,
             'messages' => [['role' => 'user', 'content' => '!tool get_event']],
-            'tools' => [['name' => 'get_event']],
         ]));
 
         self::assertResponseIsSuccessful();

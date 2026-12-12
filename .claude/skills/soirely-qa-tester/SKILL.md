@@ -415,6 +415,8 @@ check in a batch costs a reload and its own few seconds.
 node .qa/bin/qa-env.mjs account --ready                  # profile complete, owning one organisation
 node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor on; prints TOTP_SECRET
 node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
+node .qa/bin/qa-env.mjs account --second-owner           # --ready, and a second account an Owner of it (add --two-factor)
+node .qa/bin/qa-env.mjs account --role member             # --ready, and a second account joined as owner, administrator or member; a Member reads no events until added with POST /api/events/{id}/people
 node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
@@ -525,6 +527,24 @@ for a simulator — never `booted`, which is whichever simulator answers first, 
   not exist. Never a pass, never a failure: a line under Outstanding items saying which
   criterion is unverifiable and why. A side-by-side row against a demo is the exception:
   unrun, it holds the story back from Passed QA (section 3).
+- **A bullet only a real device, a person or production can show is owed.** Soirely has
+  no manual tester for now (owner, 10 Dec 2026, sc-146500). Run every other bullet on the
+  stack, simulators, emulators and browser you have. A bullet that asks for a real phone,
+  a call, text or email to a real number or inbox, a real card, or production is owed; a
+  bullet that names a simulator, an emulator or a QA stack is run there. Each owed bullet
+  goes under **Outstanding items**, word for word, after `Owed (real device):` or
+  `Owed (production):`, with what it needs (a real iPhone, a real Android phone, a computer
+  with WhatsApp signed in, a real SIM or inbox, the owner's console, production). An owed
+  bullet is never a PASS and never a FAIL. Then:
+  - At least one bullet ran and every bullet that ran passed: **Passed QA**. With any
+    bullet `Owed (real device)`, add `sq qa label sc-N --add "device owed"`. With any
+    `Owed (production)`, tell the product manager, who moves it to Waiting On Owner:
+    `sq qa comment sc-N --to pm --text "Passed with bullets owed to production"`.
+  - A bullet that ran failed: **Failed QA**, as always, with the owed bullets listed too.
+  - No bullet could run: post no report. Leave it In QA and say why in
+    `sq qa comment sc-N --to pm`.
+  - An iPhone or iPad bullet is never owed for want of Xcode: `needs ios` still sends the
+    story to a tester who has it. A side-by-side row against a demo is never owed.
 - **Separate a broken criterion from a doubt.** A criterion that is not met is a FAIL.
   Something that works as specified and is still wrong — a confusing sentence, a state
   nobody designed — is an outstanding item, not a FAIL. Both go in the report.
@@ -638,6 +658,12 @@ anything.
 
 ## A plan for a person
 
+**Off for now.** Soirely has no manual tester (owner, 10 Dec 2026, sc-146500): sq makes no
+plan item, offers a story labelled `manual qa` or owned by a listed tester to you, and
+refuses to add `manual qa`. Bullets only a person can show are owed instead (section 6).
+What follows is how it works once manual testing is back on (`MANUAL_TESTING` in
+`tools/queue/soirely_queue/roles.py`).
+
 A person on the QA team tests whole stories too, on their own phone and laptop, and they are
 new to writing test plans. `manualTesters` in `agents.json` lists them by Shortcut mention
 name, such as `@tester-one`, with the machine their stack runs on. A story they own,
@@ -723,9 +749,9 @@ new story, and never by stopping a pass you are in.
 5. `sq qa done`. Their questions come back to you as inbox items: answer each in its
    thread, plainly, with the exact step and what they should see. Never take the pass over.
 
-**Handing a story you claimed to a person.** When only a person can test it (a real
-phone's camera, a payment card, a call to a real number), add `manual qa` with
-`sq qa label sc-N --add "manual qa"`, then give it back with
+**Handing a story you claimed to a person** is off for now. Never give a story back for a
+person: test what you can, and list the rest as owed (section 6). Once manual testing is
+back on, add `manual qa` with `sq qa label sc-N --add "manual qa"`, then give it back with
 `sq qa unclaim sc-N --text "<why a person has to test it>"`. It goes back to Ready For QA,
 and a plan item follows.
 

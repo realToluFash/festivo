@@ -1,5 +1,5 @@
 import type { TaxName } from '@soirely/api-client';
-import { COUNTRY_CODES, countryChoices } from '@soirely/domain';
+import { COUNTRY_CODES, countryChoices, isNotSold } from '@soirely/domain';
 
 export const SUPPORT = 'support@soirely.com';
 
@@ -26,9 +26,8 @@ export const FEATURES_BEFORE_LOAD: readonly string[] = [
 /** The countries whose prices show before tax, followed by the tax's name, as the AC names them: what a loading plan knows before the prices arrive. */
 export const TAX_ADDED_IN: Readonly<Record<string, TaxName>> = { US: 'sales_tax', CA: 'gst' };
 
-/** The founding offer as the API's FoundingOffer has it, so a loading plan draws its inset where the response will. */
+/** The founding offer as the API's FoundingOffer has it, so a loading plan draws its inset where the response will: in every country sold. */
 export const FOUNDING_OFFER = {
-  countries: ['GB', 'NG'] as readonly string[],
   discountBasisPoints: 4000,
   months: 12,
   lastStart: '2027-03-31',
@@ -37,7 +36,7 @@ export const FOUNDING_OFFER = {
 export function offerShowsIn(country: string, now: number): boolean {
   const endsBefore = Date.parse(`${FOUNDING_OFFER.lastStart}T00:00:00Z`) + 86_400_000;
 
-  return FOUNDING_OFFER.countries.includes(country) && now < endsBefore;
+  return !isNotSold(country) && now < endsBefore;
 }
 
 /** Prices that have not arrived by then count as not loaded (sc-131639). */

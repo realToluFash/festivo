@@ -116,26 +116,15 @@ describe('a found paste keeps the focused group the keys dipped under (sc-99215)
 
 describe('a found paste brings back the scroll the keys dipped from (sc-99215)', () => {
   const stepScreen = source('src', 'steps', 'StepScreen.tsx');
-  const dip = stepScreen.slice(
-    stepScreen.indexOf('    let before: number | null = null;'),
-    stepScreen.indexOf(
-      '  }, [screenScroll]);',
-      stepScreen.indexOf('    let before: number | null = null;'),
-    ),
-  );
 
   it('reads the offset as the keys start down, before the grown view can pull it back', () => {
-    expect(dip).toContain(
-      "'keyboardWillHide', () => {\n      before = screenScroll.offset.current;",
+    expect(stepScreen).toMatch(/'keyboardDidHide' : 'keyboardWillHide',\s+dip\.hidden/u);
+    expect(stepScreen).toMatch(/'keyboardDidShow' : 'keyboardWillShow',\s+dip\.shown/u);
+  });
+
+  it("takes the step's own scroll back, with no glide", () => {
+    expect(stepScreen).toMatch(
+      /backAfterDip\(\s+\(\) => screenScroll\.offset\.current,\s+\(y\) => screenScroll\.ref\.current\?\.scrollTo\(\{ y, animated: false \}\)/u,
     );
-  });
-
-  it('forgets it once the keys have stayed down for a settle', () => {
-    expect(dip).toMatch(/forget = setTimeout\(\(\) => \{\s+before = null;\s+\}, SETTLED_MS\);/u);
-  });
-
-  it('only takes the scroll back to it, never undoing a lift that has since gone further', () => {
-    expect(dip).toContain('if (screenScroll.offset.current < was)');
-    expect(dip).toContain('scrollTo({ y: was, animated: false })');
   });
 });

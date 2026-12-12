@@ -23,6 +23,8 @@ import {
 export type PrintPlatform = 'ios' | 'android';
 export type Roll = '80' | '58';
 export type Which = 'unprinted' | 'all';
+/** iOS's answer to its local network prompt, asked once per install. */
+export type NetworkAccess = 'unasked' | 'allowed' | 'refused';
 
 export interface PrintRecord {
   printed: Readonly<Record<string, number>>;
@@ -45,6 +47,9 @@ export interface PrintState {
   pickerClosed: boolean;
   dialogue: readonly string[] | null;
   unreachable: boolean;
+  network: NetworkAccess;
+  networkPrompt: boolean;
+  networkRefused: boolean;
 }
 
 export interface PassWorld {
@@ -86,8 +91,11 @@ export const PRINT_WORDS = {
   off: 'Off',
   printer: 'Printer',
   changePrinter: 'Change printer',
-  asksForPrinter: 'Turning it on asks which AirPrint printer to use.',
+  asksForPrinter:
+    'Turning it on asks which AirPrint printer to use, and lets Soirely find it on your network.',
   pickerClosed: 'No printer chosen, so Print new trays stays Off.',
+  networkRefused: 'Soirely cannot reach printers on your network, so Print new trays stays Off.',
+  openSettings: 'Open Settings',
   chosen: 'Chosen',
   needsIos: 'Print new trays needs the Soirely app on an iPhone or iPad.',
   failedToPrint: (label: string) => `${label}’s ticket did not print.`,
@@ -95,6 +103,13 @@ export const PRINT_WORDS = {
 
 export const STAND_IN = {
   picker: 'iOS’s printer picker · a plain stand-in, not Soirely’s',
+  network: 'iOS’s local network prompt · a plain stand-in, not Soirely’s',
+  networkAsk: '“Soirely” would like to find and connect to devices on your local network.',
+  /** NSLocalNetworkUsageDescription in apps/mobile/locales/en.json (sc-4018, PR #6010). */
+  networkWhy:
+    'Soirely checks your ticket printer over your local network, so a ticket that does not print shows as Print failed.',
+  dontAllow: 'Don’t Allow',
+  allow: 'Allow',
   dialogue: {
     ios: 'iOS’s print dialogue · a plain stand-in, not Soirely’s',
     android: 'Android’s print dialogue · a plain stand-in, not Soirely’s',
@@ -121,6 +136,9 @@ export function noPrint(platform: PrintPlatform): PrintState {
     pickerClosed: false,
     dialogue: null,
     unreachable: false,
+    network: 'unasked',
+    networkPrompt: false,
+    networkRefused: false,
   };
 }
 
@@ -185,12 +203,14 @@ export function openTickets(w: PassWorld): PassWorld {
   return ticketsOff(w) ? w : setPrint(w, { panel: 'tickets', which: 'unprinted' });
 }
 
+const NOTHING_SAID = { pickerClosed: false, networkRefused: false } as const;
+
 export function openPrinting(w: PassWorld): PassWorld {
-  return setPrint(w, { panel: 'printing', pickerClosed: false });
+  return setPrint(w, { panel: 'printing', ...NOTHING_SAID });
 }
 
 export function closePanel(w: PassWorld): PassWorld {
-  return setPrint(w, { panel: null, picker: null, pickerClosed: false });
+  return setPrint(w, { panel: null, picker: null, networkPrompt: false, ...NOTHING_SAID });
 }
 
 export function pickWhich(w: PassWorld, which: Which): PassWorld {
@@ -238,27 +258,54 @@ function turnOn(w: PassWorld): PassWorld {
     autoSince: w.s.now,
     autoBefore: w.s.trays.map((t) => t.id),
     picker: null,
-    pickerClosed: false,
+    networkPrompt: false,
+    ...NOTHING_SAID,
   });
+}
+
+/** Local network access comes after the printer: allowed turns it on, refused keeps it Off and says why, unasked brings up iOS's prompt. */
+function askNetwork(w: PassWorld): PassWorld {
+  switch (w.print.network) {
+    case 'allowed':
+      return turnOn(w);
+    case 'refused':
+      return setPrint(w, { picker: null, pickerClosed: false, networkRefused: true });
+    default:
+      return setPrint(w, { picker: null, networkPrompt: true, ...NOTHING_SAID });
+  }
 }
 
 export function pressSwitch(w: PassWorld): PassWorld {
   const p = w.print;
-  if (p.platform !== 'ios') return w;
+  if (p.platform !== 'ios' || p.networkPrompt) return w;
   if (p.auto) return setPrint(w, { auto: false, autoSince: null, autoBefore: [] });
-  if (p.printer == null) return setPrint(w, { picker: 'switch', pickerClosed: false });
-  return turnOn(w);
+  if (p.printer == null) return setPrint(w, { picker: 'switch', ...NOTHING_SAID });
+  return askNetwork(w);
 }
 
 export function changePrinter(w: PassWorld): PassWorld {
   return setPrint(w, { picker: 'change', pickerClosed: false });
 }
 
-/** Change printer never turns Print new trays on or off; a printer chosen from the switch turns it on. */
+/** Change printer never turns Print new trays on or off; a printer chosen from the switch goes on to local network access. */
 export function choosePrinter(w: PassWorld, name: string): PassWorld {
   const fromSwitch = w.print.picker === 'switch' && !w.print.auto;
   const chosen = setPrint(w, { printer: name, picker: null, pickerClosed: false });
-  return fromSwitch ? turnOn(chosen) : chosen;
+  return fromSwitch ? askNetwork(chosen) : chosen;
+}
+
+export function allowNetwork(w: PassWorld): PassWorld {
+  return turnOn(setPrint(w, { network: 'allowed' }));
+}
+
+/** Don't Allow keeps the chosen printer and the switch Off, and Printing says why. */
+export function refuseNetwork(w: PassWorld): PassWorld {
+  return setPrint(w, { network: 'refused', networkPrompt: false, networkRefused: true });
+}
+
+/** The demo cannot open iOS Settings: Open Settings stands in for the host allowing access there and coming back, which turns nothing on. */
+export function openSettings(w: PassWorld): PassWorld {
+  return setPrint(w, { network: 'allowed' });
 }
 
 export function closePicker(w: PassWorld): PassWorld {
@@ -321,7 +368,13 @@ export function pendingLeaves(w: PassWorld, id: string): PassWorld {
 
 export function reopen(w: PassWorld): PassWorld {
   return {
-    ...setPrint(w, { panel: null, dialogue: null, picker: null, pickerClosed: false }),
+    ...setPrint(w, {
+      panel: null,
+      dialogue: null,
+      picker: null,
+      networkPrompt: false,
+      ...NOTHING_SAID,
+    }),
     s: { ...w.s, say: '' },
   };
 }
@@ -334,7 +387,8 @@ export function otherPlatform(w: PassWorld): PassWorld {
         autoSince: null,
         autoBefore: [],
         picker: null,
-        pickerClosed: false,
+        networkPrompt: false,
+        ...NOTHING_SAID,
       })
     : setPrint(w, { platform: 'ios' });
 }
@@ -411,6 +465,8 @@ export const PRINT_STATES = [
   'printingIos',
   'printingPicker',
   'printingPickerClosed',
+  'printingNetworkPrompt',
+  'printingNetworkRefused',
   'printingOn',
   'printingAndroid',
   'passOfflinePrint',
@@ -455,6 +511,14 @@ export const PRINT_STATE_WHAT: Record<PrintStateName, readonly [string, string]>
     'Printing · picker closed',
     'Nothing chosen: Print new trays stays Off, and Printing says why',
   ],
+  printingNetworkPrompt: [
+    'Printing · local network prompt',
+    'Kitchen TSP143IV just chosen: iOS asks for local network access, a plain stand-in, before the switch shows On. In the demo only, the scrim or Escape counts as Don’t Allow; iOS’s own alert has no scrim',
+  ],
+  printingNetworkRefused: [
+    'Printing · local network refused',
+    'Don’t Allow: Print new trays stays Off, the printer is kept, and Printing says why with Open Settings',
+  ],
   printingOn: [
     'Printing · Print new trays on',
     'Kitchen TSP143IV with Change printer; the header says it is on',
@@ -493,6 +557,8 @@ const IOS_STATES: ReadonlySet<DemoStateName> = new Set([
   'printingIos',
   'printingPicker',
   'printingPickerClosed',
+  'printingNetworkPrompt',
+  'printingNetworkRefused',
   'printingOn',
 ]);
 
@@ -525,6 +591,7 @@ export function printWorld(): StationState {
 const BY_HAND: PrintRecord = { printed: { t4: at(19, 33), rb: at(19, 38) }, failed: {}, tried: [] };
 const AUTO: Partial<PrintState> = {
   auto: true,
+  network: 'allowed',
   autoSince: at(19, 35),
   autoBefore: ['t4', 't7', 't9'],
   printer: PRINTERS[0],
@@ -574,6 +641,19 @@ export function seedWorld(name: DemoStateName, given: PrintPlatform): PassWorld 
       return worldOf(w, platform, { panel: 'printing', picker: 'switch' });
     case 'printingPickerClosed':
       return worldOf(w, platform, { panel: 'printing', pickerClosed: true });
+    case 'printingNetworkPrompt':
+      return worldOf(w, platform, {
+        panel: 'printing',
+        printer: PRINTERS[0],
+        networkPrompt: true,
+      });
+    case 'printingNetworkRefused':
+      return worldOf(w, platform, {
+        panel: 'printing',
+        printer: PRINTERS[0],
+        network: 'refused',
+        networkRefused: true,
+      });
     case 'printingOn':
       return worldOf(w, platform, { ...AUTO, panel: 'printing' });
     case 'printingAndroid':

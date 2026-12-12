@@ -52,6 +52,8 @@ import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { ToPopover } from './MessagesTo.tsx';
 import { WaitBlock } from './MessagesWaits.tsx';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { WaAnswers } from './MessagesTap.tsx';
 import { demoWords } from './demoWords.ts';
 import './messagesInvite.css';
@@ -86,6 +88,7 @@ export function InviteCompose() {
   const draft = inbox.draft;
   const [toOpen, setToOpen] = useState(draft?.openTo === true);
   const [refused, setRefused] = useState<string | null>(null);
+  const stop = useSendingStopped('invitations', 'invite');
   const chip = useRef<HTMLButtonElement>(null);
   const byId = useId();
   const { viewed } = event;
@@ -117,6 +120,11 @@ export function InviteCompose() {
       focus('body');
       return;
     }
+    if (stop.press()) {
+      if (current.step === 'preview') act({ kind: 'draft', draft: { step: 'write' } });
+      focus(STOPPED_FOCUS);
+      return;
+    }
     act({
       kind: 'draft',
       draft: { step: 'check', invite: { ...invite, wrong: false, pressed: true } },
@@ -127,6 +135,18 @@ export function InviteCompose() {
   function edit(): void {
     act({ kind: 'draft', draft: { step: 'write' } });
     focus('body');
+  }
+
+  function go(): void {
+    if (!stop.confirm()) {
+      act({ kind: 'go' });
+      focus('cancel');
+      return;
+    }
+    const { seeAll: _open, ...shut } = invite;
+
+    act({ kind: 'draft', draft: { step: 'write', invite: shut } });
+    focus(STOPPED_FOCUS);
   }
 
   return (
@@ -203,7 +223,8 @@ export function InviteCompose() {
         <>
           <div className="mg-compose-body">
             {first != null && <Inset guest={first} />}
-            {draft.step === 'check' && <InviteCard draft={draft} invite={invite} />}
+            {draft.step === 'check' && <InviteCard draft={draft} invite={invite} onGo={go} />}
+            {draft.step === 'write' && <StoppedSlot stop={stop} />}
             {draft.step === 'write' && inbox.cancelled && (
               <p className="mg-status" role="status">
                 <Glyph name="info" size={15} weight={2.2} />
@@ -211,6 +232,7 @@ export function InviteCompose() {
               </p>
             )}
           </div>
+          <StoppedAbove stop={stop} />
           <NoteBox
             invite={invite}
             held={draft.step === 'check'}
@@ -452,7 +474,15 @@ function InviteSeeAll({
 }
 
 /** The invitation's check, or why it cannot go (sc-3971): a card in the stream, Escape and Change it give the note back. */
-function InviteCard({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
+function InviteCard({
+  draft,
+  invite,
+  onGo,
+}: {
+  draft: Draft;
+  invite: InviteDraft;
+  onGo: () => void;
+}) {
   const { inbox, act, focus, to } = useInbox();
   const result = inviteCheck(draft, inbox.balance, to.book.groups);
   const sentenceId = useId();
@@ -589,7 +619,7 @@ function InviteCard({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
           )}
           <ReachLines whatsApp={result.whatsApp} instead={result.instead} />
           {result.credits != null && <p className="mg-credits">{result.credits}</p>}
-          {result.waits != null && <WaitBlock waits={result.waits} />}
+          {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}
         </>
       )}
       <div className="mg-check-acts">
@@ -597,10 +627,7 @@ function InviteCard({ draft, invite }: { draft: Draft; invite: InviteDraft }) {
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
-          onClick={() => {
-            act({ kind: 'go' });
-            focus('cancel');
-          }}
+          onClick={onGo}
         >
           {many('sendTo', result.count)}
         </button>

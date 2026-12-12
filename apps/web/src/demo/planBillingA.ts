@@ -2,6 +2,7 @@ import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
 import { BA_STATES, ORGS, baStartOf } from './billingAccount.ts';
+import { RATES_STATES } from './messageRates.ts';
 import { TI_STATES } from './taxInvoices.ts';
 
 export const A_STATES = [
@@ -9,6 +10,7 @@ export const A_STATES = [
   'a-yearly',
   'a-free',
   'a-contract',
+  'trial',
   'a-not-sold',
   'a-failed',
   'a-overdue',
@@ -35,6 +37,7 @@ export const A_STATES = [
   'a-arrived',
   ...TI_STATES,
   ...BA_STATES,
+  ...RATES_STATES,
 ] as const;
 
 export type AState = (typeof A_STATES)[number];
@@ -75,6 +78,8 @@ export interface Usage {
 export interface Sample {
   plan: 'free' | 'enterprise';
   sold: boolean;
+  /** On a staff-given Enterprise trial, the day it ends (sc-147457); null otherwise. */
+  trialEnds: string | null;
   source: 'card' | 'invoice';
   period: 'month' | 'year';
   standing: Standing;
@@ -137,6 +142,7 @@ const CARD = { kind: 'card', brand: 'visa', last4: '5556', month: 3, year: 2030 
 const BASE: Sample = {
   plan: 'enterprise',
   sold: true,
+  trialEnds: null,
   source: 'card',
   period: 'month',
   standing: 'active',
@@ -183,6 +189,8 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, ...free };
     case 'a-contract':
       return { ...BASE, source: 'invoice', renews: '2027-09-30', method: null };
+    case 'trial':
+      return { ...BASE, trialEnds: '2027-01-10', method: null, usage: FREE_USE, balance: 50 };
     case 'a-not-sold':
       return { ...BASE, ...free, sold: false };
     case 'a-failed':
@@ -202,7 +210,7 @@ export function sampleOf(state: AState): Sample {
     case 'a-ent-full':
       return {
         ...BASE,
-        usage: { ...ENTERPRISE_USE, largest: { people: 10_000, event: 'Lagos Design Week' } },
+        usage: { ...ENTERPRISE_USE, largest: { people: 10_000, event: 'London Design Festival' } },
       };
     case 'a-ent-one':
       return {
@@ -219,6 +227,7 @@ export function sampleOf(state: AState): Sample {
     case 'a-storage-edge':
       return { ...BASE, ...free, usage: { ...FREE_USE, bytes: 1.99 * GB } };
     case 'a-rise':
+    case 'a-wa-both':
       return { ...BASE, rise: true };
     case 'a-brandless':
       return {
@@ -503,7 +512,16 @@ export const A_WORDS = {
     changePlan: 'Change plan',
     switchYearly: 'Switch to yearly',
     talk: 'Talk to us',
-    status: { failed: 'Payment failed', overdue: 'Payment overdue', readOnly: 'Read-only' },
+    status: {
+      failed: 'Payment failed',
+      overdue: 'Payment overdue',
+      readOnly: 'Read-only',
+      trial: 'Trial',
+    },
+    trialEnds: (date: string) => `Your Enterprise trial ends on ${date}`,
+    trialAfter: 'Then the organisation returns to Free. Nothing is deleted.',
+    trialTalk: 'To keep Enterprise after the trial, talk to us.',
+    trialNeedsNone: 'The trial does not need a payment method.',
     usage: 'Usage this period',
     rows: {
       liveEvents: 'Live events',
@@ -603,7 +621,12 @@ export const A_WORDS = {
       failed: 'Échec du paiement',
       overdue: 'Paiement en retard',
       readOnly: 'Lecture seule',
+      trial: 'Essai',
     },
+    trialEnds: (date: string) => `Votre essai Enterprise se termine le ${date}`,
+    trialAfter: 'L’organisation repasse ensuite au forfait Gratuit. Rien n’est supprimé.',
+    trialTalk: 'Pour garder Enterprise après l’essai, contactez-nous.',
+    trialNeedsNone: 'L’essai ne nécessite aucun moyen de paiement.',
     usage: 'Utilisation sur la période',
     rows: {
       liveEvents: 'Événements publiés',
@@ -702,6 +725,7 @@ export const A_PAGES: readonly { name: string; states: readonly DemoLink[] }[] =
       at('a-free', 'Free, no payment method'),
       at('a-contract', 'Enterprise on a contract'),
       at('a-contract', 'On a contract, an Administrator', '&as=julien'),
+      at('trial', 'On an Enterprise trial given by staff (sc-147457)'),
       at('a-not-sold', 'Free where plans are not sold'),
       at('a', 'An Administrator: no change controls', '&as=julien'),
     ],

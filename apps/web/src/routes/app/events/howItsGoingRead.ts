@@ -99,6 +99,14 @@ export function alertWords(
         title: t('service.room.alerts.stationNobody', { station: alert.station.name }),
         line: t('service.room.alerts.stationNobodyLine'),
       };
+    case 'runOut':
+      return {
+        title: t('service.going.runOut.title', { item: itemName(t, alert.item.name) }),
+        line: t('service.going.runOut.alertLine', {
+          station: alert.station?.name ?? t('service.going.noStation'),
+          count: alert.waiting,
+        }),
+      };
     case 'paused':
       return {
         title: t('service.room.alerts.paused', { waiter: alert.waiter.name }),

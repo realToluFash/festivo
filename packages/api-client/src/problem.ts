@@ -11,6 +11,14 @@ export type HardLimitKey = 'live_events' | 'guests_per_event' | 'team_seats';
 
 export const ERROR_TYPE_PREFIX = 'https://soirely.com/errors/';
 
+/** A chair as `seating_seat_taken` names it. */
+export interface SeatNowAt {
+  kind: 'table' | 'row' | 'seat';
+  id: string;
+  seat: number;
+  name: string;
+}
+
 export interface Violation {
   propertyPath: string;
   message: string;
@@ -94,6 +102,8 @@ export interface Problem {
   party?: number;
   /** On `seating_seat_taken` for a chosen chair: who sits in it now. */
   takenBy?: string;
+  /** On `seating_seat_taken`: where a colleague has seated the guest it names, `name` a row's label (sc-145506). */
+  nowAt?: SeatNowAt;
   /** On `seating_guests_seated`: the field the refusal belongs beside, `seats`, `unusableSeats` or `unusable`. */
   field?: string;
   /** On `guest_replied`: the reply that keeps them invited and when, in the event's zone (sc-3788). */
@@ -107,6 +117,8 @@ export interface Problem {
   current?: unknown;
   /** On `covered_records_changed`: Their data as a guest's request covers it now, which `asTheirDataPage` reads (sc-30193). */
   page?: unknown;
+  /** On `terms_not_accepted` (sc-158263): the effective date of the Terms in force, YYYY-MM-DD, which a press accepts by sending it back. */
+  termsInForce?: string;
   /** On `payer_covers_costs` (sc-91): the costs the payer covers, in the budget's order, and how many. */
   lineIds?: string[];
   /** And on `menu_change_asks` (sc-3913): how many people the change asks again, for `course`, `whom` they are, and on `allergen` the added allergens they have recorded. */
@@ -114,6 +126,12 @@ export interface Problem {
   course?: { id: string; name: string };
   whom?: 'picked' | 'everyone' | 'allergen';
   allergens?: string[];
+  /** On Move's `precondition_failed` (sc-3894): the schedule as it stands now, which `asSchedule` reads. */
+  schedule?: unknown;
+  /** On Move's `move_outside`: each item the move would start outside the event's times, at that wall-clock start. */
+  movedOutside?: { id: string; title: string; startsAt: string }[];
+  /** On `move_undo_stale`: the item that changed after the move. */
+  changedItem?: string;
   /** On a night-screen press that changed nothing: the earlier press it lost to, its presser's name and when, in the event's zone (sc-3895). */
   superseded_by?: { name: string; at: string };
   /** On `paid_separately` (sc-3944): the renewal from which the organisation has paid on its own. */

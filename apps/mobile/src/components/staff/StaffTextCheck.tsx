@@ -97,7 +97,7 @@ export function StaffTextCheck({
       {t('eventMessages.creditsNotInApp')}
     </Text>
   ) : (
-    <AskOwner event={event} quiet={!perChannel} testID={testID} />
+    <AskOwner event={event} quiet testID={testID} />
   );
 
   const go = (
@@ -190,8 +190,12 @@ export function StaffTextCheck({
         )}
         {failed && (
           <View style={styles.note} accessibilityRole="alert" testID={`${testID}.failed`}>
-            <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />
-            <Text size={16} weight="semibold" style={[styles.broken, styles.shrink]}>
+            {!perChannel && <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />}
+            <Text
+              size={perChannel ? 15 : 16}
+              weight="semibold"
+              style={[styles.broken, styles.shrink]}
+            >
               {failedLine ?? t('staffLink.notIssued')}
             </Text>
           </View>

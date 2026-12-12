@@ -17,7 +17,7 @@ final class ServiceCounts
      * @param list<ServicePlate>       $orders
      * @param array<string, ItemState> $states
      *
-     * @return array{stages: array<string, int>, held: int}
+     * @return array{stages: array<string, int>, held: int, choice: int} choice: orders waiting for a choice on an item run out (sc-59384)
      */
     public static function of(array $orders, array $states): array
     {
@@ -27,7 +27,11 @@ final class ServiceCounts
             ++$stages[$order->getStage()->value];
         }
 
-        return ['stages' => $stages, 'held' => Iter\count(Vec\filter($orders, static fn (ServicePlate $order): bool => ServiceRules::isHeld($order, $states)))];
+        return [
+            'stages' => $stages,
+            'held' => Iter\count(Vec\filter($orders, static fn (ServicePlate $order): bool => ServiceRules::isHeld($order, $states))),
+            'choice' => Iter\count(Vec\filter($orders, static fn (ServicePlate $order): bool => [] !== ServiceRules::runOut($order, $states))),
+        ];
     }
 
     /** @param list<ServicePlate> $orders */
@@ -44,7 +48,7 @@ final class ServiceCounts
     /**
      * @param list<array<string, mixed>> $tables
      *
-     * @return list<array{id: ?string, counts: array{stages: array<string, int>, held: int}}>
+     * @return list<array{id: ?string, counts: array{stages: array<string, int>, held: int, choice: int}}>
      */
     public static function bySection(array $tables): array
     {
@@ -53,16 +57,17 @@ final class ServiceCounts
         foreach ($tables as $table) {
             /** @var ?array{id: string, name: string} $section */
             $section = $table['section'];
-            /** @var array{stages: array<string, int>, held: int} $counts */
+            /** @var array{stages: array<string, int>, held: int, choice: int} $counts */
             $counts = $table['counts'];
             $id = $section['id'] ?? '';
-            $sections[$id] ??= ['id' => $section['id'] ?? null, 'counts' => ['stages' => Dict\map($counts['stages'], static fn (int $n): int => 0), 'held' => 0]];
+            $sections[$id] ??= ['id' => $section['id'] ?? null, 'counts' => ['stages' => Dict\map($counts['stages'], static fn (int $n): int => 0), 'held' => 0, 'choice' => 0]];
 
             foreach ($counts['stages'] as $stage => $n) {
                 $sections[$id]['counts']['stages'][$stage] += $n;
             }
 
             $sections[$id]['counts']['held'] += $counts['held'];
+            $sections[$id]['counts']['choice'] += $counts['choice'];
         }
 
         return Vec\values($sections);

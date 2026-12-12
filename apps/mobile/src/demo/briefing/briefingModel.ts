@@ -2,6 +2,7 @@ import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesM
 import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
 import { TW } from '../staffLink/StaffTextModel.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 
 /** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
 export type Brief = 'read' | 'sent' | 'none' | 'changed';
@@ -81,6 +82,7 @@ export const BW = {
   count: (n: number) => `[${n0(n)} of ${n0(RULES_MAX)} characters]`,
   atLimit: `[${n0(RULES_MAX)} of ${n0(RULES_MAX)} characters. That is the limit.]`,
   cut: `That was longer than ${n0(RULES_MAX)} characters, so the end was left out.`,
+  notSaved: 'The rules were not saved. Try again in a moment.',
   saved: '[Saved. The rules are on everyone’s shift page now.]',
   previewWho: 'Whose page',
   previewSearch: '[Search the staff]',
@@ -249,6 +251,17 @@ const cost = (one: Person) => (one.channel === 'whatsApp' ? WHATSAPP_CREDITS : S
 
 export type Target = 'all' | 'changed' | string;
 
+/** Send the briefing, Send to changed and Send again: refused while stopped, so no check opens, and the refusal goes under the button pressed: the card's two, or that person's row. */
+export function pressBriefingSend(
+  stop: SoirelyStop | null,
+  target: Target,
+): { check: Target | null; soirelyStop: SoirelyStop | null; refusedAt: Target | null } {
+  if (stop != null && onSendPress(stop) === 'refuse')
+    return { check: null, soirelyStop: refusedNow(stop), refusedAt: target };
+
+  return { check: target, soirelyStop: stop, refusedAt: null };
+}
+
 /** Who the send is for and has no number: Not sent people with a shift for Send the briefing to {n}, changed people for Send to {n} changed, and nobody for one row's Send again. */
 export function noMobileFor(people: readonly Person[], target: Target): number {
   if (target === 'all')
@@ -408,6 +421,8 @@ export interface BriefingStart {
   draft: string | null;
   cut: boolean;
   saved: boolean;
+  /** Save changes is refused, so the failed save's line can be seen: under the box, or above Save changes on a phone on its side with the keys up (sc-138190). */
+  saveFails: boolean;
   copy: 'works' | 'notIssued' | 'refused' | 'slow';
   busy: string | null;
   missed: string | null;
@@ -420,6 +435,7 @@ export interface BriefingStart {
   /** 22:40 the night before (sc-3946): every shift starts after 09:00 and the event is not Happening now, so texts wait. */
   quiet: boolean;
   result: { lines: string[]; held: string[] } | null;
+  soirelyStop: SoirelyStop | null;
 }
 
 function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>): BriefingStart {
@@ -433,6 +449,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>
     draft: null,
     cut: false,
     saved: false,
+    saveFails: false,
     copy: 'works',
     busy: null,
     missed: null,
@@ -444,6 +461,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'title' | 'what'>
     sendFails: false,
     quiet: false,
     result: null,
+    soirelyStop: null,
     ...o,
   };
 }
@@ -543,6 +561,14 @@ const STATES = {
       side: { kind: 'rules', editing: true },
       draft: FULL_RULES,
       cut: true,
+    }),
+  rulesFailed: () =>
+    start({
+      title: 'Save changes fails',
+      what: 'Press Save changes: the line under the box; on a phone on its side with the keys up, above Save changes',
+      side: { kind: 'rules', editing: true },
+      draft: RULES,
+      saveFails: true,
     }),
   rulesSaved: () =>
     start({
@@ -723,6 +749,12 @@ const STATES = {
       side: { kind: 'check', target: 'all' },
       sendFails: true,
     }),
+  messagesStopped: () =>
+    start({
+      title: 'Messages stopped by Soirely',
+      what: 'Messages are stopped above the send buttons; each refuses with no check, and so does Text links to on the roster; Copy link still works',
+      soirelyStop: STOP_SEEN,
+    }),
 } satisfies Record<string, () => BriefingStart>;
 
 export type BriefingState = keyof typeof STATES;
@@ -744,8 +776,14 @@ export function rosterUnder(state: BriefingState): 'populated' | 'smsReadOnly' |
   return state === 'readOnly' ? 'smsReadOnly' : 'smsOn';
 }
 
-export const BRIEFING_BOARDS = BRIEFING_STATES.map((state) => ({
+const boardOf = (state: BriefingState) => ({
   title: `Briefing · ${STATES[state]().title}`,
   what: STATES[state]().what,
   href: `/demo/events/evt-wed-4?area=staff&staff=${rosterUnder(state)}&briefing=${state}`,
-}));
+});
+
+export const BRIEFING_BOARDS = BRIEFING_STATES.filter((state) => state !== 'messagesStopped').map(
+  boardOf,
+);
+
+export const BRIEFING_STOP_BOARDS = [boardOf('messagesStopped')];
