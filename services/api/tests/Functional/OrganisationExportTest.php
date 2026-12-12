@@ -187,6 +187,7 @@ final class OrganisationExportTest extends ApiTestCase
         'membership_transitions' => 'change history',
         'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
         'sms_price_reads' => 'what Twilio charges to text a country, no organisation\'s data (sc-148721)',
+        'whatsapp_rate_cards' => 'what Meta charges for a WhatsApp message, no organisation\'s data (sc-149052)',
         'shift_texts' => 'notifications: each change notice texted to a person on the staff, and where its delivery stands (sc-96965)',
         'notification_deliveries' => "notifications: one person's, or deliveries",
         'notification_items' => "notifications: one person's, or deliveries",
