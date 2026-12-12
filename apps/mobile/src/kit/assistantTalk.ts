@@ -14,7 +14,6 @@ export const MAX_MESSAGES = 200;
 
 export const WORKING_FROM_S = 3;
 
-/** On a tablet on its side, the panel beside the area. */
 export const PANEL_WIDTH = 372;
 
 /** sc-3991's switch is read again this often, so Off hides the button within a minute without leaving the event. */
@@ -36,7 +35,6 @@ export interface Conversation {
   turns: readonly AssistantTurn[];
 }
 
-/** What shows over the kept question in place of an answer. */
 export type Notice = 'busy' | 'busy429' | 'refused' | 'failed';
 
 export type Refusal =
@@ -54,7 +52,6 @@ export function offersTryAgain(notice: Notice | null): boolean {
   return notice === 'busy' || notice === 'busy429' || notice === 'failed';
 }
 
-/** Ask sends only a question with words in it, online, with nothing pending, and no notice holding the question for Try again. */
 export function askable({
   typed,
   online,
@@ -71,7 +68,6 @@ export function askable({
   return canAsk(typed) && online && !full && pending == null && !offersTryAgain(notice);
 }
 
-/** Try again asks the kept question again once Retry-After has passed, online and with nothing pending. */
 export function retryable({
   typed,
   online,
@@ -86,7 +82,6 @@ export function retryable({
   return canAsk(typed) && online && pending == null && heldMs <= 0;
 }
 
-/** Retry-After in seconds or as a date (RFC 9110 §10.2.3); nothing usable holds nothing. */
 export function retryAfterMs(error: unknown, now = Date.now()): number {
   const header = error instanceof ApiError ? error.response?.headers.get('Retry-After') : null;
   if (header == null || header.trim() === '') return 0;
@@ -110,7 +105,6 @@ export function refusalOf(error: unknown, now = Date.now()): Refusal {
   return { kind: 'notice', notice: 'failed', holdMs: 0 };
 }
 
-/** Offline first: then nothing can be asked, whatever the last answer was. */
 export function noticeKey(notice: Notice | null, online: boolean): string | null {
   if (!online) return 'assistant.offline';
   if (notice === 'busy' || notice === 'busy429') return 'assistant.busy';
@@ -150,7 +144,6 @@ export function showsStartAgain(turns: readonly AssistantTurn[], pending: string
   return turns.length > 0 || pending != null;
 }
 
-/** Exactly the list the server returned for the turn (sc-3984); an empty list still says so. */
 export function lookedAtLabels(lookedAt: readonly string[], nothing: string): readonly string[] {
   return lookedAt.length === 0 ? [nothing] : lookedAt;
 }
@@ -173,7 +166,6 @@ export function areaActions(parts: readonly AnswerPart<EventPlace>[]): EventPlac
   return [...new Set(parts.flatMap((part) => (part.kind === 'area' ? [part.area] : [])))];
 }
 
-/** A paragraph as one plain text: a link keeps its words, a guest reads as their name. */
 export function partsWords(
   parts: readonly AnswerPart<EventPlace>[],
   names: Readonly<Record<string, string>>,
@@ -184,7 +176,6 @@ export function partsWords(
     .join('');
 }
 
-/** A finished answer read out once, never word by word: its words, then Looked at. */
 export function spokenAnswer(
   turn: AssistantTurn,
   scope: AnswerLinkScope<EventPlace>,
@@ -211,7 +202,6 @@ export function isConversationKey(key: string): boolean {
   return key.startsWith(PREFIX);
 }
 
-/** A kept conversation as stored, or null for one that does not read, which starts afresh as Start again would. */
 export function readConversation(raw: string | null): Conversation | null {
   if (raw == null) return null;
   let kept: unknown;

@@ -19,8 +19,10 @@ import type { EventPlace } from '../../kit/eventNav.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useOpenSheet } from '../../openSheets.ts';
 import { useModalOpen } from '../../updateRequired.ts';
 import { EscapeAsBack } from '../EscapeAsBack.tsx';
+import { putKeysAway } from '../keyboardWatch.ts';
 import type { TextHandle } from '../Text.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { AssistantBody, FOCUS_AFTER_MS } from './AssistantParts.tsx';
@@ -96,6 +98,7 @@ function Sheet({ assistant }: { assistant: EventAssistantShared }) {
   const title = useFocusOnOpen(open);
   const backToButton = useBackToButton();
   const shown = useModalOpen(open);
+  useOpenSheet(open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;
@@ -108,7 +111,7 @@ function Sheet({ assistant }: { assistant: EventAssistantShared }) {
   }, [open, reduced, shift, fade, windowHeight]);
 
   const close = (then?: () => void) => {
-    Keyboard.dismiss();
+    putKeysAway();
     const leave = reduced
       ? Animated.timing(fade, { toValue: 0, duration: tokens.motionBase, useNativeDriver: true })
       : Animated.parallel([
@@ -232,7 +235,7 @@ function Panel({ assistant }: { assistant: EventAssistantShared }) {
       <AssistantBody
         assistant={assistant}
         onClose={() => {
-          Keyboard.dismiss();
+          putKeysAway();
           setOpen(false);
           backToButton();
         }}
