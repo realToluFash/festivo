@@ -8,7 +8,7 @@ import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPa
 import { NEW_ORG } from './createOrg.ts';
 import { ManagedBanner } from './managed.tsx';
 import { NIGERIAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
-import { NotAvailableLine } from './NotAvailableLine.tsx';
+import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 import { TermsLine } from './TermsLine.tsx';
 import type { TermsMode } from './termsAtFounding.ts';
 import {

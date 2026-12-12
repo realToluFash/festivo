@@ -1,16 +1,13 @@
 import { countryChoices, deviceCountry } from '@soirely/domain';
 
-/** Where Soirely founds no organisation (sc-150613): the country stays in every list, and choosing it says why. */
-export const NOT_AVAILABLE: readonly string[] = ['NG'];
+import { isNotAvailable } from '../notAvailable.ts';
+
+export { isNotAvailable } from '../notAvailable.ts';
 
 export const NIGERIAN_BROWSER = ['en-NG'] as const;
 export const LAGOS = 'Africa/Lagos';
 
 const NAMES = new Map(countryChoices('en').map(({ code, name }) => [code, name]));
-
-export function isNotAvailable(code: string | null): boolean {
-  return code != null && NOT_AVAILABLE.includes(code.trim().toUpperCase());
-}
 
 export function notAvailableLine(code: string | null): string | null {
   if (code == null || !isNotAvailable(code)) return null;
