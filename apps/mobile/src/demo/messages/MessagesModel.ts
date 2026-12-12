@@ -521,8 +521,17 @@ export interface Messages {
   toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
   soirelyStop?: SoirelyStop;
-  /** Where Soirely's stop last refused a Send: the composer, or a guest's answer box. */
-  stopRefusedIn?: GuestKey | 'composer';
+  /** Where Soirely's stop last refused a Send: the composer, a guest's answer box, or Who it reached's Resend or one person's send. */
+  stopRefusedIn?: StopRefusedIn;
+}
+
+export type StopRefusedIn = GuestKey | 'composer' | 'resend' | `person.${PersonKey}`;
+
+/** Who it reached's sends (sc-156159): a stop refuses each where it was pressed, and nothing is sent or spent. */
+function stopRefused(m: Messages, where: StopRefusedIn, press = onConfirmPress): Messages | null {
+  if (m.soirelyStop == null || press(m.soirelyStop) !== 'refuse') return null;
+
+  return { ...m, soirelyStop: refusedNow(m.soirelyStop), stopRefusedIn: where };
 }
 
 export function blankDraft(): Draft {
@@ -1548,7 +1557,11 @@ export function reduce(m: Messages, action: Action): Messages {
       if (m.draft?.step !== 'check' || answering(m.draft)) return m;
       if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
         return {
-          ...withDraft(m, (draft) => ({ ...answered(draft), step: 'write' })),
+          ...withDraft(m, (draft) =>
+            draft.at != null
+              ? { ...answered(draft), ...CAUGHT }
+              : { ...answered(draft), step: 'write' },
+          ),
           soirelyStop: refusedNow(m.soirelyStop),
           stopRefusedIn: 'composer',
         };
@@ -1710,6 +1723,8 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     case 'sendAgain': {
       if (m.closed != null || readsOnly(m)) return m;
+      const refused = stopRefused(m, `person.${action.key}`);
+      if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
 
       return {
@@ -1726,6 +1741,8 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'sendBySms': {
       const mobile = reasonPerson(action.key)?.mobile;
       if (m.closed != null || mobile == null) return m;
+      const refused = stopRefused(m, `person.${action.key}`);
+      if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
 
       return {
@@ -1755,10 +1772,17 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, filter: action.filter, filtering: false };
     case 'filtering':
       return { ...m, filtering: action.open };
-    case 'resending':
+    case 'resending': {
+      const refused = action.open ? stopRefused(m, 'resend', onSendPress) : null;
+      if (refused != null) return refused;
       return { ...m, resending: action.open && m.closed == null && !readsOnly(m) };
-    case 'resent':
+    }
+    case 'resent': {
+      const refused = stopRefused(m, 'resend');
+      if (refused != null)
+        return { ...refused, resending: false, open: { kind: 'reached', of: reachedOf(m) } };
       return { ...m, resending: false };
+    }
     case 'bell':
       return { ...m, bell: action.open };
     case 'allRead':

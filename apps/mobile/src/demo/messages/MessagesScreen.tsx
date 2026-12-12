@@ -664,6 +664,7 @@ export function MessagesScreen({
     onResent: () => {
       const sent = resendOf(m, reachedOf(m)).count;
       dispatch({ type: 'resent' });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       dispatch({ type: 'told', words: say.queued(sent) });
     },
     ownDesign,
@@ -769,6 +770,7 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
   const sendAgain = (person: ReachPerson) => {
     dispatch({ type: 'sendAgain', key: person.key });
+    if (onConfirmPress(m.soirelyStop) === 'refuse') return;
     setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
   };
   const notNow = (person: ReachPerson) => {
@@ -787,6 +789,7 @@ export function MessagesScreen({
     },
     onSendBySms: (person) => {
       dispatch({ type: 'sendBySms', key: person.key });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
     },
     onCancelSms: (person) => {
@@ -822,6 +825,10 @@ export function MessagesScreen({
     dispatch({ type: 'filtering', open: true });
   };
   const resendFrom = (of: ReachedOf) => {
+    if (onSendPress(m.soirelyStop) === 'refuse') {
+      dispatch({ type: 'resending', open: true });
+      return;
+    }
     dispatch({
       type: 'open',
       open: of === 'draft' ? { kind: 'draft' } : { kind: 'many', key: of },
@@ -846,6 +853,7 @@ export function MessagesScreen({
       onFilter={openFilter}
       onShowNotReached={() => dispatch({ type: 'filter', filter: 'notReached' })}
       onResend={() => resendFrom(of)}
+      stop={{ stop: m.soirelyStop, refusedIn: m.stopRefusedIn }}
     />
   );
   const overlays = (

@@ -26,7 +26,8 @@ export interface SoirelyStop {
 export const STOP_SEEN: SoirelyStop = { seen: true, refused: 0 };
 export const STOP_UNSEEN: SoirelyStop = { seen: false, refused: 0 };
 
-export type Surface = 'composer' | 'invitations' | 'staffLink' | 'briefing';
+/** `reached` is Who it reached: its Resend, Send again and Send by SMS, where the message is already on their page. */
+export type Surface = 'composer' | 'invitations' | 'staffLink' | 'briefing' | 'reached';
 
 export interface SurfaceHas {
   copyLink: boolean;
@@ -38,6 +39,7 @@ export const SURFACE_HAS: Record<Surface, SurfaceHas> = {
   invitations: { copyLink: false, ownWhatsApp: false },
   staffLink: { copyLink: true, ownWhatsApp: false },
   briefing: { copyLink: true, ownWhatsApp: false },
+  reached: { copyLink: false, ownWhatsApp: false },
 };
 
 export const STW = {

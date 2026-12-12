@@ -147,6 +147,76 @@ describe('Messages while stopped', () => {
   });
 });
 
+describe('Who it reached while stopped (sc-156159)', () => {
+  const caught = () => startOf('messagesStoppedCaught', false);
+
+  it('refuses Resend at once, so no check opens, and the refusal is at Resend', () => {
+    const m = caught();
+    const refused = run(m, { type: 'resending', open: true });
+    expect(refused.resending).toBe(false);
+    expect(refused.open).toEqual(m.open);
+    expect(refused.stopRefusedIn).toBe('resend');
+    expect(refused.soirelyStop?.refused).toBe(1);
+  });
+
+  it('refuses the resend check’s Send in the race, and goes back to Who it reached', () => {
+    const m = { ...caught(), soirelyStop: STOP_UNSEEN, resending: true };
+    const refused = run(m, { type: 'resent' });
+    expect(refused.resending).toBe(false);
+    expect(refused.open).toEqual({ kind: 'reached', of: 'parking' });
+    expect(refused.stopRefusedIn).toBe('resend');
+    expect(noticeOf(refused.soirelyStop)).not.toBeNull();
+  });
+
+  it('refuses Send again: not marked sent, and the refusal on that person', () => {
+    const m = caught();
+    const refused = run(m, { type: 'sendAgain', key: 'tomas' });
+    expect(refused.again).toEqual(m.again);
+    expect(refused.waiting).toEqual(m.waiting);
+    expect(refused.stopRefusedIn).toBe('person.tomas');
+  });
+
+  it('refuses Send by SMS: nothing texted, no credits spent, the card still open', () => {
+    const m = { ...caught(), trying: 'parking.chidi' };
+    const refused = run(m, { type: 'sendBySms', key: 'chidi' });
+    expect(refused.texted).toEqual(m.texted);
+    expect(refused.balance).toBe(m.balance);
+    expect(refused.trying).toBe('parking.chidi');
+    expect(refused.stopRefusedIn).toBe('person.chidi');
+  });
+
+  it('ends each refusal there with nothing more to keep', () => {
+    expect(refusalOf('reached').words).toBe(LEAD);
+  });
+});
+
+describe('what still works while stopped (sc-156159)', () => {
+  it('marks an answer done and back to waiting, since neither sends', () => {
+    const m = startOf('messagesStopped', false);
+    const done = run(m, { type: 'markDone', key: 'lucia' });
+    expect(done.done).toContain('lucia');
+    expect(done.stopRefusedIn).toBeUndefined();
+    expect(run(done, { type: 'markWaiting', key: 'lucia' }).done).not.toContain('lucia');
+  });
+});
+
+describe('a scheduled message’s Send now in the race (sc-156159)', () => {
+  it('is refused, and the message shows as caught rather than back on write', () => {
+    const m = startOf('messagesStoppedAtSend', false);
+    const id = m.kept.find((one) => one.draft.at != null)?.id;
+    expect(id).toBeDefined();
+    const refused = run(
+      m,
+      { type: 'openThread', id: id ?? '' },
+      { type: 'sendNow' },
+      { type: 'confirm' },
+    );
+    expect(refused.draft?.step).toBe('cancelled');
+    expect(refused.draft?.caught).toBe(true);
+    expect(refused.soirelyStop).toEqual({ seen: true, refused: 1 });
+  });
+});
+
 describe('the other Sends while stopped', () => {
   it('refuses Make live’s Send them, and nothing starts sending', () => {
     const event = sampleEvent('evt-draft-4');
