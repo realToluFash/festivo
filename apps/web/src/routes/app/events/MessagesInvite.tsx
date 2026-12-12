@@ -15,12 +15,7 @@ import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
 import { WholeWords } from './WholeWords.tsx';
-import {
-  INVITE_CHANNELS,
-  type InviteStep,
-  type Unreachable,
-  invitationWords,
-} from './messagesInvite.ts';
+import { INVITE_CHANNELS, type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
