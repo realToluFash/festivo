@@ -86,6 +86,7 @@ screenshot. `shared-flows-chained-*` run them one after another, as a batch woul
 | `return-home`              | Home                               | none                         |
 | `switch-organisation`      | Home, in the organisation `ORG`    | none                         |
 | `time-zone-typed`          | Find your time zone, `QUERY` typed | none                         |
+| `open-password-row`        | what `OPENS` names, from Security  | none                         |
 
 `release-sign-in` is the one for a release build (`com.soirely.app`), where there is no
 Expo Go and no `return-home`: it launches the app, signs in as `EMAIL` with `PASSWORD` only if
@@ -408,6 +409,9 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
 - **On Android, `hideKeyboard` presses Back.** With the keys already down it leaves the screen,
   and on a form with unsaved changes that opens Discard your changes?. Put the keys away on a
   form only while they are up, through `keys-away.yaml`, and never as a precaution before a tap.
+- **After a cold start the first tap on a Security row can be lost.** Tap it in a `repeat`
+  `while: notVisible:` on what it opens, as `open-password-row.yaml` does for the Password row
+  (`OPENS` is the testID the row opens); a check that opens that row calls it (sc-74820).
 - **Expo Go is the app**, so `appId` is `host.exp.Exponent` and the flow opens the project
   with `openLink`. A standalone build would use `com.soirely.app` and `launchApp`. On Android
   the package is `host.exp.exponent`, in lower case. Write iOS's: `qa-env.mjs maestro --android`
