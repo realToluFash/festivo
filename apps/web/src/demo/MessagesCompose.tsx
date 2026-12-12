@@ -729,6 +729,7 @@ export function CheckCard({
           waits={waits}
           waiting={waiting}
           onSeeAll={() => seeAll(true)}
+          onGo={onGo}
         />
       )}
       <div className="mg-check-acts">
@@ -809,12 +810,14 @@ function CheckBody({
   waits,
   waiting,
   onSeeAll,
+  onGo,
 }: {
   draft: Draft;
   check: Check;
   waits: ReturnType<typeof waitsOf> | null;
   waiting: boolean;
   onSeeAll: () => void;
+  onGo?: () => void;
 }) {
   const { act } = useInbox();
 
@@ -873,7 +876,7 @@ function CheckBody({
       )}
       {check.credits != null && <p className="mg-credits">{check.credits}</p>}
       <SmsWait line={check.wait} />
-      {waits != null && <WaitBlock waits={waits} off={waiting} />}
+      {waits != null && <WaitBlock waits={waits} off={waiting} onGo={onGo} />}
     </>
   );
 }

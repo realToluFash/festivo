@@ -10,7 +10,16 @@ import './messagesWaits.css';
 const ASKING_MS = 600;
 
 /** The check's too-few-credits part (sc-3963): what goes either way, what waits, and the ways past. */
-export function WaitBlock({ waits, off = false }: { waits: Waits; off?: boolean }) {
+export function WaitBlock({
+  waits,
+  off = false,
+  onGo,
+}: {
+  waits: Waits;
+  off?: boolean;
+  /** The check's own Send, so a way past is refused wherever the check's Send is (sc-156159). */
+  onGo?: () => void;
+}) {
   const { act, tell, to } = useInbox();
   const billing = billingOf(to.state);
   const way = waits.way;
@@ -37,7 +46,8 @@ export function WaitBlock({ waits, off = false }: { waits: Waits; off?: boolean 
             {...offButton(off)}
             onClick={() => {
               act({ kind: 'draft', draft: { ticks: way.ticks } });
-              act({ kind: 'press' });
+              if (onGo == null) act({ kind: 'press' });
+              else onGo();
             }}
           >
             {way.word}

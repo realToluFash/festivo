@@ -6,7 +6,6 @@ import { useInbox } from './messagesContext.ts';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 
-const TELL_AT = 'tell';
 import {
   type Figures,
   type Flow,
@@ -24,6 +23,8 @@ import {
 import { WhereGlyph } from './MessagesParts.tsx';
 import { Dialog } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+
+const TELL_AT = 'tell';
 
 export interface Sent {
   allTold: boolean;

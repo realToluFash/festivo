@@ -295,6 +295,26 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     expect(screen.getByRole('button', { name: /^Resend to / })).toBeDefined();
   });
 
+  it.each([
+    ['checkWaitsWa', 'Send without WhatsApp'],
+    ['inviteCheckWhatsAppWaits', /^Send without|^Send by email only/u],
+  ] as const)(
+    'refuses the way past too few credits in the race, from %s',
+    SLOW,
+    async (state, name) => {
+      await stoppedOn(seedOf(state), RACE);
+      const card = await screen.findByRole('alertdialog', {}, WAIT);
+
+      fireEvent.click(within(card).getByRole('button', { name }));
+
+      expect(screen.queryByText(/^Sending in /u)).toBeNull();
+      expect(check()).toBeNull();
+      expect(refusal()?.textContent).toContain(LEAD);
+      expect(notice()).toBeDefined();
+      await focusedOn(LEAD);
+    },
+  );
+
   it('refuses Send again to one person: not sent, the refusal on their row', SLOW, async () => {
     const fixed = changed(seedOf('reached'), {
       kind: 'fixed',
