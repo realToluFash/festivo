@@ -7421,7 +7421,7 @@
     "title": "Besoins alimentaires",
     "sub": "Invités attendus · {{n, number}} · du plus grand au plus petit",
     "loading": "Chargement des besoins alimentaires…",
-    "failed": "Impossible de charger les besoins alimentaires. Les services ne sont pas vérifiés tant qu’ils ne sont pas chargés.",
+    "failed": "Impossible de charger les besoins alimentaires. Tant que les besoins alimentaires ne sont pas chargés, les services ne sont pas vérifiés au regard de ceux-ci.",
     "stale": "Données périmées. Ces chiffres datent de {{time}}.",
     "retry": "Réessayer",
     "none": "Aucun besoin alimentaire enregistré",
