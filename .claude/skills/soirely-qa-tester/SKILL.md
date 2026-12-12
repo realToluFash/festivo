@@ -260,6 +260,7 @@ node .qa/bin/qa-env.mjs checkout 36          # the PR under test: fetch, check o
 node .qa/bin/qa-env.mjs checkout sc-55       # or by story, when one remote branch names it
 node .qa/bin/qa-env.mjs checkout e58c423     # or a commit, such as main before a merge
 node .qa/bin/qa-env.mjs status               # what is checked out, and whether it answers
+node .qa/bin/qa-env.mjs scheduler on          # the crontab's timed jobs run on this stack; off stops them (off by default)
 node .qa/bin/qa-env.mjs account --json       # a throwaway account, on this stack
 ```
 
