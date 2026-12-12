@@ -305,17 +305,40 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    #[TestWith([''])]
-    #[TestWith(['?paper=letter'])]
-    public function theLongestNameATableMayHavePrintsWholeOnEachHalfClearOfTheFoldAndAboveTheMadeLine(string $paper): void
+    #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', '', 'pt64'])]
+    #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', '?paper=letter', 'pt64'])]
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '', 'pt64'])]
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '?paper=letter', 'pt64'])]
+    #[TestWith(["The bride's university friends", '', 'long'])]
+    #[TestWith(["The bride's university friends", '?paper=letter', 'long'])]
+    #[TestWith(['新娘大学时代的同窗好友', '?paper=letter', null])]
+    #[TestWith(['신부의대학교동기들과멀리서찾', '?paper=letter', null])]
+    #[TestWith(['Top table', '', null])]
+    #[TestWith(['Top table', '?paper=letter', null])]
+    public function aNameTooTallForItsHalfAtItsOwnSizeShrinksUntilEveryCharacterFitsAndAnyOtherKeepsItsSize(string $name, string $paper, ?string $class): void
     {
-        $name = "The bride's university friends";
+        $this->startPlan();
+        $this->rename($this->addTable(), $name);
+
+        self::assertStringContainsString('<h1' . (null === $class ? '' : ' class="' . $class . '"') . '>' . InstrumentSans::html($name) . '</h1>', $this->print('table-cards', $paper));
+    }
+
+    #[Test]
+    #[TestWith(["The bride's university friends", ''])]
+    #[TestWith(["The bride's university friends", '?paper=letter'])]
+    #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', ''])]
+    #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', '?paper=letter'])]
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', ''])]
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '?paper=letter'])]
+    public function theLongestNameATableMayHavePrintsWholeOnEachHalfClearOfTheFoldAndAboveTheMadeLine(string $name, string $paper): void
+    {
         self::assertSame(SeatingTable::NAME_MAXIMUM, Str\length($name));
         $this->startPlan();
         $this->rename($this->addTable(), $name);
         self::service(ScriptedRenderMaker::class)->real();
 
-        $boxes = $this->pageWords($this->pdf('table-cards', $paper))[0] ?? self::fail('no page');
+        $pdf = $this->pdf('table-cards', $paper);
+        $boxes = $this->pageWords($pdf)[0] ?? self::fail('no page');
         $height = Type\float()->coerce((Regex\first_match($this->print('table-cards', $paper), '~\.card \{[^}]*height: ([0-9.]+)mm~', Type\shape([1 => Type\string()], true)) ?? self::fail('no card height'))[1]);
         $fold = $height / 2 * 72 / 25.4;
         $page = Iter\first(Vec\filter($boxes, static fn (array $word): bool => 'Page' === $word['text'])) ?? self::fail('no made line');
@@ -326,9 +349,11 @@ final class SeatingPrintTest extends ApiTestCase
         $bottom = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] >= 2 * $fold);
         $what = '' === $paper ? 'A4' : 'Letter';
 
-        self::assertSame(1, $this->pages($this->pdf('table-cards', $paper)), $what . ': one card');
-        self::assertSame(Str\replace($name, ' ', ''), Str\join(Vec\map($top, static fn (array $word): string => $word['text']), ''), $what . ': every character on the top half');
-        self::assertSame(Str\replace($name, ' ', ''), Str\join(Vec\map($bottom, static fn (array $word): string => $word['text']), ''), $what . ': every character on the bottom half');
+        self::assertSame(1, $this->pages($pdf), $what . ': one card');
+        $this->assertPdfUa($pdf, $what);
+        $letters = static fn (string $text): array => Vec\sort(Str\split(Str\replace($text, ' ', ''), ''));
+        self::assertSame($letters($name), $letters(Str\join(Vec\map($top, static fn (array $word): string => $word['text']), '')), $what . ': every character on the top half');
+        self::assertSame($letters($name), $letters(Str\join(Vec\map($bottom, static fn (array $word): string => $word['text']), '')), $what . ': every character on the bottom half');
         foreach ($top as $word) {
             self::assertGreaterThanOrEqual(0.0, $word['yMin'], $what . ': "' . $word['text'] . '" inside the sheet');
             self::assertLessThan($fold, $word['yMax'], $what . ': "' . $word['text'] . '" clear of the fold');

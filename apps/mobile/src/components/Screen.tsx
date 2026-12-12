@@ -491,11 +491,6 @@ function settleOnto(
   };
 }
 
-export interface BroughtIntoView {
-  shown: RefObject<ViewInstance | null>;
-  read: RefObject<ViewInstance | null>;
-}
-
 /** Keeps the control under TalkBack's focus in sight each time `asked` is a new answer that grows the page above it: pushed wholly out of sight, TalkBack moves its focus to the nearest view still in sight and reads it before anything said (sc-43907, sc-22357). Null or false asks nothing. */
 export function useKeptInSight(
   asked: object | boolean | null,
@@ -518,10 +513,12 @@ export function useKeptInSight(
 }
 
 /** Brings `shown` wholly into sight once it mounts, unless it already is, then moves screen reader focus to `read` (`readRef` when given). */
-export function useBroughtIntoView(readRef?: RefObject<ViewInstance | null>): BroughtIntoView {
+export function useBroughtIntoView<Read extends ScreenReaderTarget = ViewInstance>(
+  readRef?: RefObject<Read | null>,
+): FocusedOnAnswer<Read> {
   const scroll = useContext(ScreenScroll);
   const ref = useRef<ViewInstance>(null);
-  const ownRead = useRef<ViewInstance>(null);
+  const ownRead = useRef<Read>(null);
   const read = readRef ?? ownRead;
 
   useEffect(

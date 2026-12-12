@@ -89,8 +89,19 @@ export interface DietaryStart {
   names: boolean;
   open: readonly string[];
   loading: boolean;
+  /** Which read failed: the first, so nothing is shown, or a refresh, so the figures read at readAt are kept. */
+  fails: 'first' | 'refresh' | null;
+  readAt: string;
 }
 
 export function dietaryStart(over: Partial<DietaryStart> = {}): DietaryStart {
-  return { people: samplePeople(), names: true, open: [], loading: false, ...over };
+  return {
+    people: samplePeople(),
+    names: true,
+    open: [],
+    loading: false,
+    fails: null,
+    readAt: '19:42',
+    ...over,
+  };
 }

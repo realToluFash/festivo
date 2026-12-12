@@ -11,6 +11,11 @@ export function viewStop(view: RoomView): string {
 export const PAGE_TOP = 'page.top';
 export const PANEL_CLOSE = 'panel.close';
 
+/** Back, then the bar's buttons, in the page's order. Android sorts a stop no chain names out of place among chained ones, so on Plan these name their next too. */
+export function topStops(count: number): string[] {
+  return Array.from({ length: count }, (_, at) => (at === 0 ? PAGE_TOP : `page.${at}`));
+}
+
 /** Ends on a stop it names: React Native's ScrollView trades a Tab bound outside it for a view inside it. */
 export function planStops(
   views: readonly RoomView[],

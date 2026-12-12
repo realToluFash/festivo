@@ -32,6 +32,7 @@ import {
   type Point,
   type RoomView,
   TARGET,
+  type TipArea,
   chairPoints,
   detailOf,
   draggedTo,
@@ -40,6 +41,7 @@ import {
   itemAt,
   itemTarget,
   resizedBy,
+  tipArea,
   tipPlace,
   toRoom,
   twisted,
@@ -395,6 +397,7 @@ export function SeatingRoomSurface({
   snap,
   system,
   touch,
+  footTops,
   caption = null,
   rings = NO_RINGS,
 }: {
@@ -411,6 +414,8 @@ export function SeatingRoomSurface({
   snap: (cm: number) => number;
   system: MeasurementSystem;
   touch: RoomTouch;
+  /** The tops of the controls over the room's foot, which the drag label stays above (sc-150266). */
+  footTops: readonly number[];
   caption?: RoomCaption | null;
   rings?: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
@@ -767,27 +772,14 @@ export function SeatingRoomSurface({
         <DragTip
           words={tipWords}
           at={{ x: v.ox + tip.at[0] * v.s, y: v.oy + tip.at[1] * v.s }}
-          area={{
-            x: 0,
-            y: caption?.bar?.bottom ?? 0,
-            w: width,
-            h: height - (caption?.bar?.bottom ?? 0),
-          }}
+          area={tipArea({ w: width, h: height }, caption?.bar?.bottom ?? 0, footTops)}
         />
       )}
     </View>
   );
 }
 
-function DragTip({
-  words,
-  at,
-  area,
-}: {
-  words: string;
-  at: Point;
-  area: { x: number; y: number; w: number; h: number };
-}) {
+function DragTip({ words, at, area }: { words: string; at: Point; area: TipArea }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const place = tipPlace(at, size ?? { w: 0, h: 0 }, area);
 

@@ -358,12 +358,17 @@ export function centreOn(view: RoomView, [x, y]: [number, number], box: Size): R
 export const TIP_RIGHT = 26;
 export const TIP_DOWN = 30;
 
-/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits (sc-150266). */
-export function tipPlace(
-  at: Point,
-  size: Size,
-  area: { x: number; y: number; w: number; h: number },
-): Point {
+export type TipArea = { x: number; y: number; w: number; h: number };
+
+/** Where the drag label may sit: below the bar over the room, above the highest of the controls at its foot (sc-150266). */
+export function tipArea(box: Size, barBottom: number, footTops: readonly number[]): TipArea {
+  const bottom = Math.min(box.h, ...footTops);
+
+  return { x: 0, y: barBottom, w: box.w, h: Math.max(0, bottom - barBottom) };
+}
+
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits or the point is past it (sc-150266). */
+export function tipPlace(at: Point, size: Size, area: TipArea): Point {
   return {
     x: tipSide(at.x, size.w, TIP_RIGHT, area.x, area.x + area.w),
     y: tipSide(at.y, size.h, TIP_DOWN, area.y, area.y + area.h),
@@ -372,7 +377,7 @@ export function tipPlace(
 
 function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
   if (at + gap + size <= end) return Math.max(start, at + gap);
-  if (at - gap - size >= start) return at - gap - size;
+  const before = at - gap - size;
 
-  return Math.max(start, end - size);
+  return Math.max(start, before >= start ? Math.min(before, end - size) : end - size);
 }

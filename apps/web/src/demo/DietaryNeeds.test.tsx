@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -11,6 +11,9 @@ import { CW, type CoursesStateName, coursesAt } from './menuCourses.ts';
 const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
+const FAILED =
+  'Dietary needs did not load. The courses are not checked against them until they do.';
+const STALE = 'Not up to date. These figures are from 19:42.';
 
 async function menu(state: CoursesStateName) {
   cleanup();
@@ -105,6 +108,51 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     expect(within(section()).getByText('Loading dietary needs…')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
     expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
+  });
+
+  it(
+    'says the needs did not load, warns nothing, and loads them with Try again',
+    SLOW,
+    async () => {
+      await menu('dietaryFailed');
+
+      expect(within(section()).getByRole('alert').textContent).toBe(FAILED);
+      expect(within(section()).queryByText('Coming guests · 48 · biggest first')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
+      expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
+      fireEvent.click(within(section()).getByRole('button', { name: 'Try again' }));
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dietary needs' }));
+      expect(within(section()).getByText('Loading dietary needs…')).toBeTruthy();
+      expect(await within(section()).findByText('3 gluten (coeliac)', {}, WAIT)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'See dietary needs' })).toBeTruthy();
+      expect(within(section()).queryByText(FAILED)).toBeNull();
+    },
+  );
+
+  it(
+    'keeps the last figures when a later read fails, and says when they are from',
+    SLOW,
+    async () => {
+      await menu('dietaryStale');
+
+      expect(within(section()).getByText(STALE)).toBeTruthy();
+      expect(within(section()).getByText('3 gluten (coeliac)')).toBeTruthy();
+      expect(screen.getByText('2 courses have nothing for someone.')).toBeTruthy();
+      const retry = within(section()).getByRole('button', { name: 'Try again' });
+      fireEvent.click(retry);
+      expect(retry.getAttribute('aria-busy')).toBe('true');
+      expect(retry.querySelector('.dn-spin')).not.toBeNull();
+      await waitFor(() => expect(within(section()).queryByText(STALE)).toBeNull(), WAIT);
+      expect(within(section()).getByText('3 gluten (coeliac)')).toBeTruthy();
+    },
+  );
+
+  it('drops the old time when a reply comes in on stale figures', SLOW, async () => {
+    await menu('dietaryStale');
+
+    fireEvent.click(screen.getByRole('button', { name: DW.replyComes }));
+    expect(within(section()).getByText('3 vegan')).toBeTruthy();
+    expect(within(section()).queryByText(STALE)).toBeNull();
   });
 
   it('counts a reply that comes in without reloading', SLOW, async () => {

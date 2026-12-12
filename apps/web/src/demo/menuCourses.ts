@@ -2563,6 +2563,20 @@ const STATES = {
       courses: dietaryCourses(),
       dietary: dietaryStart({ loading: true }),
     }),
+  dietaryFailed: () =>
+    start({
+      name: 'Dietary needs, did not load (sc-3916)',
+      note: 'The menu has loaded and the section’s first read failed: no figures, no top line, no warnings on the courses. Try again loads them.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ fails: 'first' }),
+    }),
+  dietaryStale: () =>
+    start({
+      name: 'Dietary needs, not up to date (sc-3916)',
+      note: 'The section loaded at 19:42 and a later read failed: the figures, the top line and the warnings are kept, with a line saying when they are from.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ fails: 'refresh' }),
+    }),
   courseOneFinished: () =>
     start({
       name: 'A course with one finished dish',
@@ -2655,6 +2669,8 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'dietaryNone',
         'dietaryNoCourses',
         'dietaryLoading',
+        'dietaryFailed',
+        'dietaryStale',
       ] as const
     ).map(link),
   },

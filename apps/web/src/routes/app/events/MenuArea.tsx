@@ -1875,7 +1875,13 @@ function Courses({
           </p>
         )}
       </div>
-      <DietarySection needs={needs} />
+      <DietarySection
+        needs={needs}
+        failed={false}
+        staleAt={null}
+        retrying={false}
+        onRetry={() => undefined}
+      />
       <div className={open == null ? 'mn-split mc-split' : 'mn-split mc-split is-open'}>
         <div className="mn-list mc-list">
           {courses.length === 0 ? (

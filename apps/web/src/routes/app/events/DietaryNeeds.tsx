@@ -41,10 +41,19 @@ export function DietaryTop({ needs }: { needs: MenuNeeds | null }) {
 /** Dietary needs above the courses (sc-3916); `needs` is null until they load. */
 export function DietarySection({
   needs,
+  failed,
+  staleAt,
+  retrying,
+  onRetry,
   firstOpen = [],
   children,
 }: {
   needs: MenuNeeds | null;
+  failed: boolean;
+  /** The time of the figures shown, when a later read failed. */
+  staleAt: string | null;
+  retrying: boolean;
+  onRetry: () => void;
   firstOpen?: readonly string[];
   children?: ReactNode;
 }) {
@@ -58,6 +67,10 @@ export function DietarySection({
 
       return next;
     });
+  const retry = () => {
+    document.getElementById(TITLE)?.focus();
+    onRetry();
+  };
 
   return (
     <section className="desk-card dn" aria-labelledby={TITLE}>
@@ -67,7 +80,18 @@ export function DietarySection({
         </h2>
         {needs != null && <p className="dn-sub">{t('dietaryNeeds.sub', { n: needs.coming })}</p>}
       </header>
-      {needs == null ? (
+      {needs == null && failed && !retrying ? (
+        <div className="dn-failed">
+          <p className="dn-failed-words" role="alert">
+            <Glyph name="alert" size={16} weight={2.2} />
+            {t('dietaryNeeds.failed')}
+          </p>
+          <button type="button" className="gs-pill is-secondary" onClick={retry}>
+            <Glyph name="refresh" size={16} weight={2.2} />
+            {t('dietaryNeeds.retry')}
+          </button>
+        </div>
+      ) : needs == null ? (
         <div className="dn-loading" aria-busy="true">
           <p className="dn-sub" role="status">
             {t('dietaryNeeds.loading')}
@@ -78,6 +102,30 @@ export function DietarySection({
         </div>
       ) : (
         <>
+          <div role="status" className="dn-stale-slot">
+            {staleAt != null && (
+              <div className="dn-stale">
+                <p className="dn-stale-words">
+                  <Glyph name="clock" size={16} weight={2.2} />
+                  {t('dietaryNeeds.stale', { time: staleAt })}
+                </p>
+                <button
+                  type="button"
+                  className="gs-pill is-secondary dn-retry"
+                  disabled={retrying}
+                  aria-busy={retrying}
+                  onClick={retry}
+                >
+                  {retrying ? (
+                    <span className="dn-spin" aria-hidden="true" />
+                  ) : (
+                    <Glyph name="refresh" size={16} weight={2.2} />
+                  )}
+                  {t('dietaryNeeds.retry')}
+                </button>
+              </div>
+            )}
+          </div>
           {!needs.names && hasNeeds(needs) && (
             <p className="dn-counts-only">
               <Glyph name="lock" size={16} weight={2.2} />

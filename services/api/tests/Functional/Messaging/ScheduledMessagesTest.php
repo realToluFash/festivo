@@ -101,6 +101,22 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame([1, 'sent'], [$this->deliveryCount(), $this->shown($this->id($sent))['state']]);
     }
 
+    /** sc-134137: due_at keeps whole seconds, so a countdown shown part way through one goes at the next, never the one before. */
+    #[Test]
+    public function aCountdownShownPartWayThroughASecondKeepsAllTenSeconds(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        $this->at('2026-11-21T13:20:03.590+00:00');
+        self::assertSame('2026-11-21T13:20:14+00:00', $this->startCountdown($this->id($sent)));
+
+        $this->at('2026-11-21T13:20:13.590+00:00');
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
+
+        self::assertSame([204, 0], [$this->statusCode(), $this->deliveryCount()]);
+    }
+
     #[Test]
     public function aCountdownShownAgainNeverGoesLater(): void
     {
