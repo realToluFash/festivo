@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -21,6 +21,12 @@ export interface DietaryView {
   needs: Needs;
   names: boolean;
   loading: boolean;
+  /** The first read failed: no figures, so nothing warns. */
+  failed: boolean;
+  /** A later read failed: the last figures stay, with the time they were read. */
+  staleAt: string | null;
+  retrying: boolean;
+  onRetry: () => void;
   open: ReadonlySet<string>;
   onToggle: (key: string) => void;
   arrived: boolean;
@@ -28,6 +34,16 @@ export interface DietaryView {
 }
 
 const NEEDS_TITLE = 'dn-title';
+const RETRY_MS = 700;
+
+type Read = 'loading' | 'failed' | 'stale' | 'loaded';
+
+const firstRead = (first: DietaryStart | null | undefined): Read => {
+  if (first?.loading) return 'loading';
+  if (first?.fails === 'first') return 'failed';
+  if (first?.fails === 'refresh') return 'stale';
+  return 'loaded';
+};
 
 /** The section's figures from the live menu, so a dish edited on this page changes them at once. */
 export function useDietaryView(
@@ -37,13 +53,33 @@ export function useDietaryView(
 ): DietaryView | null {
   const [people, setPeople] = useState(first?.people ?? []);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(first?.open ?? []));
+  const [read, setRead] = useState<Read>(() => firstRead(first));
+  const [retrying, setRetrying] = useState(false);
   const needs = useMemo(() => needsOf(people, courses, lang), [people, courses, lang]);
+
+  useEffect(() => {
+    if (!retrying) return;
+    const timer = window.setTimeout(() => {
+      setRead('loaded');
+      setRetrying(false);
+    }, RETRY_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [retrying]);
+
   if (first == null) return null;
 
   return {
     needs,
     names: first.names,
-    loading: first.loading,
+    loading: read === 'loading' || (read === 'failed' && retrying),
+    failed: read === 'failed' && !retrying,
+    staleAt: read === 'stale' ? first.readAt : null,
+    retrying,
+    onRetry: () => {
+      setRetrying(true);
+      document.getElementById(NEEDS_TITLE)?.focus();
+    },
     open,
     onToggle: (key) => {
       const next = new Set(open);
@@ -52,13 +88,16 @@ export function useDietaryView(
       setOpen(next);
     },
     arrived: people.includes(ARRIVING),
-    onArrive: () => setPeople([ARRIVING, ...people]),
+    onArrive: () => {
+      setPeople([ARRIVING, ...people]);
+      setRead('loaded');
+    },
   };
 }
 
 /** The Menu's top line: how many courses have nothing for someone, and See dietary needs. */
 export function DietaryTop({ view }: { view: DietaryView | null }) {
-  if (view == null || view.loading || view.needs.warned.length === 0) return null;
+  if (view == null || view.loading || view.failed || view.needs.warned.length === 0) return null;
 
   return (
     <div className="dn-top">
@@ -85,9 +124,20 @@ export function DietarySection({ view }: { view: DietaryView | null }) {
         <h2 id={NEEDS_TITLE} className="dn-title" tabIndex={-1}>
           {DW.title}
         </h2>
-        {!view.loading && <p className="dn-sub">{DW.sub(needs.coming)}</p>}
+        {!view.loading && !view.failed && <p className="dn-sub">{DW.sub(needs.coming)}</p>}
       </header>
-      {view.loading ? (
+      {view.failed ? (
+        <div className="dn-failed">
+          <p className="dn-failed-words" role="alert">
+            <Glyph name="alert" size={16} weight={2.2} />
+            {DW.failed}
+          </p>
+          <button type="button" className="gs-pill is-secondary" onClick={view.onRetry}>
+            <Glyph name="refresh" size={16} weight={2.2} />
+            {DW.retry}
+          </button>
+        </div>
+      ) : view.loading ? (
         <div className="dn-loading" aria-busy="true">
           <p className="dn-sub" role="status">
             {DW.loading}
@@ -98,6 +148,30 @@ export function DietarySection({ view }: { view: DietaryView | null }) {
         </div>
       ) : (
         <>
+          <div role="status" className="dn-stale-slot">
+            {view.staleAt != null && (
+              <div className="dn-stale">
+                <p className="dn-stale-words">
+                  <Glyph name="clock" size={16} weight={2.2} />
+                  {DW.stale(view.staleAt)}
+                </p>
+                <button
+                  type="button"
+                  className="gs-pill is-secondary dn-retry"
+                  disabled={view.retrying}
+                  aria-busy={view.retrying}
+                  onClick={view.onRetry}
+                >
+                  {view.retrying ? (
+                    <span className="dn-spin" aria-hidden="true" />
+                  ) : (
+                    <Glyph name="refresh" size={16} weight={2.2} />
+                  )}
+                  {DW.retry}
+                </button>
+              </div>
+            )}
+          </div>
           {!view.names && hasNeeds(needs) && (
             <p className="dn-counts-only">
               <Glyph name="lock" size={16} weight={2.2} />
@@ -236,7 +310,7 @@ function OtherItem({ other, view }: { other: OtherRow; view: DietaryView }) {
 
 /** A warned course's own warnings, on its card on the Menu. */
 export function CourseWarnings({ view, courseId }: { view: DietaryView | null; courseId: string }) {
-  if (view == null || view.loading) return null;
+  if (view == null || view.loading || view.failed) return null;
   const warnings = warningsOf(view.needs, courseId);
   if (warnings.length === 0) return null;
 
