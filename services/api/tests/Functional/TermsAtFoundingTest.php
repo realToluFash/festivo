@@ -115,6 +115,7 @@ final class TermsAtFoundingTest extends ApiTestCase
     {
         $this->publish();
         $user = $this->onboarded('unshown@example.com');
+        $this->client->disableReboot();
 
         foreach (['None' => null, 'Older' => '2026-06-01'] as $name => $shown) {
             $body = $this->call('POST', '/api/orgs', ['name' => $name . ' Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => $shown], $user);
