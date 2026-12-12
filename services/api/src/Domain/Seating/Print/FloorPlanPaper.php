@@ -1202,9 +1202,9 @@ final readonly class FloorPlanPaper
     /** A neighbour's items, as the demo's aria-hidden grey: each svg drawn as a background, which the render service draws as an artifact. An svg it tags as a Figure inside the grey's opacity group never reaches the structure tree, and fails PDF/UA. */
     private static function unread(string $html): string
     {
-        $svgs = Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%;"></span>');
+        $svgs = Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%; background-repeat: no-repeat;"></span>');
 
-        return Regex\replace_with($svgs, '~<img class="outline" alt="[^"]*" style="([^"]*)" src="data:image/svg\+xml,([^"]*)">~', static fn (array $img): string => '<span class="outline" style="' . $img[1] . " background-image: url('data:image/svg+xml," . $img[2] . "'); background-size: 100% 100%;\"></span>");
+        return Regex\replace_with($svgs, '~<img class="outline" alt="[^"]*" style="([^"]*)" src="data:image/svg\+xml,([^"]*)">~', static fn (array $img): string => '<span class="outline" style="' . $img[1] . " background-image: url('data:image/svg+xml," . $img[2] . "'); background-size: 100% 100%; background-repeat: no-repeat;\"></span>");
     }
 
     private static function drawn(string ...$svgs): string
