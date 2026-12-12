@@ -16,6 +16,15 @@ export function drops(method, url, pattern) {
   return pattern.test(`${method} ${new URL(url, 'http://proxy').pathname}`);
 }
 
+export function holdMode(text) {
+  if (text === 'off') return { off: true };
+  const status = /^status:(\d{3})$/.exec(text);
+  if (status) return { status: Number(status[1]) };
+  const delay = /^delay:(\d+)$/.exec(text);
+  if (delay) return { delay: Number(delay[1]) };
+  return undefined;
+}
+
 export function startProxy({
   target,
   delay,
@@ -29,6 +38,7 @@ export function startProxy({
   host = '127.0.0.1',
 }) {
   const upstream = new URL(target);
+  let mode;
   const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
 
   const server = createServer((req, res) => {
@@ -54,24 +64,40 @@ export function startProxy({
       req.pipe(out);
     };
 
-    const answer = () => {
+    const answer = (code, text) => {
       req.resume();
-      res.writeHead(status ?? 200, { 'content-type': 'application/json' });
-      res.end(body ?? '');
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(text ?? '');
     };
+
+    const control = /^\/__qa\/mode\/(.*)$/.exec(req.url ?? '');
+    if (control) {
+      req.resume();
+      const next = control[1] === 'reset' ? null : holdMode(decodeURIComponent(control[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end('qa-slow-proxy: mode is off, status:<code>, delay:<ms> or reset\n');
+      }
+      mode = next ?? undefined;
+      res.writeHead(200);
+      return res.end('ok');
+    }
 
     if (drops(req.method, req.url, drop)) {
       req.socket.destroy();
-    } else if (holds(req.method, req.url, pattern, method, query)) {
+    } else if (!mode?.off && holds(req.method, req.url, pattern, method, query)) {
+      const plan = mode
+        ? { wait: mode.delay ?? 0, code: mode.status, text: '' }
+        : { wait: delay, code: status ?? (body === undefined ? undefined : 200), text: body };
       req.pause();
       const held = setTimeout(() => {
-        if (status === undefined && body === undefined) {
+        if (plan.code === undefined) {
           req.resume();
           forward();
         } else {
-          answer();
+          answer(plan.code, plan.text);
         }
-      }, delay);
+      }, plan.wait);
       res.on('close', () => clearTimeout(held));
     } else {
       forward();

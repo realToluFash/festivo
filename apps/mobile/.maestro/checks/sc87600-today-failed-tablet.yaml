@@ -1,6 +1,9 @@
-# sc-87600 (tablet, ${ORIENT}): Today when its events answer 500 (the proxy refuses them): cover and tabs stay, the failed box under the cover.
+# sc-87600 (tablet, ${ORIENT}): Today when its events answer 500: cover and tabs stay, the failed box under the cover. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}, ${ORIENT}; the check sets the proxy to status:500 itself and puts it back to off.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
 ---
+- runScript: { file: sc87600/mode.js, env: { MODE: 'status:500' } }
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/
 - extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }

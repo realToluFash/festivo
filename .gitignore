@@ -44,4 +44,3 @@ services/api/compose.override.yaml
 # committed, the fetched document is not.
 packages/api-client/.openapi.json
 apps/mobile/.maestro/checks/sc105404/state.json
-scripts/mode
