@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   Pressable,
   ScrollView,
   type StyleProp,
@@ -58,6 +59,7 @@ import {
   SaveLineView,
   SeatIcon,
   Segments,
+  Notice,
   ShapeTile,
   SUNK,
 } from './SeatingParts.tsx';
@@ -284,6 +286,7 @@ function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot:
         />
         <Pill
           label={short ? say.seatJust(lead) : say.swapWith(who ?? '')}
+          kind={m.offline ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           onPress={() =>
@@ -533,7 +536,7 @@ function RoomOutside({
           {roomLine(m)}
         </Text>
       )}
-      {ready && m.bar != null && (
+      {(ready || m.load === 'start') && m.bar != null && (
         <View style={styles.stripLine}>
           <Bars m={m} go={go} />
         </View>
@@ -608,28 +611,24 @@ function RoomArea({
     inside = (
       <View style={styles.centred}>
         <View style={styles.noPlan}>
-          <SummaryCard
-            height={200}
-            backdrop={<CardBackdrop event={event} />}
-            step={{
-              label: W.startPlan,
-              onPress: () => go({ type: 'openStart' }),
-              testID: 'seating.startPlan',
-            }}
-          >
-            <CardSays text={W.noPlan} heading />
-            <OnCard text={W.noPlanLine} />
-          </SummaryCard>
+          <NoPlanCard m={m} go={go} event={event} />
         </View>
       </View>
     );
   else if (m.load === 'start')
     inside = (
-      <View style={styles.centred}>
-        <Text size={15} weight="medium" style={[styles.secondary, styles.hint]}>
-          {W.appearsHere}
-        </Text>
-      </View>
+      <>
+        <View style={styles.centred}>
+          <Text size={15} weight="medium" style={[styles.secondary, styles.hint]}>
+            {W.appearsHere}
+          </Text>
+        </View>
+        {!out && m.bar != null && (
+          <View style={styles.startBars}>
+            <Bars m={m} go={go} />
+          </View>
+        )}
+      </>
     );
   else if (m.view === 'Tables') inside = <TablesView m={m} go={go} top={viewsTop} />;
   else if (m.view === 'List') inside = <ListView m={m} go={go} top={viewsTop} />;
@@ -718,6 +717,29 @@ function PanelBody({ m, go }: { m: Seating; go: Go }) {
         <SeatPanel m={m} go={go} />
       )}
     </View>
+  );
+}
+
+/** No plan yet. Offline, the card's one step gives its place to why: a white step cannot be off on the card, and a hidden one with no reason reads as gone (ux, 12 Dec 2026, #154509). */
+function NoPlanCard({ m, go, event }: { m: Seating; go: Go; event: EventShown }) {
+  return (
+    <SummaryCard
+      height={200}
+      backdrop={<CardBackdrop event={event} />}
+      step={
+        m.offline
+          ? null
+          : {
+              label: W.startPlan,
+              onPress: () => go({ type: 'openStart' }),
+              testID: 'seating.startPlan',
+            }
+      }
+    >
+      <CardSays text={W.noPlan} heading />
+      <OnCard text={W.noPlanLine} />
+      {m.offline && <OnCard text={W.changesNeedConnection} strong />}
+    </SummaryCard>
   );
 }
 
@@ -816,11 +838,16 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
         title={words?.title ?? ''}
         line={words?.line ?? ''}
         keep={{ label: words?.keep ?? W.keepIt, testID: 'seating.ask.keep' }}
-        confirm={{
-          label: words?.confirm ?? '',
-          removes: words?.removes ?? false,
-          testID: 'seating.ask.confirm',
-        }}
+        confirm={
+          m.offline
+            ? null
+            : {
+                label: words?.confirm ?? '',
+                removes: words?.removes ?? false,
+                testID: 'seating.ask.confirm',
+              }
+        }
+        body={m.offline ? <Notice words={W.changesNeedConnection} tone="note" /> : undefined}
         onKeep={() => go({ type: 'ask', ask: null })}
         onConfirm={() => go({ type: 'confirm' })}
         width={400}
@@ -831,6 +858,7 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
         title={select === 'Section' ? W.section : select === 'Shape' ? W.shape : W.rotation}
         choices={choices}
         value={value}
+        off={m.offline}
         onPick={(label) => select != null && go({ type: 'choose', field: select, value: label })}
         onClose={() => go({ type: 'pop', pop: null })}
       />
@@ -877,6 +905,9 @@ export function SeatingTablet({
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
   }, [roomHeight]);
+  useEffect(() => {
+    if (m.offline) Keyboard.dismiss();
+  }, [m.offline]);
   if (layout === 'landscape')
     return (
       <EventFrame
@@ -947,18 +978,7 @@ export function SeatingTablet({
         <HeadParts m={m} go={go} />
       </View>
       {m.load === 'noPlan' ? (
-        <SummaryCard
-          height={200}
-          backdrop={<CardBackdrop event={event} />}
-          step={{
-            label: W.startPlan,
-            onPress: () => go({ type: 'openStart' }),
-            testID: 'seating.startPlan',
-          }}
-        >
-          <CardSays text={W.noPlan} heading />
-          <OnCard text={W.noPlanLine} />
-        </SummaryCard>
+        <NoPlanCard m={m} go={go} event={event} />
       ) : (
         <View
           ref={roomBox}
@@ -1089,6 +1109,13 @@ const styles = StyleSheet.create({
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
+  startBars: {
+    position: 'absolute',
+    left: tokens.spaceXl,
+    right: tokens.spaceXl,
+    top: tokens.spaceXl,
+    maxWidth: 520,
+  },
   bars: {
     position: 'absolute',
     left: tokens.spaceXl,
