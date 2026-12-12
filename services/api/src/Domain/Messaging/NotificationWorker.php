@@ -1022,6 +1022,10 @@ final class NotificationWorker implements StopsReleasedInterface
             return true;
         }
 
+        if ($this->lapsedBesideWhatsApp($row, $now)) {
+            return true;
+        }
+
         $dueAt = self::moment($whatsApp['next_attempt_at']) ?? $now;
         $claimedUntil = self::moment($whatsApp['claimed_until']);
 
@@ -1045,6 +1049,24 @@ final class NotificationWorker implements StopsReleasedInterface
         if (1 === $claimed) {
             $this->deliver($whatsAppId, $now);
         }
+
+        return true;
+    }
+
+    /**
+     * A text waiting on its WhatsApp waits only as long as its own send could have been held (sc-4329): past that it is recorded Not sent: too late, uncharged, and the WhatsApp goes alone.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function lapsedBesideWhatsApp(array $row, DateTimeImmutable $now): bool
+    {
+        $fanOutBy = self::moment($row['fan_out_by']);
+
+        if (null === $fanOutBy || $fanOutBy >= $now) {
+            return false;
+        }
+
+        $this->finishDelivery(Type\string()->coerce($row['id']), NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::TooLate);
 
         return true;
     }
@@ -1099,6 +1121,10 @@ final class NotificationWorker implements StopsReleasedInterface
             if (null === $siblingType) {
                 $this->release([$sibling]);
 
+                continue;
+            }
+
+            if (NotificationChannel::WhatsApp->value === $row['channel'] && NotificationChannel::Sms->value === $sibling['channel'] && $this->lapsedBesideWhatsApp($sibling, $now)) {
                 continue;
             }
 
@@ -1253,7 +1279,7 @@ final class NotificationWorker implements StopsReleasedInterface
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload
+                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload, s.send_by AS fan_out_by
                 FROM notification_deliveries d
                 JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id
                 LEFT JOIN events e ON e.id = d.event_id

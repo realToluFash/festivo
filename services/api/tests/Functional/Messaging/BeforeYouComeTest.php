@@ -390,6 +390,46 @@ final class BeforeYouComeTest extends ApiTestCase
     #[Test]
     public function aReminderTextDueWithItsWhatsAppGoesAsThatOneWhatsAppChargedOnce(): void
     {
+        $dayo = $this->aGuestDueAReminderTextAndBeforeYouComesWhatsApp();
+        $before = $this->holds();
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame([], $this->texted(), 'no text beside the WhatsApp');
+        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame('soirely_before_you_come', self::service(RecordingWhatsAppSender::class)->templates[0]['message']->name);
+        $whatsApp = self::connection()->fetchOne("SELECT id FROM notification_deliveries WHERE type = :type AND recipient_id = :guest AND channel = 'whatsapp' AND status = 'sent'", ['type' => BeforeYouCome::NAME, 'guest' => $dayo]);
+        self::assertIsString($whatsApp);
+        self::assertSame([['sms', 'sent', $whatsApp]], $this->reminderDeliveriesOf($dayo), 'the reminder\'s text is recorded Sent with the WhatsApp');
+        self::assertSame($before + 1, $this->holds(), 'credits set aside for one message');
+    }
+
+    #[Test]
+    public function aReminderTextWhoseWhatsAppIsHeldForCreditsPastItsHourIsTooLateAndTheWhatsAppGoesOnATopUp(): void
+    {
+        $dayo = $this->aGuestDueAReminderTextAndBeforeYouComesWhatsApp();
+        $before = $this->holds();
+        $this->setCredits(0);
+
+        $this->sendAt(self::DUE);
+        self::assertSame([], $this->texted());
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates, 'the WhatsApp waits for credits');
+
+        $this->sendAt('2026-12-18T11:05:00Z');
+        self::assertSame([['sms', 'too_late', null]], $this->reminderDeliveriesOf($dayo), 'the reminder\'s text is Not sent: too late once its hour has passed');
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+
+        $this->sendAt('2026-12-18T11:10:00Z', fn () => $this->setCredits(100000));
+        self::assertSame([], $this->texted(), 'no text at all');
+        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame('soirely_before_you_come', self::service(RecordingWhatsAppSender::class)->templates[0]['message']->name);
+        self::assertSame([['sms', 'too_late', null]], $this->reminderDeliveriesOf($dayo));
+        self::assertSame($before + 1, $this->holds(), 'credits set aside for the WhatsApp alone');
+    }
+
+    /** A guest with no email, invited by text, who agreed to WhatsApp, Coming with one companion unnamed, so a Reminders to answer text and Before you come's WhatsApp are both due on the day before. */
+    private function aGuestDueAReminderTextAndBeforeYouComesWhatsApp(): string
+    {
         $this->publish();
         $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
@@ -416,22 +456,19 @@ final class BeforeYouComeTest extends ApiTestCase
             $event,
         );
         self::em()->clear();
-        $holds = static fn (): int => Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM usage_reservations'));
-        $before = $holds();
 
-        $this->sendAt(self::DUE);
+        return $dayo;
+    }
 
-        self::assertSame([], $this->texted(), 'no text beside the WhatsApp');
-        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
-        self::assertSame('soirely_before_you_come', self::service(RecordingWhatsAppSender::class)->templates[0]['message']->name);
-        $whatsApp = self::connection()->fetchOne("SELECT id FROM notification_deliveries WHERE type = :type AND recipient_id = :guest AND channel = 'whatsapp' AND status = 'sent'", ['type' => BeforeYouCome::NAME, 'guest' => $dayo]);
-        self::assertIsString($whatsApp);
-        self::assertSame(
-            [['sms', 'sent', $whatsApp]],
-            self::connection()->fetchAllNumeric('SELECT channel, status, collapsed_into FROM notification_deliveries WHERE type = :type AND recipient_id = :guest', ['type' => AnswerReminder::NAME, 'guest' => $dayo]),
-            'the reminder\'s text is recorded Sent with the WhatsApp',
-        );
-        self::assertSame($before + 1, $holds(), 'credits set aside for one message');
+    private function holds(): int
+    {
+        return Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM usage_reservations'));
+    }
+
+    /** @return list<list<mixed>> */
+    private function reminderDeliveriesOf(string $guestId): array
+    {
+        return self::connection()->fetchAllNumeric('SELECT channel, status, collapsed_into FROM notification_deliveries WHERE type = :type AND recipient_id = :guest', ['type' => AnswerReminder::NAME, 'guest' => $guestId]);
     }
 
     /** What one Before you come text to this guest costs, as the meter prices it. */
