@@ -77,7 +77,8 @@ final readonly class MatchLinePlacement
 
     private function boxAt(Point $at, string $letter, bool $upright): Box
     {
-        $long = Math\max(Vec\map($this->namesOf, static fn (Closure $nameOf): float => InstrumentSans::width($nameOf($letter), PartedSheet::MATCH_PT))) * 1.04 + 4;
+        $widest = Math\max(Vec\map($this->namesOf, static fn (Closure $nameOf): float => InstrumentSans::width($nameOf($letter), PartedSheet::MATCH_PT)));
+        $long = $widest * 1.04 + 4;
 
         return $upright ? Box::around($at->x, $at->y, PartedSheet::MATCH_PT, $long) : Box::around($at->x, $at->y, $long, PartedSheet::MATCH_PT);
     }
