@@ -32,7 +32,7 @@ else
   "${compose[@]}" --profile axiom rm --stop --force log-shipper
 fi
 
-"${compose[@]}" build api web backup
+"${compose[@]}" build api web backup log-sweep
 "${compose[@]}" up -d --wait postgres redis mercure
 "${compose[@]}" run --rm --no-deps api \
   php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration

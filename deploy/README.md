@@ -44,6 +44,7 @@ deploy/deploy.sh <sha>
 | `service-heartbeat`            | `app:service:heartbeat`, the beat a kitchen station's strip reads as connected (sc-4028)                                                                    |
 | `scheduler`                    | every line of `services/api/config/crontab` through supercronic, the checks below among them, and `app:two-factor-recovery:expire` every 5 minutes (sc-509) |
 | `backup`                       | the nightly database backup at 04:00 UTC and its check at 06:00 UTC (`deploy/backup/crontab`; Backups, below)                                               |
+| `log-sweep`                    | every hour, deletes the lines older than 30 days from Docker's log files (Logs, below)                                                                      |
 | `web`                          | the web client's image                                                                                                                                      |
 | `postgres`, `redis`, `mercure` | the stores and the realtime hub, on the internal network only                                                                                               |
 
@@ -175,6 +176,19 @@ for every other issue, at one hour. Both fire on any event of the issue.
 | sc-158866 | `Soirely has <organisations> organisations and <contracts> contracts in <country code>; [legal] reads its law before more are sold there (sc-127912).`, from `app:organisations-by-country:count` every Monday at 08:00 UTC, for a billing country outside `services/api/config/legal/countries-read.yaml` with 5 or more organisations or 1 or more contracts | within 5 minutes, then hourly |
 | —         | every other `critical` line, such as `Billing reconciliation: …` and `An organisation's storage is above twice its included amount: …`                                                                                                                                                                                                                         | within 5 minutes, then hourly |
 
+### How long a log line is kept
+
+**30 days at most**, or sooner when a container's 50 MB × 5 files cap (`x-logging`'s
+`max-size` and `max-file`) is reached, whichever comes first. Docker rotates by size only,
+so the `log-sweep` container (`deploy/log-sweep/sweep.sh`) deletes every line whose time is
+more than `LOG_RETENTION_DAYS` (30) old, from every container's `*-json.log*` files, once an
+hour. `docker compose logs` shows what is left. Caddy keeps no access log. The Privacy
+notice's "Server logs" row says this and nothing else; change both together.
+
+To prove it on a stack, with a line older than 30 days written into a container's log file:
+`docker compose -p soirely run --rm --no-deps -e SWEEP_ONCE=true log-sweep`, then the old
+line is gone from `docker compose logs <service>` and a newer one stays.
+
 ### The whole log, to Axiom
 
 **Off.** `AXIOM_ENABLED=false` in every environment today: nothing is shipped, and Docker's
@@ -187,8 +201,9 @@ Docker itself. That folder also holds each container's `config.v2.json` and `hos
 its environment and so its secrets included. Vector reads only the `*-json.log` files in it,
 but the mount lets it see the rest.
 
-To turn it on, once the owner approves the spend and a professional has signed off
-Axiom's processor terms. **The first start sends what is already logged**: the shipper
+To turn it on, once the owner approves the spend, a professional has signed off
+Axiom's processor terms, **and the Privacy notice has Axiom's row back, with its region
+(EU Central 1) and its retention**: do not start the shipper before all three. **The first start sends what is already logged**: the shipper
 reads each log file from its beginning, so it sends every line already in each of the five
 containers' current log file, written before the approval, up to 50 MB a container
 (x-logging's `max-size`) and 250 MB in all, on top of the month's own lines. Its checkpoints
