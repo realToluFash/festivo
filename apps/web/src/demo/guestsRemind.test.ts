@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { type SampleEvent, sampleEvent } from './events.ts';
 import { type Guest, WALK_IN, WEDDING, sampleGuests } from './guests.ts';
 import { eventSends, leftOutLine, nobodyWords, reminderOf, remindable } from './guestsRemind.ts';
 
@@ -90,14 +91,24 @@ describe('Send reminder (sc-3981)', () => {
       expect(offered(id)).toBe(false);
   });
 
-  it('hides it while the event can’t send: a Draft, deleted, or finished over 30 days ago', () => {
-    const at = { startsAt: '2026-11-05T17:00:00Z', endsAt: '2026-11-05T23:00:00Z' };
+  it('hides it while the event can’t send: a Draft, or finished over 30 days ago', () => {
+    const at = {
+      startsAt: '2026-11-05T17:00:00Z',
+      endsAt: '2026-11-05T23:00:00Z',
+      concludedAt: null,
+    };
     const now = new Date('2026-11-03T09:00:00Z');
 
     expect(eventSends({ ...at, status: 'live' }, now)).toBe(true);
     expect(eventSends({ ...at, status: 'draft' }, now)).toBe(false);
-    expect(eventSends({ ...at, status: 'live' }, now, true)).toBe(false);
     expect(eventSends({ ...at, status: 'ended' }, new Date('2026-12-04T22:00:00Z'))).toBe(true);
-    expect(eventSends({ ...at, status: 'ended' }, new Date('2026-12-06T09:00:00Z'))).toBe(false);
+    expect(eventSends({ ...at, status: 'ended' }, new Date('2026-12-05T23:00:00Z'))).toBe(false);
+  });
+
+  it('counts the 30 days from when an event was called off, not from its planned end', () => {
+    const off = sampleEvent('evt-off') as SampleEvent;
+
+    expect(eventSends(off, new Date('2026-11-28T09:00:00Z'))).toBe(true);
+    expect(eventSends(off, new Date('2026-12-05T09:00:00Z'))).toBe(false);
   });
 });

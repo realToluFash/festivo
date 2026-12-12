@@ -1,4 +1,4 @@
-import { eventPhase } from '@soirely/domain';
+import { closedOf, eventPhase } from '@soirely/domain';
 
 import type { Guest } from './guests.ts';
 import { figure } from './guestsWords.ts';
@@ -75,17 +75,10 @@ export function nobodyWords({ replied, notInvited }: LeftOut): string[] {
   ];
 }
 
-const DAY_MS = 86_400_000;
-export const SENDS_AFTER_DAYS = 30;
-
-/** Whether the event can send: not a Draft, not deleted, and not finished more than 30 days ago (sc-3942). */
+/** Whether the event can send, by the rule New message closes on (sc-3942). */
 export function eventSends(
-  event: { status: Parameters<typeof eventPhase>[0]['status']; startsAt: string; endsAt: string },
+  event: Parameters<typeof eventPhase>[0] & { concludedAt: string | null },
   now: Date,
-  deleted = false,
 ): boolean {
-  if (deleted || event.status === 'draft') return false;
-  if (eventPhase(event, now) !== 'finished') return true;
-
-  return now.getTime() - Date.parse(event.endsAt) <= SENDS_AFTER_DAYS * DAY_MS;
+  return closedOf({ ...event, phase: eventPhase(event, now) }, now) == null;
 }
