@@ -10,6 +10,9 @@ import {
   startOf,
 } from '../messages/MessagesModel.ts';
 import { PICKABLE } from '../messages/ToSample.ts';
+import { shownEvent } from '../events/EventsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
+import { type GuestsState, clockOf, eventOf, guestOf, guestsAt, roleOf } from './GuestsModel.ts';
 import { remindOffered } from './SendReminder.ts';
 
 const ENDS = '2026-11-07T15:00:00Z';
@@ -76,5 +79,34 @@ describe('Send reminder on a guest’s details (sc-155983)', () => {
 
     expect(m.draft?.body).toBe('');
     expect(draftChip(m.draft ?? blankDraft())).toBe('Choose guests · 1');
+  });
+
+  it('shows on the demo’s states as the boards caption them', () => {
+    const offered = (state: GuestsState) => {
+      const now = clockOf(state);
+      const sample = sampleEvent(eventOf(state));
+      const guest = guestsAt(state).find((g) => g.key === guestOf(state));
+      if (sample == null || guest == null) throw new Error(`${state} opens nobody`);
+
+      return remindOffered(
+        guest.kind,
+        roleOf(state) === 'owner',
+        closedOf(shownEvent(sample, now), now),
+      );
+    };
+
+    for (const state of ['guest', 'remindPaused', 'remindFinished'] as const)
+      expect(offered(state), state).toBe(true);
+    for (const state of [
+      'guestComing',
+      'remindMaybe',
+      'remindNotComing',
+      'notYetInvited',
+      'remindWalkIn',
+      'guestViewer',
+      'draftLink',
+      'remindLongFinished',
+    ] as const)
+      expect(offered(state), state).toBe(false);
   });
 });

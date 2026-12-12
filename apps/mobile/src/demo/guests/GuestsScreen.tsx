@@ -1,4 +1,4 @@
-import { exportFileName, exportNarrowing, formattingLocale } from '@soirely/domain';
+import { closedOf, exportFileName, exportNarrowing, formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -32,6 +32,7 @@ import { Ask } from '../../components/Summary.tsx';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
 import { GuestPage } from './GuestPage.tsx';
+import { remindOffered } from './SendReminder.ts';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import {
   type Counts,
@@ -132,6 +133,7 @@ export function GuestsScreen({
   behind,
   onWrite,
   onConversation,
+  onRemind,
   onMakeLive,
   openOn = null,
   seats,
@@ -151,6 +153,8 @@ export function GuestsScreen({
   behind?: Behind | undefined;
   onWrite: () => void;
   onConversation: (guest: string) => void;
+  /** sc-155983: Send reminder on a no-reply guest's details. */
+  onRemind: (guest: SampleGuest) => void;
   onMakeLive: () => void;
   /** sc-145124: the guest whose details open first, from Seating's guest states on a tablet. */
   openOn?: string | null;
@@ -565,6 +569,7 @@ export function GuestsScreen({
         copyFailed={copyFailed ? notCopiedLine(state) : null}
         unmarked={unmarked}
         seat={guest == null ? null : seats?.[guest.key]}
+        remind={guest != null && remindOffered(guest.kind, owner, closedOf(event, now))}
         status={status}
         nameRef={nameRef}
         refFor={refFor}
@@ -588,6 +593,9 @@ export function GuestsScreen({
           onAgree: () => show('whatsApp', 'whatsApp'),
           onLetChange: () => setReplies('reopened'),
           onConversation: () => onConversation(open ?? ''),
+          onRemind: () => {
+            if (guest != null) onRemind(guest);
+          },
           onBack: closeGuest,
         }}
       />

@@ -196,6 +196,7 @@ export function MessagesScreen({
   auto = null,
   linked = false,
   toSubject,
+  leave = null,
 }: {
   m: Messages;
   dispatch: (action: Action) => void;
@@ -214,6 +215,8 @@ export function MessagesScreen({
   linked?: boolean;
   /** sc-3994: the assistant beside filled New message, so focus lands on its Subject rather than its heading; or its sheet over it, so focus stays on the sheet. */
   toSubject?: { asked: number; pending: RefObject<boolean>; sheetHolds: RefObject<boolean> };
+  /** sc-155983: New message opened by a guest's Send reminder; Back returns to their details, with nothing sent. */
+  leave?: (() => void) | null;
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -1039,7 +1042,8 @@ export function MessagesScreen({
                     headRef={headRef}
                     toHeadRef={toHeadRef}
                     refusedRef={refusedRef}
-                    onBack={() => dispatch({ type: 'back' })}
+                    onBack={leave ?? (() => dispatch({ type: 'back' }))}
+                    backLabel={leave == null ? W.messages : W.back}
                   />
                 )}
               </Pushed>
@@ -1112,7 +1116,13 @@ export function MessagesScreen({
       more={more}
       onMore={onMore}
       fill={pushedPage === false}
-      back={pushedPage === false ? null : messagesBack}
+      back={
+        pushedPage !== false
+          ? messagesBack
+          : leave != null
+            ? { label: W.back, onPress: leave }
+            : null
+      }
       badge={badgeFor(m)}
       bellRef={bellRef}
       onBell={() => dispatch({ type: 'bell', open: true })}
@@ -1276,6 +1286,7 @@ function PhoneConversation({
   toHeadRef,
   refusedRef,
   onBack,
+  backLabel,
 }: {
   talk: Talk;
   open: Opened;
@@ -1286,6 +1297,7 @@ function PhoneConversation({
   /** Called on each Send the composer refuses, so a second refusal settles as the first did. */
   refusedRef: RefObject<(() => void) | null>;
   onBack: () => void;
+  backLabel: string;
 }) {
   const parts = partsOf(talk, open);
   const insets = useSafeAreaInsets();
@@ -1414,7 +1426,7 @@ function PhoneConversation({
             setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))
           }
         >
-          <Back label={W.messages} onPress={onBack} />
+          <Back label={backLabel} onPress={onBack} />
         </View>
         <View
           style={[

@@ -100,7 +100,7 @@ import {
 import { datesSaveSays, replyByInTell, replyByRow, replyBySaved } from './ReplyBy.ts';
 import { TY_WORDS, cardOf, cardShown, endFieldOf, isEndState, opened } from './ThankYou.ts';
 import { EndNowAsk, ThankYouCard, ThankYouScreen } from './ThankYouParts.tsx';
-import { replyByOf } from '../guests/GuestsSample.ts';
+import { type SampleGuest, replyByOf } from '../guests/GuestsSample.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
@@ -344,6 +344,9 @@ export function EventScreen({
   });
   const [peopleAt, setPeopleAt] = useState<PeopleParams>(peopleParams ?? {});
   const [guestsFrom, setGuestsFrom] = useState<ListFilter | null>(figureOpens);
+  /** sc-155983: the guest whose Send reminder opened New message; leaving it returns to their details. */
+  const [remindFrom, setRemindFrom] = useState<string | null>(null);
+  const [reminding, setReminding] = useState(false);
   const [sinceFrom, setSinceFrom] = useState<string | null>(() =>
     figureOpens === 'changed' ? lastLooked() : null,
   );
@@ -875,6 +878,21 @@ export function EventScreen({
     dispatch({ type: 'chooseTo', to: 'notReplied' });
     setAt('messages');
   };
+  const remindThem = (guest: SampleGuest) => {
+    if (!messagesHere) {
+      shell.tell(W.remindOnWedding);
+      return;
+    }
+    dispatch({ type: 'remind', name: guest.name });
+    setRemindFrom(guest.key);
+    setReminding(true);
+    setAt('messages');
+  };
+  const leaveReminder = () => {
+    dispatch({ type: 'open', open: null });
+    setReminding(false);
+    setAt('guests');
+  };
   const theirConversation = (guest: string) => {
     const talk = Object.keys(TALKS).find((key) => key === guest) as GuestKey | undefined;
     dispatch({
@@ -887,7 +905,7 @@ export function EventScreen({
   if (at === 'guests' && (guests != null || GUESTS_ON.includes(event.id)))
     return lend(
       <GuestsScreen
-        key={guestsFrom ?? ''}
+        key={`${guestsFrom ?? ''}.${remindFrom ?? ''}`}
         state={guests != null && !isIn(OVERVIEW_STATES, guests) ? guests : null}
         event={shown}
         now={now}
@@ -900,7 +918,9 @@ export function EventScreen({
         behind={top.behind}
         onWrite={writeToThem}
         onConversation={theirConversation}
+        onRemind={remindThem}
         onMakeLive={() => shell.tell(say.ownDesign(W.makeLive))}
+        openOn={remindFrom}
       />,
     );
 
@@ -931,6 +951,7 @@ export function EventScreen({
         auto={auto}
         linked={linked && !leftLinked}
         toSubject={{ asked: subjectAsked, pending: subjectPending, sheetHolds }}
+        leave={reminding && m.open?.kind === 'draft' ? leaveReminder : null}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',

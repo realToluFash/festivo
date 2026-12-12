@@ -106,6 +106,7 @@ export function SeatingGuest({
       filterFrom={null}
       onWrite={() => onArea('messages')}
       onConversation={() => onArea('messages')}
+      onRemind={() => onArea('messages')}
       onMakeLive={() => undefined}
       openOn={open}
       seats={Object.fromEntries(

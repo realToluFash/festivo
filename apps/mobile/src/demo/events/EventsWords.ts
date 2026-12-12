@@ -64,6 +64,7 @@ export const W = {
   venue: 'Venue',
   venueToBeConfirmed: 'Venue to be confirmed',
   openInMaps: 'Open in maps',
+  remindOnWedding: 'In the demo, Send reminder opens New message on Adaeze & Tunde’s wedding.',
   mapsHandOff: 'Open in maps hands the address to your maps app.',
   currency: 'Currency',
   nameAndCover: 'Name and cover',

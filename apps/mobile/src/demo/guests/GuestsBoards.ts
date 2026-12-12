@@ -74,11 +74,14 @@ const GUESTS: Record<GuestsState, Board> = {
   staffDayBefore: ['door staff at 14:30 on the day', 'Check-in opens at 16:00, Open check-in'],
   staffDoorOpen: ['door staff at 16:05', 'The door open: 3 of 98 arrived'],
   contactsAdded: ['23 guests added', 'They arrive in Not yet invited'],
-  guest: ['a guest', 'Dr Emeka Nwosu: No reply, Record a reply'],
+  guest: [
+    'a guest',
+    'Dr Emeka Nwosu: No reply, Record a reply and Send reminder (sc-155983), which opens New message with him chosen',
+  ],
   guestComing: ['a guest who replied', 'Kwame Mensah, Coming: the Reply block'],
   recorded: ['a reply recorded', 'By phone; the companion now comes'],
   notYetInvited: ['a guest not yet invited', 'Bisi Adewale: Mark as invited'],
-  guestViewer: ['a guest, Can view', 'Names and replies, nothing else'],
+  guestViewer: ['a guest, Can view', 'Names and replies, nothing else: no Send reminder'],
   guestLoading: ['a guest loading', 'The card and rows in Sunk'],
   notFound: ['a guest no longer there', 'This guest is not on this list'],
   repliesClosed: ['replies closed', 'Let them change their reply is the step'],
@@ -111,7 +114,7 @@ const GUESTS: Record<GuestsState, Board> = {
     'copy failed, in Portuguese',
     'The longest line wraps under Copy invitation link and is never cut',
   ],
-  draftLink: ['a Draft event’s guest', 'Invitation with Replace link… alone'],
+  draftLink: ['a Draft event’s guest', 'Invitation with Replace link… alone; no Send reminder'],
   pausedLink: ['a Paused event’s guest', 'Why nobody can be invited, and Replace link…'],
   markAsInvited: ['Mark as invited', 'How did you invite them?, nothing chosen'],
   markRefused: ['Mark as invited refused', 'Choose how you invited them'],
@@ -165,6 +168,30 @@ const GUESTS: Record<GuestsState, Board> = {
   replyFromLink: [
     'where a reply came from',
     'sc-1291: Sophie Laurent from the email link, Camille Dubois from the page',
+  ],
+  remindMaybe: [
+    'no Send reminder: Not sure yet',
+    'sc-155983: Chief Mrs Folasade Okonkwo-Williams replied, so her card has no Send reminder',
+  ],
+  remindNotComing: [
+    'no Send reminder: Not coming',
+    'sc-155983: Camille Dubois replied, so her card has no Send reminder',
+  ],
+  remindWalkIn: [
+    'no Send reminder: a walk-in',
+    'sc-155983: Kofi Asante arrived on the night and was never invited',
+  ],
+  remindPaused: [
+    'Send reminder on a Paused event',
+    'sc-155983: Ayo Lawal has no reply; a paused event can still send. New message is drawn on the wedding',
+  ],
+  remindFinished: [
+    'Send reminder, finished 30 days ago or less',
+    'sc-155983: the wedding finished Nov 7; Dr Emeka Nwosu still has Send reminder',
+  ],
+  remindLongFinished: [
+    'no Send reminder: finished over 30 days ago',
+    'sc-155983: Dec 8, more than 30 days after the wedding; nothing can be sent, so no Send reminder',
   ],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
