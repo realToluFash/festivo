@@ -6,9 +6,16 @@ booted iOS simulator. Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449
 - The spike saw no Full Keyboard Access focus movement from either driver on a throwaway
   simulator, Xcode 27.2, no Simulator.app (#146928).
 - One Shift+Tab through the same HID route, from a sender outside this repository, moved focus
-  on Soirely QA6 iPhone, from Organisation name to Sign out (sc-41330, #146881). No screenshot
-  was kept.
-- The two are not reconciled, so neither driver is a QA route yet.
+  on Soirely QA6 iPhone, from Organisation name to Sign out (sc-41330, #146881).
+- This branch's `sim-hid-keys` at c89d877 did the same on Soirely QA6 iPhone (iOS 27.2, release
+  build, Simulator.app not open, Full Keyboard Access on through `testEnableFullKeyboardAccess`):
+  `shift+tab` exited 0 and the focus ring moved from Organisation name to Sign out (#157514). The
+  spike's simulator had nothing focused, which is the likely difference.
+- A following `tab` exited 0 and the caret left Organisation name, but where focus went is not
+  readable from the picture. Not yet run: `space`, the arrows, and the XCUITest driver.
+  `qa-env press` sends them with a picture after each.
+
+Use `qa-env press` (CONTRIBUTING.md, "Hardware keys") rather than calling the drivers by hand.
 
 ## XCUITest driver
 

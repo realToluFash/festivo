@@ -168,6 +168,9 @@ import {
   HARDWARE_KEYBOARD_SCRIPT,
   hardwareKeyboardCommand,
   keysRequest,
+  pressRequest,
+  PRESS_USAGE,
+  pressShotName,
   KEYS_USAGE,
   usesDeviceHub,
   onScreenKeysSteps,
@@ -1618,6 +1621,41 @@ describe('keys off and keys on', () => {
 
   it.each([[[]], [['toggle']], [['--se']]])('prints its usage for %j', (args) => {
     expect(keysRequest(args, own)).toEqual({ refused: KEYS_USAGE });
+  });
+});
+
+describe('press', () => {
+  const own = [
+    { key: 'phone', name: 'Soirely QA iPhone', udid: 'PHONE-1', state: 'Booted' },
+    { key: 'ipad', name: 'Soirely QA iPad', udid: 'IPAD-1', state: 'Shutdown' },
+    { key: 'se', name: 'Soirely QA iPhone SE', udid: 'SE-1', state: 'Booted' },
+  ];
+
+  it('sends to the iPhone unless another is named', () => {
+    expect(pressRequest(['Tab', 'shift+tab'], own)).toEqual({
+      device: own[0],
+      chords: ['tab', 'shift+tab'],
+    });
+    expect(pressRequest(['--se', 'down'], own).device.udid).toBe('SE-1');
+    expect(pressRequest(['se-1', 'space'], own).device.udid).toBe('SE-1');
+  });
+
+  it.each([[[]], [['--se']], [['tab+shift']], [['hyper+tab']], [['f5']]])('refuses %j', (args) => {
+    expect(pressRequest(args, own).refused).toBeDefined();
+  });
+
+  it('prints usage for no chord', () => {
+    expect(pressRequest([], own)).toEqual({ refused: PRESS_USAGE });
+  });
+
+  it('refuses a simulator that is not booted', () => {
+    expect(pressRequest(['--ipad', 'tab'], own).refused).toBe(
+      'Soirely QA iPad is not booted. Run qa-env ios --ipad first.',
+    );
+  });
+
+  it('numbers a picture after its chord', () => {
+    expect(pressShotName(0, 'shift+tab')).toBe('01-shift-tab.png');
   });
 });
 
