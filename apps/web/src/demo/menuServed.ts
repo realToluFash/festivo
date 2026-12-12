@@ -66,7 +66,7 @@ export const MW = {
   optional: 'Optional',
   name: 'Name',
   served24: 'Served at',
-  servedHelp: '24-hour, in the event’s time zone (Lagos), like 20:30.',
+  servedHelp: '24-hour, in the event’s time zone (London), like 20:30.',
   desc: 'Description',
   contains: 'Contains',
   containsStays: 'Items add nothing to Contains.',

@@ -14,7 +14,7 @@ import {
   withCurrent,
 } from '@soirely/domain';
 
-import { writtenTime } from './clock.ts';
+import { writtenTime, zoneName } from './clock.ts';
 import { type AskWords, HANDOVER_WORDS as H, type HandStart, handStart } from './handover.ts';
 import { DOMAIN, ORGANISATION as ORG, sampleLeads, samplePeople } from './members.ts';
 import { SAMPLE } from './rules.ts';
@@ -184,7 +184,7 @@ export const HOLDS: Record<Hold, { line: string; step: HeldStep }> = {
 
 /** The time zone list's states (sc-125903): what is typed in its search, and in which language. */
 export const ZONE_STATES = {
-  zone: { typed: '', language: 'en', name: 'The list, Lagos chosen' },
+  zone: { typed: '', language: 'en', name: 'The list, London chosen' },
   zoneCity: { typed: 'New York', language: 'en', name: 'Found by city: “New York”' },
   zoneCountry: { typed: 'Iran', language: 'en', name: 'Found by country: “Iran”' },
   zoneCountryPt: { typed: 'Irão', language: 'pt', name: 'Found by country in Portuguese: “Irão”' },
@@ -476,10 +476,10 @@ export const RETRY_MS = 1500;
 
 export const SAMPLE_DETAILS: OrganisationDetails = {
   name: ORG,
-  countryCode: 'NG',
+  countryCode: 'GB',
   contactAddress: 'hello@ire.events',
-  currency: 'NGN',
-  timezone: 'Africa/Lagos',
+  currency: 'GBP',
+  timezone: 'Europe/London',
   locale: 'en',
 };
 
@@ -700,7 +700,7 @@ export function countsLine(locale: string): string {
   return `${each('events')}, ${each('guests')} and ${each('members')} are deleted with it.`;
 }
 
-/** Thirty days on in Lagos, named WAT as the server names a zone, the time as the API writes it: Friday, Dec 4 at 10:15 WAT. */
+/** Thirty days on in London, named as the server names the zone on that date (GMT or BST), the time as the API writes it: Friday, Dec 4 at 10:15 GMT. */
 export function restoreDeadline(now: Date, locale: string): string {
   const timeZone = SAMPLE_DETAILS.timezone;
   const at = new Date(now.getTime() + RESTORE_DAYS * 24 * 60 * 60 * 1000);
@@ -710,7 +710,7 @@ export function restoreDeadline(now: Date, locale: string): string {
     day: 'numeric',
     timeZone,
   });
-  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} WAT`;
+  return `${day.format(at)} at ${writtenTime(at, locale, timeZone)} ${zoneName(at, 'Europe/London')}`;
 }
 
 export function deleteBody(now: Date, locale: string): string {

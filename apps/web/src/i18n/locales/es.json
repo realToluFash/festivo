@@ -1240,9 +1240,9 @@
     "keepEditing": "Seguir editando"
   },
   "termsAtFounding": {
-    "named": "By creating <name>{{organisation}}</name>, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
-    "yours": "By creating your organisation, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
-    "newTab": "(opens in a new tab)"
+    "named": "Al crear <name>{{organisation}}</name>, acepta las <terms>Condiciones</terms> de Soirely para esta organización, incluido su acuerdo de tratamiento de datos.",
+    "yours": "Al crear su organización, acepta las <terms>Condiciones</terms> de Soirely para ella, incluido su acuerdo de tratamiento de datos.",
+    "newTab": "(se abre en una pestaña nueva)"
   },
   "roles": {
     "owner": "Propietario",
@@ -8975,9 +8975,9 @@
       },
       "line": {
         "servedOf": "{{served, number}} de {{due, number}} servidos",
-        "choice_one": "{{count, number}} waiting for a choice",
-        "choice_other": "{{count, number}} waiting for a choice",
-        "choice_many": "{{count, number}} waiting for a choice",
+        "choice_one": "{{count, number}} esperando elección",
+        "choice_other": "{{count, number}} esperando elección",
+        "choice_many": "{{count, number}} esperando elección",
         "toServe_one": "{{count, number}} por servir",
         "toServe_other": "{{count, number}} por servir",
         "toServe_many": "{{count, number}} por servir",

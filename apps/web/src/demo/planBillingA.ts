@@ -210,7 +210,7 @@ export function sampleOf(state: AState): Sample {
     case 'a-ent-full':
       return {
         ...BASE,
-        usage: { ...ENTERPRISE_USE, largest: { people: 10_000, event: 'Lagos Design Week' } },
+        usage: { ...ENTERPRISE_USE, largest: { people: 10_000, event: 'London Design Festival' } },
       };
     case 'a-ent-one':
       return {

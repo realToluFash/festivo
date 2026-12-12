@@ -93,7 +93,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(
       within(dialog).getByText(
-        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 GMT\+1, so their guests are in it\.$/u,
+        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 BST, so their guests are in it\.$/u,
       ),
     ).toBeDefined();
     expect(within(dialog).getByText('Owners and admins are emailed now.')).toBeDefined();
@@ -129,7 +129,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
 
     expect(screen.getByRole('button', { name: /event: 90 days$/u })).toBeDefined();
-    expect(block(/^Next run · .* at 14:20 GMT\+1$/u)).toBeDefined();
+    expect(block(/^Next run · .* at 14:20 BST$/u)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Hold back Lumen Studio launch' })).toBeDefined();
   });
 
@@ -251,11 +251,11 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
   });
 
   it.each([
-    ['an owner', ''],
-    ['an admin', '&as=julien'],
+    ['an owner', '', '11:05 BST'],
+    ['an admin', '&as=julien', '12:05 CEST'],
   ])(
     'shows an organisation that left Enterprise its kept period and holds, read only, to %s',
-    async (_who, as) => {
+    async (_who, as, heldAt) => {
       await data(`${AT}?state=rt_downgraded${as}`);
 
       expect(
@@ -274,7 +274,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
       const held = block('Held back');
       expect(within(held).getByText('Tola & Seun’s wedding')).toBeDefined();
       expect(
-        within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 /u),
+        within(held).getByText(`Held by Julien Moreau · Friday, Oct 16 at ${heldAt}`),
       ).toBeDefined();
       expect(within(held).getByText('Reason: The caterer’s claim is still open.')).toBeDefined();
       expect(
@@ -311,7 +311,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(within(held).getByText('Tola & Seun’s wedding')).toBeDefined();
     expect(
-      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 GMT\+1$/u),
+      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 BST$/u),
     ).toBeDefined();
     expect(within(held).getByText('Reason: The caterer’s claim is still open.')).toBeDefined();
 
@@ -332,7 +332,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
       screen.queryByRole('button', { name: /^Delete guest data after an event: /u }),
     ).toBeNull();
     expect(screen.getByText('Only an owner can change this.')).toBeDefined();
-    expect(block(/^Next run · .* at 14:20 BST$/u)).toBeDefined();
+    expect(block(/^Next run · .* at 15:20 CEST$/u)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Release Tola & Seun’s wedding' }));
     fireEvent.click(screen.getByRole('button', { name: 'Hold back Lumen Studio launch' }));
