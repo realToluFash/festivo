@@ -26,6 +26,8 @@ import {
   STAFF_REFUSED,
   sumLines,
   whatProblem,
+  upperLiveWords,
+  upperWords,
 } from './budgetHome.ts';
 import { ceilingSentence } from './budgetSample.ts';
 import { TEMPLATES_PAGES } from './templates.ts';
@@ -34,7 +36,7 @@ const line = (id: string) => COST_LINES.find((one) => one.id === id) ?? COST_LIN
 
 describe('the Budget home’s states (spec §9)', () => {
   it('has every Web and Ceiling name, and the margin ones on the home', () => {
-    expect(WEB_STATES).toHaveLength(40);
+    expect(WEB_STATES).toHaveLength(42);
     expect(CEILING_STATES).toHaveLength(25);
     expect(MARGIN_STATES).toContain('free');
     const linked = [...BUDGET_PAGES, ...TEMPLATES_PAGES].flatMap((group) =>
@@ -74,6 +76,25 @@ describe('the Budget home’s states (spec §9)', () => {
     ]);
     expect(at('live_heads').settled - at('populated').settled).toBe(18000);
     expect(at('rate_saved')).toMatchObject({ settled: 1992200, ifAll: 2332600 });
+  });
+
+  it('names the upper figure when only it moved, by the printed difference (sc-160227)', () => {
+    const at = (state: string) => sumLines(linesOf(state), headsOf(state));
+
+    expect(at('live_upper').settled).toBe(at('one_figure').settled);
+    expect(upperLiveWords('live_upper')).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went up by £90.',
+    );
+    expect(upperLiveWords('live_upper_down')).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went down by £90.',
+    );
+    expect(upperWords('Dinner was added in another tab', 230000, 233000)).toBe(
+      'Dinner was added in another tab, so the settled total is the same and the upper figure went up by £30.',
+    );
+    expect(upperWords('The guest counts changed', 230000, 230040)).toBe(
+      'The guest counts changed, so the total is the same.',
+    );
+    expect(upperLiveWords('populated')).toBeNull();
   });
 
   it('says the ceiling’s four states with a ring and a sentence (sc-90)', () => {
