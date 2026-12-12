@@ -208,6 +208,12 @@ import {
   type TableShape,
   versionTag,
 } from './seating.ts';
+import {
+  type SeatingLayout,
+  type SeatingLayouts,
+  asSeatingLayout,
+  asSeatingLayouts,
+} from './seatingLayouts.ts';
 import { type SeatingNumbers, asSeatingNumbers } from './seatingPresence.ts';
 import {
   type StaffAnswer,
@@ -1659,6 +1665,9 @@ export interface RequestOptions {
   /** Skip the Authorization header — for sign-in and guest routes. */
   anonymous?: boolean;
 }
+
+const LAYOUT_SHAPE =
+  'The API answered a seating layout in a shape this client does not know. Check SeatingLayoutsController in services/api.';
 
 const DISH_SHAPE =
   'The API answered the menu library in a shape this client does not know. Check DishSerialiser in services/api.';
@@ -4138,6 +4147,65 @@ export class ApiClient {
 
   async deleteSeatingPlan(eventId: string): Promise<Seating> {
     return this.seatingOf(await this.delete<{ seating?: unknown }>(this.seatingPath(eventId)));
+  }
+
+  /** The organisation's saved rooms (sc-4718); refused 403 without seating.manage. */
+  async seatingLayouts(organisationId: string): Promise<SeatingLayouts> {
+    const layouts = asSeatingLayouts(await this.get<unknown>(this.layoutsPath(organisationId)));
+
+    if (layouts == null) throw new Error(LAYOUT_SHAPE);
+
+    return layouts;
+  }
+
+  /** Saves the event's room, never its guests. Refused `validation_failed` on `name`, and 409 `seating_layout_limit`. */
+  async saveSeatingLayout(eventId: string, name: string): Promise<SeatingLayout> {
+    return this.layoutOf(
+      await this.post<{ layout?: unknown }>(
+        `/api/events/${encodeURIComponent(eventId)}/seating-layouts`,
+        { name },
+      ),
+    );
+  }
+
+  /** Refused `validation_failed` on `name`. */
+  async renameSeatingLayout(
+    organisationId: string,
+    layoutId: string,
+    name: string,
+  ): Promise<SeatingLayout> {
+    return this.layoutOf(
+      await this.patch<{ layout?: unknown }>(this.layoutPath(organisationId, layoutId), { name }),
+    );
+  }
+
+  async deleteSeatingLayout(organisationId: string, layoutId: string): Promise<void> {
+    await this.delete<unknown>(this.layoutPath(organisationId, layoutId));
+  }
+
+  /** The event's plan as a copy of the layout, nobody seated. Refused 409 `seating_plan_exists` once the event has a plan. */
+  async startSeatingPlanFromLayout(eventId: string, layoutId: string): Promise<Seating> {
+    return this.seatingOf(
+      await this.post<{ seating?: unknown }>(`${this.seatingPath(eventId)}/from-layout`, {
+        layoutId,
+      }),
+    );
+  }
+
+  private layoutOf(body: { layout?: unknown }): SeatingLayout {
+    const layout = asSeatingLayout(body.layout);
+
+    if (layout == null) throw new Error(LAYOUT_SHAPE);
+
+    return layout;
+  }
+
+  private layoutsPath(organisationId: string): string {
+    return `/api/orgs/${encodeURIComponent(organisationId)}/seating-layouts`;
+  }
+
+  private layoutPath(organisationId: string, layoutId: string): string {
+    return `${this.layoutsPath(organisationId)}/${encodeURIComponent(layoutId)}`;
   }
 
   /** With no colour, the least used. Refused `validation_failed` on `name`, and 409 `seating_section_limit`. */

@@ -46,6 +46,10 @@
     "withEmail": "Iniciar sesión con su correo",
     "doorCode": "Introduzca un código de acceso"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Diseños",
     "intro": "Esta pantalla existe para demostrar que las tres variantes se representan. Se puede eliminar en una sola confirmación.",
@@ -218,7 +222,7 @@
     "emailBlank": "Introduzca su dirección de correo electrónico.",
     "emailShape": "Eso no parece una dirección de correo electrónico. Compruebe que tiene una @ y un dominio.",
     "countryBlank": "Elija un país.",
-    "countryNotReleased": "Soirely no está disponible en Nigeria.",
+    "countryNotReleased": "Soirely no está disponible en este país.",
     "invalid": "Datos no válidos"
   },
   "oauth": {
@@ -876,7 +880,7 @@
     "promoteConfirm": "Hacerla principal",
     "promoteKeep": "Conservar {{old}}",
     "promoting": "Haciendo principal…",
-    "adding": "Adding…",
+    "adding": "Añadiendo…",
     "removeTitle": "¿Quitar esta dirección?",
     "removeTitlePhone": "¿Quitar este número?",
     "removeBody": "Soirely ya no enviará nada ahí. Más adelante podrá volver a añadirse, con un código nuevo.",

@@ -43,6 +43,7 @@
     "event_capacity_reached": "Un événement peut compter jusqu’à 10 000 personnes.",
     "seating_plan_exists": "Cet événement a déjà un plan de table.",
     "seating_section_limit": "Un plan peut comporter jusqu’à 30 zones. Supprimez-en une pour en ajouter une autre.",
+    "seating_layout_limit": "Votre organisation a 50 dispositions. Supprimez-en une pour en enregistrer une autre.",
     "guest_already_listed": "Ce nom est déjà sur la liste.",
     "guest_arrived": "Cette personne est arrivée, elle reste donc sur la liste.",
     "import_not_reversible": "Cette importation ne peut plus être retirée.",

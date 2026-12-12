@@ -138,4 +138,4 @@ export * from './googleMaps.ts';
 export * from './tellClient.ts';
 export * from './whoGetsIt.ts';
 export * from './howServiceWent.ts';
-export * from './notReleased.ts';
+export * from './notSold.ts';

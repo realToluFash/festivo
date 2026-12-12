@@ -279,14 +279,20 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
    `app:replay-guest-erasures`.
 5. Starts what it stopped and waits for every health check.
 
-A step that fails stops the script with the API still closed, and says so.
+A step that fails stops the script with the API still closed, and says so. An entry under
+`deletions/` or `guest-erasures/` that `app:replay-deletions` or `app:replay-guest-erasures`
+cannot read (not JSON, or a field missing or of the wrong kind) stops step 4: the replay reads
+its whole record first, logs every such entry by its full key, replays nothing from that record,
+and exits non-zero, so the API stays closed until a person has looked at each named entry and
+the restore is run again (sc-159352).
 
 The record of deletions and erasures is kept in the private bucket, outside the database. It
 holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
 does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
 covers, and `app:prune-deletion-records` discards it then, every night. One under
 `guest-erasures/` is kept 40 days too, and `app:prune-erasure-records` discards it, every
-night. It covers:
+night. An entry either discard cannot read cannot be dated, so it is left where it is and
+logged by its key at error level, and the rest are discarded as usual. It covers:
 
 | What                                                               | Under             | Step 4 replays it with      |
 | ------------------------------------------------------------------ | ----------------- | --------------------------- |

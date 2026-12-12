@@ -99,7 +99,6 @@ export function shrinks(name: string): boolean {
 export function stepRefused(
   walk: Walk,
   t: TFunction,
-  locale: string,
 ): Pick<Walk, 'nameRefused' | 'countryRefused'> | null {
   if (walk.step === 1) {
     const refused = newOrganisationRefusal('name', walk.name, t);
@@ -109,7 +108,7 @@ export function stepRefused(
   if (walk.step === 2) {
     const refused =
       newOrganisationRefusal('countryCode', walk.country ?? '', t) ??
-      notAvailableLine(walk.country, locale, t);
+      notAvailableLine(walk.country, t);
 
     return refused == null ? null : { nameRefused: null, countryRefused: refused };
   }

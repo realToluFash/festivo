@@ -10,6 +10,7 @@ use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Cover\EventCoverEditor;
 use App\Domain\Event\Model\Duplicate;
 use App\Domain\Guest\GuestListCopier;
+use App\Domain\Guest\Nigeria\CountOnLargeAdd;
 use App\Domain\Seating\SeatingPlanCopier;
 use App\Domain\Staff\StaffPlan;
 use App\Domain\Staff\Station\StationPlan;
@@ -37,6 +38,7 @@ final readonly class EventDuplicator
         private HardLimitsInterface $hardLimits,
         private GuestRepository $guestRepository,
         private BillingReadOnlyInterface $billingReadOnly,
+        private CountOnLargeAdd $countOnLargeAdd,
     ) {
     }
 
@@ -57,7 +59,7 @@ final readonly class EventDuplicator
         $cover = null;
 
         try {
-            [$copy, $guestsCopied] = $this->entityManager->wrapInTransaction(function () use ($original, $by, $start, $end, $length, $zone, $copyGuests, &$cover): array {
+            [$copy, $guestsCopied, $nigerianMobiles] = $this->entityManager->wrapInTransaction(function () use ($original, $by, $start, $end, $length, $zone, $copyGuests, &$cover): array {
                 $copy = new Event($original->getOrganisation(), $original->getName(), $original->getType(), $start, LocalTimeResolver::resolve($end->setTimestamp($end->getTimestamp() + $length), $zone), $original->getCurrency());
                 EventVenue::write($copy, EventVenue::of($original));
                 $copy->setArrivalNote($original->getArrivalNote());
@@ -67,7 +69,9 @@ final readonly class EventDuplicator
                 $cover = $this->eventCoverEditor->copy($original, $copy);
                 $this->seatingPlanCopier->copy($original, $copy, $by);
                 $groups = $this->guestListCopier->copyGroups($original, $copy);
-                $guestsCopied = $copyGuests ? $this->guestListCopier->copy($original, $copy, $by, $groups) : null;
+                $copied = $copyGuests ? $this->guestListCopier->copy($original, $copy, $by, $groups) : null;
+                $guestsCopied = $copied['copied'] ?? null;
+                $nigerianMobiles = $copied['nigerianMobiles'] ?? 0;
 
                 $this->auditor->record(EventCreator::CREATED, 'Event', $copy->getId(), Actor::User, $by->getId(), $by->getName(), [
                     ...EventCreator::recorded($copy),
@@ -76,7 +80,7 @@ final readonly class EventDuplicator
                     ...(null === $guestsCopied ? [] : ['guestsCopied' => [null, $guestsCopied]]),
                 ]);
 
-                return [$copy, $guestsCopied];
+                return [$copy, $guestsCopied, $nigerianMobiles];
             });
         } catch (Throwable $failed) {
             if (null !== $cover) {
@@ -85,6 +89,8 @@ final readonly class EventDuplicator
 
             throw $failed;
         }
+
+        $this->countOnLargeAdd->added($nigerianMobiles);
 
         return new Duplicate($copy, $guestsCopied);
     }

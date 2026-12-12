@@ -54,7 +54,7 @@ final readonly class LoadRateCardCommand
 
         try {
             $effectiveOn = EffectiveDate::of($effectiveDate);
-            $terms = Json\decode(File\read($file));
+            $terms = self::decoded($file);
             $card = $dryRun ? $this->rateCardKeeper->read($terms, $effectiveOn) : $this->rateCardKeeper->load($terms, $effectiveOn, $note, $agent);
         } catch (RateCardRefused|FileException|RuntimeException $e) {
             $io->error($e->getMessage());
@@ -75,6 +75,18 @@ final readonly class LoadRateCardCommand
         ));
 
         return Command::SUCCESS;
+    }
+
+    /** @param non-empty-string $file */
+    private static function decoded(string $file): mixed
+    {
+        $read = File\read($file);
+
+        try {
+            return Json\decode($read);
+        } catch (Json\Exception\DecodeException) {
+            throw new RateCardRefused(Str\format('%s is not valid JSON.', $file));
+        }
     }
 
     private static function markets(SymfonyStyle $io, WhatsAppRateCard $card): void

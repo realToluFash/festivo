@@ -46,6 +46,10 @@
     "withEmail": "Iniciar sessão com e-mail",
     "doorCode": "Introduza um código de acesso"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Disposições",
     "intro": "Este ecrã existe para demonstrar que as três variantes são apresentadas. Pode ser removido numa única consolidação.",
@@ -218,7 +222,7 @@
     "emailBlank": "Introduza o seu endereço de e-mail.",
     "emailShape": "Isso não parece um endereço de e-mail. Confirme que tem um @ e um domínio.",
     "countryBlank": "Escolha um país.",
-    "countryNotReleased": "A Soirely não está disponível na Nigéria.",
+    "countryNotReleased": "A Soirely não está disponível neste país.",
     "invalid": "Dados inválidos"
   },
   "oauth": {
@@ -876,7 +880,7 @@
     "promoteConfirm": "Tornar principal",
     "promoteKeep": "Manter {{old}}",
     "promoting": "A tornar principal…",
-    "adding": "Adding…",
+    "adding": "A adicionar…",
     "removeTitle": "Remover este endereço?",
     "removeTitlePhone": "Remover este número?",
     "removeBody": "A Soirely deixa de enviar mensagens para ele. Pode voltar a adicioná-lo mais tarde, com um código novo.",

@@ -39,6 +39,7 @@ import {
   audienceRefusal,
   deletedGroups,
   groupsOf,
+  rowWhen,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -94,7 +95,6 @@ import {
   messageTitle,
   missedBy,
   rowLine,
-  rowWhen,
   sendKey,
   sendFailed,
   sendProblem,
