@@ -533,7 +533,12 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXs,
   },
   blockIndent: { marginLeft: tokens.spaceLg },
-  pairs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXl },
+  pairs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: tokens.spaceXl,
+    rowGap: tokens.spaceXs,
+  },
   pairWhole: { width: '100%' },
   pairHalf: { flexBasis: '45%', flexGrow: 1 },
   pair: {
