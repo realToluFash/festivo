@@ -88,7 +88,10 @@ export function useDietaryView(
       setOpen(next);
     },
     arrived: people.includes(ARRIVING),
-    onArrive: () => setPeople([ARRIVING, ...people]),
+    onArrive: () => {
+      setPeople([ARRIVING, ...people]);
+      setRead('loaded');
+    },
   };
 }
 
@@ -125,7 +128,7 @@ export function DietarySection({ view }: { view: DietaryView | null }) {
       </header>
       {view.failed ? (
         <div className="dn-failed">
-          <p className="dn-failed-words">
+          <p className="dn-failed-words" role="alert">
             <Glyph name="alert" size={16} weight={2.2} />
             {DW.failed}
           </p>
@@ -154,11 +157,16 @@ export function DietarySection({ view }: { view: DietaryView | null }) {
                 </p>
                 <button
                   type="button"
-                  className="gs-pill is-secondary"
+                  className="gs-pill is-secondary dn-retry"
                   disabled={view.retrying}
+                  aria-busy={view.retrying}
                   onClick={view.onRetry}
                 >
-                  <Glyph name="refresh" size={16} weight={2.2} />
+                  {view.retrying ? (
+                    <span className="dn-spin" aria-hidden="true" />
+                  ) : (
+                    <Glyph name="refresh" size={16} weight={2.2} />
+                  )}
                   {DW.retry}
                 </button>
               </div>

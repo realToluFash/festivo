@@ -274,3 +274,25 @@
 .dn-stale-slot:empty {
   display: none;
 }
+
+/* A later read's Try again while it runs: the arrow becomes a turning ring and the pill stops answering, so a slow read does not look ignored. */
+.dn-retry:disabled {
+  cursor: progress;
+}
+
+.dn-spin {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px solid var(--colorBorder);
+  border-top-color: var(--colorAccent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dn-spin {
+    animation: none;
+  }
+}
