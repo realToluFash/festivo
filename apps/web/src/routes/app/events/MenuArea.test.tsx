@@ -162,6 +162,8 @@ async function onMenu(
       return json({ event: { ...EVENT, permissions, roleOnEvent } });
     if (line === 'GET /api/orgs/org_1/dishes')
       return json({ dishes: [], canManage: true, seesPrices: false });
+    if (line === 'GET /api/events/ev_1/menu/needs')
+      return json({ needs: { coming: 0, names: true, rows: [], other: null } });
 
     return json({});
   });

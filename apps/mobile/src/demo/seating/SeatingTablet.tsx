@@ -1,9 +1,11 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
+  type StyleProp,
   StyleSheet,
   View,
+  type ViewStyle,
   type ScrollViewInstance,
   type ViewInstance,
   useWindowDimensions,
@@ -29,6 +31,7 @@ import type { Action } from './SeatingActs.ts';
 import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts';
 import {
   type Seating,
+  addBarShown,
   editable,
   itemOf,
   length,
@@ -171,14 +174,40 @@ function Skeleton({ m }: { m: Seating }) {
   );
 }
 
-function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
+type OnFoot = (part: string, top: number | null) => void;
+
+/** A control at the room's foot, measured so the drag label keeps above it (sc-150266). */
+function FootPart({
+  part,
+  onFoot,
+  style,
+  children,
+}: {
+  part: string;
+  onFoot: OnFoot;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  useEffect(() => () => onFoot(part, null), [part, onFoot]);
+  return (
+    <View style={style} onLayout={(e) => onFoot(part, e.nativeEvent.layout.y)}>
+      {children}
+    </View>
+  );
+}
+
+function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot: OnFoot }) {
   const pop = m.pop;
   const v = m.shown;
   if (pop == null || v == null || m.size == null) return null;
   if (pop.kind === 'short' && m.view === 'List') return null;
   if (pop.kind === 'addMenu')
     return (
-      <View style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}>
+      <FootPart
+        part="addMenu"
+        onFoot={onFoot}
+        style={[styles.menu, styles.addMenu, out && styles.addMenuOut]}
+      >
         {ADD.map(([kind, words]) => (
           <Pressable
             key={kind}
@@ -194,7 +223,7 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
             </Text>
           </Pressable>
         ))}
-      </View>
+      </FootPart>
     );
   if (pop.kind === 'people')
     return (
@@ -408,12 +437,14 @@ function RoomOverlays({
   onViews,
   onPrint,
   onBar,
+  onFoot,
 }: {
   m: Seating;
   go: Go;
   onViews: (end: number) => void;
   onPrint: (start: number) => void;
   onBar: (bar: BarBox) => void;
+  onFoot: OnFoot;
 }) {
   const plan = m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
@@ -443,20 +474,24 @@ function RoomOverlays({
           <Bars m={m} go={go} />
         </View>
       )}
-      {plan && !m.readOnly && (
-        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
+      {plan && addBarShown(m) && (
+        <FootPart
+          part="add"
+          onFoot={onFoot}
+          style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
+        >
           <AddTools m={m} go={go} />
-        </View>
+        </FootPart>
       )}
       {plan && p != null && (
-        <View style={styles.bottomRight}>
+        <FootPart part="zoom" onFoot={onFoot} style={styles.bottomRight}>
           {p >= 200 && m.shown != null && m.size != null && (
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
           )}
           <ZoomTools go={go} p={p} onWidth={setZoomWidth} />
-        </View>
+        </FootPart>
       )}
-      <Pop m={m} go={go} out={false} />
+      <Pop m={m} go={go} out={false} onFoot={onFoot} />
     </>
   );
 }
@@ -467,16 +502,18 @@ function RoomOutside({
   go,
   inside,
   onHold,
+  onFoot,
 }: {
   m: Seating;
   go: Go;
   inside: ReactNode;
   onHold: (held: boolean) => void;
+  onFoot: OnFoot;
 }) {
   const ready = m.load === 'ready';
   const plan = ready && m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
-  const foot = plan && (!m.readOnly || p != null);
+  const foot = plan && (addBarShown(m) || p != null);
   return (
     <>
       {(ready || m.load === 'loading') && (
@@ -517,15 +554,15 @@ function RoomOutside({
       >
         {inside}
         {plan && p != null && p >= 200 && m.shown != null && m.size != null && (
-          <View style={styles.bottomRight}>
+          <FootPart part="map" onFoot={onFoot} style={styles.bottomRight}>
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
-          </View>
+          </FootPart>
         )}
-        {ready && <Pop m={m} go={go} out />}
+        {ready && <Pop m={m} go={go} out onFoot={onFoot} />}
       </View>
       {foot && (
         <View style={styles.strip}>
-          {!m.readOnly && <AddTools m={m} go={go} />}
+          {addBarShown(m) && <AddTools m={m} go={go} />}
           {p != null && <ZoomTools go={go} p={p} />}
         </View>
       )}
@@ -551,6 +588,18 @@ function RoomArea({
   const [viewsEnd, setViewsEnd] = useState(0);
   const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<BarBox | null>(null);
+  const [feet, setFeet] = useState<Record<string, number>>({});
+  const onFoot = useCallback<OnFoot>(
+    (part, top) =>
+      setFeet((f) => {
+        if (top == null)
+          return part in f ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== part)) : f;
+        return f[part] === top ? f : { ...f, [part]: top };
+      }),
+    [],
+  );
+  const tops = Object.values(feet);
+  const foot = tops.length === 0 ? null : Math.min(...tops);
   const viewsTop = out ? tokens.spaceXl : m.bar == null ? 76 : 140;
   let inside: ReactNode;
   if (m.load === 'loading') inside = <Skeleton m={m} />;
@@ -595,13 +644,14 @@ function RoomArea({
           viewsEnd={viewsEnd}
           printStart={printStart}
           bar={m.bar == null ? null : barBox}
+          foot={foot}
           caption={!out}
         />
       );
   if (out)
     return (
       <View style={[styles.room, style]}>
-        <RoomOutside m={m} go={go} inside={inside} onHold={onHold} />
+        <RoomOutside m={m} go={go} inside={inside} onHold={onHold} onFoot={onFoot} />
       </View>
     );
   return (
@@ -624,6 +674,7 @@ function RoomArea({
           onViews={setViewsEnd}
           onPrint={setPrintStart}
           onBar={setBarBox}
+          onFoot={onFoot}
         />
       )}
       {m.load === 'loading' && (

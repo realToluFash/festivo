@@ -76,6 +76,7 @@ import { Glyph } from './Glyph.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
 import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { Notice } from './Notice.tsx';
+import { useBroughtIntoView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Pair, Pill } from './SettingsParts.tsx';
 import { LoadingBlock, PageToast, TextAction } from './Summary.tsx';
@@ -187,6 +188,8 @@ export function EnquiryScreen({
         <LoadingBlock words={t('pending.loading')} />
       );
 
+    const alone = kind === 'phone' && (load.kind === 'failed' || load.kind === 'notFound');
+
     return (
       <AppFrame
         current="events"
@@ -194,7 +197,8 @@ export function EnquiryScreen({
         title={t('enquiries.title')}
         titleRef={title}
         offline={stale}
-        back={back}
+        back={alone ? { ...back, overTop: true, alone: true } : back}
+        untitled={alone}
         listUnderTabs
       >
         <ListAndPage
@@ -231,6 +235,22 @@ export function EnquiryScreen({
       back={back}
       kind={kind}
     />
+  );
+}
+
+function NotOpenNotice({ titleRef }: { titleRef: RefObject<TextHandle | null> }) {
+  const { t } = useTranslation();
+  const { shown } = useBroughtIntoView(titleRef);
+
+  return (
+    <View ref={shown}>
+      <Notice
+        tone="broken"
+        mark={tokens.marks.broken.glyph}
+        body={t('enquiries.consultations.notOpen')}
+        announce
+      />
+    </View>
   );
 }
 
@@ -489,14 +509,7 @@ function EnquiryLoaded({
           </Text>
         </View>
       )}
-      {notOpen && (
-        <Notice
-          tone="broken"
-          mark={tokens.marks.broken.glyph}
-          body={t('enquiries.consultations.notOpen')}
-          announce
-        />
-      )}
+      {notOpen && <NotOpenNotice titleRef={titleRef} />}
       {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
       {enquiry.erasesOn != null && (
         <WarningNote

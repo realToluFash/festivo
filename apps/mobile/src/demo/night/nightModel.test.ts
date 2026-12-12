@@ -5,6 +5,15 @@ import { clockOf, eventStateOf, shownEvent } from '../events/EventsModel.ts';
 import { EVENTS } from '../events/EventsSample.ts';
 import { RUN_EVENT } from '../runView/runViewModel.ts';
 import {
+  type Change,
+  MW,
+  choose,
+  movedCount,
+  notUndoneWords,
+  placeWords,
+  placesFor,
+} from './runMove.ts';
+import {
   NIGHT_BOARDS,
   nightWayIn,
   at,
@@ -12,12 +21,19 @@ import {
   elapsedOf,
   endNowShows,
   expectedStarts,
+  fitsDay,
+  afterChange,
+  danceStarted,
   nightAt,
+  orderOf,
   pickerTracks,
   pressDone,
+  pressMove,
   pressSkip,
   pressStart,
+  pressUndoMove,
   queuedWords,
+  slotsOf,
   timeIn,
   trackView,
   tryNow,
@@ -288,5 +304,179 @@ describe('the long course names (sc-3898)', () => {
     expect(names).toHaveLength(2);
     for (const name of names)
       expect([...name].length).toBeLessThanOrEqual(MENU_COURSE_NAME_MAXIMUM);
+  });
+});
+
+describe('Move on the night (sc-3894)', () => {
+  const track = (state: string, id = 'hall') => {
+    const found = nightAt(state).night.tracks.find((one) => one.id === id);
+
+    if (found == null) throw new Error(`no ${id}`);
+
+    return found;
+  };
+  const words = (changes: readonly Change[]) =>
+    changes.map((one) => `${one.title} ${timeIn('en-GB', one.from)} → ${timeIn('en-GB', one.to)}`);
+
+  it('offers places from the running item on, with no To the start', () => {
+    expect(placesFor(slotsOf(track('move_places')), 'cake').map(placeWords)).toEqual([
+      'After Speeches',
+      'After The band’s first set',
+      'After Bouquet toss',
+      'After Dancing',
+      'To the end',
+    ]);
+  });
+
+  it('gives done, running and skipped items no place to go', () => {
+    const slots = slotsOf(track('move_places'));
+
+    expect(placesFor(slots, 'dinner')).toEqual([]);
+    expect(placesFor(slots, 'speeches')).toEqual([]);
+  });
+
+  it('lists every changed planned time for Cake cutting After Speeches', () => {
+    const step = choose(
+      slotsOf(track('move_changes')),
+      'cake',
+      { kind: 'after', id: 'speeches', title: 'Speeches' },
+      fitsDay(0),
+    );
+
+    expect(step.kind === 'changes' && words(step.changes)).toEqual([
+      'Cake cutting 20:45 → 20:25',
+      'First dance 20:30 → 20:50',
+    ]);
+  });
+
+  it('shows the 412’s list with Cake cutting as it now stands', () => {
+    const start = nightAt('move_stale');
+    const step = choose(
+      slotsOf(track('move_stale')),
+      'cake',
+      { kind: 'after', id: 'speeches', title: 'Speeches' },
+      fitsDay(0),
+      start.moving?.stale,
+    );
+
+    expect(step).toMatchObject({ kind: 'changes', stale: true });
+    expect(step.kind === 'changes' && words(step.changes)).toContain('First dance 20:30 → 21:00');
+  });
+
+  it('refuses a move that pushes an item past 05:00, naming it', () => {
+    const step = choose(
+      slotsOf(track('move_outside', 'terrace')),
+      'sunrise',
+      { kind: 'start' },
+      fitsDay(0),
+    );
+
+    expect(step.kind === 'outside' && words(step.outside)).toEqual([
+      'Breakfast rolls 04:15 → 05:15',
+    ]);
+  });
+
+  it('applies the move in one press, and Undo restores it', () => {
+    const start = nightAt('move_moved');
+    const moved = start.moved ?? [];
+    const after = pressUndoMove(start.night, 'hall', moved, start.movedOrder);
+    const speeches = { kind: 'after', id: 'speeches', title: 'Speeches' } as const;
+
+    expect(moved).toHaveLength(2);
+    expect(after.said).toBe('Move undone. Every time is back as it was.');
+    expect(after.tracks).toEqual(nightAt('move_places').night.tracks);
+    expect(pressMove(after, 'hall', 'cake', speeches, moved).tracks).toEqual(start.night.tracks);
+  });
+
+  it('builds every new state', () => {
+    for (const state of [
+      'move_gone_next',
+      'move_gone',
+      'move_none_left',
+      'move_offline_next',
+      'move_offline',
+      'move_collision',
+      'move_no_times',
+      'move_undo_offline',
+      'move_undo_deleted',
+    ])
+      expect(nightAt(state).night.tracks.length).toBeGreaterThan(0);
+  });
+
+  it('goes back to the places under the amber line once First dance starts first', () => {
+    const start = nightAt('move_gone_next');
+    const place = { kind: 'after', id: 'speeches', title: 'Speeches' } as const;
+    const now = danceStarted(start.night).tracks.find((one) => one.id === 'hall');
+
+    expect(start.goneNext).toBe(true);
+    expect(now && afterChange(now, 'cake', place)).toEqual({
+      place: null,
+      stale: false,
+      changed: true,
+    });
+    expect(now && afterChange(now, 'cake', { kind: 'end' })).toEqual({
+      place: { kind: 'end' },
+      stale: true,
+      changed: false,
+    });
+    expect(placesFor(slotsOf(track('move_gone')), 'cake').map(placeWords)).toEqual([
+      'After The band’s first set',
+      'After Bouquet toss',
+      'After Dancing',
+      'To the end',
+    ]);
+    expect(nightAt('move_gone').moving).toMatchObject({ place: null, changed: true });
+  });
+
+  it('leaves Cake cutting no place once the band’s first set starts early, its panel still open', () => {
+    expect(placesFor(slotsOf(track('move_none_left')), 'cake')).toEqual([]);
+    expect(hall('move_none_left').later.map((row) => row.item.id)).toContain('cake');
+  });
+
+  it('shows the offline line on the list, and moves nothing', () => {
+    expect(nightAt('move_offline').moving).toMatchObject({ offline: true });
+    expect(nightAt('move_offline_next').offlineNext).toBe(true);
+  });
+
+  it('keeps First dance at its fixed time and flags the collision', () => {
+    const step = choose(
+      slotsOf(track('move_collision')),
+      'cake',
+      { kind: 'after', id: 'speeches', title: 'Speeches' },
+      fitsDay(0),
+    );
+
+    expect(step.kind === 'changes' && words(step.changes)).toEqual(['Cake cutting 20:45 → 20:25']);
+    expect(step.kind === 'changes' && step.collisions).toEqual([
+      { before: 'Cake cutting', fixed: 'First dance', at: at('20:30') },
+    ]);
+  });
+
+  it('changes only the order for Lights down After Sparklers out, and Undo puts it back', () => {
+    const start = nightAt('move_no_times');
+    const place = { kind: 'after', id: 'sparklers', title: 'Sparklers out' } as const;
+    const step = choose(slotsOf(track('move_no_times')), 'lights', place, fitsDay(0));
+    const changes = step.kind === 'changes' ? step.changes : [];
+    const moved = pressMove(start.night, 'hall', 'lights', place, changes);
+    const ids = (night: typeof moved) =>
+      slotsOf(night.tracks.find((one) => one.id === 'hall')!).map((one) => one.id);
+
+    expect(step).toMatchObject({ kind: 'changes', changes: [] });
+    expect(moved.said).toBe('1 item moved.');
+    expect(ids(moved).slice(5, 8)).toEqual(['sparklers', 'lights', 'set']);
+    const back = pressUndoMove(moved, 'hall', changes, orderOf(start.night, 'hall'));
+    expect(ids(back)).toEqual(ids(start.night));
+  });
+
+  it('says why Undo did nothing: no connection, or an item deleted since', () => {
+    const deleted = nightAt('move_undo_deleted');
+
+    expect(nightAt('move_undo_offline').undoOffline).toBe(true);
+    expect(notUndoneWords('offline')).toBe(MW.undoOffline);
+    expect(deleted.changedSince && notUndoneWords(deleted.changedSince)).toBe(
+      'Not undone. Cake cutting was deleted after the move, so the move stands.',
+    );
+    expect(orderOf(deleted.night, 'hall')).not.toContain('cake');
+    expect(movedCount(deleted.moved ?? [], 'cake')).toBe(2);
   });
 });

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
 import { SectionQueues } from './SectionQueue.tsx';
-import { withQueue } from './queueRead.ts';
+import { queueIn, withQueue } from './queueRead.ts';
 
 vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
 
@@ -352,6 +352,15 @@ describe('A section’s Queue (sc-36033)', () => {
 });
 
 describe('the queue board as reads and answers land (sc-36033)', () => {
+  it('takes another lead’s move from the message that carries it, with no read after', () => {
+    const moved = queue([15, 16, 17, 18, 19]);
+
+    expect(queueIn({ type: 'queue', queue: moved })).toEqual(moved);
+    expect(queueIn({ course: 'c1', patch: [] })).toBeNull();
+    expect(queueIn({ type: 'room', room: { queue: 1 } })).toBeNull();
+    expect(queueIn(null)).toBeNull();
+  });
+
   it('keeps a newer order when an older read lands after it', () => {
     const now = withQueue(board(), queue([19, 18, 17, 16, 15]));
     const older = newerBoard(now, board());

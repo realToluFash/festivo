@@ -660,7 +660,7 @@ describe('a field hands its children the id its label shows under (sc-17333)', (
     );
     expect(
       labelLinkBroken(
-        `${shown}\n<FieldLabel value={{ labelID, line: error, invalidNameID }}>{children}</FieldLabel>`,
+        `${shown}\n<FieldLabel value={{ labelID, line: error, nameID }}>{children}</FieldLabel>`,
       ),
     ).toBe(false);
     expect(labelLinkBroken(`<Text>\n  {label}\n</Text>\n{children}`)).toBe(true);
@@ -2127,15 +2127,16 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(text).toMatch(/:\s*Math\.max\(insets\.bottom, tokens\.spaceLg\)/u);
   });
 
-  it('leaves the seating bar on the event body, which already clears the phone tab bar (sc-4027)', () => {
+  it('floats the seating bar over the phone tab bar and its fade, at the demo’s height (sc-4027, sc-145506)', () => {
     const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
     const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
 
     expect(frame).toMatch(
-      /eventTabs[\s\S]{0,120}?paddingBottom:\s*phoneTabBarClearance\(insets\.bottom\)/u,
+      /<TabBar inEvent=\{inEvent\} \/>\}\s*<FrameOverlayHost store=\{float\} \/>/u,
     );
-    expect(seating).not.toContain('phoneTabBarClearance');
-    expect(seating).toMatch(/bar:\s*\{\s*position:\s*'absolute',\s*bottom:\s*tokens\.spaceSm,/u);
+    expect(seating).toMatch(
+      /<OverTabs>\s*<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
+    );
   });
 
   it('lifts the budget Send bar clear of the phone tab bar, as it sits outside the event body (sc-1300)', () => {
@@ -2361,7 +2362,7 @@ describe('a pill with words grows with them rather than cutting them (sc-13281)'
 
 describe("a field's label inside the box wraps and the box grows (sc-13281)", () => {
   const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
-  const label = /<Text\s+nativeID=\{labelID\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
+  const label = /<Text\s+size=\{LABEL_LARGE\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
 
   it("never ends Nom de l'organisation in an ellipsis at the ninth step (QA #77151)", () => {
     expect(label).toMatch(/onLayout=/u);
@@ -2372,6 +2373,39 @@ describe("a field's label inside the box wraps and the box grows (sc-13281)", ()
     expect(text).toMatch(/minHeight: restingHeight/u);
     expect(text).toMatch(/\(restingHeight - labelHeight\) \/ 2/u);
     expect(text).toMatch(/\(labelHeight \* LABEL_SMALL\) \/ LABEL_LARGE/u);
+  });
+});
+
+describe("TalkBack never lands on a field's label inside the box (sc-35415)", () => {
+  const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
+
+  it('names the field by its unseen copy and hides the label it draws', () => {
+    expect(text).toMatch(/fieldName\(Platform\.OS, label, \{ labelID: nameID \}\)/u);
+    expect(text).toMatch(
+      /importantForAccessibility="no-hide-descendants"\s+style=\{\[styles\.label,/u,
+    );
+  });
+
+  it('keeps the step scroll view a stop only while the form overflows, so TalkBack can still scroll to a field below the fold', () => {
+    const step = readFileSync(join('src', 'steps', 'StepScreen.tsx'), 'utf8');
+
+    expect(step).toMatch(/onContentSizeChange=\{\(_, height\) => setContentHeight\(height\)\}/u);
+    expect(step).toMatch(
+      /Platform\.OS === 'android' && contentHeight <= sizes\.shown \? 'no' : 'auto'/u,
+    );
+  });
+});
+
+describe('a replacement that lands on a plate reads as the demo’s chip (sc-59384)', () => {
+  const tray = readFileSync(join(__dirname, 'components', 'NextTrayInHand.tsx'), 'utf8');
+  const parts = readFileSync(join(__dirname, 'components', 'station', 'StationParts.tsx'), 'utf8');
+
+  it('a tinted chip with an arrow, never plain text', () => {
+    expect(tray).toContain(
+      '<Chip status="instead" words={t(\'service.runOut.instead\', { item: item.instead })} />',
+    );
+    expect(parts).toContain("arrow: ['M5 12h14', 'm12 5 7 7-7 7'],");
+    expect(parts).toMatch(/case 'instead':\n\s+return <Glyph paths=\{GLYPH\.arrow\}/u);
   });
 });
 

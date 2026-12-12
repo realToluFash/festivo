@@ -74,7 +74,13 @@ const config: ExpoConfig = {
     // Event day pushes are time-sensitive, so they break through Focus (sc-13214).
     entitlements: { 'com.apple.developer.usernotifications.time-sensitive': true },
     // Asked before Open Mail (sc-29071) and Add to my authenticator app (sc-40025) are shown, which iOS answers only for a scheme listed here.
-    infoPlist: { LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'] },
+    // Print new trays asks the printer itself over IPP, which local network privacy governs (sc-4018).
+    infoPlist: {
+      LSApplicationQueriesSchemes: ['message', 'otpauth', 'whatsapp', 'mailto'],
+      NSBonjourServices: ['_ipp._tcp', '_ipps._tcp'],
+      NSLocalNetworkUsageDescription:
+        'Soirely checks your ticket printer over your local network, so a ticket that does not print shows as Print failed.',
+    },
     ...(webLink == null ? {} : { associatedDomains: [`applinks:${webLink.host}`] }),
   },
   android: {

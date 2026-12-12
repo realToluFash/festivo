@@ -75,7 +75,7 @@ final readonly class ScheduledGuestMessages
             }
 
             $dueAt = new DateTimeImmutable(Type\string()->coerce($this->connection->fetchOne('SELECT due_at FROM scheduled_notifications WHERE id = :id', ['id' => $due['id']])), new DateTimeZone('UTC'));
-            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN));
+            $at = GuestMessageSender::shownUntil($this->clock->now());
 
             if ($at >= $dueAt) {
                 return $dueAt;

@@ -449,6 +449,8 @@ function YourDetails({ state }: { state: string }) {
       return <Details state="" flow={{ ...FLOW, name: '' }} arrival="Apple" />;
     case 'invitation':
       return <Details state="" flow={FLOW} offer="invitation" />;
+    case 'accepted':
+      return <Details state="" flow={FLOW} offer="invitation" accepted />;
     case 'own':
       return <Details state="" flow={FLOW} />;
     case 'managed':

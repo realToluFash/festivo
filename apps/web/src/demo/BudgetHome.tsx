@@ -40,6 +40,7 @@ import {
   TODAY,
   whole,
   wholeRange,
+  figureLine,
 } from './budget.ts';
 import {
   type Heads,
@@ -768,7 +769,7 @@ function SummaryCard({
     <BudgetCard event={event} label={W.budget}>
       <GlassTags tags={tags} washed={tagsWashed} />
       <Figure flash={washed}>{wholeRange(sum.settled, sum.ifAll)}</Figure>
-      <OnCard>{W.rangeLine}</OnCard>
+      <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>
       <CardPairs
         pairs={[
           heads.coming === 0

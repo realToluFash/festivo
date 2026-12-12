@@ -26,6 +26,13 @@ import {
 } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
+/** A zoom on a point: in the middle of the room's box, or that many points in from its right or bottom edge. */
+export interface Zoom {
+  s: number;
+  centre: Point;
+  from?: { right?: number; bottom?: number };
+}
+
 /** Every ?state= of seating-a-spec §6, by the names both demos use; the app opens the plan in use for a state it does not have. */
 export const SEATING_STATES = [
   'plan',
@@ -86,7 +93,11 @@ export const SEATING_STATES = [
   'rowChanged',
   'seatChanged',
   'drag',
+  'dragRight',
+  'dragBottom',
+  'dragCorner',
   'resize',
+  'resizeRight',
   'turn',
   'several',
   'overlap',
@@ -362,7 +373,7 @@ export interface Seating {
   outside: string[];
   wallAt: number | null;
   sectionForm: { name: string; colour: ColourName; error: string | null };
-  zoom: { s: number; centre: Point } | null;
+  zoom: Zoom | null;
   shown: View | null;
   size: { w: number; h: number; pad: Pad } | null;
   ghost: Item | null;
@@ -669,6 +680,10 @@ export function editable(m: Seating): boolean {
 
 export function arrangeable(m: Seating): boolean {
   return editable(m) && m.view === 'Floor plan' && m.picked == null;
+}
+
+export function addBarShown(m: Seating): boolean {
+  return !m.readOnly && m.picked == null;
 }
 
 export function handlesLive(m: Seating): boolean {

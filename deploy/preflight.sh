@@ -18,7 +18,7 @@ optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
 storage:STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_KEY STORAGE_SECRET STORAGE_BUCKET_PRIVATE STORAGE_BUCKET_PUBLIC STORAGE_REGION
-SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
+SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_API_KEY_SID SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
 WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET
 Google sign-in:@OAUTH_GOOGLE_
 Apple sign-in:@OAUTH_APPLE_
@@ -26,7 +26,7 @@ assistant:ASSISTANT_API_KEY"
 
 # Values generated per environment, which must never come from the repository.
 secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
-POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_AUTH_TOKEN
+POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN
 WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
 OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN"
 
@@ -43,6 +43,14 @@ keys_of_channel() {
 }
 
 keys_of() { sed -nE 's/^([A-Z0-9_]+)=.*/\1/p' "$1"; }
+
+# Compose reads `KEY=   # note` as the value "# note", where value_of reads it as empty.
+comments_as_values() {
+  local key
+  for key in $(sed -nE 's/^([A-Z0-9_]+)=[[:space:]]+#.*/\1/p' "$1"); do
+    fail "$key holds only a comment, which compose reads as its value: move the comment to its own line in $2"
+  done
+}
 
 value_of() {
   local line
@@ -98,6 +106,7 @@ for key in $(keys_of "$here/env.example"); do
   fi
 done
 [ "$missing" = 0 ] && ok "every variable in env.example is set"
+comments_as_values "$env_file" deploy/.env
 
 if [ "$qa" = 1 ]; then
   for key in INBOX_HOST INBOX_PASSWORD; do
@@ -275,6 +284,7 @@ else
     fi
   done
   [ "$missing" = 0 ] && ok "every variable in backup.env.example is set"
+  comments_as_values "$env_file" deploy/backup.env
   for key in $(keys_of "$env_file"); do
     grep -qE "^$key=" "$here/backup.env.example" || fail "$key is not in backup.env.example: nothing reads it, so remove it"
   done

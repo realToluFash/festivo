@@ -1,4 +1,4 @@
-import { type ReactNode, type Ref, useEffect, useRef } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -41,6 +41,8 @@ import {
   untilWords,
   workingLine,
 } from './assistantModel.ts';
+import { BA, type CostCard, changeOf, headlineOf, movedWords, movesNothing } from './budgetAsk.ts';
+import { RunChips, RunDemo, RunTalk, RunToast, useRun } from './RunningOrder.tsx';
 
 const LOCALE = 'en-GB';
 const BODY = 16;
@@ -141,6 +143,106 @@ function Question({ text }: { text: string }) {
   );
 }
 
+function UsedRow({ name, meta, change }: { name: string; meta: string; change: ReactNode }) {
+  return (
+    <View style={styles.used}>
+      <View style={styles.grow}>
+        <Text size={15} weight="semibold" style={[styles.small, styles.ink]}>
+          {name}
+        </Text>
+        <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+          {meta}
+        </Text>
+      </View>
+      {change}
+    </View>
+  );
+}
+
+/** sc-86's answer as it comes back (sc-108): no figure on this card is the model's. */
+function CostCardView({ card }: { card: CostCard }) {
+  const still = movesNothing(card);
+
+  return (
+    <View style={styles.card} testID="assistant.costCard">
+      <View style={styles.headline}>
+        {!still && <Glyph name="up" size={18} ink={tokens.colorInk} weight={2.4} />}
+        <Text size={20} weight="bold" style={[styles.figure, styles.ink, styles.grow]}>
+          {still ? headlineOf(card) : `${headlineOf(card)} · ${card.lands}`}
+        </Text>
+      </View>
+      <View>
+        <Text size={14} weight="bold" style={[styles.small, styles.secondary]}>
+          {BA.askedAs}
+        </Text>
+        <Text size={14.5} weight="medium" style={[styles.small, styles.ink]}>
+          {card.askedAs}
+        </Text>
+      </View>
+      {still ? (
+        <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+          {BA.nothingPer[card.kind]}
+        </Text>
+      ) : (
+        <>
+          <Text size={14} weight="bold" style={[styles.small, styles.secondary]}>
+            {BA.whatItUsed}
+          </Text>
+          {card.moved.map((one) => (
+            <UsedRow
+              key={one.name}
+              name={one.name}
+              meta={movedWords(card, one)}
+              change={
+                <Text size={15} weight="bold" style={[styles.small, styles.ink]}>
+                  {changeOf(one)}
+                </Text>
+              }
+            />
+          ))}
+          {card.unknown.map((name) => (
+            <UsedRow
+              key={name}
+              name={name}
+              meta={BA.notPricedYet}
+              change={
+                <View style={styles.unknown}>
+                  <View style={styles.ring} />
+                  <Text size={14.5} weight="semibold" style={[styles.small, styles.secondary]}>
+                    {BA.notKnown}
+                  </Text>
+                </View>
+              }
+            />
+          ))}
+          <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+            {BA.unmovedAbsent}
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
+function CostChips({ assistant }: { assistant: Assistant }) {
+  return (
+    <View style={styles.chips} testID="assistant.costChips">
+      {BA.costChips.map((chip, at) => (
+        <Pill
+          key={chip}
+          label={chip}
+          kind={assistant.askable(chip) ? 'secondary' : 'off'}
+          full={false}
+          grows
+          height={tokens.sizeHit}
+          onPress={() => assistant.ask(chip)}
+          testID={`assistant.costChip.${at}`}
+        />
+      ))}
+    </View>
+  );
+}
+
 function TurnView({ turn, areas }: { turn: Turn; areas: Areas }) {
   return (
     <View style={styles.turn} testID="assistant.turn">
@@ -149,6 +251,7 @@ function TurnView({ turn, areas }: { turn: Turn; areas: Areas }) {
         {turn.blocks.map((block, at) => (
           <BlockView key={at} block={block} areas={areas} />
         ))}
+        {turn.cost != null && <CostCardView card={turn.cost} />}
         <View style={styles.looked} testID="assistant.lookedAt">
           <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
             {`${AA.lookedAt} ${lookedAt(turn.lookedAt).join(' · ')}`}
@@ -190,8 +293,9 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
 function QuestionsOnly({ assistant }: { assistant: Assistant }) {
   const only = assistant.questionsOnly;
   const sentRef = useOwnerSentRef();
+  const run = useRun();
   if (only == null)
-    return (
+    return run?.drafting === true ? null : (
       <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
         {AA.explainsOnly}
       </Text>
@@ -285,11 +389,24 @@ export function AssistantBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
-  const restartable = showsStartAgain(assistant.turns, assistant.pending);
+  const run = useRun();
+  const [footHeight, setFootHeight] = useState(0);
+  const restartable =
+    showsStartAgain(assistant.turns, assistant.pending) || (run != null && run.asked != null);
   const restart = () => {
     assistant.restart();
+    run?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
+
+  const send = () => {
+    if (run?.typedAsk(assistant.typed) === true) assistant.type('');
+    else assistant.send();
+  };
+
+  useEffect(() => {
+    run?.setInputFocus(() => moveScreenReaderFocus(input.current));
+  }, [run]);
 
   const elapsedLine = assistant.pending == null ? null : workingLine(assistant.elapsed, LOCALE);
 
@@ -353,6 +470,7 @@ export function AssistantBody({
           </Text>
         </View>
         <QuestionsOnly assistant={assistant} />
+        {run != null && <RunTalk run={run} />}
         {assistant.turns.map((turn, at) => (
           <TurnView key={at} turn={turn} areas={areas} />
         ))}
@@ -371,9 +489,14 @@ export function AssistantBody({
             )}
           </View>
         )}
+        {run != null && <RunDemo run={run} />}
         <DemoControls assistant={assistant} />
       </ScrollView>
-      <View style={styles.foot}>
+      {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
+      <View
+        style={styles.foot}
+        onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+      >
         {assistant.full ? (
           <View style={styles.notice} testID="assistant.full">
             <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
@@ -391,6 +514,8 @@ export function AssistantBody({
         ) : (
           <>
             {line != null && <Notice assistant={assistant} line={line} />}
+            {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
+            {run != null && <RunChips run={run} />}
             <View style={styles.form}>
               <TextField
                 ref={input}
@@ -407,7 +532,7 @@ export function AssistantBody({
                 kind={assistant.canSend ? 'primary' : 'off'}
                 full={false}
                 height={tokens.sizeHit}
-                onPress={assistant.send}
+                onPress={send}
                 testID="assistant.ask"
               />
             </View>
@@ -502,6 +627,27 @@ const styles = StyleSheet.create({
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
   input: { flex: 1, minWidth: 0 },
+  card: {
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  headline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  figure: { lineHeight: 20 * 1.3 },
+  used: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  unknown: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  ring: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorInkSecondary,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   unavailable: {
     flexDirection: 'row',
     alignItems: 'center',

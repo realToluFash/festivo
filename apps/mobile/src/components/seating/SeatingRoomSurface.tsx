@@ -32,6 +32,7 @@ import {
   type Point,
   type RoomView,
   TARGET,
+  type TipArea,
   chairPoints,
   detailOf,
   draggedTo,
@@ -40,6 +41,8 @@ import {
   itemAt,
   itemTarget,
   resizedBy,
+  tipArea,
+  tipPlace,
   toRoom,
   twisted,
   zoomAbout,
@@ -67,8 +70,6 @@ const MOVE_FROM = 8;
 const TWIST_FROM = 10;
 const PINCH_STILL = 0.15;
 const CHAIR_WORDS = 12;
-const TIP_RIGHT = 26;
-const TIP_DOWN = 30;
 
 export interface Moved {
   id: string;
@@ -99,7 +100,9 @@ type Gesture =
       turns: ListRow | null;
     };
 
-type Tip = { at: [number, number] } & ({ where: [number, number] } | { width: number });
+type Tip = { at: [number, number] } & (
+  { where: [number, number] } | { width: number; round: boolean }
+);
 
 interface Live {
   view?: RoomView;
@@ -238,7 +241,11 @@ function roomGestures(show: (live: Live | null) => void) {
       const { xCm, yCm } = cur.row.item.one;
       setLive({
         item: withOne(cur.row.item, { widthCm, lengthCm: now.snap(size.lengthCm) }),
-        tip: { at: [xCm + widthCm / 2, yCm], width: widthCm },
+        tip: {
+          at: [xCm + widthCm / 2, yCm],
+          width: widthCm,
+          round: cur.row.item.kind === 'table' && isRoundShape(cur.row.item.one.shape),
+        },
       });
     }
   };
@@ -390,6 +397,7 @@ export function SeatingRoomSurface({
   snap,
   system,
   touch,
+  footTops,
   caption = null,
   rings = NO_RINGS,
 }: {
@@ -406,6 +414,8 @@ export function SeatingRoomSurface({
   snap: (cm: number) => number;
   system: MeasurementSystem;
   touch: RoomTouch;
+  /** The tops of the controls over the room's foot, which the drag label stays above (sc-150266). */
+  footTops: readonly number[];
   caption?: RoomCaption | null;
   rings?: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
@@ -462,7 +472,9 @@ export function SeatingRoomSurface({
             across: fieldText(t, locale, 'position', tip.where[0], system),
             down: fieldText(t, locale, 'position', tip.where[1], system),
           })
-        : t('seating.dragWidth', { size: sizeText(t, locale, tip.width, system) });
+        : t(tip.round ? 'seating.dragDiameter' : 'seating.dragWidth', {
+            size: sizeText(t, locale, tip.width, system),
+          });
   const shapes = shownRows.map((row) => {
     const on = rings[row.id] ?? NO_RING;
     const onChairs: Record<number, ReturnType<typeof markOf>[]> = {};
@@ -757,23 +769,35 @@ export function SeatingRoomSurface({
           )),
         )}
       {tip != null && tipWords != null && (
-        <View
-          pointerEvents="none"
-          {...hidden}
-          style={[
-            styles.tip,
-            {
-              left: v.ox + tip.at[0] * v.s + TIP_RIGHT,
-              top: v.oy + tip.at[1] * v.s + TIP_DOWN,
-            },
-          ]}
-          testID="seating.dragTip"
-        >
-          <Text size={13} weight="semibold" accessible={false} style={styles.tipText}>
-            {tipWords}
-          </Text>
-        </View>
+        <DragTip
+          words={tipWords}
+          at={{ x: v.ox + tip.at[0] * v.s, y: v.oy + tip.at[1] * v.s }}
+          area={tipArea({ w: width, h: height }, caption?.bar?.bottom ?? 0, footTops)}
+        />
       )}
+    </View>
+  );
+}
+
+function DragTip({ words, at, area }: { words: string; at: Point; area: TipArea }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const place = tipPlace(at, size ?? { w: 0, h: 0 }, area);
+
+  return (
+    <View
+      pointerEvents="none"
+      {...hidden}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      style={[
+        styles.tip,
+        size == null && styles.unmeasured,
+        { transform: [{ translateX: place.x }, { translateY: place.y }] },
+      ]}
+      testID="seating.dragTip"
+    >
+      <Text size={13} weight="semibold" accessible={false} style={styles.tipText}>
+        {words}
+      </Text>
     </View>
   );
 }
@@ -813,10 +837,13 @@ const styles = StyleSheet.create({
   chair: { width: TARGET, height: TARGET, borderRadius: TARGET / 2 },
   tip: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     paddingHorizontal: tokens.spaceMd,
     paddingVertical: tokens.spaceXs,
     borderRadius: tokens.spaceMd,
     backgroundColor: tokens.colorInk,
   },
   tipText: { color: tokens.colorInkOnDark, fontVariant: ['tabular-nums'] },
+  unmeasured: { opacity: 0 },
 });

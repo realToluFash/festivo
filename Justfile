@@ -55,7 +55,7 @@ logs service="api":
 #
 # Rebuild the API image and restart it.
 rebuild-api:
-    {{COMPOSE}} build api notification-worker service-heartbeat
+    {{COMPOSE}} build api
     {{COMPOSE}} up -d api notification-worker service-heartbeat
 
 # A shell in the API container.
@@ -142,8 +142,10 @@ test-packages:
 # ~/.config/soirely/assistant-test.key, and nowhere else (sc-3986). Never in CI.
 #
 # Run the context's evaluation set and write its report: `just assistant-eval organiser`
-assistant-eval context="":
-    node scripts/assistant-eval.mjs "{{context}}"
+# One setting, under a ceiling: `ASSISTANT_MODEL=claude-sonnet-5-5 ASSISTANT_EFFORT=low just assistant-eval organiser --ceiling=<USD the story has left>`
+# The story's ceiling covers every run, so --ceiling is it less what the earlier reports spent.
+assistant-eval context="" *options:
+    node scripts/assistant-eval.mjs "{{context}}" {{options}}
 
 test-scripts:
     npm run test:scripts

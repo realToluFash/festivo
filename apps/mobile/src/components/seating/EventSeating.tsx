@@ -12,6 +12,7 @@ import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
@@ -37,24 +38,28 @@ import {
 import {
   kindWords,
   namesWords,
+  nowAtName,
   placeName,
   sectionWords,
   sideWords,
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
+import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
 import { EventsFailed } from '../Events.tsx';
+import { OverTabs } from '../FrameOverlay.tsx';
 import { useOfflineAsOf } from '../useOfflineAsOf.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { Screen } from '../Screen.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { Skeleton } from '../Skeleton.tsx';
+import { phoneTabBarClearance } from '../TodayCover.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
@@ -149,6 +154,7 @@ export function EventSeating({
   const [listOpen, setListOpen] = useState<string | null>(null);
   const [trayOpen, setTrayOpen] = useState(start.trayOpen);
   const [barHeight, setBarHeight] = useState(0);
+  const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<TrayFilter>(NO_FILTER);
   const opener = useRef<ViewInstance>(null);
   const printOpener = useRef<ViewInstance>(null);
@@ -156,7 +162,7 @@ export function EventSeating({
   const organisation = useSignedIn().organisation;
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  const { watch, freshen, stale, refreshing } = useOffline({
+  const { watch, freshen, keep, stale, refreshing } = useOffline({
     loaded: load.kind === 'loaded',
     reload,
     focusTitle: () => undefined,
@@ -184,14 +190,35 @@ export function EventSeating({
     watch(
       Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]),
     ).then(
-      ([seating, numbers]) => live && setLoad({ kind: 'loaded', seating, numbers }),
-      () => live && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+      ([seating, numbers]) => {
+        if (!live) return;
+        keepPlan(event.id, { seating, numbers });
+        setLoad({ kind: 'loaded', seating, numbers });
+      },
+      (error: unknown) => {
+        if (!live) return;
+        const kept = afterFailedRead(error, event.id);
+
+        if (kept != null) keep(kept.at);
+        setLoad((was) =>
+          was.kind === 'loaded'
+            ? was
+            : kept != null
+              ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
+              : { kind: 'failed' },
+        );
+      },
     );
 
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch]);
+  }, [event.id, attempt, watch, keep]);
+
+  useEffect(() => {
+    if (load.kind === 'loaded')
+      rekeepPlan(event.id, { seating: load.seating, numbers: load.numbers });
+  }, [event.id, load]);
 
   /** The write's own plan shows at once; the summary's figures are the API's, read again. */
   const adopt = (seating: Seating) => {
@@ -301,7 +328,14 @@ export function EventSeating({
             party: refusal.party,
             inPlace,
           });
-        else say(t(refusal.key, { name, table: placeName(t, row) }));
+        else
+          say(
+            t(refusal.key, {
+              name,
+              table: placeName(t, row),
+              place: nowAtName(t, refusal.nowAt),
+            }),
+          );
       },
     );
   };
@@ -325,6 +359,7 @@ export function EventSeating({
           t(refusal.kind === 'short' ? 'seating.tableFull' : refusal.key, {
             name,
             table: nameOf(id),
+            place: refusal.kind === 'said' ? nowAtName(t, refusal.nowAt) : undefined,
           }),
         );
       },
@@ -349,6 +384,7 @@ export function EventSeating({
           t(refusal.kind === 'short' ? 'seating.tableFull' : refusal.key, {
             name,
             table: placeName(t, to),
+            place: refusal.kind === 'said' ? nowAtName(t, refusal.nowAt) : undefined,
           }),
         );
       },
@@ -953,13 +989,19 @@ export function EventSeating({
         )}
       </Screen>
       {bar != null && (
-        <View
-          style={[styles.bar, ...barTone]}
-          onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-          testID="seating.bar"
-        >
-          {barInside}
-        </View>
+        <OverTabs>
+          <View
+            style={[
+              styles.bar,
+              ...barTone,
+              { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceSm },
+            ]}
+            onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+            testID="seating.bar"
+          >
+            {barInside}
+          </View>
+        </OverTabs>
       )}
       {sheetsWith(NO_ROOM_RINGS)}
       {printSheet}
@@ -1060,7 +1102,6 @@ const styles = StyleSheet.create({
   tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },
   bar: {
     position: 'absolute',
-    bottom: tokens.spaceSm,
     left: tokens.spaceXl,
     right: tokens.spaceXl,
     minHeight: tokens.sizeHitPhonePrimary,

@@ -5,7 +5,9 @@ import {
   countdownEdges,
   countdownHeld,
   countdownLeft,
+  countdownNow,
   countdownReads,
+  countdownRunOut,
   countdownShows,
   forgetCountdowns,
   holdCountdown,
@@ -159,13 +161,13 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
 describe('a list row counting down with its message (sc-134137)', () => {
   const at = (iso: string) => Date.parse(iso);
 
-  it('gives a moment for each second a countdown not yet showing here changes', () => {
+  it('gives a moment for each second a countdown not yet showing here changes, and for its end', () => {
     vi.useFakeTimers({ now: at('2026-12-01T08:59:59Z') });
     const edges = countdownEdges([{ id: 'm_list', sendsAt: '2026-12-01T09:00:10Z' }]);
 
-    expect(edges).toHaveLength(9);
+    expect(edges).toHaveLength(10);
     expect(Math.min(...edges)).toBe(at('2026-12-01T09:00:01Z'));
-    expect(Math.max(...edges)).toBe(at('2026-12-01T09:00:09Z'));
+    expect(Math.max(...edges)).toBe(at('2026-12-01T09:00:10Z'));
   });
 
   it('times each second on the clock as it now reads, after the clock is measured again', () => {
@@ -176,7 +178,7 @@ describe('a list row counting down with its message (sc-134137)', () => {
     offset.mockReturnValue(1_800);
     const edges = countdownEdges([message]);
 
-    expect(edges).toHaveLength(9);
+    expect(edges).toHaveLength(10);
     for (const edge of edges) {
       vi.setSystemTime(edge - 1_800 - 1);
       const before = countdownReads(message);
@@ -202,5 +204,61 @@ describe('the ten seconds (sc-3963)', () => {
     expect(countdownLeft(sendsAt, at('2026-12-01T09:00:12Z'))).toBe(0);
     expect(countdownLeft(sendsAt, at('2026-12-01T09:00:12Z'), 1)).toBe(1);
     expect(countdownLeft(sendsAt, at('2026-12-01T08:59:50Z'))).toBe(10);
+  });
+});
+
+describe('what a countdown says at its end (qa4 #149391 on sc-134137)', () => {
+  it('reads Sending… with no Cancel once its ten seconds are over', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'over', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_009_100);
+    expect(countdownNow(message)).toEqual({ sending: false, count: 1 });
+    vi.setSystemTime(1_010_000);
+    expect(countdownNow(message)).toEqual({ sending: true });
+  });
+
+  it('holds at Sending in 1… while a Cancel is on its way, past its ten seconds', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'held', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_009_100);
+    holdCountdown(message, 1, 5_000);
+    vi.setSystemTime(1_012_000);
+    expect(countdownNow(message)).toEqual({ sending: false, count: 1 });
+    vi.setSystemTime(1_014_200);
+    expect(countdownNow(message)).toEqual({ sending: true });
+  });
+
+  it('reads Sending… for a message Soirely gave no time', () => {
+    expect(countdownNow({ id: 'none', sendsAt: null })).toEqual({ sending: true });
+  });
+});
+
+describe('a countdown run out under a Cancel still on its way (sc-151896)', () => {
+  it('has run out once its ten seconds are over, though the hold still shows its second', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'late-cancel', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_007_000);
+    holdCountdown(message, 3, 5_000);
+    expect(countdownRunOut(message)).toBe(false);
+    vi.setSystemTime(1_010_500);
+    expect(countdownRunOut(message)).toBe(true);
+    expect(countdownNow(message)).toEqual({ sending: false, count: 3 });
+  });
+
+  it('has not run out with seconds still left on it', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'early-cancel', sendsAt: at(1_010_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_001_000);
+    holdCountdown(message, 9, 5_000);
+    vi.setSystemTime(1_006_000);
+    expect(countdownRunOut(message)).toBe(false);
   });
 });

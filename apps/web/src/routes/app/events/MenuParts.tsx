@@ -8,6 +8,7 @@ import {
   type MenuCourse,
   type MenuDish,
   type MenuDishChoice,
+  type MenuNeeds,
   type PicksClose,
   type PicksCourse,
   VARIANTS_PER_DISH_MAXIMUM,
@@ -49,6 +50,7 @@ import {
 import { shownVariants } from '../menu/variants.ts';
 import { AddChoiceButton, type ChoiceAsk, ChoiceInsets, NotOffered } from './ChoiceParts.tsx';
 import { dayWords, pickWords } from './courseDefault.ts';
+import { CourseWarnings } from './DietaryNeeds.tsx';
 import { describedBy } from './eventFieldOrder.ts';
 import { DishPicks, SeePicksLink, WhoHasntLink, useCanChoose, useMenuPicks } from './menuPicks.tsx';
 import {
@@ -269,6 +271,7 @@ export function CourseCard({
   all,
   manage,
   timeZone,
+  needs,
   lit,
   litDish,
   asking,
@@ -298,6 +301,7 @@ export function CourseCard({
   all: number;
   manage: boolean;
   timeZone: string;
+  needs: MenuNeeds | null;
   lit: boolean;
   litDish: string | null;
   asking: 'course' | string | null;
@@ -405,6 +409,7 @@ export function CourseCard({
               )}
             </p>
           )}
+          <CourseWarnings needs={needs} courseId={course.id} />
         </div>
         {manage && (
           <div

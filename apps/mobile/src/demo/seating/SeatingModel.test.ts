@@ -24,6 +24,7 @@ import {
   wordsBox,
   PAD_UNDER_TOOLS,
   chairPoints,
+  chairTarget,
   chairSides,
   handlePoints,
   handleReach,
@@ -68,12 +69,15 @@ import {
   outWords,
   ringOut,
   stackOn,
+  tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   SEATING_STATES,
   type Seating,
   type Choice,
   accName,
+  addBarShown,
   cardMarks,
   chairChosenWords,
   chairMarks,
@@ -129,7 +133,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(142);
+    expect(SEATING_STATES).toHaveLength(146);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -2107,6 +2111,32 @@ describe('on a tablet, a guest’s Seat card opens Seating with the guest picked
     }
   });
 
+  it('with him picked, the Floor plan shows the zoom and no Add bar, as the app does', () => {
+    for (const layout of tablets) {
+      for (const state of ['changePlan', 'changePlanNear'] as const)
+        expect(addBarShown(startOf(state, layout)), `${state} ${layout}`).toBe(false);
+      expect(addBarShown(startOf('plan', layout)), `plan ${layout}`).toBe(true);
+      expect(addBarShown(run(startOf('changePlan', layout), { type: 'cancelPick' }))).toBe(true);
+    }
+  });
+
+  it('his own chair on its Tables card is a target of its own, inside the Floor plan CHAIR_HIT and short of the next chair', () => {
+    const t8 = item(startOf('changeTables', 'landscape'), 't8');
+    const s = cardScale(t8);
+    const at = chairPoints(t8).map((p) => turn(p, t8.rot));
+    const own = chairTarget(t8, 5, s);
+    const next = Math.min(
+      ...at
+        .filter((_, i) => i !== 5)
+        .map((p) => Math.hypot(p.x - (at[5]?.x ?? 0), p.y - (at[5]?.y ?? 0)) * s),
+    );
+    expect(own.x).toBeCloseTo((at[5]?.x ?? 0) * s);
+    expect(own.y).toBeCloseTo((at[5]?.y ?? 0) * s);
+    expect(own.side).toBeLessThanOrEqual(CHAIR_HIT);
+    expect(own.side).toBeGreaterThanOrEqual(Math.min(2 * 22 * s, CHAIR_HIT));
+    expect(own.side).toBeLessThanOrEqual(Math.max(next, 2 * 22 * s));
+  });
+
   it('a tap on his own table moves him alone to its first free chair, with Undo', () => {
     const m = run(startOf('changeTables', 'landscape'), { type: 'seatAt', id: 't8' });
     expect(item(m, 't8').chairs[5]).toEqual({ state: 'empty', who: null });
@@ -2430,5 +2460,153 @@ describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
         expect(names(choicesOn(startOf(state, layout), 't4'))).toHaveLength(3);
     expect(detailOf(startOf('presenceStackOut', 'landscape').zoom?.s ?? 1)).toBe('out');
     expect(detailOf(startOf('presenceStackSeat', 'landscape').zoom?.s ?? 0)).toBe('fit');
+  });
+});
+
+describe('the drag label flips rather than be cut off (sc-150266)', () => {
+  const area = { x: 0, y: 0, w: 1000, h: 600 };
+
+  it('sits right of and below its point where it fits', () => {
+    expect(tipPlace({ x: 400, y: 200 }, 280, 30, area)).toEqual({ x: 426, y: 230 });
+  });
+
+  it('flips left by the right edge, above by the bottom, both in the corner, at the same distance', () => {
+    expect(tipPlace({ x: 900, y: 200 }, 280, 30, area)).toEqual({ x: 594, y: 230 });
+    expect(tipPlace({ x: 400, y: 580 }, 280, 30, area)).toEqual({ x: 426, y: 520 });
+    expect(tipPlace({ x: 900, y: 580 }, 280, 30, area)).toEqual({ x: 594, y: 520 });
+  });
+
+  it('flips back once its usual place is whole again', () => {
+    expect(tipPlace({ x: 694, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 695, y: 200 }, 280, 30, area).x).toBe(389);
+  });
+
+  it('sits against the edge it would cross where neither side fits', () => {
+    expect(tipPlace({ x: 300, y: 200 }, 900, 30, area).x).toBe(100);
+    expect(tipPlace({ x: 300, y: 200 }, 1200, 30, area).x).toBe(0);
+  });
+
+  it('stays below a bar over the room', () => {
+    expect(tipPlace({ x: 400, y: 50 }, 280, 30, { x: 0, y: 60, w: 1000, h: 540 }).y).toBe(80);
+  });
+
+  it('sits whole against the edge where its point is past it', () => {
+    expect(tipPlace({ x: 1085, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 400, y: 640 }, 280, 30, area).y).toBe(570);
+  });
+
+  it('flips above at the top of the controls at the foot, not at the bottom wall', () => {
+    const overFoot = { x: 0, y: 0, w: 1000, h: 528 };
+
+    expect(tipPlace({ x: 400, y: 460 }, 280, 30, overFoot).y).toBe(490);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, overFoot).y).toBe(410);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, area).y).toBe(500);
+  });
+
+  it('is held to the room between its bar and the top of the measured controls at its foot', () => {
+    expect(tipArea(1000, 600, null, null)).toEqual({ x: 0, y: 0, w: 1000, h: 600 });
+    expect(tipArea(1000, 600, null, 528)).toEqual({ x: 0, y: 0, w: 1000, h: 528 });
+    expect(tipArea(1000, 600, { bottom: 60 }, 528)).toEqual({ x: 0, y: 60, w: 1000, h: 468 });
+    expect(tipArea(1000, 600, null, 700).h).toBe(600);
+    expect(tipArea(1000, 600, { bottom: 60 }, 40).h).toBe(0);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('area={tipArea(width, height, bar, foot)}');
+    const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+    expect(tablet).toContain('const foot = tops.length === 0 ? null : Math.min(...tops);');
+    expect(tablet).toContain('foot={foot}');
+    expect(tablet).toContain(
+      '<View style={style} onLayout={(e) => onFoot(part, e.nativeEvent.layout.y)}>',
+    );
+    for (const part of ['add', 'zoom', 'map', 'addMenu'])
+      expect(tablet, part).toMatch(new RegExp(`<FootPart\\s+part="${part}"\\s+onFoot={onFoot}`));
+    expect(tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} \/>/g)).toHaveLength(2);
+    expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
+    expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
+    expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
+  });
+
+  const TABLETS = [
+    ['landscape', 880, 700],
+    ['landscape', 1066, 900],
+    ['portrait', 772, 560],
+    ['portrait', 976, 560],
+    ['portrait', 772, 380],
+  ] as const;
+  const FRENCH_FEET = 'Horizontal 70 pi 6 po · Vertical 29 pi 6 po';
+  const FLIPS = [
+    ['dragRight', 'left', 'below', FRENCH_FEET],
+    ['dragBottom', 'right', 'above', FRENCH_FEET],
+    ['dragCorner', 'left', 'above', FRENCH_FEET],
+    ['resizeRight', 'left', 'below', 'Largeur 13 pi 1 po'],
+  ] as const;
+  const FOOT = tokens.spaceXl + 48 + 2 * tokens.spaceXxs;
+  const tipSize = (words: string) => ({ w: words.length * 13 * 0.6 + 2 * tokens.spaceMd, h: 30 });
+
+  it.each(FLIPS)(
+    '%s shows the label %s and %s, whole, on every tablet in English and French',
+    (state, across, down, french) => {
+      for (const [layout, w, h] of TABLETS) {
+        const m = run(startOf(state, layout), { type: 'laid', w, h, pad: PAD_UNDER_TOOLS });
+        const v = m.shown!;
+        const point = { x: v.ox + m.tip!.at.x * v.s, y: v.oy + m.tip!.at.y * v.s };
+        for (const words of [m.tip!.words, french]) {
+          const size = tipSize(words);
+          const p = tipPlace(point, size.w, size.h, tipArea(w, h, null, h - FOOT));
+          expect(p.x < point.x ? 'left' : 'right', `${state} ${w}×${h} ${words}`).toBe(across);
+          expect(p.y < point.y ? 'above' : 'below', `${state} ${w}×${h} ${words}`).toBe(down);
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x + size.w).toBeLessThanOrEqual(w);
+          expect(p.y).toBeGreaterThanOrEqual(0);
+          expect(p.y + size.h).toBeLessThanOrEqual(h - FOOT);
+        }
+      }
+    },
+  );
+
+  it('keeps the wall it is by, and the table, in view', () => {
+    for (const [layout, w, h] of TABLETS) {
+      for (const [state] of FLIPS) {
+        const m = run(startOf(state, layout), { type: 'laid', w, h, pad: PAD_UNDER_TOOLS });
+        const v = m.shown!;
+        const it = item(m, m.chosen!);
+        const reach = bounds(it).y * v.s;
+        const across = bounds(it).x * v.s;
+        if (m.zoom?.from?.right != null)
+          expect(v.ox + ROOM.w * v.s, `${state} ${w}×${h}`).toBeLessThanOrEqual(w);
+        if (m.zoom?.from?.bottom != null)
+          expect(v.oy + ROOM.l * v.s, `${state} ${w}×${h}`).toBeLessThanOrEqual(h);
+        expect(v.oy + it.y * v.s - reach, `${state} ${w}×${h}`).toBeGreaterThanOrEqual(0);
+        expect(v.oy + it.y * v.s + reach, `${state} ${w}×${h}`).toBeLessThanOrEqual(h);
+        expect(v.ox + it.x * v.s - across, `${state} ${w}×${h}`).toBeGreaterThanOrEqual(0);
+        expect(v.ox + it.x * v.s + across, `${state} ${w}×${h}`).toBeLessThanOrEqual(w);
+      }
+    }
+  });
+});
+
+describe('a stack measured off the canvas by its edges (sc-152731)', () => {
+  const canvas = { x: -0.3, y: 0.3, w: 400.1, h: 300.3 };
+  const off = { x: 12.3, y: -40 };
+  const clean = { x: 33.3, y: 100.1 };
+
+  it('takes bottom left when it is wholly on the canvas at a fractional pan', () => {
+    const one = [off, off, { x: 12.3, y: 100.1 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('counts a pill whose edge lies on the canvas’s edge as on it', () => {
+    const one = [off, off, { x: 12.3, y: 0.3 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('still counts the part of a pill past the canvas’s edge', () => {
+    const one = [
+      { x: -10.3, y: 100.1 },
+      { x: -4.3, y: 100.1 },
+    ];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(1);
   });
 });

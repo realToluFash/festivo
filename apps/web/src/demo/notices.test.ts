@@ -181,6 +181,15 @@ describe('the lines under Briefing', () => {
     ]);
   });
 
+  it('reads Yusuf’s country with no SMS price in its own words, never no reason given', () => {
+    const yusuf = briefingStart('noticesNoCountryPrice').people.find((p) => p.id === 'yusuf');
+    if (yusuf == null) throw new Error('yusuf');
+
+    expect(rowLines(yusuf, null)).toEqual([
+      { mark: 'failed', words: 'Not delivered: texts cannot be sent to this country.' },
+    ]);
+  });
+
   it('adds Called off or Event ended beneath the delivery state', () => {
     const told = { kind: 'told', on: 'Thursday, Oct 15', at: '19:40', by: 'push' } as const;
     expect(rowLines(one({ notice: told, ending: 'calledOff' }), 'calledOff')).toEqual([

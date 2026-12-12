@@ -3,7 +3,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { classifyLayout } from '../layout/classify.ts';
-import { columnFloor, columnOrder, offlineLines, roomShape, viewsA11y } from './serviceUpright.ts';
+import {
+  alertsWidth,
+  columnFloor,
+  columnOrder,
+  offlineLines,
+  roomShape,
+  viewsA11y,
+} from './serviceUpright.ts';
 
 const room = readFileSync(new URL('../components/ServiceWholeRoom.tsx', import.meta.url), 'utf8');
 const tab = readFileSync(new URL('../components/ServiceTab.tsx', import.meta.url), 'utf8');
@@ -28,6 +35,25 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(columnOrder('going', shown)).toEqual(['views', 'going']);
     expect(columnOrder('plan', shown)).toEqual(['views', 'sections', 'plan', 'alerts']);
     expect(columnOrder('list', shown)).toEqual(['views', 'sections', 'list', 'alerts']);
+  });
+
+  it('spans Alerts across the column upright, under the plan and under the list, and keeps it 320 on its side (sc-149977)', () => {
+    const shown = { offline: false, hasPlan: true, manage: true };
+    const widthAt = (width: number, height: number) => {
+      const shape = shapeAt(width, height);
+      if (shape === 'phone') throw new Error('a phone has no whole room');
+
+      return alertsWidth(shape);
+    };
+
+    expect(columnOrder('plan', shown).at(-1)).toBe('alerts');
+    expect(columnOrder('list', shown).at(-1)).toBe('alerts');
+    expect(widthAt(744, 1133)).toBeUndefined();
+    expect(widthAt(834, 1194)).toBeUndefined();
+    expect(widthAt(1133, 744)).toBe(320);
+    expect(widthAt(1194, 834)).toBe(320);
+    expect(room).toMatch(/width=\{alertsWidth\(shape\)\}/u);
+    expect(room).toMatch(/<View style=\{\[styles\.card, \{ width \}\]\} testID="room\.alerts">/u);
   });
 
   it('puts the offline line under the header, above the views', () => {
@@ -86,8 +112,9 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(room).toMatch(
       /\{column && \(\s*<Sheet\s+open=\{openTable != null\}\s+onClose=\{closePanel\}\s+scrimLabel=\{t\('service\.room\.close'\)\}\s+opener=\{cardBack\}/u,
     );
-    expect(room).toMatch(/const docked =\s*column \|\| openTable == null \? null/u);
-    expect(panel).toMatch(/onPress=\{onClose\} testID="room\.close"/u);
+    expect(room).toMatch(/const docked = !column && openTable != null;/u);
+    expect(room).toMatch(/const dockedPanel = !docked \? null/u);
+    expect(panel).toMatch(/onPress=\{onClose\}\s*testID="room\.close"/u);
   });
 
   it('hands focus back to what opened the card: the tile, the List row or Go to table', () => {

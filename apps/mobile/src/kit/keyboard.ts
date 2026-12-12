@@ -61,6 +61,19 @@ export function barOver(frame: { screenY: number; height: number }, screenHeight
   return reach < ON_SCREEN_KEYS_MIN ? reach : 0;
 }
 
+/** The higher of the keys' top in the window and the top of iOS's bar over a hardware keyboard: after a refusal iOS can last report the keys hidden, or at the screen's foot, while the bar stays (sc-121298). Null with neither. */
+export function keysOrBarTop(
+  keysTop: number | null,
+  bar: number,
+  screenHeight: number,
+  origin: number,
+): number | null {
+  if (bar <= 0) return keysTop;
+  const barTop = keyboardInWindow(screenHeight - bar, origin);
+
+  return keysTop == null ? barTop : Math.min(keysTop, barTop);
+}
+
 export interface StepFootKeys {
   /** The step pads by what the keys cover of the measured page, and no avoiding view lifts it. */
   measured: boolean;

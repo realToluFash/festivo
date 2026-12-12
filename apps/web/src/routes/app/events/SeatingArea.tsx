@@ -146,6 +146,7 @@ import {
   overlappingIds,
   placementOf,
   pressedHandle,
+  raceWords,
   withPlacements,
 } from './seatingItems.ts';
 import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
@@ -160,6 +161,7 @@ import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
 import { SeatingPrint } from './SeatingPrint.tsx';
 import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
+import { floatBoxes, useTools } from './seatingTools.ts';
 import { type CancelledPick, pickedPlace } from './seatingPickFocus.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
@@ -173,7 +175,8 @@ import {
   TraySwitch,
 } from './SeatingNotes.tsx';
 import { Presence } from './SeatingPresence.tsx';
-import { ownChoiceOf, RingsContext } from './seatingRings.ts';
+import { ownChoiceOf, PillsContext, RingsContext } from './seatingRings.ts';
+import { nameBox, placePills, ringStacks } from './seatingPills.ts';
 import {
   type Fold,
   type GridDraft,
@@ -214,7 +217,7 @@ import {
   turned,
 } from './seatingDraw.ts';
 import { freeTags, freeTagWords } from './seatingFreeTags.ts';
-import { CAPTION_FONT, roomCaption, useFontsArrived } from './seatingCaption.ts';
+import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seatingCaption.ts';
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
@@ -783,6 +786,15 @@ function Plan({
     choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
+  const [placeTools, tools] = useTools();
+  const placeCanvasNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      canvasNode.current = node;
+      placeCanvas(node);
+      placeTools(node);
+    },
+    [placeCanvas, placeTools],
+  );
   const [placeFloat, cover] = useCover();
   const [placeBanner, bannerBox] = useCover();
   const press = useRef<{
@@ -1147,16 +1159,7 @@ function Plan({
         },
         view.current.size.w,
         view.current.size.h,
-        [...node.querySelectorAll(':scope > .st-float')].map((bar) => {
-          const at = bar.getBoundingClientRect();
-
-          return {
-            x0: at.left - box.left,
-            y0: at.top - box.top,
-            x1: at.right - box.left,
-            y1: at.bottom - box.top,
-          };
-        }),
+        floatBoxes(node, ':scope > .st-float'),
       );
 
       if (dx !== 0 || dy !== 0) panBy(-dx, -dy);
@@ -1855,7 +1858,7 @@ function Plan({
         stepDone(seatedWords(name, 0, false, place), () => undoMoves(moved.moves));
         focusAfterSeat(item, from);
       },
-      () => refuseStep(t('seating.race', { name })),
+      (error: unknown) => refuseStep(raceWords(t, error, name)),
     );
   };
   /** Frees this one chair: the guest's companions keep theirs (sc-108939). */
@@ -1990,7 +1993,7 @@ function Plan({
             }),
             { label: t('seating.seatJust', { name }), run: () => seatAt(item, seat, true) },
           );
-        else if (error.is('seating_seat_taken')) refuseStep(t('seating.race', { name }));
+        else if (error.is('seating_seat_taken')) refuseStep(raceWords(t, error, name));
         else refuseStep(t('seating.notSaved'));
       },
     );
@@ -2701,6 +2704,48 @@ function Plan({
       },
     );
     const drawn = shown ?? plan;
+    const seatChosenOn = (item: FloorItem): number | null =>
+      shownPanel?.kind === 'chair' && shownPanel.id === item.one.id
+        ? shownPanel.seat
+        : shownPanel?.kind === 'row' && shownPanel.id === item.one.id
+          ? (shownPanel.seat ?? null)
+          : null;
+    const litOn = (item: FloorItem) =>
+      chosenIds.includes(item.one.id) || chosenItem === item.one.id;
+    const ordered = inReadingOrder(floorItems(drawn));
+    const pills = placePills(
+      ordered.flatMap((item) =>
+        ringStacks(
+          item,
+          rings[item.one.id] ?? [],
+          s,
+          ox,
+          oy,
+          litOn(item) && (item.kind === 'seat' || seatChosenOn(item) == null),
+        ),
+      ),
+      { x0: 0, y0: 0, x1: size.w, y1: size.h },
+      tools,
+      [
+        {
+          x0: caption.x,
+          y0: oy - 14 - 9,
+          x1: caption.x + captionWidth(caption.text),
+          y1: oy - 14 + 9,
+        },
+        ...ordered.flatMap(
+          (item) =>
+            nameBox(
+              item,
+              item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name,
+              s,
+              ox,
+              oy,
+              party == null,
+            ) ?? [],
+        ),
+      ],
+    );
     const handled =
       !readOnly && tab === 'arrange' && shownPanel?.kind === 'table' && several.length < 2
         ? (drawn.tables.find((one) => one.id === shownPanel.id) ?? null)
@@ -2954,115 +2999,119 @@ function Plan({
             onArrange={(placement) => arrange([placement])}
             onRefused={refuseStep}
           />
-          {inReadingOrder(floorItems(drawn)).map((item) => {
-            const id = item.one.id;
-            const lit = chosenIds.includes(id) || chosenItem === id;
-            const outlined = (outside?.ids.includes(id) ?? false) || overlaps.has(id);
-            const drawing =
-              item.kind === 'table' ? (
-                <TableDrawing
-                  plan={drawn}
-                  table={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  chosenSeat={
-                    shownPanel?.kind === 'chair' && shownPanel.id === id ? shownPanel.seat : null
-                  }
-                  outside={outlined}
-                  picking={party != null}
-                  tinted={party != null && pointedAt === id}
-                  onChairTip={showChairTip}
-                  onChoose={() =>
-                    party != null ? seatAt(item) : open({ kind: 'table', id }, true)
-                  }
-                  onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) =>
-                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
-                  }
-                />
-              ) : item.kind === 'row' ? (
-                <RowDrawing
-                  plan={drawn}
-                  row={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  chosenSeat={
-                    shownPanel?.kind === 'row' && shownPanel.id === id
-                      ? (shownPanel.seat ?? null)
-                      : null
-                  }
-                  outside={outlined}
-                  picking={party != null}
-                  tinted={party != null && pointedAt === id}
-                  onChairTip={showChairTip}
-                  onChoose={() => (party != null ? seatAt(item) : open({ kind: 'row', id }, true))}
-                  onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) =>
-                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
-                  }
-                />
-              ) : (
-                <SingleSeatDrawing
-                  plan={drawn}
-                  seat={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  outside={outlined}
-                  onChoose={() =>
-                    party != null
-                      ? seatAt(item, 1)
-                      : pickFrom(item, 1) || open({ kind: 'seat', id }, true)
-                  }
-                />
-              );
+          <PillsContext value={pills}>
+            {ordered.map((item) => {
+              const id = item.one.id;
+              const lit = litOn(item);
+              const outlined = (outside?.ids.includes(id) ?? false) || overlaps.has(id);
+              const drawing =
+                item.kind === 'table' ? (
+                  <TableDrawing
+                    plan={drawn}
+                    table={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    chosenSeat={
+                      shownPanel?.kind === 'chair' && shownPanel.id === id ? shownPanel.seat : null
+                    }
+                    outside={outlined}
+                    picking={party != null}
+                    tinted={party != null && pointedAt === id}
+                    onChairTip={showChairTip}
+                    onChoose={() =>
+                      party != null ? seatAt(item) : open({ kind: 'table', id }, true)
+                    }
+                    onChair={(seat) => sitOn(item, seat)}
+                    onChairSpace={(seat, repeat) =>
+                      holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                    }
+                  />
+                ) : item.kind === 'row' ? (
+                  <RowDrawing
+                    plan={drawn}
+                    row={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    chosenSeat={
+                      shownPanel?.kind === 'row' && shownPanel.id === id
+                        ? (shownPanel.seat ?? null)
+                        : null
+                    }
+                    outside={outlined}
+                    picking={party != null}
+                    tinted={party != null && pointedAt === id}
+                    onChairTip={showChairTip}
+                    onChoose={() =>
+                      party != null ? seatAt(item) : open({ kind: 'row', id }, true)
+                    }
+                    onChair={(seat) => sitOn(item, seat)}
+                    onChairSpace={(seat, repeat) =>
+                      holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                    }
+                  />
+                ) : (
+                  <SingleSeatDrawing
+                    plan={drawn}
+                    seat={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    outside={outlined}
+                    onChoose={() =>
+                      party != null
+                        ? seatAt(item, 1)
+                        : pickFrom(item, 1) || open({ kind: 'seat', id }, true)
+                    }
+                  />
+                );
 
-            return (
-              <g
-                key={id}
-                className={readOnly ? undefined : 'st-movable'}
-                onPointerDown={(event) => onItemDown(event, item)}
-                onPointerEnter={() => setPointedAt(id)}
-                onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
-                onClickCapture={(event) => {
-                  if (dragged.current) {
-                    dragged.current = false;
-                    event.stopPropagation();
-                  } else if ((event.shiftKey || adding) && !readOnly) {
-                    event.stopPropagation();
-                    toggle(id);
-                  }
-                }}
-                onKeyDownCapture={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  if (!(event.target as Element).matches(ITEM)) return;
-                  if (event.key === ' ') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
-                    return;
-                  }
-                  if ((event.shiftKey || adding) && !readOnly) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    toggle(id);
-                  }
-                }}
-                onKeyDown={(event) => onItemKey(event, item)}
-                onFocus={(event) => {
-                  if ((event.target as Element).matches(ITEM)) setFocusId(id);
-                }}
-                onBlur={() => setFocusId(null)}
-              >
-                {drawing}
-              </g>
-            );
-          })}
+              return (
+                <g
+                  key={id}
+                  className={readOnly ? undefined : 'st-movable'}
+                  onPointerDown={(event) => onItemDown(event, item)}
+                  onPointerEnter={() => setPointedAt(id)}
+                  onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
+                  onClickCapture={(event) => {
+                    if (dragged.current) {
+                      dragged.current = false;
+                      event.stopPropagation();
+                    } else if ((event.shiftKey || adding) && !readOnly) {
+                      event.stopPropagation();
+                      toggle(id);
+                    }
+                  }}
+                  onKeyDownCapture={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    if (!(event.target as Element).matches(ITEM)) return;
+                    if (event.key === ' ') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
+                      return;
+                    }
+                    if ((event.shiftKey || adding) && !readOnly) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      toggle(id);
+                    }
+                  }}
+                  onKeyDown={(event) => onItemKey(event, item)}
+                  onFocus={(event) => {
+                    if ((event.target as Element).matches(ITEM)) setFocusId(id);
+                  }}
+                  onBlur={() => setFocusId(null)}
+                >
+                  {drawing}
+                </g>
+              );
+            })}
+          </PillsContext>
           {gridOutlines.map((one) => (
             <rect
               key={`${one.x0}-${one.y0}`}
@@ -3462,10 +3511,7 @@ function Plan({
                     ? 'st-canvas is-tables'
                     : 'st-canvas is-plan'
               }${rowDown ? ' is-row-down' : ''}`}
-              ref={(node) => {
-                canvasNode.current = node;
-                placeCanvas(node);
-              }}
+              ref={placeCanvasNode}
             >
               {seatingView !== 'plan' && plan != null ? cards : canvas}
               {plan != null && (

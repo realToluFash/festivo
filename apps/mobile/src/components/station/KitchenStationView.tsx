@@ -41,7 +41,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -62,6 +70,8 @@ import {
   refusedAccess,
   rememberPick,
   runOutTaken,
+  shownStationNames,
+  shownStations,
   stationTime,
   stationView,
   stationsView,
@@ -351,27 +361,16 @@ export function KitchenStationView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, picked, t]);
 
-  const view: StationView | null = useMemo(
-    () =>
-      loaded.state !== 'ok' || station == null
-        ? null
-        : loaded.list.allYours.length > 1 && loaded.list.allYours.includes(station)
-          ? stationsView(
-              loaded.list.allYours.map((id) => ({ id, name: stationName(loaded.list, id) })),
-              withMine(loaded.reads, mine),
-              now,
-              t,
-              loaded.list.stations[0]?.id ?? null,
-            )
-          : stationView(
-              station,
-              withMine(loaded.reads, mine),
-              now,
-              t,
-              loaded.list.stations[0]?.id ?? null,
-            ),
-    [loaded, station, mine, now, t],
-  );
+  const view: StationView | null = useMemo(() => {
+    if (loaded.state !== 'ok' || station == null) return null;
+    const shown = shownStations(loaded.list, station);
+    const reads = withMine(loaded.reads, mine);
+    const passId = loaded.list.stations[0]?.id ?? null;
+
+    return shown.length > 1
+      ? stationsView(shown, reads, now, t, passId)
+      : stationView(station, reads, now, t, passId);
+  }, [loaded, station, mine, now, t]);
 
   useEffect(() => {
     if (view == null || station == null) return;
@@ -386,11 +385,11 @@ export function KitchenStationView({
   }, [arrivals, view, station, t]);
 
   useEffect(() => () => arrivals.forget(), [arrivals]);
-  useShownTitle(
-    view == null || loaded.state !== 'ok'
-      ? null
-      : t('station.title', { station: stationName(loaded.list, station) }),
-  );
+  const shownNames =
+    loaded.state !== 'ok' || station == null
+      ? ''
+      : shownStationNames(loaded.list, station, dateLocale());
+  useShownTitle(view == null ? null : t('station.title', { station: shownNames }));
 
   useEffect(() => (moved === '' ? undefined : readOut(moved)), [moved]);
   useEffect(() => (notice == null ? undefined : readOut(notice.line)), [notice]);
@@ -723,7 +722,7 @@ export function KitchenStationView({
               ref={opener}
               onPress={() => setListOpen(true)}
               accessibilityRole="button"
-              accessibilityLabel={t('station.titleSaid', { station: stationName(list, station) })}
+              accessibilityLabel={t('station.titleSaid', { station: shownNames })}
               style={[styles.title, { minHeight: z.side }]}
               testID="station.title"
             >
@@ -733,7 +732,7 @@ export function KitchenStationView({
                 accessibilityRole="header"
                 style={styles.titleWords}
               >
-                {t('station.title', { station: stationName(list, station) })}
+                {t('station.title', { station: shownNames })}
               </Text>
               <Glyph paths={GLYPH.chevron} ink={tokens.colorInk} side={22} />
             </Pressable>
@@ -878,11 +877,13 @@ export function KitchenStationView({
           settings={printing.settings}
           ios={printing.ios}
           pickerClosed={printing.pickerClosed}
+          networkRefused={printing.networkRefused}
           phone={phone}
           side={z.side}
           onRoll={printing.setRoll}
           onSwitch={printing.pressSwitch}
           onChange={printing.changePrinter}
+          onSettings={() => void Linking.openSettings()}
           onClose={printing.close}
         />
       </Sheet>

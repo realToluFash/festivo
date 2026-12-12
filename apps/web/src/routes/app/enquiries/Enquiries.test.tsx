@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { atPhoneWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
 
 const ENTERPRISE = membership({ id: 'org_1', features: ['enquiries'], plan: 'enterprise' });
@@ -311,6 +312,25 @@ describe('An enquiry’s page (sc-31226)', () => {
     expect(zone.selectedOptions[0]?.textContent).toBe('London · Europe/London');
   });
 
+  it('opens Book a consultation at 320 as the panel, with the client line, Close and a filled Book consultation (sc-31228)', async () => {
+    atPhoneWidth();
+    signedIn();
+    answering((path) =>
+      path === '/api/orgs/org_1/enquiries/e1' ? { status: 200, body: ADA } : null,
+    );
+    at('/app/enquiries/e1');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Book a consultation' }));
+    const panel = screen.getByRole('complementary', { name: 'Book a consultation' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(within(panel).getByText('Ada Okafor · Wedding')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Book consultation' }).classList).toContain(
+      'button-primary',
+    );
+    expect(document.activeElement?.textContent).toBe('Book a consultation');
+  });
+
   it('books nothing on an enquiry closed since the page loaded, and shows it as it now is (sc-31228)', async () => {
     signedIn();
     let won = false;
@@ -349,6 +369,9 @@ describe('An enquiry’s page (sc-31226)', () => {
     );
     expect(screen.queryByRole('button', { name: 'Book consultation' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
   });
 });
 

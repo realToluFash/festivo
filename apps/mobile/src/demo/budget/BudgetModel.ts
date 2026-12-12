@@ -51,6 +51,7 @@ export const BUDGET_STATES = [
   'not_updated',
   'no_lines',
   'nothing_due',
+  'one_figure',
   'mark_paid_open',
   'mark_paid_earlier',
   'marked_paid',
@@ -141,6 +142,11 @@ export function whole(pence: number, locale = 'en-US'): string {
     maximumFractionDigits: 0,
     minimumFractionDigits: 0,
   }).format(pence / 100);
+}
+
+/** Under the card's figure: one printed figure says replies do not change it, two say which is which (sc-149071). */
+export function figureLine(low: string, high: string): string {
+  return low === high ? W.fixedShare : W.rangeLine;
 }
 
 export function ceilingRowOf(limit: number, locale = 'en-US'): string {
@@ -827,6 +833,8 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
   switch (state) {
     case 'scrolled':
       return { ...base, scrolled: true };
+    case 'one_figure':
+      return { ...base, lines: LINES.filter((line) => line.basis !== 'perHead') };
     case 'loading':
       return { ...base, figures: 'loading' };
     case 'live_update':

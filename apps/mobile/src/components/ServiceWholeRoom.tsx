@@ -52,11 +52,21 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
-import { focusChain, planStops, roomViews, viewStop } from '../kit/planFocus.ts';
+import {
+  PAGE_TOP,
+  PANEL_CLOSE,
+  focusChain,
+  planStops,
+  roomViews,
+  strayed,
+  topStops,
+  viewStop,
+} from '../kit/planFocus.ts';
 import {
   type RoomBlock,
   type RoomView,
   type RoomShape,
+  alertsWidth,
   columnFloor,
   columnOrder,
   offlineLines,
@@ -84,7 +94,7 @@ import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
-import { moveFocusBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -190,12 +200,15 @@ export function ServiceWholeRoom({
   phase,
   shape,
   top,
+  topRefs,
   contentStyle,
   onTeam,
 }: {
   eventId: string;
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
+  /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order: Tab goes on to Back from the plan's last stop, and through them. */
+  topRefs?: readonly RefObject<ViewInstance | null>[];
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
@@ -244,6 +257,7 @@ export function ServiceWholeRoom({
       phase={phase}
       shape={shape}
       page={{ top, contentStyle }}
+      topRefs={topRefs ?? []}
       onTeam={onTeam}
     />
   );
@@ -337,6 +351,7 @@ function Room({
   phase,
   shape,
   page,
+  topRefs,
   onTeam,
 }: {
   eventId: string;
@@ -345,6 +360,7 @@ function Room({
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
+  topRefs: readonly RefObject<ViewInstance | null>[];
   onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -397,7 +413,7 @@ function Room({
     if (to == null) return;
     focusTo.current = null;
     if (to === 'panel') moveScreenReaderFocus(heading.current);
-    else moveFocusBack(tiles.current.get(to) ?? null);
+    else moveKeysBack(tiles.current.get(to) ?? null);
   });
 
   const openKey = open?.key ?? null;
@@ -474,7 +490,32 @@ function Room({
     tiles.current.set(key, node);
   };
   const order = planOrder(sections);
-  useFocusChain(view === 'plan' && hasPlan ? planStops(roomViews(read.manage), order) : [], tiles);
+  const docked = !column && openTable != null;
+  const afterPlan = read.manage && !docked ? alerts.flatMap(alertStops) : [];
+  const stops =
+    view === 'plan' && hasPlan
+      ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : PAGE_TOP)
+      : [];
+  const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
+  const stopNode = (stop: string) => {
+    const at = pageTop.indexOf(stop);
+
+    return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
+  };
+  useFocusChain([stops, pageTop], stopNode);
+  const left = useRef<{ stop: string; at: number } | null>(null);
+
+  function tileBlurred(key: string): void {
+    left.current = { stop: key, at: Date.now() };
+  }
+
+  function tileFocused(key: string): void {
+    const from =
+      left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
+    left.current = null;
+    const drawn = stops.filter((stop) => stopNode(stop)?.isConnected === true);
+    if (strayed(drawn, from, key)) moveKeysBack(stopNode(drawn.at(-1)!));
+  }
 
   const offlineAt = offlineLines(
     shape,
@@ -534,6 +575,8 @@ function Room({
       open={open?.key ?? null}
       tileRef={tileRef}
       onOpen={(key) => openPanel(key)}
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
     />
   ) : (
     <View style={styles.card} testID="room.noPlan">
@@ -572,6 +615,7 @@ function Room({
   const alertsCard = (
     <Alerts
       alerts={alerts}
+      width={alertsWidth(shape)}
       tables={tables}
       read={read}
       tileRef={tileRef}
@@ -635,6 +679,7 @@ function Room({
     <Panel
       read={read}
       inCard={column}
+      closeRef={tileRef(PANEL_CLOSE)}
       cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
       table={openTable}
       top={open?.top ?? null}
@@ -666,18 +711,17 @@ function Room({
       }}
     />
   );
-  const docked =
-    column || openTable == null ? null : (
-      <View style={styles.docked} testID="room.docked">
-        <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
-          {panel}
-        </ScrollView>
-      </View>
-    );
+  const dockedPanel = !docked ? null : (
+    <View style={styles.docked} testID="room.docked">
+      <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
+        {panel}
+      </ScrollView>
+    </View>
+  );
 
   return (
     <>
-      <Page {...page} body={body} docked={docked} />
+      <Page {...page} body={body} docked={dockedPanel} />
       <RunOutPanel {...choice.panel} stamp={read} />
       {column && (
         <Sheet
@@ -820,13 +864,15 @@ function Extras({ table, request }: { table: FloorTable; request: boolean }) {
 }
 
 const NO_ID = -1;
+/** A blur and the focus that follows it arrive together; one further apart was not a single Tab. */
+const STRAY_MS = 500;
 
 const tileId = (key: string) => `room.plan.${key}`;
 
 /** Android's Tab goes by where views sit on screen, so each stop names the next by its native tag (sc-146603). */
 function useFocusChain(
-  stops: readonly string[],
-  nodes: RefObject<Map<string, ViewInstance | null>>,
+  runs: readonly (readonly string[])[],
+  nodeOf: (stop: string) => ViewInstance | null,
 ): void {
   const named = useRef(new Map<ViewInstance, number>());
 
@@ -835,14 +881,14 @@ function useFocusChain(
     if (Platform.OS !== 'android') return;
     const drawn = new Map<string, ViewInstance>();
     const tags = new Map<string, number>();
-    for (const stop of stops) {
-      const node = nodes.current.get(stop);
+    for (const stop of runs.flat()) {
+      const node = nodeOf(stop);
       const tag = node == null || !node.isConnected ? null : findNodeHandle(node);
       if (node == null || tag == null) continue;
       drawn.set(stop, node);
       tags.set(stop, tag);
     }
-    const chain = focusChain(stops, tags);
+    const chain = new Map(runs.flatMap((run) => [...focusChain(run, tags)]));
     const now = new Map<ViewInstance, number>();
     for (const [stop, node] of drawn) now.set(node, chain.get(stop) ?? NO_ID);
     for (const [node] of named.current)
@@ -861,6 +907,8 @@ function Plan({
   open,
   tileRef,
   onOpen,
+  onFocus,
+  onBlur,
 }: {
   read: FloorRead;
   sections: readonly RoomSection[];
@@ -868,6 +916,8 @@ function Plan({
   open: string | null;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onOpen: (key: string) => void;
+  onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
 
@@ -893,6 +943,8 @@ function Plan({
                     ref={tileRef(table.key)}
                     nativeID={tileId(table.key)}
                     onPress={() => onOpen(table.key)}
+                    onFocus={() => onFocus(table.key)}
+                    onBlur={() => onBlur(table.key)}
                     accessibilityRole="button"
                     accessibilityLabel={tableSaid(t, table, request)}
                     accessibilityState={{ expanded: open === table.key }}
@@ -1113,8 +1165,14 @@ function List({
   );
 }
 
+/** Every button an alert in Alerts may show; the Tab chain keeps the one Alerts drew. */
+function alertStops(alert: RoomAlertRead): string[] {
+  return ['give', 'choose', 'team', 'go'].map((kind) => `${kind}.${alert.id}`);
+}
+
 function Alerts({
   alerts,
+  width,
   tables,
   read,
   tileRef,
@@ -1124,6 +1182,7 @@ function Alerts({
   onChoose,
 }: {
   alerts: readonly RoomAlertRead[];
+  width: number | undefined;
   tables: readonly FloorTable[];
   read: FloorRead;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
@@ -1153,7 +1212,7 @@ function Alerts({
   };
 
   return (
-    <View style={[styles.card, styles.side]} testID="room.alerts">
+    <View style={[styles.card, { width }]} testID="room.alerts">
       <Text size={20} weight="bold" accessibilityRole="header">
         {t('service.room.alerts.title')}
       </Text>
@@ -1197,6 +1256,7 @@ function Alerts({
                 {alert.kind === 'paused' ? (
                   <View style={styles.start}>
                     <PrimaryButton
+                      ref={tileRef(`give.${alert.id}`)}
                       label={t('service.room.alerts.giveTo')}
                       onPress={() => onGive(alert)}
                       testID={`room.give.${alert.id}`}
@@ -1204,13 +1264,18 @@ function Alerts({
                   </View>
                 ) : alert.kind === 'runOut' ? (
                   <View style={styles.start}>
-                    <ChooseButton alert={alert} onChoose={onChoose} />
+                    <ChooseButton
+                      alert={alert}
+                      stopRef={tileRef(`choose.${alert.id}`)}
+                      onChoose={onChoose}
+                    />
                   </View>
                 ) : alertButton(alert, onTeam != null) === 'team' &&
                   onTeam != null &&
                   alertTeamPlace(alert, '') != null ? (
                   <View style={styles.start}>
                     <SecondaryButton
+                      ref={tileRef(`team.${alert.id}`)}
                       label={t('service.team.title')}
                       onPress={() => onTeam(alertTeamPlace(alert, '') ?? '')}
                       testID={`room.team.${alert.id}`}
@@ -1242,6 +1307,7 @@ function Alerts({
 function Panel({
   read,
   inCard,
+  closeRef,
   cardLine,
   table,
   top,
@@ -1257,6 +1323,7 @@ function Panel({
   read: FloorRead;
   /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
   inCard: boolean;
+  closeRef: (node: ViewInstance | null) => void;
   cardLine: ReactNode;
   table: FloorTable;
   top: string | null;
@@ -1298,7 +1365,12 @@ function Panel({
           {headerWords(t, table)}
         </Text>
       </View>
-      <SecondaryButton label={t('service.room.close')} onPress={onClose} testID="room.close" />
+      <SecondaryButton
+        ref={closeRef}
+        label={t('service.room.close')}
+        onPress={onClose}
+        testID="room.close"
+      />
     </View>
   );
   const body = (
@@ -1563,7 +1635,6 @@ const styles = StyleSheet.create({
   },
   viewOn: { backgroundColor: tokens.colorCard },
   viewsWrap: { flexWrap: 'wrap' },
-  side: { width: 320 },
   sections: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   section: { flexDirection: 'row', flexGrow: 1, flexBasis: 170, padding: tokens.spaceMd },
   sectionColumn: { flexBasis: 300 },
@@ -1673,9 +1744,11 @@ const styles = StyleSheet.create({
 
 function ChooseButton({
   alert,
+  stopRef,
   onChoose,
 }: {
   alert: RunOutAlert;
+  stopRef: (node: ViewInstance | null) => void;
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
@@ -1683,7 +1756,10 @@ function ChooseButton({
 
   return (
     <PrimaryButton
-      ref={ref}
+      ref={(node) => {
+        ref.current = node;
+        stopRef(node);
+      }}
       label={t('service.going.runOut.choose')}
       accessibilityLabel={t('service.going.runOut.chooseLabel', {
         item: itemName(t, alert.item.name),

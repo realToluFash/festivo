@@ -160,4 +160,78 @@ describe('A stream that marks where each new item starts (sc-149332)', () => {
 
     expect(pane.list.scrollTop).toBe(1500);
   });
+
+  it('shows a newest item holding a countdown at the foot, and keeps the foot when the countdown goes', async () => {
+    const pane = marked([[0, 'm_1']], 3600);
+
+    newestMarkedInView(pane.list);
+    pane.grow(6000);
+    pane.add(3600);
+    const follow = pane.list.lastElementChild as HTMLElement;
+    follow.dataset.newest = 'm_2';
+    const countdown = document.createElement('div');
+    countdown.dataset.newestEnd = '';
+    follow.append(countdown);
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(5400);
+
+    pane.list.dispatchEvent(new Event('scroll'));
+    countdown.replaceWith('Sending…');
+    pane.grow(6100);
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(5500);
+  });
+
+  it('leaves a host who scrolled up where they are when the countdown goes', async () => {
+    const pane = marked([[0, 'm_1']], 3600);
+
+    newestMarkedInView(pane.list);
+    pane.grow(6000);
+    pane.add(3600);
+    const follow = pane.list.lastElementChild as HTMLElement;
+    follow.dataset.newest = 'm_2';
+    const countdown = document.createElement('div');
+    countdown.dataset.newestEnd = '';
+    follow.append(countdown);
+    await settle();
+    pane.list.scrollTop = 1000;
+    pane.list.dispatchEvent(new Event('scroll'));
+    countdown.replaceWith('Sending…');
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(1000);
+  });
+
+  it('opens a tall follow-up still counting down at its countdown, at the foot', () => {
+    const { list } = marked(
+      [
+        [0, 'm_1'],
+        [3600, 'm_2'],
+      ],
+      6000,
+    );
+    const countdown = document.createElement('div');
+    countdown.dataset.newestEnd = '';
+    list.lastElementChild?.append(countdown);
+
+    newestMarkedInView(list);
+
+    expect(list.scrollTop).toBe(5400);
+  });
+
+  it('opens a tall follow-up whose countdown has ended at its start', () => {
+    const { list } = marked(
+      [
+        [0, 'm_1'],
+        [3600, 'm_2'],
+      ],
+      6000,
+    );
+
+    newestMarkedInView(list);
+
+    expect(list.scrollTop).toBe(3600);
+  });
 });

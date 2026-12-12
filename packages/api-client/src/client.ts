@@ -92,7 +92,12 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
+  type ImportedFile,
+  type ImportReversed,
   type ImportRow,
+  type ImportRun,
+  asImportReversed,
+  asImportRun,
   type GuestRoom,
   type PageNeeds,
   type PlaceChoice,
@@ -265,6 +270,7 @@ import {
   asEventMenu,
   asMenuAskedAgain,
 } from './menu.ts';
+import { type MenuNeeds, asMenuNeeds } from './menuNeeds.ts';
 import { type EventPicks, type HostPick, asEventPicks } from './picks.ts';
 import {
   type Schedule,
@@ -2940,8 +2946,14 @@ export class ApiClient {
   }
 
   /** Waiting for credits (sc-3932): what waits on the event, in the order it was held. */
-  async waitingForCredits(eventId: string): Promise<HeldMessage[]> {
-    const body = await this.get<{ held?: HeldMessage[] }>(`${this.messagesPath(eventId)}/waiting`);
+  async waitingForCredits(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<HeldMessage[]> {
+    const body = await this.get<{ held?: HeldMessage[] }>(
+      `${this.messagesPath(eventId)}/waiting`,
+      signal == null ? undefined : { signal },
+    );
 
     return body.held ?? [];
   }
@@ -5124,26 +5136,54 @@ export class ApiClient {
     return this.picksOf(await this.get<unknown>(`${this.menuPath(eventId)}/picks`));
   }
 
+  /** Dietary needs (sc-3916): refused 403 without menu.read; no one is named without guests.manage. */
+  async menuNeeds(eventId: string): Promise<MenuNeeds> {
+    const body = await this.get<{ needs?: unknown }>(`${this.menuPath(eventId)}/needs`);
+    const needs = asMenuNeeds(body?.needs);
+
+    if (needs == null)
+      throw new Error(
+        'The API answered the dietary needs in a shape this client does not know. Check RoomNeeds in services/api.',
+      );
+
+    return needs;
+  }
+
   /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
-  async guestMessages(eventId: string): Promise<GuestMessageList> {
-    const body = await this.get<Partial<GuestMessageList>>(this.messagesPath(eventId));
+  async guestMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageList> {
+    const body = await this.get<Partial<GuestMessageList>>(
+      this.messagesPath(eventId),
+      signal == null ? undefined : { signal },
+    );
 
     return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
   }
 
   /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
-  async automaticSend(eventId: string, day: string): Promise<AutomaticSendDetails> {
+  async automaticSend(
+    eventId: string,
+    day: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticSendDetails> {
     const body = await this.get<{ send: AutomaticSendDetails }>(
       `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.send;
   }
 
   /** The Automatic messages card (sc-3974): refused 403 without messages.read. */
-  async automaticMessages(eventId: string): Promise<AutomaticMessages> {
+  async automaticMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticMessages> {
     return this.get<AutomaticMessages>(
       `/api/events/${encodeURIComponent(eventId)}/automatic-messages`,
+      signal == null ? undefined : { signal },
     );
   }
 
@@ -5156,9 +5196,14 @@ export class ApiClient {
   }
 
   /** One message and each delivery's state; the addresses only with guests.manage. */
-  async guestMessage(eventId: string, messageId: string): Promise<GuestMessageDetails> {
+  async guestMessage(
+    eventId: string,
+    messageId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageDetails> {
     const body = await this.get<{ message: GuestMessageDetails }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.message;
@@ -6573,16 +6618,17 @@ export class ApiClient {
     return typeof body?.added === 'number' ? body.added : guests.length;
   }
 
-  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). */
+  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). `from` names the run in Imports so far (sc-3783). */
   async importGuests(
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
+    from: ImportedFile,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
       `${this.guestsPath(eventId)}/import`,
-      { rows, ...counts },
+      { rows, ...counts, ...from },
       { headers: { 'Idempotency-Key': key } },
     );
 
@@ -6591,6 +6637,38 @@ export class ApiClient {
         ? body.created.filter((id): id is string => typeof id === 'string')
         : [],
       updated: typeof body?.updated === 'number' ? body.updated : 0,
+    };
+  }
+
+  /** Imports so far, newest first (sc-3783); 403 without guests.manage. */
+  async importRuns(eventId: string): Promise<ImportRun[]> {
+    const body = await this.get<{ runs?: unknown }>(`${this.guestsPath(eventId)}/imports`);
+
+    return Array.isArray(body?.runs) ? body.runs.map(asImportRun).filter((run) => run != null) : [];
+  }
+
+  /** Removes the guests the run created, as one removal whose erasure is eraseGuestsRemoval's; 409 `import_not_reversible` past its deadline or with nothing left, 409 `import_reversed` once reversed. */
+  async reverseImport(eventId: string, runId: string): Promise<ImportReversed> {
+    const body = await this.post<unknown>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+      undefined,
+    );
+
+    return asImportReversed(body) ?? unknownReverse();
+  }
+
+  /** Every guest the reverse removed back, and the run as it was; refused 404 once they are erased. */
+  async undoImportReverse(
+    eventId: string,
+    runId: string,
+  ): Promise<{ restored: number; run: ImportRun | null }> {
+    const body = await this.delete<{ restored?: unknown; run?: unknown }>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+    );
+
+    return {
+      restored: typeof body?.restored === 'number' ? body.restored : 0,
+      run: asImportRun(body?.run),
     };
   }
 
@@ -10838,6 +10916,12 @@ function linkedOrThrow<T>(linked: T | null): T {
   }
 
   return linked;
+}
+
+function unknownReverse(): never {
+  throw new Error(
+    'The API answered Reverse this import in a shape this client does not know. Check GuestImportController in services/api.',
+  );
 }
 
 function together(): never {

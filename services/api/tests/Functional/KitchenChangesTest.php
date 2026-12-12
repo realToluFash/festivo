@@ -161,6 +161,8 @@ final class KitchenChangesTest extends ApiTestCase
 
         $this->as('POST', '/api/events/' . $this->eventId . '/guests/import', [
             'rows' => [['row' => 2, 'fullName' => 'Bisi Adewale', 'needs' => ['allergies' => ['sesame']], 'update' => $this->personId('Bisi Adewale')]],
+            'file' => 'Guests.xlsx',
+            'read' => 1,
         ], headers: ['HTTP_IDEMPOTENCY_KEY' => 'kitchen']);
 
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));

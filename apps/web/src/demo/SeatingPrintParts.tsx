@@ -231,7 +231,21 @@ function PartSheet({
   file: string | null;
   number: string;
 }) {
-  const { size, fit, frame, part, own, grey, refs, key, matches, cell, chips, greyFeatures } = page;
+  const {
+    size,
+    fit,
+    frame,
+    part,
+    own,
+    grey,
+    refs,
+    key,
+    matches,
+    cell,
+    chips,
+    greyFeatures,
+    reach,
+  } = page;
   const greyIds = new Set(greyFeatures.map((one) => one.id));
   const drawn = (plan.features ?? []).filter((one) => !greyIds.has(one.id));
   const [w, h] = size;
@@ -239,6 +253,7 @@ function PartSheet({
   const name = partName(cell.letter);
   const head = say(SW.partHead, { document: SW.floorPlan, part: name });
   const clip = `sp-frame-${cell.letter}`;
+  const ownClip = `sp-own-${cell.letter}`;
   const edge = grown(frame, 2);
 
   return (
@@ -257,6 +272,14 @@ function PartSheet({
         <defs>
           <clipPath id={clip}>
             <rect x={edge.x0} y={edge.y0} width={edge.x1 - edge.x0} height={edge.y1 - edge.y0} />
+          </clipPath>
+          <clipPath id={ownClip}>
+            <rect
+              x={reach.x0}
+              y={reach.y0}
+              width={reach.x1 - reach.x0}
+              height={reach.y1 - reach.y0}
+            />
           </clipPath>
         </defs>
         <g clipPath={`url(#${clip})`}>
@@ -277,9 +300,11 @@ function PartSheet({
             ))}
           </g>
         </g>
-        {own.map((item) => (
-          <ItemShapes key={item.id} item={item} fit={fit} />
-        ))}
+        <g clipPath={`url(#${ownClip})`} data-own-clip={cell.letter}>
+          {own.map((item) => (
+            <ItemShapes key={item.id} item={item} fit={fit} />
+          ))}
+        </g>
         <g aria-hidden="true">
           {matches.map((match) => (
             <g key={match.side} className="sp-match" data-match={match.letter}>

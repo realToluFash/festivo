@@ -72,6 +72,7 @@ import {
   countdownDeadline,
   countdownReads,
   holdCountdown,
+  countdownRunOut,
   serverClock,
   shortTitle,
   smsFailed,
@@ -80,6 +81,17 @@ import {
   untoldKeys,
   whatsAppFailed,
   readFewAtATime,
+  type Picked,
+  type Quick,
+  type Who,
+  QUICKS,
+  asCondition,
+  audienceRefusal,
+  audienceRefusalOf,
+  matching,
+  type Groups,
+  deletedGroups,
+  groupsOf,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -105,21 +117,13 @@ import { AskOwner } from './MessagesWaysPast.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
-  type Picked,
-  type Quick,
   type Refusals,
-  type Who,
   NOT_REPLIED,
-  QUICKS,
-  asCondition,
-  audienceRefusal,
-  audienceRefusalOf,
   fieldOfPath,
   firstRefused,
   invitationTo,
   writesToGuests,
   listSection,
-  matching,
   newestFirst,
   noteTooLong,
   refusalsOf,
@@ -129,13 +133,10 @@ import {
 import { opensMessage } from './makeLiveOffer.ts';
 import {
   type Counted,
-  type Groups,
   SavedRow,
   WhoBlock,
   conditionsChip,
   conditionsWords,
-  deletedGroups,
-  groupsOf,
   refusalLine,
   useAudienceMatch,
   useFocusLater,
@@ -218,7 +219,7 @@ interface Desk {
   guests: PickableGuest[] | null;
   guestsFailed: boolean;
   whyOff: string | undefined;
-  focus: (key: string) => void;
+  focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
   say: (words: string) => void;
@@ -3273,6 +3274,7 @@ function MessagePane({
   const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
+  const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
 
@@ -3286,7 +3288,7 @@ function MessagePane({
     }
   }
 
-  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174). */
+  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174), and one whose wait ends with the ten seconds over says it went (sc-151896). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
@@ -3300,7 +3302,7 @@ function MessagePane({
           stopped(one);
         },
         (error: unknown) => {
-          const refusal = cancelRefusal(error);
+          const refusal = cancelRefusal(error, countdownRunOut(one));
           if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
           if (refusal === 'cancelled') return stopped(one);
           desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
@@ -3353,11 +3355,23 @@ function MessagePane({
         onCancel={() => cancel(last)}
         onOver={(until, hadFocus) => {
           setEnded(until);
-          if (hadFocus) desk.focus(saidKey(last.id));
+          if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
+        }}
+        onGoneWithFocus={(id) => {
+          goneWithFocus.current = id;
         }}
       />
     ) : null;
   const counted = countdown == null ? null : last?.id;
+
+  // Soirely's word that it went came before this device's 0: focus on its Cancel goes to it all the same (sc-147622).
+  useLayoutEffect(() => {
+    const id = goneWithFocus.current;
+    if (id == null) return;
+    goneWithFocus.current = null;
+    const one = loaded.find((it) => it != null && it !== 'failed' && it.id === id);
+    if (one != null && one !== 'failed' && one.state === 'sent') desk.focus(saidKey(id));
+  });
   const missed = desk.missed;
   const missedOne = loaded.find(
     (one) => one != null && one !== 'failed' && one.id === missed?.id,

@@ -10,11 +10,12 @@ import { assistantStateOf, startOf } from './assistantModel.ts';
 export function AssistantRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
   const state = assistantStateOf(params.state);
+  const start = startOf(state);
 
   return (
     <EventsShell>
-      <AssistantProvider key={state} start={startOf(state)}>
-        <EventScreen id={eventOf(null)} state={null} area="guests" guests="inUse" />
+      <AssistantProvider key={state} start={start}>
+        <EventScreen id={eventOf(null)} state={null} area={start.area} guests="inUse" />
       </AssistantProvider>
     </EventsShell>
   );

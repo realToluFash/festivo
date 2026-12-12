@@ -99,6 +99,7 @@ import {
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
+import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
@@ -115,6 +116,11 @@ import {
   touched,
 } from './selection.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { startOf } from './assistantPanel.ts';
+import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
+import { seatStateOf, tableProposedWords } from './seatAssist.ts';
+import { seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
@@ -140,8 +146,14 @@ export function SeatingPage() {
 function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) {
   const [event] = useState(() => sampleEvent(id));
   const state = seatingStateOf(raw);
+  const [seat] = useState(() => {
+    const one = seatStateOf(raw);
+
+    return one == null ? null : seatSeedOf(one);
+  });
+  const [api, setApi] = useState<SeatingApi | null>(null);
   const [first] = useState<Ui>(() => {
-    const seeded = seedOf(seatingStateOf(raw));
+    const seeded = seat?.ui ?? seedOf(seatingStateOf(raw));
 
     return event?.id === EVENT_ID
       ? seeded
@@ -166,7 +178,7 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
     );
   const named = crumbOf(state, event.name);
 
-  return (
+  const page = (
     <KeptArea eventId={event.id} area="seating" at={clockWords(clockOf(null), event.timeZone)}>
       <EventsShell
         renderSide={(tell, covered) => (
@@ -179,10 +191,40 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
             waiting={event.id === EVENT_ID ? waitingLine(keptInbox()) : null}
           />
         )}
+        renderAside={
+          seat == null
+            ? undefined
+            : (tell, covered) =>
+                api == null ? null : (
+                  <SeatingContext value={api}>
+                    <SeatAside
+                      start={seat.start}
+                      eventName={event.name}
+                      tell={tell}
+                      inert={covered}
+                    />
+                  </SeatingContext>
+                )
+        }
       >
-        {(tell) => <Seating first={first} event={event} named={named} tell={tell} />}
+        {(tell) => (
+          <Seating
+            first={first}
+            event={event}
+            named={named}
+            tell={tell}
+            onApi={seat == null ? undefined : setApi}
+          />
+        )}
       </EventsShell>
     </KeptArea>
+  );
+
+  /** sc-3993: Seating with sc-3982's panel open beside it, the panel reading the plan the page holds. */
+  return seat == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf('empty')}>{page}</AssistantProvider>
   );
 }
 
@@ -358,87 +400,6 @@ function useCover(): [(node: HTMLDivElement | null) => void, Box | null] {
   return [setNode, cover];
 }
 
-/** Every tool floating over the canvas, in the canvas's own pixels: what a colleague's pill and the keyboard's focus both keep clear of (sc-146691). */
-function floatBoxes(node: Element): Box[] {
-  const room = node.getBoundingClientRect();
-
-  return [...node.querySelectorAll('.st-float')].flatMap((bar) => {
-    const box = bar.getBoundingClientRect();
-
-    return box.width === 0 || box.height === 0
-      ? []
-      : [
-          {
-            x0: box.left - room.left,
-            y0: box.top - room.top,
-            x1: box.right - room.left,
-            y1: box.bottom - room.top,
-          },
-        ];
-  });
-}
-
-function touchesFloat(record: MutationRecord): boolean {
-  const float = (n: Node) =>
-    n instanceof Element && (n.matches('.st-float') || n.querySelector('.st-float') != null);
-
-  return record.type === 'attributes'
-    ? float(record.target)
-    : [...record.addedNodes, ...record.removedNodes].some(float);
-}
-
-/** Measured once a float appears, goes, moves or resizes, or the canvas resizes; a pan or a zoom leaves the floats where they are. */
-function useTools(): [(node: HTMLDivElement | null) => void, readonly Box[]] {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const [tools, setTools] = useState<readonly Box[]>([]);
-
-  useLayoutEffect(() => {
-    if (node == null) return;
-    const measure = () => {
-      const next = floatBoxes(node);
-
-      setTools((now) =>
-        now.length === next.length &&
-        now.every(
-          (box, k) =>
-            box.x0 === next[k]!.x0 &&
-            box.y0 === next[k]!.y0 &&
-            box.x1 === next[k]!.x1 &&
-            box.y1 === next[k]!.y1,
-        )
-          ? now
-          : next,
-      );
-    };
-
-    measure();
-    if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
-    const sized = new ResizeObserver(measure);
-    const watchFloats = () =>
-      node.querySelectorAll('.st-float').forEach((bar) => sized.observe(bar));
-    const changed = new MutationObserver((records) => {
-      if (!records.some(touchesFloat)) return;
-      watchFloats();
-      measure();
-    });
-
-    sized.observe(node);
-    watchFloats();
-    changed.observe(node, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-    return () => {
-      sized.disconnect();
-      changed.disconnect();
-    };
-  }, [node]);
-
-  return [setNode, tools];
-}
-
 function useSize(): [(node: HTMLDivElement | null) => void, { w: number; h: number }] {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState(DEFAULT_SIZE);
@@ -580,11 +541,14 @@ function Seating({
   event,
   named,
   tell,
+  onApi,
 }: {
   first: Ui;
   event: SampleEvent;
   named: Named;
   tell: Tell;
+  /** sc-3993: hands the plan to the assistant panel beside the page. */
+  onApi?: ((api: SeatingApi) => void) | undefined;
 }) {
   const [ui, setUi] = useState<Ui>(first);
   const [setCanvas, size] = useSize();
@@ -1741,7 +1705,7 @@ function Seating({
       },
       tip: {
         at: [item.x + (round ? (change.d ?? 0) / 2 : (width ?? 0) / 2), item.y],
-        words: say(SW.tipWidth, { n: width ?? 0 }),
+        words: say(round ? SW.tipDiameter : SW.tipWidth, { n: width ?? 0 }),
       },
     }));
   }
@@ -2135,6 +2099,7 @@ function Seating({
         ? (ui.chosen[0] ?? null)
         : null,
     chair: ui.chair,
+    proposedWords: tableProposedWords(ui),
     picking: ui.picked != null,
     label: ui.picked != null ? ui.chairLabel : null,
     notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),
@@ -2209,6 +2174,7 @@ function Seating({
         <SeatingCrumb id={event.id} named={named} />
         <PlanSummary />
         <Presence />
+        <AssistantButton />
         <DemoBell tell={tell} />
       </header>
     </>
@@ -2383,6 +2349,7 @@ function Seating({
                   {ui.pop != null && <PopOver pop={ui.pop} inline />}
                 </div>
               )}
+              {ui.view === 'list' && <ProposedBanner />}
               {ui.view === 'tables' ? <TablesView /> : <ListView />}
             </div>
           )}
@@ -2482,6 +2449,8 @@ function Seating({
         <SeatingPanel />
       </div>
     );
+
+  useEffect(() => onApi?.(api), [api, onApi]);
 
   return (
     <SeatingContext value={api}>
@@ -2748,6 +2717,7 @@ function MessageBar({
                         plan: now.undo.plan,
                         tray: now.undo.tray,
                         auto: now.undo.auto ?? now.auto,
+                        assist: now.undo.assist === undefined ? now.assist : now.undo.assist,
                         chosen: now.undo.chosen ?? now.chosen,
                         undo: null,
                         bar: kept ? { kind: 'undo', words: SW.undone } : null,

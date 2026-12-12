@@ -50,7 +50,7 @@ copies of it.
 a board is not done until it works in the app's design demo (`apps/mobile/src/demo/`,
 `apps/mobile/app/demo/`). That means every phone and tablet frame, its states and its
 interactions, on sample data, sending nothing to the API, built from the app's own
-components and tokens, and passing the app's guard tests. You open its pull request on
+components and tokens, and passing the app's guard tests in CI. You open its pull request on
 `ux/sc-N-<slug>` with `sq ux pr-create`, and merge it with `sq ux merge` once the lead has
 passed it.
 
@@ -58,7 +58,9 @@ passed it.
 works in the web's design demo (`apps/web/src/demo/`). That means every 1280 × 800 frame,
 its states (`?state=`) and its interactions, on sample data, sending nothing to the API,
 built from the web's own components and tokens, and passing the web's guards: 24 px
-targets, no inline `style`, typecheck, tests and the i18n lint. It goes in the same kind of
+targets, no inline `style`, typecheck, tests and the i18n lint. CI runs those suites on the
+pushed head and sq wakes you when one is red: locally, run only the test files you wrote,
+never a whole suite. It goes in the same kind of
 `ux/` pull request, which may change both demos and nothing else. sc-29061 to sc-29064 were
 filed for developers before this and stay theirs; from now on no demo story is filed for a
 desktop web board.
@@ -264,6 +266,15 @@ and nothing is drawn in them:
 Read it before you change it (`action: "read"`). Other sessions publish to it too: read a
 board's live copy before you change it and fold in what differs, publish only your files in
 patch mode, and edit `canvas.json` with text edits rather than rewriting it.
+
+**No SVG as an image.** Sharing reviews every file, and an image that is not JPEG, PNG, GIF
+or WebP fails it: the share stops, and everyone the artifact is shared with gets
+"Forbidden". A board copied from the built web demo carries the logos as
+`data:image/svg+xml` in `src` and `srcset`, because Vite inlines an imported SVG under
+4 KB. Before you publish, search your boards for `data:image/svg` and for `.svg` in `src`,
+`srcset` and `url(`. Render each one as a PNG at least twice its drawn size, add the PNG
+to the artifact, and point the board at it. A drawing written as an
+`<svg>` element in the board is markup, not an image, and passes.
 
 Page `32 · Menu` of "Soirely Settings · Summary first" is the worked example:
 `SeePicks.dc.html`, `MenuPicksCard.dc.html` and `SeePicks-fd.dc.html`. Match its density and level of finish, and start your own drawing from your epic

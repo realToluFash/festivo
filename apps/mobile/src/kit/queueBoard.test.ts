@@ -22,6 +22,8 @@ import {
   noticeShown,
   noticeWords,
   pickPlace,
+  readAgainOn,
+  serviceMessage,
   queueControls,
   rowSaid,
   saveBuilt,
@@ -113,6 +115,35 @@ describe('a move', () => {
     expect(
       withQueue(board(section(FIVE)), queue(moved, 4)).sections[0]?.places.map((p) => p.key),
     ).toEqual(moved);
+  });
+
+  it('takes another lead’s move from the message that carries it, with no read after', () => {
+    const moved = [...FIVE].reverse();
+
+    expect(serviceMessage(JSON.stringify({ type: 'queue', queue: queue(moved, 4) }))).toEqual({
+      kind: 'queue',
+      queue: queue(moved, 4),
+    });
+    expect(serviceMessage(JSON.stringify({ type: 'heartbeat', at: 'now' }))).toEqual({
+      kind: 'heartbeat',
+    });
+    expect(serviceMessage(JSON.stringify({ course: 'c1', patch: [] }))).toEqual({ kind: 'read' });
+    expect(serviceMessage(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toEqual({
+      kind: 'read',
+    });
+    expect(serviceMessage(JSON.stringify({ type: 'queue', queue: null }))).toEqual({
+      kind: 'read',
+    });
+    expect(serviceMessage('{"type":"queue"')).toEqual({ kind: 'read' });
+    expect(serviceMessage(null)).toEqual({ kind: 'read' });
+  });
+
+  it('asks no other read again for a queue change, which carries its queue', () => {
+    expect(readAgainOn(JSON.stringify({ type: 'queue', queue: queue(FIVE, 4) }))).toBe(false);
+    expect(readAgainOn(JSON.stringify({ type: 'heartbeat', at: 'now' }))).toBe(false);
+    expect(readAgainOn(JSON.stringify({ type: 'queue', queue: null }))).toBe(true);
+    expect(readAgainOn(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toBe(true);
+    expect(readAgainOn(null)).toBe(true);
   });
 
   it('keeps a newer order when an older read lands after it', () => {

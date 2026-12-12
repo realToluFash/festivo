@@ -136,6 +136,8 @@
 }
 
 .enq-page {
+  --enqColumn: 720px;
+
   gap: var(--spaceXl);
 }
 
@@ -196,7 +198,7 @@
 
 .enq-split {
   display: grid;
-  grid-template-columns: minmax(0, 720px);
+  grid-template-columns: minmax(0, var(--enqColumn));
   gap: var(--space3xl);
   align-items: start;
 }
@@ -379,6 +381,11 @@ button.enq-lose:hover {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.enq-page .con-read-only,
+.enq-head ~ .ev-notice {
+  max-width: var(--enqColumn);
 }
 
 .enq-why legend {

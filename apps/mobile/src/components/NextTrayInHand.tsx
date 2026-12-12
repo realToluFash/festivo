@@ -438,7 +438,7 @@ function ItemRow({
             </Text>
             <Waiting on={waiting} />
           </View>
-          <Chip status="runOut" />
+          <Chip status="runOutOnPlate" />
         </Pressable>
       </View>
     );
@@ -464,9 +464,7 @@ function ItemRow({
             </View>
           )}
           {item.instead != null && item.mark == null && (
-            <Text size={14} weight="semibold" style={styles.accent}>
-              {t('service.runOut.instead', { item: item.instead })}
-            </Text>
+            <Chip status="instead" words={t('service.runOut.instead', { item: item.instead })} />
           )}
           <Waiting on={waiting} />
         </View>

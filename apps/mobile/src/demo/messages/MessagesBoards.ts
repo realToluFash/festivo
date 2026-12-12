@@ -62,6 +62,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'To, offline',
     'Offline · as of 09:40; the list as loaded; Counting needs a connection.',
   ],
+  toNotLoaded: [
+    'To, offline, saved audiences not loaded',
+    'Your saved audiences did not load., with Try again; the quick picks as loaded',
+  ],
   choose: ['Choose guests', 'Nobody chosen yet: 142 guests A to Z, focus on Find a guest'],
   chooseFind: ['Choose guests, found', '“ade”: the guests whose name or address has it'],
   chooseNoMatch: ['Choose guests, no match', '“Zainab”: No guests match, with Clear'],
@@ -73,6 +77,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   chooseNoAddresses: [
     'Choose guests, without guests.manage',
     'Names only; Find a guest matches names only',
+  ],
+  chooseNotLoaded: [
+    'Choose guests, offline, not loaded',
+    'The guests did not load., with Try again; To keeps Coming',
   ],
   whoCount: ['Guests who…, counted', 'Is coming and Has a mobile number: 31 guests'],
   whoCounting: ['Guests who…, counting', 'Counting… in place of the count, said politely'],
@@ -122,6 +130,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   invited: ['invitations sent', 'Soirely’s invitation; 140 now Invited'],
   scheduled: ['scheduled', 'On the day: where to find us, dashed until it goes'],
   bell: ['the bell', 'The batched replies item, and the push'],
+  invitedNote: [
+    'invitations sent, with a note',
+    'Sent from the web’s composer: A note from the hosts, under Soirely’s card',
+  ],
+  invitedPlain: [
+    'invitations sent, no words to fill in',
+    'The card reads Invitation alone, with no lines',
+  ],
+  invitedLoading: [
+    'invitations sent, the card loading',
+    'Soirely’s card keeps its mail mark and its place, quiet bars and no text',
+  ],
   invitedReached: ['who it reached, an invitation', 'Reached 140 of 142; the two not reached'],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
@@ -417,7 +437,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   reachedSmsFailed: [
     'who it reached, texts that failed',
-    'Six reached by email whose text failed, each with its reason',
+    'Seven reached by email whose text failed, each with its reason, one to a country with no SMS price',
   ],
   sendNowQuiet: [
     'send now at 09:41: texts wait',
