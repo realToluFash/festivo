@@ -7,7 +7,7 @@ import { servicesAfterMigrations, servicesToWait } from './qa-env.mjs';
 
 const services = {
   postgres: { restart: 'unless-stopped' },
-  'storage-init': { restart: 'no' },
+  'db-seed': { restart: 'no' },
   'notification-worker': {
     restart: 'unless-stopped',
     labels: { 'soirely.after-migrations': 'true' },
