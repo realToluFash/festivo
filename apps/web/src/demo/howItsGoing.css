@@ -848,3 +848,127 @@
     min-width: 0;
   }
 }
+
+/* sc-160540: up to 640 px, as Show this page anyway shows it, the desk page reflows into one column so that nothing is lost at 400% zoom (320 CSS px, WCAG 2.2 1.4.10). The switch wraps between its buttons, each card is the page's width in the grid's own order, and every word stays whole. */
+@media (width <= 40rem) {
+  .hig-desk {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .hig-side {
+    width: auto;
+    border-right: 0;
+    border-bottom: var(--borderCard);
+  }
+
+  .hig-header {
+    padding: var(--spaceXl) var(--spaceXl) var(--spaceMd);
+  }
+
+  .hig-views {
+    flex-wrap: wrap;
+    padding: 0 var(--spaceXl) var(--spaceLg);
+  }
+
+  .hig-view {
+    flex: none;
+    max-width: 100%;
+    overflow-wrap: normal;
+  }
+
+  .hig-scroll {
+    padding: var(--spaceXl);
+    overflow: visible;
+  }
+
+  .hig-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hig-card {
+    padding: var(--spaceXl);
+  }
+
+  /* The course's counts one under another, each its label and count on one line, so Spanish "Esperando" stays whole. */
+  .hig-counts {
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .hig-count-list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    gap: var(--spaceSm);
+  }
+
+  .hig-count {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--spaceSm);
+  }
+
+  .hig-not-here {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .hig-section-head {
+    flex-wrap: wrap;
+  }
+
+  .hig-section-words {
+    flex-basis: 10rem;
+  }
+
+  /* An alert's button steps down under its words, lined up with them. */
+  .hig-alert {
+    flex-wrap: wrap;
+  }
+
+  .hig-alert-words {
+    flex-basis: calc(100% - var(--sizeAvatar) - var(--spaceMd));
+  }
+
+  .hig-alert-button {
+    max-width: 100%;
+    margin-left: calc(var(--sizeAvatar) + var(--spaceMd));
+    white-space: normal;
+  }
+
+  .hig-scroll .queue-row {
+    flex-wrap: wrap;
+    row-gap: var(--spaceSm);
+  }
+
+  .hig-scroll .queue-row > .queue-what {
+    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
+  }
+
+  .hig-scroll .queue-controls {
+    margin-left: auto;
+  }
+
+  .hig-scroll .queue-tag {
+    max-width: 100%;
+    padding-block: var(--spaceHair);
+    font: var(--typePillWrapped);
+  }
+
+  .hig-scroll .queue-tag > svg {
+    flex: none;
+  }
+
+  .hig-scroll .queue-build-foot {
+    flex-wrap: wrap;
+  }
+
+  .hig-demo {
+    margin: 0 var(--spaceXl);
+  }
+}

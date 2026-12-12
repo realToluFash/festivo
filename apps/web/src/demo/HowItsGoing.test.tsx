@@ -435,6 +435,29 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
       'flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd))',
     );
   });
+
+  it('reflows into one column up to 640 px, as 400% zoom shows it, every word whole (sc-160540)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const at320 = mediaBlock('(width <= 40rem)', sheet);
+    expect(cssRule('.hig-desk', at320)).toMatch(/flex-direction: column;\s+height: auto;/u);
+    expect(cssRule('.hig-side', at320)).toContain('width: auto');
+    expect(cssRule('.hig-scroll', at320)).toContain('overflow: visible');
+    expect(cssRule('.hig-views', at320)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-view', at320)).toContain('flex: none');
+    expect(cssRule('.hig-view', at320)).toContain('overflow-wrap: normal');
+    expect(cssRule('.hig-grid', at320)).toContain('flex-direction: column');
+    expect(cssRule('.hig-grid', at320)).toContain('align-items: stretch');
+    expect(cssRule('.hig-counts', at320)).toContain('flex-direction: column');
+    expect(cssRule('.hig-count-list', at320)).toContain('grid-template-columns: minmax(0, 1fr)');
+    expect(cssRule('.hig-count', at320)).toContain(
+      'grid-template-columns: auto minmax(0, 1fr) auto',
+    );
+    expect(cssRule('.hig-not-here', at320)).toContain('min-width: 0');
+    expect(cssRule('.hig-alert', at320)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-alert-button', at320)).toContain('white-space: normal');
+    expect(cssRule('.hig-scroll .queue-row', at320)).toContain('flex-wrap: wrap');
+    expect(sheet.match(/@media \(width <= 40rem\)/gu)).toHaveLength(1);
+  });
 });
 
 describe('/demo/how-its-going’s Show switch (sc-159873)', () => {
