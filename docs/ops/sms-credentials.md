@@ -22,6 +22,7 @@ card limit are set as sc-556's AC says; ops shows each one on the story.
 | Variable                    | Who makes it | Where it lives                                                              |
 | --------------------------- | ------------ | --------------------------------------------------------------------------- |
 | `SMS_API_BASE`              | ops          | `https://api.twilio.com` in production                                      |
+| `SMS_PRICING_API_BASE`      | ops          | `https://pricing.twilio.com` in production: Twilio's price list (sc-148721) |
 | `SMS_CODES_ACCOUNT_SID`     | owner        | the production secret store: the codes subaccount's SID (`AC…`)             |
 | `SMS_CODES_API_KEY_SID`     | owner        | the production secret store: the codes subaccount's restricted key (`SK…`)  |
 | `SMS_CODES_API_KEY_SECRET`  | owner        | the production secret store: that key's secret, shown once at creation      |
@@ -42,8 +43,9 @@ key's SID (`SK…`) is not a secret and may be named on the story.
 Each credential has one job (sc-556, bullet 5, decided 10 Dec):
 
 - The **restricted API key** sends. The API authenticates each send to that subaccount with
-  the key's SID and secret (HTTP basic auth, `TwilioTextMessageSender`). The key may only
-  create messages.
+  the key's SID and secret (HTTP basic auth, `TwilioTextMessageSender`). The codes key may only
+  create messages. The events key also reads Twilio's Pricing API, which prices a text to a
+  country the unit costs do not list (`TwilioPriceList`, sc-148721).
 - The **auth token** is full access to its subaccount, so the API uses it for one thing only:
   checking that a request from Twilio was signed by that subaccount (`TwilioSignature`), on
   both webhook routes in `SmsWebhookController`. `/api/webhooks/sms/status` takes delivery
@@ -63,8 +65,9 @@ owner has added). Ops then shows each key's permissions on sc-556.
 1. In the Twilio console, switch to the subaccount (codes or events), open **API keys &
    tokens**, and **Create API key**. Name it `soirely-api-codes` or `soirely-api-events`, and
    make it in that subaccount, never in the parent: a key made in the parent can act on both.
-2. Choose **Restricted**, and grant only **Messaging → Messages → Create**. Nothing else:
-   not read, not list, not delete, no other product.
+2. Choose **Restricted**, and grant only **Messaging → Messages → Create**. For the events
+   key, also grant **Pricing → Read**: without it a text to a country the unit costs do not
+   list is never sent. Nothing else: no other read, no list, no delete, no other product.
 3. Copy the SID (`SK…`) and the secret. The secret is shown once; if it is lost, delete the
    key and make another.
 4. Ops puts them in `SMS_…_API_KEY_SID` and `SMS_…_API_KEY_SECRET` for that subaccount and

@@ -708,6 +708,11 @@ export interface MinimumAppVersions {
   android: string | null;
 }
 
+/** The Terms in force (sc-150522): their effective date, YYYY-MM-DD, or null while they are not published (sc-150305). */
+export interface TermsInForce {
+  effectiveOn: string | null;
+}
+
 export interface LinkedAddress {
   id: string;
   address: string;
@@ -1582,6 +1587,8 @@ export interface ProfileDetails {
   phoneCountryCode?: string;
   phoneNumber?: string;
   askToJoin?: string;
+  /** The effective date of the Terms the screen showed over its button, when saving founds an organisation (sc-150522). */
+  termsAccepted?: string | null;
 }
 
 /** `userAgent` and `ipAddress` are what the client claimed; nothing verifies either. */
@@ -3505,11 +3512,12 @@ export class ApiClient {
     return page;
   }
 
-  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. */
+  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522). */
   async createOrganisation(organisation: {
     name: string;
     countryCode: string;
     timezone: string;
+    termsAccepted?: string | null;
   }): Promise<Membership> {
     const body = await this.post<{ organisation?: unknown }>('/api/orgs', organisation);
     const membership = asMembership(body?.organisation);
@@ -4517,9 +4525,11 @@ export class ApiClient {
   async textStaffLink(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
   ): Promise<{ result: StaffTextResult; staff: StaffEntry }> {
     const body = await this.post<{ result?: unknown; staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text`,
+      rates == null ? undefined : { rates },
     );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffAnswerOf(body).staff };
@@ -4532,9 +4542,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts everyone owed a link as the press finds them, answered with the whole roster. */
-  async textStaffLinks(eventId: string): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
-    const body = await this.post<{ result?: unknown }>(`${this.staffPath(eventId)}/link-texts`);
+  /** Texts everyone owed a link as the press finds them, answered with the whole roster. `unpricedOnly` texts nobody and records why on the rows of those with no price, for a check that found only them. */
+  async textStaffLinks(
+    eventId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
+  ): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
+    const body = await this.post<{ result?: unknown }>(
+      `${this.staffPath(eventId)}/link-texts`,
+      staffTextPress(rates, unpricedOnly),
+    );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffRosterOf(body) };
   }
@@ -4579,14 +4596,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. */
+  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. `unpricedOnly` as for textStaffLinks. */
   async sendBriefingTexts(
     eventId: string,
     scope: BriefingTextScope,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry[] }> {
     const body = await this.post<unknown>(
       `/api/events/${encodeURIComponent(eventId)}/briefing/texts`,
-      { scope },
+      { scope, ...staffTextPress(rates, unpricedOnly) },
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffRosterOf(body) };
@@ -4605,9 +4624,12 @@ export class ApiClient {
   async sendBriefingTextAgain(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry }> {
     const body = await this.post<{ staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text`,
+      staffTextPress(rates, unpricedOnly),
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffAnswerOf(body).staff };
@@ -5246,10 +5268,14 @@ export class ApiClient {
   }
 
   /** Send them: at once, with no note. The same `key` again answers as the send it first made, so a retry after a lost answer invites nobody twice. */
-  sendInvitationOffer(eventId: string, key: string): Promise<GuestMessageSent> {
+  sendInvitationOffer(
+    eventId: string,
+    key: string,
+    rates: string | null = null,
+  ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now' },
+      { ...INVITATION_OFFER, goes: 'now', ...(rates == null ? {} : { rates }) },
       { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -5344,12 +5370,15 @@ export class ApiClient {
     eventId: string,
     messageId: string,
     without: GuestMessageChannel[] = [],
+    rates: string | null = null,
   ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
-      without.length > 0
-        ? { without, pressedAt: this.pressedAt() }
-        : { pressedAt: this.pressedAt() },
+      {
+        ...(without.length > 0 ? { without } : {}),
+        ...(rates == null ? {} : { rates }),
+        pressedAt: this.pressedAt(),
+      },
     );
 
     return body.sendsAt;
@@ -5851,6 +5880,36 @@ export class ApiClient {
     );
 
     return { changed: body.changed ?? 0, service: asServiceRead(body.service) };
+  }
+
+  /** Guests asked at their tables (sc-59426): `guest` one guest, or null for each guest waiting, and then it stands. Never kept. */
+  async askRunOut(
+    eventId: string,
+    courseId: string,
+    ask: { item: string; guest: string | null },
+    key: string,
+  ): Promise<{ asked: number; service: ServiceRead | null }> {
+    const body = await this.request<{ asked?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/asks`,
+      { method: 'POST', body: ask, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { asked: body.asked ?? 0, service: asServiceRead(body.service) };
+  }
+
+  /** A guest's answer at their table, or a change to it (sc-59426): `with` null is without. A table write, never kept. */
+  async answerRunOut(
+    eventId: string,
+    courseId: string,
+    answer: { item: string; guest: string; with: string | null },
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/answers`,
+      { method: 'POST', body: answer, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
   }
 
   /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
@@ -8681,6 +8740,25 @@ export class ApiClient {
     return minimums;
   }
 
+  /** Signed out too. Throws on a failed answer or a shape it does not know. */
+  async termsInForce(): Promise<TermsInForce> {
+    const response = await this.send('/api/terms', {
+      method: 'GET',
+      anonymous: true,
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    const terms = asTermsInForce(await response.json().catch(() => null));
+
+    if (terms == null) {
+      throw new Error(
+        'The API answered /api/terms in a shape this client does not know. Check TermsController in services/api.',
+      );
+    }
+
+    return terms;
+  }
+
   private async send(path: string, init: RequestOptions): Promise<Response> {
     const doFetch = this.options.fetch ?? fetch;
     const headers: Record<string, string> = {
@@ -8989,6 +9067,15 @@ export function gateOf(
 const MOST_EVENTS_PER_PAGE = 200;
 
 const REQUEST_STANDINGS = ['member', 'waiting', 'cooling_off'] as const;
+
+function staffTextPress(
+  rates: string | null,
+  unpricedOnly: boolean,
+): { rates?: string; unpricedOnly?: true } | undefined {
+  if (unpricedOnly) return { unpricedOnly };
+
+  return rates == null ? undefined : { rates };
+}
 
 function eventPersonOf(body: { person?: unknown }): EventPerson {
   const person = asEventPerson(body.person);
@@ -10630,6 +10717,16 @@ function asMinimumAppVersions(raw: unknown): MinimumAppVersions | null {
   if (android !== null && typeof android !== 'string') return null;
 
   return { ios, android };
+}
+
+function asTermsInForce(raw: unknown): TermsInForce | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { effectiveOn } = raw as Record<string, unknown>;
+
+  if (effectiveOn !== null && typeof effectiveOn !== 'string') return null;
+
+  return { effectiveOn };
 }
 
 function asChallenge(raw: unknown): TwoFactorChallenge | null {

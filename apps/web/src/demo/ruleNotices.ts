@@ -2,7 +2,7 @@ export const RULE_NOTICES = ['due', 'unlinked', 'gate', 'changed'] as const;
 
 export type RuleNotice = (typeof RULE_NOTICES)[number];
 
-export const DEADLINE = 'Monday, Dec 1 at 09:00 WAT';
+export const DEADLINE = 'Monday, Dec 1 at 09:00 GMT';
 
 export const CHANGED_AT = '2026-11-20T10:00:00Z';
 

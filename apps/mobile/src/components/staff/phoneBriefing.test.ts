@@ -9,6 +9,8 @@ const lastMatch = (source: string, pattern: RegExp) =>
   Math.max(...[...source.matchAll(pattern)].map((m) => m.index ?? -1));
 const panel = read('BriefingPanel.tsx');
 const check = read('StaffTextCheck.tsx');
+const sheet = read('../Sheet.tsx');
+const field = read('../Field.tsx');
 
 describe("the phone's Staff area (sc-138190)", () => {
   it('reads the roster and the house rules from the same API as the tablet, on every layout', () => {
@@ -33,8 +35,8 @@ describe("the phone's Staff area (sc-138190)", () => {
 
   it("sends the briefing from the phone through the tablet's own calls", () => {
     expect(roster).toContain('api.checkBriefingTexts(eventId, scope)');
-    expect(roster).toContain('api.sendBriefingTexts(eventId, scope)');
-    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id)');
+    expect(roster).toContain('api.sendBriefingTexts(eventId, scope, brief.check?.rates)');
+    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id, brief.check?.rates)');
   });
 
   it("keeps a changed row's Send again and Copy link side by side, wrapping when they do not fit, on a phone and a tablet alike", () => {
@@ -50,7 +52,7 @@ describe("the phone's Staff area (sc-138190)", () => {
     );
     expect(phoneBranch).toContain('<SheetScrollView');
     expect(phoneBranch).toContain('holdsHeading');
-    expect(phoneBranch.indexOf('{top}')).toBeLessThan(phoneBranch.indexOf('{body}'));
+    expect(phoneBranch).toMatch(/\{!sideways && top\}\s*\{body\}/);
   });
 
   it('stacks Save changes over Cancel in Edit the rules, the box scrolling inside itself past ten lines', () => {
@@ -60,7 +62,73 @@ describe("the phone's Staff area (sc-138190)", () => {
 
   it('keeps the rules box to half the sheet the keys leave, so the count and Save changes scroll up under it with the keys up', () => {
     expect(panel).toContain('const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);');
-    expect(panel).toContain('tallest={noteBoxTallest(room)}');
+    expect(panel).toMatch(/\? sidewaysRulesBox\([^)]*\)\s*: noteBoxTallest\(room\)/);
+  });
+
+  it('sets the count and the buttons beside the box on its side with the keys up, the box staying mounted as they rise', () => {
+    expect(panel).toMatch(
+      /const sideways =\s*phone && width > height && side\.kind === 'rules' && side\.editing && room != null;/,
+    );
+    expect(panel.match(/\{box\}/g)).toHaveLength(1);
+    expect(panel).toContain('style={[styles.list, sideways && styles.sideways]}');
+    expect(panel).toContain("sideways: { flexDirection: 'row'");
+    const beside = panel.slice(panel.indexOf('sideways && styles.sidewaysActs'));
+    expect(beside).toContain('testID="briefing.rules.count"');
+    expect(beside).toContain('<SheetActions>');
+  });
+
+  it("draws a failed save's line above Save changes on its side with the keys up, never under the box the keys hide", () => {
+    expect(panel).toContain(
+      "<Field label={t('briefing.rules')} error={wrong} errorAside={sideways}>",
+    );
+    expect(field).toContain('const errorUnder = errorAside ? null : error;');
+    expect(field.match(/<FieldError message=\{[^}]*\}/g)).toEqual([
+      '<FieldError message={errorUnder}',
+    ]);
+    expect(panel).toContain('const wrongAside = sideways ? wrong : null;');
+    const beside = panel.slice(panel.indexOf('sideways && styles.sidewaysActs'));
+    expect(beside.indexOf('<FieldError message={wrongAside} />')).toBeGreaterThan(0);
+    expect(beside.indexOf('<FieldError message={wrongAside} />')).toBeLessThan(
+      beside.indexOf('<SheetActions>'),
+    );
+  });
+
+  it('holds one line in that place: the failed save, else the cut line, else the count', () => {
+    expect(panel).toContain('const cutShown = cut && wrongAside == null;');
+    expect(panel).toContain(
+      'const countShown = wrongAside == null && !(sideways && cut) ? count : null;',
+    );
+    expect(panel).toContain('{countShown != null && (');
+    expect(panel).toContain('{cutShown && (');
+  });
+
+  it("takes the failed save's line and the box's error edge away at the next keystroke there, and only there", () => {
+    const typed = panel.slice(panel.indexOf('function typed('), panel.indexOf('function leave()'));
+    expect(typed).toMatch(/^ {4}if \(sideways\) setWrong\(null\);$/m);
+    expect(typed.match(/setWrong/g)).toHaveLength(1);
+  });
+
+  it('still says the box is refused, and why, while its line is drawn beside it', () => {
+    expect(panel.slice(panel.indexOf('<NoteBox'))).toMatch(/^[^>]*wrong=\{wrong != null\}/);
+    expect(field).toContain('value={{ labelID, line: error, invalidNameID }}');
+    expect(field).toContain("{error == null ? label : withInvalid(label, t('forms.invalid'))}");
+  });
+
+  it('goes back to the top of the sheet as the rules replace the box, so Saved shows after long rules', () => {
+    const leave = panel.slice(
+      panel.indexOf('function leave()'),
+      panel.indexOf('async function save()'),
+    );
+    expect(leave).toMatch(/onEdit\(false\);\s*onReveal\?\.\(0, true\);/);
+    const save = panel.slice(
+      panel.indexOf('async function save()'),
+      panel.indexOf('} catch (error)'),
+    );
+    expect(save).toMatch(/setSaved\(true\);[^}]*leave\(\);/);
+    expect(panel.match(/onEdit\(false\)/g)).toHaveLength(1);
+    expect(sheet).toContain(
+      'scrollRef.current?.scrollTo({ y: reveal.y, animated: reveal.jump !== true });',
+    );
   });
 
   it('stacks the check before sending, confirm on top, its whole content scrolling', () => {

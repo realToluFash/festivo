@@ -157,7 +157,7 @@ export interface EventPlace {
 
 export const IRE_PLACE: EventPlace = {
   organisation: ORGANISATION,
-  country: 'NG',
+  country: 'GB',
   initials: 'IE',
   event: EVENT,
   eventId: 'evt-wed-4',
@@ -583,8 +583,8 @@ export const LONG_ADDRESSES = {
 
 /** An outsider added by mobile number, whose groups stay whole. */
 const MOBILE_ON: OnEvent = {
-  id: '+2348031234567',
-  name: '+234 803 123 4567',
+  id: '+447700900601',
+  name: '+44 7700 900601',
   initials: '',
   tone: 6,
   role: 'Can view',
@@ -622,7 +622,7 @@ export function peopleStart(state: PeopleState): PeopleStart {
     case 'addOutside':
       return { ...start, adding: { typed: BISI, role: FIRST_ROLE } };
     case 'addMobile':
-      return { ...start, adding: { typed: '0803 555 0142', role: FIRST_ROLE } };
+      return { ...start, adding: { typed: '07700 900142', role: FIRST_ROLE } };
     case 'addUnusable':
       return { ...start, adding: { typed: 'bisi@lagos', role: FIRST_ROLE } };
     case 'addLeadOutside':

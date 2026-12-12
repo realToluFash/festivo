@@ -17,7 +17,7 @@ import {
 import { VIEWERS } from './settings.ts';
 
 const LOCALE = 'en-US';
-const LAGOS = 'Africa/Lagos';
+const LONDON = 'Europe/London';
 const view = (state: string) => domainsStart(state).view;
 const card = (state: string, viewer = VIEWERS.folake) => domainsCard(view(state), viewer, LOCALE);
 const named = (state: string, name: string): Domain => {
@@ -51,27 +51,27 @@ describe('Email domains (sc-560, sc-563)', () => {
   });
 
   it('says where each domain stands, from its own instant', () => {
-    expect(domainLine(named('domains', 'ire.events'), LOCALE, LAGOS)).toBe(
-      'Proved Tuesday, Oct 6 at 11:02 GMT+1',
+    expect(domainLine(named('domains', 'ire.events'), LOCALE, LONDON)).toBe(
+      'Proved Tuesday, Oct 6 at 11:02 BST',
     );
-    expect(domainLine(named('domains', 'ireevents.com'), LOCALE, LAGOS)).toBe(
-      'We check every hour until Friday, Oct 23 at 16:45 GMT+1',
+    expect(domainLine(named('domains', 'ireevents.com'), LOCALE, LONDON)).toBe(
+      'We check every hour until Friday, Oct 23 at 16:45 BST',
     );
-    expect(domainLine(named('ed_failed', 'ireevents.com'), LOCALE, LAGOS)).toBe(
-      'We stopped checking on Monday, Oct 12 at 09:30 GMT+1. Verify still works.',
+    expect(domainLine(named('ed_failed', 'ireevents.com'), LOCALE, LONDON)).toBe(
+      'We stopped checking on Monday, Oct 12 at 09:30 BST. Verify still works.',
     );
-    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, LAGOS)).toBe(
-      'Put it back by Saturday, Oct 31 at 14:20 GMT+1',
+    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, LONDON)).toBe(
+      'Put it back by Saturday, Oct 31 at 13:20 GMT',
     );
   });
 
-  it('shows the lapse instant in a Lagos and a London admin’s own zones as the same instant', () => {
-    expect(card('ed_lapsing').line).toContain('Put it back by Saturday, Oct 31 at 14:20 GMT+1,');
+  it('shows the lapse instant in a London and a Paris admin’s own zones as the same instant', () => {
+    expect(card('ed_lapsing').line).toContain('Put it back by Saturday, Oct 31 at 13:20 GMT,');
     expect(card('ed_lapsing', VIEWERS.julien).line).toContain(
-      'Put it back by Saturday, Oct 31 at 13:20 GMT,',
+      'Put it back by Saturday, Oct 31 at 14:20 CET,',
     );
-    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, 'Europe/London')).toBe(
-      'Put it back by Saturday, Oct 31 at 13:20 GMT',
+    expect(domainLine(named('ed_lapsing', 'ire.events'), LOCALE, 'Europe/Paris')).toBe(
+      'Put it back by Saturday, Oct 31 at 14:20 CET',
     );
   });
 
@@ -82,13 +82,13 @@ describe('Email domains (sc-560, sc-563)', () => {
       'People at ire.events can still be members of other organisations.',
     );
     expect(onlyLine(named('oo_scheduled', 'ire.events'), VIEWERS.folake, plan, LOCALE)).toBe(
-      'Starts Monday, Nov 2 at 10:12 GMT+1',
+      'Starts Monday, Nov 2 at 09:12 GMT',
     );
     expect(onlyLine(named('oo_on', 'ire.events'), VIEWERS.folake, plan, LOCALE)).toBe(
       'On since Saturday, Oct 3',
     );
     expect(onlyLine(named('oo_scheduled', 'ire.events'), VIEWERS.julien, plan, LOCALE)).toBe(
-      'Starts Monday, Nov 2 at 09:12 GMT. Only an owner can change this.',
+      'Starts Monday, Nov 2 at 10:12 CET. Only an owner can change this.',
     );
     expect(onlyLine(named('oo_off', 'ire.events'), VIEWERS.julien, plan, LOCALE)).toBe(
       'People at ire.events can still be members of other organisations. Only an owner can change this.',
@@ -101,7 +101,7 @@ describe('Email domains (sc-560, sc-563)', () => {
   it('puts the domain most at risk on the card, with its one step', () => {
     expect(card('domains')).toEqual({
       says: 'ireevents.com is waiting for its record',
-      line: 'We check every hour until Friday, Oct 23 at 16:45 GMT+1.',
+      line: 'We check every hour until Friday, Oct 23 at 16:45 BST.',
       step: { does: 'record', domain: 'ireevents.com' },
     });
     expect(card('ed_empty')).toEqual({
@@ -111,11 +111,11 @@ describe('Email domains (sc-560, sc-563)', () => {
     });
     expect(card('ed_failed')).toMatchObject({
       says: 'ireevents.com was not proved',
-      line: 'We stopped checking on Monday, Oct 12 at 09:30 GMT+1. Add the record, then Verify.',
+      line: 'We stopped checking on Monday, Oct 12 at 09:30 BST. Add the record, then Verify.',
     });
     expect(card('ed_lapsing')).toEqual({
       says: 'The record for ire.events is missing',
-      line: 'Put it back by Saturday, Oct 31 at 14:20 GMT+1, or ire.events stops being proved and Only our organisation stops with it.',
+      line: 'Put it back by Saturday, Oct 31 at 13:20 GMT, or ire.events stops being proved and Only our organisation stops with it.',
       step: { does: 'record', domain: 'ire.events' },
     });
   });
@@ -123,7 +123,7 @@ describe('Email domains (sc-560, sc-563)', () => {
   it('says what was just done: proved, removed', () => {
     expect(card('ed_proved')).toEqual({
       says: 'ireevents.com is proved',
-      line: 'Proved Monday, Oct 19 at 10:12 GMT+1.',
+      line: 'Proved Monday, Oct 19 at 10:12 BST.',
       step: { does: 'keep', domain: 'ireevents.com' },
     });
     expect(card('ed_proved', VIEWERS.julien).step).toBeNull();
@@ -140,10 +140,10 @@ describe('Email domains (sc-560, sc-563)', () => {
   });
 
   it('keeps accounts to Ire Events from 14 days on, cancelled or turned off at once', () => {
-    expect(confirmWords('ire.events', LOCALE, LAGOS)).toEqual({
+    expect(confirmWords('ire.events', LOCALE, LONDON)).toEqual({
       title: 'Limit ire.events accounts to Ire Events?',
       lines: [
-        'From Monday, Nov 2 at 10:12 GMT+1, 14 days from now, an account whose main email address is at ire.events can only be a member of Ire Events.',
+        'From Monday, Nov 2 at 09:12 GMT, 14 days from now, an account whose main email address is at ire.events can only be a member of Ire Events.',
         'Everyone at ire.events is emailed now. Access to a single event still works. You can cancel until then.',
       ],
     });
@@ -152,7 +152,7 @@ describe('Email domains (sc-560, sc-563)', () => {
       step: { does: 'keep', domain: 'ire.events' },
     });
     expect(card('oo_scheduled')).toEqual({
-      says: 'Only our organisation starts on Monday, Nov 2 at 10:12 GMT+1',
+      says: 'Only our organisation starts on Monday, Nov 2 at 09:12 GMT',
       line: 'Everyone at ire.events was emailed. You can cancel until then.',
       step: null,
     });

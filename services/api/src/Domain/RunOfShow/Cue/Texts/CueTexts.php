@@ -7,6 +7,7 @@ namespace App\Domain\RunOfShow\Cue\Texts;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UnitPricer;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\RunOfShow\Cue\OwnerCues;
@@ -25,6 +26,7 @@ use App\Entity\VerificationChallenge;
 use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\PriceGap;
 use App\Http\Exception\ApiException;
 use App\Locale\SupportedLocales;
 use App\Repository\CueTextCodeRepository;
@@ -67,6 +69,7 @@ final readonly class CueTexts
         private CueCodeCharges $cueCodeCharges,
         private CueTextUses $cueTextUses,
         private UsageMeter $usageMeter,
+        private UnitPricer $unitPricer,
         private OwnerCues $ownerCues,
         private ScreenSignal $screenSignal,
         private EntityManagerInterface $entityManager,
@@ -119,10 +122,10 @@ final readonly class CueTexts
 
     public function whatsAppFirst(string $country): bool
     {
-        return $this->phoneCodeChannels->whatsAppFirst($country);
+        return GuestChannel::WhatsApp === $this->firstChannel(Str\uppercase($country));
     }
 
-    /** Refused with nothing sent: over a cap, a number stopped on the code's first channel, or credits short of the code and a text per cue. */
+    /** Refused with nothing sent: over a cap, a number stopped on the code's first channel, a country no text can be priced for (sc-148721), or credits short of the code and a text per cue. */
     public function sendCode(EventLink $link, string $typed, string $countryCode, string $locale): void
     {
         $phone = $this->phoneNumberParser->parse($typed, $countryCode);
@@ -144,6 +147,12 @@ final readonly class CueTexts
         }
 
         $number = new CueTextNumber($link, $phone->number, $phone->countryCode, $locale);
+
+        // The code must go by the channel it is priced and held on.
+        if (GuestChannel::Texts === $channel && $this->phoneCodeChannels->whatsAppFirst($phone->countryCode)) {
+            $number->chooseCodesByText();
+        }
+
         $this->entityManager->persist($number);
         $this->clearRefusal($link);
         $this->send($link, $number, $channel);
@@ -177,6 +186,15 @@ final readonly class CueTexts
         $sent = $this->cueTextCodeRepository->findOneBy(['number' => $number], ['id' => 'DESC']);
         $channel = null === $sent || $sent->wentBySms() || null === $sent->getWhatsAppMessageId() ? GuestChannel::Texts : GuestChannel::WhatsApp;
         $on = $this->cueTextNumberRepository->findOnFor($link);
+        $gap = $this->unitPricer->gaps($this->cueTextUses->text($channel, $number->getCountryCode()))[0] ?? null;
+
+        if (null !== $gap) {
+            $this->erase($number);
+            $this->signal($link);
+
+            throw self::unpriced($gap);
+        }
+
         $cues = OwnerCues::textable($this->ownerCues->of($link, $this->clock->now()), $this->clock->now(), self::LEAD_MINUTES);
         $holds = $this->holdTexts($link, $channel, $number->getCountryCode(), Iter\count($cues));
 
@@ -326,10 +344,10 @@ final readonly class CueTexts
 
         try {
             $this->cueCodeCharges->holdCode($code, $channel, $number->getLocale());
-        } catch (ReservationRefused|Unpriced) {
+        } catch (ReservationRefused|Unpriced $refused) {
             $this->forget($number);
 
-            throw self::textsRefused(null === $this->cueTextNumberRepository->findOnFor($link) ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+            throw $refused instanceof Unpriced ? self::unpriced($refused->gap) : self::textsRefused(null === $this->cueTextNumberRepository->findOnFor($link) ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
         }
 
         $this->entityManager->persist($code);
@@ -371,7 +389,13 @@ final readonly class CueTexts
         $uses = [$this->cueTextUses->code($channel, $country, $locale), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
         $organisation = $link->getEvent()->getOrganisation()->getId();
 
-        if (!Iter\contains($this->usageMeter->forecast($organisation, $uses)->covered, false)) {
+        $forecast = $this->usageMeter->forecast($organisation, $uses);
+
+        if ([] !== $forecast->unpriced) {
+            throw self::unpriced($forecast->unpriced[0]);
+        }
+
+        if (!Iter\contains($forecast->covered, false)) {
             return;
         }
 
@@ -470,9 +494,12 @@ final readonly class CueTexts
         $this->entityManager->flush();
     }
 
+    /** WhatsApp only where the unit costs price it: a country they leave out gets its code and its texts by SMS, at the formula's price (sc-148721). */
     private function firstChannel(string $country): GuestChannel
     {
-        return $this->phoneCodeChannels->whatsAppFirst($country) ? GuestChannel::WhatsApp : GuestChannel::Texts;
+        return $this->phoneCodeChannels->whatsAppFirst($country) && [] === $this->unitPricer->gaps($this->cueTextUses->text(GuestChannel::WhatsApp, $country))
+            ? GuestChannel::WhatsApp
+            : GuestChannel::Texts;
     }
 
     /** Once the host tops up, a code refused for credits stops holding Text me back: its SMS and a text per cue are covered again. */
@@ -531,6 +558,12 @@ final readonly class CueTexts
             $text->isUncovered() => 'uncovered',
             default => 'none',
         };
+    }
+
+    /** A number in a country with no price is refused in its own words, never as short of credits; one whose price could not be read is Soirely's failure to answer (RFC 9110 §15.6.4). */
+    private static function unpriced(PriceGap $gap): ApiException
+    {
+        return PriceGap::NonePublished === $gap ? self::textsRefused('cue_texts.no_country_price') : new ApiException(ErrorCode::ServiceUnavailable);
     }
 
     /** @param array<string, string> $headers */

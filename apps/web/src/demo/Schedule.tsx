@@ -78,6 +78,7 @@ import {
   formOf,
   fitsOn,
   formPlaces,
+  goneOf,
   headingLine,
   holderOf,
   itemOf,
@@ -86,6 +87,8 @@ import {
   lastsHelp,
   moveWindow,
   placeHelp,
+  placeHeadingId,
+  SCHEDULE_TITLE,
   placeOf,
   placesOn,
   readerOf,
@@ -336,6 +339,7 @@ function ScheduleView({
   );
   const [failsNext, setFailsNext] = useState(first.failsNext);
   const [moving, setMoving] = useState(first.moving);
+  const [deletedNext, setDeletedNext] = useState(first.deletedNext);
   const [staleNext, setStaleNext] = useState(first.staleNext);
   const [marksNext, setMarksNext] = useState(first.marksNext);
   const [offlineNext, setOfflineNext] = useState(first.offlineNext);
@@ -408,20 +412,22 @@ function ScheduleView({
   const movingItem = moving == null ? null : (items.find((one) => one.id === moving.id) ?? null);
   const movingTrack = movingItem == null ? [] : trackOf(items, movingItem, marks);
   const moveStep: MoveStep | null =
-    moving == null || movingItem == null
-      ? null
-      : moving.place == null
-        ? { kind: 'places', changed: moving.stale }
-        : withOffline(
-            choose(
-              movingTrack,
-              moving.id,
-              moving.place,
-              fitsOn(dayOf(movingItem.starts)),
-              moving.stale,
-            ),
-            moving.offline === true,
-          );
+    moving?.gone != null
+      ? { kind: 'deleted', title: moving.gone.title }
+      : moving == null || movingItem == null
+        ? null
+        : moving.place == null
+          ? { kind: 'places', changed: moving.stale }
+          : withOffline(
+              choose(
+                movingTrack,
+                moving.id,
+                moving.place,
+                fitsOn(dayOf(movingItem.starts)),
+                moving.stale,
+              ),
+              moving.offline === true,
+            );
   const time = (minutes: number) => timeOf(wallAt(minutes), reader);
 
   function placesOf(one: Item): Place[] {
@@ -451,9 +457,9 @@ function ScheduleView({
   }
 
   function cancelMove() {
-    const id = moving?.id;
+    const was = moving;
     setMoving(null);
-    if (id != null) focusAfter.current = `ro-grip-${id}`;
+    if (was != null) focusAfter.current = was.gone?.back ?? `ro-grip-${was.id}`;
   }
 
   /** A 412, a 409 or a live update: the list again while its place is still offered, else the places, both under the amber line. */
@@ -474,6 +480,12 @@ function ScheduleView({
     if (offlineNext) {
       setOfflineNext(false);
       setMoving({ ...moving, offline: true });
+      return;
+    }
+    if (deletedNext) {
+      setDeletedNext(false);
+      setItems(items.filter((one) => one.id !== moving.id));
+      setMoving({ ...moving, place: null, stale: true, gone: goneOf(items, movingItem, marks) });
       return;
     }
     if (staleNext != null || marksNext != null) {
@@ -706,7 +718,9 @@ function ScheduleView({
         <ScheduleCrumbs event={event} tell={tell} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
-            <h1 className="gs-title">{`${RW.title} · ${dayWord}`}</h1>
+            <h1 id={SCHEDULE_TITLE} className="gs-title" tabIndex={-1}>
+              {`${RW.title} · ${dayWord}`}
+            </h1>
             {line != null && <p className="mn-sub">{line}</p>}
           </div>
           {items.length > 0 && (
@@ -983,17 +997,17 @@ function ScheduleView({
           }}
         />
       )}
-      {movingItem != null && moveStep != null && (
-        <MoveDialog title={movingItem.title} onCancel={cancelMove}>
+      {moving != null && moveStep != null && (
+        <MoveDialog title={moving.gone?.title ?? movingItem?.title ?? ''} onCancel={cancelMove}>
           <MoveSteps
-            title={movingItem.title}
+            title={moving.gone?.title ?? movingItem?.title ?? ''}
             lead={false}
-            places={placesOf(movingItem)}
+            places={movingItem == null ? [] : placesOf(movingItem)}
             step={moveStep}
             time={time}
             window={moveWindow(reader)}
             leave={MW.cancel}
-            onPlace={(place) => setMoving({ id: movingItem.id, place, stale: false })}
+            onPlace={(place) => setMoving({ id: moving.id, place, stale: false })}
             onMove={applyMove}
             onCancel={cancelMove}
           />
@@ -1097,7 +1111,7 @@ function PlaceTable({
   onOpen: (one: Item) => void;
   move: RowMove | null;
 }) {
-  const id = `ro-place-${place.replace(/\W+/g, '-').toLowerCase()}`;
+  const id = placeHeadingId(place);
   const over = (key: string) =>
     move == null
       ? {}

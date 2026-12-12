@@ -120,6 +120,8 @@ function read(
       standing: null,
       waiting: one.waiting ?? 0,
       runOuts: [],
+      asks: [],
+      asking: null,
     })),
     tables: [
       {
@@ -752,6 +754,8 @@ describe('undo after a mark (sc-4015)', () => {
         standing: null,
         waiting: 0,
         runOuts: [],
+        asks: [],
+        asking: null,
       },
     ],
   });
@@ -860,6 +864,8 @@ describe('a mark kept offline, and its Not sent line (sc-4015)', () => {
         standing: null,
         waiting: 0,
         runOuts: [],
+        asks: [],
+        asking: null,
       },
     ],
   });

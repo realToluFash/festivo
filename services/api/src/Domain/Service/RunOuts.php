@@ -13,14 +13,17 @@ use App\Domain\Staff\RosterNames;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\MenuCourse;
+use App\Entity\ServiceAsk;
 use App\Entity\ServiceItem;
 use App\Entity\ServicePlate;
 use App\Entity\ServiceReplacement;
 use App\Entity\User;
+use App\Enum\AskEnd;
 use App\Enum\ErrorCode;
 use App\Enum\ItemState;
 use App\Enum\PlateStage;
 use App\Http\Exception\ApiException;
+use App\Repository\ServiceAskRepository;
 use App\Repository\ServiceItemRepository;
 use App\Repository\ServicePlateRepository;
 use App\Repository\ServiceReplacementRepository;
@@ -38,13 +41,14 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final readonly class RunOuts
 {
-    public const array STEPS = ['runOut', 'available', 'replace'];
+    public const array STEPS = ['runOut', 'available', 'replace', 'ask', 'answer'];
 
     public function __construct(
         private EntityManagerInterface $entityManager,
         private ServiceItemRepository $serviceItemRepository,
         private ServicePlateRepository $servicePlateRepository,
         private ServiceReplacementRepository $serviceReplacementRepository,
+        private ServiceAskRepository $serviceAskRepository,
         private ServingStationsInterface $servingStations,
         private ServingTables $servingTables,
         private GuestNeedsRecord $guestNeedsRecord,
@@ -111,6 +115,11 @@ final readonly class RunOuts
 
         $before = ServiceUndo::before(items: [$item]);
         $item->markAvailable($now, $by);
+
+        foreach ($this->serviceAskRepository->findOpenOf($item) as $ask) {
+            $ask->end(AskEnd::Available, $now);
+        }
+
         $this->serviceUndo->recorded($course->getEvent(), 'available', $before, ServiceUndo::none(), $by, $now);
     }
 
@@ -125,19 +134,21 @@ final readonly class RunOuts
 
         $with = $this->with($course, $itemKey, $withKey);
         $waiting = self::waitingOn($item, $this->servicePlateRepository->findOfCourse($course));
+        $asks = $this->asksOf($item);
+        $open = self::open($asks);
 
         if (null === $guestId) {
             $changed = 0;
             $needs = $this->needsOf($waiting);
 
             foreach ($waiting as $id => $plates) {
-                if (!ServiceRules::isFlagged($needs[$id] ?? GuestNeeds::none()) && self::covers($itemKey, $withKey, $plates)) {
-                    $this->apply($item, $plates, $with, true, $now, $by);
+                if (!isset($open[$id]) && !ServiceRules::isFlagged($needs[$id] ?? GuestNeeds::none()) && self::covers($itemKey, $withKey, $plates)) {
+                    $this->apply($item, $plates, $with, $asks[$id] ?? null, true, false, $now, $by);
                     ++$changed;
                 }
             }
 
-            $item->stand($withKey, $now, $by);
+            $item->stand($withKey, false, $now, $by);
 
             return $changed;
         }
@@ -145,16 +156,88 @@ final readonly class RunOuts
         $plates = $waiting[$guestId] ?? null;
 
         if (null === $plates) {
-            $this->chooseAgain($item, $guestId, $with, $now, $by);
+            $this->chooseAgain($item, $guestId, $with, $asks[$guestId] ?? null, false, $now, $by);
 
             return 1;
         }
 
         $guest = $plates[0]->getGuest();
         $this->requireFor($course, $guest, $itemKey, $withKey, $plates);
-        $this->apply($item, $plates, $with, false, $now, $by);
+        $this->apply($item, $plates, $with, $asks[$guestId] ?? null, false, false, $now, $by);
 
         return 1;
+    }
+
+    /** @return int the guests it asked: with no guest, every guest waiting who isn't asked yet, flagged guests too, and the ask stands */
+    public function ask(MenuCourse $course, string $itemKey, ?string $guestId, DateTimeImmutable $now, User $by): int
+    {
+        $item = $this->serviceItemRepository->findOneOf($course, $itemKey);
+        $record = $item?->runOut();
+
+        if (null === $item || null === $record) {
+            throw self::notRunOut();
+        }
+
+        $waiting = self::waitingOn($item, $this->servicePlateRepository->findOfCourse($course));
+        $asks = $this->asksOf($item);
+        $open = self::open($asks);
+        $runOutAt = new DateTimeImmutable($record['at']);
+
+        if (null !== $guestId) {
+            $plates = $waiting[$guestId] ?? null;
+
+            if (null === $plates || isset($open[$guestId])) {
+                throw $this->invalid('guest', 'service.ask_guest_invalid');
+            }
+
+            $this->askGuest($item, $plates[0]->getGuest(), $asks[$guestId] ?? null, $runOutAt, $now, $by);
+
+            return 1;
+        }
+
+        $asked = 0;
+
+        foreach ($waiting as $id => $plates) {
+            if (!isset($open[$id])) {
+                $this->askGuest($item, $plates[0]->getGuest(), $asks[$id] ?? null, $runOutAt, $now, $by);
+                ++$asked;
+            }
+        }
+
+        $before = ServiceUndo::before(items: [$item]);
+        $item->stand(null, true, $now, $by);
+        $this->serviceUndo->recorded($course->getEvent(), 'ask', $before, ServiceUndo::none(), $by, $now);
+
+        return $asked;
+    }
+
+    /** The guest's answer at their table: for a guest asked, or a change to their own answer while their plates are at To serve. */
+    public function answer(MenuCourse $course, string $itemKey, string $guestId, ?string $withKey, DateTimeImmutable $now, User $by): void
+    {
+        $item = $this->serviceItemRepository->findOneOf($course, $itemKey);
+
+        if (null === $item || ItemState::RunOut !== $item->getState()) {
+            throw self::notRunOut();
+        }
+
+        $with = $this->with($course, $itemKey, $withKey);
+        $ask = $this->asksOf($item)[$guestId] ?? null;
+        $plates = self::waitingOn($item, $this->servicePlateRepository->findOfCourse($course))[$guestId] ?? null;
+
+        if (true === $ask?->isOpen() && null !== $plates) {
+            $this->requireFor($course, $plates[0]->getGuest(), $itemKey, $withKey, $plates);
+            $this->apply($item, $plates, $with, $ask, false, true, $now, $by);
+
+            return;
+        }
+
+        $replacement = Uuid::isValid($guestId) ? $this->serviceReplacementRepository->findOneBy(['course' => $course, 'guest' => Uuid::fromString($guestId), 'itemKey' => $itemKey]) : null;
+
+        if (null === $replacement || !$replacement->isByGuest()) {
+            throw $this->invalid('guest', 'service.answer_guest_invalid');
+        }
+
+        $this->chooseAgain($item, $guestId, $with, $ask, true, $now, $by);
     }
 
     /** After every service write: a standing choice reaches each new waiter without a flag, and one it can't cover raises the alert again. */
@@ -170,22 +253,35 @@ final readonly class RunOuts
 
         foreach ($items as $item) {
             $waiting = self::waitingOn($item, $plates);
+            $asks = $this->asksOf($item);
+            $open = self::open($asks);
             $standing = $item->getStanding();
             $by = null === $standing ? null : $this->entityManager->find(User::class, Uuid::fromString($standing['by']));
+            $record = $item->runOut();
 
-            if (null !== $standing && null !== $by && [] !== $waiting) {
+            if (null !== $standing && null !== $by && null !== $record && $standing['ask']) {
+                foreach ($waiting as $id => $theirs) {
+                    if (!isset($open[$id])) {
+                        $open[$id] = $this->askGuest($item, $theirs[0]->getGuest(), $asks[$id] ?? null, new DateTimeImmutable($record['at']), $now, $by);
+                    }
+                }
+            } elseif (null !== $standing && null !== $by && [] !== $waiting) {
                 $with = $this->with($item->getCourse(), $item->getItemKey(), $standing['with']);
                 $needs = $this->needsOf($waiting);
 
                 foreach ($waiting as $id => $theirs) {
-                    if (!ServiceRules::isFlagged($needs[$id] ?? GuestNeeds::none()) && self::covers($item->getItemKey(), $standing['with'], $theirs)) {
-                        $this->apply($item, $theirs, $with, true, $now, $by);
+                    if (!isset($open[$id]) && !ServiceRules::isFlagged($needs[$id] ?? GuestNeeds::none()) && self::covers($item->getItemKey(), $standing['with'], $theirs)) {
+                        $this->apply($item, $theirs, $with, $asks[$id] ?? null, true, false, $now, $by);
                         unset($waiting[$id]);
                     }
                 }
             }
 
-            $item->waiting(Vec\map(Vec\keys($waiting), static fn (int|string $id): string => (string) $id), $now);
+            $item->waiting(
+                Vec\map(Vec\keys($waiting), static fn (int|string $id): string => (string) $id),
+                Vec\map(Vec\keys($open), static fn (int|string $id): string => (string) $id),
+                $now,
+            );
         }
     }
 
@@ -224,9 +320,10 @@ final readonly class RunOuts
         $seats = self::seats($this->servingTables->of($event));
         $platesOf = Dict\group_by(Vec\filter($plates, static fn (ServicePlate $plate): bool => PlateStage::Served !== $plate->getStage()), static fn (ServicePlate $plate): string => $plate->getGuest()->getId()->toRfc4122());
         $standing = $item->getStanding();
+        $asks = self::open($this->asksOf($item));
         $covers = static fn (?string $withKey): int => Iter\count(Dict\filter_with_key(
             $waiting,
-            static fn (string $id, array $theirs): bool => !ServiceRules::isFlagged($needs[$id] ?? GuestNeeds::none()) && self::covers($itemKey, $withKey, $theirs),
+            static fn (string $id, array $theirs): bool => !isset($asks[$id]) && !ServiceRules::isFlagged($needs[$id] ?? GuestNeeds::none()) && self::covers($itemKey, $withKey, $theirs),
         ));
         $guestRow = static function (Guest $guest) use ($needs, $seats, $platesOf, $choices, $contains): array {
             $id = $guest->getId()->toRfc4122();
@@ -243,16 +340,19 @@ final readonly class RunOuts
                 'refused' => Dict\filter_nulls(Dict\from_entries(Vec\map($choices, static fn (array $one): array => [$one['key'], self::refusedBy($guestNeeds, $contains[$one['key']] ?? null)]))),
             ];
         };
-        $rows = Vec\map(Vec\values($waiting), static function (array $theirs) use ($guestRow, $itemKey): array {
+        $rows = Vec\map(Vec\values($waiting), static function (array $theirs) use ($guestRow, $itemKey, $asks): array {
             $order = Iter\search($theirs, static fn (ServicePlate $plate): bool => $plate->isOrder());
+            $guest = $theirs[0]->getGuest();
 
-            return [...$guestRow($theirs[0]->getGuest()), 'emptied' => null !== $order && Iter\count($order->getItems()) <= 1 && Iter\contains(Vec\map($order->getItems(), static fn (array $one): string => $one['key']), $itemKey)];
+            return [...$guestRow($guest), 'askedAt' => ($asks[$guest->getId()->toRfc4122()] ?? null)?->getAskedAt()->format(\DATE_RFC3339_EXTENDED), 'emptied' => null !== $order && Iter\count($order->getItems()) <= 1 && Iter\contains(Vec\map($order->getItems(), static fn (array $one): string => $one['key']), $itemKey)];
         });
 
         return [
             'item' => ['key' => $itemKey, 'name' => $mine['name'] ?? null, 'course' => ['id' => $course->getId()->toRfc4122(), 'name' => $course->getName()], 'station' => null === $mine ? null : $stops[$mine['stop']] ?? null],
             'runOut' => ['at' => $record['at'], 'by' => $userName($record['by'])],
-            'standing' => null === $standing ? null : ['with' => $standing['with'], 'at' => $standing['at'], 'by' => $userName($standing['by'])],
+            'standing' => null === $standing ? null : ['with' => $standing['with'], 'ask' => $standing['ask'], 'at' => $standing['at'], 'by' => $userName($standing['by'])],
+            'ask' => ['covers' => Iter\count(Vec\filter(Vec\keys($waiting), static fn (int|string $id): bool => !isset($asks[(string) $id])))],
+            'asking' => $this->asking($item, $waiting),
             'choices' => Vec\map($choices, static fn (array $one): array => ['key' => $one['key'], 'name' => $one['name'], 'covers' => $covers($one['key'])]),
             'without' => ['covers' => $covers(null)],
             'waiting' => Vec\sort_by($rows, static fn (array $row): array => [ServiceRules::isFlagged($needs[$row['guestId']] ?? GuestNeeds::none()) ? 0 : 1, $seats[$row['guestId']]['order'] ?? \PHP_INT_MAX]),
@@ -266,6 +366,7 @@ final readonly class RunOuts
                         'with' => $one->getWithKey(),
                         'withName' => $one->getWithName(),
                         'bulk' => $one->isBulk(),
+                        'byGuest' => $one->isByGuest(),
                         'at' => $one->getAt()->format(\DATE_RFC3339_EXTENDED),
                         'by' => $userName($one->getBy()?->getId()->toRfc4122()),
                         'canChoose' => Iter\count($changed) === Iter\count($one->getPlates()) && Iter\all($changed, static fn (ServicePlate $plate): bool => PlateStage::ToServe === $plate->getStage() && null === $plate->getTray()),
@@ -275,7 +376,7 @@ final readonly class RunOuts
         ];
     }
 
-    /** @return array<string, list<array{item: string, with: ?string, withName: ?string, at: string, by: ?string}>> by guest id */
+    /** @return array<string, list<array{item: string, with: ?string, withName: ?string, at: string, by: ?string, byGuest: bool, plates: list<string>}>> by guest id */
     public function replacementsOf(MenuCourse $course): array
     {
         return Dict\map(
@@ -286,6 +387,8 @@ final readonly class RunOuts
                 'withName' => $one->getWithName(),
                 'at' => $one->getAt()->format(\DATE_RFC3339_EXTENDED),
                 'by' => $one->getBy()?->getId()->toRfc4122(),
+                'byGuest' => $one->isByGuest(),
+                'plates' => $one->getPlates(),
             ]),
         );
     }
@@ -375,7 +478,7 @@ final readonly class RunOuts
 
     /** @param list<ServicePlate> $plates
      *  @param ?Item $with */
-    private function apply(ServiceItem $item, array $plates, ?array $with, bool $bulk, DateTimeImmutable $now, User $by): void
+    private function apply(ServiceItem $item, array $plates, ?array $with, ?ServiceAsk $ask, bool $bulk, bool $byGuest, DateTimeImmutable $now, User $by): void
     {
         $itemKey = $item->getItemKey();
         $before = ServiceUndo::before(plates: $plates);
@@ -391,13 +494,19 @@ final readonly class RunOuts
             }
         }
 
+        $ended = $byGuest ? AskEnd::Answered : AskEnd::LeadChose;
+
+        if (null !== $ask && $ended !== $ask->getEnded()) {
+            $ask->end($ended, $now);
+        }
+
         $guest = $plates[0]->getGuest();
-        $this->record($item->getCourse(), $guest, $itemKey, $with, $kept, $bulk, $now, $by);
-        $this->serviceUndo->recorded($item->getEvent(), 'replace', $before, ServiceUndo::none(), $by, $now);
+        $this->record($item->getCourse(), $guest, $itemKey, $with, $kept, $bulk, $byGuest, $now, $by);
+        $this->serviceUndo->recorded($item->getEvent(), $byGuest ? 'answer' : 'replace', $before, ServiceUndo::none(), $by, $now);
     }
 
     /** @param ?Item $with for a guest already changed, while every plate it changed is still at To serve */
-    private function chooseAgain(ServiceItem $item, string $guestId, ?array $with, DateTimeImmutable $now, User $by): void
+    private function chooseAgain(ServiceItem $item, string $guestId, ?array $with, ?ServiceAsk $ask, bool $byGuest, DateTimeImmutable $now, User $by): void
     {
         $itemKey = $item->getItemKey();
         $course = $item->getCourse();
@@ -424,22 +533,118 @@ final readonly class RunOuts
         }
 
         $this->requireFor($course, $replacement->getGuest(), $itemKey, $with['key'] ?? null, $plates);
-        $this->apply($item, $plates, $with, false, $now, $by);
+        $this->apply($item, $plates, $with, $ask, false, $byGuest, $now, $by);
     }
 
     /** @param list<string> $plates
      *  @param ?Item $with */
-    private function record(MenuCourse $course, Guest $guest, string $itemKey, ?array $with, array $plates, bool $bulk, DateTimeImmutable $now, User $by): void
+    private function record(MenuCourse $course, Guest $guest, string $itemKey, ?array $with, array $plates, bool $bulk, bool $byGuest, DateTimeImmutable $now, User $by): void
     {
         $kept = $this->serviceReplacementRepository->findOneBy(['course' => $course, 'guest' => $guest, 'itemKey' => $itemKey]);
 
         if (null !== $kept) {
-            $kept->chooseAgain($with['key'] ?? null, $with['name'] ?? null, $plates, $now, $by);
+            $kept->chooseAgain($with['key'] ?? null, $with['name'] ?? null, $plates, $byGuest, $now, $by);
 
             return;
         }
 
-        $this->entityManager->persist(new ServiceReplacement($course, $guest, $itemKey, $with['key'] ?? null, $with['name'] ?? null, $plates, $bulk, $now, $by));
+        $this->entityManager->persist(new ServiceReplacement($course, $guest, $itemKey, $with['key'] ?? null, $with['name'] ?? null, $plates, $bulk, $byGuest, $now, $by));
+    }
+
+    /** @return array<string, ServiceAsk> the item's asks since it last ran out, ended ones too, by guest id */
+    private function asksOf(ServiceItem $item): array
+    {
+        $record = $item->runOut();
+        $asks = null === $record ? [] : $this->serviceAskRepository->findOfRunOut($item, new DateTimeImmutable($record['at']));
+
+        return Dict\from_entries(Vec\map($asks, static fn (ServiceAsk $ask): array => [$ask->getGuest()->getId()->toRfc4122(), $ask]));
+    }
+
+    /** @param array<string, ServiceAsk> $asks
+     *  @return array<string, ServiceAsk> */
+    private static function open(array $asks): array
+    {
+        return Dict\filter($asks, static fn (ServiceAsk $ask): bool => $ask->isOpen());
+    }
+
+    private function askGuest(ServiceItem $item, Guest $guest, ?ServiceAsk $ended, DateTimeImmutable $runOutAt, DateTimeImmutable $now, User $by): ServiceAsk
+    {
+        if (null !== $ended) {
+            $ended->reopen($now, $by);
+
+            return $ended;
+        }
+
+        $ask = new ServiceAsk($item, $guest, $runOutAt, $now, $by);
+        $this->entityManager->persist($ask);
+
+        return $ask;
+    }
+
+    /**
+     * @param array<string, list<ServicePlate>> $waiting
+     *
+     * @return ?array{chosen: int, asked: int} while anyone waiting on the item is asked: everyone asked about it since it last ran out, less those a person then chose for, and those of them who answered
+     */
+    public function asking(ServiceItem $item, array $waiting): ?array
+    {
+        $record = $item->runOut();
+
+        if (null === $record) {
+            return null;
+        }
+
+        $asks = $this->serviceAskRepository->findOfRunOut($item, new DateTimeImmutable($record['at']));
+
+        if (!Iter\any($asks, static fn (ServiceAsk $ask): bool => $ask->isOpen() && isset($waiting[$ask->getGuest()->getId()->toRfc4122()]))) {
+            return null;
+        }
+
+        $counted = Vec\filter($asks, static fn (ServiceAsk $ask): bool => AskEnd::LeadChose !== $ask->getEnded());
+
+        return ['chosen' => Iter\count(Vec\filter($counted, static fn (ServiceAsk $ask): bool => AskEnd::Answered === $ask->getEnded())), 'asked' => Iter\count($counted)];
+    }
+
+    /** @return list<array<string, mixed>> the item's asks since it last ran out, or in its last run out once it is available again, each with what Choose for {name} would offer the guest */
+    public function asksRead(ServiceItem $item): array
+    {
+        $last = $item->getRunOuts()[Iter\count($item->getRunOuts()) - 1] ?? null;
+        $asks = null === $last ? [] : $this->serviceAskRepository->findOfRunOut($item, new DateTimeImmutable($last['at']));
+
+        if ([] === $asks) {
+            return [];
+        }
+
+        $course = $item->getCourse();
+        $itemKey = $item->getItemKey();
+        $states = Dict\from_entries(Vec\map($this->serviceItemRepository->findOfCourse($course), static fn (ServiceItem $one): array => [$one->getItemKey(), $one->getState()]));
+        $entry = Iter\search($this->servingStations->of($course->getEvent())['courses'], static fn (array $one): bool => $one['course']->getId()->equals($course->getId()));
+        $choices = Vec\filter(Vec\map($entry['items'] ?? [], static fn (array $one): string => $one['key']), static fn (string $key): bool => $key !== $itemKey && ItemState::RunOut !== ($states[$key] ?? ItemState::Ready));
+        $platesOf = Dict\group_by(
+            Vec\filter($this->servicePlateRepository->findOfCourse($course), static fn (ServicePlate $plate): bool => PlateStage::Served !== $plate->getStage()),
+            static fn (ServicePlate $plate): string => $plate->getGuest()->getId()->toRfc4122(),
+        );
+        $needs = $this->guestNeedsRecord->of(Vec\map($asks, static fn (ServiceAsk $ask): Guest => $ask->getGuest()));
+        $contains = $this->itemContains->of($course);
+
+        return Vec\map($asks, static function (ServiceAsk $ask) use ($itemKey, $choices, $platesOf, $needs, $contains): array {
+            $id = $ask->getGuest()->getId()->toRfc4122();
+            $theirs = $platesOf[$id] ?? [];
+            $order = Iter\search($theirs, static fn (ServicePlate $plate): bool => $plate->isOrder());
+            $guestNeeds = $needs[$id] ?? GuestNeeds::none();
+            $orderKeys = null === $order ? [] : Vec\map($order->getItems(), static fn (array $one): string => $one['key']);
+
+            return [
+                'guestId' => $id,
+                'at' => $ask->getAskedAt()->format(\DATE_RFC3339_EXTENDED),
+                'by' => $ask->getAskedBy()?->getId()->toRfc4122(),
+                'endedAt' => $ask->getEndedAt()?->format(\DATE_RFC3339_EXTENDED),
+                'ended' => $ask->getEnded()?->value,
+                'has' => Vec\unique(Vec\flat_map($theirs, static fn (ServicePlate $plate): array => Vec\map($plate->getItems(), static fn (array $one): string => $one['key']))),
+                'refused' => Dict\filter_nulls(Dict\from_entries(Vec\map($choices, static fn (string $key): array => [$key, self::refusedBy($guestNeeds, $contains[$key] ?? null)]))),
+                'emptied' => [$itemKey] === $orderKeys,
+            ];
+        });
     }
 
     /** @param array<string, list<ServicePlate>> $waiting

@@ -119,6 +119,7 @@ export function Field({
   errorActions,
   errorAnswer,
   refusal = null,
+  errorAside = false,
   help,
   helpAnswer,
   helpInHint = false,
@@ -135,6 +136,8 @@ export function Field({
   errorAnswer?: unknown;
   /** The server's refusal the error says: each new one brings the error wholly into sight above the keys (sc-149434). */
   refusal?: object | null | undefined;
+  /** The caller draws the error's line elsewhere, as a `FieldError`; the control is still refused by it and says it (sc-138190). */
+  errorAside?: boolean;
   help?: string | readonly string[] | undefined;
   /** What a tap set for the help to answer it, where the tap's button went: its first line takes focus (sc-11173). */
   helpAnswer?: unknown;
@@ -152,6 +155,7 @@ export function Field({
   const invalidNameID = useId();
   const { t } = useTranslation();
   const { read: helpRead } = useFocusOnAnswer<TextHandle>(helpAnswer);
+  const errorUnder = errorAside ? null : error;
   const helpLines = typeof help === 'string' ? [help] : (help ?? []);
   const watch = useFocusedFieldWatch(field);
 
@@ -185,14 +189,14 @@ export function Field({
         {error == null ? label : withInvalid(label, t('forms.invalid'))}
       </UnseenName>
       <FieldLabel value={{ labelID, line: error, invalidNameID }}>{children}</FieldLabel>
-      {(error != null || helpLines.length > 0) && (
+      {(errorUnder != null || helpLines.length > 0) && (
         <View
           style={styles.field}
           importantForAccessibility={linesQuiet ? 'no-hide-descendants' : 'auto'}
         >
-          {error != null && (
+          {errorUnder != null && (
             <AnswerInView answer={refusal}>
-              <FieldError message={error} actions={errorActions} answer={errorAnswer} />
+              <FieldError message={errorUnder} actions={errorActions} answer={errorAnswer} />
             </AnswerInView>
           )}
           {helpLines.map((line, index) => (

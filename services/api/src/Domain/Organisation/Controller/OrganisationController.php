@@ -97,9 +97,11 @@ final readonly class OrganisationController
             'name' => Type\string(),
             'countryCode' => Type\string(),
             'timezone' => Type\optional(Type\string()),
+            // The effective date of the Terms Ready to create it? showed over its button (sc-150522).
+            'termsAccepted' => Type\optional(Type\nullable(Type\string())),
         ]), ['countryCode' => 'validation.country_invalid']);
 
-        $organisation = $this->organisationCreator->create($user, $body['name'], $body['countryCode'], $body['timezone'] ?? '');
+        $organisation = $this->organisationCreator->create($user, $body['name'], $body['countryCode'], $body['timezone'] ?? '', $body['termsAccepted'] ?? null);
         $membership = $this->membershipRepository->findActive($user, $organisation->getId())
             ?? throw new LogicException('A created organisation has its creator as a member.');
 

@@ -45,6 +45,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ServiceSteps implements ArrivalFollowerInterface
@@ -168,6 +169,35 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             $this->requireOnCourse($course, $itemKey);
 
             return $this->runOuts->replace($course, $itemKey, $with, $guestId, $now, $by);
+        });
+    }
+
+    /** Guests asked at their tables what they have instead (sc-59426): one guest, or every guest waiting who isn't asked yet, and the ask stands. */
+    public function ask(MenuCourse $course, string $itemKey, ?string $guestId, Grants $grants, User $by): int
+    {
+        $grants->require(Permission::ServiceManage);
+
+        return $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $itemKey, $guestId, $by): int {
+            $this->requireOnCourse($course, $itemKey);
+
+            return $this->runOuts->ask($course, $itemKey, $guestId, $now, $by);
+        });
+    }
+
+    /** A guest's answer at their table, or a change to it: a write at the guest's table (sc-4002). */
+    public function answer(MenuCourse $course, string $itemKey, string $guestId, ?string $with, Grants $grants, User $by): void
+    {
+        $guest = Uuid::isValid($guestId) ? $this->entityManager->find(Guest::class, Uuid::fromString($guestId)) : null;
+        $table = null === $guest || !$guest->getEvent()->getId()->equals($course->getEvent()->getId()) ? null : $this->servingTables->ofGuest($course->getEvent(), $guest);
+        $this->serviceTables->requireYours($grants, $by, $table?->section);
+
+        if (null === $table) {
+            throw $this->invalid('guest', 'service.answer_guest_invalid');
+        }
+
+        $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $itemKey, $guestId, $with, $by): void {
+            $this->requireOnCourse($course, $itemKey);
+            $this->runOuts->answer($course, $itemKey, $guestId, $with, $now, $by);
         });
     }
 

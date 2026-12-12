@@ -138,7 +138,7 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   noMatch: ['no match', 'Olu, Clear search and group'],
   notSureYet: ['Not sure yet and no reply', 'Each with their reply in words'],
   tables: ['Tables', 'The cards'],
-  tablesPicked: ['Tables, picked', 'Table 8 lit'],
+  tablesPicked: ['Tables, picked', 'The tables with room lit'],
   list: ['List', 'With space first'],
   listOpen: ['List, a table opened', 'Table 8’s chairs, Seat here'],
   listSwap: ['List, Swap', 'Table 4 opened, Swap on each taken seat'],

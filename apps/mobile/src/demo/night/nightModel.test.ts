@@ -23,6 +23,8 @@ import {
   expectedStarts,
   fitsDay,
   afterChange,
+  goneLandsOn,
+  goneOn,
   danceStarted,
   nightAt,
   orderOf,
@@ -393,6 +395,8 @@ describe('Move on the night (sc-3894)', () => {
       'move_gone_next',
       'move_gone',
       'move_none_left',
+      'move_deleted_next',
+      'move_deleted',
       'move_offline_next',
       'move_offline',
       'move_collision',
@@ -431,6 +435,26 @@ describe('Move on the night (sc-3894)', () => {
   it('leaves Cake cutting no place once the band’s first set starts early, its panel still open', () => {
     expect(placesFor(slotsOf(track('move_none_left')), 'cake')).toEqual([]);
     expect(hall('move_none_left').later.map((row) => row.item.id)).toContain('cake');
+  });
+
+  it('keeps Move open on Cake cutting once it is deleted, leaving to the band’s first set', () => {
+    const start = nightAt('move_deleted');
+    expect(start.moving?.gone).toEqual({ title: 'Cake cutting', back: 'set' });
+    expect(hall('move_deleted').later.map((row) => row.item.id)).not.toContain('cake');
+    expect(nightAt('move_deleted_next').deletedNext).toBe(true);
+    const last = track('move_places');
+    expect(goneOn(last, 'lastSong').back).toBe('dancing');
+  });
+
+  it('leaves a deleted item’s Move on Later’s heading when no Later row is left to land on', () => {
+    const view = hall('move_deleted');
+    const later = view.later.map((row) => row.item.id);
+    expect(goneLandsOn(view.later, 'set')).toBe('set');
+    expect(later).toContain('set');
+    expect(view.next).not.toBeNull();
+    expect(goneLandsOn(view.later, view.next?.item.id ?? '')).toBeNull();
+    expect(goneLandsOn(view.later, null)).toBeNull();
+    expect(goneLandsOn([], 'set')).toBeNull();
   });
 
   it('shows the offline line on the list, and moves nothing', () => {

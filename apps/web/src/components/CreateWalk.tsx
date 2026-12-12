@@ -45,6 +45,7 @@ import {
 import { Glyph } from './Glyph.tsx';
 import { LayersContext, useLayer } from '../layers.ts';
 import { Notice } from './Notice.tsx';
+import { TermsLine } from './TermsLine.tsx';
 import { Ask } from './SettingsParts.tsx';
 import './createWalk.css';
 
@@ -52,6 +53,8 @@ interface WalkProps<Made> {
   start: Walk;
   email: string;
   currencies: Currencies | null;
+  /** The effective date of the Terms in force, whose line step 3 shows over Create organisation; null shows none (sc-150522). */
+  terms: string | null;
   create: (walk: Walk) => Promise<WalkAnswer<Made>>;
   onClose: () => void;
   onCreated: (made: Made) => void;
@@ -64,7 +67,15 @@ export function CreateWalk<Made>(props: WalkProps<Made>) {
   return host == null ? null : createPortal(<Panel {...props} />, host);
 }
 
-function Panel<Made>({ start, email, currencies, create, onClose, onCreated }: WalkProps<Made>) {
+function Panel<Made>({
+  start,
+  email,
+  currencies,
+  terms,
+  create,
+  onClose,
+  onCreated,
+}: WalkProps<Made>) {
   const { t } = useTranslation();
   const id = useId();
   const language = currentLocale();
@@ -273,6 +284,7 @@ function Panel<Made>({ start, email, currencies, create, onClose, onCreated }: W
 
   const refusalId = `${id}-refusal`;
   const limited = newOrganisationLimit(walk.lifts, locale, t).body;
+  const termsShown = walk.step === 3 && terms != null;
 
   return (
     <>
@@ -388,7 +400,8 @@ function Panel<Made>({ start, email, currencies, create, onClose, onCreated }: W
               </>
             )}
           </div>
-          <div className="cw-foot">
+          <div className={termsShown ? 'cw-foot tf-foot' : 'cw-foot'}>
+            {termsShown && <TermsLine id={`${id}-terms`} organisation={walk.name.trim()} />}
             {walk.step === 1 ? (
               <button type="button" className="cw-button" onClick={goOn}>
                 {t('createOrganisation.continue')}
@@ -422,6 +435,7 @@ function Panel<Made>({ start, email, currencies, create, onClose, onCreated }: W
                       ref={createButton}
                       type="button"
                       className="cw-button"
+                      aria-describedby={termsShown ? `${id}-terms` : undefined}
                       onClick={createIt}
                     >
                       {t('createOrganisation.create')}

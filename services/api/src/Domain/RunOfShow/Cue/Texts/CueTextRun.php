@@ -198,13 +198,15 @@ final readonly class CueTextRun
     private function later(CueTextNumber $number, ScheduleItem $item, bool $farEnough): CueText
     {
         if (!$farEnough) {
-            return CueText::tooClose($number, $item, $this->clock->now());
+            return CueText::withoutText($number, $item, $this->clock->now());
         }
 
         try {
             $hold = $this->usageMeter->reserve($number->getLink()->getEvent()->getOrganisation()->getId(), $this->cueTextUses->text($number->getChannel() ?? GuestChannel::Texts, $number->getCountryCode()), untilDue: true);
-        } catch (ReservationRefused|Unpriced) {
+        } catch (ReservationRefused) {
             return new CueText($number, $item, null);
+        } catch (Unpriced) {
+            return CueText::withoutText($number, $item, $this->clock->now());
         }
 
         return new CueText($number, $item, $hold->reservationId);

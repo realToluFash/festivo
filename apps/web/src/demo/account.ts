@@ -171,10 +171,10 @@ export const CHANNEL_WORDS: Record<
 };
 
 export const HOME_ZONE: ZoneRow = {
-  id: 'Africa/Lagos',
-  city: 'Lagos',
-  country: 'Nigeria',
-  offset: '+01:00',
+  id: 'Europe/London',
+  city: 'London',
+  country: 'United Kingdom',
+  offset: '+00:00',
 };
 
 /** The app's sample of zones, offsets as they stand in November. */
@@ -201,9 +201,9 @@ export const ZONES: readonly ZoneRow[] = [
     aliases: ['Calcutta'],
     formerName: 'Calcutta',
   },
-  HOME_ZONE,
+  { id: 'Africa/Lagos', city: 'Lagos', country: 'Nigeria', offset: '+01:00' },
   { id: 'Europe/Lisbon', city: 'Lisbon', country: 'Portugal', offset: '+00:00' },
-  { id: 'Europe/London', city: 'London', country: 'United Kingdom', offset: '+00:00' },
+  HOME_ZONE,
   { id: 'America/Los_Angeles', city: 'Los Angeles', country: 'United States', offset: '-08:00' },
   { id: 'Africa/Luanda', city: 'Luanda', country: 'Angola', offset: '+01:00' },
   { id: 'Europe/Madrid', city: 'Madrid', country: 'Spain', offset: '+01:00' },

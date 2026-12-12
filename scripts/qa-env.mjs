@@ -153,6 +153,8 @@ export function stackConfig(
   const app = {
     EXPO_PUBLIC_API_URL: urls.api,
     EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    // The app's Terms link opens the stack's own web client (sc-150522).
+    EXPO_PUBLIC_WEB_URL: `${HOST}:${ports.WEB_PORT}`,
     EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
@@ -610,6 +612,7 @@ export function reversedPorts(ports, env = process.env) {
     'MERCURE_PORT',
     'STORAGE_PORT',
     'MAILPIT_UI_PORT',
+    'WEB_PORT',
   ];
   return [...reached.map((key) => ports[key]), ...proxyPort(env.QA_API_URL)];
 }
@@ -3343,11 +3346,29 @@ export const TALKBACK_HOLD_MS = 700;
 const TALKBACK_TAP_GAP_MS = 80;
 const TALKBACK_SWIPE_STEPS = 6;
 
-const finger = (x, y, down) => ({
+const fingerAt = (x, y, down) => ({
   emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
 });
 
-export function talkbackSteps(command, { x, y, width = 1080, height = 2400 } = {}) {
+// A landscape-native tablet held upright takes its console points in the panel's own landscape
+// frame (sc-141232). Which way it was turned is the surface rotation: 1 or 3, else 0 for none.
+export function talkbackConsoleRotation(wmSize, rotation) {
+  const size = physicalSize(wmSize);
+  if (!size || size.width <= size.height) return 0;
+  return rotation === 1 || rotation === 3 ? rotation : 0;
+}
+
+// At rotation 1 the point x,y of an upright screen `height` tall is sent as height-y, x; at 3,
+// the other way round, as y, width-x.
+export function talkbackSteps(
+  command,
+  { x, y, width = 1080, height = 2400, consoleRotation = 0 } = {},
+) {
+  const finger = (px, py, down) => {
+    if (consoleRotation === 1) return fingerAt(height - py, px, down);
+    if (consoleRotation === 3) return fingerAt(py, width - px, down);
+    return fingerAt(px, py, down);
+  };
   const middle = [Math.round(width / 2), Math.round(height / 2)];
   const swipe = (from, to) => {
     const row = Math.round(height / 2);
@@ -3397,11 +3418,15 @@ function talkback(args) {
     console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
     return;
   }
-  const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
-  const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
+  const wmSize = adbOut(tools, ['shell', 'wm', 'size']);
+  const size = physicalSize(wmSize);
+  const rotation = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input']));
+  const turned = rotation % 2 === 1;
+  const consoleRotation = talkbackConsoleRotation(wmSize, rotation);
   const steps = talkbackSteps(command, {
     x: rest[0] === undefined ? undefined : Number(rest[0]),
     y: rest[1] === undefined ? undefined : Number(rest[1]),
+    consoleRotation,
     ...(size
       ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
       : {}),

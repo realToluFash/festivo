@@ -39,6 +39,11 @@ node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the
 Once per emulator, with TalkBack off, set Advanced settings > Developer settings > Log output
 level to VERBOSE and confirm the prompt; `checks/qa7-sc147622-talkback-log-level` opens it.
 
+Expo Go has none of the app's own native modules (`apps/mobile/modules`), so there the app cannot
+tell where TalkBack's focus is and never moves it off a control that goes, such as the send
+countdown's Cancel at 0. Check where focus goes on a release build
+(`node .qa/bin/qa-env.mjs release`, with `--android` on the Mac).
+
 Maestro waits for animations to settle around a tap, so a tap during a running animation (the
 send countdown's ring) always lands after it ends. Bring the flow up to the tap that starts the
 animation, with `waitToSettleTimeoutMs: 0` on that tap and no step after it, and tap with

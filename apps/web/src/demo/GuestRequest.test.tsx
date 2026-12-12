@@ -106,7 +106,7 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
       () =>
         expect(
           screen.getByText(
-            'Erased on Monday, Oct 19 at 10:12 GMT+1. Their reply, seat and place in the counts stay.',
+            'Erased on Monday, Oct 19 at 10:12 BST. Their reply, seat and place in the counts stay.',
           ),
         ).toBeDefined(),
       { timeout: 3000 },
@@ -151,7 +151,7 @@ describe('Their data on Dr Emeka Nwosu’s details in Guests (sc-30193)', () => 
       () =>
         expect(
           within(theirData()).getByText(
-            'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 GMT+1, and only for you.',
+            'Their export is ready. It downloads once, until Tuesday, Oct 20 at 10:20 BST, and only for you.',
           ),
         ).toBeDefined(),
       { timeout: 4000 },
@@ -219,7 +219,7 @@ describe('Their data on Dr Emeka Nwosu’s details in Guests (sc-30193)', () => 
     expect(within(column).getByRole('heading', { level: 2, name: 'Erased guest' })).toBeDefined();
     expect(
       within(column).getByText(
-        'Erased on Monday, Oct 19 at 10:12 GMT+1. Their reply, seat and place in the counts stay.',
+        'Erased on Monday, Oct 19 at 10:12 BST. Their reply, seat and place in the counts stay.',
       ),
     ).toBeDefined();
     expect(within(column).queryByText('emeka.nwosu@nhs.net')).toBeNull();

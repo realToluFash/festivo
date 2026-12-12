@@ -1624,7 +1624,7 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, print: { ...ui.print, open: true } };
     case 'printA4':
     case 'printLetter': {
-      const country = state === 'printA4' ? 'NG' : 'US';
+      const country = state === 'printA4' ? 'GB' : 'US';
 
       return { ...ui, print: { ...ui.print, open: true, paper: usualPaper(country), country } };
     }

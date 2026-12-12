@@ -57,8 +57,8 @@ final readonly class ScheduledGuestMessages
                 return;
             }
 
-            // Scheduled again with every channel it was written with, whatever a Send without left out.
-            $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]' WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
+            // Scheduled again with every channel it was written with, whatever a Send without left out, and priced when it goes.
+            $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]', checked_rates = '[]' WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
             $this->moveDue($due['id'], GuestMessageDue::LATER, $state['goesAt'] ?? $this->clock->now());
         });
     }
@@ -108,14 +108,16 @@ final readonly class ScheduledGuestMessages
     /**
      * @param list<GuestChannel> $dropped   a Send without on its check (sc-114844): left out when it goes, and put back if the ten seconds are cancelled
      * @param ?DateTimeImmutable $pressedAt when Send now was pressed, on Soirely's clock as the host's page reads it (sc-134137)
+     * @param array<string, int> $rates     credits per segment its check showed, by country (sc-148721)
      */
-    public function sendNow(Event $event, GuestMessage $message, array $dropped = [], ?DateTimeImmutable $pressedAt = null): DateTimeImmutable
+    public function sendNow(Event $event, GuestMessage $message, array $dropped = [], ?DateTimeImmutable $pressedAt = null, array $rates = []): DateTimeImmutable
     {
-        return $this->connection->transactional(function () use ($event, $message, $dropped, $pressedAt): DateTimeImmutable {
+        return $this->connection->transactional(function () use ($event, $message, $dropped, $pressedAt, $rates): DateTimeImmutable {
             $due = $this->waiting($event, $message);
             $at = GuestMessageSender::unshownUntil($this->clock->now(), $pressedAt);
-            $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped WHERE id = :id', [
+            $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped, checked_rates = :rates WHERE id = :id', [
                 'dropped' => Json\encode(Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)),
+                'rates' => Json\encode($rates),
                 'id' => $message->getId()->toRfc4122(),
             ]);
             $this->moveDue($due, GuestMessageDue::COUNTDOWN, $at);
