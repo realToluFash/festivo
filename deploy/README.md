@@ -225,11 +225,12 @@ done
 ```
 
 Each stream is read on its own: in a merged view a line over 16 KiB, written while the other
-stream writes, shows in two pieces, though the shipper sent it whole. Each `check` prints the lines the record lacks and `<container>: N of N lines received; 0
-without the token`, and exits non-zero otherwise. `backup` writes nothing between its nightly runs,
-so run `"${c[@]}" restart backup` within the window: supercronic's start lines are its lines.
-Then set `AXIOM_ENABLED=false` again, deploy, and `"${c[@]}" --profile axiom-stand-in rm
---stop --force axiom-stand-in`.
+stream writes, shows in two pieces, though the shipper sent it whole. Each `check` prints the
+lines the record lacks and `<container>: N of N lines received; 0 without the token`, and exits
+non-zero otherwise. `backup` writes nothing between its nightly runs, so run
+`"${c[@]}" restart backup` within the window: supercronic's start lines are its lines. Then set
+`AXIOM_ENABLED=false` again, deploy, and
+`"${c[@]}" --profile axiom-stand-in rm --stop --force axiom-stand-in`.
 
 ## Backups
 
