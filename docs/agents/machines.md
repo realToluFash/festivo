@@ -581,6 +581,32 @@ Queue each open over the page and close with Close, Esc or a click outside.
 - Without the token the queue is shown and nothing in it can be changed. Each change is
   kept in `runs/controls.jsonl`.
 
+**Open terminal, on a live background session's page, opens the session there**, as
+`claude attach` does at the machine: the developers', the lead's and the testers' sessions,
+and the manager's drawing. What is typed goes to the session, so the owner can talk to it
+while it works, or answer what it is held on.
+
+- **It runs `claude attach` on the machine the session runs on**, in a pseudo-terminal under
+  the session's account, and the page reads its screen and writes its keys through that
+  machine's own page. The terminal is drawn by xterm.js, kept in `soirely_queue/static/`,
+  so nothing is fetched from outside.
+- **A terminal is a window on the session, about 100 MB of one, and closing it leaves the
+  session running.** It closes on **Detach**, on leaving the session's page, and when the
+  tab is hidden, and opens again when the tab is back. One the page stops reading for 20
+  seconds is closed by the machine, so a closed laptop leaves none behind. A machine keeps
+  at most four open, one for each session.
+- **Only a session that still runs is opened.** Once its worker has ended it, the page
+  offers the command that continues it in a terminal, as before. sq goes on watching an
+  open session as it does any other: it is stopped when its turn ends, at its limits, and
+  after three minutes held on a prompt nobody answers.
+- **Opening one asks for the token**, as every control does, and each is kept in
+  `runs/controls.jsonl` with the address it came from. Whoever holds the token can type
+  into a session that runs as the owner, so the token is worth what a login to the machine
+  is.
+- **The drawing is shown as a worker's session is.** Once Claude lists the drawing's
+  session, sq records it as `ux-draw`'s run, **To draw** links to its page with its steps
+  and its terminal, and its line in the run log carries the session.
+
 ## An emulator on another computer
 
 A tester's stack, bundler and worker stay on this machine; with `emulatorHost` set on its role,

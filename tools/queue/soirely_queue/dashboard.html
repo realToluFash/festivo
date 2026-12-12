@@ -355,6 +355,20 @@
       .queue-add input {
         flex: 0 1 180px;
       }
+      .terminal-panel {
+        display: grid;
+        gap: 12px;
+      }
+      #terminal {
+        height: min(560px, 70vh);
+        padding: 8px;
+        border-radius: 10px;
+        background: #121211;
+        overflow: hidden;
+      }
+      #terminal[hidden] {
+        display: none;
+      }
       button.link {
         font: inherit;
         font-size: 12px;
@@ -1028,7 +1042,17 @@
   </head>
   <body>
     <nav class="machine-nav" id="machine-nav" aria-label="Machines" hidden></nav>
-    <div class="wrap" id="session-view" hidden></div>
+    <div class="wrap" id="session-view" hidden>
+      <div id="session-head"></div>
+      <section id="terminal-section" hidden>
+        <h2>Terminal <span class="count" id="terminal-state"></span></h2>
+        <div class="panel terminal-panel">
+          <div class="login-row" id="terminal-bar"></div>
+          <div id="terminal" hidden></div>
+        </div>
+      </section>
+      <div id="session-steps"></div>
+    </div>
     <div class="wrap" id="overview">
       <header>
         <div>
@@ -2272,11 +2296,11 @@
           const attach =
             (sq.config_dir ? `CLAUDE_CONFIG_DIR=${sq.config_dir} ` : '') +
             `claude attach ${now.session}`;
-          return `<div class="owner"><b>Waits for you:</b> the session stopped to ask something. <code>${esc(attach)}</code></div>`;
+          return `<div class="owner"><b>Waits for you:</b> the session stopped to ask something. ${now.session_id ? `<a class="session" href="${esc(sessionHref(now.session_id))}">Open it here</a>, or ` : ''}<code>${esc(attach)}</code></div>`;
         }
         if (now)
           return `<div class="tags"><span class="pill good live">Drawing now</span>
-      <span class="tag">session ${esc(now.session)}</span><span class="tag">started ${since(now.at)}</span>
+      ${now.session_id ? `<a class="session" href="${esc(sessionHref(now.session_id))}">ux-draw: watch it work</a>` : `<span class="tag">session ${esc(now.session)}</span>`}<span class="tag">started ${since(now.at)}</span>
       ${tries ? `<span class="tag">try ${tries + 1} of ${sq.max_tries}</span>` : ''}</div>`;
         if (tries >= sq.max_tries)
           return `<div class="tags"><span class="pill critical">Failed ${tries} times</span>
@@ -2385,10 +2409,16 @@
       function sessionPage(d) {
         const back = `<a class="back" href="#${esc(machineHash(machine))}">← All roles</a>`;
         if (!d)
-          return `${back}<header><div><div class="eyebrow">Session</div><h1>Loading…</h1></div></header>`;
+          return [
+            `${back}<header><div><div class="eyebrow">Session</div><h1>Loading…</h1></div></header>`,
+            '',
+          ];
         if (d.notFound)
-          return `${back}<header><div><div class="eyebrow">Session</div><h1>No such session</h1></div></header>
-      <div class="empty">No worker on ${machine ? esc(machine) : 'this machine'} recorded session ${esc(sessionId)}.</div>`;
+          return [
+            `${back}<header><div><div class="eyebrow">Session</div><h1>No such session</h1></div></header>
+      <div class="empty">No worker on ${machine ? esc(machine) : 'this machine'} recorded session ${esc(sessionId)}.</div>`,
+            '',
+          ];
         const end = d.ended;
         const failed = end && (end.stopped || (end.exit != null && String(end.exit) !== '0'));
         const took = end
@@ -2459,19 +2489,23 @@
           : d.steps.length
             ? `<ol class="steps">${d.steps.map(step).join('')}</ol>`
             : `<div class="empty">Nothing in the transcript yet.</div>`;
-        return `${back}<header><div><div class="eyebrow">Session · ${esc(TITLES[d.role] || d.role)}</div>
+        return [
+          `${back}<header><div><div class="eyebrow">Session · ${esc(TITLES[d.role] || d.role)}</div>
       <h1>${esc(d.worker)}</h1></div><div class="meta">${pills.join('<span class="sep">|</span>')}</div></header>
-      <section class="panel"><dl class="facts">${facts.join('')}</dl>${resume}${report}</section>
-      <section><h2>Steps <span class="count">${d.steps.length || ''}</span></h2>${steps}</section>`;
+      <section class="panel"><dl class="facts">${facts.join('')}</dl>${resume}${report}</section>`,
+          `<section><h2>Steps <span class="count">${d.steps.length || ''}</span></h2>${steps}</section>`,
+        ];
       }
 
       function renderSession() {
         const key = JSON.stringify([session, sessionFailing]);
         if (key === sessionShown) return;
         sessionShown = key;
-        const view = document.getElementById('session-view');
         const following = innerHeight + scrollY >= document.body.scrollHeight - 80;
-        view.innerHTML = sessionPage(session);
+        const [head, steps] = sessionPage(session);
+        document.getElementById('session-head').innerHTML = head;
+        document.getElementById('session-steps').innerHTML = steps;
+        drawTerminal();
         if (session && session.worker) document.title = `${session.worker} · session`;
         if (following && session && session.live) scrollTo(0, document.body.scrollHeight);
       }
@@ -2492,6 +2526,181 @@
         renderSession();
       }
 
+      // A live background session in a terminal: `claude attach` on the machine it runs on,
+      // its screen read and its keys written through this page. It is only a window on the
+      // session, so it is closed whenever nobody looks: on Detach, on leaving the session
+      // or the tab, and by the server once the page stops reading.
+      let terminal = null,
+        terminalSaid = '',
+        xtermLoaded = null;
+
+      function loadXterm() {
+        if (xtermLoaded) return xtermLoaded;
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'static/xterm/xterm.css';
+        document.head.appendChild(css);
+        const script = (src) =>
+          new Promise((resolve, reject) => {
+            const tag = document.createElement('script');
+            tag.src = src;
+            tag.onload = resolve;
+            tag.onerror = () => reject(new Error(`${src} did not load`));
+            document.head.appendChild(tag);
+          });
+        xtermLoaded = script('static/xterm/xterm.js')
+          .then(() => script('static/xterm/addon-fit.js'))
+          .catch((error) => {
+            xtermLoaded = null;
+            throw error;
+          });
+        return xtermLoaded;
+      }
+
+      function drawTerminal() {
+        const section = document.getElementById('terminal-section');
+        const mine = terminal && terminal.session === sessionId;
+        section.hidden = !(mine || (session && session.attach));
+        if (section.hidden) return;
+        document.getElementById('terminal').hidden = !mine;
+        document.getElementById('terminal-state').textContent = mine
+          ? terminal.state === 'open'
+            ? 'attached: what you type goes to the session'
+            : 'attaching…'
+          : 'detached';
+        const bits = [];
+        if (mine)
+          bits.push(`<button class="copy quiet" type="button" data-terminal="detach">Detach</button>
+      <span class="role-title">Detaching closes this window on the session and frees its memory; the session goes on. It detaches by itself when you leave this page or tab.</span>`);
+        else if (controlsOn)
+          bits.push(`<button class="copy" type="button" data-terminal="attach">Open terminal</button>
+      <span class="role-title">Opens the live session here, as <code>claude attach</code> does: chat with it, or answer what it is waiting on.</span>`);
+        else
+          bits.push(
+            `<span class="role-title">Controls are off on this page, so the session can be watched but not opened.</span>`,
+          );
+        if (terminalSaid && !mine)
+          bits.push(`<span class="control-said fail">${esc(terminalSaid)}</span>`);
+        document.getElementById('terminal-bar').innerHTML = bits.join('');
+      }
+
+      async function attachTerminal() {
+        if (terminal || !sessionId) return;
+        const t = (terminal = { session: sessionId, m: machine || '', state: 'opening', after: 0 });
+        t.typed = '';
+        terminalSaid = '';
+        drawTerminal();
+        try {
+          await loadXterm();
+          if (t !== terminal) return;
+          t.xterm = new Terminal({
+            fontSize: 13,
+            scrollback: 3000,
+            cursorBlink: true,
+            theme: { background: '#121211', foreground: '#f0efec' },
+          });
+          t.fit = new FitAddon.FitAddon();
+          t.xterm.loadAddon(t.fit);
+          t.xterm.open(document.getElementById('terminal'));
+          t.fit.fit();
+          const opened = await postJSON('terminal/open', {
+            machine: t.m,
+            session: t.session,
+            cols: t.xterm.cols,
+            rows: t.xterm.rows,
+          });
+          if (t !== terminal) return closeTerminal(t.m, opened.id);
+          t.id = opened.id;
+          t.state = 'open';
+          t.xterm.onData((typed) => typeTerminal(t, typed));
+          t.xterm.onResize(({ cols, rows }) => {
+            postJSON('terminal/resize', { machine: t.m, id: t.id, cols, rows }).catch(() => {});
+          });
+          t.xterm.focus();
+          drawTerminal();
+          readTerminal(t);
+        } catch (error) {
+          if (t === terminal) detachTerminal(error.message);
+        }
+      }
+
+      async function readTerminal(t) {
+        while (t === terminal) {
+          let got;
+          try {
+            got = await postJSON('terminal/read', { machine: t.m, id: t.id, after: t.after });
+          } catch (error) {
+            if (t === terminal) detachTerminal(error.message);
+            return;
+          }
+          if (t !== terminal) return;
+          if (got.data) t.xterm.write(Uint8Array.from(atob(got.data), (c) => c.charCodeAt(0)));
+          t.after = got.next;
+          if (got.ended) return detachTerminal('The session closed the terminal.');
+        }
+      }
+
+      // One write at a time, in the order typed; what is typed meanwhile goes with the next.
+      async function typeTerminal(t, typed) {
+        t.typed += typed;
+        if (t.sending) return;
+        t.sending = true;
+        while (t === terminal && t.typed) {
+          const data = t.typed.slice(0, 8000);
+          t.typed = t.typed.slice(data.length);
+          try {
+            await postJSON('terminal/write', { machine: t.m, id: t.id, data });
+          } catch (error) {
+            if (t === terminal) detachTerminal(error.message);
+          }
+        }
+        t.sending = false;
+      }
+
+      function closeTerminal(m, id) {
+        if (!id) return;
+        fetch('terminal/close', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ machine: m, id }),
+          keepalive: true,
+        }).catch(() => {});
+      }
+
+      function detachTerminal(said) {
+        const t = terminal;
+        if (!t) return;
+        terminal = null;
+        terminalSaid = said || '';
+        closeTerminal(t.m, t.id);
+        if (t.xterm) t.xterm.dispose();
+        document.getElementById('terminal').innerHTML = '';
+        drawTerminal();
+      }
+
+      document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-terminal]');
+        if (!button) return;
+        if (button.dataset.terminal === 'attach') attachTerminal();
+        else detachTerminal();
+      });
+      window.addEventListener('resize', () => {
+        if (terminal && terminal.fit && terminal.state === 'open') terminal.fit.fit();
+      });
+      // Back on the tab, the terminal that was closed for leaving it opens again.
+      let terminalAway = null;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && terminal) {
+          terminalAway = terminal.session;
+          detachTerminal();
+        } else if (!document.hidden && terminalAway) {
+          const session = terminalAway;
+          terminalAway = null;
+          if (session === sessionId && !terminal) attachTerminal();
+        }
+      });
+      window.addEventListener('pagehide', () => detachTerminal());
+
       function route() {
         const asked = new URLSearchParams(location.hash.slice(1));
         const shown = asked.get('machine') || null;
@@ -2507,6 +2716,8 @@
           drawQueue();
           peerError = null;
           failing = false;
+          detachTerminal();
+          terminalAway = null;
           sessionId = null;
           document.getElementById('machine').textContent = machine || localName || 'Loading…';
           document.getElementById('overview').classList.add('waiting');
@@ -2514,6 +2725,8 @@
           refresh();
         }
         if (next !== sessionId) {
+          detachTerminal();
+          terminalAway = null;
           sessionId = next;
           session = null;
           sessionShown = '';
