@@ -883,6 +883,13 @@
     "newTo": "New to Soirely?",
     "copyright": "© {{year}} Soirely"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "termsUnpublished": "Soirely’s Terms are not published yet.",
+    "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "footerLinks": "Legal and language"
+  },
   "register": {
     "title": "Create your account",
     "intro": "Next, we email you a code to check the address is yours.",
@@ -1194,7 +1201,8 @@
   "termsAtFounding": {
     "named": "By creating <name>{{organisation}}</name>, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
     "yours": "By creating your organisation, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
-    "newTab": "(opens in a new tab)"
+    "newTab": "(opens in a new tab)",
+    "refused": "Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again."
   },
   "roles": {
     "owner": "Owner",

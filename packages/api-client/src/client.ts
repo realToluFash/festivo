@@ -1594,7 +1594,7 @@ export interface ProfileDetails {
   phoneCountryCode?: string;
   phoneNumber?: string;
   askToJoin?: string;
-  /** The effective date of the Terms the screen showed over its button, when saving founds an organisation (sc-150522). */
+  /** The effective date of the Terms the screen showed over its button, when saving founds an organisation (sc-150522); refused `terms_not_accepted` when not those in force (sc-158263). */
   termsAccepted?: string | null;
 }
 
@@ -3543,7 +3543,7 @@ export class ApiClient {
     return page;
   }
 
-  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522). */
+  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522); while Terms are in force, any other is refused `terms_not_accepted` (sc-158263). */
   async createOrganisation(organisation: {
     name: string;
     countryCode: string;

@@ -982,7 +982,10 @@ export function AppFrame({
                   create={(walk) =>
                     createNewOrganisation(
                       (organisation) =>
-                        api.createOrganisation({ ...organisation, termsAccepted: terms }),
+                        api.createOrganisation({
+                          ...organisation,
+                          termsAccepted: walk.termsNamed ?? terms,
+                        }),
                       walk,
                     )
                   }

@@ -233,5 +233,6 @@
     "contact_required": "Introduzca su correo electrónico o su número de móvil.",
     "contact_invalid": "Introduzca un correo electrónico, o un número de móvil con su prefijo de país.",
     "team_moved": "{lead} acaba de pasar a {name} a {station}.",
-    "station_not_worked": "El acceso de {name} no incluye {station}."
+    "station_not_worked": "El acceso de {name} no incluye {station}.",
+    "terms_not_accepted": "No se aceptaron las Condiciones vigentes."
 }

@@ -824,7 +824,8 @@
     "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
     "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
     "termsWord": "Terms",
-    "termsHint": "Opens Soirely’s Terms."
+    "termsHint": "Opens Soirely’s Terms.",
+    "termsRefused": "Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again."
   },
   "roles": {
     "owner": "Owner",

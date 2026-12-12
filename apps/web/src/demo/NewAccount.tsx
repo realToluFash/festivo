@@ -7,7 +7,7 @@ import { offField } from '../offField.ts';
 import { BoardPage, HaveAccount, OrLine, Providers, SignedInAs } from './BoardPage.tsx';
 import { NEW_ORG } from './createOrg.ts';
 import { ManagedBanner } from './managed.tsx';
-import { NIGERIAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
+import { CUBAN_BROWSER, notAvailableLine, startingCountry } from './notAvailable.ts';
 import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 import { TermsLine } from './TermsLine.tsx';
 import { Notice as Refusal } from '../components/Notice.tsx';
@@ -488,7 +488,7 @@ const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode; ask
   'terms-refused': { organisation: NEW_ORG.name, terms: 'line', ask: 'refused' },
 };
 
-/** sc-150613's states: opened in an English (Nigeria) browser, Save and continue pressed there, and pressed with a blank organisation name and a short number too (three lines at once, frame 19). */
+/** sc-150613's states, on Cuba since sc-158854: opened in a Spanish (Cuba) browser, Save and continue pressed there, and pressed with a blank organisation name and a short number too (three lines at once, frame 19). */
 const NOT_AVAILABLE_STATES: Record<string, { saved: boolean; three?: boolean }> = {
   'country-not-available': { saved: false },
   'country-not-available-saved': { saved: true },
@@ -496,6 +496,7 @@ const NOT_AVAILABLE_STATES: Record<string, { saved: boolean; three?: boolean }> 
 };
 
 const SHORT_NUMBER = '7400 12';
+const SHORT_ANYWHERE = '7400';
 
 const DOMAIN = SAMPLE.email.split('@')[1] ?? '';
 
@@ -524,11 +525,11 @@ export function Details({
   const [offer, setOffer] = useState<Offer | 'declined' | null>(offered ?? null);
   const [pressed, setPressed] = useState<Answer | null>(null);
   const opening = TERMS_STATES[state];
-  const nigerian = NOT_AVAILABLE_STATES[state];
-  const three = nigerian?.three === true;
+  const refusedHere = NOT_AVAILABLE_STATES[state];
+  const three = refusedHere?.three === true;
   const [name, setName] = useState(flow.name);
   const [organisation, setOrganisation] = useState(
-    opening?.organisation ?? (nigerian?.saved === true && !three ? SAMPLE.organisation : ''),
+    opening?.organisation ?? (refusedHere?.saved === true && !three ? SAMPLE.organisation : ''),
   );
   const termsAsk = opening?.ask ?? null;
   const [lined, setLined] = useState(linedAtOpening(termsAsk));
@@ -536,17 +537,19 @@ export function Details({
   const refuses = useRef(refusesFirst(termsAsk));
   const terms = opening?.terms ?? 'line';
   const [startedOn] = useState(() =>
-    startingCountry(nigerian == null ? navigator.languages : NIGERIAN_BROWSER, SAMPLE.country),
+    startingCountry(refusedHere == null ? navigator.languages : CUBAN_BROWSER, SAMPLE.country),
   );
   const [country, setCountry] = useState<string>(startedOn);
   const [chosen, setChosen] = useState(false);
   const [phone, setPhone] = useState(() => followCountry({ code: '', picked: false }, startedOn));
-  const [number, setNumber] = useState(refusedAtOpening || three ? SHORT_NUMBER : '');
+  const [number, setNumber] = useState(
+    refusedAtOpening ? SHORT_NUMBER : three ? SHORT_ANYWHERE : '',
+  );
   const [lines, setLines] = useState(() =>
     refusedAtOpening
       ? detailsLines(name, '', SHORT_NUMBER, SAMPLE.country)
       : three
-        ? detailsLines(flow.name, '', SHORT_NUMBER, startedOn)
+        ? detailsLines(flow.name, '', SHORT_ANYWHERE, startedOn)
         : {},
   );
   const [busy, after] = useBusy();
@@ -561,9 +564,9 @@ export function Details({
   useEffect(() => {
     if (refusedAtOpening) organisationField.current?.focus();
     if (three) organisationField.current?.focus();
-    else if (nigerian?.saved === true) countryField.current?.focus();
+    else if (refusedHere?.saved === true) countryField.current?.focus();
     if (arrival != null && nameField.current?.value === '') nameField.current.focus();
-  }, [refusedAtOpening, arrival, nigerian, three]);
+  }, [refusedAtOpening, arrival, refusedHere, three]);
 
   function ask(): void {
     if (busy) return;

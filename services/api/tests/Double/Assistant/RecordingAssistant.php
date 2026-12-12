@@ -7,6 +7,7 @@ namespace App\Tests\Double\Assistant;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
 use App\AI\Model\Tokens;
 use Throwable;
 
@@ -15,6 +16,9 @@ final class RecordingAssistant implements AssistantInterface
 {
     public ?Ask $asked = null;
 
+    /** @var list<Setting> each setting asked, in order */
+    public array $settings = [];
+
     public int $sent = 0;
 
     public function __construct(
@@ -22,7 +26,6 @@ final class RecordingAssistant implements AssistantInterface
         public int $inputTokens = 0,
         public int $outputTokens = 0,
         public ?Throwable $failure = null,
-        public string $model = 'recording',
     ) {
     }
 
@@ -36,14 +39,10 @@ final class RecordingAssistant implements AssistantInterface
         return 'recording';
     }
 
-    public function model(): string
-    {
-        return $this->model;
-    }
-
-    public function chat(Ask $ask): Answer
+    public function chat(Ask $ask, Setting $setting): Answer
     {
         $this->asked = $ask;
+        $this->settings[] = $setting;
         ++$this->sent;
 
         if (null !== $this->failure) {

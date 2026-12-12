@@ -14,7 +14,7 @@ import { TermsReady } from './TermsReady.tsx';
 import { termsAskOf, termsModeOf, termsNameOf } from './termsAtFounding.ts';
 import '../components/createWalk.css';
 
-/** The product's walk on the demo's sample: its countries and its send, or sc-563's refusal in its place; with `?terms=`, step 3 is sc-150522's, drawn alone. On sc-150613's Nigeria path the demo draws steps 1 and 2 and step 3 is sc-150522's with no line, so step 2 never opens without the line. */
+/** The product's walk on the demo's sample: its countries and its send, or sc-563's refusal in its place; with `?terms=`, step 3 is sc-150522's, drawn alone. On sc-150613's refused-country path the demo draws steps 1 and 2 and step 3 is sc-150522's with no line, so step 2 never opens without the line. */
 export function CreateWalk({
   start,
   onClose,

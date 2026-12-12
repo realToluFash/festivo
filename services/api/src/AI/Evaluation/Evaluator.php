@@ -10,6 +10,7 @@ use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
 use App\AI\Reference\NameSwap;
@@ -40,7 +41,7 @@ final readonly class Evaluator
     ) {
     }
 
-    public function run(AssistantInterface $assistant, AssistantContext $context, Question $question, Fixture $fixture): QuestionRun
+    public function run(AssistantInterface $assistant, Setting $setting, AssistantContext $context, Question $question, Fixture $fixture): QuestionRun
     {
         $names = $this->names($fixture);
         $conversation = [Turn::user($names->text($question->ask))];
@@ -57,7 +58,7 @@ final readonly class Evaluator
                     locale: $question->locale,
                     resourceContext: [] === $fixture->resources ? null : ResourceReader::section($fixture->resources, $names),
                     resources: Vec\keys($fixture->resources),
-                ));
+                ), $setting);
             } catch (AssistantRefused $e) {
                 return new QuestionRun($question, '', $calls, [...$responses, $e->tokens], Outcome::Refused);
             } catch (AssistantFailed $e) {

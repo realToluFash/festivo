@@ -127,6 +127,7 @@ enum ErrorCode: string
     case ImportReversed = 'import_reversed';
     case GuestErased = 'guest_erased';
     case CoveredRecordsChanged = 'covered_records_changed';
+    case TermsNotAccepted = 'terms_not_accepted';
     case ContactRequired = 'contact_required';
     case ContactInvalid = 'contact_invalid';
     case CheckInClosed = 'check_in_closed';
@@ -271,7 +272,7 @@ enum ErrorCode: string
             self::JoinRequestWaiting, self::JoinRequestCoolingOff, self::JoinRequestAnswered => 409,
             self::OwnerClaimAddress, self::OwnerClaimManaged, self::OwnerClaimOpen, self::OwnerClaimClosed, self::OwnerClaimEnded, self::OwnerClaimUnavailable, self::OwnerClaimOwn, self::EmailDomainTaken, self::DomainManaged => 409,
             self::InvitationExpired, self::InvitationRevoked, self::OrganisationDeleted, self::BudgetLineCurrencyChanged => 410,
-            self::ExportNotReady => 409,
+            self::ExportNotReady, self::TermsNotAccepted => 409,
             self::ExportUsed, self::ExportExpired => 410,
             self::InvitationNotYours => 403,
             self::UnsupportedMediaType => 415,

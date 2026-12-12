@@ -9,6 +9,9 @@ use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Entity\Consultation;
 use App\Entity\User;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /** Tells whoever leads a consultation what someone else did to it, and reminds them an hour before it starts (sc-31228). Written through the caller's transaction. */
@@ -18,6 +21,7 @@ final readonly class ConsultationNotices
 
     public function __construct(
         private NotificationScheduler $notificationScheduler,
+        private Connection $connection,
         private ClockInterface $clock,
     ) {
     }
@@ -57,6 +61,36 @@ final readonly class ConsultationNotices
             Trigger::at($dueAt),
             Audience::members($consultation->getOrganisation()->getId(), [$leader->getId()]),
             ConsultationReminder::payload($consultation, $leader),
+        );
+    }
+
+    /**
+     * Their enquiry is being deleted (sc-152344): every bell item about them goes from every bell, read or not, rather than keeping the client's name for the bell's 90 days. A push or email already sent stays where it went.
+     *
+     * @param list<Consultation> $consultations
+     */
+    public function takeFromBells(array $consultations): void
+    {
+        if ([] === $consultations) {
+            return;
+        }
+
+        $this->connection->executeStatement(
+            <<<'SQL'
+                DELETE FROM notification_items i
+                USING notification_deliveries d, scheduled_notifications s
+                WHERE i.id = d.id
+                  AND s.id = d.scheduled_notification_id
+                  AND s.organisation_id = :organisation
+                  AND s.type IN (:types)
+                  AND s.payload ->> 'consultationId' IN (:consultations)
+                SQL,
+            [
+                'organisation' => $consultations[0]->getOrganisation()->getId()->toRfc4122(),
+                'types' => [ConsultationNotice::NAME, ConsultationReminder::NAME],
+                'consultations' => Vec\map($consultations, static fn (Consultation $consultation): string => $consultation->getId()->toRfc4122()),
+            ],
+            ['types' => ArrayParameterType::STRING, 'consultations' => ArrayParameterType::STRING],
         );
     }
 

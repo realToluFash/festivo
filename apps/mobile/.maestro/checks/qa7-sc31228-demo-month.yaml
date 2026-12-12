@@ -1,0 +1,26 @@
+# sc-31228 (qa7): the app demo /demo/consultations at calendarEventsAndMilestones (its month, with the key under it; the key is hidden from screen readers, so the wait is on the month), feed and notifications, for the side-by-side with the product's Calendar, subscribe panel and notification settings.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/consultations?state=calendarEventsAndMilestones
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: consultations.month
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-month
+- openLink: ${METRO_URL}/--/demo/consultations?state=feed
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '{{t:any:calendarFeed.outClients}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-feed
+- openLink: ${METRO_URL}/--/demo/consultations?state=notifications
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: consultations.push
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-notifications
