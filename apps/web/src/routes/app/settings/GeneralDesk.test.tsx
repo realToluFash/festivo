@@ -316,6 +316,49 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(within(details).getByRole('button', { name: /^Currency, .*EUR/u })).toBeDefined();
   });
 
+  it('refuses a change to Nigeria: the line under Country, nothing sent, focus on the row (sc-150613)', async () => {
+    signedIn(membership({ id: 'org_1', countryCode: 'GB', currency: 'GBP' }));
+    const sent = answering();
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    const details = await screen.findByRole('dialog', { name: 'Organisation details' });
+    fireEvent.click(within(details).getByRole('button', { name: /^Country, / }));
+    const list = await screen.findByRole('dialog', { name: 'Country' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'nigeria' } });
+    fireEvent.click(within(list).getByRole('button', { name: /^Nigeria/u }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Country' })).toBeNull());
+
+    const row = within(details).getByRole('button', { name: 'Country, Nigeria' });
+    expect(within(details).getByRole('alert').textContent).toBe(
+      'Soirely isn’t available in Nigeria.',
+    );
+    expect(row.className).toContain('is-wrong');
+    expect(row.getAttribute('aria-describedby')).toBe('countryCode-error');
+
+    fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+    expect(document.activeElement).toBe(row);
+    expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([]);
+  });
+
+  it('keeps an organisation already in Nigeria with no line, and saves its other details (sc-150613)', async () => {
+    signedIn();
+    const sent = answering({ 'PATCH /api/orgs/org_1': () => json({ ...IRE, name: 'Ìrè' }) });
+    settings();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
+    const details = await screen.findByRole('dialog', { name: 'Organisation details' });
+    expect(within(details).queryByText('Soirely isn’t available in Nigeria.')).toBeNull();
+    fireEvent.change(within(details).getByLabelText('Name'), { target: { value: 'Ìrè' } });
+    fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(sent.find(({ line }) => line === 'PATCH /api/orgs/org_1')?.body).toEqual({
+        name: 'Ìrè',
+      }),
+    );
+  });
+
   it('keeps the dialog on a refusal, Save off, and Cancel closes it without asking', async () => {
     signedIn();
     answering({ 'PATCH /api/orgs/org_1': () => problem('permission_required', 403) });

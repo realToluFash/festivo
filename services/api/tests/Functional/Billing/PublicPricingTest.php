@@ -106,6 +106,14 @@ final class PublicPricingTest extends ApiTestCase
     }
 
     #[Test]
+    public function nigeriaIsNotSoldAndHasNoFoundingOffer(): void
+    {
+        $ng = $this->pricing('NG');
+
+        self::assertSame([false, null, null, null], [$ng['sold'], $ng['offer'], $ng['plans'][0]['price'], $ng['plans'][1]['price']]);
+    }
+
+    #[Test]
     public function whereThePlansAreNotSoldNoPriceShowsButTheRowsDo(): void
     {
         $ru = $this->pricing('RU');
@@ -188,16 +196,16 @@ final class PublicPricingTest extends ApiTestCase
     #[Test]
     public function theProviderIsAskedOnceACountryForAVersionAndANewVersionShowsOnTheNextLoad(): void
     {
-        $this->pricing('NG');
-        $ng = $this->pricing('NG');
+        $this->pricing('IN');
+        $in = $this->pricing('IN');
 
-        self::assertSame(['NG'], $this->previewed);
-        self::assertSame(['USD', ['month' => 29880, 'year' => 298800]], [$ng['currency'], $ng['plans'][1]['price']]);
+        self::assertSame(['IN'], $this->previewed);
+        self::assertSame(['USD', ['month' => 29880, 'year' => 298800]], [$in['currency'], $in['plans'][1]['price']]);
 
         $this->publish('dearer', ['prices' => ['USD' => ['month' => 29900, 'year' => 299000], 'EUR' => ['month' => 27900, 'year' => 279000], 'GBP' => ['month' => 23900, 'year' => 239000]]]);
 
-        self::assertSame(['month' => 35880, 'year' => 358800], $this->pricing('NG')['plans'][1]['price']);
-        self::assertSame(['NG', 'NG'], $this->previewed);
+        self::assertSame(['month' => 35880, 'year' => 358800], $this->pricing('IN')['plans'][1]['price']);
+        self::assertSame(['IN', 'IN'], $this->previewed);
     }
 
     #[Test]
@@ -215,7 +223,7 @@ final class PublicPricingTest extends ApiTestCase
     public function fromTheFirstOfAprilTheOfferShowsForNoCountry(): void
     {
         self::mockTime(new DateTimeImmutable('2027-03-31T23:59:59Z'));
-        self::assertNotNull($this->pricing('NG')['offer']);
+        self::assertNotNull($this->pricing('GB')['offer']);
 
         self::mockTime(new DateTimeImmutable('2027-04-01T00:00:00Z'));
         $gb = $this->pricing('GB');

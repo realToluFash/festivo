@@ -216,6 +216,7 @@
     "emailBlank": "Enter your email address.",
     "emailShape": "That does not look like an email address. Check it has an @ and a domain.",
     "countryBlank": "Choose a country.",
+    "countryNotReleased": "Soirely isn’t available in Nigeria.",
     "invalid": "Invalid"
   },
   "oauth": {
@@ -823,7 +824,8 @@
     "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
     "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
     "termsWord": "Terms",
-    "termsHint": "Opens Soirely’s Terms."
+    "termsHint": "Opens Soirely’s Terms.",
+    "termsRefused": "Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again."
   },
   "roles": {
     "owner": "Owner",
@@ -850,6 +852,7 @@
     "promoteConfirm": "Make it primary",
     "promoteKeep": "Keep {{old}}",
     "promoting": "Making it primary…",
+    "adding": "Adding…",
     "removeTitle": "Remove this address?",
     "removeTitlePhone": "Remove this number?",
     "removeBody": "Soirely stops sending anything to it. You can add it again later, with a new code.",
@@ -3176,7 +3179,7 @@
     "moves_one": "Moves {{count, number}} item:",
     "moves_other": "Moves {{count, number}} items:",
     "moveChangeSaid": "{{title}}, {{from}} to {{to}}",
-    "moveCancel": "Cancel · Esc",
+    "moveCancel": "Cancel",
     "moveStale": "Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.",
     "movePlacesChanged": "Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.",
     "moveNoPlaceLeft": "No place is left for it now.",

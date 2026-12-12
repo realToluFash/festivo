@@ -2535,6 +2535,27 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aBanquetOfTablesJoinedEndToEndOnOnePageKeepsReferencesOnOneLineHalfTheirSizeApartInEveryLanguage(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->banquet();
+
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            foreach (['a4', 'letter'] as $paper) {
+                $html = $this->print('floor-plan', '?paper=' . $paper, $language);
+                $what = $language . ' ' . $paper;
+
+                self::assertStringNotContainsString('<section class="sheet"', $html, $what . ': one page');
+                $this->assertReferencesApart($html);
+                $refs = Vec\map(Regex\every_match($html, '~<span class="ref(?: off)?" [^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+                self::assertCount(40, $refs, $what);
+                self::assertCount(40, Dict\unique($refs), $what . ': each table\'s reference once');
+                $this->assertEveryLineReachesItsDot($html);
+            }
+        }
+    }
+
+    #[Test]
     public function sixExitsLowOnTheRightWallBesideLongTableNamesKeepTheirChipsApartAndOffEveryName(): void
     {
         $this->startPlan();
@@ -3238,6 +3259,22 @@ final class SeatingPrintTest extends ApiTestCase
         self::em()->clear();
     }
 
+    /** The demo's banquetHall (sc-158577): four rows of ten rectangular tables of 1 m by 76 cm with 4 seats, joined end to end in the middle of the room, Table 1 at the top left. */
+    private function banquet(): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $plan = self::service(SeatingPlanRepository::class)->findOneForEvent($event) ?? self::fail('no plan');
+        $left = Math\div($plan->getWidthCm() - 9 * 100, 2);
+        $top = Math\div($plan->getLengthCm() - 3 * 260, 2);
+        foreach (Vec\range(0, 39) as $at) {
+            $table = new SeatingTable($plan, 'Table ' . ($at + 1), NameNormaliser::key('Table ' . ($at + 1)), TableShape::Rectangular, $left + ($at % 10) * 100, $top + Math\div($at, 10) * 260, null);
+            $table->lay(TableShape::Rectangular, 4, 100, 76, 0, 0, []);
+            self::em()->persist($table);
+        }
+        self::em()->flush();
+        self::em()->clear();
+    }
+
     /** The demo's gridHall: four-seat tables of 40 cm this far apart centre to centre, across the room 70 cm in from its walls and centred in it. */
     private function tablesOnAGrid(int $pitchCm): void
     {
@@ -3502,6 +3539,7 @@ final class SeatingPrintTest extends ApiTestCase
             return null;
         };
         $clear = static fn (Box $box, Point $c, float $r): bool => Math\sqrt(Math\maxva($box->x0 - $c->x, 0.0, $c->x - $box->x1) ** 2 + Math\maxva($box->y0 - $c->y, 0.0, $c->y - $box->y1) ** 2) >= $r;
+        $this->assertReferencesApart($html);
         $named = [];
 
         foreach ($refs as $i => [$text, $box, $off]) {
@@ -3527,6 +3565,29 @@ final class SeatingPrintTest extends ApiTestCase
         }
 
         return $named;
+    }
+
+    /** sc-158577: two references whose heights overlap keep half the reference size apart, measured between their boxes; one wholly above or below another may end 1 pt from it. */
+    private function assertReferencesApart(string $html): void
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $refs = Vec\map(
+            Regex\every_match($html, '~<span class="ref( off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;[^"]*font-size: ([0-9.]+)pt;">([^<]*)</span>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string(), 7 => Type\string()], true)) ?? [],
+            static function (array $ref) use ($f, $pt): array {
+                $box = new Box($f($ref[2]) * $pt, $f($ref[3]) * $pt, ($f($ref[2]) + $f($ref[4])) * $pt, ($f($ref[3]) + $f($ref[5])) * $pt);
+
+                return [\html_entity_decode($ref[7], \ENT_QUOTES), '' !== $ref[1] ? $box->grown(-1.0) : $box, $f($ref[6])];
+            },
+        );
+        self::assertNotSame([], $refs, 'no reference');
+        foreach ($refs as $i => [$text, $box, $px]) {
+            foreach (Vec\drop($refs, $i + 1) as [$other, $next]) {
+                $share = $box->y0 < $next->y1 - 0.05 && $next->y0 < $box->y1 - 0.05;
+                $gap = Math\maxva($next->x0 - $box->x1, $box->x0 - $next->x1);
+                self::assertFalse($share && $gap < $px / 2 - 0.05, Str\format('%s and %s share a line %.2f pt apart, under half of %.1f pt', $text, $other, $gap, $px));
+            }
+        }
     }
 
     /** A feature's name in the band above the plan, joined by a line from the name's foot to a dot on its own area, in a 60 m room. */
@@ -3811,9 +3872,9 @@ final class SeatingPrintTest extends ApiTestCase
         return $side;
     }
 
-    private function print(string $document, string $query = ''): string
+    private function print(string $document, string $query = '', string $language = 'en'): string
     {
-        $this->as($this->owner, 'POST', $this->path($document) . $query);
+        $this->as($this->owner, 'POST', $this->path($document) . $query, language: $language);
 
         return self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
     }

@@ -44,6 +44,14 @@ describe('what Create is answered', () => {
     });
   });
 
+  it('tells a press refused for the Terms which they are, on the same step (sc-158263)', () => {
+    expect(answered(READY, { kind: 'termsRefused', terms: '2027-01-15' })).toMatchObject({
+      step: 3,
+      sent: 'terms',
+      termsNamed: '2027-01-15',
+    });
+  });
+
   it('says it did not work, on the same step', () => {
     expect(answered(READY, { kind: 'failed' })).toMatchObject({ step: 3, sent: 'failed' });
   });
@@ -224,6 +232,14 @@ describe('the walk turning between steps (qa3, #39178)', () => {
     expect(forward(name, t).toPick).toBe(true);
     expect(forward({ ...name, country: null, step: 1 }, t).refusal).toBeNull();
     expect(forward({ ...country, country: 'ZW' }, t).toPick).toBe(false);
+  });
+
+  it('stays on the country step with Nigeria, and moves on once another country is picked (sc-150613)', () => {
+    const nigeria: Walk = { ...country, country: 'NG' };
+
+    expect(forward(nigeria, t)).toBe(nigeria);
+    expect(forward({ ...nigeria, country: 'GB' }, t).step).toBe(3);
+    expect(forward({ ...name, country: 'NG' }, t).step).toBe(2);
   });
 
   it('never scrolls to the pick on the phone with a screen reader on (sc-100878)', () => {

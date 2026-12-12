@@ -142,6 +142,14 @@ story or pull request, read fresh rather than from the last sync, and says why i
 - **Nothing is stranded.** An open pull request with no story, or untouched for 24 hours,
   is listed in ops' `stranded` item, at most once a day, with the step it waits on. Ops
   tags that role on the story, or closes the pull request with the reason.
+- **Manual testing is off for now** (owner, 10 Dec 2026, sc-146500). While
+  `MANUAL_TESTING` in `roles.py` is `False`, no `plan` item is made, a story labelled
+  `manual qa`, owned by a listed tester or under a person's claim is offered to the agent
+  testers, and `label` refuses to add `manual qa`. A tester labels `device owed` a story
+  that passed with a bullet only a real device can show. Turning manual testing back on is
+  that one switch set to `True`, with `manualTesters` listing the people again; what a
+  person then owes is every story labelled `device owed`. The rest of this bullet is how
+  it works when on.
 - **A person tests too.** Each entry in `manualTesters` (agents.json) is a person on the QA
   team. A header may name one, `[qa] (from @name)` or `[@name] (from qa3)`, and a comment
   their account writes with no header is theirs, for `[qa]`. Their `[qa]` goes to the tester

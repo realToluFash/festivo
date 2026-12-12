@@ -218,6 +218,7 @@
     "emailBlank": "Introduza o seu endereço de e-mail.",
     "emailShape": "Isso não parece um endereço de e-mail. Confirme que tem um @ e um domínio.",
     "countryBlank": "Escolha um país.",
+    "countryNotReleased": "A Soirely não está disponível na Nigéria.",
     "invalid": "Dados inválidos"
   },
   "oauth": {
@@ -845,7 +846,8 @@
     "termsLine": "Ao criar {{organisation}}, aceita os {{terms}} da Soirely para esta organização, incluindo o respetivo acordo de tratamento de dados.",
     "termsLineYours": "Ao criar a sua organização, aceita os {{terms}} da Soirely para ela, incluindo o respetivo acordo de tratamento de dados.",
     "termsWord": "Termos",
-    "termsHint": "Abre os Termos da Soirely."
+    "termsHint": "Abre os Termos da Soirely.",
+    "termsRefused": "Nada foi criado. Ao criar a sua organização, aceita os Termos da Soirely; reveja-os e volte a tentar."
   },
   "roles": {
     "owner": "Proprietário",
@@ -874,6 +876,7 @@
     "promoteConfirm": "Tornar principal",
     "promoteKeep": "Manter {{old}}",
     "promoting": "A tornar principal…",
+    "adding": "Adding…",
     "removeTitle": "Remover este endereço?",
     "removeTitlePhone": "Remover este número?",
     "removeBody": "A Soirely deixa de enviar mensagens para ele. Pode voltar a adicioná-lo mais tarde, com um código novo.",
@@ -3322,7 +3325,7 @@
     "moves_other": "Move {{count, number}} itens:",
     "moves_many": "Move {{count, number}} de itens:",
     "moveChangeSaid": "{{title}}, das {{from}} às {{to}}",
-    "moveCancel": "Cancelar · Esc",
+    "moveCancel": "Cancelar",
     "moveStale": "Alguém alterou o programa depois de esta lista ser mostrada. Nada foi movido. Isto é o que se move agora.",
     "movePlacesChanged": "Alguém alterou o programa depois de esta lista ser mostrada. Nada foi movido. Estes são os lugares agora.",
     "moveNoPlaceLeft": "Já não há lugar para ele.",

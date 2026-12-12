@@ -17,6 +17,12 @@ class Decide(unittest.TestCase):
     def test_changes_nobody_committed_are_never_touched(self):
         self.assertEqual(checkout.decide("lead", None, True), "leave-dirty")
 
+    def test_a_tester_s_checkout_stays_while_its_story_is_in_qa(self):
+        self.assertEqual(checkout.decide("qa8", None, False, story("In QA")), "fetch-only")
+
+    def test_a_tester_s_checkout_moves_when_its_story_is_not_in_qa(self):
+        self.assertEqual(checkout.decide("qa8", None, False, story("Passed QA")), "move-to-main")
+
     def test_a_detached_checkout_moves_to_main(self):
         self.assertEqual(checkout.decide("lead", None, False), "move-to-main")
 

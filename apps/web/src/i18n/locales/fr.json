@@ -918,6 +918,13 @@
     "newTo": "Pas encore de compte ?",
     "copyright": "© {{year}} Soirely"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "termsUnpublished": "Soirely’s Terms are not published yet.",
+    "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "footerLinks": "Legal and language"
+  },
   "register": {
     "title": "Créez votre compte",
     "intro": "Ensuite, nous vous envoyons un code par e-mail pour vérifier que l’adresse est la vôtre.",
@@ -1222,6 +1229,7 @@
     "creating": "Création…",
     "whatTitle": "Quel est son nom ?",
     "whereTitle": "Où se trouve-t-elle ?",
+    "notAvailable": "{{country}} : Soirely n’y est pas disponible.",
     "readyTitle": "Tout est prêt pour la créer ?",
     "stepOf": "Étape {{step, number}} sur {{steps, number}}",
     "search": "Rechercher un pays",
@@ -1242,7 +1250,8 @@
   "termsAtFounding": {
     "named": "En créant <name>{{organisation}}</name>, vous acceptez les <terms>Conditions</terms> de Soirely pour cette organisation, y compris l’accord de traitement des données.",
     "yours": "En créant votre organisation, vous acceptez les <terms>Conditions</terms> de Soirely pour elle, y compris l’accord de traitement des données.",
-    "newTab": "(s’ouvre dans un nouvel onglet)"
+    "newTab": "(s’ouvre dans un nouvel onglet)",
+    "refused": "Rien n’a été créé. Créer votre organisation vaut acceptation des Conditions de Soirely : relisez-les, puis réessayez."
   },
   "roles": {
     "owner": "Propriétaire",
@@ -2134,6 +2143,9 @@
     "removeInAccount": "La retirer dans Compte",
     "removeInAccountPhone": "Le retirer dans Compte",
     "promoting": "Changement en cours…",
+    "adding": "Ajout en cours…",
+    "loadingEmails": "Chargement de vos adresses e-mail…",
+    "loadingPhones": "Chargement de vos numéros de téléphone…",
     "removing": "Retrait en cours…"
   },
   "join": {

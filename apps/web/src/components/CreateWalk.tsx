@@ -10,6 +10,7 @@ import {
 import type { TFunction } from 'i18next';
 import {
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useContext,
   useEffect,
@@ -45,6 +46,8 @@ import {
 import { Glyph } from './Glyph.tsx';
 import { LayersContext, useLayer } from '../layers.ts';
 import { Notice } from './Notice.tsx';
+import { NotAvailableLine } from './NotAvailableLine.tsx';
+import { notAvailableLine } from '../notAvailable.ts';
 import { TermsLine } from './TermsLine.tsx';
 import { Ask } from './SettingsParts.tsx';
 import './createWalk.css';
@@ -53,7 +56,7 @@ interface WalkProps<Made> {
   start: Walk;
   email: string;
   currencies: Currencies | null;
-  /** The effective date of the Terms in force, whose line step 3 shows over Create organisation; null shows none (sc-150522). */
+  /** The effective date of the Terms in force, whose line step 3 shows over Create organisation; null shows none (sc-150522) until a refusal names them (sc-158263). */
   terms: string | null;
   create: (walk: Walk) => Promise<WalkAnswer<Made>>;
   onClose: () => void;
@@ -85,6 +88,8 @@ function Panel<Made>({
   const [landing, setLanding] = useState({ to: start.landing, count: 0 });
   const [moved, setMoved] = useState<'on' | 'back' | null>(null);
   const [heard, setHeard] = useState('');
+  // sc-150613's line is an alert once the planner chose the country, and plain text when step 2 opened on it.
+  const [announce, setAnnounce] = useState(false);
   const [tries, setTries] = useState(0);
   const covered = useLayer();
   const panel = useRef<HTMLDivElement>(null);
@@ -116,7 +121,7 @@ function Panel<Made>({
   }
 
   function goOn(): void {
-    const refused = stepRefused(walk, t);
+    const refused = stepRefused(walk, t, language);
     if (refused != null) {
       setWalk((now) => ({ ...now, ...refused }));
       land(walk.step === 1 ? 'field' : 'search');
@@ -132,6 +137,7 @@ function Panel<Made>({
       answer: null,
       inList: false,
     }));
+    setAnnounce(false);
     setMoved('on');
     setHeard('');
     land('question');
@@ -146,6 +152,7 @@ function Panel<Made>({
       answer: null,
       inList: true,
     }));
+    setAnnounce(false);
     setMoved('back');
     setHeard('');
     land('question');
@@ -173,6 +180,7 @@ function Panel<Made>({
 
       const next = answered(from, answer);
       setWalk(next);
+      setAnnounce(true);
       if (next.step !== from.step) setMoved('back');
       setTries((now) => now + 1);
       land(next.landing);
@@ -201,6 +209,7 @@ function Panel<Made>({
 
   function pick(country: Country): void {
     if (country.code !== walk.country) setHeard(pickLine(country, walk, t));
+    setAnnounce(true);
     setWalk((now) => ({ ...now, country: country.code, countryRefused: null }));
   }
 
@@ -283,8 +292,11 @@ function Panel<Made>({
   const title = t('createOrganisation.title');
 
   const refusalId = `${id}-refusal`;
+  // Under Search countries, so the search and the line stay in view however far the list scrolls.
+  const unavailable = walk.step === 2 ? notAvailableLine(walk.country, language, t) : null;
+  const notAvailable = unavailable == null ? null : (walk.countryRefused ?? unavailable);
   const limited = newOrganisationLimit(walk.lifts, locale, t).body;
-  const termsShown = walk.step === 3 && terms != null;
+  const termsShown = walk.step === 3 && (walk.termsNamed ?? terms) != null;
 
   return (
     <>
@@ -362,7 +374,7 @@ function Panel<Made>({
             )}
             {walk.step === 2 && (
               <>
-                {walk.countryRefused != null && (
+                {walk.countryRefused != null && notAvailable == null && (
                   <Refusal id={refusalId} words={walk.countryRefused} />
                 )}
                 <CountryPicker
@@ -372,7 +384,18 @@ function Panel<Made>({
                   language={language}
                   search={search}
                   list={list}
-                  refusalId={walk.countryRefused != null ? refusalId : undefined}
+                  refusalId={
+                    notAvailable != null
+                      ? `${id}-line`
+                      : walk.countryRefused != null
+                        ? refusalId
+                        : undefined
+                  }
+                  line={
+                    notAvailable == null ? null : (
+                      <NotAvailableLine id={`${id}-line`} line={notAvailable} announce={announce} />
+                    )
+                  }
                   onQuery={(query) => setWalk((now) => ({ ...now, query }))}
                   onPick={pick}
                 />
@@ -401,6 +424,11 @@ function Panel<Made>({
             )}
           </div>
           <div className={termsShown ? 'cw-foot tf-foot' : 'cw-foot'}>
+            {walk.step === 3 && walk.answer === 'terms' && (
+              <Notice key={tries} kind="attention">
+                {t('termsAtFounding.refused')}
+              </Notice>
+            )}
             {termsShown && <TermsLine id={`${id}-terms`} organisation={walk.name.trim()} />}
             {walk.step === 1 ? (
               <button type="button" className="cw-button" onClick={goOn}>
@@ -557,6 +585,7 @@ function CountryPicker({
   search,
   list,
   refusalId,
+  line,
   onQuery,
   onPick,
 }: {
@@ -567,6 +596,7 @@ function CountryPicker({
   search: RefObject<HTMLInputElement | null>;
   list: RefObject<HTMLDivElement | null>;
   refusalId: string | undefined;
+  line: ReactNode;
   onQuery: (query: string) => void;
   onPick: (country: Country) => void;
 }) {
@@ -709,6 +739,7 @@ function CountryPicker({
           </button>
         )}
       </div>
+      {line}
       {rows.length > 0 && (
         <div
           ref={list}

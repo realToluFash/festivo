@@ -62,16 +62,25 @@ describe('the countries (sc-30412)', () => {
 
 describe('the step checks', () => {
   it('checks only the step Continue is on', () => {
-    expect(stepRefused(freshWalk(LISBON), t)).toEqual({
+    expect(stepRefused(freshWalk(LISBON), t, 'en')).toEqual({
       nameRefused: 'Enter the organisation’s name.',
       countryRefused: null,
     });
-    expect(stepRefused({ ...named, country: null }, t)).toBeNull();
-    expect(stepRefused({ ...named, country: null, step: 2 }, t)).toEqual({
+    expect(stepRefused({ ...named, country: null }, t, 'en')).toBeNull();
+    expect(stepRefused({ ...named, country: null, step: 2 }, t, 'en')).toEqual({
       nameRefused: null,
       countryRefused: 'Choose a country.',
     });
-    expect(stepRefused({ ...named, step: 2 }, t)).toBeNull();
+    expect(stepRefused({ ...named, step: 2 }, t, 'en')).toBeNull();
+  });
+
+  it('keeps Nigeria on step 2 with its reason, and lets any other country on (sc-150613)', () => {
+    expect(stepRefused({ ...named, country: 'NG', step: 2 }, t, 'en')).toEqual({
+      nameRefused: null,
+      countryRefused: 'Soirely isn’t available in Nigeria.',
+    });
+    expect(stepRefused({ ...named, country: 'GB', step: 2 }, t, 'en')).toBeNull();
+    expect(stepRefused({ ...named, country: 'NG', step: 1 }, t, 'en')).toBeNull();
   });
 
   it('shrinks the card’s name from 40 characters', () => {
@@ -100,6 +109,16 @@ describe('the answer', () => {
       newOrganisationLimit(answered(sending, { kind: 'limited', until: null }).lifts, 'en-GB', t)
         .body,
     ).toBeNull();
+  });
+
+  it('tells a press refused for the Terms which they are, on Ready, focus on Create (sc-158263)', () => {
+    expect(answered(sending, { kind: 'termsRefused', terms: '2027-01-15' })).toMatchObject({
+      step: 3,
+      creating: false,
+      answer: 'terms',
+      termsNamed: '2027-01-15',
+      landing: 'create',
+    });
   });
 
   it('says it did not work on Ready, focus on Create', () => {

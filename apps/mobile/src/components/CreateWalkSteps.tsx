@@ -403,12 +403,15 @@ function CountrySearch({
   value,
   field,
   quiet,
+  described,
   onQuery,
   onFocused,
 }: {
   value: string;
   field: RefObject<TextInputInstance | null>;
   quiet: boolean;
+  /** The line under it, which the field reads out when it takes focus. */
+  described: string | null;
   onQuery: (query: string) => void;
   onFocused: (focused: boolean) => void;
 }) {
@@ -442,6 +445,7 @@ function CountrySearch({
         autoCapitalize="none"
         accessibilityRole="search"
         accessibilityLabel={words}
+        accessibilityHint={described ?? undefined}
         style={styles.searchInput}
         importantForAccessibility={quiet ? 'no' : 'auto'}
         testID="createWalk.search"
@@ -479,10 +483,16 @@ export function CountryStep({
   field,
   toPick,
   quiet = false,
+  line,
+  announce,
   onQuery,
   onPick,
   onSearchFocused,
 }: Omit<StepProps, 'foot'> & {
+  /** sc-150613's line for the country picked, under the search on the tablet; on the phone the window docks it over Continue. */
+  line: string | null;
+  /** Chosen by a tap it is said at once; opened on from the device it is plain text. */
+  announce: boolean;
   field: RefObject<TextInputInstance | null>;
   /** The search, hidden from the screen reader, so taking input focus says nothing. */
   quiet?: boolean;
@@ -519,6 +529,14 @@ export function CountryStep({
   };
 
   const measured = rowHeight > 0 && headingHeight > 0 && headerHeight > 0 && listHeight > 0;
+  const arrivedWith = useRef(answer);
+
+  // Continue with Nigeria picked: back to the search at the top, which takes the focus.
+  useEffect(() => {
+    if (!look.phone || line == null || answer === arrivedWith.current) return;
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer]);
 
   useEffect(() => {
     const atTop = walk.country === device?.code;
@@ -576,14 +594,26 @@ export function CountryStep({
     <>
       <StepWords look={look} words={stepWords} />
       <Question ref={question} words={t('createOrganisation.whereTitle')} size={sizes.question} />
-      {walk.refusal != null && <Refusal words={walk.refusal} size={sizes.help} answer={answer} />}
+      {walk.refusal != null && line == null && (
+        <Refusal words={walk.refusal} size={sizes.help} answer={answer} />
+      )}
       <CountrySearch
         value={walk.query}
         field={field}
         quiet={quiet}
+        described={line}
         onQuery={onQuery}
         onFocused={onSearchFocused}
       />
+      {!look.phone && line != null && (
+        <Refusal
+          words={line}
+          size={13.5}
+          answer={walk.country}
+          announce={announce}
+          testID="createWalk.notAvailable"
+        />
+      )}
     </>
   );
   const deviceGroup = !searching && device != null && (

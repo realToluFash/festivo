@@ -188,15 +188,15 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
       { name: 'A few details', to: at('details') },
       { name: 'Refused', to: at('details', 'refused') },
       {
-        name: 'An English (Nigeria) browser: Nigeria, not available',
+        name: 'A Spanish (Cuba) browser: Cuba, not available',
         to: at('details', 'country-not-available'),
       },
       {
-        name: 'Nigeria, Save and continue pressed: nothing saved',
+        name: 'Cuba, Save and continue pressed: nothing saved',
         to: at('details', 'country-not-available-saved'),
       },
       {
-        name: 'Blank organisation name, Nigeria and a short number: three lines at once',
+        name: 'Blank organisation name, Cuba and a short number: three lines at once',
         to: at('details', 'country-not-available-three'),
       },
     ],

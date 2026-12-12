@@ -12,7 +12,7 @@ use Psl\Math;
 /** The owner's founding offer (sc-127912, #131616): Enterprise at 40% off, on a contract of up to 12 months starting on or before 31 Mar 2027, in the launch countries. Staff record it on the contract; nothing here discounts anything. */
 final readonly class FoundingOffer
 {
-    public const array COUNTRIES = ['GB', 'NG'];
+    public const array COUNTRIES = ['GB'];
     public const int DISCOUNT_BASIS_POINTS = 4000;
     public const int MONTHS = 12;
     public const string LAST_START = '2027-03-31';

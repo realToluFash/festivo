@@ -105,7 +105,7 @@ function FoldHead({
   );
 }
 
-function BackHead({
+export function BackHead({
   title,
   line,
   onClose,

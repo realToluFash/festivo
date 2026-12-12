@@ -1,24 +1,50 @@
 import { type Device, type Walk, back, freshWalk } from '../../kit/createWalk.ts';
 import { SAMPLE_DEVICE, SAMPLE_NAME } from '../createOrg/CreateWalk.ts';
 
-/** Countries Soirely is not released in (owner, 11 Dec): founding there creates nothing. */
-const NOT_AVAILABLE: Readonly<Record<string, string>> = { NG: 'Nigeria' };
+/** countries.yaml's `sold: false` rows (sc-158854): Paddle's list, read 12 Dec 2026, and the six under sanctions. Founding there creates nothing. */
+const NOT_AVAILABLE: ReadonlySet<string> = new Set([
+  'AF',
+  'AQ',
+  'MM',
+  'CF',
+  'CD',
+  'HT',
+  'IQ',
+  'LY',
+  'ML',
+  'NI',
+  'SO',
+  'SS',
+  'SD',
+  'VE',
+  'YE',
+  'ZW',
+  'CW',
+  'SX',
+  'BQ',
+  'BY',
+  'CU',
+  'IR',
+  'KP',
+  'RU',
+  'SY',
+]);
+
+export const NOT_AVAILABLE_LINE = 'Soirely isn’t available in this country.';
 
 function codeOf(country: string | null | undefined): string {
   return (country ?? '').trim().toUpperCase();
 }
 
 export function notAvailable(country: string | null | undefined): boolean {
-  return NOT_AVAILABLE[codeOf(country)] != null;
+  return NOT_AVAILABLE.has(codeOf(country));
 }
 
 export function notAvailableLine(country: string | null | undefined): string | null {
-  const name = NOT_AVAILABLE[codeOf(country)];
-
-  return name == null ? null : `Soirely isn’t available in ${name}.`;
+  return notAvailable(country) ? NOT_AVAILABLE_LINE : null;
 }
 
-/** General refuses a change only: an organisation already in Nigeria keeps it and saves. */
+/** General refuses a change only: an organisation already in such a country keeps it and saves. */
 export function refusedChange(saved: string, picked: string): string | null {
   return codeOf(saved) === codeOf(picked) ? null : notAvailableLine(picked);
 }
@@ -48,7 +74,7 @@ export function detailsFocus({
   return numberWrong ? 'number' : null;
 }
 
-export const NIGERIAN_DEVICE: Device = { country: 'NG', zone: 'Africa/Lagos' };
+export const CUBAN_DEVICE: Device = { country: 'CU', zone: 'America/Havana' };
 
 export const NOT_AVAILABLE_STATES = [
   'country-not-available',
@@ -74,22 +100,22 @@ export interface NotAvailableOpening {
   toPick: boolean;
 }
 
-/** Back from step 3: Nigeria's step 2 again, the country as picked, the question first. */
+/** Back from step 3: the refused country's step 2 again, the country as picked, the question first. */
 export function backFromReady(walk: Walk): NotAvailableOpening {
   return { walk: back(walk), focus: 'question', announce: false, toPick: true };
 }
 
 export function openingOf(state: NotAvailableState): NotAvailableOpening {
-  const named = { ...freshWalk(SAMPLE_DEVICE), name: SAMPLE_NAME, step: 2 as const, country: 'NG' };
+  const named = { ...freshWalk(SAMPLE_DEVICE), name: SAMPLE_NAME, step: 2 as const, country: 'CU' };
 
   switch (state) {
     case 'country-not-available':
       return { walk: named, focus: 'question', announce: true, toPick: true };
     case 'country-not-available-search':
-      return { walk: { ...named, query: 'nig' }, focus: 'search', announce: true, toPick: false };
+      return { walk: { ...named, query: 'cub' }, focus: 'search', announce: true, toPick: false };
     case 'country-not-available-device':
       return {
-        walk: { ...freshWalk(NIGERIAN_DEVICE), name: SAMPLE_NAME, step: 2 },
+        walk: { ...freshWalk(CUBAN_DEVICE), name: SAMPLE_NAME, step: 2 },
         focus: 'question',
         announce: false,
         toPick: false,

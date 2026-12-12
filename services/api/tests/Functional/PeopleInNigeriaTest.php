@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Guest\Nigeria\PeopleInNigeria;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\OwnOrganisations;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -101,7 +102,7 @@ final class PeopleInNigeriaTest extends ApiTestCase
     private function tally(?string $ownOrganisations): array
     {
         $logger = new RecordingLogger();
-        $count = new PeopleInNigeria(self::service(Connection::class), $logger, $ownOrganisations)->count();
+        $count = new PeopleInNigeria(self::service(Connection::class), $logger, new OwnOrganisations($ownOrganisations))->count();
         $critical = Vec\map(Vec\filter($logger->records, static fn (array $record): bool => 'critical' === $record['level']), static fn (array $record): string => $record['message']);
 
         return [$count, $critical];

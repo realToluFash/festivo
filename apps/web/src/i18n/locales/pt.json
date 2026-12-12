@@ -918,6 +918,13 @@
     "newTo": "Ainda não tem conta?",
     "copyright": "© {{year}} Soirely"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "termsUnpublished": "Soirely’s Terms are not published yet.",
+    "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "footerLinks": "Legal and language"
+  },
   "register": {
     "title": "Crie a sua conta",
     "intro": "A seguir, enviamos-lhe um código por e-mail para confirmar que o endereço é seu.",
@@ -1222,6 +1229,7 @@
     "creating": "A criar…",
     "whatTitle": "Como se chama?",
     "whereTitle": "Onde está sediada?",
+    "notAvailable": "{{country}}: a Soirely não está disponível neste país.",
     "readyTitle": "Tudo pronto para a criar?",
     "stepOf": "Passo {{step, number}} de {{steps, number}}",
     "search": "Pesquisar países",
@@ -1242,7 +1250,8 @@
   "termsAtFounding": {
     "named": "Ao criar <name>{{organisation}}</name>, aceita os <terms>Termos</terms> da Soirely para esta organização, incluindo o respetivo acordo de tratamento de dados.",
     "yours": "Ao criar a sua organização, aceita os <terms>Termos</terms> da Soirely para ela, incluindo o respetivo acordo de tratamento de dados.",
-    "newTab": "(abre num novo separador)"
+    "newTab": "(abre num novo separador)",
+    "refused": "Nada foi criado. Ao criar a sua organização, aceita os Termos da Soirely; reveja-os e volte a tentar."
   },
   "roles": {
     "owner": "Proprietário",
@@ -2134,6 +2143,9 @@
     "removeInAccount": "Removê-lo em Conta",
     "removeInAccountPhone": "Removê-lo em Conta",
     "promoting": "A tornar principal…",
+    "adding": "A adicionar…",
+    "loadingEmails": "A carregar os seus endereços de e-mail…",
+    "loadingPhones": "A carregar os seus números de telefone…",
     "removing": "A remover…"
   },
   "join": {

@@ -59,6 +59,25 @@ enum AssistantContext: string
         };
     }
 
+    /**
+     * A row changes only with an evaluation report in the same pull request (sc-3987); the fallback is always another tier.
+     *
+     * @return array{primary: array{string, Effort}, fallback: array{string, Effort}, timeoutSeconds: positive-int}
+     */
+    public function models(): array
+    {
+        return match ($this) {
+            // sc-141594's report: #153143, recomputed in #154324 (sc-3987, "Decided, 12 Dec").
+            self::Organiser => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+        };
+    }
+
+    /** The longest a turn can take: the primary timing out, then the fallback taking all of its own time. */
+    public function worstCaseSeconds(): int
+    {
+        return 2 * $this->models()['timeoutSeconds'];
+    }
+
     public function usageFeature(): string
     {
         return match ($this) {

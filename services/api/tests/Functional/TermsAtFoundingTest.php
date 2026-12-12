@@ -4,22 +4,27 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Organisation\OrganisationCreator;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Terms\TermsInForce;
 use App\Domain\User\UserRegistrar;
+use App\Entity\AuditEntry;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Repository\TermsAcceptanceRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use stdClass;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -64,7 +69,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user = $this->onboarded('founder@example.com');
         $before = new DateTimeImmutable('-1 second');
 
-        $body = $this->call('POST', '/api/orgs', ['name' => 'Lagos Supper Club', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $body = $this->call('POST', '/api/orgs', ['name' => 'Lagos Supper Club', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(201);
         $acceptance = $this->acceptanceIn(Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']));
@@ -83,7 +88,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
         self::em()->flush();
 
-        $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseIsSuccessful();
         $organisation = self::em()->getRepository(Organisation::class)->findOneBy(['name' => 'Okafor Family']) ?? self::fail('not founded');
@@ -99,7 +104,7 @@ final class TermsAtFoundingTest extends ApiTestCase
     {
         $user = $this->onboarded('early@example.com');
 
-        $body = $this->call('POST', '/api/orgs', ['name' => 'Early Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $body = $this->call('POST', '/api/orgs', ['name' => 'Early Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(201);
         $created = Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']);
@@ -108,20 +113,120 @@ final class TermsAtFoundingTest extends ApiTestCase
         self::assertSame(0, $this->acceptedCount());
     }
 
-    /** A build without the line, or a screen opened before the Terms changed, showed no sentence for these Terms. */
+    /** A build without the line, a screen whose read of the Terms failed, or one opened before the Terms changed (sc-158263). */
     #[Test]
-    public function aScreenThatShowedOtherTermsOrNoneRecordsNothing(): void
+    public function aPressThatDidNotAcceptTheTermsInForceFoundsNothing(): void
     {
         $this->publish();
         $user = $this->onboarded('unshown@example.com');
         $this->client->disableReboot();
+        $before = $this->founded();
 
-        foreach (['None' => null, 'Older' => '2026-06-01'] as $name => $shown) {
-            $body = $this->call('POST', '/api/orgs', ['name' => $name . ' Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => $shown], $user);
+        foreach (['None' => null, 'Older' => '2026-06-01', 'Later' => '2027-02-01'] as $name => $shown) {
+            $body = $this->call('POST', '/api/orgs', ['name' => $name . ' Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => $shown], $user);
 
-            self::assertResponseStatusCodeSame(201);
-            self::assertNull(Type\dict(Type\string(), Type\mixed())->coerce($body['organisation'])['termsAcceptance'] ?? null, $name);
+            self::assertResponseStatusCodeSame(409);
+            self::assertSame(ErrorCode::TermsNotAccepted->type(), $body['type'] ?? null, $name);
+            self::assertSame(self::EFFECTIVE_ON, $body['termsInForce'] ?? null, $name);
         }
+
+        self::assertSame($before, $this->founded());
+    }
+
+    #[Test]
+    public function pressingAgainForTheTermsTheRefusalNamedFoundsAndRecordsThem(): void
+    {
+        $this->publish();
+        $user = $this->onboarded('again@example.com');
+        $this->client->disableReboot();
+
+        $refusal = $this->call('POST', '/api/orgs', ['name' => 'Again Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos'], $user);
+        $body = $this->call('POST', '/api/orgs', ['name' => 'Again Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => Type\string()->coerce($refusal['termsInForce'] ?? null)], $user);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(self::EFFECTIVE_ON, $this->acceptanceIn(Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']))['effectiveOn']);
+    }
+
+    #[Test]
+    public function aRefusedPressSpendsNothingFromTheLimit(): void
+    {
+        $this->publish();
+        $user = $this->onboarded('limit@example.com');
+        $this->client->disableReboot();
+
+        for ($press = 0; $press < 6; ++$press) {
+            $this->call('POST', '/api/orgs', ['name' => 'Refused Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos'], $user);
+            self::assertResponseStatusCodeSame(409);
+        }
+
+        $this->call('POST', '/api/orgs', ['name' => 'At Last', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+
+        self::assertResponseStatusCodeSame(201);
+    }
+
+    #[Test]
+    public function theFieldsAreCheckedBeforeTheTerms(): void
+    {
+        $this->publish();
+        $user = $this->onboarded('order@example.com');
+        $this->client->disableReboot();
+
+        foreach (['  ' => 'GB', 'Nowhere Events' => '', Str\repeat('a', 101) => 'GB'] as $name => $country) {
+            $this->call('POST', '/api/orgs', ['name' => $name, 'countryCode' => $country, 'timezone' => 'Africa/Lagos'], $user);
+            self::assertResponseStatusCodeSame(422);
+        }
+    }
+
+    #[Test]
+    public function theLimitIsCheckedBeforeTheTerms(): void
+    {
+        $this->publish();
+        $user = $this->onboarded('limited@example.com');
+        self::getContainer()->set('limiter.organisation_create_account', new RefusingRateLimiterFactory());
+        $this->call('POST', '/api/orgs', ['name' => 'Limited Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos'], $user);
+
+        self::assertResponseStatusCodeSame(429);
+    }
+
+    #[Test]
+    public function aDetailsScreenThatWouldFoundIsRefusedAndSavesNothing(): void
+    {
+        $this->publish();
+        $user = self::service(UserRegistrar::class)->register('refused-details@example.com', 'Person', self::PASSWORD)->user;
+        $user->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
+        self::em()->flush();
+        $this->client->disableReboot();
+        $before = $this->founded();
+        $details = ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'phoneCountryCode' => 'NG', 'phoneNumber' => '08031234567', 'termsAccepted' => '2026-06-01'];
+
+        $body = $this->call('PATCH', '/api/auth/complete-profile', $details, $user);
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame(ErrorCode::TermsNotAccepted->type(), $body['type'] ?? null);
+        self::assertSame(self::EFFECTIVE_ON, $body['termsInForce'] ?? null);
+        self::assertSame($before, $this->founded());
+        self::em()->clear();
+        $stored = self::em()->find(User::class, $user->getId()) ?? self::fail('no account');
+        self::assertSame(['Person', null], [$stored->getName(), $stored->getPrimaryPhoneNumber()?->getNumber()]);
+
+        $this->call('PATCH', '/api/auth/complete-profile', [...$details, 'organisationName' => '  '], $user);
+
+        self::assertResponseStatusCodeSame(422, 'a field is refused as today, before the Terms');
+    }
+
+    #[Test]
+    public function whileTheTermsAreUnpublishedAnyPressFoundsAndRecordsNothing(): void
+    {
+        $user = $this->onboarded('unpublished@example.com');
+        $this->client->disableReboot();
+
+        foreach (['None' => null, 'Withdrawn' => self::EFFECTIVE_ON, 'Other' => '2026-06-01'] as $name => $shown) {
+            $this->call('POST', '/api/orgs', ['name' => $name . ' Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => $shown], $user);
+
+            self::assertResponseStatusCodeSame(201, $name);
+        }
+
+        self::assertSame(0, $this->acceptedCount());
     }
 
     #[Test]
@@ -131,7 +236,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user = $this->onboarded('blank@example.com');
         $accepted = $this->acceptedCount();
 
-        $this->call('POST', '/api/orgs', ['name' => '  ', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $this->call('POST', '/api/orgs', ['name' => '  ', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame($accepted, $this->acceptedCount());
@@ -189,6 +294,17 @@ final class TermsAtFoundingTest extends ApiTestCase
         self::em()->flush();
 
         return $user;
+    }
+
+    /** @return array{int, int, int, int} organisations, memberships, acceptances and `organisation.created` entries */
+    private function founded(): array
+    {
+        return [
+            self::em()->getRepository(Organisation::class)->count([]),
+            self::em()->getRepository(Membership::class)->count([]),
+            $this->acceptedCount(),
+            self::em()->getRepository(AuditEntry::class)->count(['action' => OrganisationCreator::CREATED]),
+        ];
     }
 
     private function acceptedCount(): int

@@ -9,15 +9,44 @@ import {
   ASSISTANT_WORDS as A,
   assistantAnswer,
   assistantFailedLine,
+  assistantNotOffered,
   assistantPressed,
   assistantRow,
   assistantSettled,
   assistantStart,
+  notOfferedLine,
 } from './dataControl.ts';
 import type { Viewer } from './settings.ts';
 
-/** Control › Assistant (sc-3991): the switch is the whole control, the row opens nothing, and the latest flip is the one saved. */
+/** Control › Assistant (sc-3991): the switch is the whole control, the row opens nothing, and the latest flip is the one saved. Where the organisation's country is not served (sc-159250) nobody has a switch, and the row says why. */
 export function AssistantSwitchRow({ viewer, state }: { viewer: Viewer; state: string }) {
+  const notOffered = assistantNotOffered(state);
+  if (notOffered != null) {
+    return (
+      <li className="dc-assistant">
+        <div className="desk-row">
+          <span className="dc-lead" aria-hidden="true">
+            <Sparkle size={22} />
+          </span>
+          <RowWords
+            title={A.title}
+            lines={[
+              <span key="line" lang={notOffered.lang}>
+                {notOfferedLine(notOffered)}
+              </span>,
+            ]}
+          />
+          <Tag kind="ended" word={A.off} />
+        </div>
+      </li>
+    );
+  }
+
+  return <AssistantSwitch viewer={viewer} state={state} />;
+}
+
+/** The owner's switch, or an admin's word for it, when the organisation's country is served. */
+function AssistantSwitch({ viewer, state }: { viewer: Viewer; state: string }) {
   const id = useId();
   const [save, setSave] = useState(() => assistantStart(state, viewer.owns));
   const timer = useRef<number | null>(null);

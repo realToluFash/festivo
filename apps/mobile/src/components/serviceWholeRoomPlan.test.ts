@@ -36,7 +36,10 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(source).toMatch(
-      /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : TAB_BAR\)/u,
+      /planStops\(roomViews\(read\.manage\), run, afterPlan, docked \? PANEL_CLOSE : TAB_BAR\)/u,
+    );
+    expect(source).toMatch(
+      /view === 'plan'\s*\? order\s*: listOrder\(rows\.map\(\(table\) => table\.key\)\)/u,
     );
     expect(source).toMatch(/useFocusChain\(\[stops, intoPlan\(pageTop, stops\)\], stopNode\);/u);
     expect(chain).toMatch(/focusChain\(run, tags\)/u);
@@ -44,6 +47,21 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
     expect(plan).toMatch(/ref=\{tileRef\(table\.key\)\}\s*nativeID=\{tileId\(table\.key\)\}/u);
     expect(views).toMatch(/ref=\{stopRef\?\.\(viewStop\(one\)\)\}/u);
+  });
+
+  it('chains List’s headings that sort and its rows in the sort shown, as Plan’s tables are (sc-157423)', () => {
+    const list = source.slice(
+      source.indexOf('function List('),
+      source.indexOf('function alertStop('),
+    );
+
+    expect(source).toMatch(/const rows = sortedRows\(tables, sort, locale\);/u);
+    expect(source).toMatch(/<List[\s\S]*?tables=\{rows\}/u);
+    expect(list).toMatch(/ref=\{tileRef\(sortStop\(key\)\)\}/u);
+    expect(list).toMatch(
+      /ref=\{tileRef\(table\.key\)\}\s*onPress=\{\(\) => onOpen\(table\.key\)\}\s*onFocus=\{\(\) => onFocus\(table\.key\)\}/u,
+    );
+    expect(list.match(/<Pressable\b/gu)).toHaveLength(2);
   });
 
   it('runs Tab on through Alerts’ buttons to the service tab bar’s first tab, or to the docked panel’s Close, through a stop at the page’s end that hands focus on (sc-146603)', () => {
@@ -118,7 +136,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       source.indexOf('function refusedOffline('),
     );
 
-    expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = key;/u);
+    expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = closed\.keys;/u);
     expect(source).toMatch(/else moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u);
     expect(sheet).toMatch(/setTimeout\(\(\) => moveFocusBack\(opener\.current\), SETTLED_MS\)/u);
   });
