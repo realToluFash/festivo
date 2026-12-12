@@ -454,7 +454,7 @@ export function fitsDay(day: number): (start: number) => boolean {
 function changesOnNight(track: NightTrack, id: string, place: Place): Change[] {
   const step = choose(slotsOf(track), id, place, fitsDay(track.day));
 
-  return step.kind === 'places' ? [] : step.changes;
+  return step.kind === 'places' || step.kind === 'deleted' ? [] : step.changes;
 }
 
 function withChanges(
