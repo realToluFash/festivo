@@ -75,6 +75,7 @@ import {
   stationTime,
   stationView,
   stationsView,
+  topOfHere,
   topicMessage,
   undoCloses,
   undoOpen,
@@ -1016,7 +1017,7 @@ function hereLine(t: TFunction, tray: StationTray, time: (at: string) => string)
       });
 }
 
-function trayReading(
+export function trayReading(
   t: TFunction,
   tray: StationTray,
   faced: readonly FacedPlate[],
@@ -1050,12 +1051,29 @@ function trayReading(
       .join(', '),
   );
   return [
-    `${tray.table}, ${hereLine(t, tray, time).replaceAll(' · ', ', ')}`,
+    [
+      tray.table,
+      tray.paused ? t('station.saidPaused') : '',
+      hereLine(t, tray, time).replaceAll(' · ', ', '),
+    ]
+      .filter((words) => words !== '')
+      .join(', '),
     flagged.length > 0 ? t('station.saidFlagged', { plates: flagged.join('; ') }) : '',
     t('station.saidFromLeft', { plates: plates.join('; ') }),
   ]
     .filter((words) => words !== '')
     .join('. ');
+}
+
+function PausedChip({ trayId }: { trayId: string }) {
+  const { t } = useTranslation();
+  return (
+    <StatusChip
+      look={{ tone: 'paused', shape: 'bars' }}
+      word={t('station.paused')}
+      testID={`station.paused.${trayId}`}
+    />
+  );
 }
 
 function Facing({
@@ -1082,16 +1100,16 @@ function Facing({
         <Empty words={t('station.empty.noTray')} />
       ) : (
         trays.map((one, index) => {
-          const first = index === 0 && trays.length > 1;
+          const top = index === 0 ? topOfHere(trays) : { framed: false, arrivedFirst: false };
           const note = print == null ? '' : printNote(t, print.record, one.tray.id, time);
           return (
             <View
               key={`${one.tray.id}|${one.tray.station ?? ''}`}
-              style={[styles.tray, first && styles.trayFirst]}
+              style={[styles.tray, top.framed && styles.trayFirst]}
             >
               <View
                 accessible
-                accessibilityLabel={`${first ? `${t('station.arrivedFirst')} ` : ''}${trayReading(t, one.tray, one.faced, time)}${note === '' ? '' : `. ${note}`}`}
+                accessibilityLabel={`${top.arrivedFirst ? `${t('station.arrivedFirst')} ` : ''}${trayReading(t, one.tray, one.faced, time)}${note === '' ? '' : `. ${note}`}`}
                 testID={`station.here.${one.tray.id}`}
               >
                 <View style={styles.trayHead}>
@@ -1108,6 +1126,7 @@ function Facing({
                       {hereLine(t, one.tray, time)}
                     </Text>
                   </View>
+                  {one.tray.paused && <PausedChip trayId={one.tray.id} />}
                   {one.tray.flagged > 0 && <FlaggedCount n={one.tray.flagged} />}
                 </View>
                 {one.faced.map((plate, at) => (
@@ -1429,13 +1448,7 @@ function Heading({ view, z }: { view: StationView; z: Sizes }) {
                   <Text size={z.line + 3} weight="bold" style={styles.grow}>
                     {t('station.headingRow', { table: tray.table, waiter: tray.waiter })}
                   </Text>
-                  {tray.paused && (
-                    <StatusChip
-                      look={{ tone: 'paused', shape: 'bars' }}
-                      word={t('station.paused')}
-                      testID={`station.paused.${tray.id}`}
-                    />
-                  )}
+                  {tray.paused && <PausedChip trayId={tray.id} />}
                 </View>
                 <View style={styles.counts}>
                   {counts.map((words) => (

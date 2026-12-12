@@ -80,7 +80,7 @@ export interface StationTray {
   needs: { key: string; name: string | null; course: string | null; count: number }[];
   startedAt: string;
   hereSince: string | null;
-  /** Paused by its waiter or a lead: under Heading here even once here, so its disher doesn't wait for it (sc-34107). */
+  /** Paused by its waiter or a lead: under Heading here even once here, or last at the Pass, so its disher doesn't wait for it (sc-34107). */
   paused: boolean;
   /** The station it heads to, named for a disher on two (sc-36034). */
   station?: string;
@@ -114,6 +114,21 @@ export function isFlagged(flags: ServiceFlags): boolean {
 }
 
 const time = (iso: string | null): number => (iso == null ? Number.NaN : Date.parse(iso));
+
+function byPlaceHere(a: { tray: StationTray }, b: { tray: StationTray }): number {
+  return (
+    Number(a.tray.paused) - Number(b.tray.paused) || time(a.tray.hereSince) - time(b.tray.hereSince)
+  );
+}
+
+/** The top tray is framed, the one to work first, while another is here and it isn't paused; it reads Arrived first only when no tray here came earlier, which a paused one under it can (sc-34107). */
+export function topOfHere(here: StationView['here']): { framed: boolean; arrivedFirst: boolean } {
+  const top = here[0];
+  if (top == null || top.tray.paused || here.length < 2)
+    return { framed: false, arrivedFirst: false };
+  const since = time(top.tray.hereSince);
+  return { framed: true, arrivedFirst: here.every((one) => time(one.tray.hereSince) >= since) };
+}
 
 function travelling(tray: ServiceTray): boolean {
   return !tray.done && !tray.steps.some((one) => one.step === 'takeToTable');
@@ -387,7 +402,7 @@ export function stationView(
   }
 
   heading.sort((a, b) => time(a.startedAt) - time(b.startedAt));
-  here.sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince));
+  here.sort(byPlaceHere);
 
   return { fired: true, pass: isPass, latest: latest.course.name, left, heading, here };
 }
@@ -421,9 +436,7 @@ export function stationsView(
     heading: views
       .flatMap((view) => view.heading)
       .sort((a, b) => time(a.startedAt) - time(b.startedAt)),
-    here: views
-      .flatMap((view) => view.here)
-      .sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince)),
+    here: views.flatMap((view) => view.here).sort(byPlaceHere),
   };
 }
 
