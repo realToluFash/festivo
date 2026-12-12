@@ -86,8 +86,8 @@ export function BriefingPanel({
   const { width, height } = useLayout();
   const sideways = phone && width > height && side.kind === 'rules' && side.editing && room != null;
   const [frame, setFrame] = useState<number | null>(null);
-  const [reveal, setReveal] = useState<{ y: number } | null>(null);
-  const revealAt = useCallback((y: number) => setReveal({ y }), []);
+  const [reveal, setReveal] = useState<{ y: number; jump: boolean } | null>(null);
+  const revealAt = useCallback((y: number, jump = false) => setReveal({ y, jump }), []);
   const title =
     side.kind === 'copy'
       ? t('briefing.copyTitle')
@@ -265,8 +265,8 @@ function Rules({
   sideways: boolean;
   /** How tall the phone's sheet's scroll is. */
   frame?: number | null;
-  /** Scrolls the phone's sheet to a point in its content. */
-  onReveal?: (y: number) => void;
+  /** Scrolls the phone's sheet to a point in its content, at once with `jump`. */
+  onReveal?: (y: number, jump?: boolean) => void;
   onEdit: (editing: boolean) => void;
   onRules: (rules: string | null) => void;
 }) {
@@ -324,6 +324,12 @@ function Rules({
     if (fitted.cut) say(t('briefing.cut', { max: STAFF_RULES_MAXIMUM }));
   }
 
+  // The rules replace the box, and the offset the keys left would hide Saved above them.
+  function leave(): void {
+    onEdit(false);
+    onReveal?.(0, true);
+  }
+
   async function save(): Promise<void> {
     if (saving) return;
     setSaving(true);
@@ -332,7 +338,7 @@ function Rules({
       onRules(await api.saveHouseRules(eventId, draft));
       setSaved(true);
       setCut(false);
-      onEdit(false);
+      leave();
       say(t('briefing.saved'));
     } catch (error) {
       const field =
@@ -415,11 +421,7 @@ function Rules({
     />
   );
   const cancel = (
-    <QuietButton
-      label={t('briefing.cancel')}
-      onPress={() => onEdit(false)}
-      testID="briefing.rules.cancel"
-    />
+    <QuietButton label={t('briefing.cancel')} onPress={leave} testID="briefing.rules.cancel" />
   );
   const confirm = (
     <PrimaryButton

@@ -577,8 +577,8 @@ export function SheetScrollView({
   ...props
 }: ScrollViewProps & {
   holdsHeading?: boolean;
-  /** An offset to scroll to, once per new object. */
-  reveal?: { y: number } | null;
+  /** An offset to scroll to, once per new object; `jump` goes there at once, for content that has just been replaced. */
+  reveal?: { y: number; jump?: boolean } | null;
 }) {
   const drags = useContext(Drags);
   const held = useContext(StripHeld);
@@ -594,7 +594,8 @@ export function SheetScrollView({
   }, [holdsHeading, scrolledAway]);
 
   useEffect(() => {
-    if (reveal != null) scrollRef.current?.scrollTo({ y: reveal.y, animated: true });
+    if (reveal != null)
+      scrollRef.current?.scrollTo({ y: reveal.y, animated: reveal.jump !== true });
   }, [reveal]);
 
   const scroll = (

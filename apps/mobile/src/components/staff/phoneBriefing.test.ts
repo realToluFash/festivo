@@ -9,6 +9,7 @@ const lastMatch = (source: string, pattern: RegExp) =>
   Math.max(...[...source.matchAll(pattern)].map((m) => m.index ?? -1));
 const panel = read('BriefingPanel.tsx');
 const check = read('StaffTextCheck.tsx');
+const sheet = read('../Sheet.tsx');
 
 describe("the phone's Staff area (sc-138190)", () => {
   it('reads the roster and the house rules from the same API as the tablet, on every layout', () => {
@@ -73,6 +74,23 @@ describe("the phone's Staff area (sc-138190)", () => {
     const beside = panel.slice(panel.indexOf('sideways && styles.sidewaysActs'));
     expect(beside).toContain('testID="briefing.rules.count"');
     expect(beside).toContain('<SheetActions>');
+  });
+
+  it('goes back to the top of the sheet as the rules replace the box, so Saved shows after long rules', () => {
+    const leave = panel.slice(
+      panel.indexOf('function leave()'),
+      panel.indexOf('async function save()'),
+    );
+    expect(leave).toMatch(/onEdit\(false\);\s*onReveal\?\.\(0, true\);/);
+    const save = panel.slice(
+      panel.indexOf('async function save()'),
+      panel.indexOf('} catch (error)'),
+    );
+    expect(save).toMatch(/setSaved\(true\);[^}]*leave\(\);/);
+    expect(panel.match(/onEdit\(false\)/g)).toHaveLength(1);
+    expect(sheet).toContain(
+      'scrollRef.current?.scrollTo({ y: reveal.y, animated: reveal.jump !== true });',
+    );
   });
 
   it('stacks the check before sending, confirm on top, its whole content scrolling', () => {
