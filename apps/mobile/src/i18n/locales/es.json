@@ -2623,6 +2623,7 @@
     "repliedFromEmailLink": "{{reply}} · respondió el {{date}} · desde el enlace del correo",
     "replyHeading": "Respuesta",
     "recordReply": "Registrar respuesta",
+    "sendReminder": "Enviar recordatorio",
     "recordFor": "Para {{name}}. Cuenta como respuesta de esta persona y constará que la registró usted.",
     "theirReply": "Su respuesta",
     "howTold": "¿Cómo le respondió?",
