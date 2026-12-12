@@ -73,6 +73,7 @@ class FakeTerminal:
         return {"data": "", "next": after, "ended": False}
 
     def write(self, text):
+        text.encode()
         self.wrote.append(text)
 
     def resize(self, cols, rows):
@@ -120,6 +121,9 @@ class Desk(unittest.TestCase):
         self.assertEqual(self.desk.act("/terminal/write", {"id": name, "data": 7})[0], 400)
         self.assertEqual(self.desk.act("/terminal/write", {
             "id": name, "data": "x" * (terminals.WRITE_MOST + 1)})[0], 400)
+        status, answer = self.desk.act("/terminal/write", {"id": name, "data": "\ud83d"})
+        self.assertEqual((status, answer["error"]),
+                         (400, "error: half a character cannot be written"))
         self.desk.act("/terminal/resize", {"id": name, "cols": 120, "rows": 40})
         self.assertEqual((self.made[0].wrote, self.made[0].sized), (["hi\r"], (120, 40)))
         self.assertEqual(self.desk.act("/terminal/close", {"id": name})[0], 200)

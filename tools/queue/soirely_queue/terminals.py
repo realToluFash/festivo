@@ -201,7 +201,10 @@ class Desk:
             text = asked.get("data")
             if not isinstance(text, str) or len(text) > WRITE_MOST:
                 return 400, {"error": "error: nothing to write, or too much at once"}
-            terminal.write(text)
+            try:
+                terminal.write(text)
+            except UnicodeEncodeError:
+                return 400, {"error": "error: half a character cannot be written"}
         elif path == "/terminal/resize":
             terminal.resize(asked.get("cols"), asked.get("rows"))
         elif path == "/terminal/close":

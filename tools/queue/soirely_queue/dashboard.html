@@ -2560,8 +2560,17 @@
       function drawTerminal() {
         const section = document.getElementById('terminal-section');
         const mine = terminal && terminal.session === sessionId;
-        section.hidden = !(mine || (session && session.attach));
+        // A peer on an sq from before the terminal says nothing of `attach` at all.
+        const old = !!machine && !!session && session.live && !('attach' in session);
+        section.hidden = !(mine || old || (session && session.attach));
         if (section.hidden) return;
+        if (old && !mine) {
+          document.getElementById('terminal').hidden = true;
+          document.getElementById('terminal-state').textContent = 'not on this machine yet';
+          document.getElementById('terminal-bar').innerHTML =
+            `<span class="role-title">${esc(machine)}'s sq web has no terminal yet; it gets one when its sq updates from main.</span>`;
+          return;
+        }
         document.getElementById('terminal').hidden = !mine;
         document.getElementById('terminal-state').textContent = mine
           ? terminal.state === 'open'
@@ -2646,7 +2655,9 @@
         if (t.sending) return;
         t.sending = true;
         while (t === terminal && t.typed) {
-          const data = t.typed.slice(0, 8000);
+          // Never through a surrogate pair: half an emoji cannot be written.
+          const cut = /[\ud800-\udbff]/.test(t.typed[7999] || '') ? 7999 : 8000;
+          const data = t.typed.slice(0, cut);
           t.typed = t.typed.slice(data.length);
           try {
             await postJSON('terminal/write', { machine: t.m, id: t.id, data });
@@ -2717,6 +2728,7 @@
           peerError = null;
           failing = false;
           detachTerminal();
+          terminalSaid = '';
           terminalAway = null;
           sessionId = null;
           document.getElementById('machine').textContent = machine || localName || 'Loading…';
@@ -2726,6 +2738,7 @@
         }
         if (next !== sessionId) {
           detachTerminal();
+          terminalSaid = '';
           terminalAway = null;
           sessionId = next;
           session = null;
@@ -2823,7 +2836,9 @@
       function learnPeers(d) {
         peerNames = d.peers || [];
         localName = d.machine;
+        const had = controlsOn;
         controlsOn = !!d.controls;
+        if (had !== controlsOn && sessionId) drawTerminal();
       }
 
       async function findPeers() {
