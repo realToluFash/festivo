@@ -213,7 +213,6 @@ function lastStarted(track: readonly ScheduleItem[]): number {
 
 export interface MoveOpen {
   id: string;
-  /** The moved item's title and its track's ids as last seen, which name it and find where to land once it is deleted under Move. */
   title: string;
   track: readonly string[];
   place: MovePlace | null;
@@ -274,7 +273,6 @@ export function moveUpdated(schedule: Schedule, moving: MoveOpen): MoveOpen | nu
   return moveStepOf(schedule, moving) == null ? null : moving;
 }
 
-/** The open Move as the schedule now has it: its title and track follow the item while it is there, and keep their last sight of it once it is deleted. */
 export function seenAgain(items: readonly ScheduleItem[], moving: MoveOpen): MoveOpen {
   const item = items.find((one) => one.id === moving.id);
 
@@ -283,7 +281,6 @@ export function seenAgain(items: readonly ScheduleItem[], moving: MoveOpen): Mov
     : { ...moving, title: item.title, track: moveTrack(items, item.id).map((one) => one.id) };
 }
 
-/** Where leaving a deleted item's Move lands (#154583): the item that followed it on its track, else the one before it, else nothing left on that track. */
 function backOf(items: readonly ScheduleItem[], moving: MoveOpen): string | null {
   const at = moving.track.indexOf(moving.id);
   const there = (id: string) => items.some((one) => one.id === id);
