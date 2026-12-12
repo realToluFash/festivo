@@ -6,12 +6,16 @@ const PREFIX = 'soirely:assistant:';
 /** The API's limit on one conversation, its turns and tool turns counted (AssistantController MAX_MESSAGES). */
 export const MAX_MESSAGES = 200;
 
+/** sc-3988: a turn stopped or cut off keeps the text already shown, and no Looked at, which comes after the text. */
+export type TurnEnd = 'stopped' | 'cutOff';
+
 export interface AssistantTurn {
   question: string;
   /** As the model wrote it, guest references and all, so it goes back to the chat unchanged. */
   answer: string;
   lookedAt: readonly string[];
   names: Readonly<Record<string, string>>;
+  end?: TurnEnd;
 }
 
 export interface Conversation {
@@ -76,7 +80,7 @@ export function messagesOf(turns: readonly AssistantTurn[], question?: string): 
   return [
     ...turns.flatMap((turn): AssistantMessage[] => [
       { role: 'user', content: turn.question },
-      { role: 'assistant', content: turn.answer },
+      ...(turn.answer === '' ? [] : [{ role: 'assistant' as const, content: turn.answer }]),
     ]),
     ...(question == null ? [] : [{ role: 'user' as const, content: question }]),
   ];

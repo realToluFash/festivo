@@ -133,7 +133,12 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
-import { type AssistantAnswer, type AssistantAsk, asAssistantAnswer } from './assistantChat.ts';
+import {
+  type AssistantAnswer,
+  type AssistantAsk,
+  asAssistantAnswer,
+  readAssistantStream,
+} from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -3424,6 +3429,29 @@ export class ApiClient {
   }
 
   /** Data and control › Assistant (sc-3991): any member reads it. */
+  /** The same turn as it is written (sc-3988): refused before it starts as askAssistant is; once started, an `error` event throws the same ApiError, a dropped stream AssistantCutOff, and aborting `signal` is Stop. */
+  async streamAssistant(
+    eventId: string,
+    ask: AssistantAsk,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const response = await this.answered(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/chat`,
+      { method: 'POST', body: ask, headers: { Accept: 'text/event-stream' }, signal },
+    );
+
+    if (response.body == null) {
+      throw new Error('The API streamed /api/assistant/events/{id}/chat with no body.');
+    }
+
+    return readAssistantStream(
+      response.body,
+      onText,
+      (problem) => new ApiError(problem as unknown as Problem, response),
+    );
+  }
+
   async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`),
