@@ -66,7 +66,7 @@ int main(int argc, const char *argv[]) {
         dispatch_semaphore_signal(done);
       });
       if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0) {
-        fprintf(stderr, "send timed out: usage %u direction %u\n", usage, direction);
+        fprintf(stderr, "send timed out: usage %u direction %u; a modifier may still be held, so the simulator's keyboard state is unknown: reboot it before the next script\n", usage, direction);
         exit(1);
       }
       usleep(30000);
