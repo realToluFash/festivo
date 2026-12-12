@@ -194,6 +194,18 @@ const THRESHOLDS_LAST = {
   page: [...UPRIGHT.page.slice(0, 2), 'bar.end', 'bar.thresholds', ...UPRIGHT.page.slice(2)],
 };
 
+/** What When to suggest opens and a cue draws, after it on the page: each course's − and +, then Not now and Fire now. */
+const UNDER_THRESHOLDS = ['step.down', 'step.up', 'cue.later', 'cue.go'];
+
+/** As THRESHOLDS_LAST, with the steppers open and a cue up (lead, PR #6283). */
+const STEPS_AND_CUE = {
+  page: [
+    ...THRESHOLDS_LAST.page.slice(0, 4),
+    ...UNDER_THRESHOLDS,
+    ...THRESHOLDS_LAST.page.slice(4),
+  ],
+};
+
 /** As the tablet sorted it on Plan, When to suggest the next course beside Fire starter (qa8, #152286). */
 const THRESHOLDS_BY_FIRE = {
   page: [...UPRIGHT.page.slice(0, 2), 'bar.thresholds', ...UPRIGHT.page.slice(2), 'bar.end'],
@@ -286,6 +298,43 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       'bar.thresholds',
       'view.going',
       'view.plan',
+    ]);
+  });
+
+  it('takes the steppers and the cue between When to suggest and the plan, forward and back', () => {
+    const top = intoPlan([...TOP_STOPS, ...UNDER_THRESHOLDS], PLAN);
+
+    expect(walk(STEPS_AND_CUE, PLAN, 'header.back', 8, false, true, top)).toEqual([
+      'header.back',
+      'bar.fire',
+      'bar.end',
+      'bar.thresholds',
+      'step.down',
+      'step.up',
+      'cue.later',
+      'cue.go',
+      'view.going',
+    ]);
+    expect(walk(STEPS_AND_CUE, PLAN, 'view.going', 5, true, true, top)).toEqual([
+      'view.going',
+      'cue.go',
+      'cue.later',
+      'step.up',
+      'step.down',
+      'bar.thresholds',
+    ]);
+  });
+
+  it('passes over the steppers and the cue when neither is drawn', () => {
+    const top = intoPlan([...TOP_STOPS, ...UNDER_THRESHOLDS], PLAN);
+
+    expect(walk(THRESHOLDS_LAST, PLAN, 'bar.thresholds', 1, false, true, top)).toEqual([
+      'bar.thresholds',
+      'view.going',
+    ]);
+    expect(walk(THRESHOLDS_LAST, PLAN, 'view.going', 1, true, true, top)).toEqual([
+      'view.going',
+      'bar.thresholds',
     ]);
   });
 
