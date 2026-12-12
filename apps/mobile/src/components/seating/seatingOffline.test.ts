@@ -39,10 +39,20 @@ describe('Seating offline (sc-5034, qa6’s #149554)', () => {
   });
 
   it('says why a table’s sheet is off under its title, in place of the pick line (ux’s #159651)', () => {
-    expect(seating).toMatch(/readOnly=\{!editable\}\s+offline=\{offline\}/u);
+    expect(seating).toMatch(/readOnly=\{!manages\}\s+offline=\{offline\}/u);
     expect(sheets).toMatch(
       /<SheetTitle words=\{name\} onClose=\{onClose\} \/>\s+\{offline && <OfflineNote \/>\}/u,
     );
     expect(sheets).toContain('{party != null && !offline && (');
+  });
+
+  it('keeps a chosen chair’s Unseat, Move to… and Mark unusable in place, off (ux’s #159681)', () => {
+    expect(sheets).toContain(
+      "kind={readOnly || offline ? 'off' : pill === 'seat' ? 'primary' : 'secondary'}",
+    );
+    for (const act of ['unseat', 'moveTo', 'mark'])
+      expect(sheets).toMatch(
+        new RegExp(`off=\\{offline\\}\\s+testID="seating\\.sheet\\.${act}"`, 'u'),
+      );
   });
 });

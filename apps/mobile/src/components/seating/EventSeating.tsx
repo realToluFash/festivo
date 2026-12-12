@@ -833,7 +833,7 @@ export function EventSeating({
           party={party}
           chair={chair}
           refused={refused}
-          readOnly={!editable}
+          readOnly={!manages}
           offline={offline}
           onChair={(seat) => {
             setRefused(null);
