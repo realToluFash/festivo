@@ -5752,7 +5752,17 @@
       "isOn": "Envío activado: {{name}}.",
       "isOff": "Envío desactivado: {{name}}.",
       "sentTitle": "Automático · {{name}}",
-      "sentWhat": "Un recordatorio a cada invitado de lo que aún le quedaba por hacer ese día."
+      "sentWhat": "Un recordatorio a cada invitado de lo que aún le quedaba por hacer ese día.",
+      "before": "Before you come",
+      "beforeWhen": "To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.",
+      "beforeTexts": "Also by SMS and WhatsApp",
+      "beforeTitle": "Turn off Before you come?",
+      "beforeBody_one": "1 guest who is coming will not get it.",
+      "beforeBody_other": "{{count, number}} guests who are coming will not get it.",
+      "gone_one": "Sent on {{date}}, to 1 guest.",
+      "gone_other": "Sent on {{date}}, to {{count, number}} guests.",
+      "beforeBody_many": "{{count, number}} guests who are coming will not get it.",
+      "gone_many": "Sent on {{date}}, to {{count, number}} guests."
     },
     "receipt": {
       "inProgress": "En curso",
