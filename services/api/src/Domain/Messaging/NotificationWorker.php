@@ -626,7 +626,7 @@ final class NotificationWorker implements StopsReleasedInterface
 
                 return;
             } catch (Unpriced $unpriced) {
-                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: NotificationChannel::Sms === $channel ? $unpriced->gap->notSent() : null);
+                $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'unpriced', notSent: $unpriced->gap->notSent());
 
                 return;
             }

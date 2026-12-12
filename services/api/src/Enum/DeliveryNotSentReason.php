@@ -25,7 +25,7 @@ enum DeliveryNotSentReason: string
     case NoCredits = 'no_credits';
     /** Twilio publishes no SMS price for the number's country, so no text is ever sent there (sc-148721). */
     case NoCountryPrice = 'no_country_price';
-    /** A text never handed to Twilio because no price could be read: SmsFailureReason's own word, so it reads as any other failed text (sc-148721). */
+    /** A text or WhatsApp message never handed over for want of a price: SmsFailureReason's own word, so it reads as any other failed one (sc-148721, sc-149052). */
     case NoReasonGiven = 'no_reason_given';
     /** Out of retries. */
     case Failed = 'failed';

@@ -168,7 +168,7 @@ final readonly class CueTexts
         }
 
         $this->refuseOverCaps($link);
-        $channel = $this->firstChannel($number->getCountryCode());
+        $channel = $number->wantsCodesByText() ? GuestChannel::Texts : $this->firstChannel($number->getCountryCode());
         $this->refuseUncovered($link, $channel, $number->getCountryCode(), $number->getLocale(), $this->cueTextNumberRepository->findOnFor($link));
         $this->send($link, $number, $channel);
     }
@@ -494,7 +494,7 @@ final readonly class CueTexts
         $this->entityManager->flush();
     }
 
-    /** WhatsApp only where the unit costs price it: a country they leave out gets its code and its texts by SMS, at the formula's price (sc-148721). */
+    /** WhatsApp only where it has a price: with no rate card in force, a country the unit costs leave out gets its code and its texts by SMS, at the formula's price (sc-148721, sc-149052). */
     private function firstChannel(string $country): GuestChannel
     {
         return $this->phoneCodeChannels->whatsAppFirst($country) && [] === $this->unitPricer->gaps($this->cueTextUses->text(GuestChannel::WhatsApp, $country))

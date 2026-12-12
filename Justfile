@@ -79,6 +79,7 @@ psql:
 # Bring the development database up to the current migrations.
 migrate-database-dev:
     {{CONSOLE}} doctrine:migrations:migrate --no-interaction --allow-no-migration
+    {{CONSOLE}} app:dev:whatsapp-rates
 
 # An unreleased migration edited in place leaves this database stale, and
 # silently: Doctrine records which version ran, not what it contained, so

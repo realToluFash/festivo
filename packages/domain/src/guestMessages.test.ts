@@ -124,6 +124,7 @@ describe('a delivery’s words', () => {
     expect(whatsAppFailed(whatsApp('not_sent', 'no_address'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'too_late'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'failed'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_reason_given'))).toBe(true);
     expect(whatsAppFailed(whatsApp('not_sent', null))).toBe(true);
     expect(whatsAppFailed(whatsApp('not_sent', 'bouncing'))).toBe(true);
     expect(whatsAppFailed(whatsApp('not_sent', 'provider_blocked'))).toBe(true);

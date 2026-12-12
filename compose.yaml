@@ -227,7 +227,8 @@ services:
 
   # Sends the notifications that are due (sc-104). It waits for the schema
   # rather than crash-looping on a database not yet migrated, so the stack
-  # scripts wait on it only after migrating, by its label.
+  # scripts wait on it only after migrating, by its label. It first puts the
+  # stand-in WhatsApp rate card in force (sc-149052).
   notification-worker:
     build: *api-build
     image: *api-image
@@ -240,6 +241,7 @@ services:
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
         until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        php bin/console app:dev:whatsapp-rates;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
