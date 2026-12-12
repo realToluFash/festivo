@@ -134,16 +134,19 @@ def install_packages(path, role):
     failed = ("The PHP packages could not be installed after the checkout moved, so the stack's "
               "API may be crash-looping. `node scripts/php-packages.mjs` {}")
     try:
-        with subprocess.Popen(["node", "scripts/php-packages.mjs"], cwd=path, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              start_new_session=True) as child:
-            try:
-                out, err = child.communicate(timeout=INSTALL_TIMEOUT)
-            except subprocess.TimeoutExpired:
-                stop_group(child)
-                return failed.format(f"did not finish in {INSTALL_TIMEOUT} seconds.")
+        child = subprocess.Popen(["node", "scripts/php-packages.mjs"], cwd=path, text=True,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 start_new_session=True)
     except OSError as error:
         return failed.format(f"could not run: {error}")
+    try:
+        out, err = child.communicate(timeout=INSTALL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        stop_group(child)
+        return failed.format(f"did not finish in {INSTALL_TIMEOUT} seconds.")
+    finally:
+        child.stdout.close()
+        child.stderr.close()
     if child.returncode:
         return failed.format(f"said: {(err or out).strip()[-400:]}")
     return None
