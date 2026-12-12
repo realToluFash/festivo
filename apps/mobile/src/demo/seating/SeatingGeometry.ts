@@ -247,6 +247,17 @@ export function lettersBox(x: number, y: number, words: string, size: number, st
 export const TIP_RIGHT = 26;
 export const TIP_DOWN = 30;
 
+/** Where the drag label may sit: the room under its bar, down to the top of the controls at its foot (sc-150266). */
+export function tipArea(
+  width: number,
+  height: number,
+  bar: { bottom: number } | null,
+  foot: number | null,
+): Box {
+  const top = bar?.bottom ?? 0;
+  return { x: 0, y: top, w: width, h: Math.max(0, Math.min(height, foot ?? height) - top) };
+}
+
 /** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits or the point is past it (sc-150266). */
 export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
   return {

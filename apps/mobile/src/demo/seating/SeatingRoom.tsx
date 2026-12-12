@@ -57,6 +57,7 @@ import {
   platedNames,
   plateLabels,
   tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   type Choice,
@@ -1218,12 +1219,7 @@ export function RoomSurface({
           <DragTip
             words={tip.words}
             at={{ x: v.ox + tip.at.x * v.s, y: v.oy + tip.at.y * v.s }}
-            area={{
-              x: 0,
-              y: bar == null ? 0 : bar.bottom,
-              w: width,
-              h: Math.max(0, Math.min(height, foot ?? height) - (bar?.bottom ?? 0)),
-            }}
+            area={tipArea(width, height, bar, foot)}
           />
         )}
       </RoomDrawing>

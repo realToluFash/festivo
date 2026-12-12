@@ -70,6 +70,7 @@ import {
   ringOut,
   stackOn,
   tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   SEATING_STATES,
@@ -2502,6 +2503,28 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
     expect(tipPlace({ x: 400, y: 470 }, 280, 30, area).y).toBe(500);
   });
 
+  it('is held to the room between its bar and the top of the measured controls at its foot', () => {
+    expect(tipArea(1000, 600, null, null)).toEqual({ x: 0, y: 0, w: 1000, h: 600 });
+    expect(tipArea(1000, 600, null, 528)).toEqual({ x: 0, y: 0, w: 1000, h: 528 });
+    expect(tipArea(1000, 600, { bottom: 60 }, 528)).toEqual({ x: 0, y: 60, w: 1000, h: 468 });
+    expect(tipArea(1000, 600, null, 700).h).toBe(600);
+    expect(tipArea(1000, 600, { bottom: 60 }, 40).h).toBe(0);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('area={tipArea(width, height, bar, foot)}');
+    const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+    expect(tablet).toContain('const foot = tops.length === 0 ? null : Math.min(...tops);');
+    expect(tablet).toContain('foot={foot}');
+    expect(tablet).toContain(
+      '<View style={style} onLayout={(e) => onFoot(part, e.nativeEvent.layout.y)}>',
+    );
+    for (const part of ['add', 'zoom', 'map', 'addMenu'])
+      expect(tablet, part).toMatch(new RegExp(`<FootPart\\s+part="${part}"\\s+onFoot={onFoot}`));
+    expect(tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} \/>/g)).toHaveLength(2);
+    expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
+    expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
+    expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
+  });
+
   const TABLETS = [
     ['landscape', 880, 700],
     ['landscape', 1066, 900],
@@ -2528,7 +2551,7 @@ describe('the drag label flips rather than be cut off (sc-150266)', () => {
         const point = { x: v.ox + m.tip!.at.x * v.s, y: v.oy + m.tip!.at.y * v.s };
         for (const words of [m.tip!.words, french]) {
           const size = tipSize(words);
-          const p = tipPlace(point, size.w, size.h, { x: 0, y: 0, w, h: h - FOOT });
+          const p = tipPlace(point, size.w, size.h, tipArea(w, h, null, h - FOOT));
           expect(p.x < point.x ? 'left' : 'right', `${state} ${w}×${h} ${words}`).toBe(across);
           expect(p.y < point.y ? 'above' : 'below', `${state} ${w}×${h} ${words}`).toBe(down);
           expect(p.x).toBeGreaterThanOrEqual(0);
