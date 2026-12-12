@@ -1239,6 +1239,11 @@
     "discard": "Descartar",
     "keepEditing": "Continuar a editar"
   },
+  "termsAtFounding": {
+    "named": "By creating <name>{{organisation}}</name>, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
+    "yours": "By creating your organisation, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
+    "newTab": "(opens in a new tab)"
+  },
   "roles": {
     "owner": "Proprietário",
     "administrator": "Administrador",

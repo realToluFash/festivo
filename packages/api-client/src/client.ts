@@ -708,6 +708,11 @@ export interface MinimumAppVersions {
   android: string | null;
 }
 
+/** The Terms in force (sc-150522): their effective date, YYYY-MM-DD, or null while they are not published (sc-150305). */
+export interface TermsInForce {
+  effectiveOn: string | null;
+}
+
 export interface LinkedAddress {
   id: string;
   address: string;
@@ -1582,6 +1587,8 @@ export interface ProfileDetails {
   phoneCountryCode?: string;
   phoneNumber?: string;
   askToJoin?: string;
+  /** The effective date of the Terms the screen showed over its button, when saving founds an organisation (sc-150522). */
+  termsAccepted?: string | null;
 }
 
 /** `userAgent` and `ipAddress` are what the client claimed; nothing verifies either. */
@@ -3505,11 +3512,12 @@ export class ApiClient {
     return page;
   }
 
-  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. */
+  /** sc-390: the caller its Owner, as `organisations()` lists it. Refused `too_many_attempts` past five an hour. `termsAccepted` is the effective date of the Terms the walk showed over Create organisation (sc-150522). */
   async createOrganisation(organisation: {
     name: string;
     countryCode: string;
     timezone: string;
+    termsAccepted?: string | null;
   }): Promise<Membership> {
     const body = await this.post<{ organisation?: unknown }>('/api/orgs', organisation);
     const membership = asMembership(body?.organisation);
@@ -8711,6 +8719,25 @@ export class ApiClient {
     return minimums;
   }
 
+  /** Signed out too. Throws on a failed answer or a shape it does not know. */
+  async termsInForce(): Promise<TermsInForce> {
+    const response = await this.send('/api/terms', {
+      method: 'GET',
+      anonymous: true,
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    const terms = asTermsInForce(await response.json().catch(() => null));
+
+    if (terms == null) {
+      throw new Error(
+        'The API answered /api/terms in a shape this client does not know. Check TermsController in services/api.',
+      );
+    }
+
+    return terms;
+  }
+
   private async send(path: string, init: RequestOptions): Promise<Response> {
     const doFetch = this.options.fetch ?? fetch;
     const headers: Record<string, string> = {
@@ -10660,6 +10687,16 @@ function asMinimumAppVersions(raw: unknown): MinimumAppVersions | null {
   if (android !== null && typeof android !== 'string') return null;
 
   return { ios, android };
+}
+
+function asTermsInForce(raw: unknown): TermsInForce | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { effectiveOn } = raw as Record<string, unknown>;
+
+  if (effectiveOn !== null && typeof effectiveOn !== 'string') return null;
+
+  return { effectiveOn };
 }
 
 function asChallenge(raw: unknown): TwoFactorChallenge | null {

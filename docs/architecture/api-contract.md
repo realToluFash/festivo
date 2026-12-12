@@ -333,6 +333,25 @@ none, gives `UTC`. A refusal names only `name` and `countryCode`, the fields the
 has. `201` answers `{organisation}`, the membership as `GET /api/orgs` lists it, and the
 entry `organisation.created` is audited on the new organisation.
 
+Founding is also the acceptance of Soirely's Terms for the organisation (sc-150522).
+`termsAccepted` (optional, on `POST /api/orgs` and on `PATCH /api/auth/complete-profile`
+when it founds) is the effective date, `YYYY-MM-DD`, of the Terms the screen showed over
+its button. When it is the date in force, the organisation records who accepted, when, and
+that date. A date other than the one in force, or none, is ignored, never refused: the
+organisation is founded and nothing is recorded, as for a screen that showed no line.
+
+- `termsAcceptance` rides on each membership `GET /api/orgs` lists, and on the `201`'s, for
+  an Owner only: `{by: {id, name} | null, at, effectiveOn}`, or `null` when nothing was
+  accepted. `by` is `null` once the account that accepted is deleted; the acceptance stands.
+- `GET /api/terms` gives the Terms in force to any request, signed in or not:
+  `{ "effectiveOn": "2027-01-15" }`, or `null` while they are not published. Clients ask
+  each time a founding screen opens and send back what it showed.
+- **Where it is set.** `TERMS_EFFECTIVE_DATE` in the API's environment, read when it
+  starts: a change takes a restart, and the owner sets it when publishing revised Terms.
+  Empty is not published, which is the default and how the local and QA stacks ship.
+  Anything that is not a date `YYYY-MM-DD` stops the API from starting:
+  `bin/docker-entrypoint` runs `app:terms-in-force:check`, which names the setting.
+
 ## Roles and permissions
 
 An organisation's roles (sc-66). Every organisation is created with five, in this order:

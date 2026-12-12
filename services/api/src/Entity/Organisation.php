@@ -91,6 +91,18 @@ class Organisation implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $assistantOn = true;
 
+    /** Who founded it accepting the Terms for it (sc-150522); null when founded before the Terms were published. */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $termsAcceptedBy = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $termsAcceptedAt = null;
+
+    /** The effective date of the Terms accepted. */
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $termsAccepted = null;
+
     public function __construct(
         string $name,
         string $countryCode,
@@ -276,5 +288,27 @@ class Organisation implements SoftDeletableInterface
     public function setAssistantOn(bool $assistantOn): void
     {
         $this->assistantOn = $assistantOn;
+    }
+
+    public function acceptTerms(User $by, DateTimeImmutable $at, DateTimeImmutable $effectiveOn): void
+    {
+        $this->termsAcceptedBy = $by;
+        $this->termsAcceptedAt = $at;
+        $this->termsAccepted = $effectiveOn;
+    }
+
+    public function getTermsAcceptedBy(): ?User
+    {
+        return $this->termsAcceptedBy;
+    }
+
+    public function getTermsAcceptedAt(): ?DateTimeImmutable
+    {
+        return $this->termsAcceptedAt;
+    }
+
+    public function getTermsAccepted(): ?DateTimeImmutable
+    {
+        return $this->termsAccepted;
     }
 }

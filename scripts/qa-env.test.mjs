@@ -419,6 +419,7 @@ describe('the QA .env against compose.yaml', () => {
       expect(overrides.OAUTH_APPLE_ISSUERS.split(',')).toContain(`${sandbox}apple`);
       expect(overrides.SSO_SANDBOX_ORIGINS).toBe(`http://oidc:8080=${sandbox.slice(0, -1)}`);
       expect(app.EXPO_PUBLIC_API_URL).toBe(`http://127.0.0.1:${ports.API_PORT}`);
+      expect(app.EXPO_PUBLIC_WEB_URL).toBe(`http://127.0.0.1:${ports.WEB_PORT}`);
       expect(app.EXPO_PUBLIC_MERCURE_URL).toBe(
         `http://127.0.0.1:${ports.MERCURE_PORT}/.well-known/mercure`,
       );
@@ -470,6 +471,7 @@ describe('the stack a person tests on', () => {
     expect(urls.web).toBe(`https://192.168.1.40:${ports.WEB_PORT}`);
     expect(urls.metro).toBe(`exp://192.168.1.40:${ports.METRO_PORT}`);
     expect(app.EXPO_PUBLIC_API_URL).toBe(`https://192.168.1.40:${ports.API_PORT}`);
+    expect(app.EXPO_PUBLIC_WEB_URL).toBe(`https://192.168.1.40:${ports.WEB_PORT}`);
     expect(app.REACT_NATIVE_PACKAGER_HOSTNAME).toBe('192.168.1.40');
     const taken = new Set(TESTERS.flatMap((tester) => Object.values(qaConfig(tester).ports)));
     for (const port of Object.values(ports)) {

@@ -153,6 +153,8 @@ export function stackConfig(
   const app = {
     EXPO_PUBLIC_API_URL: urls.api,
     EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    // The app's Terms link opens the stack's own web client (sc-150522).
+    EXPO_PUBLIC_WEB_URL: `${HOST}:${ports.WEB_PORT}`,
     EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
@@ -610,6 +612,7 @@ export function reversedPorts(ports, env = process.env) {
     'MERCURE_PORT',
     'STORAGE_PORT',
     'MAILPIT_UI_PORT',
+    'WEB_PORT',
   ];
   return [...reached.map((key) => ports[key]), ...proxyPort(env.QA_API_URL)];
 }
