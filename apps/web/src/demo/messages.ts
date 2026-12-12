@@ -4296,7 +4296,8 @@ export type Change =
   | { kind: 'sendNow'; id: ConvoId }
   | { kind: 'stop'; id: GuestId; stop: Stop }
   | { kind: 'letWrite'; id: GuestId }
-  | { kind: 'halted'; halt: Halt; refusedAt: string | null };
+  | { kind: 'halted'; halt: Halt; refusedAt: string | null }
+  | { kind: 'unrefused'; at: string };
 
 function lastAt(outs: readonly Out[], stage: Stage): number {
   for (let at = outs.length - 1; at >= 0; at -= 1) if (outs[at]?.stage === stage) return at;
@@ -4486,6 +4487,8 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         cancelled: false,
         refused: undefined,
       };
+    case 'unrefused':
+      return inbox.refused?.at === change.at ? { ...inbox, refused: undefined } : inbox;
     case 'halted': {
       const at = change.refusedAt;
       const was = inbox.refused?.at === at ? inbox.refused.count : 0;

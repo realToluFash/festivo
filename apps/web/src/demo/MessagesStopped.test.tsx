@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -348,6 +348,53 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     expect(screen.getByRole('dialog')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Tell them' })).toBeDefined();
   });
+
+  it('opens Tell guests again after Not now without the last refusal', SLOW, async () => {
+    await stoppedOn(seedOf('untoldMerged'), KNOWN);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tell them' }, WAIT));
+    fireEvent.click(
+      within(await screen.findByRole('dialog', {}, WAIT)).getByRole('button', { name: 'Send' }),
+    );
+    expect(refusal()).toBeDefined();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Not now' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tell them' }, WAIT));
+    await screen.findByRole('dialog', {}, WAIT);
+
+    expect(notice()).toBeDefined();
+    expect(refusal()).toBeUndefined();
+  });
+
+  it(
+    "opens the event page's Tell guests again after Not now without the last refusal",
+    SLOW,
+    async () => {
+      keepInbox({ ...seedOf(null), halt: KNOWN });
+      const router = createMemoryRouter(routes, { initialEntries: ['/demo/events/evt-wed-4'] });
+
+      render(<RouterProvider router={router} />);
+      const manage = await screen.findByRole('region', { name: 'Manage' }, WAIT);
+
+      fireEvent.click(within(manage).getByRole('button', { name: /^Pause/u }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog', {}, WAIT)).getByRole('button', {
+          name: /^Pause/u,
+        }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: /^Tell/u }, WAIT);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+      expect(refusal()).toBeDefined();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }));
+      await waitFor(() => expect(keptInbox().refused).toBeUndefined());
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Tell them' }, WAIT));
+      await screen.findByRole('dialog', { name: /^Tell/u }, WAIT);
+
+      expect(notice()).toBeDefined();
+      expect(refusal()).toBeUndefined();
+    },
+  );
 
   it('refuses Tell guests opened from the event page after Pause', SLOW, async () => {
     keepInbox({ ...seedOf(null), halt: KNOWN });

@@ -31,6 +31,8 @@ export interface SendingStopped {
   press: () => boolean;
   /** A press the server answers (the check's Send, Later's Schedule, an answer's Send): true when it refuses. */
   confirm: () => boolean;
+  /** Forget the refusal kept for this place, so whatever opens there next starts without it. */
+  clear: () => void;
 }
 
 /** Messages' own inbox, or the kept one on a page outside it (the event page, Guests), which carries the stop there. */
@@ -73,5 +75,6 @@ export function useSendingStopped(surface: Surface, at: string): SendingStopped 
     words: refusalWords(surface, ORGANISATION),
     press: () => settle(pressSend(halt)),
     confirm: () => settle(pressConfirm(halt)),
+    clear: () => act({ kind: 'unrefused', at }),
   };
 }

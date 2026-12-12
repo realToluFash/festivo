@@ -76,6 +76,13 @@ export function TellDialog({
   const of = sheet.figures;
   const after = of.balance - of.credits;
 
+  const clearRefusal = useRef(stop.clear);
+
+  useEffect(() => {
+    clearRefusal.current = stop.clear;
+  });
+  useEffect(() => () => clearRefusal.current(), []);
+
   useEffect(() => {
     if (stop.refusals === 0) return;
     body.current?.querySelector<HTMLElement>(`[data-focus="${STOPPED_FOCUS}"]`)?.focus();
