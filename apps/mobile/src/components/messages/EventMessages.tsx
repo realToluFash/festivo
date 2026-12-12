@@ -69,6 +69,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
+import {
+  MessagesStopNotice,
+  StopRefusalLine,
+  refusedByStop,
+  useMessagesStop,
+  useStopRefusal,
+} from '../MessagesStop.tsx';
 import { followReadingAgain, readAgainAfterFailing } from '../../followTopic.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import {
@@ -107,6 +114,7 @@ import {
   unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
+import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
   leavesToGuest,
@@ -404,6 +412,21 @@ export function EventMessages({
   const showing =
     open == null ? 'list' : open.kind === 'message' ? `message:${open.id}` : open.kind;
   const [landedOn] = useState(showing);
+  const stop = useMessagesStop();
+  const stopWords = useStopRefusal('stillHere');
+  /** Where Soirely's stop last refused a Send, so the refusal stays on that page until another opens (sc-156159). */
+  const [stopRefused, setStopRefused] = useState<{ on: string; press: number } | null>(null);
+  const refuseForStop = () =>
+    setStopRefused((was) => ({ on: showing, press: (was?.press ?? 0) + 1 }));
+  const stopLine =
+    stopRefused?.on === showing ? (
+      <StopRefusalLine
+        refusal={stopWords}
+        press={stopRefused.press}
+        end
+        testID="messages.stop.refused"
+      />
+    ) : null;
   const [movedOn, setMovedOn] = useState(false);
   if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
   const notice = moved == null || movedOn ? null : <SwitchedNotice said={moved} />;
@@ -1043,6 +1066,12 @@ export function EventMessages({
   const check = () => {
     if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
       return;
+    if (refusesAtOnce(stop?.stoppedAt)) {
+      change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
+      refuseForStop();
+
+      return;
+    }
     const { written } = draft;
     const first = firstOver(written);
 
@@ -1177,6 +1206,13 @@ export function EventMessages({
         again();
       },
       (error: unknown) => {
+        if (refusedByStop(error)) {
+          change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
+          refuseForStop();
+          again();
+
+          return;
+        }
         const failed = sendFailed(sendProblem(error), t);
 
         if (failed.kind === 'notSent') going({ notSent: failed.words });
@@ -1270,6 +1306,12 @@ export function EventMessages({
 
   /** Send now on a Scheduled message: its check, worked out from the message as it stands, then the ten seconds. */
   const checkNow = (id: string) => {
+    if (refusesAtOnce(stop?.stoppedAt)) {
+      refuseForStop();
+      again();
+
+      return;
+    }
     setSendNow({ id, check: null });
     api.scheduledGuestMessageCheck(event.id, id).then(
       (found) => setSendNow((was) => (was?.id === id ? { id, check: found } : was)),
@@ -1297,6 +1339,13 @@ export function EventMessages({
         setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
       },
       (error: unknown) => {
+        if (refusedByStop(error)) {
+          setSendNow(null);
+          refuseForStop();
+          again();
+
+          return;
+        }
         const failed = sendFailed(sendProblem(error), t);
 
         if (failed.kind === 'notSent') {
@@ -1415,6 +1464,13 @@ export function EventMessages({
         (error: unknown) => {
           if (laterRefused(error)) return;
           setLater(null);
+          if (refusedByStop(error)) {
+            change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
+            refuseForStop();
+            again();
+
+            return;
+          }
           const problem = sendProblem(error);
 
           if (problem.kind === 'lost')
@@ -1766,7 +1822,13 @@ export function EventMessages({
                   time: ended,
                 }),
                 when: ended,
-                tag: { kind: 'ended', word: t('eventMessages.cancelledTag') } as RowTag,
+                tag: {
+                  kind: 'ended',
+                  word:
+                    row.reason === 'messages_stopped'
+                      ? t('messagesStop.rowStatus')
+                      : t('eventMessages.cancelledTag'),
+                } as RowTag,
               }
             : row.state === 'nobody_matched'
               ? {
@@ -2212,6 +2274,7 @@ export function EventMessages({
         onInsert={openInsert}
         onPreview={openPreview}
         onSend={check}
+        stopped={stopLine}
         onSendPreviewed={() => {
           editAgain();
           check();
@@ -2408,7 +2471,7 @@ export function EventMessages({
     const followRefused: FieldWords = { ...draft?.refused };
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
-    const foot =
+    const composerFoot =
       footing === 'none' ? null : footing === 'readOnly' ? (
         <OnlySendCard />
       ) : followingOpen && draft != null ? (
@@ -2446,6 +2509,17 @@ export function EventMessages({
           onOpen={startFollow}
         />
       );
+    const foot =
+      composerFoot != null && footing !== 'readOnly' && stop != null ? (
+        <>
+          <View style={styles.stopAbove}>
+            <MessagesStopNotice testID="messages.stop.notice" />
+          </View>
+          {composerFoot}
+        </>
+      ) : (
+        composerFoot
+      );
     // While a follow-up is written, To in place of the line under the title: locked to whom the first message went.
     const lockedTo = followingOpen ? (
       <ToHead
@@ -2481,7 +2555,11 @@ export function EventMessages({
       shown == null ? (
         waiting
       ) : open.kind === 'message' && unsent(shown.state) ? (
-        <UnsentHere message={shown} kit={unsentKit} />
+        <>
+          <UnsentHere message={shown} kit={unsentKit} />
+          {stopLine}
+          {footing === 'none' && <MessagesStopNotice testID="messages.stop.notice" />}
+        </>
       ) : open.kind === 'message' && shown.kind === 'invitation' ? (
         <>
           <InvitationSaid
@@ -2493,6 +2571,7 @@ export function EventMessages({
             {shownProgress}
           </InvitationSaid>
           {!countingDown(shown) && followStream}
+          {stopLine}
         </>
       ) : open.kind === 'message' ? (
         <>
@@ -2505,6 +2584,7 @@ export function EventMessages({
             {shownProgress}
           </HostMessage>
           {!countingDown(shown) && followStream}
+          {stopLine}
         </>
       ) : (
         <Reached message={shown} timeZone={event.timeZone} headRef={phone ? null : headRef} />
@@ -3015,6 +3095,7 @@ function NewPage({
   onInsert,
   onPreview,
   onSend,
+  stopped,
   onSendPreviewed,
   onGo,
   onChannels,
@@ -3054,6 +3135,8 @@ function NewPage({
   onInsert: () => void;
   onPreview: () => void;
   onSend: () => void;
+  /** Soirely's stop refused the last Send here, where the sent message would have shown (sc-156159). */
+  stopped: ReactNode;
   onSendPreviewed: () => void;
   onGo: (without?: GuestMessageChannel[]) => void;
   onChannels: (next: GuestMessageChannel[]) => void;
@@ -3078,6 +3161,7 @@ function NewPage({
 }) {
   const { t } = useTranslation();
   const keysUp = useKeysUp();
+  const stop = useMessagesStop();
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const { width, height: windowHeight } = useWindowDimensions();
@@ -3381,6 +3465,7 @@ function NewPage({
               />
             </View>
           )}
+          {stopped}
           {!toFixed && !toFolded && toHead}
         </ScrollView>
         <View
@@ -3389,6 +3474,11 @@ function NewPage({
             settle();
           }}
         >
+          {stop != null && (
+            <View style={styles.stopAbove}>
+              <MessagesStopNotice testID="messages.stop.notice" />
+            </View>
+          )}
           {draft.line != null && <RefusedLine words={draft.line} />}
           <View ref={composer} collapsable={false} onLayout={measureFoot}>
             <NewComposer
@@ -3502,6 +3592,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space6xl,
   },
   phonePad: { paddingHorizontal: 14 },
+  stopAbove: { marginBottom: tokens.spaceSm },
   phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
   paneStream: { paddingVertical: 14 },

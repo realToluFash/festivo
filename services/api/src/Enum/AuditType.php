@@ -303,6 +303,8 @@ enum AuditType: string
         'organisation.ownership_transferred' => self::Organisation,
         'organisation.deleted' => self::Organisation,
         'organisation.restored' => self::Organisation,
+        'organisation.messages_stopped' => self::Organisation,
+        'organisation.messages_resumed' => self::Organisation,
         'organisation.purged' => self::Organisation,
         'organisation.export_asked' => self::Organisation,
         'organisation.export_downloaded' => self::Organisation,

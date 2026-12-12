@@ -13,6 +13,7 @@ use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
@@ -91,6 +92,7 @@ final readonly class GuestMessageSender
         private ClockInterface $clock,
         private BillingReadOnlyInterface $billingReadOnly,
         private GuestInvitingInterface $guestInvitations,
+        private MessagesStop $messagesStop,
     ) {
     }
 
@@ -276,6 +278,7 @@ final readonly class GuestMessageSender
             return $sent;
         }
 
+        $this->messagesStop->require($event->getOrganisation());
         $this->billingReadOnly->requireNewWorkOn($event);
         $this->assertCanSend($event, $kind);
         [$choice, $guestIds, $conversation, $violations] = $this->audience($event, $choice, $guestIds, $follows, $conditions);
