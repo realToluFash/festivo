@@ -31,6 +31,8 @@ appId: host.exp.Exponent
           commands:
             - tapOn:
                 id: 'signIn.email'
+            # The tap can land mid-field and erase only deletes backwards: the cursor goes to the end first (sc-41359).
+            - pressKey: Remote Dpad Down
             - eraseText: 120
             - inputText: ${EMAIL}
             - copyTextFrom:
@@ -88,21 +90,35 @@ appId: host.exp.Exponent
     when:
       platform: Android
     commands:
-      - tapOn:
-          id: 'signIn.password.reveal'
+      # Only from the masked state: a form a failed sign-in left shows it already (sc-41359).
+      - runFlow:
+          when:
+            visible:
+              id: 'signIn.password.reveal'
+              text: '{{t:any:signIn.reveal}}'
+          commands:
+            - tapOn:
+                id: 'signIn.password.reveal'
       - retry:
           maxRetries: 2
           commands:
             - tapOn:
                 id: 'signIn.password'
+            - pressKey: Remote Dpad Down
             - eraseText: 120
             - inputText: ${PASSWORD}
             - copyTextFrom:
                 id: 'signIn.password'
             - assertTrue: ${maestro.copiedText == PASSWORD}
       # Hidden again: sign-in's field keeps it shown after a refusal, and a failure screenshot would carry it.
-      - tapOn:
-          id: 'signIn.password.reveal'
+      - runFlow:
+          when:
+            visible:
+              id: 'signIn.password.reveal'
+              text: '{{t:any:signIn.conceal}}'
+          commands:
+            - tapOn:
+                id: 'signIn.password.reveal'
 # On iOS the password field's Go key, not a tap: on an iPad hideKeyboard can scroll the
 # form instead, and the tap lands where the button was (sc-19359). On Android Enter can
 # type into the field instead of submitting (sc-18648), so it taps. No retry.
