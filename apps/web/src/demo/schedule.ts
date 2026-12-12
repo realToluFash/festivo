@@ -762,13 +762,11 @@ export interface ScheduleStart {
   staleNext: Item[] | null;
   /** The night as someone else left it: the next Move press gets the 409 `item_started` or `place_not_offered`. */
   marksNext: Readonly<Record<string, Mark>> | null;
-  /** The next Move press never reaches the API. */
   offlineNext: boolean;
   moved: Change[] | null;
   /** The moved item, which counts in the toast even when only its place in the order changed. */
   movedId: string | null;
   changedSince: { title: string; deleted: boolean } | null;
-  /** The next Undo press never reaches the API. */
   undoOffline: boolean;
   marks: Readonly<Record<string, Mark>>;
 }

@@ -240,7 +240,6 @@ export function reorder<T extends { id: string }>(
   return [...rest.slice(0, at), moved, ...rest.slice(at)];
 }
 
-/** Undo's order: every id back where it was before the move. */
 export function restoreOrder<T extends { id: string }>(
   list: readonly T[],
   order: readonly string[],
