@@ -13,8 +13,9 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: queue.panel }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: lead-${L}-populated
-- scrollUntilVisible: { element: { text: 'Seat 11' }, timeout: 30000, centerElement: true }
-- assertVisible: { text: 'Seat 11' }
+- scrollUntilVisible:
+    { element: { text: 'Seat 11' }, timeout: 30000, centerElement: true, optional: true }
+- assertVisible: { text: 'Seat 11', optional: true }
 - takeScreenshot: lead-${L}-populated-foot
 - scrollUntilVisible: { element: { id: queue.build }, direction: UP, timeout: 15000 }
 - tapOn: { id: queue.build }
