@@ -67,8 +67,10 @@ import {
   channelsWords,
   checkOf,
   dayWords,
+  draftChip,
   draftTitle,
   bookOf,
+  isRich,
   matchesNobody,
   overOf,
   reachedOf,
@@ -154,7 +156,7 @@ function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
   return [
-    say.toGroup(toChip(draft.to)),
+    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
     say.onPageTold(channelsWords(ticked, locale)),
     draft.time,
   ].join(' · ');

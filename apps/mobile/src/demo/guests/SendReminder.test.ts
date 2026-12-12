@@ -6,9 +6,11 @@ import {
   type Messages,
   blankDraft,
   draftChip,
+  draftLine,
   reduce,
   startOf,
 } from '../messages/MessagesModel.ts';
+import { SCHEDULE_AT } from '../messages/MessagesSample.ts';
 import { PICKABLE } from '../messages/ToSample.ts';
 import { shownEvent } from '../events/EventsModel.ts';
 import { sampleEvent } from '../events/EventsSample.ts';
@@ -73,6 +75,8 @@ describe('Send reminder on a guest’s details (sc-155983)', () => {
       chosen: [emeka?.id],
     });
     expect(draftChip(draft)).toBe('Choose guests · 1');
+    expect(draftLine(draft)).toBe('To Choose guests · 1 · not sent yet');
+    expect(draftLine({ ...draft, at: SCHEDULE_AT })).toMatch(/^To Choose guests · 1 · /);
     expect(draft.subject).toBe('');
     expect(draft.body).toBe('');
   });
@@ -196,16 +200,25 @@ describe('The way back from a reminder (sc-155983)', () => {
     expect(stillOpen(null, 'emeka')).toBeNull();
   });
 
-  it('chooses Yusuf Ibrahim, once marked as invited, and nobody for a name Choose guests doesn’t list', () => {
+  it('chooses Yusuf Ibrahim, once marked as invited, and nobody, with To at Choose guests, for a name Choose guests doesn’t list', () => {
     const yusuf = PICKABLE.find((guest) => guest.name === 'Yusuf Ibrahim');
-    const chosen = (name: string) => {
-      const audience = reduce(startOf(null, false), { type: 'remind', name }).draft?.audience;
-
-      return audience?.kind === 'who' ? audience.chosen : [];
-    };
+    const audience = (name: string) =>
+      reduce(startOf(null, false), { type: 'remind', name }).draft?.audience;
+    const nobody = reduce(startOf(null, false), { type: 'remind', name: 'Nobody On The List' });
 
     expect(yusuf).toBeDefined();
-    expect(chosen('Yusuf Ibrahim')).toEqual([yusuf?.id]);
-    expect(chosen('Nobody On The List')).toEqual([]);
+    expect(audience('Yusuf Ibrahim')).toEqual({
+      kind: 'who',
+      conditions: [],
+      pick: 'chosen',
+      chosen: [yusuf?.id],
+    });
+    expect(nobody.draft?.audience).toEqual({
+      kind: 'who',
+      conditions: [],
+      pick: 'chosen',
+      chosen: [],
+    });
+    expect(draftChip(nobody.draft ?? blankDraft())).toBe('Choose guests');
   });
 });

@@ -560,6 +560,13 @@ export function draftChip(draft: Draft): string {
     : toChip(draft.to, draft.zero);
 }
 
+/** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
+export function toWordsOf(draft: Draft): string {
+  return draft.audience != null && isRich(draft)
+    ? chipWords(draft.audience, draft.book ?? BOOK)
+    : TO_WORD[draft.to];
+}
+
 export function sampleDraft(step: Step = 'write'): Draft {
   return { ...blankDraft(), to: 'coming', subject: SUBJECT, body: BODY, step };
 }
@@ -1397,9 +1404,10 @@ export function reduce(m: Messages, action: Action): Messages {
       };
       const id = idOf(action.name);
 
-      return id === ''
-        ? opened
-        : reduce(opened, { type: 'audience', audience: chosenAudience([id]) });
+      return reduce(opened, {
+        type: 'audience',
+        audience: chosenAudience(id === '' ? [] : [id]),
+      });
     }
     case 'followUp':
       return readsOnly(m) ? m : followedUp(m, action.base);
@@ -2111,7 +2119,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
     return say.cancelledRow(draft.cancelledBy ?? READER, draft.cancelledAt ?? CANCELLED_AT);
   if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
   if (draft.at != null)
-    return `${say.toGroup(TO_WORD[draft.to])} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
+    return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
@@ -2123,7 +2131,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return say.notSentYet(TO_WORD[draft.to]);
+        return say.notSentYet(toWordsOf(draft));
     }
   })();
 
