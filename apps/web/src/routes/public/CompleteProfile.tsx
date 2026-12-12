@@ -28,6 +28,7 @@ import { SignedInAs, StepLine } from '../../components/Onboarding.tsx';
 import { PendingPage } from '../../components/Pending.tsx';
 import { PhoneEntry } from '../../components/PhoneEntry.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
+import { Notice } from '../../components/Notice.tsx';
 import { TermsLine } from '../../components/TermsLine.tsx';
 import { Unreachable } from '../../components/Unreachable.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
@@ -296,9 +297,13 @@ function Details({
   const managed = offered?.managed ?? null;
   const showOffers = asksForOrganisation && offers.length > 0 && (!own || managed != null);
   const founding = asksForOrganisation && !showOffers && managed == null;
-  const terms = useTermsInForce();
+  const termsRead = useTermsInForce();
+  // Once a press is refused for them, the Terms the refusal named (sc-158263).
+  const [termsNamed, setTermsNamed] = useState<string | null>(null);
+  const [termsRefused, setTermsRefused] = useState(false);
+  const terms = termsNamed ?? termsRead;
   const termsShown = founding && terms != null;
-  const notAvailable = founding ? notAvailableLine(values.countryCode, locale, t) : null;
+  const notAvailable = founding ? notAvailableLine(values.countryCode, t) : null;
   const countryError = errors.countryCode ?? notAvailable;
 
   function change(field: Exclude<Field, 'timezone'>, value: string): void {
@@ -338,6 +343,7 @@ function Details({
   /** Saving, or asking to join `askToJoin` instead of founding: the same checks either way. */
   async function send(askToJoin: string | null): Promise<void> {
     const founds = founding && askToJoin == null;
+    setTermsRefused(false);
     // Checked before sending, every field at once, and the first one that needs attention is focused.
     const checked: Errors = {};
     if (values.name.trim() === '') checked.name = t('completeProfile.nameBlank');
@@ -422,6 +428,16 @@ function Details({
 
         const first = FIELD_IDS.find(([field]) => refused[field] != null);
         if (first != null) land(first[1]);
+        return;
+      }
+
+      const named =
+        error instanceof ApiError && error.is('terms_not_accepted')
+          ? error.problem.termsInForce
+          : undefined;
+      if (named != null) {
+        setTermsNamed(named);
+        setTermsRefused(true);
         return;
       }
 
@@ -664,6 +680,7 @@ function Details({
 
       {!showOffers && (
         <div className="tf-close">
+          {termsRefused && <Notice kind="attention">{t('termsAtFounding.refused')}</Notice>}
           {termsShown && <TermsLine id="terms-line" />}
           <button
             className="button button-primary"

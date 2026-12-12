@@ -426,6 +426,32 @@ export function middlePillarHall(): Plan {
   return { ...gridHall(180), features: [feature('m1', 'pillar', 3090, 2180, 60, 60)] };
 }
 
+/** sc-158577: a host's banquet in the middle of the hall, four rows of ten rectangular tables of 1 m and 4 seats joined end to end, Table 1 at the top left. Keyed on one page, the references of two joined tables share a line. */
+export function banquetHall(): Plan {
+  const [w, cols, rows, pitch] = [100, 10, 4, 260];
+  const x0 = HALL.w / 2 - ((cols - 1) * w) / 2;
+  const y0 = HALL.l / 2 - ((rows - 1) * pitch) / 2;
+  const items: Item[] = Array.from({ length: cols * rows }, (_, index) => ({
+    id: `b${index + 1}`,
+    kind: 'rect',
+    name: `Table ${index + 1}`,
+    x: x0 + (index % cols) * w,
+    y: y0 + Math.floor(index / cols) * pitch,
+    w,
+    l: 76,
+    ends: 0,
+    rot: 0,
+    sec: null,
+    chairs: Array.from({ length: 4 }, (_, at) =>
+      at === 0
+        ? { state: 'taken' as const, who: `Guest ${index + 1}` }
+        : { state: 'empty' as const },
+    ),
+  }));
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
 /** QA's 120-table plan: Table 1 to Table 120, round, 10 seats each. */
 export function crowdedHall(): Plan {
   return hall((n) => `Table ${n}`);

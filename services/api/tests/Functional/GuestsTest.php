@@ -21,10 +21,14 @@ use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use Lcobucci\JWT\Encoding\JoseEncoder;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -242,6 +246,26 @@ final class GuestsTest extends ApiTestCase
         self::assertSame(422, $this->statusCode());
         self::assertSame(['guests' => 'Only 250 can be added at a time. Add these, then pick the rest.'], $this->violations());
         self::assertSame(0, $this->people());
+    }
+
+    #[Test]
+    public function fortyNineNigerianContactsStartNoCountAndFiftyMoreCountThemAfterTheAnswer(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        self::service(Connection::class)
+            ->executeStatement(
+                "INSERT INTO guests (id, event_id, full_name, name_key, mobile, position, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, '+234803' || LPAD(n::text, 7, '0'), 0, NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, 150) AS n",
+                ['event' => $this->eventId],
+            );
+
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(151, 49)]);
+        self::assertSame(201, $this->statusCode());
+        self::assertSame([], $this->nigeriaAlerts($records));
+
+        $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => $this->nigerianContacts(200, 50)]);
+        self::assertSame(201, $this->statusCode());
+        self::assertSame(['People in Nigeria on guest lists are at 249; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
     }
 
     #[Test]
@@ -578,6 +602,24 @@ final class GuestsTest extends ApiTestCase
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
         return Type\dict(Type\string(), Type\mixed())->coerce($body['guest'] ?? null);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function nigerianContacts(int $from, int $count): array
+    {
+        return Vec\map(Vec\range($from, $from + $count - 1), static fn (int $n): array => [
+            'fullName' => 'Picked ' . $n,
+            'mobile' => ['countryCode' => 'NG', 'number' => Str\format('+234803%07d', $n)],
+        ]);
+    }
+
+    /** @return list<string> */
+    private function nigeriaAlerts(TestHandler $records): array
+    {
+        return Vec\map(
+            Vec\filter($records->getRecords(), static fn (LogRecord $record): bool => 'people_in_nigeria' === ($record->context['symptom'] ?? null)),
+            static fn (LogRecord $record): string => $record->message,
+        );
     }
 
     private function people(): int

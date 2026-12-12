@@ -48,7 +48,7 @@ export const DATA_CONTROL_PAGES: PageLinks = [
     name: 'The list and Data and control',
     states: [
       hub(undefined, 'An owner: your export is ready, Download'),
-      hub(undefined, 'An admin in London: ireevents.com waiting, See the record', VIEWERS.julien),
+      hub(undefined, 'An admin in Paris: ireevents.com waiting, See the record', VIEWERS.julien),
       hub('quiet', 'Nothing needs your attention'),
       hub('new', 'Nothing set up yet: Prove a domain'),
       hub('locked', 'Never on Enterprise: these locked'),
@@ -76,6 +76,21 @@ export const DATA_CONTROL_PAGES: PageLinks = [
     ],
   },
   {
+    name: 'Control › Assistant, the country not served (sc-159250)',
+    states: [
+      hub('assistant_not_offered', 'An owner in China: Off, no switch, and why'),
+      hub(
+        'assistant_admin_not_offered',
+        'An admin in China: the same row, no owner-only line',
+        VIEWERS.julien,
+      ),
+      hub('assistant_not_offered_hk', 'Hong Kong, named as Settings › General names it'),
+      hub('assistant_not_offered_es', 'The line in Spanish'),
+      hub('assistant_not_offered_fr', 'The line in French'),
+      hub('assistant_not_offered_pt', 'The line in Portuguese'),
+    ],
+  },
+  {
     name: 'Email domains',
     states: [
       domains('domains', 'ire.events proved, ireevents.com waiting'),
@@ -92,7 +107,7 @@ export const DATA_CONTROL_PAGES: PageLinks = [
       domains('ed_proved', 'ireevents.com proved'),
       domains('ed_failed', 'ireevents.com not proved'),
       domains('ed_lapsing', 'The record for ire.events is missing'),
-      domains('ed_lapsing', 'The record missing, an admin in London', VIEWERS.julien),
+      domains('ed_lapsing', 'The record missing, an admin in Paris', VIEWERS.julien),
       domains('ed_remove', 'Remove ire.events?'),
       domains('ed_removed', 'ire.events removed'),
       domains('ed_locked', 'Never on Enterprise'),
@@ -194,7 +209,7 @@ export const DATA_CONTROL_PAGES: PageLinks = [
       retention('rt_on', 'On, the next run and its events'),
       retention('rt_on_empty', 'On, a run with no events'),
       retention('rt_on_utc', 'On, an account with no zone: labelled UTC'),
-      retention('rt_on', 'On, an admin in London', VIEWERS.julien),
+      retention('rt_on', 'On, an admin in Paris', VIEWERS.julien),
       retention('rt_hold', 'Holding an event back'),
       retention('rt_hold_blank', 'A blank reason holds nothing'),
       retention('rt_hold_long', 'A reason over 500 characters holds nothing'),

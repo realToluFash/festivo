@@ -46,6 +46,10 @@
     "withEmail": "Iniciar sessão com e-mail",
     "doorCode": "Introduza um código de acesso"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Disposições",
     "intro": "Este ecrã existe para demonstrar que as três variantes são apresentadas. Pode ser removido numa única consolidação.",
@@ -218,7 +222,7 @@
     "emailBlank": "Introduza o seu endereço de e-mail.",
     "emailShape": "Isso não parece um endereço de e-mail. Confirme que tem um @ e um domínio.",
     "countryBlank": "Escolha um país.",
-    "countryNotReleased": "A Soirely não está disponível na Nigéria.",
+    "countryNotReleased": "Soirely isn’t available in this country.",
     "invalid": "Dados inválidos"
   },
   "oauth": {
@@ -846,7 +850,8 @@
     "termsLine": "Ao criar {{organisation}}, aceita os {{terms}} da Soirely para esta organização, incluindo o respetivo acordo de tratamento de dados.",
     "termsLineYours": "Ao criar a sua organização, aceita os {{terms}} da Soirely para ela, incluindo o respetivo acordo de tratamento de dados.",
     "termsWord": "Termos",
-    "termsHint": "Abre os Termos da Soirely."
+    "termsHint": "Abre os Termos da Soirely.",
+    "termsRefused": "Nada foi criado. Ao criar a sua organização, aceita os Termos da Soirely; reveja-os e volte a tentar."
   },
   "roles": {
     "owner": "Proprietário",
@@ -875,6 +880,7 @@
     "promoteConfirm": "Tornar principal",
     "promoteKeep": "Manter {{old}}",
     "promoting": "A tornar principal…",
+    "adding": "A adicionar…",
     "removeTitle": "Remover este endereço?",
     "removeTitlePhone": "Remover este número?",
     "removeBody": "A Soirely deixa de enviar mensagens para ele. Pode voltar a adicioná-lo mais tarde, com um código novo.",

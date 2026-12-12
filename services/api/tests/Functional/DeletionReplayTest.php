@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Deletion\DeletionRecorder;
 use App\Deletion\DeletionRecords;
 use App\Deletion\DeletionReplay;
+use App\Deletion\KeptEntries;
 use App\Deletion\Pruner;
 use App\Deletion\Restorer;
 use App\Domain\Guest\Removal\GuestRemovals;
@@ -385,7 +386,8 @@ final class DeletionReplayTest extends ApiTestCase
     public function aDeletionTheStoreRefusesStillSucceedsAndItsEntryWaitsUntilItIsTaken(): void
     {
         $store = self::service(ObjectStore::class);
-        $refusing = new DeletionRecords(new ObjectStore(self::service(S3Client::class), 'no-such-bucket', 'no-such-bucket', ''), self::service(ClockInterface::class));
+        $nowhere = new ObjectStore(self::service(S3Client::class), 'no-such-bucket', 'no-such-bucket', '');
+        $refusing = new DeletionRecords($nowhere, self::service(ClockInterface::class), new KeptEntries($nowhere, new NullLogger()));
         self::getContainer()->set(DeletionRecords::class, $refusing);
 
         $this->send('DELETE', '/api/events/' . $this->event, ['name' => 'Wedding']);
@@ -396,7 +398,7 @@ final class DeletionReplayTest extends ApiTestCase
         $waiting = $this->db()->fetchFirstColumn('SELECT id FROM unsent_deletions');
         self::assertCount(1, $waiting);
 
-        $records = new DeletionRecords($store, self::service(ClockInterface::class));
+        $records = new DeletionRecords($store, self::service(ClockInterface::class), new KeptEntries($store, new NullLogger()));
         $recorder = new DeletionRecorder(self::em(), $this->db(), static fn (): DeletionRecords => $records, self::service(AfterResponse::class), new NullLogger());
 
         self::assertSame(1, $recorder->sendAll());

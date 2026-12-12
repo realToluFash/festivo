@@ -33,7 +33,7 @@ import { notAvailableLine } from './notAvailable.ts';
 import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 import '../components/createWalk.css';
 
-/** How step 2 opens on Nigeria: picked from the list, typed into the search, from an English (Nigeria) browser, Continue pressed, sent back by an older app's 422, or Back from step 3. */
+/** How step 2 opens on a refused country: picked from the list, typed into the search, from a browser in that country, Continue pressed, sent back by an older app's 422, or Back from step 3. */
 export type NotAvailableOpening = 'picked' | 'search' | 'device' | 'continue' | 'refused' | 'back';
 
 type Landing = 'question' | 'field' | 'search' | 'option';
@@ -47,7 +47,7 @@ const LANDS: Record<NotAvailableOpening, Landing> = {
   back: 'question',
 };
 
-const WITH_NIGERIA: Currencies = new Map([...SAMPLE_CURRENCIES, ['NG', 'NGN']]);
+const WITH_CUBA: Currencies = new Map([...SAMPLE_CURRENCIES, ['CU', 'CUP']]);
 
 /** Steps 1 and 2 of the walk as the product draws them, with sc-150613's line under Search countries; the product's walk has no place for it yet, so on this path the demo draws them itself and step 2 is always this one. Another country's Continue hands the walk on to step 3. */
 export function NotAvailableWalk(props: {
@@ -75,7 +75,7 @@ function Panel({
   const { t } = useTranslation();
   const id = useId();
   const language = currentLocale();
-  const countries = useMemo(() => countriesOf(language, WITH_NIGERIA, t), [language, t]);
+  const countries = useMemo(() => countriesOf(language, WITH_CUBA, t), [language, t]);
   const [walk, setWalk] = useState(start);
   const [landing, setLanding] = useState({ to: LANDS[opening], count: 0 });
   const [announce, setAnnounce] = useState(opening !== 'device' && opening !== 'back');

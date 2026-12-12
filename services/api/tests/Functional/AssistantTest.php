@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\AI\Availability;
+use App\AI\Exception\AssistantFailed;
+use App\AI\Exception\AssistantRefused;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
 use App\AI\SystemPrompt;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -23,6 +26,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventType;
 use App\Integrations\Anthropic\AnthropicAssistant;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Assistant\RecordingAssistant;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\RunsReplayServer;
@@ -177,6 +181,143 @@ final class AssistantTest extends ApiTestCase
             self::assertResponseStatusCodeSame(400, "{$key} should be refused");
             self::assertSame(ErrorCode::BadRequest->type(), $body['type']);
             self::assertStringContainsString($key, $body['detail']);
+        }
+    }
+
+    /** sc-3987: the model is the context's, and a client naming one is told so rather than quietly overruled. */
+    #[Test]
+    public function aClientNamedModelIsRefused(): void
+    {
+        $body = $this->chat([
+            'context' => 'organiser',
+            'messages' => [['role' => 'user', 'content' => 'hello']],
+            'model' => 'claude-opus-5-5',
+        ]);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame(ErrorCode::BadRequest->type(), $body['type']);
+        self::assertStringContainsString('"model"', $body['detail']);
+        self::assertSame(0, $this->interactionCount());
+    }
+
+    #[Test]
+    public function thePrimaryAnswersAndTheRecordNamesIt(): void
+    {
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('on ' . Setting::primary(AssistantContext::Organiser)->model, $body['data']['text']);
+        self::assertSame(Setting::primary(AssistantContext::Organiser)->model, $this->lastInteraction()->getModel());
+        self::assertFalse($this->lastInteraction()->fellBack());
+    }
+
+    #[Test]
+    public function aBusyPrimaryIsAnsweredByTheFallbackAndTheRecordSaysSo(): void
+    {
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => '!busy-primary']]]);
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('on ' . Setting::fallback(AssistantContext::Organiser)->model, $body['data']['text']);
+        self::assertSame(Setting::fallback(AssistantContext::Organiser)->model, $this->lastInteraction()->getModel());
+        self::assertTrue($this->lastInteraction()->fellBack());
+        self::assertSame(1, $this->interactionCount(), 'one turn, one record');
+    }
+
+    #[Test]
+    public function aPrimaryOverloadedAt529IsAnsweredByTheFallback(): void
+    {
+        $this->anthropicAnswering('primary_overloaded');
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'How many said yes?']]]);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('Twelve guests said yes.', $body['data']['text']);
+        self::assertSame('claude-sonnet-5-5', $this->lastInteraction()->getModel());
+        self::assertTrue($this->lastInteraction()->fellBack());
+    }
+
+    /** RFC 9110 §10.2.3: the provider's wait reaches the client. */
+    #[Test]
+    public function bothBusyIsBusyWithTheProvidersRetryAfter(): void
+    {
+        $this->anthropicAnswering('both_overloaded');
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'How many said yes?']]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(ErrorCode::AssistantBusy->type(), $body['type']);
+        self::assertSame('17', $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('claude-sonnet-5-5', $this->lastInteraction()->getModel());
+        self::assertTrue($this->lastInteraction()->fellBack());
+        self::assertSame(InteractionRecorder::UNAVAILABLE, $this->lastInteraction()->getOutcome());
+    }
+
+    #[Test]
+    public function bothBusyWithNoRetryAfterSendsNone(): void
+    {
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => '!busy']]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertFalse($this->client->getResponse()->headers->has('Retry-After'));
+    }
+
+    /** A refusal and our own failure are not the provider being busy, so the fallback is never asked. */
+    #[Test]
+    #[DataProvider('notRetried')]
+    public function aRefusalOrAFailureIsNotRetriedOnTheFallback(string $directive): void
+    {
+        $recording = new RecordingAssistant(failure: '!refuse' === $directive ? new AssistantRefused('assistant.refused') : new AssistantFailed('A 400.'));
+        self::getContainer()->set(AssistantInterface::class, $recording);
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertEquals([Setting::primary(AssistantContext::Organiser)], $recording->settings);
+        self::assertFalse($this->lastInteraction()->fellBack());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function notRetried(): iterable
+    {
+        yield 'a refusal' => ['!refuse'];
+        yield 'a 4xx other than 429' => ['!fail'];
+    }
+
+    #[Test]
+    public function onlyAnAssistedTurnRaisesPhpsThirtySecondLimit(): void
+    {
+        $unlimited = \ini_get('max_execution_time');
+        \set_time_limit(30);
+
+        try {
+            $this->client->request('GET', '/api/orgs');
+            self::assertResponseIsSuccessful();
+            self::assertSame('30', \ini_get('max_execution_time'), 'a request outside the assistant keeps PHP\'s 30 s');
+
+            $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'Hello']]]);
+            self::assertResponseIsSuccessful();
+            self::assertSame((string) (AssistantContext::Organiser->worstCaseSeconds() + 20), \ini_get('max_execution_time'), 'an assisted turn raises it, so a raise on every request would show above');
+        } finally {
+            \set_time_limit((int) $unlimited);
+        }
+    }
+
+    /** The CLI forces the limit to 0 whatever the ini says, so the files the image loads are read instead. */
+    #[Test]
+    public function noIniFileRaisesTheLimitForEveryRequest(): void
+    {
+        $files = Vec\filter(
+            Vec\map([(string) \php_ini_loaded_file(), ...Str\split((string) \php_ini_scanned_files(), ',')], Str\trim(...)),
+            static fn (string $file): bool => '' !== $file,
+        );
+
+        foreach ($files as $file) {
+            $settings = \parse_ini_file($file) ?: [];
+
+            self::assertThat(
+                (int) ($settings['max_execution_time'] ?? 30),
+                self::logicalAnd(self::greaterThanOrEqual(1), self::lessThanOrEqual(30)),
+                $file . ' raises PHP\'s 30 s for every request, or lifts it with 0',
+            );
         }
     }
 
@@ -444,12 +585,7 @@ final class AssistantTest extends ApiTestCase
                 return 'none';
             }
 
-            public function model(): string
-            {
-                return 'none';
-            }
-
-            public function chat(Ask $ask): Answer
+            public function chat(Ask $ask, Setting $setting): Answer
             {
                 throw new LogicException('The gate should have refused before reaching the provider.');
             }
@@ -754,12 +890,7 @@ final class AssistantTest extends ApiTestCase
                 return 'double';
             }
 
-            public function model(): string
-            {
-                return 'double';
-            }
-
-            public function chat(Ask $ask): Answer
+            public function chat(Ask $ask, Setting $setting): Answer
             {
                 throw new LogicException('The organisation turned the assistant off, so nothing may reach the provider.');
             }
@@ -814,7 +945,6 @@ final class AssistantTest extends ApiTestCase
             new SystemPrompt(new MockClock('2026-12-07 09:00:00')),
             self::serviceById('logger', Logger::class),
             'sk-synthetic',
-            'claude-opus-5-5',
         ));
 
         return $log;

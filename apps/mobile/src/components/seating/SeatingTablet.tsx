@@ -220,6 +220,12 @@ export function SeatingTablet({
     floorPlan: view === 'plan',
     picking: party != null,
   });
+  const adds = building({
+    editable: manages,
+    arrangeTab: tab === 'arrange',
+    floorPlan: view === 'plan',
+    picking: party != null,
+  });
   const presence = usePlanPresence(event.id, manages, live);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
@@ -270,6 +276,7 @@ export function SeatingTablet({
         lit={lit}
         arrange={arrange}
         builds={builds}
+        adds={adds}
         picking={party != null}
         onTapPlace={tapPlace}
         onTapChair={tapChair}
@@ -533,6 +540,7 @@ function RoomPlan({
   lit,
   arrange,
   builds,
+  adds,
   picking,
   onTapPlace,
   onTapChair,
@@ -547,6 +555,7 @@ function RoomPlan({
   lit: readonly string[];
   arrange: ReturnType<typeof useSeatingArrange>;
   builds: boolean;
+  adds: boolean;
   picking: boolean;
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
@@ -577,7 +586,7 @@ function RoomPlan({
   const [zoomWidth, setZoomWidth] = useState(0);
   const [addTop, setAddTop] = useState<number | null>(null);
   const [zoomTop, setZoomTop] = useState<number | null>(null);
-  const footTops = [builds ? addTop : null, zoomTop].filter((top) => top != null);
+  const footTops = [adds ? addTop : null, zoomTop].filter((top) => top != null);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
   const fittedFor = useRef<string | null>(null);
 
@@ -630,7 +639,7 @@ function RoomPlan({
           rings={rings}
         />
       )}
-      {builds && (
+      {adds && (
         <View
           style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
           onLayout={(e) => setAddTop(e.nativeEvent.layout.y)}
@@ -654,7 +663,7 @@ function RoomPlan({
               </Text>
             </Pressable>
           )}
-          <AddTools arrange={arrange} system={system} />
+          <AddTools arrange={arrange} system={system} off={!builds} />
         </View>
       )}
       {box != null && view != null && pct != null && (
@@ -699,12 +708,20 @@ function RoomPlan({
 function AddTools({
   arrange,
   system,
+  off,
 }: {
   arrange: ReturnType<typeof useSeatingArrange>;
   system: MeasurementSystem;
+  off: boolean;
 }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
+  const ink = off ? tokens.colorInkTertiary : tokens.colorInk;
+  const [wasOff, setWasOff] = useState(off);
+  if (off !== wasOff) {
+    setWasOff(off);
+    if (off) setMenu(false);
+  }
   const addLine = (shape: TableShape) => {
     const made = TABLE_DEFAULTS[shape];
 
@@ -745,17 +762,28 @@ function AddTools({
         <Tool
           label={t('seating.addTable')}
           on={menu || arrange.placing != null}
+          off={off}
           expanded={menu}
           onPress={() => setMenu(!menu)}
           testID="seating.addTable"
         >
-          <SeatIcon name="plus" size={18} ink={tokens.colorInk} weight={2.2} />
+          <SeatIcon name="plus" size={18} ink={ink} weight={2.2} />
         </Tool>
-        <Tool label={t('seating.addRow')} onPress={arrange.addRow} testID="seating.addRow">
-          <SeatIcon shape="row" size={18} ink={tokens.colorInk} weight={2.2} />
+        <Tool
+          label={t('seating.addRow')}
+          off={off}
+          onPress={arrange.addRow}
+          testID="seating.addRow"
+        >
+          <SeatIcon shape="row" size={18} ink={ink} weight={2.2} />
         </Tool>
-        <Tool label={t('seating.addSeat')} onPress={arrange.addSeat} testID="seating.addSeat">
-          <SeatIcon shape="seat" size={18} ink={tokens.colorInk} weight={2.2} />
+        <Tool
+          label={t('seating.addSeat')}
+          off={off}
+          onPress={arrange.addSeat}
+          testID="seating.addSeat"
+        >
+          <SeatIcon shape="seat" size={18} ink={ink} weight={2.2} />
         </Tool>
       </View>
     </>
@@ -765,6 +793,7 @@ function AddTools({
 function Tool({
   label,
   on = false,
+  off = false,
   expanded,
   onPress,
   children,
@@ -772,6 +801,7 @@ function Tool({
 }: {
   label: string;
   on?: boolean;
+  off?: boolean;
   expanded?: boolean;
   onPress: () => void;
   children: ReactNode;
@@ -779,15 +809,21 @@ function Tool({
 }) {
   return (
     <Pressable
-      onPress={onPress}
+      onPress={off ? undefined : onPress}
+      disabled={off}
       style={({ pressed }) => [styles.tool, on && styles.toolOn, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityState={expanded == null ? undefined : { expanded }}
+      accessibilityState={expanded == null ? { disabled: off } : { disabled: off, expanded }}
       accessibilityLabel={label}
       testID={testID}
     >
       {children}
-      <Text size={14} weight="semibold" accessible={false} style={on ? styles.accent : undefined}>
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={off ? styles.offInk : on ? styles.accent : undefined}
+      >
         {label}
       </Text>
       {expanded != null && (
@@ -1125,9 +1161,9 @@ function OfflinePill({ words }: { words: string }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
-  offInk: { color: tokens.colorInkTertiary },
   attention: { color: tokens.colorAttention },
   accent: { color: tokens.colorAccent },
+  offInk: { color: tokens.colorInkTertiary },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   pressedFill: { backgroundColor: tokens.colorInset },

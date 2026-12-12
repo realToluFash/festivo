@@ -46,6 +46,10 @@
     "withEmail": "Sign in with email",
     "doorCode": "Enter a door code"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Layouts",
     "intro": "This screen exists to prove the three branches render. It is removable in one commit.",
@@ -216,7 +220,7 @@
     "emailBlank": "Enter your email address.",
     "emailShape": "That does not look like an email address. Check it has an @ and a domain.",
     "countryBlank": "Choose a country.",
-    "countryNotReleased": "Soirely isn’t available in Nigeria.",
+    "countryNotReleased": "Soirely isn’t available in this country.",
     "invalid": "Invalid"
   },
   "oauth": {
@@ -824,7 +828,8 @@
     "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
     "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
     "termsWord": "Terms",
-    "termsHint": "Opens Soirely’s Terms."
+    "termsHint": "Opens Soirely’s Terms.",
+    "termsRefused": "Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again."
   },
   "roles": {
     "owner": "Owner",
@@ -851,6 +856,7 @@
     "promoteConfirm": "Make it primary",
     "promoteKeep": "Keep {{old}}",
     "promoting": "Making it primary…",
+    "adding": "Adding…",
     "removeTitle": "Remove this address?",
     "removeTitlePhone": "Remove this number?",
     "removeBody": "Soirely stops sending anything to it. You can add it again later, with a new code.",

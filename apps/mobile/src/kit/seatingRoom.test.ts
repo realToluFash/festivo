@@ -310,7 +310,7 @@ describe('tipArea', () => {
 
     expect(tablet).toMatch(group('bottomLeft', 'setAddTop'));
     expect(tablet).toMatch(group('bottomRight', 'setZoomTop'));
-    expect(tablet).toContain('[builds ? addTop : null, zoomTop]');
+    expect(tablet).toContain('[adds ? addTop : null, zoomTop]');
     expect(tablet).toContain('footTops={footTops}');
     expect(source('SeatingRoomSurface.tsx')).toMatch(/area=\{tipArea\([^\n]*, footTops\)\}/);
   });

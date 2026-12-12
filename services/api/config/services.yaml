@@ -119,10 +119,10 @@ services:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
-    # Soirely's own organisations (staff and test), left out of the count of people in Nigeria (sc-150600).
-    App\Domain\Guest\Nigeria\PeopleInNigeria:
+    # Soirely's own organisations (staff and test), left out of the count of people in Nigeria (sc-150600) and of organisations by country (sc-158866).
+    App\Domain\Organisation\OwnOrganisations:
         arguments:
-            $ownOrganisations: '%env(default::SOIRELY_OWN_ORGANISATIONS)%'
+            $ids: '%env(default::SOIRELY_OWN_ORGANISATIONS)%'
 
     # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
     App\Integrations\Sentry\SentryHandler:

@@ -40,6 +40,7 @@ export function cardLine(
 export const KIND_KEYS = {
   email: {
     section: 'contacts.emailsTitle',
+    loading: 'contacts.loadingEmails',
     add: 'contacts.addEmail',
     label: 'contacts.emailLabel',
     help: 'contacts.emailHelp',
@@ -52,6 +53,7 @@ export const KIND_KEYS = {
   },
   phone: {
     section: 'contacts.phonesTitle',
+    loading: 'contacts.loadingPhones',
     add: 'contacts.addPhone',
     label: 'contacts.phoneLabel',
     help: 'contacts.phoneHelp',
