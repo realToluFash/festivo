@@ -259,7 +259,7 @@ final readonly class ScheduleEditor
                 $start = $changes[$id] ?? null;
                 $tieOrder = $tieOrders[$id] ?? $one->getTieOrder();
 
-                if (null === $start && $tieOrder === $one->getTieOrder()) {
+                if (null === $start && $tieOrder === $one->getTieOrder() && $one !== $item) {
                     continue;
                 }
 

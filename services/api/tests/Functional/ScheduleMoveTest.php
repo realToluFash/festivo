@@ -376,6 +376,38 @@ final class ScheduleMoveTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['edited'])]
+    #[TestWith(['deleted'])]
+    public function undoAfterTheMovedItemChangedRestoresNothingEvenWhenTheMoveKeptItsPlace(string $change): void
+    {
+        $this->add('Arrivals', '2027-03-06T19:00', null);
+        $this->add('Grace', '2027-03-06T19:00', null);
+        $this->add('Welcome', '2027-03-06T19:00', null);
+        $this->as($this->owner, 'DELETE', $this->items($this->idOf('Arrivals')));
+        $grace = $this->idOf('Grace');
+
+        $moved = $this->move('Grace', 'end');
+
+        self::assertSame(200, $this->statusCode(), Json\encode($moved));
+        self::assertSame(['Welcome' => '19:00', 'Grace' => '19:00'], $this->starts());
+        self::assertContains($grace, Vec\map(Type\vec(Type\shape(['id' => Type\string()], true))->coerce($moved['undo'] ?? null), static fn (array $one): string => $one['id']));
+
+        match ($change) {
+            'edited' => $this->as($this->owner, 'PUT', $this->items($grace), ['title' => 'Grace said', 'startsAt' => '2027-03-06T19:00', 'lengthMinutes' => null], ifMatch: '"1"'),
+            default => $this->as($this->owner, 'DELETE', $this->items($grace)),
+        };
+        self::assertLessThan(300, $this->statusCode());
+        $before = $this->starts();
+
+        $refused = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $moved['undo'] ?? null]);
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/move_undo_stale', $refused['type'] ?? null);
+        self::assertSame($grace, $refused['changedItem'] ?? null);
+        self::assertSame($before, $this->starts());
+    }
+
+    #[Test]
     #[TestWith(['2027-03-13T20:45'])]
     #[TestWith(['2027-02-31T20:45'])]
     #[TestWith(['not a date'])]
