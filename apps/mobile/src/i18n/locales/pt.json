@@ -218,7 +218,7 @@
     "emailBlank": "Introduza o seu endereço de e-mail.",
     "emailShape": "Isso não parece um endereço de e-mail. Confirme que tem um @ e um domínio.",
     "countryBlank": "Escolha um país.",
-    "countryNotReleased": "Soirely isn’t available in Nigeria.",
+    "countryNotReleased": "A Soirely não está disponível na Nigéria.",
     "invalid": "Dados inválidos"
   },
   "oauth": {

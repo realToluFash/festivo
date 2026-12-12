@@ -218,7 +218,7 @@
     "emailBlank": "Introduzca su dirección de correo electrónico.",
     "emailShape": "Eso no parece una dirección de correo electrónico. Compruebe que tiene una @ y un dominio.",
     "countryBlank": "Elija un país.",
-    "countryNotReleased": "Soirely isn’t available in Nigeria.",
+    "countryNotReleased": "Soirely no está disponible en Nigeria.",
     "invalid": "Datos no válidos"
   },
   "oauth": {
