@@ -382,7 +382,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
 
   return (
     <OfflineProvider>
-      <AssistantProvider eventId={inside?.eventId ?? null}>
+      <AssistantProvider eventId={handoff.kind === 'none' ? (inside?.eventId ?? null) : null}>
         <div
           className={['shell', bandless && 'is-bandless', fits && 'fits-phone']
             .filter(Boolean)
