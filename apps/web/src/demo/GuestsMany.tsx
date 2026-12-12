@@ -1,5 +1,5 @@
 import { type FocusEvent, useEffect, useId, useReducer, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { Ask, Dialog, type Tell, TextAction } from '../components/SettingsParts.tsx';
@@ -59,9 +59,13 @@ import {
   over,
   removeMany,
   removeQuestion,
+  remindOpenOf,
+  remindSelection,
   shownGuests,
   undoMany,
 } from './guestsMany.ts';
+import { reminderOf } from './guestsRemind.ts';
+import { openReminder } from './guestsRemindOpen.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import './guests.css';
 import './guestGroups.css';
@@ -73,6 +77,7 @@ const LINE_GLYPH: Record<Line['kind'], GlyphName> = {
   removed: 'tick',
   undone: 'tick',
   nothingRemoved: 'info',
+  nobody: 'info',
   failed: 'alert',
 };
 
@@ -81,6 +86,7 @@ const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   removed: 'done',
   undone: 'done',
   nothingRemoved: 'quiet',
+  nobody: 'quiet',
   failed: 'held',
 };
 
@@ -99,9 +105,30 @@ const NONE: ReadonlySet<string> = new Set();
 /** sc-3776 on the web, from 1280 down to 320: a box on each guest, the bar with Add to group and Remove from the list, and the one line that says what happened. */
 export function GuestsMany() {
   const [params] = useSearchParams();
-  const state = manyStateOf(params.get('state'));
+  const raw = params.get('state');
+  const opened = remindOpenOf(raw);
+  const state = manyStateOf(raw);
+
+  if (opened != null) return <RemindOpened selection={remindSelection(opened)} />;
 
   return <ManyAt key={state} state={state} />;
+}
+
+/** A New message state: the bar's Send reminder pressed on a sample selection, then Messages. */
+function RemindOpened({ selection }: { selection: readonly string[] }) {
+  const [to] = useState(() => {
+    const list = manyStart('none').list;
+    const selected = new Set(selection);
+    const reminder = reminderOf(list, selected);
+
+    return openReminder(
+      reminder.chosen,
+      list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+      reminder,
+    );
+  });
+
+  return <Navigate to={to} replace />;
 }
 
 function ManyAt({ state }: { state: ManyState }) {
@@ -122,6 +149,7 @@ function ManyAt({ state }: { state: ManyState }) {
 }
 
 function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart; tell: Tell }) {
+  const navigate = useNavigate();
   const root = useRef<HTMLDivElement>(null);
   const pending = useRef<string | null>(null);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
@@ -256,6 +284,24 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   function pressAdd(): void {
     if (over(count)) return;
     setSheet({ pick: null, typed: '', tried: false });
+  }
+
+  /** sc-3981: the selected guests with no reply go to New message; with none of them, nothing opens and the line says why. */
+  function pressRemind(): void {
+    if (over(count)) return;
+    const reminder = reminderOf(list, selected);
+
+    if (reminder.chosen.length === 0) {
+      done({ kind: 'nobody', replied: reminder.replied, notInvited: reminder.notInvited });
+      return;
+    }
+    void navigate(
+      openReminder(
+        reminder.chosen,
+        list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+        reminder,
+      ),
+    );
   }
 
   function pressRemove(): void {
@@ -446,6 +492,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                       companions={companions}
                       pretend={pretend}
                       onMark={marks ? () => tell(MMW.markTheirOwn) : null}
+                      onRemind={start.messages && start.sends ? pressRemind : null}
                       onAdd={pressAdd}
                       onRemove={pressRemove}
                       onClear={() => {

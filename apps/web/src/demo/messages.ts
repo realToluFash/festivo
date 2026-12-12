@@ -105,6 +105,7 @@ import { NW } from './messagesNoticeWords.ts';
 import { smsEncoding } from './inviteSms.ts';
 import { type GuestLanguage, ORGANISATION_LANGUAGE } from './guests.ts';
 import type { DemoLink } from './settings.ts';
+import type { LeftOut } from './guestsRemind.ts';
 import type { Field, TellKind } from './messagesTell.ts';
 import { TELL_GROUP, TELL_STATES, isTellState } from './messagesTellStates.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
@@ -2800,6 +2801,8 @@ export interface Draft {
   follows?: number | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused' | undefined;
+  /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
+  leftOut?: LeftOut & { to: Audience };
 }
 
 export interface Sched {

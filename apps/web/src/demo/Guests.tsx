@@ -143,6 +143,8 @@ import {
   removeGuest,
 } from './guestRemove.ts';
 import { removedLine } from './guestRemoveRows.ts';
+import { eventSends } from './guestsRemind.ts';
+import { openReminder } from './guestsRemindOpen.ts';
 import './guests.css';
 
 const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
@@ -351,6 +353,7 @@ function GuestsPage({
   const away = useLeaveAsk(dirty);
   const { stack } = useContext(LayersContext);
   const manages = start.role === 'owner' || start.role === 'host';
+  const reminds = manages && start.messages !== false && eventSends(event, start.clock);
   const today = todayOf(start.clock);
   const counts = countsOf(list);
   const plans = start.role === 'owner' || start.role === 'planner';
@@ -595,6 +598,11 @@ function GuestsPage({
       const one = list.find((guest) => guest.id === id);
 
       if (one != null) sendInvitations({ kind: 'guest', guest: oneGuestOf(one) });
+    },
+    onSendReminder: () => {
+      const one = list.find((guest) => guest.id === id);
+
+      if (one != null) void navigate(openReminder([one]));
     },
     onReplace: () => setAsking('replace'),
     onInvite: (next) => invite(id, next),
@@ -960,6 +968,7 @@ function GuestsPage({
                       actions={actions(paneGuest.id)}
                       asked={!paused && asked.has(paneGuest.id)}
                       askFailed={start.askFailed}
+                      reminds={reminds}
                       erase={paneGuest.id === EMEKA.id ? erase : null}
                       erasedLine={erasedLine(locale, zoneFor(their.viewer))}
                       theirData={

@@ -1671,6 +1671,8 @@ export interface GuestsStart {
   removing: Removing | null;
   /** sc-3774: a guest just removed, Undo open. */
   undo: Removed | null;
+  /** sc-3981: false for a member without messages.manage, whose guest details offer no Send reminder. */
+  messages?: boolean;
 }
 
 export const THEIRS = { email: 'kwame.mensha@outlook.com', number: '7700 900518' } as const;
@@ -1808,6 +1810,10 @@ export const GUESTS_STATES = [
   { key: 'secondDay', name: 'The event’s second day' },
   { key: 'guest', name: 'Dr Emeka Nwosu, no reply' },
   { key: 'guestComing', name: 'Kwame Mensah, Coming' },
+  {
+    key: 'guestNoMessages',
+    name: 'Dr Emeka Nwosu, no reply, without messages.manage: no Send reminder',
+  },
   { key: 'recorded', name: 'A reply recorded by phone' },
   { key: 'notYetInvited', name: 'Bisi Adewale, not yet invited' },
   { key: 'guestViewer', name: 'Can view: a guest' },
@@ -2173,6 +2179,8 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'guest':
     case 'inviteGuestInvited':
       return column(guestPane('emeka'));
+    case 'guestNoMessages':
+      return column(guestPane('emeka'), { messages: false });
     case 'inviteNoneLeft':
       return {
         ...start,
@@ -2885,6 +2893,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
   group('A guest, beside the list', [
     'guest',
     'guestComing',
+    'guestNoMessages',
     'recorded',
     'notYetInvited',
     'guestViewer',

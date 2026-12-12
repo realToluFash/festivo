@@ -189,3 +189,19 @@
 .mgc-more {
   margin-inline: 0;
 }
+
+/* sc-3981: who Send reminder left out, under the chosen guests, a shape with the words. */
+.mgc-left-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceSm);
+  margin: 0;
+  padding: 0 0 0 calc(var(--space3xl) + var(--spaceMd));
+  color: var(--colorInkSecondary);
+}
+
+.mgc-left-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

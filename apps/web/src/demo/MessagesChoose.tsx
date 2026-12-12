@@ -17,6 +17,7 @@ import {
   pickedOf,
 } from './messagesChoose.ts';
 import type { Audience } from './messagesTo.ts';
+import { type LeftOut, leftOutLine } from './guestsRemind.ts';
 import { MW } from './messagesWords.ts';
 import './messagesChoose.css';
 
@@ -269,5 +270,39 @@ export function ChosenChips({
         </li>
       )}
     </ul>
+  );
+}
+
+/** sc-3981: who Send reminder left out, while To is still the guests it chose. The region is in the page before it fills, so a screen reader hears it and focus stays where it is; Change opens the picker, where any of them can be added back. */
+export function LeftOutLine({
+  to,
+  leftOut,
+  onChange,
+}: {
+  to: Audience;
+  leftOut: (LeftOut & { to: Audience }) | undefined;
+  onChange: () => void;
+}) {
+  const line = leftOut != null && leftOut.to === to ? leftOutLine(leftOut) : null;
+  const [said, setSaid] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSaid(line), 0);
+
+    return () => window.clearTimeout(timer);
+  }, [line]);
+
+  return (
+    <div role="status" className="mgc-left">
+      {said != null && (
+        <p className="mgc-left-line">
+          <Glyph name="info" size={16} weight={2.4} />
+          <span>{said}</span>
+          <button type="button" className="desk-text" data-to="left-out" onClick={onChange}>
+            {CHW.change}
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
