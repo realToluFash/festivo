@@ -59,6 +59,8 @@ def units(sq, env_file, python="/usr/bin/python3", slice_memory=machine.SLICE_ME
             "Environment=PYTHONUNBUFFERED=1",
             *[f"Environment={key}={os.environ[key]}" for key in DESKTOP if key in os.environ],
             f"ExecStart={python} {sq} run",
+            # Backstop for sq's own 5-minute limit; workers run as their own units.
+            "RuntimeMaxSec=330",
             "",
         ]),
         f"{TIMER}.timer": "\n".join([

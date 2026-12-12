@@ -540,6 +540,40 @@ class Run(unittest.TestCase):
         self.assertTrue(any(s.startswith("warning: could not reach the shared leases")
                             for s in self.said))
 
+    def test_a_gh_that_never_returns_in_the_lease_step_ends_the_tick_as_unreachable(self):
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "gh"
+        fake.write_text("#!/bin/sh\nexec sleep 60\n")
+        fake.chmod(0o755)
+        store.record(self.db, [work("ops"), work("lead"), self.machine_work()], ON_ZERO)
+        began = time.monotonic()
+        with mock.patch.dict("os.environ", {"PATH": f"{bin_dir}:{os.environ['PATH']}"}), \
+                mock.patch.object(github, "CALL_SECONDS", 0.5), \
+                mock.patch.object(github, "repo_path", return_value="o/r"), \
+                mock.patch.object(shared.GitHubRefs, "tree", return_value="t"):
+            self.run_once(ON_ZERO + 3 * MINUTE, remote=shared.GitHubRefs())
+        self.assertLess(time.monotonic() - began, 10)
+        self.assertTrue(any(s.startswith("warning: could not reach the shared leases")
+                            for s in self.said))
+        self.assertIn("lead: held back, offline", self.said)
+        self.assertEqual([r for r, _, _ in self.platform.launched], ["ops"])
+
+    def test_a_tick_past_its_limit_is_stopped(self):
+        with self.assertRaises(runner.TickTooLong):
+            with runner.time_limit(1):
+                time.sleep(5)
+
+    def test_status_says_the_manager_is_stalled_when_the_last_tick_is_old(self):
+        from soirely_queue import dashboard
+        self.platform.timer_active = lambda: True
+        errors = lambda at: dashboard.snapshot(self.db, self.platform, at, self.home,
+                                               load=lambda: self.config)["errors"]
+        self.run_once()
+        done = store.get_meta(self.db, "ticked_at")
+        self.assertFalse([e for e in errors(done + 170) if "stalled" in e])
+        self.assertTrue([e for e in errors(done + 200) if "manager is stalled" in e])
+
     def test_status_warns_while_the_shared_leases_are_out_of_reach(self):
         from soirely_queue import dashboard
         self.platform.timer_active = lambda: True

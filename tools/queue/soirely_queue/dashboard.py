@@ -99,6 +99,12 @@ def snapshot(db, platform, now, home, load=machine.load):
             "peers": [], "roles": [],
             "elsewhere": [], "recent": [], "spend": spend(home, 7), "drawings": store.drawings(db),
             "drawing": drawing_view(db), "logins": []}
+    ticked_at = store.get_meta(db, "ticked_at")
+    if ticked_at and view["manager"] and now - ticked_at > runner.STALLED_SECONDS:
+        view["errors"].append(
+            f"the manager is stalled: its last whole tick ended {int((now - ticked_at) // 60)} "
+            "minutes ago, so no role is being woken. A tick may be stuck on a dead connection; "
+            "find it with `systemctl --user status soirely-routine.service`")
     try:
         config = load()
     except machine.ConfigError as error:

@@ -57,8 +57,8 @@ class GitHubRefs:
         if not self._tree:
             here = os.path.dirname(os.path.abspath(__file__))
             self._tree = subprocess.run(["git", "-C", here, "rev-parse", "origin/main^{tree}"],
-                                        capture_output=True, text=True,
-                                        check=True).stdout.strip()
+                                        capture_output=True, text=True, check=True,
+                                        timeout=github.CALL_SECONDS).stdout.strip()
         return self._tree
 
     def list(self):

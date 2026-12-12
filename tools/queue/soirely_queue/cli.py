@@ -1025,7 +1025,8 @@ def admin(argv):
                         settings=settings_view, queue=queue_view)
     elif a.command == "run":
         try:
-            runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
+            with runner.time_limit(runner.TICK_SECONDS):
+                runner.run(db, home(), platform, sq_path, sys.executable, dry_run=a.dry_run)
             if not a.dry_run:
                 tell_peers(db, platform)
         finally:

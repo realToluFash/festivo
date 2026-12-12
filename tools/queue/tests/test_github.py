@@ -345,11 +345,18 @@ class Deadline(unittest.TestCase):
                 github.gh("api", "user")
         self.assertEqual(ran.call_args.kwargs["timeout"], 4.0)
 
-    def test_outside_a_deadline_gh_waits_as_long_as_it_takes(self):
+    def test_outside_a_deadline_gh_waits_no_longer_than_the_call_limit(self):
         done = subprocess.CompletedProcess(["gh"], 0, "{}", "")
         with mock.patch("subprocess.run", return_value=done) as ran:
             github.gh("api", "user")
-        self.assertIsNone(ran.call_args.kwargs["timeout"])
+        self.assertEqual(ran.call_args.kwargs["timeout"], github.CALL_SECONDS)
+
+    def test_a_gh_that_never_answers_is_out_of_time(self):
+        with mock.patch("subprocess.run", side_effect=subprocess.TimeoutExpired("gh", 30)):
+            with self.assertRaises(github.OutOfTime):
+                github.gh("api", "user")
+            with self.assertRaises(github.OutOfTime):
+                github.run_gh("pr", "checks")
 
 
 class EveryOpenPullRequest(unittest.TestCase):
