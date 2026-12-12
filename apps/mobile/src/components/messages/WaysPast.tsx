@@ -11,7 +11,7 @@ import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Pill } from '../SettingsParts.tsx';
-import { TextAction } from '../Summary.tsx';
+import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 
 /** The ways past too few credits, under the wait lines (sc-114844): the one Send without, then the line saying credits are not added in the app for whoever holds billing.manage, or Ask an owner. */

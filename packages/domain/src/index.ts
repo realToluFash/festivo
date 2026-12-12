@@ -8,6 +8,7 @@
  */
 export * from './locales.ts';
 export * from './assistantAnswer.ts';
+export * from './assistantTalk.ts';
 export * from './sentenceStops.ts';
 export * from './guestName.ts';
 export * from './guestLanguage.ts';

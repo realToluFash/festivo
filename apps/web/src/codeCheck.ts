@@ -1,5 +1,5 @@
-import { ApiError, type CodeState, type PhoneCodeRoute } from '@soirely/api-client';
-import { codeWording } from '@soirely/domain';
+import { type CodeState, type PhoneCodeRoute } from '@soirely/api-client';
+import { codeWording, retryAfterMs } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 
 import { api } from './api.ts';
@@ -39,17 +39,6 @@ export function apiCodeSource(kind: 'email' | 'phone', id?: string): CodeSource 
         resend: () => api.resendPhoneCode(id),
         textInstead: () => api.textPhoneCodeInstead(id),
       };
-}
-
-/** How long a refusal's Retry-After asks to wait, in milliseconds (RFC 9110 §10.2.3): whole seconds or a date; none or unreadable is no wait. */
-export function retryAfterMs(error: unknown, now = Date.now()): number {
-  const header = error instanceof ApiError ? error.response?.headers.get('Retry-After') : null;
-  if (header == null || header.trim() === '') return 0;
-  const seconds = Number(header);
-  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
-  const at = Date.parse(header);
-
-  return Number.isNaN(at) ? 0 : Math.max(0, at - now);
 }
 
 /** A refused resend that says how long to wait, in seconds; null when it says nothing usable. */

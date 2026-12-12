@@ -143,6 +143,55 @@ final readonly class GuestReach
     }
 
     /**
+     * Before you come's deliveries (sc-4329): an email to every guest, one with no address recorded Not reached; with its texts on, one more message to every guest with a mobile as well, by WhatsApp to a number that agreed to it and by text otherwise. The texts come first for guests with no email, then in the order the guests said Coming, so a balance that covers only some is spent on them in that order.
+     *
+     * @param list<Uuid> $ids
+     *
+     * @return list<array{NotificationChannel, PlannedDelivery}>
+     */
+    public function bySwitches(Uuid $event, array $ids, bool $emails, bool $texts): array
+    {
+        $found = $this->eventRepository->find($event);
+
+        if (null === $found || [] === $ids) {
+            return [];
+        }
+
+        $planned = $this->deliveries($found->getOrganisation()->getId(), $ids);
+        $rows = $emails ? Vec\map($planned, static fn (PlannedDelivery $email): array => [NotificationChannel::Email, $email]) : [];
+
+        if (!$texts) {
+            return $rows;
+        }
+
+        $guests = Dict\from_entries(Vec\map(
+            Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => $ids])),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
+        ));
+        $first = static function (PlannedDelivery $text) use ($guests): string {
+            $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
+            $email = $guest?->getEmail();
+
+            return (null === $email || '' === $email ? '0' : '1') . ($guest?->getRepliedAt()?->format('Y-m-d\TH:i:s.u') ?? '9999');
+        };
+        $whatsApp = Dict\from_entries(Vec\map(
+            Vec\filter($this->whatsApp($found, $planned), static fn (PlannedDelivery $message): bool => $message->isQueued()),
+            static fn (PlannedDelivery $message): array => [$message->recipientId->toRfc4122(), $message],
+        ));
+        $textsOut = Vec\sort_by(
+            Vec\map(
+                Vec\filter($this->texts($found, $planned), static fn (PlannedDelivery $text): bool => null !== $text->address),
+                static fn (PlannedDelivery $text): array => isset($whatsApp[$text->recipientId->toRfc4122()])
+                    ? [NotificationChannel::WhatsApp, $whatsApp[$text->recipientId->toRfc4122()]]
+                    : [NotificationChannel::Sms, $text],
+            ),
+            static fn (array $row): string => $first($row[1]),
+        );
+
+        return [...$rows, ...$textsOut];
+    }
+
+    /**
      * @param list<PlannedDelivery> $emails the guests the message is for, from plan()
      *
      * @return list<PlannedDelivery> one text per guest, in the same order: queued to their mobile, or Not sent with why (no mobile, stopped texts)

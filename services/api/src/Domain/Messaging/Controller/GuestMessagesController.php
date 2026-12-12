@@ -94,8 +94,9 @@ final readonly class GuestMessagesController
         return new JsonResponse(['held' => $this->waitingForCredits->on($this->event($eventId))]);
     }
 
-    /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
+    /** A day's Reminders to answer opened (sc-3974), or Before you come (sc-4329): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
     #[Route('/api/events/{eventId}/messages/automatic/reminders/{day}', name: 'guest_messages_automatic', methods: ['GET'], requirements: ['day' => '\d{4}-\d{2}-\d{2}'])]
+    #[Route('/api/events/{eventId}/messages/automatic/{day}', name: 'guest_messages_automatic_before_you_come', methods: ['GET'], requirements: ['day' => 'before-you-come'])]
     #[InEvent(Permission::MessagesRead)]
     public function automatic(string $eventId, string $day): JsonResponse
     {
