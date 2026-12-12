@@ -416,6 +416,7 @@ node .qa/bin/qa-env.mjs account --ready                  # profile complete, own
 node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor on; prints TOTP_SECRET
 node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
 node .qa/bin/qa-env.mjs account --second-owner           # --ready, and a second account an Owner of it (add --two-factor)
+node .qa/bin/qa-env.mjs account --role member             # --ready, and a second account joined as owner, administrator or member; a Member reads no events until added with POST /api/events/{id}/people
 node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web

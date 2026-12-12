@@ -5443,6 +5443,7 @@ describe('account --role', () => {
   });
 
   it('refuses a missing role, --second-owner beside it, and --no-organisation', () => {
+    expect(() => accountKind(['--role', 'admin'])).toThrow('owner, administrator, member');
     expect(() => accountKind(['--role'])).toThrow('--role needs a role');
     expect(() => accountKind(['--role', '--ready'])).toThrow('--role needs a role');
     expect(() => accountKind(['--role', 'member', '--second-owner'])).toThrow('--second-owner');
@@ -5556,6 +5557,21 @@ describe('account --second-owner', () => {
 
     expect(report).toContain('owning QA Organisation with a second owner');
     expect(report).toContain('2nd owner    b@qa.test / pw2');
+  });
+
+  it('names a member as a member, not an owner', () => {
+    const report = readyReport({
+      email: 'a@qa.test',
+      password: 'pw',
+      accessToken: 'tok',
+      sessionId: 'sess',
+      secret: null,
+      second: { email: 'b@qa.test', password: 'pw2', role: 'member' },
+    });
+
+    expect(report).toContain('with a second member');
+    expect(report).toContain('2nd member   b@qa.test / pw2');
+    expect(report).not.toContain('2nd owner');
   });
 });
 

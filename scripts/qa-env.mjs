@@ -5746,12 +5746,17 @@ export function rerunHints(name, failures, { args, email, secret, rest = {} }) {
 // --no-organisation founds one too, since the profile is only completed by founding, then deletes it.
 // --second-owner makes a second account an Owner of that organisation, and implies --ready.
 // --role <seeded role> does the same with that role (administrator, member, …) instead.
+const SEEDED_ROLES = ['owner', 'administrator', 'member'];
+
 export function accountKind(args) {
   const asked = (flag) => args.includes(flag);
   const at = args.indexOf('--role');
   const role = at === -1 ? null : args[at + 1];
   if (at !== -1 && (!role || role.startsWith('--'))) {
     throw new Error('--role needs a role: --role member');
+  }
+  if (role && !SEEDED_ROLES.includes(role)) {
+    throw new Error(`--role ${role} is not a role: ${SEEDED_ROLES.join(', ')}`);
   }
   if (role && asked('--second-owner')) {
     throw new Error('--role cannot go with --second-owner: --role owner is the same');
@@ -5833,7 +5838,9 @@ async function account(args) {
         owner: (path, options) => api(path, { ...options, token }),
         password,
         second: async () => {
-          const made = await founder(root, 'QA Second Owner');
+          const made = await founder(root, 'QA Second Account');
+          // Memberships open oldest first: its own organisation would be the one it signs in to.
+          await leaveNoOrganisation(made.accessToken);
           return { ...made, session: (path, o) => api(path, { ...o, token: made.accessToken }) };
         },
       })
