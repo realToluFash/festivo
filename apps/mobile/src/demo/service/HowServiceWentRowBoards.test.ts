@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { writeSwitchOf } from '../events/GuestsCanWrite.ts';
@@ -12,6 +15,9 @@ import {
   wentOverviewOf,
   wentRowStateOf,
 } from './HowServiceWentRowBoards.ts';
+
+const wayIn = readFileSync(join(import.meta.dirname, '../station/WayInScreen.tsx'), 'utf8');
+const eventPage = readFileSync(join(import.meta.dirname, '../events/EventPage.tsx'), 'utf8');
 
 describe('How service went on Overview', () => {
   it('shows the row, opening the page, once service has ended to a reader', () => {
@@ -42,6 +48,12 @@ describe('How service went on Overview', () => {
     expect(lead).toBe(false);
     expect(editsIn(null, lead)).toBe(true);
     expect(writeSwitchOf(null, lead).canChange).toBe(true);
+  });
+
+  it('passes the read level from the way-in route to the Overview, which then offers no Manage', () => {
+    expect(wayIn).toMatch(/<EventScreen\b[^>]*\sreader=\{readsAt\(shown\)\}/u);
+    expect(eventPage).toMatch(/const reads = reader \|\| readsOnly\(state\);/u);
+    expect(eventPage).toMatch(/permissions: thanks\.canEnd && !reads \? HOST : VIEWER/u);
   });
 
   it('says the time on the night and the day afterwards', () => {
