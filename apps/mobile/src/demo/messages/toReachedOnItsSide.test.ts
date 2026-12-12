@@ -32,8 +32,15 @@ describe('the demo’s New message on a phone on its side with the keys up (sc-3
       /const atHead =\s+refusedAt == null \? subjectRef\.current\?\.isFocused\(\) === true : refusedAt === 'head';/,
     );
     expect(phone).toMatch(
-      /pageView\.current\.kept = false;\s+settlePage\(\);\s+\}, \[sideways, refusedAt, refusals, settlePage\]\);/,
+      /pageView\.current\.refusedAt = pageView\.current\.refusedNow;\s+pageView\.current\.kept = false;\s+settlePage\(\);\s+\}, \[sideways, refusals, settlePage\]\);/,
     );
+  });
+
+  it('keeps the place a refused press gave it as the host types, until it is refused again or turns', () => {
+    expect(phone).toMatch(
+      /pageView\.current\.refusedNow = refusedAt;\s+if \(refusedAt == null\) pageView\.current\.refusedAt = null;\s+\}, \[refusedAt\]\);/,
+    );
+    expect(phone).not.toMatch(/\[sideways, refusedAt/);
   });
 
   it('settles again on each refused press, not only the first', () => {

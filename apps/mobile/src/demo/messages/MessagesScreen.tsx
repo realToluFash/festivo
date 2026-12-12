@@ -1293,6 +1293,7 @@ function PhoneConversation({
   const pageView = useRef({
     on: false,
     refusedAt: null as RefusedAt,
+    refusedNow: null as RefusedAt,
     content: 0,
     height: 0,
     head: 0,
@@ -1341,12 +1342,18 @@ function PhoneConversation({
     [settle, toEnd],
   );
 
+  // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
+  useLayoutEffect(() => {
+    pageView.current.refusedNow = refusedAt;
+    if (refusedAt == null) pageView.current.refusedAt = null;
+  }, [refusedAt]);
+
   useLayoutEffect(() => {
     pageView.current.on = sideways;
-    pageView.current.refusedAt = refusedAt;
+    pageView.current.refusedAt = pageView.current.refusedNow;
     pageView.current.kept = false;
     settlePage();
-  }, [sideways, refusedAt, refusals, settlePage]);
+  }, [sideways, refusals, settlePage]);
 
   useEffect(() => {
     if (!sideways) return;
