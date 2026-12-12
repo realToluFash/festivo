@@ -14,7 +14,7 @@ use Psl\Iter;
 use Psl\Vec;
 
 /**
- * What guests asked for during service and what became of it (sc-4029).
+ * What guests asked for and what became of it (sc-4029).
  *
  * @phpstan-type RequestRow array{kind: string, done: int, declined: int, open: int}
  * @phpstan-type Place array{kind: 'table'|'row'|'block', name: ?string, seats: list<string>}
@@ -32,7 +32,7 @@ final readonly class RequestsRaised
     public function counts(Night $night): array
     {
         return [] === $night->requests ? [] : Vec\map(self::KINDS, static function (RequestKind $kind) use ($night): array {
-            $outcomes = Vec\map(Vec\filter($night->requests, static fn (GuestRequest $one): bool => $kind === $one->getKind()), $night->outcome(...));
+            $outcomes = Vec\map(Vec\filter($night->requests, static fn (GuestRequest $one): bool => $kind === $one->getKind()), static fn (GuestRequest $one): ?RequestOutcome => $one->getOutcome());
             $count = static fn (?RequestOutcome $outcome): int => Iter\count(Vec\filter($outcomes, static fn (?RequestOutcome $one): bool => $one === $outcome));
 
             return ['kind' => $kind->value, 'done' => $count(RequestOutcome::Done), 'declined' => $count(RequestOutcome::Declined), 'open' => $count(null)];
@@ -43,7 +43,7 @@ final readonly class RequestsRaised
     public function declined(Night $night): array
     {
         $nameOf = $this->rosterNames->of($night->event);
-        $declined = Vec\filter($night->requests, static fn (GuestRequest $one): bool => RequestOutcome::Declined === $night->outcome($one));
+        $declined = Vec\filter($night->requests, static fn (GuestRequest $one): bool => RequestOutcome::Declined === $one->getOutcome());
 
         return Vec\map(
             Vec\sort_by($declined, static fn (GuestRequest $one): ?DateTimeImmutable => $one->getClosedAt()),

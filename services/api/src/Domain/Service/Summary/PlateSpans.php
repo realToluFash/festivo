@@ -19,7 +19,7 @@ final readonly class PlateSpans
      *
      * @return list<Span<PlateMoment>>
      */
-    public static function of(array $found, ?ServicePlate $plate, DateTimeImmutable $ended): array
+    public static function of(array $found, ?ServicePlate $plate): array
     {
         $spans = [];
         $from = null;
@@ -38,16 +38,8 @@ final readonly class PlateSpans
 
             $from ??= new DateTimeImmutable($moment->steps[0]['at']);
 
-            if ($from > $ended) {
-                break;
-            }
-
             if (null === $until || $until > $from) {
-                $spans[] = new Span($from, null !== $until && $until > $ended ? null : $until, $moment);
-            }
-
-            if (null === $until || $until > $ended) {
-                break;
+                $spans[] = new Span($from, $until, $moment);
             }
 
             $from = $until;

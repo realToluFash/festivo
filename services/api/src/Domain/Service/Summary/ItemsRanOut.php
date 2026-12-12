@@ -38,12 +38,12 @@ final readonly class ItemsRanOut
 
             return null === $user ? null : $nameOf($user);
         };
-        $replacements = Vec\filter($this->serviceReplacementRepository->findOnEvent($night->event), static fn (ServiceReplacement $one): bool => $one->getAt() <= $night->ended);
+        $replacements = $this->serviceReplacementRepository->findOnEvent($night->event);
         $rows = [];
 
         foreach ($night->items as $item) {
             $course = $item->getCourse();
-            $marked = Vec\filter($item->getRunOuts(), static fn (array $one): bool => new DateTimeImmutable($one['at']) <= $night->ended);
+            $marked = $item->getRunOuts();
             $theirs = Vec\filter($replacements, static fn (ServiceReplacement $one): bool => $one->getCourse() === $course && $one->getItemKey() === $item->getItemKey());
 
             foreach ($marked as $at => $one) {
@@ -51,7 +51,6 @@ final readonly class ItemsRanOut
                 $next = isset($marked[$at + 1]) ? new DateTimeImmutable($marked[$at + 1]['at']) : null;
                 $changed = Vec\filter($theirs, static fn (ServiceReplacement $change): bool => $change->getAt() >= $from && (null === $next || $change->getAt() < $next));
                 $again = null === $one['availableAt'] ? null : new DateTimeImmutable($one['availableAt']);
-                $back = null !== $again && $again <= $night->ended;
                 $known = $night->menu->item($course, $item->getItemKey());
                 $rows[] = ['from' => $from, 'row' => [
                     'item' => $known['name'],
@@ -59,8 +58,8 @@ final readonly class ItemsRanOut
                     'station' => $known['station'],
                     'at' => $night->time($from),
                     'by' => $who($one['by']),
-                    'availableAt' => $back ? $night->time($again) : null,
-                    'availableBy' => $back ? $who($one['availableBy']) : null,
+                    'availableAt' => null === $again ? null : $night->time($again),
+                    'availableBy' => $who($one['availableBy']),
                     'instead' => self::instead($course, $changed, $night->menu),
                     'chosen' => Iter\count(Vec\filter($changed, static fn (ServiceReplacement $change): bool => $change->isByGuest())),
                 ]];

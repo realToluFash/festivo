@@ -14,17 +14,19 @@ use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 
-/** A service played back from its steps (sc-4029): a step undone never happened, and nothing after service ended counts. */
+/** A service played back from its steps (sc-4029): a step undone never happened, and one made after service ended counts like any other. */
 final readonly class ServiceReplay
 {
     /**
      * @param array<string, non-empty-list<Span<PlateMoment>>>    $plates by plate id
      * @param array<string, array<string, list<Span<ItemState>>>> $items  by course id, then item key
+     * @param DateTimeImmutable                                   $over   when service ended, or its last step if that came later
      */
     private function __construct(
         public array $plates,
         public array $items,
-        public DateTimeImmutable $ended,
+        public DateTimeImmutable $over,
+        public DateTimeImmutable $readAt,
     ) {
     }
 
@@ -33,7 +35,7 @@ final readonly class ServiceReplay
      * @param list<ServicePlate> $plates as they stand now
      * @param list<ServiceItem>  $items  as they stand now
      */
-    public static function of(array $steps, array $plates, array $items, DateTimeImmutable $ended): self
+    public static function of(array $steps, array $plates, array $items, DateTimeImmutable $ended, DateTimeImmutable $readAt): self
     {
         $steps = Vec\filter($steps, static fn (ServiceStep $step): bool => !$step->isUndone());
         $found = ['plates' => [], 'items' => []];
@@ -58,7 +60,7 @@ final readonly class ServiceReplay
 
         foreach ([...Vec\keys($standing), ...$removed] as $id) {
             $plate = $standing[$id] ?? null;
-            $spans = PlateSpans::of($found['plates'][$id] ?? [], $plate, $ended);
+            $spans = PlateSpans::of($found['plates'][$id] ?? [], $plate);
 
             if ([] !== $spans) {
                 $byPlate[$id] = $spans;
@@ -68,14 +70,16 @@ final readonly class ServiceReplay
         $byItem = [];
 
         foreach ($items as $item) {
-            $byItem[$item->getCourse()->getId()->toRfc4122()][$item->getItemKey()] = ItemSpans::of($found['items'][$item->getId()->toRfc4122()] ?? [], $item, $steps, $ended);
+            $byItem[$item->getCourse()->getId()->toRfc4122()][$item->getItemKey()] = ItemSpans::of($found['items'][$item->getId()->toRfc4122()] ?? [], $item, $steps);
         }
 
-        return new self($byPlate, $byItem, $ended);
+        $last = Iter\last($steps)?->getAt();
+
+        return new self($byPlate, $byItem, null !== $last && $last > $ended ? $last : $ended, $readAt);
     }
 
-    /** @return list<PlateMoment> every plate as service left it */
-    public function atTheEnd(): array
+    /** @return list<PlateMoment> every plate as it last stood */
+    public function lastStanding(): array
     {
         return Vec\map(Vec\values($this->plates), static fn (array $spans): PlateMoment => Iter\last($spans)->was);
     }

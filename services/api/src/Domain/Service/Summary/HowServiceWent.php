@@ -7,10 +7,8 @@ namespace App\Domain\Service\Summary;
 use App\Domain\Menu\Interfaces\ServingStationsInterface;
 use App\Domain\Service\ServingTables;
 use App\Entity\Event;
-use App\Entity\GuestRequest;
 use App\Entity\MenuCourse;
 use App\Entity\ServicePlate;
-use App\Entity\ServiceTray;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Repository\GuestRequestRepository;
@@ -19,13 +17,13 @@ use App\Repository\ServiceItemRepository;
 use App\Repository\ServicePlateRepository;
 use App\Repository\ServiceStepRepository;
 use App\Repository\ServiceTrayRepository;
-use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Dict;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 
 /**
- * The night's figures once service has ended, as it stood then (sc-4029). Waits are seconds, and an item with no name is chef's choice.
+ * The night's figures once service has ended, as its steps stand when read (sc-4029). Waits are seconds, and an item with no name is chef's choice.
  *
  * @phpstan-import-type CourseRow from CourseCards
  * @phpstan-import-type SentBackRow from CourseCards
@@ -54,6 +52,7 @@ final readonly class HowServiceWent
         private FlaggedGuests $flaggedGuests,
         private SectionsWorked $sectionsWorked,
         private RequestsRaised $requestsRaised,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -87,7 +86,7 @@ final readonly class HowServiceWent
         $ended = $end['at'];
         $plates = $this->servicePlateRepository->findOnEvent($event);
         $items = $this->serviceItemRepository->findOnEvent($event);
-        $replay = ServiceReplay::of($this->serviceStepRepository->findOnEvent($event), $plates, $items, $ended);
+        $replay = ServiceReplay::of($this->serviceStepRepository->findOnEvent($event), $plates, $items, $ended, $this->clock->now());
         $here = Dict\from_entries(Vec\map(
             Vec\filter($plates, static fn (ServicePlate $plate): bool => $plate->getGuest()->hasArrived()),
             static fn (ServicePlate $plate): array => [$plate->getGuest()->getId()->toRfc4122(), $plate->getGuest()],
@@ -102,10 +101,10 @@ final readonly class HowServiceWent
             $items,
             $this->serviceFiringRepository->firstFiredOn($event),
             $this->servingTables->of($event),
-            Vec\filter($this->serviceTrayRepository->findOnEvent($event), static fn (ServiceTray $tray): bool => new DateTimeImmutable($tray->getSteps()[0]['at']) <= $ended),
-            Vec\filter($this->guestRequestRepository->findOnEvent($event), static fn (GuestRequest $one): bool => $one->getOpenedAt() <= $ended),
+            $this->serviceTrayRepository->findOnEvent($event),
+            $this->guestRequestRepository->findOnEvent($event),
             $here,
-            Vec\filter($replay->atTheEnd(), static fn (PlateMoment $plate): bool => $plate->isOrder && isset($here[$plate->guest])),
+            Vec\filter($replay->lastStanding(), static fn (PlateMoment $plate): bool => $plate->isOrder && isset($here[$plate->guest])),
         );
     }
 }

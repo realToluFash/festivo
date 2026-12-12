@@ -7,7 +7,7 @@ namespace App\Domain\Service\Summary;
 use DateTimeImmutable;
 
 /**
- * What something was from one moment until another, the last one open to the end of service (sc-4029).
+ * What something was from one moment until another, the last one still open (sc-4029).
  *
  * @template-covariant T
  */

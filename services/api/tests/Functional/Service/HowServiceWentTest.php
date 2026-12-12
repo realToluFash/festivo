@@ -279,28 +279,37 @@ final class HowServiceWentTest extends ServiceTestCase
     }
 
     #[Test]
-    public function aRequestStillOpenWhenServiceEndedIsStillOpenThoughItIsClosedAfter(): void
+    public function aRequestClosedAfterServiceEndedIsClosedAndOneNobodyClosedIsStillOpen(): void
     {
         $this->started();
         $this->closeRequest('done', 'A high chair');
         $this->closeRequest('declined', 'More bread', 'moment');
-        $open = $this->request('Water', 'other');
+        $water = $this->request('Water', 'other');
         $this->endService('19:30');
+        self::assertSame(['kind' => 'other', 'done' => 0, 'declined' => 0, 'open' => 1], $this->rows('requests')[2]);
+
         $this->at('19:40');
-        $this->post('/requests/' . $open . '/done');
-        $this->request('Too late', 'other');
+        $this->post('/requests/' . $water . '/done');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->closeRequest('declined', 'A taxi', 'other');
+        $this->request('A blanket', 'other');
 
         self::assertSame([
             ['kind' => 'table', 'done' => 1, 'declined' => 0, 'open' => 0],
             ['kind' => 'moment', 'done' => 0, 'declined' => 1, 'open' => 0],
-            ['kind' => 'other', 'done' => 0, 'declined' => 0, 'open' => 1],
+            ['kind' => 'other', 'done' => 1, 'declined' => 1, 'open' => 1],
             ['kind' => 'plate', 'done' => 0, 'declined' => 0, 'open' => 0],
         ], $this->rows('requests'));
-        self::assertSame([['reason' => 'None left, "sorry"', 'kind' => 'moment', 'table' => ['kind' => 'table', 'name' => 'Table 1', 'seats' => []], 'at' => '2027-03-06T20:00:00+01:00', 'by' => 'Ifeoma Nduka']], $this->rows('declined'));
+        $place = ['kind' => 'table', 'name' => 'Table 1', 'seats' => []];
+        self::assertSame([
+            ['reason' => 'None left, "sorry"', 'kind' => 'moment', 'table' => $place, 'at' => '2027-03-06T20:00:00+01:00', 'by' => 'Ifeoma Nduka'],
+            ['reason' => 'None left, "sorry"', 'kind' => 'other', 'table' => $place, 'at' => '2027-03-06T20:40:00+01:00', 'by' => 'Ifeoma Nduka'],
+        ], $this->rows('declined'));
+        self::assertSame([2, 2], [$this->section('Section A')['done'], $this->section('Section A')['declined']]);
     }
 
     #[Test]
-    public function nothingDoneAfterServiceEndedChangesAFigure(): void
+    public function aPlateServedAfterServiceEndedCountsLikeAnyOther(): void
     {
         $this->arrive('Adaeze Obi', 'Bola Ade');
         $this->fire();
@@ -309,16 +318,52 @@ final class HowServiceWentTest extends ServiceTestCase
         $this->at('19:10');
         $this->tick($tray, 'Adaeze Obi');
         $this->endService('19:15');
-        $was = $this->summary();
+        self::assertSame([1, 2, 600, 0], $this->mainFigures());
 
         $this->at('19:50');
         $this->tick($tray, 'Bola Ade');
+        self::assertSame([2, 2, 3000, 0], $this->mainFigures(), 'on its way to the table, so never Behind');
+        self::assertSame('2027-03-06T20:50:00+01:00', $this->rows('courses')[0]['lastServedAt']);
+        self::assertSame('2027-03-06T20:15:00+01:00', $this->summary()['endedAt']);
+
         $this->post('/plates/' . $this->orderId('Adaeze Obi') . '/sent-back', ['reason' => 'dropped']);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
-        $this->itemState('plantain', 'preparing');
+        self::assertSame(1, $this->rows('sentBack')[0]['dropped']);
+        $this->at('20:15');
+        self::assertSame(1, $this->rows('courses')[0]['tablesBehind'], 'the plate owed since 19:50 is late');
+        $again = $this->startTray();
+        $this->toTheTable($again);
+        $this->allServed($again);
+        self::assertSame([2, 2], [$this->rows('courses')[0]['served'], $this->section('Section A')['trays']]);
+    }
 
-        self::assertSame($was, $this->summary());
-        self::assertSame(1, $this->rows('courses')[0]['served']);
+    #[Test]
+    public function anItemMarkedAfterServiceEndedCountsLikeAnyOther(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('jollof rice', 'preparing');
+        $this->at('19:05');
+        $this->itemState('plantain', 'runOut');
+        $this->endService('19:15');
+        self::assertNull($this->rows('ranOut')[0]['availableAt']);
+
+        $this->at('19:20');
+        $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'plantain']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('19:25');
+        $this->itemState('jollof rice', 'ready');
+        $this->itemState('plantain', 'preparing');
+        $this->at('19:30');
+        $this->itemState('jollof rice', 'preparing');
+        $this->at('23:00');
+
+        $ranOut = $this->rows('ranOut')[0];
+        self::assertSame(['2027-03-06T20:20:00+01:00', 'Ifeoma Nduka'], [$ranOut['availableAt'], $ranOut['availableBy']]);
+        self::assertSame([
+            ['name' => 'Jollof rice', 'station' => 'Pass', 'times' => 2, 'longest' => 1500, 'held' => 1],
+            ['name' => 'Plantain', 'station' => 'Pass', 'times' => 1, 'longest' => 300, 'held' => 1],
+        ], $this->rows('kitchen')[0]['items'], 'one never marked Ready stops at the last step, however late it is read');
     }
 
     #[Test]
@@ -351,9 +396,9 @@ final class HowServiceWentTest extends ServiceTestCase
     }
 
     #[Test]
-    public function whoeverRunsTheFloorReadsItAndWhoeverWorksItDoesNot(): void
+    public function fromOutsideOnlyWhoeverEditsOrRunsTheFloorReadsIt(): void
     {
-        $levels = ['can_run_floor' => 200, 'can_work_floor' => 403, 'can_work_pass' => 403, 'can_view' => 403];
+        $levels = ['can_run_floor' => 200, 'can_edit' => 200, 'can_work_floor' => 403, 'can_work_pass' => 403, 'can_view' => 403, 'can_check_in' => 403];
         $people = [];
 
         foreach ($levels as $role => $status) {
@@ -491,6 +536,14 @@ final class HowServiceWentTest extends ServiceTestCase
     private function rows(string $card): array
     {
         return Type\vec(Type\mixed_dict())->coerce($this->summary()[$card]);
+    }
+
+    /** @return list<mixed> the main course's guests served and due, its longest wait and its tables behind */
+    private function mainFigures(): array
+    {
+        $main = $this->rows('courses')[0];
+
+        return [$main['served'], $main['due'], $main['longestWait'], $main['tablesBehind']];
     }
 
     /** @return array<array-key, mixed> */

@@ -49,7 +49,7 @@ final readonly class SectionsWorked
     {
         $tables = $night->tables;
         $trays = $night->trays;
-        $requests = Vec\filter($night->requests, static fn (GuestRequest $one): bool => null !== $night->outcome($one));
+        $requests = Vec\filter($night->requests, static fn (GuestRequest $one): bool => $one->isClosed());
 
         if ([] === $tables) {
             return [];
@@ -57,7 +57,7 @@ final readonly class SectionsWorked
 
         $sectionOf = Dict\from_entries(Vec\map($tables, static fn (ServingTable $table): array => [$table->key, $table->section?->getId()->toRfc4122() ?? '']));
         $at = static fn (string $table): ?string => $sectionOf[$table] ?? null;
-        $plates = $night->replay->atTheEnd();
+        $plates = $night->replay->lastStanding();
         $people = $this->people($night, $at, $plates, $requests);
         $rows = Vec\map($this->sections($night->event), static fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()]);
 

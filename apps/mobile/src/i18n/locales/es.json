@@ -7042,7 +7042,7 @@
       "ranOut": "Each time an item was marked run out, in the order marked.",
       "flags": "Counts only. A diet rules nothing out.",
       "sections": "A person’s figures do not add up to their section’s: two people can serve one table, and a guest served by both counts for each.",
-      "requests": "Still open means open when service ended."
+      "requests": "Still open means not done or declined yet."
     },
     "column": {
       "course": "Course",

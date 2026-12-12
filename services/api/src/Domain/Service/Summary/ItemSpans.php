@@ -19,7 +19,7 @@ final readonly class ItemSpans
      *
      * @return non-empty-list<Span<ItemState>> stretches of one state, an item Ready until its first step
      */
-    public static function of(array $found, ServiceItem $item, array $steps, DateTimeImmutable $ended): array
+    public static function of(array $found, ServiceItem $item, array $steps): array
     {
         $id = $item->getId()->toRfc4122();
         $made = Iter\search($steps, static fn (ServiceStep $step): bool => Iter\contains($step->getMade()['items'], $id));
@@ -43,11 +43,6 @@ final readonly class ItemSpans
             }
 
             $was = $state;
-
-            if (null === $until || $until > $ended) {
-                break;
-            }
-
             $from = $until;
         }
 

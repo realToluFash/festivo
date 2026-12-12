@@ -38,7 +38,7 @@ final readonly class TablesBehind
 
         return Iter\any(
             Vec\filter_nulls($moments),
-            static fn (DateTimeImmutable $at): bool => $at <= $replay->ended && self::isBehind($plates, $at, $replay->statesAt($course, $at)),
+            static fn (DateTimeImmutable $at): bool => $at <= $replay->readAt && self::isBehind($plates, $at, $replay->statesAt($course, $at)),
         );
     }
 

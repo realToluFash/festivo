@@ -19,7 +19,7 @@ use Psl\Vec;
  */
 final readonly class PreparingItems
 {
-    /** @return array<string, Preparing> by item key; a new ready time is not another time, and one still Preparing ends with service */
+    /** @return array<string, Preparing> by item key; a new ready time is not another time, and one never marked Ready ends when service was over */
     public static function of(ServiceReplay $replay, string $course): array
     {
         $held = self::held($replay, $course);
@@ -31,7 +31,7 @@ final readonly class PreparingItems
             if ([] !== $preparing) {
                 $figures[$key] = [
                     'times' => Iter\count($preparing),
-                    'longest' => Waits::longest(Vec\map($preparing, static fn (Span $span): float => Waits::between($span->from ?? $replay->ended, $span->until ?? $replay->ended))) ?? 0.0,
+                    'longest' => Waits::longest(Vec\map($preparing, static fn (Span $span): float => Waits::between($span->from ?? $replay->over, $span->until ?? $replay->over))) ?? 0.0,
                     'held' => Iter\count($held[$key] ?? []),
                 ];
             }
