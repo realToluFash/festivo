@@ -1,4 +1,4 @@
-import { type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
+import { type EventEnquiry, type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
 import {
   type EventPhase,
   calledOff,
@@ -134,12 +134,14 @@ export function PhaseChange({ phase }: { phase: EventPhase }) {
 export function Overview({
   event,
   tag,
+  fromEnquiry,
   heading,
   beside,
   onChange,
 }: {
   event: OrganisationEvent;
   tag: string;
+  fromEnquiry: EventEnquiry | null;
   heading: RefObject<HTMLHeadingElement | null>;
   beside: Beside;
   onChange: (event: OrganisationEvent, tag: string) => void;
@@ -314,6 +316,7 @@ export function Overview({
           )}
           <Details
             event={event}
+            fromEnquiry={fromEnquiry}
             phase={phase}
             manages={manages}
             now={now}
@@ -412,6 +415,7 @@ export function Overview({
 
 function Details({
   event,
+  fromEnquiry,
   phase,
   manages,
   now,
@@ -425,6 +429,7 @@ function Details({
   comingUp,
 }: {
   event: OrganisationEvent;
+  fromEnquiry: EventEnquiry | null;
   phase: ReturnType<typeof shownPhase>;
   manages: boolean;
   now: Date;
@@ -579,7 +584,7 @@ function Details({
             `${event.currency} · ${currencyLabel(event.currency, currentLocale())}`,
             t('eventForm.currency'),
           )}
-          <FromEnquiryRow eventId={event.id} />
+          <FromEnquiryRow enquiry={fromEnquiry} />
         </ul>
       </section>
       {needsYou}

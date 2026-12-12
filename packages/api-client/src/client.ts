@@ -1210,6 +1210,8 @@ export type EventChanges = Partial<NewEvent>;
 export interface TaggedEvent {
   event: OrganisationEvent;
   tag: string;
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  fromEnquiry?: EventEnquiry | null;
 }
 
 /** The event's version in its tag (`EntityTag::of`), with the coding Caddy suffixes a strong tag with (`"2-zstd"`) left off. */
@@ -8153,7 +8155,7 @@ export class ApiClient {
     body,
     response,
   }: {
-    body: { event?: unknown } | null | undefined;
+    body: { event?: unknown; fromEnquiry?: unknown } | null | undefined;
     response: Response;
   }): TaggedEvent {
     const tag = response.headers.get('ETag');
@@ -8164,7 +8166,11 @@ export class ApiClient {
       );
     }
 
-    return { event: this.organisationEvent(body), tag };
+    return {
+      event: this.organisationEvent(body),
+      tag,
+      fromEnquiry: asEventEnquiry(body?.fromEnquiry),
+    };
   }
 
   private organisationEvent(body: { event?: unknown } | null | undefined): OrganisationEvent {
@@ -9752,6 +9758,16 @@ export function asEventGuestFigures(raw: unknown): EventGuestFigures | undefined
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function asEventEnquiry(raw: unknown): EventEnquiry | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { id, clientName } = raw as Record<string, unknown>;
+
+  return typeof id === 'string'
+    ? { id, clientName: typeof clientName === 'string' ? clientName : null }
+    : null;
 }
 
 function asOrganisationEvent(raw: unknown): OrganisationEvent | null {

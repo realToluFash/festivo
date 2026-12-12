@@ -186,24 +186,8 @@ export function LeadBlock({
 }
 
 /** The last of the Overview's Details on an event made from an enquiry, to whoever the API names it to. */
-export function FromEnquiryRow({ eventId }: { eventId: string }) {
+export function FromEnquiryRow({ enquiry }: { enquiry: EventEnquiry | null }) {
   const { t } = useTranslation();
-  const [found, setFound] = useState<{ eventId: string; enquiry: EventEnquiry | null } | null>(
-    null,
-  );
-  const enquiry = found?.eventId === eventId ? found.enquiry : null;
-
-  useEffect(() => {
-    let current = true;
-    api.eventEnquiry(eventId).then(
-      (from) => current && setFound({ eventId, enquiry: from }),
-      () => undefined,
-    );
-
-    return () => {
-      current = false;
-    };
-  }, [eventId]);
 
   if (enquiry == null) return null;
 

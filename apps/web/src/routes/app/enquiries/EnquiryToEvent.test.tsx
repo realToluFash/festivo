@@ -535,12 +535,6 @@ describe('From an enquiry on the Overview (sc-31232)', () => {
     overview(null);
 
     await screen.findAllByText('Bisi Adebayo · Anniversary');
-    await waitFor(() =>
-      expect(
-        vi.mocked(fetch).mock.calls.filter(([input]) => String(input).endsWith('/api/events/ev_9'))
-          .length,
-      ).toBeGreaterThan(1),
-    );
 
     expect(screen.queryByText(/From an enquiry/u)).toBeNull();
   });
