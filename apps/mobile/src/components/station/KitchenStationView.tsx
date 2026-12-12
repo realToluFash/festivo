@@ -27,7 +27,6 @@ import {
   freshnessKey,
   showsStrip,
   serverClock,
-  movedTo,
   tapNow,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -74,6 +73,7 @@ import {
   shownStations,
   stationTime,
   stationView,
+  stationsMoved,
   stationsView,
   topOfHere,
   topicMessage,
@@ -344,22 +344,14 @@ export function KitchenStationView({
       setStation(openingStation(list, picked));
       return;
     }
-    const named = (ids: readonly string[]) =>
-      ids.map((id) => ({ id, name: stationName(list, id) }));
-    const to = movedTo(named(was), named(list.allYours));
-    if (to != null) {
-      setStation(to.asWellAs?.id ?? to.to.id);
-      setMoved(
-        to.asWellAs == null
-          ? t('station.movedTo', { station: to.to.name })
-          : t('station.movedAsWell', { station: to.to.name, also: to.asWellAs.name }),
-      );
-    } else if (list.yours != null && !list.allYours.includes(station ?? '')) {
-      setStation(list.yours);
-      setMoved(t('station.movedTo', { station: stationName(list, list.yours) }));
-    }
-    // The station shown is only moved by a change in theirs, never by a pick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const to = stationsMoved(was, list);
+    if (to == null) return;
+    setStation(to.opens);
+    setMoved(
+      to.asWellAs == null
+        ? t('station.movedTo', { station: to.station })
+        : t('station.movedAsWell', { station: to.station, also: to.asWellAs }),
+    );
   }, [loaded, picked, t]);
 
   const view: StationView | null = useMemo(() => {

@@ -118,4 +118,4 @@ export function isReasonState(state: string | null): boolean {
   return REASON_STATES.some((one) => one === state);
 }
 
-export type ReachSample = 'reasons' | 'nightText';
+export type ReachSample = 'reasons' | 'nightText' | 'stopCaught';

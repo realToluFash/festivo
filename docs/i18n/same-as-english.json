@@ -133,7 +133,9 @@
     "mobile:enquiries.consultations.linkPlaceholder",
     "web:guestNeeds.dietAfterNothing.halal",
     "web:guestNeeds.dietAfterNothing.kosher",
-    "web:dietaryNeeds.cannotEat.gluten"
+    "web:dietaryNeeds.cannotEat.gluten",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes"
   ],
   "fr": [
     "web:enquiries.erase.dates",
@@ -465,7 +467,15 @@
     "mobile:enquiries.consultations.lengths.45",
     "mobile:enquiries.consultations.linkPlaceholder",
     "messages:calendar_feed.consultation",
-    "messages:calendar_feed.consultation_of"
+    "messages:calendar_feed.consultation_of",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes",
+    "web:howServiceWent.column.tables",
+    "web:howServiceWent.column.table",
+    "mobile:howServiceWent.column.tables",
+    "mobile:howServiceWent.column.table",
+    "messagesCounts:how_service_went.column.tables",
+    "messagesCounts:how_service_went.column.table"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -606,6 +616,8 @@
     "web:enquiries.consultations.linkPlaceholder",
     "mobile:enquiries.consultations.linkPlaceholder",
     "web:guestNeeds.dietAfterNothing.halal",
-    "web:guestNeeds.dietAfterNothing.kosher"
+    "web:guestNeeds.dietAfterNothing.kosher",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes"
   ]
 }

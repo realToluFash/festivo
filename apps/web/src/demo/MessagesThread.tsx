@@ -21,6 +21,7 @@ import {
   PARKING,
   PARKING_OF,
   READER,
+  STOPPED_CAUGHT,
   TICKS,
   UNKNOWN,
   CLOCK,
@@ -57,6 +58,8 @@ import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
 import { answerBits, answerSaid } from './messagesAnswer.ts';
 import { LaterDialog, MatchPicker } from './MessagesDialogs.tsx';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import {
   type NoticeCase,
   NW,
@@ -596,6 +599,7 @@ function AnswerBox({
   const [text, setText] = useState(typed);
   const [by, setBy] = useState<Channel>(toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
+  const stop = useSendingStopped('composer', `answer:${id}`);
 
   if (!to.manage) return <NoManage />;
 
@@ -618,6 +622,10 @@ function AnswerBox({
   function send(event?: FormEvent): void {
     event?.preventDefault();
     if (blank) return;
+    if (stop.confirm()) {
+      focus(STOPPED_FOCUS);
+      return;
+    }
     const outcome = {
       ...(block == null
         ? {}
@@ -654,6 +662,7 @@ function AnswerBox({
 
   return (
     <form className="mg-answer" onSubmit={send}>
+      <StoppedAbove stop={stop} />
       {closed && <WindowClosed again={refusal == null} />}
       {refusal != null ? (
         <RefusedNotice
@@ -713,6 +722,7 @@ function AnswerBox({
           )}
         </div>
       )}
+      <StoppedSlot stop={stop} />
       <div className="mg-answer-row">
         <textarea
           className="mg-answer-field"
@@ -853,6 +863,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     seed: 0,
   });
   const [later, setLater] = useState(false);
+  const stop = useSendingStopped('composer', `sched:${sched.id}`);
   const ended = endedOf(sched);
   const ending = endLine(sched);
   const why = endWhy(sched);
@@ -961,6 +972,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                   type="button"
                   className="button button-primary mg-go"
                   onClick={() => {
+                    if (stop.confirm()) {
+                      act({ kind: 'resched', id: sched.id, sched: STOPPED_CAUGHT });
+                      to('waiting', STOPPED_FOCUS);
+                      return;
+                    }
                     act({ kind: 'sendNow', id: sched.id });
                     focus('cancel');
                   }}
@@ -976,6 +992,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                 </button>
               </div>
             </div>
+          </li>
+        )}
+        {stop.refusals > 0 && (
+          <li className="mg-said is-host">
+            <StoppedSlot stop={stop} />
           </li>
         )}
         {mode === 'cancelAsk' && !ended && (
@@ -1009,6 +1030,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
           />
         )}
       </ol>
+      <StoppedAbove stop={stop} />
       {mode === 'edit' && !ended && (
         <Composer
           draft={words}

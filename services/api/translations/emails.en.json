@@ -154,6 +154,7 @@
     "signInRules.changed.footer": "You're getting this because you're a member of {organisation}.",
     "organisationDeleted.subject": "{organisation} has been deleted",
     "organisationDeleted.body": "{name} deleted {organisation} on {when}. From that moment nobody can reach it, its events or anything in them.",
+    "organisationDeleted.closed": "Soirely closed {organisation} on {when}, as clause 7.4 of Soirely's Terms allows. From that moment nobody can reach it, its events or anything in them.",
     "organisationDeleted.restore": "Soirely support can restore it until {deadline}; after that it is gone for good.",
     "organisationDeleted.footer": "You're getting this because you were a member of {organisation}.",
     "organisationExport.subject": "Your export of {organisation} is ready",

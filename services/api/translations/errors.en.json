@@ -207,6 +207,7 @@
     "event_not_happening": "Service can start only while the event is happening now or paused.",
     "service_not_started": "Service has not started yet. Start service first.",
     "service_ended": "Service has ended, so no more courses can be fired.",
+    "service_not_ended": "Service has not ended yet, so there is nothing to show of how it went.",
     "service_no_menu": "This event has no menu yet. Add one to start service.",
     "service_last_course": "This is the last course. End service instead.",
     "course_fired": "This course has been fired, so it can no longer be changed.",

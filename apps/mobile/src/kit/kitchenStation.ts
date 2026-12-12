@@ -18,6 +18,7 @@ import {
   formatTimeOfDay,
   heldUpMinutes,
   listFormat,
+  movedTo,
   refusalKey,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -458,6 +459,27 @@ export function shownStationNames(
   return listFormat(locale, { type: 'conjunction' }).format(
     shownStations(list, station).map((one) => one.name),
   );
+}
+
+/** Where the lead's move takes this screen, and the names its line says (sc-36034); null while theirs are the same, so neither a pick nor a read that changes nothing moves it. */
+export function stationsMoved(
+  was: readonly string[],
+  list: KitchenStationsRead,
+): { opens: string; station: string; asWellAs: string | null } | null {
+  const named = (ids: readonly string[]) =>
+    ids.map((id) => ({ id, name: list.stations.find((one) => one.id === id)?.name ?? '' }));
+  const added = movedTo(named(was), named(list.allYours));
+  if (added != null)
+    return {
+      opens: added.asWellAs?.id ?? added.to.id,
+      station: added.to.name,
+      asWellAs: added.asWellAs?.name ?? null,
+    };
+
+  const [kept] = named(list.allYours);
+  if (kept == null || was.every((id) => list.allYours.includes(id))) return null;
+
+  return { opens: kept.id, station: kept.name, asWellAs: null };
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */

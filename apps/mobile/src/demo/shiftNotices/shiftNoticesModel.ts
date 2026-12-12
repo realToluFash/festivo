@@ -781,6 +781,7 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     sendFails: false,
     quiet: false,
     result: null,
+    soirelyStop: null,
   };
 }
 

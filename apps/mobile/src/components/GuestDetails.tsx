@@ -98,6 +98,7 @@ export function GuestDetails({
   onCoverMark,
   onUnmark,
   onRecord,
+  onRemind,
   onAgree,
   onBack,
   onRetry,
@@ -135,6 +136,8 @@ export function GuestDetails({
   onCoverMark: () => void;
   onUnmark: () => void;
   onRecord: () => void;
+  /** Send reminder: New message with this guest alone chosen; null where it isn't offered (sc-155983). */
+  onRemind: (() => void) | null;
   onAgree: () => void;
   onBack: () => void;
   onRetry: () => void;
@@ -389,6 +392,15 @@ export function GuestDetails({
                     testID: 'guest.card.step',
                   }
                 : null
+        }
+        also={
+          onRemind == null
+            ? null
+            : {
+                label: t('guestList.sendReminder'),
+                onPress: onRemind,
+                testID: 'guest.card.remind',
+              }
         }
         nameRef={nameRef}
       />

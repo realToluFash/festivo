@@ -674,6 +674,7 @@
     "service.event_not_happening": "Service can start only while the event is happening now or paused.",
     "service.not_started": "Service has not started yet. Start service first.",
     "service.ended": "Service has ended, so no more courses can be fired.",
+    "service.not_ended": "Service has not ended yet, so there is nothing to show of how it went.",
     "service.no_menu": "This event has no menu yet. Add one to start service.",
     "service.queue_unmatched": "The queue must name each of the section’s tables once.",
     "service.queue_changed_since": "Someone else changed this queue while you were building it.",

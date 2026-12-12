@@ -56,7 +56,13 @@ final readonly class RestorableReplayer implements DeletionReplayerInterface
         $by = null === $deletion->deletedBy ? null : $this->entityManager->find(User::class, $deletion->deletedBy);
         $found->setDeletedAt($deletion->happenedAt);
         $found->setDeletedBy($deletion->deletedBy);
-        $this->auditor->record($kind->deleted(), $kind->subjectType(), $found->getId(), null === $by ? Actor::System : Actor::User, $by?->getId(), $by?->getName(), [
+        $actor = match (true) {
+            null !== $by => Actor::User,
+            // Only a closure by Soirely is recorded with nobody's id (sc-156089); an id with no account left is the system's.
+            null === $deletion->deletedBy => Actor::Agent,
+            default => Actor::System,
+        };
+        $this->auditor->record($kind->deleted(), $kind->subjectType(), $found->getId(), $actor, $by?->getId(), $by?->getName(), [
             'deletedAt' => [$was?->format(\DATE_ATOM), $deletion->happenedAt->format(\DATE_ATOM)],
         ], $deletion->happenedAt);
 
