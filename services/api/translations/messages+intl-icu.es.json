@@ -1112,7 +1112,7 @@
     "before_you_come.email.code_line": "Have it ready on your phone at the door.",
     "before_you_come.email.show_code": "Show my check-in code",
     "before_you_come.email.coming_with_you": "Coming with you",
-    "before_you_come.email.not_yet_named": "{count, plural, one {# more, not yet named} many {# more, not yet named} other {# more, not yet named}}",
+    "before_you_come.email.not_yet_named": "{count, plural, one {{count, number, ::group-auto} more, not yet named} many {{count, number, ::group-auto} more, not yet named} other {{count, number, ::group-auto} more, not yet named}}",
     "guest.the_day": "Programa del día",
     "guest.programme": "Programa",
     "before_you_come.email.programme_link": "See it on your page",

@@ -49,9 +49,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/**
- * G4, "Before you come" (sc-4329): once to each Coming guest, the day before at 10:00 the event's time, or at once to a guest who says Coming after that, and never once the event has started. By email, and by WhatsApp or text too while the event's second switch is on.
- */
+/** G4, "Before you come" (sc-4329): once to each Coming guest, the day before at 10:00 the event's time, or at once to a guest who says Coming after that, and never once the event has started. By email, and by WhatsApp or text too while the event's second switch is on. */
 final readonly class BeforeYouCome implements NotificationTypeInterface, GuestChannelsInterface, UsageLineInterface
 {
     public const string NAME = 'guests.before_you_come';
@@ -278,11 +276,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         );
     }
 
-    /**
-     * The people on their reply who are coming, each named one by name, then how many are not yet named; nothing for a guest who brings nobody.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> */
     private function comingWithYou(Guest $guest, string $locale): array
     {
         $coming = Vec\filter(
@@ -341,9 +335,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return new RenderedNotification('', $this->trans('before_you_come.whatsapp', $words, $locale), whatsApp: $template);
     }
 
-    /**
-     * @param list<NotificationChannel> $channels
-     */
+    /** @param list<NotificationChannel> $channels */
     private function wentTo(Event $event, Uuid $recipient, string $notSource, array $channels): bool
     {
         return false !== $this->connection->fetchOne(
