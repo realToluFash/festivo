@@ -18,6 +18,7 @@ const drawn = new Map<string, Props>();
 const seen = vi.hoisted(() => ({
   keysAway: vi.fn(),
   addTable: vi.fn(() => new Promise(() => undefined)),
+  addRow: vi.fn(),
   addSection: vi.fn(() => new Promise(() => undefined)),
   changeRoom: vi.fn(() => new Promise(() => undefined)),
   changeSection: vi.fn(() => new Promise(() => undefined)),
@@ -76,6 +77,7 @@ vi.mock('../../api.ts', () => ({
     seating: () => Promise.resolve(seen.seating),
     seatingNumbers: () => Promise.resolve(null),
     addSeatingTable: seen.addTable,
+    addSeatingRow: seen.addRow,
     addSeatingSection: seen.addSection,
     changeSeatingRoom: seen.changeRoom,
     changeSeatingSection: seen.changeSection,
@@ -133,7 +135,7 @@ vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing }));
 vi.mock('../Glyph.tsx', () => ({ Glyph: nothing }));
 vi.mock('../StatusMark.tsx', () => ({ ShapeMark: nothing }));
 vi.mock('../AlertLine.tsx', () => ({ AlertLine: nothing }));
-vi.mock('../OnOffSwitch.tsx', () => ({ OnOffSwitch: nothing }));
+vi.mock('../OnOffSwitch.tsx', () => ({ OnOffSwitch: host() }));
 vi.mock('../ReadOut.tsx', () => ({ ReadOut: host() }));
 vi.mock('../Field.tsx', () => ({
   Field: host((props) => props.label),
@@ -180,7 +182,7 @@ vi.mock('./SeatingRoomSurface.tsx', () => ({
     return null;
   },
 }));
-vi.mock('./SeatingSegments.tsx', () => ({ SeatingSegments: nothing }));
+vi.mock('./SeatingSegments.tsx', () => ({ SeatingSegments: host() }));
 vi.mock('./SeatingTables.tsx', () => ({ SeatingTables: nothing, WhoPill: nothing }));
 vi.mock('./usePlanPresence.ts', () => ({
   usePlanLive: () => undefined,
@@ -633,5 +635,68 @@ describe('a seating question open as the connection drops', () => {
     await drop();
     expect(kinds()).toEqual(['off', 'off', 'off', 'off']);
     expect(drawn.get('seating.list.short.cancel')?.kind).toBe('secondary');
+  });
+});
+
+describe('the Seat tab with nobody picked (qa3’s #160119)', () => {
+  const guest = (id: string, reply: string, seat: unknown = null) => ({
+    id,
+    fullName: `Guest ${id}`,
+    leadId: null,
+    position: 0,
+    reply,
+    groupId: null,
+    groupName: null,
+    seat,
+  });
+  const withGuests = (...guests: ReturnType<typeof guest>[]) =>
+    ({ ...plan, guests }) as unknown as SeatingPlan;
+  const onSeat = async (one: SeatingPlan) => {
+    await open('tabletLandscape', one);
+    await call('seating.tab', 'onPick', 'seat');
+  };
+
+  it('keeps the add bar on the Floor plan, and an added row moves the panel to Arrange', async () => {
+    const row = { id: 'r1', label: 'A', seats: 6, xCm: 0, yCm: 0, rotation: 0, version: 1 };
+    seen.addRow.mockResolvedValue({
+      seating: seatingOf({ ...plan, rows: [row] } as unknown as SeatingPlan),
+      rowId: 'r1',
+    });
+    await onSeat(plan);
+    expect(drawn.get('seating.tab')?.on).toBe('seat');
+    expect(drawn.get('seating.addTable')?.disabled).toBe(false);
+
+    await call('seating.addRow', 'onPress');
+    expect(seen.addRow).toHaveBeenCalledOnce();
+    expect(drawn.get('seating.tab')?.on).toBe('arrange');
+  });
+
+  it('says nobody is coming yet, with no search to clear, when everyone is on No reply', async () => {
+    await onSeat(withGuests(guest('g1', 'noReply'), guest('g2', 'noReply')));
+    expect(shown('seating.tray')?.textContent).toContain('seating.nobodyComing');
+    expect(shown('seating.clearSearch')).toBeNull();
+    expect(drawn.get('seating.unsure')?.on).toBe(false);
+  });
+
+  it('says everyone coming has a seat once they do, and keeps the switch for the undecided', async () => {
+    await onSeat(
+      withGuests(guest('g1', 'coming', { kind: 'table', id: 't1', seat: 1 }), guest('g2', 'maybe')),
+    );
+    expect(shown('seating.tray')?.textContent).toContain('seating.everyoneSeated');
+    expect(shown('seating.clearSearch')).toBeNull();
+
+    await call('seating.unsure', 'onChange', true);
+    expect(shown('seating.party.g2')).not.toBeNull();
+  });
+
+  it('blames the search only when a search hides everyone', async () => {
+    await onSeat(withGuests(guest('g1', 'coming')));
+    await call('seating.search', 'onChangeText', 'zz');
+    expect(shown('seating.clearSearch')).not.toBeNull();
+  });
+
+  it('heads the list Without a seat, with the count alone at the right', async () => {
+    await onSeat(withGuests(guest('g1', 'coming'), guest('g2', 'coming')));
+    expect(shown('seating.trayHead')?.textContent).toBe('seating.withoutSeat2');
   });
 });
