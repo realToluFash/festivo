@@ -1,10 +1,11 @@
 import { ApiError } from '@soirely/api-client';
 import {
+  type AskChoice,
   type NextAsk,
   type ServiceAskRead,
   type ServiceCourseRead,
   type ServiceGuestRead,
-  ownAnswer,
+  askChoices,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -21,41 +22,28 @@ export interface AskOption {
   now: boolean;
 }
 
-type Item = ServiceCourseRead['items'][number];
-
-function nameOf(t: TFunction, course: ServiceCourseRead, key: string): string {
-  return itemName(t, course.items.find((one) => one.key === key)?.name ?? null);
-}
-
 function refusedWords(
   t: TFunction,
   guest: ServiceGuestRead,
-  name: string,
-  why: ServiceAskRead['refused'][string] | undefined,
+  choice: AskChoice,
   who: string,
 ): AskOption['refused'] {
-  if (why == null) return null;
-  if (why.why === 'allergen')
-    return {
-      line: t('service.going.runOut.notFor', {
-        name: who,
-        flag: t(`guestNeeds.allergyName.${why.flag}`),
-      }),
-      note: '',
-    };
-  const first = guest.flags.allergens.find((code) => code !== 'other');
-  const flag =
-    first == null
-      ? (flagWords(t, { ...guest.flags, diet: [], dietOther: null }, 'meal')[0] ?? '')
-      : t(`guestNeeds.allergyName.${first}`);
+  if (choice.refused == null) return null;
+  const { flag, notStated } = choice.refused;
 
   return {
-    line: t('service.going.runOut.notFor', { name: who, flag }),
-    note: t('service.going.runOut.notStated', { item: name }),
+    line: t('service.going.runOut.notFor', {
+      name: who,
+      flag:
+        flag == null
+          ? (flagWords(t, { ...guest.flags, diet: [], dietOther: null }, 'meal')[0] ?? '')
+          : t(`guestNeeds.allergyName.${flag}`),
+    }),
+    note: notStated ? t('service.going.runOut.notStated', { item: itemName(t, choice.name) }) : '',
   };
 }
 
-/** What the guest may have instead, as Choose for {name} offers it (sc-59384): the course's other items not run out and not on their plate, then Serve without unless it would empty their order; a conflicting item is a line, not a choice. */
+/** The guest's choices (askChoices) in the app's words. */
 export function askOptions(
   t: TFunction,
   course: ServiceCourseRead,
@@ -64,36 +52,22 @@ export function askOptions(
   ask: ServiceAskRead,
   who: string,
 ): AskOption[] {
-  const now = ownAnswer(guest.order, item);
-  const others = course.items.filter(
-    (one: Item) =>
-      one.key !== item &&
-      one.state !== 'runOut' &&
-      (!ask.has.includes(one.key) || one.key === now?.with),
-  );
-  const options = others.map((one): AskOption => {
-    const name = itemName(t, one.name);
-    const label = t('service.going.runOut.serve', { item: name });
+  const name = course.items.find((one) => one.key === item)?.name ?? null;
+
+  return askChoices({ course, guest, item: { key: item, name }, ask }).map((choice) => {
+    const label =
+      choice.with == null
+        ? t('service.going.runOut.without', { item: itemName(t, name) })
+        : t('service.going.runOut.serve', { item: itemName(t, choice.name) });
 
     return {
-      with: one.key,
+      with: choice.with,
       label,
       said: `${label}, ${who}`,
-      refused: refusedWords(t, guest, name, ask.refused[one.key], who),
-      now: now != null && now.with === one.key,
+      refused: refusedWords(t, guest, choice, who),
+      now: choice.now,
     };
   });
-  const without = t('service.going.runOut.without', { item: nameOf(t, course, item) });
-  if (!ask.emptied || (now != null && now.with == null))
-    options.push({
-      with: null,
-      label: without,
-      said: `${without}, ${who}`,
-      refused: null,
-      now: now != null && now.with == null,
-    });
-
-  return options;
 }
 
 /** Whether a seat on Floor shows an asked guest's choices, so its name line is the heading over them. */

@@ -4492,7 +4492,25 @@
       "no_pork": "sans porc",
       "no_beef": "sans bœuf",
       "no_alcohol": "sans alcool"
-    }
+    },
+    "allergyName": {
+      "gluten": "Allergie au gluten",
+      "crustaceans": "Allergie aux crustacés",
+      "eggs": "Allergie aux œufs",
+      "fish": "Allergie au poisson",
+      "peanuts": "Allergie à l’arachide",
+      "soybeans": "Allergie au soja",
+      "milk": "Allergie au lait",
+      "tree_nuts": "Allergie aux fruits à coque",
+      "celery": "Allergie au céleri",
+      "mustard": "Allergie à la moutarde",
+      "sesame": "Allergie au sésame",
+      "sulphites": "Allergie aux sulfites",
+      "lupin": "Allergie au lupin",
+      "molluscs": "Allergie aux mollusques",
+      "other": "Autre allergie"
+    },
+    "otherAllergyOf": "Autre allergie · {{what}}"
   },
   "guestGroups": {
     "groups": "Groupes",
@@ -9124,6 +9142,21 @@
       "moveFailed": "L’affectation n’a pas abouti. Réessayez.",
       "tryAgain": "Réessayer",
       "modes": "En plus ou À la place"
+    },
+    "runOut": {
+      "held": "{{item}} épuisé · en attente du maître d’hôtel",
+      "heldAsking": "{{item}} épuisé · question en cours à table",
+      "now": "Désormais : {{item}}",
+      "without": "Sans {{item}}"
+    },
+    "ask": {
+      "now": "Son choix",
+      "dishing": "{{name}} : l’assiette est déjà en dressage, la réponse ne peut plus changer. Rien n’a changé.",
+      "said": "{{name}} : {{choice}}",
+      "change": "Modifier",
+      "changeSaid": "Modifier la réponse de {{name}}",
+      "cancel": "Annuler",
+      "cancelSaid": "Annuler et garder la réponse de {{name}}"
     }
   },
   "checkIn": {

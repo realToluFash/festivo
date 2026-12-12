@@ -400,6 +400,51 @@ export function seatAsks(
   });
 }
 
+export interface AskChoice {
+  /** Null is without. */
+  with: string | null;
+  name: string | null;
+  /** Why it is a line and not a choice: `flag` is null when the guest's only allergy is in their own words. */
+  refused: { flag: string | null; notStated: boolean } | null;
+  /** The guest's answer that stands now, marked when it is changed. */
+  now: boolean;
+}
+
+/** What the guest may have instead, as Choose for {name} offers it (sc-59384): the course's other items not run out and not on their plate, then without unless it would empty their order. */
+export function askChoices({ course, guest, item, ask }: Omit<SeatAsk, 'answer'>): AskChoice[] {
+  const now = ownAnswer(guest.order, item.key);
+  const choices = course.items
+    .filter(
+      (one) =>
+        one.key !== item.key &&
+        one.state !== 'runOut' &&
+        (!ask.has.includes(one.key) || one.key === now?.with),
+    )
+    .map((one): AskChoice => {
+      const why = ask.refused[one.key];
+
+      return {
+        with: one.key,
+        name: one.name,
+        refused:
+          why == null
+            ? null
+            : why.why === 'allergen'
+              ? { flag: why.flag, notStated: false }
+              : {
+                  flag: guest.flags.allergens.find((code) => code !== 'other') ?? null,
+                  notStated: true,
+                },
+        now: now != null && now.with === one.key,
+      };
+    });
+  const withoutNow = now != null && now.with == null;
+
+  return ask.emptied && !withoutNow
+    ? choices
+    : [...choices, { with: null, name: null, refused: null, now: withoutNow }];
+}
+
 /** The asks the person owns (sc-59426): one per table and run-out item, with its guests still to answer, oldest first. */
 export function nextAsks(read: FloorRead): NextAsk[] {
   return read.courses
