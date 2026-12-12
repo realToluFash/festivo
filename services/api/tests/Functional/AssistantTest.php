@@ -283,6 +283,41 @@ final class AssistantTest extends ApiTestCase
     }
 
     #[Test]
+    public function onlyAnAssistedTurnRaisesPhpsThirtySecondLimit(): void
+    {
+        $unlimited = \ini_get('max_execution_time');
+        \set_time_limit(30);
+
+        try {
+            $this->client->request('GET', '/api/orgs');
+            self::assertResponseIsSuccessful();
+            self::assertSame('30', \ini_get('max_execution_time'), 'a request outside the assistant keeps PHP\'s 30 s');
+
+            $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'Hello']]]);
+            self::assertResponseIsSuccessful();
+            self::assertSame((string) (AssistantContext::Organiser->worstCaseSeconds() + 20), \ini_get('max_execution_time'), 'an assisted turn raises it, so a raise on every request would show above');
+        } finally {
+            \set_time_limit((int) $unlimited);
+        }
+    }
+
+    /** The CLI forces the limit to 0 whatever the ini says, so the files the image loads are read instead. */
+    #[Test]
+    public function noIniFileRaisesTheLimitForEveryRequest(): void
+    {
+        $files = Vec\filter(
+            Vec\map([(string) \php_ini_loaded_file(), ...Str\split((string) \php_ini_scanned_files(), ',')], Str\trim(...)),
+            static fn (string $file): bool => '' !== $file,
+        );
+
+        foreach ($files as $file) {
+            $settings = \parse_ini_file($file) ?: [];
+
+            self::assertLessThanOrEqual(30, (int) ($settings['max_execution_time'] ?? 30), $file . ' raises PHP\'s 30 s for every request');
+        }
+    }
+
+    #[Test]
     public function anUnknownContextIsRefusedAndTheKnownOnesAreListed(): void
     {
         $body = $this->chat(['context' => 'nonsense', 'messages' => [
