@@ -613,7 +613,7 @@ function Facing({ s, z, print }: { s: StationState; z: Sizes; print: TrayPrint |
             s={s}
             tray={t}
             z={z}
-            first={i === 0 && trays.length > 1}
+            first={i === 0 && trays.length > 1 && !t.paused}
             print={print}
           />
         ))
@@ -655,6 +655,7 @@ function TrayHere({
               {hereLine(tray, s.station ?? 'pass')}
             </Text>
           </View>
+          {tray.paused && <Chip status="paused" />}
           {flagged > 0 && <FlaggedCount n={flagged} />}
         </View>
         {rows.map((r, i) => (

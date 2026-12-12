@@ -36,6 +36,7 @@ import {
   movedTo,
   notSentLine,
   offers,
+  pauseTray,
   pick,
   pickedLine,
   route,
@@ -62,6 +63,9 @@ import {
   whoLine,
 } from './stationModel.ts';
 
+const fail = (): never => {
+  throw new Error('missing');
+};
 const labels = (trays: readonly { label: string }[]) => trays.map((t) => t.label);
 
 describe('what a station dishes', () => {
@@ -211,10 +215,29 @@ describe('when a tray is here', () => {
     ]);
   });
 
-  it('is here at the Pass as it starts, with or without a Pass item', () => {
+  it('is here at the Pass as it starts, with or without a Pass item, a paused tray last', () => {
     const s = { ...fresh(), station: 'pass' as const };
-    expect(labels(hereTrays(s))).toEqual(['Row B', 'Table 12', 'Table 2']);
+    expect(labels(hereTrays(s))).toEqual(['Row B', 'Table 2', 'Table 12']);
     expect(headingTrays(s)).toEqual([]);
+  });
+
+  it('marks a paused tray at the Pass, and Carry on puts it back in its place', () => {
+    const s = { ...fresh(), station: 'pass' as const };
+    expect(trayReading(s, hereTrays(s)[2] ?? fail())).toMatch(/^Table 12, paused, /);
+    expect(labels(hereTrays(pauseTray(s, 'Table 12', false)))).toEqual([
+      'Row B',
+      'Table 12',
+      'Table 2',
+    ]);
+  });
+
+  it('moves a tray paused once here back under Heading here, and Carry on returns it with its first here since', () => {
+    const paused = pauseTray(fresh(), 'Table 4', true);
+    expect(labels(hereTrays(paused))).toEqual(['Table 7']);
+    expect(labels(headingTrays(paused))).toContain('Table 4');
+    const back = pauseTray(paused, 'Table 4', false);
+    expect(labels(hereTrays(back))).toEqual(['Table 4', 'Table 7']);
+    expect(hereSince(back.trays[0] ?? fail(), 'fryer')).toBe(at(19, 36));
   });
 
   it('puts the earlier arrival on top', () => {
