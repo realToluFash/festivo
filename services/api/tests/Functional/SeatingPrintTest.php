@@ -2535,19 +2535,23 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function aBanquetOfTablesJoinedEndToEndOnOnePageKeepsReferencesOnOneLineHalfTheirSizeApart(): void
+    public function aBanquetOfTablesJoinedEndToEndOnOnePageKeepsReferencesOnOneLineHalfTheirSizeApartInEveryLanguage(): void
     {
         $this->startPlan(6000, 4000);
         $this->banquet();
 
-        foreach (['a4', 'letter'] as $paper) {
-            $html = $this->print('floor-plan', '?paper=' . $paper);
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            foreach (['a4', 'letter'] as $paper) {
+                $html = $this->print('floor-plan', '?paper=' . $paper, $language);
+                $what = $language . ' ' . $paper;
 
-            $this->assertReferencesApart($html);
-            $refs = Vec\map(Regex\every_match($html, '~<span class="ref(?: off)?" [^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
-            self::assertCount(40, $refs, $paper);
-            self::assertCount(40, Dict\unique($refs), $paper . ': each table\'s reference once');
-            $this->assertEveryLineReachesItsDot($html);
+                self::assertStringNotContainsString('<section class="sheet"', $html, $what . ': one page');
+                $this->assertReferencesApart($html);
+                $refs = Vec\map(Regex\every_match($html, '~<span class="ref(?: off)?" [^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+                self::assertCount(40, $refs, $what);
+                self::assertCount(40, Dict\unique($refs), $what . ': each table\'s reference once');
+                $this->assertEveryLineReachesItsDot($html);
+            }
         }
     }
 
@@ -3868,9 +3872,9 @@ final class SeatingPrintTest extends ApiTestCase
         return $side;
     }
 
-    private function print(string $document, string $query = ''): string
+    private function print(string $document, string $query = '', string $language = 'en'): string
     {
-        $this->as($this->owner, 'POST', $this->path($document) . $query);
+        $this->as($this->owner, 'POST', $this->path($document) . $query, language: $language);
 
         return self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
     }

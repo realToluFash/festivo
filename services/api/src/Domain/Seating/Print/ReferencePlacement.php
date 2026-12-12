@@ -321,7 +321,7 @@ final readonly class ReferencePlacement
     }
 
     /** sc-158577: two references whose heights overlap keep half the reference size apart, so "1" beside "3" never reads as "13"; one wholly above or below another keeps the 1 pt it keeps from everything */
-    public static function tooNear(Box $box, Box $other, float $px): bool
+    private static function tooNear(Box $box, Box $other, float $px): bool
     {
         $share = $box->y0 < $other->y1 && $other->y0 < $box->y1;
 
