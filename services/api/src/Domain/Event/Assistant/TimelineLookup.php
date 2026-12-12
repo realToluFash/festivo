@@ -37,7 +37,7 @@ final readonly class TimelineLookup
     ) {
     }
 
-    /** The dates the timeline shows this person (sc-3624), earliest first, each marked as All dates marks it and with the event's page it lives on; no milestone's note (sc-3992). */
+    /** The dates the timeline shows this person (sc-3624), earliest first, each marked as All dates marks it and with the event's page it lives on, and how many are overdue, so no answer counts them itself; no milestone's note (sc-3992). */
     #[AssistantResource(uriTemplate: 'soirely://events/{eventId}/timeline', permission: Permission::EventsRead, lookedAt: 'assistant.looked_at.timeline')]
     public function readTimeline(ToolScope $scope, Uuid $eventId): ResourceContent
     {
@@ -54,6 +54,7 @@ final readonly class TimelineLookup
 
         return new ResourceContent([
             'timeZone' => $event->getTimeZone(),
+            'overdue' => Iter\count(Vec\filter($standings, static fn (string $standing): bool => self::OVERDUE === $standing)),
             'dates' => Vec\map_with_key($milestones, static fn (int $at, Milestone $milestone): array => [
                 'at' => $milestone->at->setTimezone($zone)->format(\DATE_ATOM),
                 'title' => $milestone->title,

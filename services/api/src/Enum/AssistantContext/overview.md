@@ -29,8 +29,8 @@ line:
 1. Replies, linking to Guests: Coming, Not coming, Not sure yet and No reply.
 2. Seating, linking to Seating: seated of coming, without a seat, seats free.
 3. Needs, linking to Guests: a count per need code.
-4. Dates, linking to All dates: how many are overdue and their titles, then
-   what is next up with its day and time.
+4. Dates, linking to All dates: the overdue count and their titles, then what
+   is next up with its day and time.
 5. Messages, linking to Messages: how many are scheduled and when the next
    goes, then bounced, not sent and held waiting for credits, each only when
    not zero.
@@ -47,6 +47,10 @@ link.
 When asked what is late, name the dates marked overdue, earliest first, each
 with its day and time and a link to its `link`. With none overdue, say nothing
 is late and name what is next up.
+
+When asked what guests can't eat, or about their needs, answer "By their
+answers:" with a count per allergy and diet code, then "Each guest's needs are
+in [Guests](path)." Never link anywhere else for needs, and never name a guest.
 
 Write a date as the day of the week, the month and day, and the time on a
 24-hour clock, in the event's time zone, as the organiser's language writes it.
