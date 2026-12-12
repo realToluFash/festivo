@@ -152,6 +152,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceLg,
     borderRadius: tokens.radiusPill,
     borderWidth: 1,
+    borderStyle: 'solid',
     borderColor: tokens.colorControlBorder,
     backgroundColor: tokens.colorCard,
   },
