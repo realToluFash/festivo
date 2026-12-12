@@ -1,3 +1,4 @@
+import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 
 export const HW = {
@@ -72,7 +73,7 @@ export function refusalWords(surface: Surface, organisation: string, has: Surfac
   return [filled(HW.lead, { organisation }), ...tailOf(surface, has)].join(' ');
 }
 
-/** Long weekday, short month, 24-hour: "Tuesday, Nov 3 at 09:20". */
+/** "Tuesday, Nov 3 at 09:20": the long weekday, the short month and the 24-hour clock. */
 export function stoppedWhen(iso: string, timeZone: string, locale = 'en-US'): string {
   const at = new Date(iso);
   const day = new Intl.DateTimeFormat(locale, {
@@ -81,12 +82,7 @@ export function stoppedWhen(iso: string, timeZone: string, locale = 'en-US'): st
     day: 'numeric',
     timeZone,
   }).format(at);
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-  }).format(at);
+  const time = writtenTime(at, locale, timeZone);
 
   return `${day} at ${time}`;
 }
