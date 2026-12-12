@@ -1,5 +1,8 @@
+import { useContext, useState } from 'react';
+
 import { ORGANISATION } from './events.ts';
-import { useInbox } from './messagesContext.ts';
+import { type Change, type Inbox, changed, keepInbox, keptInbox } from './messages.ts';
+import { InboxContext } from './messagesContext.ts';
 import { ROSTER_STOPPED_AT } from './rosterStopped.ts';
 import {
   type AfterPress,
@@ -30,9 +33,27 @@ export interface SendingStopped {
   confirm: () => boolean;
 }
 
+/** Messages' own inbox, or the kept one on a page outside it (the event page, Guests), which carries the stop there. */
+function useStopSource(): { inbox: Inbox; act: (change: Change) => void } {
+  const api = useContext(InboxContext);
+  const [kept, setKept] = useState(keptInbox);
+
+  if (api != null) return api;
+
+  return {
+    inbox: kept,
+    act: (change) => {
+      const next = changed(keptInbox(), change);
+
+      keepInbox(next);
+      setKept(next);
+    },
+  };
+}
+
 /** `at` names the place Send was pressed, so a refusal shows where it was pressed and nowhere else. */
 export function useSendingStopped(surface: Surface, at: string): SendingStopped {
-  const { inbox, act } = useInbox();
+  const { inbox, act } = useStopSource();
   const halt = inbox.halt ?? NOT_STOPPED;
 
   function settle(after: AfterPress): boolean {

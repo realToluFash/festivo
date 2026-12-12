@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { type Inbox, changed, keepInbox, resetInbox, seedOf } from './messages.ts';
+import { WEDDING, guestsAt } from './guests.ts';
+import { type Inbox, changed, keepInbox, keptInbox, resetInbox, seedOf } from './messages.ts';
 import type { Halt } from './sendingStopped.ts';
 
 const tested = config();
@@ -347,4 +348,49 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     expect(screen.getByRole('dialog')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Tell them' })).toBeDefined();
   });
+
+  it('refuses Tell guests opened from the event page after Pause', SLOW, async () => {
+    keepInbox({ ...seedOf(null), halt: KNOWN });
+    const sent = keptInboxOuts();
+    const router = createMemoryRouter(routes, { initialEntries: ['/demo/events/evt-wed-4'] });
+
+    render(<RouterProvider router={router} />);
+    const manage = await screen.findByRole('region', { name: 'Manage' }, WAIT);
+
+    fireEvent.click(within(manage).getByRole('button', { name: /^Pause/u }));
+    const ask = await screen.findByRole('alertdialog', {}, WAIT);
+
+    fireEvent.click(within(ask).getByRole('button', { name: /^Pause/u }));
+    const dialog = await screen.findByRole('dialog', { name: /^Tell/u }, WAIT);
+
+    expect(notice()).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+
+    expect(refusal()?.textContent).toBe(`${LEAD} Your message is still here.`);
+    expect(screen.getByRole('dialog', { name: /^Tell/u })).toBeDefined();
+    expect(screen.queryByText(/^Sending to/u)).toBeNull();
+    expect(keptInboxOuts()).toBe(sent);
+  });
+
+  it('refuses Tell guests opened over Guests after Replace link', SLOW, async () => {
+    keepInbox({ ...seedOf(null), halt: KNOWN });
+    const sent = keptInboxOuts();
+    const router = createMemoryRouter(routes, {
+      initialEntries: [guestsAt(WEDDING, { state: 'replaced', tell: 'link' })],
+    });
+
+    render(<RouterProvider router={router} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Tell Kwame Mensah?' }, WAIT);
+
+    expect(notice()).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+
+    expect(refusal()?.textContent).toBe(`${LEAD} Your message is still here.`);
+    expect(screen.getByRole('dialog', { name: 'Tell Kwame Mensah?' })).toBeDefined();
+    expect(keptInboxOuts()).toBe(sent);
+  });
 });
+
+function keptInboxOuts(): number {
+  return keptInbox().outs.length;
+}
