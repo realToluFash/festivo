@@ -171,6 +171,7 @@ import {
   pressRequest,
   PRESS_USAGE,
   pressShotName,
+  pressUnchangedNote,
   KEYS_USAGE,
   usesDeviceHub,
   onScreenKeysSteps,
@@ -6208,5 +6209,13 @@ describe('staleLogs', () => {
     expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
       'build-0123456789ab.log',
     ]);
+  });
+});
+
+describe('pressUnchangedNote', () => {
+  it('names the chords that changed nothing and the exit code', () => {
+    const note = pressUnchangedNote(['space', 'up']);
+    expect(note).toContain('space up');
+    expect(note).toContain('Exit 3');
   });
 });

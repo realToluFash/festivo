@@ -178,7 +178,7 @@ different command: the on-screen keyboard.) It builds `tools/sim-keys/hid/sim-hi
 Xcode on a Mac and a commit that has `tools/sim-keys`. Turn Full Keyboard Access on first with
 `xcodebuild test -project tools/sim-keys/SimKeys.xcodeproj -scheme SimKeysUITests -destination id=<udid>
 -only-testing:SimKeysUITests/KeyScriptTests/testEnableFullKeyboardAccess`. Read the result from the
-pictures, not the exit code: a chord that exits 0 can still leave focus where it was.
+pictures: a chord that exits 0 can still leave focus where it was. `press` exits 3 when a chord's picture is identical to the one before, which means "no visible change", not proof either way.
 
 Harness notes from qa6's run (#157514): a release build; Simulator.app need not be open; focus a
 field first, since a simulator with nothing focused shows no movement; a `tab` after `shift+tab`

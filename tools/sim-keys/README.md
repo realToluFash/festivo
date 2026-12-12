@@ -13,8 +13,12 @@ Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
   `shift+tab` exited 0 and the focus ring moved from Organisation name to Sign out (#157514). The
   spike's simulator had nothing focused, which is the likely difference.
 - A following `tab` exited 0 and the caret left Organisation name, but where focus went is not
-  readable from the picture. Not yet run: `space` and the arrows.
-  `qa-env press` sends them with a picture after each.
+  readable from the picture.
+- qa6's seven-key run at 7ff4553 (#158679): `tab` moved focus; `shift+tab`, `space` and the four
+  arrows exited 0 and moved nothing, in four runs, from one process or several. After the first
+  chord following a boot, the HID route goes silent. **Not fixed**: a fresh seven-key run on a
+  Mac is still owed. `qa-env press` now exits 3 when a picture is byte-identical to the one
+  before; it still cannot tell whether a chord landed when the screen was meant not to change.
 
 Use `qa-env press` (CONTRIBUTING.md, "Hardware keys") rather than calling the driver by hand.
 
