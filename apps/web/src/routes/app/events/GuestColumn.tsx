@@ -203,6 +203,7 @@ export function GuestColumn({
   seatSection,
   companionSeat,
   onSendInvitation,
+  onSendReminder,
   onCopy,
   onLink,
   onReplace,
@@ -245,6 +246,8 @@ export function GuestColumn({
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
+  /** Send reminder (sc-3981): New message with this guest alone chosen; null without messages.manage or while the event cannot send. */
+  onSendReminder: (() => void) | null;
   /** The whole link; refused 409 on a phase that does not invite. */
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
@@ -529,6 +532,7 @@ export function GuestColumn({
       seatSection={seatSection}
       companionSeat={companionSeat}
       onSendInvitation={onSendInvitation}
+      onSendReminder={onSendReminder}
       onCopy={onCopy}
       onLink={onLink}
       onReplace={onReplace}
@@ -602,6 +606,7 @@ function GuestView({
   seatSection,
   companionSeat,
   onSendInvitation,
+  onSendReminder,
   onCopy,
   onLink,
   onReplace,
@@ -637,6 +642,8 @@ function GuestView({
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
+  /** Send reminder (sc-3981): New message with this guest alone chosen; null without messages.manage or while the event cannot send. */
+  onSendReminder: (() => void) | null;
   onCopy: () => Promise<string>;
   onLink: () => Promise<string>;
   onReplace: () => Promise<void>;
@@ -1176,6 +1183,7 @@ function GuestView({
           send={sends && link != null ? whatsAppHref(guest, event, link) : null}
           asked={asked}
           onSendInvitation={guest.walkIn === true ? null : onSendInvitation}
+          onSendReminder={onSendReminder}
           onCopy={copied}
           onSend={() => {
             if (!notYet) return;

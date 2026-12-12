@@ -5510,3 +5510,83 @@ describe('A long conversation opens at its newest message, and brings what the h
     expect(stream().scrollTop).toBe(0);
   });
 });
+
+describe('New message opened by Send reminder (sc-3981)', () => {
+  function leftOut(): string {
+    return document.querySelector('.mgc-left')?.textContent ?? '';
+  }
+
+  async function opened(left: unknown, ids = ['g_kwame', 'g_ada']) {
+    onMessages({}, {}, { write: 'chosen', ids, leftOut: left });
+    await screen.findByRole('list', { name: 'Chosen guests' });
+  }
+
+  it('opens on the chosen guests with Subject and Message blank', async () => {
+    await opened({ replied: 0, notInvited: 0 });
+
+    const chips = within(screen.getByRole('list', { name: 'Chosen guests' }));
+    expect(chips.getByText('Kwame Mensah')).toBeTruthy();
+    expect(chips.getByText('Ada Obi')).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('');
+  });
+
+  it('shows no line with nobody left out, the status region already in the page', async () => {
+    await opened({ replied: 0, notInvited: 0 });
+
+    expect(document.querySelector('.mgc-left')?.getAttribute('role')).toBe('status');
+    expect(leftOut()).toBe('');
+  });
+
+  it.each([
+    [{ replied: 1, notInvited: 0 }, '1 guest who has replied was left out.'],
+    [{ replied: 3, notInvited: 0 }, '3 guests who have replied were left out.'],
+    [{ replied: 0, notInvited: 1 }, '1 guest who was never sent an invitation was left out.'],
+    [{ replied: 0, notInvited: 2 }, '2 guests who were never sent an invitation were left out.'],
+    [
+      { replied: 3, notInvited: 1 },
+      '3 guests who have replied were left out. 1 guest who was never sent an invitation was left out.',
+    ],
+  ])('says who it left out for %o, with Change', async (left, words) => {
+    await opened(left);
+
+    await waitFor(() => expect(leftOut()).toBe(`${words}Change`));
+    expect(document.querySelector('.mgc-left')?.contains(document.activeElement)).toBe(false);
+  });
+
+  it('opens the picker on Change with the chosen guests ticked, and adds back a guest it left out', async () => {
+    await opened({ replied: 1, notInvited: 0 }, ['g_kwame']);
+    await waitFor(() => expect(leftOut()).toContain('1 guest who has replied was left out.'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+
+    const ticked = (name: string) =>
+      (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+    await screen.findByRole('checkbox', { name: 'Ada Obi' });
+    expect(ticked('Kwame Mensah')).toBe(true);
+    expect(ticked('Ada Obi')).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Obi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('list', { name: 'Chosen guests' })).getByText('Ada Obi'),
+      ).toBeTruthy(),
+    );
+    await waitFor(() => expect(leftOut()).toBe(''));
+  });
+
+  it('drops the line once To no longer holds the guests it chose', async () => {
+    await opened({ replied: 2, notInvited: 0 });
+    await waitFor(() => expect(leftOut()).toContain('2 guests who have replied were left out.'));
+
+    fireEvent.click(
+      within(screen.getByRole('list', { name: 'Chosen guests' })).getByRole('button', {
+        name: 'Remove Ada Obi',
+      }),
+    );
+
+    await waitFor(() => expect(leftOut()).toBe(''));
+  });
+});

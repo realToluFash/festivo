@@ -4370,7 +4370,9 @@
     },
     "sendInvitations": "Enviar convites",
     "sendInvitation": "Enviar convite",
-    "sendInvitationLine": "A Soirely envia o convite por e-mail ou SMS."
+    "sendInvitationLine": "A Soirely envia o convite por e-mail ou SMS.",
+    "sendReminder": "Send reminder",
+    "sendReminderLine": "Opens New message with them chosen."
   },
   "guestNumbers": {
     "title": "Convidados",
@@ -4644,7 +4646,15 @@
     "notChanged_other": "{{count, number}} convidados sem alterações: {{reasons}}.",
     "hasArrived": "{{name}} já chegou",
     "companionHasArrived": "já chegou uma pessoa que acompanha {{name}}",
-    "notChanged_many": "{{count, number}} de convidados sem alterações: {{reasons}}."
+    "notChanged_many": "{{count, number}} de convidados sem alterações: {{reasons}}.",
+    "sendReminder": "Send reminder",
+    "nobodyToRemind": "Nobody to remind.",
+    "selectedReplied_one": "{{count, number}} selected guest has replied.",
+    "selectedReplied_other": "{{count, number}} selected guests have replied.",
+    "selectedReplied_many": "{{count, number}} selected guests have replied.",
+    "selectedNotInvited_one": "{{count, number}} selected guest was never sent an invitation.",
+    "selectedNotInvited_other": "{{count, number}} selected guests were never sent an invitation.",
+    "selectedNotInvited_many": "{{count, number}} selected guests were never sent an invitation."
   },
   "guestSeating": {
     "column": "Mesa",
@@ -8441,7 +8451,14 @@
       "emailsSent_one": "O e-mail foi enviado.",
       "emailsSent_many": "Os e-mails foram enviados.",
       "emailsSent_other": "Os e-mails foram enviados."
-    }
+    },
+    "leftOutReplied_one": "{{count, number}} guest who has replied was left out.",
+    "leftOutReplied_other": "{{count, number}} guests who have replied were left out.",
+    "leftOutReplied_many": "{{count, number}} guests who have replied were left out.",
+    "leftOutNotInvited_one": "{{count, number}} guest who was never sent an invitation was left out.",
+    "leftOutNotInvited_other": "{{count, number}} guests who were never sent an invitation were left out.",
+    "leftOutNotInvited_many": "{{count, number}} guests who were never sent an invitation were left out.",
+    "leftOutChange": "Change"
   },
   "service": {
     "stage": {
