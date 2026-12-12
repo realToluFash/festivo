@@ -480,6 +480,8 @@ services:
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@soirely.com}
       # Paddle's client-side token (sc-3933): unset, Update on plan and billing has no hosted page to open.
       SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
+      # Only a QA stack's stub of Paddle.js (`qa-env paddle-stub`); unset is Paddle's CDN.
+      SOIRELY_PADDLE_SCRIPT_URL: ${PADDLE_SCRIPT_URL:-}
     ports:
       - '${WEB_PORT:-5173}:80'
     healthcheck:
