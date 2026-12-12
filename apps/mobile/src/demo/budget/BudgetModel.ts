@@ -45,6 +45,8 @@ export const BUDGET_STATES = [
   'scrolled',
   'loading',
   'live_update',
+  'live_upper',
+  'live_upper_down',
   'not_live',
   'reconnecting',
   'never_loaded',
@@ -224,11 +226,22 @@ export function totalsOf(lines: readonly Line[] = LINES): Totals {
   );
 }
 
-export function perHeadOf(totals: Totals = totalsOf()): { settled: number; ifAll: number } {
+export function perHeadOf(
+  totals: Totals = totalsOf(),
+  heads: { settled: number; ifAll: number } = headsOf(LINES),
+): { settled: number; ifAll: number } {
   return {
-    settled: Math.round(totals.settled / GUESTS.coming),
-    ifAll: Math.round(totals.ifAll / HEADS_IF_ALL_COME),
+    settled: Math.round(totals.settled / heads.settled),
+    ifAll: Math.round(totals.ifAll / heads.ifAll),
   };
+}
+
+/** The guests a Per head cost counts, said yes and if all come, as the lines carry them. */
+export function headsOf(lines: readonly Line[]): { settled: number; ifAll: number } {
+  const head = lines.find((line) => line.basis === 'perHead');
+  return head == null
+    ? { settled: GUESTS.coming, ifAll: HEADS_IF_ALL_COME }
+    : { settled: head.settled, ifAll: head.ifAll };
 }
 
 export function categoriesIn(lines: readonly Line[] = LINES): Category[] {
@@ -590,6 +603,35 @@ export function payersOf(
 export const LIVE_CHANGE = { line: 'dinner', from: 6800, to: 7000 };
 export const LIVE_WASHED = ['perHead', 'dinner', 'planned', 'ceiling'] as const;
 
+/** sc-160227: every guest has replied, then an invited guest with no reply is added, then recorded Not coming. */
+export function withHeads(lines: readonly Line[], ifAll: number): Line[] {
+  return lines.map((line) => (line.basis === 'perHead' ? { ...line, ifAll } : line));
+}
+
+export const ALL_REPLIED = withHeads(LINES, GUESTS.coming);
+export const ONE_INVITED = withHeads(LINES, GUESTS.coming + 1);
+
+/** The settled total stayed, so the line says how the printed upper figure moved, or that the total is the same. */
+export function upperWords(opening: string, before: number, after: number, locale: string): string {
+  const moved = Math.round(after / 100) - Math.round(before / 100);
+  if (moved === 0) return say.totalSame(opening);
+  return say.upperMoved(opening, whole(Math.abs(moved) * 100, locale), moved > 0);
+}
+
+/** What arrives in sc-160227's two states: the guest counts change and only the upper figure moves. */
+export function upperLiveOf(
+  state: BudgetState | null,
+  locale: string,
+): { lines: readonly Line[]; words: string } | null {
+  const arrive = (from: readonly Line[], to: readonly Line[]) => ({
+    lines: to,
+    words: upperWords(W.guestCountsChanged, totalsOf(from).ifAll, totalsOf(to).ifAll, locale),
+  });
+  if (state === 'live_upper') return arrive(ALL_REPLIED, ONE_INVITED);
+  if (state === 'live_upper_down') return arrive(ONE_INVITED, ALL_REPLIED);
+  return null;
+}
+
 export function withRate(lines: readonly Line[], key: string, rate: number): Line[] {
   return lines.map((line) => (line.key === key ? { ...line, rate } : line));
 }
@@ -613,7 +655,7 @@ export function linkWords(link: LinkState, locale: string, passphrase = false): 
 export type View = { page: 'home' } | { page: 'payers' } | { page: 'payer'; key: PayerKey };
 export type Refusal = 'paid' | 'cancelled' | 'currency' | 'plan';
 export type CeilingLive = 'set' | 'changed' | 'cleared';
-export type Washing = 'rate' | 'ceiling' | 'payers';
+export type Washing = 'rate' | 'heads' | 'ceiling' | 'payers';
 export type ReminderKind = keyof typeof REMINDERS;
 
 export interface MarkForm {
@@ -648,6 +690,8 @@ export interface BudgetModel {
   showLive: boolean;
   lines: readonly Line[];
   liveLine: boolean;
+  /** The live line's words when they are not the rate change's (sc-160227). */
+  liveSays: string | null;
   costs: boolean;
   vendors: 'on' | 'readOnly';
   ledger: Ledger;
@@ -728,8 +772,9 @@ export function roomSharedWords(locale: string): string {
 }
 
 /** Only what an arriving change moved washes Tint (sc-85, sc-93); a rate also moves the ceiling's sentence. */
-export function washes(m: BudgetModel, part: 'totals' | 'ceiling' | 'payer'): boolean {
+export function washes(m: BudgetModel, part: 'totals' | 'perHead' | 'ceiling' | 'payer'): boolean {
   if (part === 'totals') return m.wash === 'rate';
+  if (part === 'perHead') return m.wash === 'rate' || m.wash === 'heads';
   if (part === 'ceiling') return m.wash === 'ceiling' || m.wash === 'rate';
   return m.wash === 'payers';
 }
@@ -788,6 +833,7 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
     showLive: false,
     lines: LINES,
     liveLine: false,
+    liveSays: null,
     costs: true,
     vendors: 'on',
     ledger: ledgerFor(state),
@@ -839,6 +885,10 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return { ...base, figures: 'loading' };
     case 'live_update':
       return { ...base, showLive: true };
+    case 'live_upper':
+      return { ...base, lines: ALL_REPLIED, showLive: true };
+    case 'live_upper_down':
+      return { ...base, lines: ONE_INVITED, showLive: true };
     case 'not_live':
       return { ...base, link: 'offline' };
     case 'reconnecting':
@@ -1056,6 +1106,7 @@ export type BudgetAction =
   | { type: 'leave' }
   | { type: 'openDueNow'; ids: readonly string[] }
   | { type: 'liveChange'; words: string }
+  | { type: 'headsChange'; lines: readonly Line[]; words: string }
   | { type: 'closeDueNow' }
   | { type: 'duePaid'; id: string; reader: string; words: string }
   | { type: 'dueUndo'; id: string; words: string }
@@ -1214,6 +1265,15 @@ export function reduce(m: BudgetModel, action: BudgetAction): BudgetModel {
         lines: withRate(m.lines, LIVE_CHANGE.line, LIVE_CHANGE.to),
         wash: 'rate',
         liveLine: true,
+        told: told(action.words),
+      };
+    case 'headsChange':
+      return {
+        ...m,
+        lines: action.lines,
+        wash: 'heads',
+        liveLine: true,
+        liveSays: action.words,
         told: told(action.words),
       };
     case 'view':
