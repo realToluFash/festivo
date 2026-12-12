@@ -2264,6 +2264,83 @@ function keys(args) {
   );
 }
 
+// Hardware key chords go to a booted simulator through tools/sim-keys/hid/sim-hid-keys.m, with
+// a screenshot after each, so a bullet about Tab order or Full Keyboard Access reads from pictures.
+export const PRESS_USAGE =
+  'usage: qa-env press [--se | --ipad | <UDID>] <chord>...  (tab, shift+tab, space, return, escape, up, down, left, right)';
+const PRESS_KEYS = ['tab', 'space', 'return', 'escape', 'up', 'down', 'left', 'right'];
+const PRESS_MODIFIERS = ['shift', 'ctrl', 'alt', 'cmd'];
+
+export function pressRequest(args, own) {
+  const [first, ...rest] = args;
+  const flagged = /^--(se|ipad)$/.exec(first ?? '')?.[1];
+  const byUdid = own.find((d) => d.udid.toLowerCase() === (first ?? '').toLowerCase());
+  const named = flagged || byUdid;
+  const chords = (named ? rest : args).map((chord) => chord.toLowerCase());
+  if (!chords.length) return { refused: PRESS_USAGE };
+  const bad = chords.find((chord) => {
+    const parts = chord.split('+');
+    return (
+      !PRESS_KEYS.includes(parts.at(-1)) ||
+      !parts.slice(0, -1).every((m) => PRESS_MODIFIERS.includes(m))
+    );
+  });
+  if (bad) return { refused: `${bad}: not a chord I can send.\n${PRESS_USAGE}` };
+  const device = flagged
+    ? own.find((d) => d.key === flagged)
+    : (byUdid ?? own.find((d) => d.key === 'phone'));
+  if (!device)
+    return { refused: `${first ?? '--phone'}: not one of this tester's iOS simulators.` };
+  if (device.state !== 'Booted') {
+    const flag = device.key === 'phone' ? '' : ` --${device.key}`;
+    return { refused: `${device.name} is not booted. Run qa-env ios${flag} first.` };
+  }
+  return { device, chords };
+}
+
+export const pressShotName = (index, chord) =>
+  `${String(index + 1).padStart(2, '0')}-${chord.replaceAll('+', '-')}.png`;
+
+export const pressUnchangedNote = (chords) =>
+  `No visible change after: ${chords.join(' ')}. The picture is byte-identical to the one before, so the key may not have arrived (the driver cannot tell whether a chord landed; sc-144449, #158679). Exit 3.`;
+
+function press(args) {
+  const asked = pressRequest(args, ownSimulators());
+  if (asked.refused) {
+    console.error(asked.refused);
+    process.exit(2);
+  }
+  const { device, chords } = asked;
+  const source = join(qaWorktree(), 'tools/sim-keys/hid/sim-hid-keys.m');
+  if (!existsSync(source))
+    throw new Error(`${source} is not there: checkout a commit that has tools/sim-keys`);
+  const out = join(qaWorktree(), '.qa/keys', new Date().toISOString().replace(/[:.]/g, '-'));
+  mkdirSync(out, { recursive: true });
+  const binary = join(dirname(out), 'sim-hid-keys');
+  run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
+  const shoot = (name) => {
+    screenshotDevice(device.udid, false, join(out, name));
+    return createHash('sha256')
+      .update(readFileSync(join(out, name)))
+      .digest('hex');
+  };
+  let previous = shoot('00-start.png');
+  const developer = capture('xcode-select', ['-p']);
+  const unchanged = [];
+  chords.forEach((chord, index) => {
+    run(binary, [device.udid, chord], { env: { DEVELOPER_DIR: developer } });
+    spawnSync('sleep', ['0.6']);
+    const current = shoot(pressShotName(index, chord));
+    if (current === previous) unchanged.push(chord);
+    previous = current;
+  });
+  console.log(`${device.name}: sent ${chords.join(' ')}. A picture after each, in ${out}`);
+  if (unchanged.length) {
+    console.error(pressUnchangedNote(unchanged));
+    process.exit(3);
+  }
+}
+
 const appVersion = (app) =>
   capture('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(app, 'Info.plist')]);
 
@@ -6578,6 +6655,7 @@ const COMMANDS = {
   serve,
   ios,
   keys,
+  press,
   android,
   release,
   'release-build': releaseBuildInUnit,
