@@ -1825,7 +1825,7 @@ describe('the signed-out frame’s foot and ways out (sc-29561)', () => {
         `This invitation is for ${SAMPLE.email}. Add that address to your account and verify it, then accept the invitation.`,
       ),
     ).toBeDefined();
-    expect(screen.getByText('+44 ••• ••• 3456')).toBeDefined();
+    expect(screen.getByText('+44 ••• ••• 0142')).toBeDefined();
     expect(screen.queryByText(SAMPLE.email, { selector: 'span' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
 
