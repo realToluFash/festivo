@@ -1189,7 +1189,7 @@ function SectionForm({
               if (editing != null) changeSection({ colour: one });
             }}
             disabled={off}
-            style={[styles.colour, colour === one && styles.colourOn]}
+            style={[styles.colour, colour === one && (off ? styles.colourOnOff : styles.colourOn)]}
             accessibilityRole="radio"
             accessibilityState={{ checked: colour === one, disabled: off }}
             accessibilityLabel={t(`seating.colours.${one}`)}
@@ -1349,5 +1349,6 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   colourOn: { borderColor: tokens.colorInk },
+  colourOnOff: { borderColor: tokens.colorInkTertiary },
   colourFill: { width: 32, height: 32, borderRadius: 16 },
 });

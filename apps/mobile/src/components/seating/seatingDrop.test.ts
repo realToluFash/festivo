@@ -281,6 +281,9 @@ const call = async (id: string, name: string, ...given: unknown[]) => {
 const shown = (id: string) => box.querySelector(`[data-testid="${id}"]`);
 const inkOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).color as string | undefined;
+const ringOf = (id: string) =>
+  Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).borderColor as
+    string | undefined;
 const expectFieldOff = (id: string) => {
   expect(drawn.get(id)?.editable).toBe(false);
   expect(inkOf(id)).toBe(tokens.colorInkTertiary);
@@ -380,10 +383,13 @@ describe('a form open on a tablet as the connection drops (#154690)', () => {
     await call('seating.section.s1', 'onPress');
     await call('seating.section.delete', 'onPress');
     expect(shown('seating.ask.confirm')).not.toBeNull();
+    expect(ringOf(`seating.colour.${SECTION_COLOURS[0]}`)).toBe(tokens.colorInk);
 
     await drop();
     expectFieldOff('seating.field.section');
     expect(drawn.get('seating.section.delete')?.off).toBe(true);
+    expect(ringOf(`seating.colour.${SECTION_COLOURS[0]}`)).toBe(tokens.colorInkTertiary);
+    expect(ringOf(`seating.colour.${SECTION_COLOURS[1]}`)).toBe('transparent');
     expect(shown('seating.ask')?.textContent).toContain(NEEDS);
     expect(shown('seating.ask.keep')).not.toBeNull();
     expect(shown('seating.ask.confirm')).toBeNull();
