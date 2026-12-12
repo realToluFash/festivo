@@ -288,7 +288,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     ]);
   });
 
-  it('goes on from When to suggest the next course into the plan, not back to End service', () => {
+  it('leads from the bar’s last button, When to suggest the next course, to the first view chip', () => {
     const top = intoPlan(TOP_STOPS, PLAN);
 
     expect(walk(THRESHOLDS_LAST, PLAN, 'header.back', 5, false, true, top)).toEqual([
