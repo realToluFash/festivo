@@ -82,9 +82,12 @@ describe('the focused field while an answer comes into view (sc-149434)', () => 
     expect(brought).toHaveBeenCalledTimes(2);
   });
 
-  it('still shows the error a check gives it', () => {
+  it('is not brought back over the answer as the note mounting above moves it, and follows again after', () => {
     fieldReshaped(field);
+    expect(brought).not.toHaveBeenCalled();
 
+    answering = false;
+    fieldReshaped(field);
     expect(brought).toHaveBeenCalledOnce();
   });
 });
