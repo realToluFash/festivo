@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Event\EventLifecycle;
 use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Guest\Model\CompanionChoice;
 use App\Domain\Guest\Model\GuestNeeds;
@@ -164,6 +165,73 @@ final class ReplyReceiptTest extends MessagingTestCase
     }
 
     #[Test]
+    public function aCompanionsDietCountsAsNeedsGiven(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        self::em()->persist($esi = Guest::companionOf($kwame, 'Esi Mensah', 'esi mensah', 1, null));
+        self::em()->flush();
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([new CompanionChoice($esi->getId()->toRfc4122(), 'Esi Mensah', 'esi mensah', true, self::needs([], NeedKind::Diet, ['vegan']))], null));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertStringContainsString('You told us about dietary needs.', $this->receipts()[0]->body);
+    }
+
+    #[Test]
+    public function anAccessNeedAloneIsNotNeedsGiven(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], new GuestNeeds(
+            [...GuestNeeds::none()->codes, NeedKind::Access->value => [NeedKind::OTHER]],
+            [...GuestNeeds::none()->others, NeedKind::Access->value => 'A seat near the door'],
+            null,
+        )));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertCount(1, $this->receipts());
+        self::assertStringNotContainsString('You told us about', $this->receipts()[0]->body);
+    }
+
+    #[Test]
+    public function aReceiptThatFallsDueWhileMessagesArePausedWaitsAndGoesWithTheReplyAsItStandsThen(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $ada = $this->member('ada', SeededRole::Admin);
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:02');
+        self::service(EventLifecycle::class)->pause($this->event, $ada);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::assertSame([], $this->receipts(), 'It waits while the event is paused.');
+
+        $kwame->reply(GuestReply::NotComing, self::now(), GuestReplySource::GuestPage);
+        self::em()->flush();
+        self::at('2026-11-02 11:00');
+        self::service(EventLifecycle::class)->resume($this->event, $ada);
+        self::runUntilIdle();
+        self::at('2026-11-02 11:01');
+        self::runUntilIdle();
+
+        self::assertSame(['Adaeze and Tobi’s wedding: you’re not coming'], $this->subjects());
+    }
+
+    #[Test]
+    public function aReceiptThatFallsDueAfterTheEventHasFinishedDoesNotGo(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:02');
+        self::service(EventLifecycle::class)->end($this->event, $this->member('ada', SeededRole::Admin));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::at('2026-11-02 11:00');
+        self::runUntilIdle();
+
+        self::assertSame([], $this->receipts());
+    }
+
+    #[Test]
     public function aRecordedReplySaysTheHostsRecordedIt(): void
     {
         $kwame = $this->guest('Kwame Mensah');
@@ -320,12 +388,15 @@ final class ReplyReceiptTest extends MessagingTestCase
         self::runUntilIdle();
     }
 
-    /** @param list<string> $allergens */
-    private static function needs(array $allergens): GuestNeeds
+    /**
+     * @param list<string> $allergens
+     * @param list<string> $codes     of $kind, besides the allergens
+     */
+    private static function needs(array $allergens, NeedKind $kind = NeedKind::Allergen, array $codes = []): GuestNeeds
     {
         $none = GuestNeeds::none();
 
-        return new GuestNeeds([...$none->codes, NeedKind::Allergen->value => $allergens], $none->others, null);
+        return new GuestNeeds([...$none->codes, NeedKind::Allergen->value => $allergens, ...(NeedKind::Allergen === $kind ? [] : [$kind->value => $codes])], $none->others, null);
     }
 
     /** @return list<RenderedNotification> */
