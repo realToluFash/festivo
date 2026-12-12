@@ -918,6 +918,13 @@
     "newTo": "Ainda não tem conta?",
     "copyright": "© {{year}} Soirely"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "termsUnpublished": "Soirely’s Terms are not published yet.",
+    "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "footerLinks": "Legal and language"
+  },
   "register": {
     "title": "Crie a sua conta",
     "intro": "A seguir, enviamos-lhe um código por e-mail para confirmar que o endereço é seu.",
