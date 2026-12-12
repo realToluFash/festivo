@@ -3,9 +3,9 @@ appId: host.exp.Exponent
 ---
 - repeat:
     while:
-      notVisible: '100\s?%'
+      notVisible: 'Zoom 100%'
     times: 6
     commands:
       - tapOn: { id: seating.zoomIn }
       - waitForAnimationToEnd: { timeout: 2000 }
-- assertVisible: '100\s?%'
+- assertVisible: 'Zoom 100%'

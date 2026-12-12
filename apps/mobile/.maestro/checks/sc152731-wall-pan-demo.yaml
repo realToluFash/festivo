@@ -8,7 +8,7 @@ appId: host.exp.Exponent
 - tapOn: { id: seating.view.Floor plan, optional: true }
 - tapOn: { id: seating.fit }
 - waitForAnimationToEnd: { timeout: 2000 }
-- extendedWaitUntil: { visible: { id: 'seating.person.Priya Shah' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'seating.person.Julien Moreau' }, timeout: 10000 }
 - runFlow: { file: sc152731/wall-pan.yaml, env: { S: '${P}-fit' } }
 - tapOn: { id: seating.fit }
 - runFlow: sc152731/to-100.yaml

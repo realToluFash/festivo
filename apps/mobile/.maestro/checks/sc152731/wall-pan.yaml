@@ -1,6 +1,7 @@
 # sc-152731: 25 pictures of small drags on empty floor from where the plan stands: none, then down, up and side to side. S is the picture prefix of the stop.
 appId: host.exp.Exponent
 ---
+- assertVisible: { id: seating.zoomIn }
 - takeScreenshot: ${S}-00
 - swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
 - waitForAnimationToEnd: { timeout: 2000 }
