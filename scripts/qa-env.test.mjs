@@ -120,6 +120,7 @@ import {
   startHelper,
   aloneHelper,
   membershipChanges,
+  completeProfile,
   colleagueOnPlan,
   COLLEAGUE_BEAT_MS,
   keptOwner,
@@ -6969,5 +6970,42 @@ describe('sandbox-return (sc-98774)', () => {
     );
     expect(() => sandboxRedirect(200, null)).toThrow(/answered 200/);
     expect(() => sandboxRedirect(302, 'https://x')).toThrow(/not a soirely/);
+  });
+});
+
+describe('completeProfile', () => {
+  const registered = { accessToken: 'tok', name: 'QA Account' };
+
+  it('founds the organisation with the Terms in force, so account --ready is not refused', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({ termsAccepted: '2026-12-01' }),
+      request: async (path, options) => sent.push({ path, options }),
+    });
+    expect(sent).toEqual([
+      {
+        path: '/api/auth/complete-profile',
+        options: {
+          method: 'PATCH',
+          token: 'tok',
+          body: {
+            name: 'QA Account',
+            organisationName: 'QA Org',
+            countryCode: 'GB',
+            timezone: 'Europe/London',
+            termsAccepted: '2026-12-01',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('sends no acceptance while no Terms are published', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({}),
+      request: async (path, options) => sent.push(options.body),
+    });
+    expect(sent[0]).not.toHaveProperty('termsAccepted');
   });
 });

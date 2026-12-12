@@ -6143,6 +6143,24 @@ export function madeAccount({ status, signal, error, stdout, stderr }) {
   throw new Error(`scripts/qa-account.mjs registered no account: ${why}`);
 }
 
+export async function completeProfile(
+  registered,
+  organisationName,
+  { terms = termsAccepted, request = api } = {},
+) {
+  return request('/api/auth/complete-profile', {
+    method: 'PATCH',
+    token: registered.accessToken,
+    body: {
+      name: registered.name,
+      organisationName,
+      countryCode: 'GB',
+      timezone: 'Europe/London',
+      ...(await terms()),
+    },
+  });
+}
+
 async function founder(root, organisationName, args = []) {
   const registered = madeAccount(
     spawnSync('node', ['scripts/qa-account.mjs', '--json', ...args], {
@@ -6151,17 +6169,7 @@ async function founder(root, organisationName, args = []) {
       env: { ...process.env, SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit },
     }),
   );
-  await api('/api/auth/complete-profile', {
-    method: 'PATCH',
-    token: registered.accessToken,
-    body: {
-      name: registered.name,
-      organisationName,
-      countryCode: 'GB',
-      timezone: 'Europe/London',
-      ...(await termsAccepted()),
-    },
-  });
+  await completeProfile(registered, organisationName);
   return registered;
 }
 
