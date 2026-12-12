@@ -165,7 +165,7 @@ final class TermsAtFoundingTest extends ApiTestCase
     }
 
     #[Test]
-    public function theLimitAndTheFieldsAreCheckedBeforeTheTerms(): void
+    public function theFieldsAreCheckedBeforeTheTerms(): void
     {
         $this->publish();
         $user = $this->onboarded('order@example.com');
@@ -175,7 +175,13 @@ final class TermsAtFoundingTest extends ApiTestCase
             $this->call('POST', '/api/orgs', ['name' => $name, 'countryCode' => $country, 'timezone' => 'Africa/Lagos'], $user);
             self::assertResponseStatusCodeSame(422);
         }
+    }
 
+    #[Test]
+    public function theLimitIsCheckedBeforeTheTerms(): void
+    {
+        $this->publish();
+        $user = $this->onboarded('limited@example.com');
         self::getContainer()->set('limiter.organisation_create_account', new RefusingRateLimiterFactory());
         $this->call('POST', '/api/orgs', ['name' => 'Limited Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos'], $user);
 

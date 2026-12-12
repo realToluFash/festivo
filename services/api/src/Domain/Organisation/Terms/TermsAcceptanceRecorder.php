@@ -26,6 +26,7 @@ final readonly class TermsAcceptanceRecorder
 
     /**
      * Before anything is persisted: a refusal here must leave nothing to flush.
+     *
      * @param ?string $termsAccepted the effective date of the Terms the screen showed
      *
      * @return ?DateTimeImmutable the Terms accepted, or null while none are in force
