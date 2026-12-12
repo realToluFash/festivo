@@ -20,9 +20,11 @@ use App\Entity\User;
 use App\Enum\DeletedKind;
 use App\Enum\Plan;
 use App\Enum\RecordedDeletionKind;
+use App\Http\AfterResponse;
 use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
+use AsyncAws\S3\S3Client;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -31,6 +33,8 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
+use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
@@ -200,6 +204,21 @@ final class DeletionReplayTest extends ApiTestCase
     }
 
     #[Test]
+    public function guestsRemovedTogetherAndPutBackStayOnTheListWhenTheBackupHoldsThemRemoved(): void
+    {
+        $this->send('POST', $this->guests('/removals'), ['guestIds' => [$this->guest('Adaeze'), $this->guest('Bisi')]]);
+        self::assertResponseIsSuccessful();
+        $removal = Type\string()->coerce($this->db()->fetchOne('SELECT DISTINCT removal_id FROM guests WHERE event_id = :id', ['id' => $this->event]));
+        $this->send('DELETE', $this->guests('/removals/' . $removal));
+        self::assertResponseIsSuccessful();
+        $this->db()->executeStatement('UPDATE guests SET removed_at = :at, removal_id = :removal WHERE event_id = :id', ['at' => self::AT, 'removal' => $removal, 'id' => $this->event]);
+
+        $this->replay();
+
+        self::assertSame(2, Type\int()->coerce($this->db()->fetchOne('SELECT COUNT(*) FROM guests WHERE event_id = :id AND removed_at IS NULL', ['id' => $this->event])));
+    }
+
+    #[Test]
     public function aGuestOfAnEventDeletedLaterIsReplayedToo(): void
     {
         $guest = $this->guest('Adaeze');
@@ -262,6 +281,29 @@ final class DeletionReplayTest extends ApiTestCase
             'by' => $this->owner->getId()->toRfc4122(),
             'removal' => null,
         ]], $entries);
+    }
+
+    #[Test]
+    public function aDeletionTheStoreRefusesStillSucceedsAndItsEntryWaitsUntilItIsTaken(): void
+    {
+        $store = self::service(ObjectStore::class);
+        $refusing = new DeletionRecords(new ObjectStore(self::service(S3Client::class), 'no-such-bucket', 'no-such-bucket', ''), self::service(ClockInterface::class));
+        self::getContainer()->set(DeletionRecords::class, $refusing);
+
+        $this->send('DELETE', '/api/events/' . $this->event, ['name' => 'Wedding']);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(self::AT, $this->deletion('events', $this->event)[0]);
+        self::assertSame(0, self::service(DeletionRecorder::class)->sendUnsent());
+        $waiting = $this->db()->fetchFirstColumn('SELECT id FROM unsent_deletions');
+        self::assertCount(1, $waiting);
+
+        $records = new DeletionRecords($store, self::service(ClockInterface::class));
+        $recorder = new DeletionRecorder(self::em(), $this->db(), static fn (): DeletionRecords => $records, self::service(AfterResponse::class), new NullLogger());
+
+        self::assertSame(1, $recorder->sendAll());
+        self::assertSame([], $this->db()->fetchFirstColumn('SELECT id FROM unsent_deletions'));
+        self::assertContains(DeletionRecords::PREFIX . Type\string()->coerce($waiting[0]) . '.json', $store->keptUnder(DeletionRecords::PREFIX));
     }
 
     /** At a time long before any other test's, so discarding what has expired takes only this one's from the bucket they share. */
