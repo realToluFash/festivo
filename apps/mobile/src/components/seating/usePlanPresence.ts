@@ -20,6 +20,7 @@ import { AppState } from 'react-native';
 import { api } from '../../api.ts';
 import { config } from '../../config.ts';
 import { followTopic } from '../../followTopic.ts';
+import { currentLocale } from '../../i18n/index.ts';
 import { type PlanHeard, planHeard } from '../../kit/seatingLive.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { readOut } from '../ReadOut.tsx';
@@ -164,7 +165,7 @@ export function usePlanPresence(eventId: string, editor: boolean, live: PlanLive
 
   return {
     people: colleaguesOf(presence, me),
-    rings: ringsOf(presence, me),
+    rings: ringsOf(presence, me, currentLocale()),
     lost: presence.connection === 'lost',
     tell,
   };
