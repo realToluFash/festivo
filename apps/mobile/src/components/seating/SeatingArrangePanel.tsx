@@ -45,6 +45,7 @@ import { Text } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { ChairMark, SECTION_INK } from './SeatingMarks.tsx';
 import { ColleagueNote } from './SeatingPresence.tsx';
+import { OfflineNote } from './SeatingSheets.tsx';
 import type { SeatingArrange } from './useSeatingArrange.ts';
 
 const SHAPE_KEY: Record<TableShape, string> = {
@@ -90,11 +91,12 @@ export function SeatingArrangePanel({
         seating={seating}
         plan={plan}
         arrange={arrange}
+        off={!editable}
         onDeletePlan={onDeletePlan}
       />
     );
   if (shows.kind === 'sectionAdd' || shows.kind === 'sectionEdit')
-    return <SectionForm event={event} plan={plan} arrange={arrange} />;
+    return <SectionForm event={event} plan={plan} arrange={arrange} off={!editable} />;
   const row = arrange.chosenRow;
   if (row != null && arrange.chair != null && row.item.kind === 'table')
     return (
@@ -268,7 +270,7 @@ function ApplyField({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const apply = () => {
-    if (draft == null) return;
+    if (draft == null || off) return;
     if (draft !== value) onApply(draft);
     setDraft(null);
   };
@@ -279,6 +281,7 @@ function ApplyField({
         value={draft ?? value}
         unit={unit}
         editable={!off}
+        style={off && styles.offInk}
         wrong={refusal != null}
         keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
         returnKeyType="done"
@@ -317,7 +320,12 @@ function SelectBox({
         accessibilityValue={{ text: value }}
         testID={testID}
       >
-        <Text size={16} weight="medium" accessible={false} style={styles.grow}>
+        <Text
+          size={16}
+          weight="medium"
+          accessible={false}
+          style={[styles.grow, off && styles.offInk]}
+        >
           {value}
         </Text>
         {!off && <Glyph name="down" size={16} ink={tokens.colorInkSecondary} weight={2.2} />}
@@ -709,7 +717,7 @@ function ItemFields({
       {refusal('rotation') != null && <Said words={refusal('rotation')!} />}
       {refusal('shape') != null && <Said words={refusal('shape')!} />}
       {over != null && <Said words={t('seating.overlaps', { name: over })} tone="amber" />}
-      {!off && <ItemActions event={event} row={row} arrange={arrange} />}
+      <ItemActions event={event} row={row} arrange={arrange} off={off} />
       <Sheet
         open={select != null}
         onClose={() => setSelect(null)}
@@ -721,6 +729,7 @@ function ItemFields({
           <Choices
             title={t(`seating.${select}`)}
             choices={choicesOf(t, plan, select, item)}
+            off={off}
             onPick={(value) => {
               setSelect(null);
               if (select === 'section')
@@ -781,10 +790,12 @@ function choicesOf(
 function Choices({
   title,
   choices,
+  off,
   onPick,
 }: {
   title: string;
   choices: { value: string; label: string; ink?: string | null; on: boolean }[];
+  off: boolean;
   onPick: (value: string) => void;
 }) {
   return (
@@ -793,15 +804,17 @@ function Choices({
         <Text size={22} weight="bold" accessibilityRole="header">
           {title}
         </Text>
+        {off && <OfflineNote />}
       </View>
       <SheetScrollView style={styles.choiceList} contentContainerStyle={styles.choices}>
         {choices.map((choice) => (
           <Pressable
             key={choice.value}
             onPress={() => onPick(choice.value)}
+            disabled={off}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: choice.on }}
+            accessibilityState={{ checked: choice.on, disabled: off }}
             accessibilityLabel={choice.label}
             testID={`seating.choice.${choice.value}`}
           >
@@ -814,7 +827,12 @@ function Choices({
                 ]}
               />
             )}
-            <Text size={16} weight={choice.on ? 'semibold' : 'medium'} accessible={false}>
+            <Text
+              size={16}
+              weight={choice.on ? 'semibold' : 'medium'}
+              accessible={false}
+              style={off && styles.offInk}
+            >
               {choice.label}
             </Text>
           </Pressable>
@@ -838,10 +856,12 @@ function ItemActions({
   event,
   row,
   arrange,
+  off,
 }: {
   event: OrganisationEvent;
   row: ListRow;
   arrange: SeatingArrange;
+  off: boolean;
 }) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
@@ -891,14 +911,22 @@ function ItemActions({
   };
 
   return (
-    <View style={styles.actions}>
-      <TextAction label={t('seating.duplicate')} onPress={duplicate} testID="seating.duplicate" />
-      <TextAction
-        label={t(remove)}
-        removes
-        onPress={() => setAsking(true)}
-        testID="seating.delete"
-      />
+    <>
+      {!off && (
+        <View style={styles.actions}>
+          <TextAction
+            label={t('seating.duplicate')}
+            onPress={duplicate}
+            testID="seating.duplicate"
+          />
+          <TextAction
+            label={t(remove)}
+            removes
+            onPress={() => setAsking(true)}
+            testID="seating.delete"
+          />
+        </View>
+      )}
       <Sheet
         open={asking}
         onClose={() => setAsking(false)}
@@ -915,22 +943,25 @@ function ItemActions({
               ? t('seating.nobodySeated')
               : t('seating.seatedHereGoBack', { count: row.taken })}
           </Text>
+          {off && <OfflineNote />}
           <View style={styles.actions}>
             <TextAction
               label={t('seating.keepIt')}
               onPress={() => setAsking(false)}
               testID="seating.ask.keep"
             />
-            <TextAction
-              label={t('seating.deleteNamedGo', { name: arrange.name(row) })}
-              removes
-              onPress={confirm}
-              testID="seating.ask.confirm"
-            />
+            {!off && (
+              <TextAction
+                label={t('seating.deleteNamedGo', { name: arrange.name(row) })}
+                removes
+                onPress={confirm}
+                testID="seating.ask.confirm"
+              />
+            )}
           </View>
         </View>
       </Sheet>
-    </View>
+    </>
   );
 }
 
@@ -939,12 +970,14 @@ function RoomSettings({
   seating,
   plan,
   arrange,
+  off,
   onDeletePlan,
 }: {
   event: OrganisationEvent;
   seating: Seating;
   plan: SeatingPlan;
   arrange: SeatingArrange;
+  off: boolean;
   onDeletePlan: () => void;
 }) {
   const { t } = useTranslation();
@@ -987,7 +1020,7 @@ function RoomSettings({
         label={t('seating.roomName')}
         value={plan.roomName ?? ''}
         refusal={arrange.refusals.roomName}
-        off={false}
+        off={off}
         onApply={(typed) =>
           arrange.write(
             (latest) =>
@@ -1008,7 +1041,7 @@ function RoomSettings({
             value={fieldText(t, locale, 'room', plan.widthCm, system)}
             unit={system === 'us' ? undefined : metricUnit(locale, 'meter')}
             refusal={arrange.refusals.widthCm}
-            off={false}
+            off={off}
             numeric
             onApply={(typed) => room('widthCm', typed)}
             testID="seating.field.roomWidth"
@@ -1020,7 +1053,7 @@ function RoomSettings({
             value={fieldText(t, locale, 'room', plan.lengthCm, system)}
             unit={system === 'us' ? undefined : metricUnit(locale, 'meter')}
             refusal={arrange.refusals.lengthCm}
-            off={false}
+            off={off}
             numeric
             onApply={(typed) => room('lengthCm', typed)}
             testID="seating.field.roomLength"
@@ -1038,6 +1071,7 @@ function RoomSettings({
       <TextAction
         label={t('seating.deletePlan')}
         removes
+        off={off}
         onPress={onDeletePlan}
         testID="seating.deletePlan"
       />
@@ -1072,10 +1106,12 @@ function SectionForm({
   event,
   plan,
   arrange,
+  off,
 }: {
   event: OrganisationEvent;
   plan: SeatingPlan;
   arrange: SeatingArrange;
+  off: boolean;
 }) {
   const { t } = useTranslation();
   const editing =
@@ -1124,13 +1160,15 @@ function SectionForm({
       <Field label={t('seating.name')} error={arrange.refusals.section}>
         <TextField
           value={name}
+          editable={!off}
+          style={off && styles.offInk}
           wrong={arrange.refusals.section != null}
           onChangeText={(typed) => {
             setName(typed);
             arrange.clearRefusal('section');
           }}
           onBlur={() => {
-            if (editing == null || name.trim() === editing.name) return;
+            if (off || editing == null || name.trim() === editing.name) return;
             const refused = checked(name);
             if (refused != null) arrange.refuse('section', refused);
             else changeSection({ name: name.trim() });
@@ -1150,9 +1188,10 @@ function SectionForm({
               setColour(one);
               if (editing != null) changeSection({ colour: one });
             }}
+            disabled={off}
             style={[styles.colour, colour === one && styles.colourOn]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: colour === one }}
+            accessibilityState={{ checked: colour === one, disabled: off }}
             accessibilityLabel={t(`seating.colours.${one}`)}
             testID={`seating.colour.${one}`}
           >
@@ -1163,6 +1202,7 @@ function SectionForm({
       {editing == null ? (
         <TextAction
           label={t('seating.addSection')}
+          off={off}
           onPress={() => {
             const refused = checked(name);
             if (refused != null) {
@@ -1188,6 +1228,7 @@ function SectionForm({
           <TextAction
             label={t('seating.deleteSectionDots')}
             removes
+            off={off}
             onPress={() => setAsking(true)}
             testID="seating.section.delete"
           />
@@ -1205,23 +1246,26 @@ function SectionForm({
               <Text size={15} weight="medium">
                 {t('seating.sectionStays')}
               </Text>
+              {off && <OfflineNote />}
               <View style={styles.actions}>
                 <TextAction
                   label={t('seating.keepIt')}
                   onPress={() => setAsking(false)}
                   testID="seating.ask.keep"
                 />
-                <TextAction
-                  label={t('seating.deleteSection')}
-                  removes
-                  onPress={() => {
-                    setAsking(false);
-                    arrange.write(() => api.deleteSeatingSection(event.id, editing.id), {
-                      done: back,
-                    });
-                  }}
-                  testID="seating.ask.confirm"
-                />
+                {!off && (
+                  <TextAction
+                    label={t('seating.deleteSection')}
+                    removes
+                    onPress={() => {
+                      setAsking(false);
+                      arrange.write(() => api.deleteSeatingSection(event.id, editing.id), {
+                        done: back,
+                      });
+                    }}
+                    testID="seating.ask.confirm"
+                  />
+                )}
               </View>
             </View>
           </Sheet>
@@ -1236,6 +1280,7 @@ const styles = StyleSheet.create({
   gap: { gap: 14 },
   gapSmall: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   pressed: { opacity: tokens.opacityPressed },
   head: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   switchRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },

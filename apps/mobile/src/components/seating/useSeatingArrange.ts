@@ -40,6 +40,7 @@ export function useSeatingArrange({
   event,
   seating,
   rows,
+  offline,
   adopt,
   reload,
   tell,
@@ -48,6 +49,8 @@ export function useSeatingArrange({
   event: OrganisationEvent;
   seating: Seating | null;
   rows: readonly ListRow[];
+  /** Nothing is sent and placing stops, whatever the drop interrupted (sc-5034). */
+  offline: boolean;
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
@@ -59,6 +62,7 @@ export function useSeatingArrange({
   const [snapOn, setSnapOn] = useState(true);
   const [save, setSave] = useState<SaveLine>('saved');
   const [placing, setPlacing] = useState<Placing>(null);
+  if (offline && placing != null) setPlacing(null);
   const [another, setAnother] = useState(false);
   const [shows, setShows] = useState<PanelShows>({ kind: 'room' });
   const [refusals, setRefusals] = useState<Record<string, string>>({});
@@ -108,8 +112,11 @@ export function useSeatingArrange({
   );
   useEffect(() => writer.seen(seating), [writer, seating]);
 
+  const write: typeof writer.write = (send, options) =>
+    offline ? Promise.resolve() : writer.write(send, options);
+
   const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
-    if (plan == null) return;
+    if (plan == null || offline) return;
     const placement: SeatingArrangement | null = arranged(plan, item, change);
 
     if (placement == null) {
@@ -118,7 +125,7 @@ export function useSeatingArrange({
       else tell({ tone: 'amber', words });
       return;
     }
-    void writer.write(
+    void write(
       (latest) => {
         const newest = newestOf(latest, item);
         const now = latest?.plan == null ? null : arranged(latest.plan, newest, change);
@@ -135,6 +142,7 @@ export function useSeatingArrange({
     item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name;
 
   const add = (kind: 'row' | 'seat' | { shape: TableShape }, at: [number, number] | null) => {
+    if (offline) return;
     const made = async (): Promise<{ seating: Seating; id: string }> => {
       if (kind === 'row') {
         const one = await api.addSeatingRow(event.id);
@@ -209,7 +217,7 @@ export function useSeatingArrange({
     refuse,
     clearRefusal,
     overlaps,
-    write: writer.write,
+    write,
     move: (row: ListRow, at: [number, number]) => {
       setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
       step(row.item, { xCm: at[0], yCm: at[1] });
