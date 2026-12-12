@@ -362,6 +362,71 @@ final class KitchenChangesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCompanionRemovedWhileALaterCopyIsMadeIsNotNamedOnItsChangesPage(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+        $this->give();
+        $this->records($chidi, ['sesame', 'milk']);
+        self::mockTime(new DateTimeImmutable('2026-10-04T09:00:00+00:00'));
+
+        $this->giveWhile(function () use ($bisi, $ngozi): void {
+            $guest = self::em()->find(Guest::class, Uuid::fromString($bisi)) ?? self::fail('no guest');
+            $new = self::service(GuestRules::class)->guest('Bisi Adewale', null, null, ['Ngozi Eze']);
+            self::service(GuestEditor::class)->edit($guest, EntityTag::of($guest->getVersion()), $new, [$ngozi], $this->managedOwner(), false);
+        });
+
+        self::assertStringContainsString('<li>New allergy: Milk (Chidi Okonkwo)</li>', $this->handed, 'the PDF handed over is the sheet as read');
+        $sheet = $this->sheets()[1];
+        self::assertSame([$bisi, $ngozi], self::peopleIn($sheet));
+        self::assertStringNotContainsString($chidi, Json\encode($sheet));
+        self::assertStringNotContainsString('Chidi', Json\encode($sheet));
+        $html = $this->copyHtml($this->copyIds()[1]);
+        self::assertStringContainsString('<li>New allergy: Milk (1 guest)</li>', $html);
+        self::assertStringNotContainsString('Chidi', $html);
+    }
+
+    #[Test]
+    public function aCompanionRemovedWhileACopyIsMadeWithoutGuestsManageIsNotInIt(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+        $directory = self::service(WithholdingMembershipDirectory::class);
+        $directory->withhold(Permission::GuestsManage);
+
+        $this->giveWhile(function () use ($bisi, $ngozi, $directory): void {
+            $directory->restore();
+            $guest = self::em()->find(Guest::class, Uuid::fromString($bisi)) ?? self::fail('no guest');
+            $new = self::service(GuestRules::class)->guest('Bisi Adewale', null, null, ['Ngozi Eze']);
+            self::service(GuestEditor::class)->edit($guest, EntityTag::of($guest->getVersion()), $new, [$ngozi], $this->managedOwner(), false);
+        });
+
+        $sheet = $this->sheets()[0];
+        self::assertNull($sheet['allergic'] ?? null, 'a recorder without guests.manage keeps people, not names');
+        $people = Type\vec(Type\shape(['id' => Type\string()], true))->coerce($sheet['people'] ?? null);
+        self::assertSame(Vec\sort([$bisi, $ngozi]), Vec\sort(Vec\map($people, static fn (array $one): string => $one['id'])));
+        self::assertStringNotContainsString($chidi, Json\encode($sheet));
+        self::assertSame(3, $sheet['coming']);
+    }
+
+    #[Test]
+    public function theSweepTakesNobodyOutOfASchemaNotYetMigrated(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo']]);
+        $chidi = $this->personId('Chidi Okonkwo');
+        $this->allergic([$chidi => 'sesame']);
+        $this->give();
+        $connection = self::service(Connection::class);
+        $connection->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $chidi]);
+        $connection->executeStatement('ALTER TABLE guests DROP COLUMN erased_at');
+
+        self::assertSame('Nothing taken out: the schema is not migrated.', $this->forgetGone());
+        self::assertStringContainsString($chidi, Json\encode($this->sheets()));
+    }
+
+    #[Test]
     public function theCountLineOnThePdfPutsAColonAfterTheDishAsTheWebDoes(): void
     {
         $line = self::service(TranslatorInterface::class)->trans('kitchen_sheet.changes.count', ['dish' => 'Pepper soup', 'old' => 50, 'new' => 52], 'messages', 'en');

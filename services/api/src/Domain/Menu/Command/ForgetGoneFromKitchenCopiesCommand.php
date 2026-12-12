@@ -7,6 +7,7 @@ namespace App\Domain\Menu\Command;
 use App\Repository\KitchenCopyRepository;
 use Doctrine\DBAL\Connection;
 use Psl\Str;
+use Psl\Type;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -23,8 +24,8 @@ final readonly class ForgetGoneFromKitchenCopiesCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        if (null === $this->connection->fetchOne("SELECT to_regclass('kitchen_copies')")) {
-            $io->writeln('No kitchen copies yet: the schema is not migrated.');
+        if (!$this->migrated()) {
+            $io->writeln('Nothing taken out: the schema is not migrated.');
 
             return Command::SUCCESS;
         }
@@ -32,5 +33,15 @@ final readonly class ForgetGoneFromKitchenCopiesCommand
         $io->writeln(Str\format('Took the people gone from their event out of %d kitchen copies.', $this->kitchenCopyRepository->forgetEveryoneGone()));
 
         return Command::SUCCESS;
+    }
+
+    /** The server starts before a local or QA stack migrates, so each table and column the sweep reads must already be there. */
+    private function migrated(): bool
+    {
+        return 1 === Type\int()->coerce($this->connection->fetchOne(<<<'SQL'
+            SELECT (to_regclass('kitchen_copies') IS NOT NULL
+               AND EXISTS (SELECT 1 FROM information_schema.columns
+                            WHERE table_schema = current_schema() AND table_name = 'guests' AND column_name = 'erased_at'))::int
+            SQL));
     }
 }
