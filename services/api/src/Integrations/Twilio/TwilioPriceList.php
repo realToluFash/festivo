@@ -18,8 +18,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /** Twilio's Pricing API, Messaging Countries: `base_price` is the list price and `current_price` the account's own after its discounts, which is never read (sc-148721). */
 final readonly class TwilioPriceList implements SmsPriceListInterface
 {
-    private const int TIMEOUT_SECONDS = 3;
-
     /** Twilio's code for a country its list does not have; any other 404 is a wrong address, not an answer. */
     private const int NOT_FOUND = 20404;
 
@@ -32,13 +30,13 @@ final readonly class TwilioPriceList implements SmsPriceListInterface
     ) {
     }
 
-    public function microDollarsPerSegment(string $country): ?int
+    public function microDollarsPerSegment(string $country, int $seconds): ?int
     {
         try {
             $response = $this->http->request('GET', Str\trim_right($this->apiBase, '/') . '/v1/Messaging/Countries/' . \rawurlencode($country), [
                 'auth_basic' => [$this->keySid, $this->keySecret],
-                'timeout' => self::TIMEOUT_SECONDS,
-                'max_duration' => self::TIMEOUT_SECONDS,
+                'timeout' => $seconds,
+                'max_duration' => $seconds,
             ]);
             $status = $response->getStatusCode();
             $body = $response->toArray(false);

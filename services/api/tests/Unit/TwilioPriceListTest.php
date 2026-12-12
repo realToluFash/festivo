@@ -24,9 +24,10 @@ final class TwilioPriceListTest extends TestCase
             ['carrier' => 'Optus', 'prices' => [['number_type' => 'mobile', 'base_price' => '0.0515', 'current_price' => '0.0515']]],
         ]);
 
-        self::assertSame(60_000, self::listOf($answer)->microDollarsPerSegment('AU'));
+        self::assertSame(60_000, self::listOf($answer)->microDollarsPerSegment('AU', 3));
         self::assertSame('https://pricing.twilio.com/v1/Messaging/Countries/AU', $answer->getRequestUrl());
         self::assertContains('Authorization: Basic ' . \base64_encode('SKevents:key-secret'), $answer->getRequestOptions()['headers']);
+        self::assertEquals(3, $answer->getRequestOptions()['max_duration']);
     }
 
     #[Test]
@@ -34,7 +35,7 @@ final class TwilioPriceListTest extends TestCase
     {
         $answer = self::listing([['carrier' => 'NTT', 'prices' => [['number_type' => 'mobile', 'base_price' => '0.0750', 'current_price' => '0.0200']]]]);
 
-        self::assertSame(75_000, self::listOf($answer)->microDollarsPerSegment('JP'));
+        self::assertSame(75_000, self::listOf($answer)->microDollarsPerSegment('JP', 3));
     }
 
     #[Test]
@@ -42,14 +43,14 @@ final class TwilioPriceListTest extends TestCase
     {
         $answer = self::listing([['carrier' => 'NTT', 'prices' => [['number_type' => 'mobile', 'base_price' => '0.0630', 'current_price' => '0.0630']]]]);
 
-        self::assertSame(63_000, self::listOf($answer)->microDollarsPerSegment('JP'));
+        self::assertSame(63_000, self::listOf($answer)->microDollarsPerSegment('JP', 3));
     }
 
     #[Test]
     public function aCountryTwilioListsWithNoPriceOrDoesNotListHasNone(): void
     {
-        self::assertNull(self::listOf(self::listing([]))->microDollarsPerSegment('CU'));
-        self::assertNull(self::listOf(new MockResponse('{"code":20404,"message":"The requested resource was not found","status":404}', ['http_code' => 404]))->microDollarsPerSegment('CU'));
+        self::assertNull(self::listOf(self::listing([]))->microDollarsPerSegment('CU', 3));
+        self::assertNull(self::listOf(new MockResponse('{"code":20404,"message":"The requested resource was not found","status":404}', ['http_code' => 404]))->microDollarsPerSegment('CU', 3));
     }
 
     #[Test]
@@ -63,7 +64,7 @@ final class TwilioPriceListTest extends TestCase
     {
         $this->expectException(PriceListUnreadable::class);
 
-        self::listOf(new MockResponse($body, ['http_code' => $status]))->microDollarsPerSegment('AU');
+        self::listOf(new MockResponse($body, ['http_code' => $status]))->microDollarsPerSegment('AU', 3);
     }
 
     #[Test]
@@ -71,7 +72,7 @@ final class TwilioPriceListTest extends TestCase
     {
         $this->expectException(PriceListUnreadable::class);
 
-        self::listOf(new MockResponse('', ['error' => 'Connection timed out']))->microDollarsPerSegment('AU');
+        self::listOf(new MockResponse('', ['error' => 'Connection timed out']))->microDollarsPerSegment('AU', 3);
     }
 
     /** @param list<array<string, mixed>> $carriers */

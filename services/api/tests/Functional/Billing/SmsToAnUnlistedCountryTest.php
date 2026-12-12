@@ -110,6 +110,7 @@ final class SmsToAnUnlistedCountryTest extends FunctionalTestCase
         $this->twilio->prices['AU'] = 126_000;
         self::assertSame(20, $this->price('AU'));
         self::assertCount(3, $this->twilio->reads);
+        self::assertSame([3, 1, 1], $this->twilio->waits, 'a kept price is worth little waiting');
     }
 
     #[Test]

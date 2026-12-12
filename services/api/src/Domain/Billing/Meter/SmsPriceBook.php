@@ -21,6 +21,11 @@ final readonly class SmsPriceBook
 {
     public const int FRESH_HOURS = 24;
 
+    private const int FIRST_READ_SECONDS = 3;
+
+    /** A last price stands in for an answer, so little is worth waiting for. */
+    private const int READ_AGAIN_SECONDS = 1;
+
     public function __construct(
         private SmsPriceListInterface $smsPriceList,
         private Connection $connection,
@@ -39,7 +44,7 @@ final readonly class SmsPriceBook
         }
 
         try {
-            $read = $this->smsPriceList->microDollarsPerSegment($country);
+            $read = $this->smsPriceList->microDollarsPerSegment($country, null === ($kept['microDollars'] ?? null) ? self::FIRST_READ_SECONDS : self::READ_AGAIN_SECONDS);
         } catch (PriceListUnreadable $unreadable) {
             $this->logger->warning('The SMS price list could not be read.', ['country' => $country, 'reason' => $unreadable->getMessage(), 'lastRead' => $kept['readAt'] ?? null]);
 

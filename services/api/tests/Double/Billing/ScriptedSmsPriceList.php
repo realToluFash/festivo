@@ -17,11 +17,15 @@ final class ScriptedSmsPriceList implements SmsPriceListInterface
     /** @var list<string> */
     public array $reads = [];
 
+    /** @var list<int> how long each read was given */
+    public array $waits = [];
+
     public bool $down = false;
 
-    public function microDollarsPerSegment(string $country): ?int
+    public function microDollarsPerSegment(string $country, int $seconds): ?int
     {
         $this->reads[] = $country;
+        $this->waits[] = $seconds;
 
         if ($this->down || !Iter\contains_key($this->prices, $country)) {
             throw new PriceListUnreadable('It answered 500.');
