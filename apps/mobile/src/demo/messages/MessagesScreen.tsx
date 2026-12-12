@@ -5,6 +5,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,7 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
-import { phoneOnItsSide } from '../../kit/keyboard.ts';
+import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
@@ -1257,6 +1258,7 @@ function PhoneConversation({
   const reduced = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const stream = useRef<ScrollViewInstance>(null);
+  const page = useRef<ScrollViewInstance>(null);
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
   const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
   const { moved } = place;
@@ -1268,28 +1270,44 @@ function PhoneConversation({
       {parts.right}
     </View>
   );
-  const view = useRef<{
-    content: number;
-    height: number;
-    held: number | null;
-    head: number;
-    kept: boolean;
-  }>({
+  const view = useRef<{ content: number; height: number; held: number | null }>({
     content: 0,
     height: 0,
     held: null,
+  });
+  const pageView = useRef({
+    on: false,
+    footFirst: false,
+    content: 0,
+    height: 0,
     head: 0,
+    footAt: 0,
     kept: false,
   });
   const toEnd = parts.align === 'end';
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370).
   const headFixed = parts.head != null && !keysUp;
-  // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with it (sc-31556, #153893).
-  const sideways = parts.head != null && keysUp && phoneOnItsSide({ phone: true, width, height });
+  // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with
+  // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
+  const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
+  const draft = talk.m.draft;
+  const footRefused = draft != null && (draft.over.length > 0 || draft.toRefused?.at === 'send');
+  const { subjectRef } = talk;
+  const settlePage = useCallback(() => {
+    const { on, footFirst, content, height, footAt, kept } = pageView.current;
+    if (!on || kept || height === 0) return;
+    stream.current?.scrollTo({ y: 0, animated: false });
+    if (footFirst || subjectRef.current?.isFocused() === true)
+      page.current?.scrollTo({
+        y: Math.min(footAt, Math.max(content - height, 0)),
+        animated: false,
+      });
+    else page.current?.scrollToEnd({ animated: false });
+  }, [subjectRef]);
   const settle = useCallback(() => {
-    const { content, height, held, kept } = view.current;
-    if (kept) return;
+    const { content, height, held } = view.current;
+    if (pageView.current.on) return;
     if (held == null || height === 0) stream.current?.scrollToEnd({ animated: false });
     else
       stream.current?.scrollTo({
@@ -1305,12 +1323,18 @@ function PhoneConversation({
     [settle, toEnd],
   );
 
+  useLayoutEffect(() => {
+    pageView.current.on = sideways;
+    pageView.current.footFirst = footRefused;
+    pageView.current.kept = false;
+    settlePage();
+  }, [sideways, footRefused, settlePage]);
+
   useEffect(() => {
-    view.current.kept = false;
     if (!sideways) return;
     toHeadRef.current = () => {
-      view.current.kept = true;
-      stream.current?.scrollTo({ y: view.current.head, animated: !reduced });
+      pageView.current.kept = true;
+      page.current?.scrollTo({ y: pageView.current.head, animated: !reduced });
     };
 
     return () => {
@@ -1376,58 +1400,68 @@ function PhoneConversation({
       )}
       {parts.under != null && <View style={styles.phoneUnder}>{parts.under}</View>}
       <ScrollView
-        ref={stream}
+        ref={page}
         style={styles.fill}
-        contentContainerStyle={
-          sideways
-            ? styles.page
-            : [styles.streamBody, parts.align === 'end' ? styles.toFoot : styles.toTop]
-        }
+        contentContainerStyle={sideways ? styles.page : styles.fill}
+        scrollEnabled={sideways}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          if (sideways) view.current.kept = true;
+          pageView.current.kept = true;
         }}
         onLayout={(event) => {
-          view.current.height = event.nativeEvent.layout.height;
-          if (toEnd || sideways) settle();
+          pageView.current.height = event.nativeEvent.layout.height;
+          settlePage();
         }}
         onContentSizeChange={(_, height) => {
-          view.current.content = height;
-          if (toEnd || sideways) settle();
+          pageView.current.content = height;
+          settlePage();
         }}
       >
-        {sideways ? (
-          <>
-            <View style={[styles.streamBody, parts.align === 'end' ? styles.toFoot : styles.toTop]}>
-              <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
-              <View
-                onLayout={(event) => {
-                  view.current.head = event.nativeEvent.layout.y;
-                }}
-              >
-                {parts.head}
-              </View>
+        <ScrollView
+          ref={stream}
+          style={sideways ? styles.wholeStream : styles.fill}
+          scrollEnabled={!sideways}
+          contentContainerStyle={[
+            styles.streamBody,
+            parts.align === 'end' ? styles.toFoot : styles.toTop,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          onLayout={(event) => {
+            view.current.height = event.nativeEvent.layout.height;
+            if (toEnd) settle();
+          }}
+          onContentSizeChange={(_, height) => {
+            view.current.content = height;
+            if (toEnd) settle();
+          }}
+        >
+          <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+          {parts.head != null && !headFixed && (
+            <View
+              onLayout={(event) => {
+                pageView.current.head = event.nativeEvent.layout.y;
+              }}
+            >
+              {parts.head}
             </View>
-            {parts.foot != null && <View style={styles.footBar}>{parts.foot}</View>}
-          </>
-        ) : (
-          <>
-            <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
-            {parts.head != null && !headFixed && parts.head}
-          </>
+          )}
+        </ScrollView>
+        {parts.foot != null && (
+          <View
+            style={
+              keysUp
+                ? styles.footBar
+                : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }]
+            }
+            onLayout={(event) => {
+              pageView.current.footAt = event.nativeEvent.layout.y;
+              settlePage();
+            }}
+          >
+            {parts.foot}
+          </View>
         )}
       </ScrollView>
-      {parts.foot != null && !sideways && (
-        <View
-          style={
-            keysUp
-              ? styles.footBar
-              : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }]
-          }
-        >
-          {parts.foot}
-        </View>
-      )}
     </KeysClear>
   );
 }
@@ -1577,6 +1611,7 @@ const styles = StyleSheet.create({
   },
   toFoot: { justifyContent: 'flex-end' },
   page: { flexGrow: 1 },
+  wholeStream: { flexGrow: 1, flexShrink: 0 },
   toTop: { justifyContent: 'flex-start' },
   footBar: {
     paddingVertical: tokens.spaceMd,
