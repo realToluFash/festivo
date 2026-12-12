@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useRef } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -8,12 +8,13 @@ import { keepFocusIn } from '../dialogFocus.ts';
 import { LayersContext } from '../layers.ts';
 import { type DemoWalk, SAMPLE_CURRENCIES, sampleSend } from './createOrg.ts';
 import { ManagedBanner } from './managed.tsx';
+import { NotAvailableWalk } from './NotAvailableWalk.tsx';
 import { SAMPLE } from './rules.ts';
 import { TermsReady } from './TermsReady.tsx';
 import { termsModeOf, termsNameOf } from './termsAtFounding.ts';
 import '../components/createWalk.css';
 
-/** The product's walk on the demo's sample: its countries and its send, or sc-563's refusal in its place; with `?terms=`, step 3 is sc-150522's, drawn alone. */
+/** The product's walk on the demo's sample: its countries and its send, or sc-563's refusal in its place; with `?terms=`, step 3 is sc-150522's, and on Nigeria step 2 is sc-150613's, each drawn alone. */
 export function CreateWalk({
   start,
   onClose,
@@ -26,9 +27,20 @@ export function CreateWalk({
   const { host } = useContext(LayersContext);
   const [params] = useSearchParams();
   const terms = termsModeOf(params.get('terms'));
+  const [handed, setHanded] = useState<DemoWalk | null>(null);
 
   if (start.managed === true)
     return host == null ? null : createPortal(<Managed onClose={onClose} />, host);
+
+  if (start.notAvailable != null && handed == null)
+    return (
+      <NotAvailableWalk
+        start={start}
+        opening={start.notAvailable}
+        onClose={onClose}
+        onHand={setHanded}
+      />
+    );
 
   if (terms != null && start.step === 3)
     return (
@@ -42,7 +54,7 @@ export function CreateWalk({
 
   return (
     <ProductWalk
-      start={start}
+      start={handed ?? start}
       email={SAMPLE.email}
       currencies={SAMPLE_CURRENCIES}
       terms={null}

@@ -141,3 +141,62 @@ describe('General refuses a change to Nigeria (sc-150613)', () => {
     expect(await within(dialog).findByRole('button', { name: 'Saving…' })).toBeDefined();
   });
 });
+
+describe('Where is it based? refuses Nigeria at a desk (sc-150613)', () => {
+  async function walk(state: string): Promise<HTMLElement> {
+    open(`/demo/events?create=${state}`);
+
+    return screen.findByRole('dialog', { name: 'Create an organisation' }, WAIT);
+  }
+
+  it('puts the line under Search countries, which it describes', SLOW, async () => {
+    const panel = await walk('country-not-available');
+    const search = within(panel).getByRole('searchbox', { name: 'Search countries' });
+    const line = within(panel).getByRole('alert');
+
+    expect(line.textContent).toBe(LINE);
+    expect(search.getAttribute('aria-describedby')).toBe(line.id);
+    expect(search.parentElement?.nextElementSibling).toBe(line);
+    expect(within(panel).getByText('Nigerian Naira (NGN)', { selector: 'dd' })).toBeDefined();
+  });
+
+  it('stays on step 2 on Continue and puts focus on Search countries', SLOW, async () => {
+    const panel = await walk('country-not-available');
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Continue' }));
+
+    expect(within(panel).getByRole('heading', { name: 'Where is it based?' })).toBeDefined();
+    expect(document.activeElement).toBe(within(panel).getByRole('searchbox'));
+    expect(screen.queryByRole('heading', { name: 'Ready to create it?' })).toBeNull();
+  });
+
+  it(
+    'opens on Nigeria from an English (Nigeria) browser, the line not announced',
+    SLOW,
+    async () => {
+      const panel = await walk('country-not-available-device');
+
+      expect(within(panel).getByText(LINE).getAttribute('role')).toBeNull();
+      expect(within(panel).queryByRole('alert')).toBeNull();
+    },
+  );
+
+  it('takes the line away for another country and goes on to step 3', SLOW, async () => {
+    const panel = await walk('country-not-available');
+
+    const portugal = within(panel).getAllByRole('option', { name: /^Portugal/ })[0];
+    if (portugal == null) throw new Error('No Portugal in the list');
+    fireEvent.click(portugal);
+    expect(within(panel).queryByText(LINE)).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByRole('heading', { name: 'Ready to create it?' }, WAIT)).toBeDefined();
+  });
+
+  it('comes back from an older app’s refusal with focus on Search countries', SLOW, async () => {
+    const panel = await walk('country-not-available-refused');
+
+    expect(within(panel).getByRole('alert').textContent).toBe(LINE);
+    await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole('searchbox')));
+  });
+});
