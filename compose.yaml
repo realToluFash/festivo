@@ -370,81 +370,37 @@ services:
       AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-test}
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-test}
-      PERSISTENCE: 1
+      # The buckets, from infra/storage/ready.d/buckets.sh, which LocalStack runs on every start.
+      BUCKET_PRIVATE: ${STORAGE_BUCKET_PRIVATE:-soirely-private}
+      BUCKET_PUBLIC: ${STORAGE_BUCKET_PUBLIC:-soirely-public}
+      # The api's own default, so the bucket and the api never admit different origins.
+      CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       # Checked, so a URL signed for one host and sent to another is refused here as it is on S3 (sc-1055).
       S3_SKIP_SIGNATURE_VALIDATION: 0
     ports:
       - '${STORAGE_PORT:-4566}:4566'
     volumes:
-      - storage-data:/var/lib/localstack
+      - ./infra/storage/ready.d:/etc/localstack/init/ready.d:ro
     healthcheck:
       # Accepts "available" (ready, unused) and "running" (ready, used). Matching
       # only the first reports a working stack as unhealthy the moment anything
-      # touches it.
+      # touches it. The second check holds the store unhealthy until the buckets exist, and
+      # a hook that failed (state ERROR) still completes, so it is refused by name.
       test:
         - CMD-SHELL
         - >-
           curl -sf http://localhost:4566/_localstack/health | grep -qE
           '"s3": ?"(available|running)"'
+          && curl -sf http://localhost:4566/_localstack/init/ready | grep -qE
+          '"completed": ?true'
+          && ! curl -sf http://localhost:4566/_localstack/init/ready | grep -qE
+          '"state": ?"ERROR"'
       interval: 60s
       timeout: 5s
       retries: 3
       start_period: 60s
       start_interval: 2s
     restart: unless-stopped
-
-  # Creates the buckets and exits. Re-run after changing them:
-  #   docker compose up storage-init
-  storage-init:
-    image: amazon/aws-cli:2.22.0
-    depends_on:
-      storage:
-        condition: service_healthy
-    environment:
-      BUCKET_PRIVATE: ${STORAGE_BUCKET_PRIVATE:-soirely-private}
-      BUCKET_PUBLIC: ${STORAGE_BUCKET_PUBLIC:-soirely-public}
-      AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-test}
-      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-test}
-      AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
-      # The api's own default, so the bucket and the api never admit different origins.
-      CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
-    entrypoint:
-      - sh
-      - -c
-      - |
-        E=http://storage:4566
-        aws --endpoint-url $$E s3 mb s3://$${BUCKET_PRIVATE} 2>/dev/null || true
-        aws --endpoint-url $$E s3 mb s3://$${BUCKET_PUBLIC} 2>/dev/null || true
-
-        # Deny anonymous reads on the private bucket EXPLICITLY. Relying on a
-        # default is how a local environment ends up more permissive than
-        # production, and the difference stays invisible until something
-        # private turns out to be readable by anybody holding the URL.
-        aws --endpoint-url $$E s3api put-public-access-block \
-          --bucket $${BUCKET_PRIVATE} \
-          --public-access-block-configuration \
-          BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
-
-        # A cover photo's original carries its EXIF and GPS until the API
-        # re-encodes and deletes it. One a closed tab never confirmed or
-        # cancelled is deleted after a day (sc-3590).
-        aws --endpoint-url $$E s3api put-bucket-lifecycle-configuration \
-          --bucket $${BUCKET_PRIVATE} --lifecycle-configuration \
-          '{"Rules":[{"ID":"event-cover-uploads","Status":"Enabled","Filter":{"Prefix":"event_cover/"},"Expiration":{"Days":1}}]}'
-
-        # The web client PUTs a cover straight to the private bucket, so the
-        # store must answer that preflight for the web origin alone. A
-        # deployed store needs the same rule (docs/architecture/sessions.md).
-        aws --endpoint-url $$E s3api put-bucket-cors --bucket $${BUCKET_PRIVATE} --cors-configuration \
-          '{"CORSRules":[{"AllowedOrigins":["'$${CORS_WEB_ORIGIN}'"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"]}]}'
-
-        # The public bucket is public on purpose: an invitation page is read by
-        # a guest with no account and no credentials.
-        aws --endpoint-url $$E s3api put-bucket-policy --bucket $${BUCKET_PUBLIC} --policy \
-          '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::'$${BUCKET_PUBLIC}'/*"}]}'
-
-        echo "buckets ready"
-    restart: 'no'
 
   # The web client.
   #
@@ -603,7 +559,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  storage-data:
   postgres-data:
   redis-data:
   mercure-data:

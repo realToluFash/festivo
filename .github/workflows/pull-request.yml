@@ -250,11 +250,6 @@ jobs:
         # mocked store cannot catch it.
         run: docker compose up -d --wait postgres redis storage render
 
-      - name: Create the buckets
-        # A one-shot that exits. Without it the store is up and empty, and
-        # every upload fails on a bucket that does not exist.
-        run: docker compose up storage-init
-
       # Built from scratch, the image spends most of two minutes compiling PHP
       # extensions that change only when the Dockerfile does. The key follows
       # the two files that decide the layers; a miss falls back to the newest

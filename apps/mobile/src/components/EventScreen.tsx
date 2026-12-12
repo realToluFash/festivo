@@ -751,6 +751,7 @@ export function EventScreen({
         <EventSeating
           key={event.id}
           event={event}
+          phase={phase}
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}

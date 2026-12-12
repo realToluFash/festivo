@@ -6042,7 +6042,16 @@
     "notDeletedOffline": "Nada foi eliminado. Verifique a ligação e tente novamente.",
     "savedNotLoaded": "Não foi possível carregar os seus públicos guardados.",
     "guestsNotLoaded": "Não foi possível carregar os convidados.",
-    "checkConnection": "Verifique a ligação e tente novamente."
+    "checkConnection": "Verifique a ligação e tente novamente.",
+    "invite": {
+      "title": "Convite",
+      "soirelysOwn": "Palavras da Soirely, no idioma de cada convidado e com a ligação própria",
+      "sentWhenLive": "Convite enviado quando {{name}} publicou o evento e escolheu Enviar convites.",
+      "noteFrom": "Uma nota de {{hosts}}",
+      "nowInvited_one": "{{count, number}} convidado está agora Com convite, pela mensagem da Soirely.",
+      "nowInvited_many": "{{count, number}} de convidados estão agora Com convite, pela mensagem da Soirely.",
+      "nowInvited_other": "{{count, number}} convidados estão agora Com convite, pela mensagem da Soirely."
+    }
   },
   "eventBudget": {
     "liveMark": "Em direto",
@@ -6686,7 +6695,31 @@
     "seatChosenBy": "{{name}}, lugar {{seat, number}}, escolha de {{by}}",
     "joinedPlan": "{{name}} entrou no plano.",
     "leftPlan": "{{name}} saiu do plano.",
-    "changesNeedConnection": "É preciso ligação para alterar as mesas."
+    "changesNeedConnection": "É preciso ligação para alterar as mesas.",
+    "layouts": {
+      "startFrom": "Começar a partir de uma disposição",
+      "line": "O plano copia a sala da disposição. Ainda ninguém está sentado.",
+      "legend": "Disposições da sua organização",
+      "use": "Usar esta disposição",
+      "choose": "Escolha uma disposição.",
+      "none": "Ainda não há nenhuma disposição guardada.",
+      "noneLine": "Uma disposição guarda-se na página Mesas de um evento, num computador.",
+      "deleted": "Essa disposição foi eliminada. Escolha outra.",
+      "failed": "Não foi possível carregar as disposições da sua organização.",
+      "notStarted": "O plano não foi criado. Tente novamente.",
+      "conflict": "Este evento já tem um plano, por isso uma disposição só pode criar um plano vazio. Para recomeçar, elimine o plano em Definições da sala.",
+      "chooseToSee": "Escolha uma disposição para ver a sua sala.",
+      "used": "O plano está pronto, copiado de {{name}}. Ainda ninguém está sentado.",
+      "size": "{{width}} × {{roomLength}}",
+      "tables_one": "1 mesa",
+      "tables_other": "{{count, number}} mesas",
+      "tables_many": "{{count, number}} de mesas",
+      "seats_one": "1 lugar",
+      "seats_other": "{{count, number}} lugares",
+      "seats_many": "{{count, number}} de lugares",
+      "counts": "{{tables}} · {{seats}}",
+      "label": "{{name}}, {{width}} por {{roomLength}}, {{tables}}, {{seats}}"
+    }
   },
   "seatingPrint": {
     "print": "Imprimir",
