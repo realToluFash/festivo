@@ -2215,6 +2215,21 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     },
   );
 
+  it.each([
+    ['app/lost-two-factor.tsx', 'async function submit(', 'setRefused(null);'],
+    ['src/components/OrganisationOwnership.tsx', 'function checked(', 'setRefusal(null);'],
+    ['src/components/SecurityPassword.tsx', 'async function proceed(', 'setCodeRefusal(null);'],
+    ['src/components/SecurityTwoFactor.tsx', 'async function turnOn(', 'setRefusal(null);'],
+  ])('%s drops the last refusal before a check names its field (sc-149434)', (file, send, drop) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+    const body = text.slice(text.indexOf(send));
+    const check = body.slice(0, body.indexOf('focusChecked('));
+
+    expect(text).toContain(send);
+    expect(check).not.toContain('\n  }\n');
+    expect(check).toContain(drop);
+  });
+
   it('tells a note outside AnswerInView, and one whose answer is gone, from one brought in', () => {
     const said = 'words={said}';
 

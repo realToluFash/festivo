@@ -774,6 +774,7 @@ function Codes({
 
     const found = recoveryCodeProblems(fields, typed, wording.fromWhatsApp);
     setErrors(Object.fromEntries(Object.entries(found).map(([field, key]) => [field, t(key)])));
+    setRefused(null);
     const first = fields.find((field) => found[field] != null);
 
     if (first != null) {
