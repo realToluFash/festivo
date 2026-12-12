@@ -2352,7 +2352,8 @@ async function ios(args) {
     devices.push(udid);
   }
   withOnScreenKeys();
-  run('open', ['-a', 'Simulator'], { optional: true });
+  // Xcode 27 ships no Simulator.app; its devices show in DeviceHub, which `open -a` cannot name.
+  if (!usesDeviceHub(xcodeVersion())) run('open', ['-a', 'Simulator'], { optional: true });
 
   for (const command of iosExpoGoStops(args, devices)) run('xcrun', command, { optional: true });
   const metro = await startBundler(root, process.env, args);

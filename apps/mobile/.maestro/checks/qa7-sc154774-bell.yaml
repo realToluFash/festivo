@@ -1,0 +1,13 @@
+# sc-154774 qa7: after both prunes, the bell's badge and list still load on the phone.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible:
+      id: 'home\.openSettings'
+    timeout: 40000
+- takeScreenshot: 01-home-badge
+- tapOn: 'Notifica.*, .*'
+- extendedWaitUntil: { visible: { id: 'notifications.markAllRead' }, timeout: 15000 }
+- takeScreenshot: 02-bell-list
+- extendedWaitUntil: { visible: 'QA sc154774 item', timeout: 30000 }
+- takeScreenshot: 03-bell-list-loaded
