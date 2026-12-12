@@ -502,8 +502,8 @@ describe('every field carries the caret colour', () => {
     fieldDefaults(os),
     passwordProps(os, false),
     passwordProps(os, true),
-    codeProps(os, false),
-    codeProps(os, true),
+    codeProps(os, false, false),
+    codeProps(os, true, false),
   ];
 
   it('in the defaults, the password field and the code field, on both platforms', () => {
@@ -556,7 +556,7 @@ describe('the password field reveals', () => {
 
 describe('a code field offers the keyboard its code needs', () => {
   it('digits only, for a code that can only be digits', () => {
-    expect(codeProps('ios', false).keyboardType).toBe('number-pad');
+    expect(codeProps('ios', false, false).keyboardType).toBe('number-pad');
   });
 
   it("the docked keyboard's figures on an iPad, whose number pad floats and loses the tap beside it (sc-149434)", () => {
@@ -565,8 +565,8 @@ describe('a code field offers the keyboard its code needs', () => {
   });
 
   it('letters and the hyphen, for a field that also takes a recovery code', () => {
-    expect(codeProps('ios', true).keyboardType).toBe('default');
-    expect(codeProps('ios', true).autoCapitalize).toBe('none');
+    expect(codeProps('ios', true, false).keyboardType).toBe('default');
+    expect(codeProps('ios', true, false).autoCapitalize).toBe('none');
   });
 });
 

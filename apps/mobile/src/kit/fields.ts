@@ -86,7 +86,7 @@ export function passwordProps(os: string, revealed: boolean) {
 }
 
 /** A one-time code, never corrected. A recovery code has letters and a hyphen, so a field that takes one gets the full keyboard. On an iPad the number pad floats, and iPadOS spends a tap beside it closing it, so the code takes the docked keyboard's figures instead (sc-149434). */
-export function codeProps(os: string, takesRecoveryCode: boolean, pad = false) {
+export function codeProps(os: string, takesRecoveryCode: boolean, pad: boolean) {
   return {
     ...fieldDefaults(os),
     keyboardType: takesRecoveryCode ? 'default' : pad ? 'numbers-and-punctuation' : 'number-pad',
