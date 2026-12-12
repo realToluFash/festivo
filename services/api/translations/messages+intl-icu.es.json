@@ -952,7 +952,7 @@
     "audit.what.organisation.contract_set_up": "Configuró el contrato Enterprise de {target}",
     "cue_texts.text": "{host}: {name}, le toca aprox. {time}: {title} ({place}). Ver: {link}",
     "cue_texts.text_no_place": "{host}: {name}, le toca aprox. {time}: {title}. Ver: {link}",
-    "cue_texts.later": "{host}: {name}, {title} is now about {time}. Your cues: {link}",
+    "cue_texts.later": "{host}: {name}, {title} pasa a ser aprox. {time}. Sus turnos: {link}",
     "audit.what.organisation.billing_join_chosen": "Eligió que {target} se una a una cuenta de facturación compartida",
     "audit.what.organisation.billing_account_join_chosen": "Eligió que otra organización se uniera a la cuenta de facturación de {target}",
     "audit.what.organisation.billing_join_cancelled": "Canceló que {target} se uniera a una cuenta de facturación compartida",
