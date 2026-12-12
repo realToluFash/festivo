@@ -34,6 +34,7 @@ final class SeatingRaceTest extends FunctionalTestCase
             $elsewhere->executeStatement('DELETE FROM scheduled_notifications WHERE id IN (' . $notifications . ')', $ids);
             $elsewhere->executeStatement('DELETE FROM audit_entries WHERE actor_id = ? OR subject_id IN (?, ?, ?)', [$made['userId'], $made['userId'], $made['organisationId'], $made['eventId']]);
             $elsewhere->executeStatement('DELETE FROM organisations WHERE id = ?', [$made['organisationId']]);
+            $elsewhere->executeStatement('DELETE FROM billing_accounts WHERE contact_email IN (SELECT address FROM email_addresses WHERE user_id = ?)', [$made['userId']]);
             $elsewhere->executeStatement('DELETE FROM users WHERE id = ?', [$made['userId']]);
         }
         self::$made = [];

@@ -43,6 +43,7 @@ final class GuestListMemoryTest extends FunctionalTestCase
             $elsewhere->executeStatement('DELETE FROM audit_entries WHERE actor_id = ? OR subject_id IN (?, ?, ?) OR subject_id IN (SELECT id FROM guests WHERE event_id = ?)', [$made['userId'], $made['userId'], $made['organisationId'], $made['eventId'], $made['eventId']]);
             $elsewhere->executeStatement("DELETE FROM scheduled_notifications WHERE audience->'conditions'->>'address' IN (SELECT address FROM email_addresses WHERE user_id = ?)", [$made['userId']]);
             $elsewhere->executeStatement('DELETE FROM organisations WHERE id = ?', [$made['organisationId']]);
+            $elsewhere->executeStatement('DELETE FROM billing_accounts WHERE contact_email IN (SELECT address FROM email_addresses WHERE user_id = ?)', [$made['userId']]);
             $elsewhere->executeStatement('DELETE FROM users WHERE id = ?', [$made['userId']]);
             $elsewhere->executeStatement("DELETE FROM scheduled_notifications WHERE audience->'conditions'->>'address' = ?", [$made['address']]);
         }
