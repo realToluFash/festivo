@@ -10,7 +10,6 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
-use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\RunOfShow\EventLinks;
@@ -30,7 +29,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use LogicException;
-use Psl\Dict;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -43,15 +41,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final readonly class CueTextNotice implements NotificationTypeInterface
 {
     public const string NAME = 'run_of_show.cue_soon';
-
-    private const string ELLIPSIS = '…';
-
-    /** What a shortened field drops before its ellipsis, so a cut never reads "Cibeles,…". */
-    private const string CUT_AT = " \t\n\r,;:-–—";
-
-    private const string PLAIN_ELLIPSIS = '...';
-
-    private const int FIRST_ROUND_KEEPS = 10;
 
     public function __construct(
         private ScheduleItemRepository $scheduleItemRepository,
@@ -154,7 +143,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         $host = $event->getOrganisation()->getName();
         $name = Type\string()->coerce($payload['name']);
         $zone = new DateTimeZone($event->getTimeZone());
-        $time = $this->time(ExpectedStarts::roundedDown(new DateTimeImmutable(Type\string()->coerce($payload['startsAt'])), $zone), $zone, $locale);
+        $time = self::time(ExpectedStarts::roundedDown(new DateTimeImmutable(Type\string()->coerce($payload['startsAt'])), $zone), $zone, $locale);
         $url = Str\trim_right($this->webOrigin, '/') . '/c/' . $this->eventLinks->tokenOf($link);
 
         if (NotificationChannel::WhatsApp === $channel) {
@@ -172,30 +161,16 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         return new RenderedNotification('', $this->sms($host, $name, $item->getTitle(), $item->getPlace(), $time, $url, $locale, $number), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…", then the name, the place and the host, which says who the text is from. A first round keeps each to its first 10 characters; only a text still over cuts them shorter, in the same order. A text that would otherwise go as GSM-7 ends them in "..." instead, since "…" would make the whole text Unicode. A cut no shorter than its field whole is not made. */
+    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, then the name, the place and the host, which says who the text is from (CueSmsFit). */
     public function sms(string $host, string $name, string $title, ?string $place, string $time, string $url, string $locale, string $number): string
     {
         $from = $this->smsSenders->to($number);
-        $shown = ['title' => PlainPunctuation::of($title), 'place' => null === $place ? null : PlainPunctuation::of($place), 'host' => PlainPunctuation::of($host), 'name' => PlainPunctuation::of($name)];
-        $text = fn (array $shown): string => $this->smsNoticeText->ended($this->words($shown['host'], $shown['name'], $shown['title'], $shown['place'], $time, $url, $locale), $locale, $from, true, $url);
-        $ellipsis = SmsSegmentCounter::count($text($shown))->unicode ? self::ELLIPSIS : self::PLAIN_ELLIPSIS;
 
-        $whole = $shown;
-        $kept = Dict\map($whole, static fn (?string $field): int => Str\length($field ?? ''));
-
-        foreach ([self::FIRST_ROUND_KEEPS, 1] as $floor) {
-            foreach (['title', 'name', 'place', 'host'] as $field) {
-                for ($length = $kept[$field] - 1; $length >= $floor && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$length) {
-                    $cut = Str\trim_right(Str\slice($whole[$field] ?? '', 0, Type\uint()->coerce($length)), self::CUT_AT) . $ellipsis;
-                    if (Str\length($cut) < Str\length($whole[$field] ?? '')) {
-                        $shown[$field] = $cut;
-                        $kept[$field] = $length;
-                    }
-                }
-            }
-        }
-
-        return $text($shown);
+        return CueSmsFit::within(
+            ['title' => PlainPunctuation::of($title), 'place' => null === $place ? null : PlainPunctuation::of($place), 'host' => PlainPunctuation::of($host), 'name' => PlainPunctuation::of($name)],
+            ['title', 'name', 'place', 'host'],
+            fn (array $shown): string => $this->smsNoticeText->ended($this->words($shown['host'] ?? '', $shown['name'] ?? '', $shown['title'] ?? '', $shown['place'], $time, $url, $locale), $locale, $from, true, $url),
+        );
     }
 
     private function words(string $host, string $name, string $title, ?string $place, string $time, string $url, string $locale): string
@@ -211,7 +186,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface
     }
 
     /** In the event's time zone, formatted for the language (CLDR). */
-    private function time(DateTimeImmutable $at, DateTimeZone $zone, string $locale): string
+    public static function time(DateTimeImmutable $at, DateTimeZone $zone, string $locale): string
     {
         $dates = SupportedLocales::dates($locale);
         $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, TwoDigitHour::best($dates, 'HHmm', 'HH:mm'));

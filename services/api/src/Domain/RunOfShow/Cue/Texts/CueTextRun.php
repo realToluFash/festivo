@@ -12,6 +12,7 @@ use App\Domain\RunOfShow\Cue\OwnerName;
 use App\Entity\CueText;
 use App\Entity\CueTextNumber;
 use App\Entity\ScheduleItem;
+use App\Enum\CueCorrection;
 use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationDeliveryStatus;
@@ -20,6 +21,8 @@ use App\Repository\CueTextNumberRepository;
 use App\Repository\CueTextRepository;
 use App\Repository\ScheduleItemRepository;
 use App\Repository\VerificationChallengeRepository;
+use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -27,7 +30,7 @@ use Psl\Type;
 use Psr\Clock\ClockInterface;
 
 /**
- * Every minute (sc-14611): each text due goes, each one a cue no longer needs is given back, a cue that came to the name later is set aside, and every number with nothing left to text for is erased. A text is due when its cue's expected start, as it stands then, is 10 minutes away; none goes while another of the owner's cues is running.
+ * Every minute (sc-14611): each text due goes, and each correction due (sc-14700), each one a cue no longer needs is given back, a cue that came to the name later is set aside, and every number with nothing left to text for is erased. A text is due when its cue's expected start, as it stands then, is 10 minutes away; none goes while another of the owner's cues is running.
  */
 final readonly class CueTextRun
 {
@@ -176,6 +179,10 @@ final readonly class CueTextRun
             $changed = true;
         }
 
+        foreach ($texts as $text) {
+            $changed = $this->correct($text, $number, $byItem, $running, $name, $now) || $changed;
+        }
+
         foreach ($cues as $cue) {
             if ($cue['running'] || isset($known[$cue['item']->getId()->toRfc4122()])) {
                 continue;
@@ -192,6 +199,53 @@ final readonly class CueTextRun
         }
 
         return ['sent' => $sent, 'erased' => false];
+    }
+
+    /**
+     * A correction due (sc-14700) goes once none of the owner's cues is running, and is dropped once its own cue has started, been skipped or left the name. One queued and still held for credits goes no later than its cue's expected start; one the outbox cancelled as no longer due is the cue's to fall due again.
+     *
+     * @param array<string, array{item: ScheduleItem, startsAt: DateTimeImmutable, running: bool}> $byItem
+     */
+    private function correct(CueText $text, CueTextNumber $number, array $byItem, bool $running, string $name, DateTimeImmutable $now): bool
+    {
+        $correction = $text->getCorrection();
+
+        if (CueCorrection::Due !== $correction && CueCorrection::Queued !== $correction) {
+            return false;
+        }
+
+        $item = $text->getItem();
+        $cue = null === $item ? null : $byItem[$item->getId()->toRfc4122()] ?? null;
+
+        if (CueCorrection::Queued === $correction && $this->cueTextQueue->correctionCancelled($text)) {
+            $text->reopenCorrection(CueCorrections::LATER_MINUTES * 60);
+
+            return true;
+        }
+
+        if (CueCorrection::Queued === $correction) {
+            $this->cueTextQueue->sendBy($text, null === $cue || $cue['running'] ? $now->modify('-1 second') : $cue['startsAt']);
+
+            return false;
+        }
+
+        if (null === $cue || $cue['running']) {
+            $text->correct(CueCorrection::Dropped);
+
+            return true;
+        }
+
+        if ($running) {
+            return false;
+        }
+
+        if ($this->cueTextQueue->correct($text, $number, $cue['item'], $name, $cue['startsAt'], $now)) {
+            $text->correct(CueCorrection::Queued);
+        } else {
+            $this->entityManager->refresh($text);
+        }
+
+        return true;
     }
 
     /** A cue that came to the owner's name after texts were turned on: set aside now, or named as having no credits; one already too close gets none. */
@@ -220,12 +274,13 @@ final readonly class CueTextRun
         return isset(OwnerName::namesOn($this->scheduleItemRepository->findOnEvent($link->getEvent()))[$link->getKey()]);
     }
 
-    /** Once a text before a cue is handed over and charged, its delivery keeps no number. */
+    /** Once a text before a cue, or its correction, is handed over and charged, its delivery keeps no number. */
     private function forgetSentNumbers(): void
     {
         $this->connection->executeStatement(
-            'UPDATE notification_deliveries SET address = NULL WHERE type = :type AND address IS NOT NULL AND usage_reservation_id IS NULL AND status <> :pending',
-            ['type' => CueTextNotice::NAME, 'pending' => NotificationDeliveryStatus::Pending->value],
+            'UPDATE notification_deliveries SET address = NULL WHERE type IN (:types) AND address IS NOT NULL AND usage_reservation_id IS NULL AND status <> :pending',
+            ['types' => [CueTextNotice::NAME, CueCorrectionNotice::NAME], 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['types' => ArrayParameterType::STRING],
         );
     }
 }

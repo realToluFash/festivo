@@ -952,6 +952,7 @@
     "audit.what.organisation.contract_set_up": "Configurou o contrato Enterprise de {target}",
     "cue_texts.text": "{host}: {name}, é a sua vez, aprox. {time}: {title} ({place}). Ver: {link}",
     "cue_texts.text_no_place": "{host}: {name}, é a sua vez, aprox. {time}: {title}. Ver: {link}",
+    "cue_texts.later": "{host}: {name}, {title} passa para aprox. {time}. Os seus turnos: {link}",
     "audit.what.organisation.billing_join_chosen": "Escolheu que {target} se junte a uma conta de faturação partilhada",
     "audit.what.organisation.billing_account_join_chosen": "Escolheu que outra organização se junte à conta de faturação de {target}",
     "audit.what.organisation.billing_join_cancelled": "Cancelou a adesão de {target} a uma conta de faturação partilhada",
