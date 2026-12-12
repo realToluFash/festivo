@@ -343,6 +343,14 @@ export function ownAnswer(
   return last?.byGuest === true ? { with: last.with, plates: last.plates ?? [] } : null;
 }
 
+/** Whether what they answered has run out since and become something else: by item, as Bring after moves it to a plate the answer never named. */
+function replacedSince(order: ServiceOrderRead | null, item: string): boolean {
+  const all = order?.replacements ?? [];
+  const own = all.find((one) => one.item === item);
+
+  return own != null && all.some((one) => one.item === own.with && one.at > own.at);
+}
+
 /** As the API rules it: every plate the answer changed is still there, at To serve and on no tray. */
 function canChange(order: ServiceOrderRead | null, changed: readonly string[]): boolean {
   const theirs = order == null ? [] : [order, ...order.owed];
@@ -383,7 +391,7 @@ export function seatAsks(
 
       const own = ownAnswer(guest.order, item.key);
       const ask = item.asks?.find((one) => one.guestId === guestId && one.ended === 'answered');
-      if (own == null || ask == null) return [];
+      if (own == null || ask == null || replacedSince(guest.order, item.key)) return [];
       const changeable = item.state === 'runOut' && canChange(guest.order, own.plates);
       if (course.course.id !== table.courseId && !changeable) return [];
 

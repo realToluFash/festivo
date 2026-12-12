@@ -862,6 +862,37 @@ describe('asked at the table, on Next (sc-59426)', () => {
       ]);
     });
 
+    it.each([
+      ['on the same plate', ['owed']],
+      ['on the plate Bring after moved it to', ['after']],
+      ['as without, which took the plate away', []],
+    ])('lists no answer once what they chose ran out and was replaced %s', (_, plates) => {
+      const later = {
+        item: 'beef',
+        with: plates.length === 0 ? null : 'fish',
+        withName: plates.length === 0 ? null : 'Grilled fish',
+        at: '2027-03-06T19:25:00Z',
+        by: ME,
+        byGuest: false,
+        plates,
+      };
+      const left = plates.map((id) => ({ ...owed(), id }));
+      const read = (at: string) =>
+        main(served({ owed: left, replacements: [...answered(), { ...later, at }] }), 'answered');
+      const back = (one: ReturnType<typeof main>) => ({
+        ...one,
+        items: one.items.map((item) =>
+          item.key === 'chicken' ? { ...item, state: 'ready' as const } : item,
+        ),
+      });
+
+      expect(at(floor([read(later.at)]))).toEqual([]);
+      expect(at(floor([back(read(later.at))]))).toEqual([]);
+      expect(at(floor([back(read('2027-03-06T19:05:00Z'))]))).toMatchObject([
+        { answer: { with: 'beef', changeable: false } },
+      ]);
+    });
+
     it('offers no change to an answer from an earlier run-out once the item has run out again', () => {
       const seated = order('a1', 'toServe', { owed: [owed()], replacements: answered() });
       const again = asked([table('Table 2', [guest('a', 1, seated)])], {
