@@ -508,7 +508,7 @@ final readonly class SeatingPaper
     /** The height each half of the paper leaves a card's name, centred in it, as the design measures it rather than the card a millimetre shorter: clear of the made line, in as many 12 pt lines as it takes beside "Page n of m", at the foot of the bottom half, and so by as much at the fold, which also clears **Fold**. */
     private static function cardNameRoom(Paper $paper, string $foot, string $page): float
     {
-        $width = static fn (string $run): float => InstrumentSans::regular($run, 12);
+        $width = static fn (string $run): float => InstrumentSans::regular($run, 12, InstrumentSans::HANGUL);
         $lines = LineBreaks::count($foot, self::across($paper) - $width($page) - self::GAP_PT, $width);
         $end = Math\maxva(self::CARD_FOLD_WORD_PT, self::CARD_MADE_BOTTOM_PT + self::FOOT_LINE_PT * $lines);
 
@@ -524,7 +524,7 @@ final readonly class SeatingPaper
         $sizes = Str\length($name) > 14 ? Vec\drop($sizes, 1) : $sizes;
 
         foreach ($sizes as $size) {
-            $lines = LineBreaks::count($name, $across, static fn (string $run): float => InstrumentSans::width($run, $size) * PlanKey::BOLD);
+            $lines = LineBreaks::count($name, $across, static fn (string $run): float => InstrumentSans::bold($run, $size));
 
             if ((($lines - 1) * $line + 1) * $size <= $room) {
                 return $size;
