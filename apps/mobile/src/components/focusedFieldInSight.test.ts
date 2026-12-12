@@ -483,6 +483,7 @@ describe('a swipe down the list once it has come to rest, on an iPhone SE (sc-15
     swipe();
     fieldTyped();
     expect(listedIn).not.toHaveBeenCalled();
+    expect(brought).not.toHaveBeenCalled();
 
     fieldListed(box, first, false);
     expect(listedIn).toHaveBeenCalledOnce();
