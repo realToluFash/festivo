@@ -239,7 +239,7 @@ final class OnboardingGateTest extends ApiTestCase
         $body = $this->call('PATCH', '/api/auth/complete-profile', [
             'name' => '  Folake Adeyemi ',
             'organisationName' => 'Ìrè Events',
-            'countryCode' => 'NG',
+            'countryCode' => 'GB',
             'timezone' => 'Africa/Lagos',
         ]);
 
@@ -267,7 +267,7 @@ final class OnboardingGateTest extends ApiTestCase
         $this->verify($user);
         $this->signIn($user);
 
-        $body = $this->call('PATCH', '/api/auth/complete-profile', ['name' => '   ', 'organisationName' => ' ', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $body = $this->call('PATCH', '/api/auth/complete-profile', ['name' => '   ', 'organisationName' => ' ', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertSame(422, $this->client->getResponse()->getStatusCode());
         self::assertSame(
@@ -277,6 +277,25 @@ final class OnboardingGateTest extends ApiTestCase
 
         self::service(EntityManagerInterface::class)->clear();
         self::assertSame([], self::service(MembershipRepository::class)->findActiveFor($user));
+    }
+
+    #[Test]
+    public function nigeriaIsRefusedAndNeitherTheNameNorTheOrganisationIsSaved(): void
+    {
+        $user = $this->registered('lagos@example.com');
+        $this->verify($user);
+        $this->signIn($user);
+
+        $body = $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Folake Adeyemi', 'organisationName' => 'Ìrè Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+
+        self::assertSame(422, $this->client->getResponse()->getStatusCode());
+        $violations = Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']);
+        self::assertSame(['countryCode'], \array_column($violations, 'propertyPath'));
+        self::assertSame('Soirely isn’t available in Nigeria.', $violations[0]['message']);
+
+        self::service(EntityManagerInterface::class)->clear();
+        self::assertSame([], self::service(MembershipRepository::class)->findActiveFor($user));
+        self::assertNotSame('Folake Adeyemi', Type\instance_of(User::class)->coerce(self::em()->find(User::class, $user->getId()))->getName());
     }
 
     /** An invited account joins the inviting organisation, so it is not asked for one. */
@@ -320,7 +339,7 @@ final class OnboardingGateTest extends ApiTestCase
         $body = $this->call('PATCH', '/api/auth/complete-profile', [
             'name' => 'Folake Adeyemi',
             'organisationName' => 'Ìrè Events',
-            'countryCode' => 'NG',
+            'countryCode' => 'GB',
             'timezone' => 'Africa/Lagos',
             'phoneCountryCode' => 'NG',
             'phoneNumber' => '0803 555 0142',
@@ -349,7 +368,7 @@ final class OnboardingGateTest extends ApiTestCase
         $body = $this->call('PATCH', '/api/auth/complete-profile', [
             'name' => ' ',
             'organisationName' => 'Ìrè Events',
-            'countryCode' => 'NG',
+            'countryCode' => 'GB',
             'timezone' => 'Africa/Lagos',
             'phoneCountryCode' => 'NG',
             'phoneNumber' => '803 55',

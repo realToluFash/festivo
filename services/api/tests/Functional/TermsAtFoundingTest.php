@@ -64,7 +64,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user = $this->onboarded('founder@example.com');
         $before = new DateTimeImmutable('-1 second');
 
-        $body = $this->call('POST', '/api/orgs', ['name' => 'Lagos Supper Club', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $body = $this->call('POST', '/api/orgs', ['name' => 'Lagos Supper Club', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(201);
         $acceptance = $this->acceptanceIn(Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']));
@@ -83,7 +83,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
         self::em()->flush();
 
-        $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Ada Okeke', 'organisationName' => 'Okafor Family', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseIsSuccessful();
         $organisation = self::em()->getRepository(Organisation::class)->findOneBy(['name' => 'Okafor Family']) ?? self::fail('not founded');
@@ -99,7 +99,7 @@ final class TermsAtFoundingTest extends ApiTestCase
     {
         $user = $this->onboarded('early@example.com');
 
-        $body = $this->call('POST', '/api/orgs', ['name' => 'Early Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $body = $this->call('POST', '/api/orgs', ['name' => 'Early Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(201);
         $created = Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']);
@@ -117,7 +117,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $this->client->disableReboot();
 
         foreach (['None' => null, 'Older' => '2026-06-01'] as $name => $shown) {
-            $body = $this->call('POST', '/api/orgs', ['name' => $name . ' Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => $shown], $user);
+            $body = $this->call('POST', '/api/orgs', ['name' => $name . ' Events', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => $shown], $user);
 
             self::assertResponseStatusCodeSame(201);
             self::assertNull(Type\dict(Type\string(), Type\mixed())->coerce($body['organisation'])['termsAcceptance'] ?? null, $name);
@@ -131,7 +131,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $user = $this->onboarded('blank@example.com');
         $accepted = $this->acceptedCount();
 
-        $this->call('POST', '/api/orgs', ['name' => '  ', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
+        $this->call('POST', '/api/orgs', ['name' => '  ', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos', 'termsAccepted' => self::EFFECTIVE_ON], $user);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame($accepted, $this->acceptedCount());

@@ -35,6 +35,7 @@
     "validation.contact_address_invalid": "Isso não parece um endereço de e-mail. Confirme que tem um @ e um domínio.",
     "validation.contact_address_required": "Indique um e-mail de contacto.",
     "validation.country_invalid": "Escolha um país.",
+    "validation.country_not_released": "Soirely isn’t available in Nigeria.",
     "validation.currency_invalid": "Escolha uma moeda.",
     "validation.email_invalid": "Isso não parece um endereço de e-mail. Confirme que tem um @ e um domínio.",
     "validation.invalid_shape": "Este campo não aceita esse valor. Verifique-o e tente novamente.",
