@@ -46,6 +46,8 @@ import type { OneGuest } from './messagesTo.ts';
 import { chipWords } from './messagesTo.ts';
 import { OnEscape, TickChip } from './MessagesCompose.tsx';
 import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
+import { useFooterWords } from './useFooterWords.ts';
+import { WholeWords } from './WholeWords.tsx';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
 import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
@@ -313,6 +315,7 @@ function NoteBox({
   onSend: () => void;
   onPreview: () => void;
 }) {
+  const words = useFooterWords();
   const noteId = useId();
   const hintId = useId();
   const wrongId = useId();
@@ -374,10 +377,10 @@ function NoteBox({
       )}
       {held ? (
         <p id={hintId} className="mg-tell-hint">
-          {invite.wa == null ? IW.noteHint : MW.noteHint}
+          {invite.wa == null ? words.noteHint : MW.noteHint}
         </p>
       ) : (
-        <div className="mg-tools">
+        <div className="mg-tools" lang={words.lang}>
           <button
             type="button"
             className="desk-text mg-preview-tool"
@@ -387,10 +390,10 @@ function NoteBox({
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
-            {MW.preview}
+            {words.preview}
           </button>
           <span id={hintId} className="mg-goes-page">
-            {invite.wa == null ? IW.noteHint : MW.noteHint}
+            <WholeWords text={invite.wa == null ? words.noteHint : MW.noteHint} />
           </span>
           <button
             type="submit"

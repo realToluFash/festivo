@@ -10,6 +10,7 @@ import type {
   PlateStage,
   SentBackReason,
 } from './serviceStages.ts';
+import type { TapRefusal } from './serviceTaps.ts';
 
 /** A course's service read (sc-4005), as much of it as Floor reads. */
 export interface ServicePlateRead {
@@ -730,5 +731,26 @@ export function withCourse(floor: FloorRead, read: ServiceCourseRead): FloorRead
   return {
     ...floor,
     courses: floor.courses.map((one) => (one.course.id === read.course.id ? read : one)),
+  };
+}
+
+/** The menu's names for what a Not sent line speaks of, so no line shows an item's key: null where the item has no name, as a chef's choice. */
+export function notSentNames(
+  refusal: TapRefusal,
+  floor: FloorRead,
+): { item: string | null; instead: string | null; guest: ServiceGuestRead | null } {
+  const items = floor.courses.flatMap((one) => one.items);
+  const nameOf = (key: string) => items.find((one) => one.key === key)?.name ?? null;
+  const guests = [...(floor.tables ?? []), ...floor.courses.flatMap((one) => one.tables)].flatMap(
+    (table) => table.guests,
+  );
+
+  return {
+    item: 'item' in refusal ? nameOf(refusal.item) : null,
+    instead:
+      refusal.kind === 'replaced' && refusal.instead != null
+        ? (refusal.instead.name ?? nameOf(refusal.instead.key))
+        : null,
+    guest: 'guestId' in refusal ? (guests.find((one) => one.id === refusal.guestId) ?? null) : null,
   };
 }

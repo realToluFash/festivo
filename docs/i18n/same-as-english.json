@@ -227,6 +227,8 @@
     "web:today.notifications",
     "web:seating.countTables_one",
     "web:seating.countTables_other",
+    "web:seating.layouts.tables_one",
+    "web:seating.layouts.tables_other",
     "web:seating.colours.rose",
     "web:personalisation.scheme.violet",
     "web:personalisation.scheme.cobalt",

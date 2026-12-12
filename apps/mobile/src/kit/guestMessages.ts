@@ -25,10 +25,8 @@ import {
   smsFailureLine,
   byGuest,
   conditionKey,
-  eventFormat,
   untoldKeys,
   type Who,
-  wallDayNumber,
   whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -266,10 +264,14 @@ export function plainWords(t: TFunction, wire: string): string {
     .join('');
 }
 
+/** A conversation's name: Invitation for Soirely's invitation, else the subject, else the start of the words. */
 export function messageTitle(
   t: TFunction,
-  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'>,
+  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'> &
+    Partial<Pick<GuestMessageSummary, 'kind'>>,
 ): string {
+  if (message.kind === 'invitation') return t('eventMessages.invite.title');
+
   const subject = plainWords(t, message.subject?.trim() ?? '');
 
   return subject === '' ? shortTitle(plainWords(t, message.firstLine)) : subject;
@@ -388,19 +390,6 @@ export function rowLine(
     toWords(t, first),
     row.sending ? t('eventMessages.reachedSoFar', counts) : t('eventMessages.reached', counts),
   ].join(' · ');
-}
-
-/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
-export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
-  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
-  const shape: Intl.DateTimeFormatOptions =
-    days <= 0
-      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
-      : days < 7
-        ? { weekday: 'short' }
-        : { month: 'short', day: 'numeric' };
-
-  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {

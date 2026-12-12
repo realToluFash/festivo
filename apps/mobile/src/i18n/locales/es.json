@@ -222,7 +222,7 @@
     "emailBlank": "Introduzca su dirección de correo electrónico.",
     "emailShape": "Eso no parece una dirección de correo electrónico. Compruebe que tiene una @ y un dominio.",
     "countryBlank": "Elija un país.",
-    "countryNotReleased": "Soirely isn’t available in this country.",
+    "countryNotReleased": "Soirely no está disponible en este país.",
     "invalid": "Datos no válidos"
   },
   "oauth": {
@@ -4085,6 +4085,14 @@
         "preparing": "{{item}} está ahora «En preparación».",
         "runOut": "{{item}} está ahora «Agotado»."
       },
+      "replaced": {
+        "notOn": "No puesto {{item}}, {{who}}: el responsable de sala sirvió {{instead}} en su lugar, así que no se envió.",
+        "bringAfter": "Llevar después {{item}}, {{who}}: el responsable de sala sirvió {{instead}} en su lugar, así que no se envió."
+      },
+      "replacedWithout": {
+        "notOn": "No puesto {{item}}, {{who}}: el responsable de sala lo sirvió sin {{item}}, así que no se envió.",
+        "bringAfter": "Llevar después {{item}}, {{who}}: el responsable de sala lo sirvió sin {{item}}, así que no se envió."
+      },
       "trayNotYours": "Ahora esta bandeja es de {{name}}.",
       "undoExpired_one": "Ya no se puede deshacer: ha pasado {{count, number}} minuto.",
       "undoExpired_other": "Ya no se puede deshacer: han pasado {{count, number}} minutos.",
@@ -6021,7 +6029,16 @@
     "notDeletedOffline": "No se ha eliminado. Compruebe su conexión e inténtelo de nuevo.",
     "savedNotLoaded": "No se han podido cargar sus públicos guardados.",
     "guestsNotLoaded": "No se han podido cargar los invitados.",
-    "checkConnection": "Compruebe su conexión e inténtelo de nuevo."
+    "checkConnection": "Compruebe su conexión e inténtelo de nuevo.",
+    "invite": {
+      "title": "Invitación",
+      "soirelysOwn": "Las palabras de Soirely, en el idioma de cada invitado y con su propio enlace",
+      "sentWhenLive": "Invitación enviada cuando {{name}} publicó el evento y eligió Enviarlas.",
+      "noteFrom": "Una nota de {{hosts}}",
+      "nowInvited_one": "{{count, number}} invitado consta ya Con invitación, por el mensaje de Soirely.",
+      "nowInvited_many": "{{count, number}} de invitados constan ya Con invitación, por el mensaje de Soirely.",
+      "nowInvited_other": "{{count, number}} invitados constan ya Con invitación, por el mensaje de Soirely."
+    }
   },
   "eventBudget": {
     "liveMark": "En directo",
@@ -6665,7 +6682,31 @@
     "seatChosenBy": "{{name}}, asiento {{seat, number}}, elección de {{by}}",
     "joinedPlan": "{{name}} ha entrado en el plano.",
     "leftPlan": "{{name}} ha salido del plano.",
-    "changesNeedConnection": "Para cambiar las mesas se necesita conexión."
+    "changesNeedConnection": "Para cambiar las mesas se necesita conexión.",
+    "layouts": {
+      "startFrom": "Empezar desde una distribución",
+      "line": "El plano copia la sala de la distribución. Todavía no se sienta a nadie.",
+      "legend": "Distribuciones de su organización",
+      "use": "Usar esta distribución",
+      "choose": "Elija una distribución.",
+      "none": "Aún no hay ninguna distribución guardada.",
+      "noneLine": "Una distribución se guarda desde la página Mesas de un evento, en un ordenador.",
+      "deleted": "Esa distribución se eliminó. Elija otra.",
+      "failed": "No se pudieron cargar las distribuciones de su organización.",
+      "notStarted": "No se creó el plano. Inténtelo de nuevo.",
+      "conflict": "Este evento ya tiene un plano, así que una distribución solo puede crear uno vacío. Para empezar de nuevo, elimine el plano en Configuración de la sala.",
+      "chooseToSee": "Elija una distribución para ver su sala.",
+      "used": "El plano está listo, copiado de {{name}}. Todavía no se sienta a nadie.",
+      "size": "{{width}} × {{roomLength}}",
+      "tables_one": "1 mesa",
+      "tables_other": "{{count, number}} mesas",
+      "tables_many": "{{count, number}} de mesas",
+      "seats_one": "1 asiento",
+      "seats_other": "{{count, number}} asientos",
+      "seats_many": "{{count, number}} de asientos",
+      "counts": "{{tables}} · {{seats}}",
+      "label": "{{name}}, {{width}} por {{roomLength}}, {{tables}}, {{seats}}"
+    }
   },
   "seatingPrint": {
     "print": "Imprimir",
