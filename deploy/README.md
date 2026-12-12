@@ -287,6 +287,7 @@ covers, and `app:prune-deletion-records` discards it then, every night. One unde
 | An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
 | An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
 | A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
+| A companion removed by editing their guest (sc-156285)             | `deletions/`      | `app:replay-deletions`      |
 | A guest erased on request or by retention (sc-30193, sc-30194)     | `guest-erasures/` | `app:replay-guest-erasures` |
 
 `app:replay-deletions` (sc-156088) leaves each thing as its latest entry says it stood. An

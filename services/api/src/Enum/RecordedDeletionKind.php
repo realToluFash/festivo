@@ -11,4 +11,5 @@ enum RecordedDeletionKind: string
     case Event = 'event';
     case Enquiry = 'enquiry';
     case Guest = 'guest';
+    case Companion = 'companion';
 }
