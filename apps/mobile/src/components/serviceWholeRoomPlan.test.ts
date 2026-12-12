@@ -72,9 +72,17 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(tab).toMatch(/ref=\{laterRef\}/u);
     expect(tab).toMatch(/ref=\{goRef\}/u);
     expect(source).toMatch(
-      /const to = pastPlanEnd\(drawn, from\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
+      /const to = pastPlanEnd\(drawnStops\(\), from\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
     );
-    expect(source).toMatch(/ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}/u);
+    expect(source).toMatch(
+      /ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}\s*onBlur=\{\(\) => setEndOpen\(false\)\}\s*focusable=\{endOpen\}/u,
+    );
+    expect(source).toMatch(/setEndOpen\(planEndOpen\(drawnStops\(\), key\)\);/u);
+    expect(source).toMatch(
+      /endClosing\.current = setTimeout\(\(\) => setEndOpen\(false\), STRAY_MS\);/u,
+    );
+    expect(source).toMatch(/planEnd: \{ height: 1, marginTop: -\(tokens\.spaceMd \+ 1\) \}/u);
+    expect(source).toMatch(/room: \{ gap: tokens\.spaceMd \}/u);
     expect(source.match(/\{planEnd\}\n {4}<\/View>/gu)).toHaveLength(2);
     for (const stop of ['give', 'team', 'go'])
       expect(alerts).toMatch(
@@ -85,11 +93,16 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       );
     expect(alerts).toMatch(/heard=\{heard\(`choose\.\$\{alert\.id\}`\)\}/u);
     expect(alerts).toMatch(
-      /const heard = \(key: string\) => \(\{ onBlur: \(\) => onBlur\(key\) \}\);/u,
+      /const heard = \(key: string\) => \(\{ onFocus: \(\) => onFocus\(key\), onBlur: \(\) => onBlur\(key\) \}\);/u,
     );
-    expect(source).toMatch(/tileRef=\{tileRef\}\s*onBlur=\{tileBlurred\}\s*onGo=/u);
     expect(source).toMatch(
-      /onPress=\{\(\) => onOpen\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,
+      /tileRef=\{tileRef\}\s*onFocus=\{tileFocused\}\s*onBlur=\{tileBlurred\}\s*onGo=/u,
+    );
+    expect(source).toMatch(
+      /onOpen=\{\(key\) => openPanel\(key\)\}\s*onFocus=\{tileFocused\}\s*onBlur=\{tileBlurred\}/u,
+    );
+    expect(source).toMatch(
+      /onPress=\{\(\) => onOpen\(table\.key\)\}\s*onFocus=\{\(\) => onFocus\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,
     );
   });
 

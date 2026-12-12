@@ -51,6 +51,13 @@ export function focusChain(
   return next;
 }
 
+/** Whether `PLAN_END` takes focus while `focused` holds it: only beside the plan's last stop, so an arrow key from any other stop, or from the tab bar, passes it by (lead, PR #6339). */
+export function planEndOpen(drawn: readonly string[], focused: string | null): boolean {
+  const end = drawn.indexOf(PLAN_END);
+
+  return end >= 1 && drawn[end - 1] === focused;
+}
+
 /** Where `PLAN_END` hands focus on: out, when it came from the stop before it, and otherwise back to that stop, as Shift-Tab from the way out arrives there. */
 export function pastPlanEnd(drawn: readonly string[], from: string | null): string | null {
   const end = drawn.indexOf(PLAN_END);

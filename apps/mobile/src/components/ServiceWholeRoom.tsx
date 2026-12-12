@@ -59,6 +59,7 @@ import {
   focusChain,
   intoPlan,
   pastPlanEnd,
+  planEndOpen,
   planStops,
   roomViews,
   topStops,
@@ -513,23 +514,36 @@ function Room({
   };
   useFocusChain([stops, intoPlan(pageTop, stops)], stopNode);
   const left = useRef<{ stop: string; at: number } | null>(null);
+  const [endOpen, setEndOpen] = useState(false);
+  const endClosing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(endClosing.current ?? undefined), []);
+  const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
+
+  function tileFocused(key: string): void {
+    clearTimeout(endClosing.current ?? undefined);
+    setEndOpen(planEndOpen(drawnStops(), key));
+  }
 
   function tileBlurred(key: string): void {
     left.current = { stop: key, at: Date.now() };
+    clearTimeout(endClosing.current ?? undefined);
+    endClosing.current = setTimeout(() => setEndOpen(false), STRAY_MS);
   }
 
   function planEndFocused(): void {
+    clearTimeout(endClosing.current ?? undefined);
     const from =
       left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
     left.current = null;
-    const drawn = stops.filter((stop) => stopNode(stop)?.isConnected === true);
-    const to = pastPlanEnd(drawn, from);
+    const to = pastPlanEnd(drawnStops(), from);
     if (to != null) moveKeysBack(stopNode(to));
   }
   const planEnd = Platform.OS === 'android' && stops.length > 0 && (
     <Pressable
       ref={tileRef(PLAN_END)}
       onFocus={planEndFocused}
+      onBlur={() => setEndOpen(false)}
+      focusable={endOpen}
       importantForAccessibility="no-hide-descendants"
       style={styles.planEnd}
       testID="room.plan.end"
@@ -594,6 +608,7 @@ function Room({
       open={open?.key ?? null}
       tileRef={tileRef}
       onOpen={(key) => openPanel(key)}
+      onFocus={tileFocused}
       onBlur={tileBlurred}
     />
   ) : (
@@ -637,6 +652,7 @@ function Room({
       tables={tables}
       read={read}
       tileRef={tileRef}
+      onFocus={tileFocused}
       onBlur={tileBlurred}
       onGo={(alert) =>
         openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
@@ -928,6 +944,7 @@ function Plan({
   open,
   tileRef,
   onOpen,
+  onFocus,
   onBlur,
 }: {
   read: FloorRead;
@@ -936,7 +953,8 @@ function Plan({
   open: string | null;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onOpen: (key: string) => void;
-  /** Heard so that `PLAN_END` knows Tab came from the plan's last stop (sc-146603). */
+  /** Heard so that `PLAN_END` takes focus only beside the plan's last stop, and knows Tab came from it (sc-146603). */
+  onFocus: (key: string) => void;
   onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
@@ -963,6 +981,7 @@ function Plan({
                     ref={tileRef(table.key)}
                     nativeID={tileId(table.key)}
                     onPress={() => onOpen(table.key)}
+                    onFocus={() => onFocus(table.key)}
                     onBlur={() => onBlur(table.key)}
                     accessibilityRole="button"
                     accessibilityLabel={tableSaid(t, table, request)}
@@ -1195,6 +1214,7 @@ function Alerts({
   tables,
   read,
   tileRef,
+  onFocus,
   onBlur,
   onGo,
   onGive,
@@ -1206,7 +1226,8 @@ function Alerts({
   tables: readonly FloorTable[];
   read: FloorRead;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
-  /** Heard from every button, so that `PLAN_END` knows Tab came from the last one (sc-146603). */
+  /** Heard from every button, so that `PLAN_END` takes focus only beside the last one, and knows Tab came from it (sc-146603). */
+  onFocus: (key: string) => void;
   onBlur: (key: string) => void;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
@@ -1214,7 +1235,7 @@ function Alerts({
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
-  const heard = (key: string) => ({ onBlur: () => onBlur(key) });
+  const heard = (key: string) => ({ onFocus: () => onFocus(key), onBlur: () => onBlur(key) });
   const nameOf = (key: string) => {
     const table = tables.find((one) => one.key === key);
 
@@ -1623,7 +1644,8 @@ const styles = StyleSheet.create({
   tight: { gap: 4 },
   wrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   start: { alignSelf: 'flex-start' },
-  planEnd: { height: 1 },
+  /** One point tall, and its margin takes back the room's gap above it, so the page ends where List's does (lead, PR #6339). */
+  planEnd: { height: 1, marginTop: -(tokens.spaceMd + 1) },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },
@@ -1778,7 +1800,7 @@ function ChooseButton({
 }: {
   alert: RunOutAlert;
   stopRef: (node: ViewInstance | null) => void;
-  heard: { onBlur: () => void };
+  heard: { onFocus: () => void; onBlur: () => void };
   onChoose: (alert: RunOutAlert, from: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();

@@ -9,6 +9,7 @@ import {
   focusChain,
   intoPlan,
   pastPlanEnd,
+  planEndOpen,
   planStops,
   roomViews,
   topStops,
@@ -104,18 +105,21 @@ function isBetter(from: Rect, now: Rect, to: Rect, back: boolean): boolean {
   return (back ? -by : by) < 0;
 }
 
-/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. A next named outside the page is traded for the view inside it that the ScrollView's search picks. */
+/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. A next named outside the page is traded for the view inside it that the ScrollView's search picks. A `closed` stop does not take focus, and a chain naming it goes on past it, as FocusFinder's user-specified search does. */
 function press(
   screen: { page: readonly string[]; at: ReadonlyMap<string, Rect>; outside: readonly string[] },
   next: ReadonlyMap<string, string>,
   from: string,
   back: boolean,
+  closed: ReadonlySet<string> = new Set(),
 ): string {
   const { page, at, outside } = screen;
-  const before = [...next].find(([, to]) => to === from)?.[0];
+  const along = (stop: string) =>
+    back ? [...next].find(([, to]) => to === stop)?.[0] : next.get(stop);
+  let named = along(from);
+  while (named != null && closed.has(named)) named = along(named);
   let answer: string;
-  if (!back && next.has(from)) answer = next.get(from)!;
-  else if (back && before != null) answer = before;
+  if (named != null) answer = named;
   else {
     const pointedAt = new Set(next.values());
     const chained = (stop: string) => next.has(stop) || pointedAt.has(stop);
@@ -126,14 +130,15 @@ function press(
         for (let on: string | undefined = stop; on != null; on = next.get(on)) sorted.push(on);
       }
     }
-    const on = sorted.indexOf(from);
-    answer = sorted[(on + (back ? sorted.length - 1 : 1)) % sorted.length]!;
+    const open = sorted.filter((stop) => stop === from || !closed.has(stop));
+    const on = open.indexOf(from);
+    answer = open[(on + (back ? open.length - 1 : 1)) % open.length]!;
   }
   if (!page.includes(from) || page.includes(answer)) return answer;
   const source = at.get(from)!;
   let found: string | undefined;
   for (const stop of page) {
-    if (stop === from) continue;
+    if (stop === from || closed.has(stop)) continue;
     const rect = at.get(stop)!;
     if (
       found == null ? isCandidate(source, rect, back) : isBetter(source, at.get(found)!, rect, back)
@@ -167,11 +172,61 @@ function walk(
   const seen = [from];
   for (let at = 0; at < presses; at += 1) {
     const was = seen.at(-1)!;
-    const landed = press({ ...screen, outside }, next, was, back);
-    seen.push(landed === PLAN_END ? pastPlanEnd(shown, HEARD.includes(was) ? was : null)! : landed);
+    const landed = press({ ...screen, outside }, next, was, back, closedFrom(shown, was));
+    seen.push(handedOn(shown, was, landed));
   }
 
   return seen;
+}
+
+/** `PLAN_END` is closed unless the plan's last stop holds focus, as the room has it. */
+function closedFrom(shown: readonly string[], focused: string): Set<string> {
+  return planEndOpen(shown, focused) ? new Set() : new Set([PLAN_END]);
+}
+
+/** A landing on `PLAN_END` is handed on at once, as the room does, by the last stop heard leaving. */
+function handedOn(shown: readonly string[], was: string, landed: string): string {
+  return landed === PLAN_END ? pastPlanEnd(shown, HEARD.includes(was) ? was : null)! : landed;
+}
+
+/** FocusFinder's search for Down or Up, a model and not the platform: the ScrollView searches the page first, and the tab bar, under the page and at its left, is found when nothing in the page is. A candidate in the beam beats one out of it, then the nearer by FocusFinder's weighted distance. */
+function arrow(
+  screen: { page: readonly string[]; at: ReadonlyMap<string, Rect> },
+  stops: readonly string[],
+  from: string,
+  down: boolean,
+  closed?: ReadonlySet<string>,
+): string {
+  const { page, at } = screen;
+  const foot = Math.max(...[...at.values()].map((rect) => rect.y + rect.h));
+  const tabs: Rect = { x: 0, y: foot + 40, w: 200, h: 60 };
+  const shown = stops.filter((stop) => page.includes(stop));
+  const shut = closed ?? closedFrom(shown, from);
+  const source = from === TAB_BAR ? tabs : at.get(from)!;
+  const ranked = page
+    .filter((stop) => stop !== from && !shut.has(stop))
+    .map((stop) => ({ stop, rect: at.get(stop)! }))
+    .filter(({ rect }) =>
+      down
+        ? (source.y < rect.y || source.y + source.h <= rect.y) &&
+          source.y + source.h < rect.y + rect.h
+        : (source.y + source.h > rect.y + rect.h || source.y >= rect.y + rect.h) &&
+          source.y > rect.y,
+    )
+    .map(({ stop, rect }) => {
+      const inBeam = rect.x < source.x + source.w && rect.x + rect.w > source.x;
+      const major = Math.max(
+        0,
+        down ? rect.y - (source.y + source.h) : source.y - (rect.y + rect.h),
+      );
+      const minor = rect.x + rect.w / 2 - (source.x + source.w / 2);
+
+      return { stop, rank: [inBeam ? 0 : 1, 13 * major * major + minor * minor] as const };
+    })
+    .sort((one, two) => one.rank[0] - two.rank[0] || one.rank[1] - two.rank[1]);
+  const landed = ranked[0]?.stop ?? (from === TAB_BAR ? from : TAB_BAR);
+
+  return handedOn(shown, from, landed);
 }
 
 const END_ROW: Place[] = [[PLAN_END, 0, 800]];
@@ -224,6 +279,8 @@ const ON_ITS_SIDE = drawn(
   ['Table 8', 'Table 12', ['go.3', 900, 140]],
   END_ROW,
 );
+
+const UPRIGHT_NONE = drawn(...UPRIGHT_TOP, END_ROW);
 
 const ONE_ABOVE_WIDE_LAST = drawn(
   ['view.going', 'view.plan', 'view.list'],
@@ -369,6 +426,32 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       TAB_BAR,
     ]);
     expect(walk(DOCKED, DOCKED_PLAN, PANEL_CLOSE, 1, true)).toEqual([PANEL_CLOSE, 'Table 12']);
+  });
+
+  it.each([
+    ['upright, no alerts', UPRIGHT_NONE, NONE, 'Table 10', 'Table 12'],
+    ['on its side, Alerts beside', ON_ITS_SIDE, PLAN, 'Table 8', 'go.3'],
+    ['on its side, the panel docked', DOCKED, DOCKED_PLAN, 'Table 6', 'Table 12'],
+  ])(
+    'leaves the arrow keys as the platform has them, passing the stop at the page’s end by, %s',
+    (_, screen, stops, bottomLeft, last) => {
+      expect(arrow(screen, stops, bottomLeft, true, new Set())).toBe(last);
+      expect(arrow(screen, stops, TAB_BAR, false, new Set())).toBe(last);
+
+      expect(arrow(screen, stops, bottomLeft, true)).toBe(TAB_BAR);
+      expect(arrow(screen, stops, TAB_BAR, false)).toBe(bottomLeft);
+      expect(arrow(screen, stops, last, false)).not.toBe(PLAN_END);
+    },
+  );
+
+  it('opens the stop at the page’s end to focus only while the plan’s last stop holds it', () => {
+    const stops = ['a', 'b', PLAN_END, 'exit'];
+
+    expect(planEndOpen(stops, 'b')).toBe(true);
+    expect(planEndOpen(stops, 'a')).toBe(false);
+    expect(planEndOpen(stops, 'exit')).toBe(false);
+    expect(planEndOpen(stops, null)).toBe(false);
+    expect(planEndOpen([PLAN_END, 'exit'], null)).toBe(false);
   });
 
   it('names each stop above the plan by its place, Back first', () => {
