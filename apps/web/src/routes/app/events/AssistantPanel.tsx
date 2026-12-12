@@ -1,4 +1,4 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, type OrganisationEvent } from '@soirely/api-client';
 import {
   type AnswerBlock,
   type AnswerLinkScope,
@@ -47,8 +47,37 @@ import './assistantPanel.css';
 /** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
 const OFF_CHECK_MS = 45_000;
 
-/** Every area is Explains only until its flow lands (sc-3992 to sc-3996, sc-108). */
+/** Every area is Explains only until its flow lands (sc-3993 to sc-3996, sc-108); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';
+const OVERVIEW_CONTEXT = 'overview';
+
+/** Overview's two questions, shown while the conversation is empty (sc-3992). */
+const OVERVIEW_CHIPS = ['assistant.summarise', 'assistant.whatsLate'] as const;
+
+/** Where an answer's link may go: an area the navigation shows, or All dates, which every event has (sc-3992). */
+type LinkArea = NavArea | 'dates';
+
+function linkPath(eventId: string, area: LinkArea): string {
+  return area === 'dates'
+    ? `/app/events/${encodeURIComponent(eventId)}/dates`
+    : eventAreaPath(eventId, area);
+}
+
+/** Overview reads its event in numbers, each resource only for whoever may read it (sc-3992); every other area the event and its guests. */
+function resourcesOf(event: OrganisationEvent, eventId: string, area: NavArea): string[] {
+  const at = `soirely://events/${eventId}`;
+
+  if (area !== 'overview') return [at, ...(canOn(event, 'guests.read') ? [`${at}/guests`] : [])];
+
+  return [
+    at,
+    ...(canOn(event, 'guests.read') ? [`${at}/guests/counts`] : []),
+    ...(canOn(event, 'seating.read') ? [`${at}/seating-numbers`] : []),
+    `${at}/timeline`,
+    ...(canOn(event, 'messages.read') ? [`${at}/messages/counts`] : []),
+    ...(canOn(event, 'budget.read') ? [`${at}/budget/totals`] : []),
+  ];
+}
 
 type Notice = 'busy' | 'busy429' | 'refused' | 'failed';
 
@@ -241,13 +270,10 @@ export function AssistantPanel({ area }: { area: NavArea }) {
       area={area}
       scope={{
         eventId: shared.eventId,
-        areas: shownAreas(event),
+        areas: [...shownAreas(event), 'dates'],
         origin: window.location.origin,
       }}
-      resources={[
-        `soirely://events/${shared.eventId}`,
-        ...(canOn(event, 'guests.read') ? [`soirely://events/${shared.eventId}/guests`] : []),
-      ]}
+      resources={resourcesOf(event, shared.eventId, area)}
     />
   );
 }
@@ -264,7 +290,7 @@ function Panel({
   userId: string;
   eventName: string;
   area: NavArea;
-  scope: AnswerLinkScope<NavArea>;
+  scope: AnswerLinkScope<LinkArea>;
   resources: readonly string[];
 }) {
   const { t, i18n } = useTranslation();
@@ -373,7 +399,7 @@ function Panel({
     setSpoken('');
     api
       .askAssistant(eventId, {
-        context: CONTEXT,
+        context: area === 'overview' ? OVERVIEW_CONTEXT : CONTEXT,
         messages: messagesOf(turns, question),
         resources,
         sessionId,
@@ -533,6 +559,22 @@ function Panel({
                 )}
               </div>
             )}
+            {empty && area === 'overview' && (
+              <div className="ap-chips">
+                {OVERVIEW_CHIPS.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="ap-chip"
+                    disabled={!online}
+                    onClick={() => ask(t(key))}
+                  >
+                    <Sparkle />
+                    {t(key)}
+                  </button>
+                ))}
+              </div>
+            )}
             <form
               className="ap-form"
               onSubmit={(submitted) => {
@@ -571,6 +613,25 @@ function Panel({
   );
 }
 
+/** The assistant's suggestion mark, as the chips of sc-3994 and sc-3995 carry it. */
+function Sparkle() {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3.5 13.9 9.1 19.5 11 13.9 12.9 12 18.5 10.1 12.9 4.5 11 10.1 9.1Z" />
+      <path d="M19 3v3.5M17.25 4.75h3.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function Question({ text }: { text: string }) {
   const { t } = useTranslation();
 
@@ -588,7 +649,7 @@ function TurnView({
   unseen,
 }: {
   turn: AssistantTurn;
-  scope: AnswerLinkScope<NavArea>;
+  scope: AnswerLinkScope<LinkArea>;
   unseen: string;
 }) {
   const { t } = useTranslation();
@@ -619,12 +680,12 @@ function TurnView({
 }
 
 interface Words {
-  scope: AnswerLinkScope<NavArea>;
+  scope: AnswerLinkScope<LinkArea>;
   names: Readonly<Record<string, string>>;
   unseen: string;
 }
 
-function BlockView({ block, ...words }: { block: AnswerBlock<NavArea> } & Words) {
+function BlockView({ block, ...words }: { block: AnswerBlock<LinkArea> } & Words) {
   if (block.kind === 'para')
     return (
       <p>
@@ -647,7 +708,7 @@ function BlockView({ block, ...words }: { block: AnswerBlock<NavArea> } & Words)
   );
 }
 
-function PartView({ part, scope, names, unseen }: { part: AnswerPart<NavArea> } & Words) {
+function PartView({ part, scope, names, unseen }: { part: AnswerPart<LinkArea> } & Words) {
   if (part.kind === 'text') return part.text;
   if (part.kind === 'guest') {
     const name = answerGuestName(part.ref, names, unseen);
@@ -656,7 +717,7 @@ function PartView({ part, scope, names, unseen }: { part: AnswerPart<NavArea> } 
   }
 
   return (
-    <Link className="ap-link" to={eventAreaPath(scope.eventId, part.area)}>
+    <Link className="ap-link" to={linkPath(scope.eventId, part.area)}>
       {part.text}
     </Link>
   );
