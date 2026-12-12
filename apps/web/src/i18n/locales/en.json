@@ -4171,7 +4171,9 @@
     },
     "sendInvitations": "Send invitations",
     "sendInvitation": "Send invitation",
-    "sendInvitationLine": "Soirely sends it to them by email or text."
+    "sendInvitationLine": "Soirely sends it to them by email or text.",
+    "sendReminder": "Send reminder",
+    "sendReminderLine": "Opens New message with them chosen."
   },
   "guestNumbers": {
     "title": "Guests",
@@ -4404,7 +4406,13 @@
     "notChanged_one": "{{count, number}} not changed: {{reasons}}.",
     "notChanged_other": "{{count, number}} not changed: {{reasons}}.",
     "hasArrived": "{{name}} has arrived",
-    "companionHasArrived": "a companion of {{name}} has arrived"
+    "companionHasArrived": "a companion of {{name}} has arrived",
+    "sendReminder": "Send reminder",
+    "nobodyToRemind": "Nobody to remind.",
+    "selectedReplied_one": "{{count, number}} selected guest has replied.",
+    "selectedReplied_other": "{{count, number}} selected guests have replied.",
+    "selectedNotInvited_one": "{{count, number}} selected guest was never sent an invitation.",
+    "selectedNotInvited_other": "{{count, number}} selected guests were never sent an invitation."
   },
   "guestSeating": {
     "column": "Table",
@@ -8002,7 +8010,12 @@
       "whatsAppAlone_other": "{{count, number}} WhatsApp messages are waiting for credits.",
       "emailsSent_one": "The email was sent.",
       "emailsSent_other": "The emails were sent."
-    }
+    },
+    "leftOutReplied_one": "{{count, number}} guest who has replied was left out.",
+    "leftOutReplied_other": "{{count, number}} guests who have replied were left out.",
+    "leftOutNotInvited_one": "{{count, number}} guest who was never sent an invitation was left out.",
+    "leftOutNotInvited_other": "{{count, number}} guests who were never sent an invitation were left out.",
+    "leftOutChange": "Change"
   },
   "service": {
     "stage": {

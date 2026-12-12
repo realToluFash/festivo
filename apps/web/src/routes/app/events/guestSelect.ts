@@ -127,6 +127,30 @@ export function alreadyLine(t: TFunction, already: readonly string[]): string {
   });
 }
 
+export interface Reminder {
+  /** The selected guests Hasn't replied matches (sc-3957): invited, with no reply. */
+  chosen: string[];
+  /** Coming, Not sure yet or Not coming. */
+  replied: number;
+  /** Not yet invited, or a walk-in. */
+  notInvited: number;
+}
+
+/** Who Send reminder reminds of a selection (sc-3981); companions follow their guest and are never counted. */
+export function reminderOf(guests: readonly Guest[], selected: ReadonlySet<string>): Reminder {
+  const reminder: Reminder = { chosen: [], replied: 0, notInvited: 0 };
+
+  for (const one of chosen(guests, selected)) {
+    const reply = shownReply(one);
+
+    if (reply === 'noReply') reminder.chosen.push(one.id);
+    else if (reply === 'notYetInvited' || reply === 'walkIn') reminder.notInvited += 1;
+    else reminder.replied += 1;
+  }
+
+  return reminder;
+}
+
 export type Action =
   | { kind: 'mark'; how: GuestInvitationHow; ids: readonly string[] }
   | { kind: 'move'; to: { id: string } | { name: string } }
@@ -139,6 +163,8 @@ export type Line =
   | { kind: 'moved'; moved: MovedTogether }
   | { kind: 'removed'; removed: RemovedTogether }
   | { kind: 'undone'; guests: number }
+  /** Every selected guest left out, so Send reminder opened nothing (sc-3981); the selection stays. */
+  | { kind: 'nobody'; replied: number; notInvited: number }
   | { kind: 'failed'; action: Action };
 
 function counted(
@@ -203,6 +229,14 @@ export function lineWords(t: TFunction, line: Line): string[] {
     }
     case 'undone':
       return [t('guestSelect.undone', { count: line.guests })];
+    case 'nobody':
+      return [
+        t('guestSelect.nobodyToRemind'),
+        ...(line.replied > 0 ? [t('guestSelect.selectedReplied', { count: line.replied })] : []),
+        ...(line.notInvited > 0
+          ? [t('guestSelect.selectedNotInvited', { count: line.notInvited })]
+          : []),
+      ];
     case 'failed':
       return [t('guestSelect.failed')];
   }

@@ -1,5 +1,6 @@
 import type { AutomaticSendRow, GuestMessageState } from '@soirely/api-client';
 import { type Who, overLimits } from '@soirely/domain';
+import type { TFunction } from 'i18next';
 
 export const NOT_REPLIED: Who = {
   kind: 'conditions',
@@ -27,6 +28,51 @@ export function writingToGuests(eventId: string, ids: readonly string[]) {
     to: `/app/events/${encodeURIComponent(eventId)}/messages`,
     state: { write: 'chosen', ids: [...ids] },
   } as const;
+}
+
+/** Who Send reminder left out of the selection, by reason (sc-3981). */
+export interface LeftOut {
+  replied: number;
+  notInvited: number;
+}
+
+/** Send reminder (sc-3981) opens New message to the guests it chose, carrying who it left out for the line under To. */
+export function remindingGuests(eventId: string, ids: readonly string[], left: LeftOut) {
+  const write = writingToGuests(eventId, ids);
+
+  return { to: write.to, state: { ...write.state, leftOut: { ...left } } } as const;
+}
+
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/** Who Send reminder left out, or null when New message was not opened by it or it left nobody out. */
+export function leftOutOf(state: unknown): LeftOut | null {
+  if (typeof state !== 'object' || state == null || !('leftOut' in state)) return null;
+  const left = state.leftOut;
+
+  if (typeof left !== 'object' || left == null) return null;
+  const replied = count('replied' in left ? left.replied : 0);
+  const notInvited = count('notInvited' in left ? left.notInvited : 0);
+
+  return replied + notInvited === 0 ? null : { replied, notInvited };
+}
+
+/** One sentence per reason that applies, each with its own count, joined by a space. */
+export function leftOutWords(t: TFunction, { replied, notInvited }: LeftOut): string | null {
+  const sentences = [
+    ...(replied > 0 ? [t('eventMessages.leftOutReplied', { count: replied })] : []),
+    ...(notInvited > 0 ? [t('eventMessages.leftOutNotInvited', { count: notInvited })] : []),
+  ];
+
+  return sentences.length === 0 ? null : sentences.join(' ');
+}
+
+export function sameIds(one: readonly string[], other: readonly string[]): boolean {
+  const others = new Set(other);
+
+  return one.length === other.length && one.every((id) => others.has(id));
 }
 
 export function writesToGuests(state: unknown): Who | null {
