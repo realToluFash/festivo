@@ -1,0 +1,29 @@
+# Product New event, Address focused with the keys up, Hoxton typed: where the suggestions and the Google credit land. sc-141232.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.name'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.venue.address'
+    direction: DOWN
+- tapOn:
+    id: 'eventForm.venue.address'
+- assertVisible:
+    id: 'eventForm.venue.address'
+- takeScreenshot: se-product-address-focused
+- inputText: Hoxton
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: 'Hoxton.*'
+    timeout: 8000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'eventForm.venue.address'
+- takeScreenshot: se-product-suggestions
