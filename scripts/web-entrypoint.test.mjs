@@ -140,6 +140,23 @@ describe('the web entrypoint', () => {
     });
   });
 
+  it("admits a QA stub's origin for the script and its call, and no other origin (sc-135113)", () => {
+    const env = {
+      SOIRELY_PADDLE_CLIENT_TOKEN: 'test_qa_stub',
+      SOIRELY_PADDLE_SCRIPT_URL: 'http://127.0.0.1:8097/paddle.js',
+    };
+    const policy = readFileSync(join(run(env), 'headers.conf'), 'utf8');
+
+    expect(policy).toMatch(
+      /script-src 'self' https:\/\/cdn\.paddle\.com http:\/\/127\.0\.0\.1:8097;/,
+    );
+    expect(policy).toMatch(/connect-src [^;]*http:\/\/127\.0\.0\.1:8097;/);
+    expect(json(run(env), 'config.json')).toMatchObject({
+      paddleScriptUrl: 'http://127.0.0.1:8097/paddle.js',
+    });
+    expect(readFileSync(join(run({}), 'headers.conf'), 'utf8')).not.toContain('8097');
+  });
+
   it('refuses to start on a control character, naming the variable', () => {
     expect(() => run({ SOIRELY_SCHEME: 'a\tb' })).toThrow(
       /SOIRELY_SCHEME contains a control character/,

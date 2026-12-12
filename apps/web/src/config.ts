@@ -32,6 +32,8 @@ export interface Config {
   supportAddress: string;
   /** Paddle's client-side token (sc-3933); null where none is configured, so no hosted page opens. */
   paddleClientToken: string | null;
+  /** Where Paddle.js is loaded from; null is Paddle's own CDN. A QA stack points it at its stub (sc-135113). */
+  paddleScriptUrl: string | null;
 }
 
 const CONFIG_URL = '/config.json';
@@ -104,6 +106,10 @@ function parse(raw: unknown): Config {
     paddleClientToken:
       typeof candidate.paddleClientToken === 'string' && candidate.paddleClientToken !== ''
         ? candidate.paddleClientToken
+        : null,
+    paddleScriptUrl:
+      typeof candidate.paddleScriptUrl === 'string' && candidate.paddleScriptUrl !== ''
+        ? candidate.paddleScriptUrl
         : null,
   };
 }
