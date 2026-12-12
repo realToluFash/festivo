@@ -1,0 +1,135 @@
+import { render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { resetSample } from './events.ts';
+
+const tested = config();
+const WAIT = { timeout: 8000 };
+const SLOW = { timeout: 20000 };
+
+beforeEach(() => {
+  __setConfig({ ...tested, environment: 'development' });
+  resetSample();
+});
+afterEach(() => __setConfig(tested));
+
+function open(path: string): void {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<RouterProvider router={router} />);
+}
+
+async function email(state?: string): Promise<void> {
+  open(state == null ? '/demo/reply-receipt' : `/demo/reply-receipt?state=${state}`);
+  await screen.findByRole(
+    'heading',
+    { level: 1, name: 'The reply receipt, as the guest gets it' },
+    WAIT,
+  );
+}
+
+const mail = () => screen.getByRole('region', { name: 'The email in a desktop mail client' });
+
+describe('/demo/reply-receipt (sc-4328)', () => {
+  it('opens on Coming: the subject, the answer, when and where, Change my answer and Stop emails', async () => {
+    await email();
+    const one = mail();
+    expect(within(one).getByText('Adaeze and Tobi’s wedding: you’re coming')).toBeTruthy();
+    expect(within(one).getByText('What you told us, and your link back.')).toBeTruthy();
+    expect(within(one).getByText('Dear Kwame,')).toBeTruthy();
+    expect(within(one).getByText('You are coming.')).toBeTruthy();
+    expect(within(one).getByText('Saturday, Dec 19 at 16:00')).toBeTruthy();
+    expect(within(one).getByText('The Landmark')).toBeTruthy();
+    expect(within(one).getByRole('link', { name: 'Change my answer' }).getAttribute('href')).toBe(
+      '/demo/guest',
+    );
+    expect(within(one).getByRole('link', { name: 'Stop emails from Ire Events' })).toBeTruthy();
+    expect(within(one).queryByText('Adaeze and Tobi recorded your answer.')).toBeNull();
+    expect(screen.getByRole('region', { name: 'The email in a window 480 wide' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'The email on a phone 402 wide' })).toBeTruthy();
+    expect(screen.getByText('List-Unsubscribe=One-Click')).toBeTruthy();
+  });
+
+  it('says a host recorded it, keeping the answer’s subject', async () => {
+    await email('recorded');
+    expect(within(mail()).getByText('Adaeze and Tobi recorded your answer.')).toBeTruthy();
+    expect(within(mail()).getByText('Adaeze and Tobi’s wedding: you’re coming')).toBeTruthy();
+  });
+
+  it('lists the companions with their states', async () => {
+    await email('companions');
+    expect(within(mail()).getByText('Kofi Mensah · Not coming')).toBeTruthy();
+    expect(within(mail()).getByText('Not named yet')).toBeTruthy();
+  });
+
+  it('says dietary needs were given, and names none', async () => {
+    await email('needs');
+    expect(within(mail()).getByText('You told us about dietary needs.')).toBeTruthy();
+  });
+
+  it('leaves out Where for an event with no venue', SLOW, async () => {
+    await email('sparse');
+    expect(within(mail()).queryByRole('heading', { name: 'Where' })).toBeNull();
+    expect(within(mail()).getByRole('heading', { name: 'When' })).toBeTruthy();
+  });
+
+  it('draws French at length', SLOW, async () => {
+    await email('longFr');
+    expect(within(mail()).getByText('Golden Wedding Thanksgiving : vous venez')).toBeTruthy();
+    expect(within(mail()).getByRole('link', { name: 'Modifier ma réponse' })).toBeTruthy();
+  });
+});
+
+async function guests(state: string): Promise<HTMLElement> {
+  open(`/demo/guests?state=${state}`);
+  await screen.findByRole('heading', { level: 1, name: 'Guests' }, WAIT);
+
+  return screen.getByRole('main').querySelector<HTMLElement>('.gs-column') as HTMLElement;
+}
+
+describe('Reply received in a guest’s Reply block (sc-4328)', () => {
+  it('shows Delivered under the answer row, with no action and no answer', SLOW, async () => {
+    const column = await guests('receiptDelivered');
+    const reply = within(column).getByRole('region', { name: 'Reply' });
+    const rows = within(reply).getAllByRole('listitem');
+    expect(rows[0]?.textContent).toContain('Coming');
+    expect(rows[1]?.textContent).toContain('Reply received');
+    expect(rows[1]?.textContent).toContain('Delivered · Nov 3, 09:36');
+    expect(rows[1]?.textContent).not.toContain('Coming');
+    expect(within(rows[1] as HTMLElement).queryByRole('button')).toBeNull();
+    expect(within(rows[1] as HTMLElement).queryByRole('link')).toBeNull();
+  });
+
+  it('shows Not sent with Unsubscribed, beside the opted-out row in Details', SLOW, async () => {
+    const column = await guests('receiptOptedOut');
+    const reply = within(column).getByRole('region', { name: 'Reply' });
+    expect(within(reply).getByText('Not sent · Nov 3, 09:36')).toBeTruthy();
+    expect(within(reply).getByText('Unsubscribed')).toBeTruthy();
+    const details = within(column).getByRole('region', { name: 'Details' });
+    expect(details.textContent).toContain('Unsubscribed from email');
+  });
+
+  it('keeps each receipt, newest first', SLOW, async () => {
+    const column = await guests('receiptTwo');
+    const reply = within(column).getByRole('region', { name: 'Reply' });
+    const words = within(reply)
+      .getAllByText(/^Delivered · /u)
+      .map((one) => one.textContent);
+    expect(words).toEqual(['Delivered · Nov 3, 09:36', 'Delivered · Oct 2, 18:27']);
+  });
+
+  it('shows no row for a receipt still in its 5 minutes', SLOW, async () => {
+    const column = await guests('receiptWaiting');
+    const reply = within(column).getByRole('region', { name: 'Reply' });
+    expect(within(reply).getAllByText(/^Delivered · /u)).toHaveLength(1);
+    expect(within(reply).getByText(/^Demo only: the receipt goes at 09:44/u)).toBeTruthy();
+  });
+
+  it('says Not sent with No email address for a guest without one', SLOW, async () => {
+    const column = await guests('receiptNoEmail');
+    expect(within(column).getByText('No email address')).toBeTruthy();
+    expect(within(column).getByText('Not sent · Oct 18, 20:17')).toBeTruthy();
+  });
+});

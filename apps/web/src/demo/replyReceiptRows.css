@@ -1,0 +1,57 @@
+/* sc-4328: the Reply block's "Reply received" rows, with sc-3942's shapes beside their words */
+
+.rr-row-words {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
+  gap: var(--spaceXs) var(--spaceMd);
+}
+
+.rr-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  font-variant-numeric: tabular-nums;
+}
+
+.rr-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.rr-mark.is-delivered {
+  background: var(--colorAccentText);
+  color: var(--colorInkOnDark);
+}
+
+.rr-mark.is-sending {
+  background: linear-gradient(90deg, var(--colorAttention) 50%, transparent 50%);
+  box-shadow: inset 0 0 0 2px var(--colorAttention);
+}
+
+.rr-mark.is-bounced {
+  box-shadow: inset 0 0 0 2px var(--colorBroken);
+  color: var(--colorBroken);
+}
+
+.rr-mark.is-notsent {
+  border-radius: var(--spaceXxs);
+  background: var(--colorBrokenTint);
+}
+
+.rr-mark.is-notsent::before {
+  width: 7px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--colorBroken);
+  content: '';
+}

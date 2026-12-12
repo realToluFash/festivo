@@ -8,6 +8,7 @@ import {
 } from '@soirely/domain';
 
 import { CLOCKS, EVENT_WORDS, type SampleEvent, cardOf, localDay, sampleEvent } from './events.ts';
+import { type Receipt, type RowLang } from './replyReceiptRows.ts';
 import {
   NO_NEEDS,
   type Needs,
@@ -162,12 +163,25 @@ export interface Guest {
   group?: string;
   /** sc-1291: the answer link the reply was confirmed from; absent is the page itself, which shows no source. */
   via?: 'emailLink';
+  /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
+  receipts?: readonly Receipt[];
+  /** sc-4328's fr and pt states: the rows' words at their length. */
+  receiptLang?: RowLang;
+  /** sc-4328: a receipt still in its 5 minutes, when it goes; the demo says so, the product shows nothing. */
+  receiptDue?: string;
 }
 
 /** sc-1363: when a guest who answered Not sure yet will be, or was, asked again; Not sent: too late reads as nothing chosen. */
 export type AskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
 
 const ADDED: Said = { by: COLLEAGUE, how: null, on: '2026-09-14' };
+/** sc-4328: Kwame's receipt for his reply of Oct 2, which went 5 minutes after it. */
+const KWAME_RECEIPT: Receipt = {
+  id: 'kwame-r1',
+  state: 'delivered',
+  on: '2026-10-02',
+  at: '18:27',
+};
 const BY_MESSAGE: Said = { by: null, how: null, on: '2026-10-12' };
 
 function guest(id: string, name: string, reply: Reply, extra: Partial<Guest> = {}): Guest {
@@ -420,6 +434,7 @@ function wedding(): Guest[] {
       replied: '2026-10-02',
       email: 'kwame.mensah@outlook.com',
       phone: { country: 'GB', number: '7700 900412' },
+      receipts: [KWAME_RECEIPT],
     }),
     guest('lucia', 'Lucía Ortega', 'notSure', {
       replied: '2026-10-18',
@@ -1720,6 +1735,99 @@ function fromLinks(list: readonly Guest[]): Guest[] {
   });
 }
 
+type ReceiptStateKey =
+  | 'receiptSending'
+  | 'receiptDelivered'
+  | 'receiptBounced'
+  | 'receiptFailed'
+  | 'receiptOptedOut'
+  | 'receiptNoEmail'
+  | 'receiptTwo'
+  | 'receiptWaiting'
+  | 'receiptFr'
+  | 'receiptPt';
+
+/** sc-4328's rows on the clock's day: Kwame changed his reply at 09:31 and the receipt went at 09:36, unless the state says otherwise. */
+const RECEIPT_TODAY = '2026-11-03';
+
+function receiptStart(start: GuestsStart, state: ReceiptStateKey): GuestsStart {
+  const went = (more: Omit<Receipt, 'id' | 'on' | 'at'>, at = '09:36'): Receipt => ({
+    id: `kwame-${state}`,
+    on: RECEIPT_TODAY,
+    at,
+    ...more,
+  });
+  const kwame = (more: Partial<Guest>): Guest[] =>
+    start.list.map((one) =>
+      one.id === 'kwame' ? { ...one, replied: RECEIPT_TODAY, ...more } : one,
+    );
+  const open = (id: string, list: Guest[]): GuestsStart => ({
+    ...start,
+    choice: 'all',
+    list,
+    pane: { kind: 'guest', id },
+  });
+
+  switch (state) {
+    case 'receiptSending':
+      return open('kwame', kwame({ receipts: [went({ state: 'sending' }, '09:41')] }));
+    case 'receiptDelivered':
+      return open('kwame', kwame({ receipts: [went({ state: 'delivered' })] }));
+    case 'receiptBounced':
+      return open('kwame', kwame({ receipts: [went({ state: 'bounced', why: 'doesntExist' })] }));
+    case 'receiptFailed':
+      return open('kwame', kwame({ receipts: [went({ state: 'failed' })] }));
+    case 'receiptOptedOut':
+      return open(
+        'kwame',
+        recordOptOuts(
+          kwame({ receipts: [went({ state: 'notSent', why: 'unsubscribed' })] }),
+          'kwame',
+          { email: '2026-10-22' },
+        ),
+      );
+    case 'receiptNoEmail':
+      return open(
+        'lucia',
+        start.list.map((one) =>
+          one.id === 'lucia'
+            ? {
+                ...one,
+                receipts: [
+                  {
+                    id: 'lucia-r1',
+                    state: 'notSent',
+                    on: '2026-10-18',
+                    at: '20:17',
+                    why: 'noEmail',
+                  },
+                ],
+              }
+            : one,
+        ),
+      );
+    case 'receiptTwo':
+      return open(
+        'kwame',
+        kwame({ receipts: [{ ...KWAME_RECEIPT }, went({ state: 'delivered' })] }),
+      );
+    case 'receiptWaiting':
+      return open('kwame', kwame({ receipts: [KWAME_RECEIPT], receiptDue: '09:44' }));
+    case 'receiptFr':
+    case 'receiptPt':
+      return open(
+        'kwame',
+        kwame({
+          receiptLang: state === 'receiptFr' ? 'fr' : 'pt',
+          receipts: [
+            { ...KWAME_RECEIPT, state: 'bounced', why: 'doesntExist' },
+            went({ state: 'notSent', why: 'addressBouncing' }),
+          ],
+        }),
+      );
+  }
+}
+
 /** No companion held behind a guest who owes a reply: the card's line loses its bracket. */
 function noCompanionWaiting(list: readonly Guest[]): Guest[] {
   return list.map((one) => (one.reply === 'noReply' ? { ...one, companions: [] } : one));
@@ -1773,6 +1881,20 @@ export const GUESTS_STATES = [
     key: 'replyFromLink',
     name: 'Where a reply came from: the email link, or the page itself (sc-1291)',
   },
+  { key: 'receiptSending', name: 'Reply received: Sending… (sc-4328)' },
+  { key: 'receiptDelivered', name: 'Reply received: Delivered · Nov 3, 09:36' },
+  { key: 'receiptBounced', name: 'Reply received: Bounced, the provider’s reason under it' },
+  { key: 'receiptFailed', name: 'Reply received: Failed' },
+  {
+    key: 'receiptOptedOut',
+    name: 'Reply received: Not sent, Unsubscribed, beside the opted-out row in Details',
+  },
+  { key: 'receiptNoEmail', name: 'Reply received: Not sent, No email address (Lucía Ortega)' },
+  { key: 'receiptTwo', name: 'Two receipts: a change after the first went, newest first' },
+  { key: 'receiptWaiting', name: 'A change in its 5 minutes: no row yet' },
+  { key: 'receiptLoading', name: 'Kwame Mensah loading: the Reply block in Sunk' },
+  { key: 'receiptFr', name: 'Reply received in French, at its length' },
+  { key: 'receiptPt', name: 'Reply received in Portuguese, at its length' },
   { key: 'closesToday', name: 'Replies close today' },
   { key: 'closesLater', name: 'Replies close on a later date' },
   { key: 'repliesClosedLive', name: 'Replies have closed, the event still to come' },
@@ -2235,6 +2357,19 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return { ...start, list: noCompanionWaiting(start.list) };
     case 'replyFromLink':
       return column(guestPane('sophie'), { choice: 'all', list: fromLinks(start.list) });
+    case 'receiptSending':
+    case 'receiptDelivered':
+    case 'receiptBounced':
+    case 'receiptFailed':
+    case 'receiptOptedOut':
+    case 'receiptNoEmail':
+    case 'receiptTwo':
+    case 'receiptWaiting':
+    case 'receiptFr':
+    case 'receiptPt':
+      return receiptStart(start, state);
+    case 'receiptLoading':
+      return column({ kind: 'loading', id: 'kwame' }, { choice: 'coming' });
     case 'closesToday':
       return { ...start, clock: CLOCK_CLOSES };
     case 'closesLater':
@@ -2991,6 +3126,19 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'whatsAppOptedOut',
     'whatsAppNoMobile',
     'whatsAppViewer',
+  ]),
+  group('A reply’s receipt, under the answer row (sc-4328)', [
+    'receiptSending',
+    'receiptDelivered',
+    'receiptBounced',
+    'receiptFailed',
+    'receiptOptedOut',
+    'receiptNoEmail',
+    'receiptTwo',
+    'receiptWaiting',
+    'receiptLoading',
+    'receiptFr',
+    'receiptPt',
   ]),
   group('A guest’s opt-outs (sc-3969)', [
     'optOutEmail',
