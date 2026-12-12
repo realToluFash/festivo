@@ -1,0 +1,52 @@
+# sc-116068: a scheduled message's words in the app, on a paused event: the Messages list, the scheduled message's waiting line and its Send now / Cancel… asks, Edit, then New message's check and the Later sheet with its "Schedule for" button. ${EV} is a live-then-paused event with one guest, ${MSG} one of its scheduled messages.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.scheduled
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: scheduled-paused
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(ask|check|preview).*'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: send-now
+- tapOn:
+    id: messages.check.keep
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.cancel
+    timeout: 10000
+- tapOn:
+    id: messages.sched.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.ask.keep
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: cancel-ask
+- tapOn:
+    id: messages.ask.keep
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.sched.edit
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(saveScheduled|body)'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: editing

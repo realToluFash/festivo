@@ -1,0 +1,30 @@
+# sc-125903: with GET /api/auth/timezones refused, General's Time zone list still opens, finds a zone by its city and by its identifier, and Lagos picked is saved.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.timezone.search' }
+- takeScreenshot: blocked-open
+- tapOn: { id: 'organisation.timezone.search' }
+- inputText: 'Tehran'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.Asia/Tehran' }, timeout: 15000 }
+- takeScreenshot: blocked-tehran
+- eraseText: 60
+- inputText: 'America/New_York'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.America/New_York' }, timeout: 15000 }
+- takeScreenshot: blocked-identifier
+- eraseText: 60
+- inputText: 'Lagos'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.Africa/Lagos' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.Africa/Lagos' }
+- extendedWaitUntil: { visible: { id: 'organisation.details.save' }, timeout: 15000 }
+- tapOn: { id: 'organisation.details.save' }
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 20000 }
+- takeScreenshot: blocked-saved

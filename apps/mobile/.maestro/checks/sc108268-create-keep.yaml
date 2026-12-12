@@ -1,0 +1,33 @@
+# sc-108268: Create an organisation, a name typed with the keys up; Cancel asks with the keys down, Keep editing gives them back on the name and the next key lands there.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'Ask Typed'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: 'Ask Typed'
+- takeScreenshot: keys-up
+- tapOn:
+    id: 'createWalk.cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.discard'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'createWalk.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept
+- inputText: 'Z'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: 'Ask TypedZ'
+- takeScreenshot: typed

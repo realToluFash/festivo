@@ -1,0 +1,276 @@
+import type {
+  DeliveryState,
+  GuestMessageChannel,
+  GuestMessageSummary,
+  NotSentReason,
+} from '@soirely/api-client';
+import { wallDay } from './calendar.ts';
+import { formatWallDay } from './datetime.ts';
+import { visibleLength } from './visibleText.ts';
+
+/** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
+export const SUBJECT_MAXIMUM = 150;
+export const MESSAGE_MAXIMUM = 10_000;
+const AFTER_END_DAYS = 30;
+
+export type Closed = 'closedDraft' | 'closedEnded';
+
+/** Why nothing can be sent on this event: a Draft, or more than 30 days after it finished; a paused one can, so the host can say why. */
+export function closedOf(
+  event: { phase: string; concludedAt: string | null; endsAt: string },
+  now: Date,
+): Closed | null {
+  if (event.phase === 'draft') return 'closedDraft';
+  if (event.phase !== 'finished') return null;
+
+  const until = new Date(Date.parse(event.concludedAt ?? event.endsAt));
+
+  until.setUTCDate(until.getUTCDate() + AFTER_END_DAYS);
+
+  return now >= until ? 'closedEnded' : null;
+}
+
+/** Over a limit, counted in code points with the ends trimmed, as the API counts; text past a limit stays in the field. */
+export function overLimits(
+  subject: string,
+  message: string,
+): { subject?: 'subjectTooLong'; message?: 'messageTooLong' } {
+  const over: { subject?: 'subjectTooLong'; message?: 'messageTooLong' } = {};
+
+  if (visibleLength(subject.trim()) > SUBJECT_MAXIMUM) over.subject = 'subjectTooLong';
+  if (visibleLength(message.trim()) > MESSAGE_MAXIMUM) over.message = 'messageTooLong';
+
+  return over;
+}
+
+/** A message with no Subject is named by its first line, shortened to fit at a word. */
+export function shortTitle(title: string, most = 40): string {
+  if (title.length <= most) return title;
+
+  const cut = title.slice(0, most + 1);
+  const end = cut.lastIndexOf(' ');
+
+  return `${(end > 0 ? cut.slice(0, end) : cut).replace(/[\s.,;:!?]+$/u, '')}…`;
+}
+
+/** A delivery's words (sc-3942), as keys under `eventMessages` that each client reads with its own `t`. */
+export const DELIVERY_STATE_KEY = {
+  queued: 'stateQueued',
+  sent: 'stateSent',
+  delivered: 'stateDelivered',
+  read: 'stateRead',
+  reported_as_spam: 'stateReportedAsSpam',
+  bounced: 'stateBounced',
+  not_sent: 'stateNotSent',
+} as const satisfies Record<DeliveryState, string>;
+
+export function notSentKey(reason: NotSentReason | null) {
+  switch (reason) {
+    case 'no_address':
+      return 'noEmail';
+    case 'bouncing':
+      return 'addressBouncing';
+    case 'complained':
+      return 'complained';
+    case 'unsubscribed':
+      return 'unsubscribed';
+    case 'provider_blocked':
+      return 'cannotEmailAddress';
+    case 'too_late':
+      return 'notSentTooLate';
+    case 'no_whatsapp_consent':
+      return 'hasNotAgreedWhatsApp';
+    case 'no_country_price':
+      return 'smsNoCountryPrice';
+    case 'no_reason_given':
+      return 'smsNoReasonGiven';
+    default:
+      return 'couldNotSendEmail';
+  }
+}
+
+/** A text's or a WhatsApp message's missing number and stopped messages have their own words, where an email's would be wrong. */
+export function notSentOnKey(channel: GuestMessageChannel, reason: NotSentReason | null) {
+  if (channel !== 'email' && reason === 'no_address') return 'noPhone';
+  if (channel === 'sms' && reason === 'opted_out') return 'smsStoppedTexts';
+  if (channel === 'whatsapp' && reason === 'opted_out') return 'stoppedWhatsApp';
+
+  return notSentKey(reason);
+}
+
+/** Why no ticked channel reaches a guest, each reason once: "No email address · No phone number", ending "SMS is off" when an unticked text would have reached them. */
+export function untoldKeys(one: {
+  reasons: readonly { channel: GuestMessageChannel; reason: NotSentReason }[];
+  smsOff: boolean;
+}) {
+  const keys = one.reasons.map((why) => notSentOnKey(why.channel, why.reason));
+
+  return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
+}
+
+/** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, too late, or stopped after 24 hours. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
+export function smsFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  if (delivery.channel !== 'sms') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late' &&
+    delivery.reason !== 'stopped_after_24h'
+  );
+}
+
+/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
+export function whatsAppFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  if (delivery.channel !== 'whatsapp') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'no_whatsapp_consent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late' &&
+    delivery.reason !== 'stopped_after_24h'
+  );
+}
+
+/** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
+export function smsFailureKey(reason: NotSentReason | null) {
+  switch (reason) {
+    case 'number_not_in_use':
+      return 'smsNumberNotInUse';
+    case 'number_cannot_receive_texts':
+      return 'smsNumberCannotReceiveTexts';
+    case 'phone_off':
+      return 'smsPhoneOff';
+    case 'blocked_by_network':
+      return 'smsBlockedByNetwork';
+    default:
+      return null;
+  }
+}
+
+/** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */
+export function smsFailureLine(reason: NotSentReason | null, code: string | null) {
+  if (reason === 'no_country_price') return { key: 'smsNoCountryPrice' as const, code: null };
+  if (code == null) return { key: 'smsNoReasonGiven' as const, code: null };
+
+  return { key: smsFailureKey(reason) ?? ('smsNoReasonGivenCode' as const), code };
+}
+
+/** A bounce's enhanced status code (RFC 3463) in plain words; any other state's code stands alone. */
+export function bounceKey(state: DeliveryState, code: string) {
+  if (state !== 'bounced') return null;
+  if (code.startsWith('5.1.')) return 'doesntExist';
+
+  return code.endsWith('.2.2') ? 'inboxFull' : 'refusedIt';
+}
+
+export type SendWithout = 'sendWithoutWhatsApp' | 'sendWithoutSms' | 'sendByEmailOnly';
+
+/** The one Send without past too few credits (sc-114844): the paid channel that waits, or both by email only, never one that would leave nothing to send. Null when nothing waits or no such send is left. */
+export function sendWithoutOf(
+  check: { textsHeld: number; whatsAppHeld: number },
+  channels: readonly GuestMessageChannel[],
+): { key: SendWithout; without: GuestMessageChannel[] } | null {
+  const whatsApp = channels.includes('whatsapp') && check.whatsAppHeld > 0;
+  const sms = channels.includes('sms') && check.textsHeld > 0;
+
+  if (whatsApp && sms)
+    return channels.includes('email')
+      ? { key: 'sendByEmailOnly', without: ['sms', 'whatsapp'] }
+      : null;
+
+  const waits: GuestMessageChannel | null = whatsApp ? 'whatsapp' : sms ? 'sms' : null;
+
+  if (waits == null || !channels.some((channel) => channel !== waits)) return null;
+
+  return {
+    key: waits === 'whatsapp' ? 'sendWithoutWhatsApp' : 'sendWithoutSms',
+    without: [waits],
+  };
+}
+
+type Dated = Pick<GuestMessageSummary, 'state' | 'goesAt' | 'wentAt' | 'sentAt'>;
+
+/** The moment a message is filed under in its conversation (sc-124596): the time it is set to go while it has not gone, the time it went once it has. */
+export function messageDayAt(message: Dated): string {
+  if (message.state === 'sent') return message.wentAt ?? message.sentAt;
+  if (message.state === 'countdown') return message.sentAt;
+
+  return message.goesAt ?? message.sentAt;
+}
+
+/** Which messages of a conversation, oldest first, open a day of their own in the event's zone and so sit under a day line. */
+export function opensDay(messages: readonly Dated[], timeZone: string): boolean[] {
+  return messages.map(
+    (message, index) =>
+      index === 0 ||
+      wallDay(messageDayAt(message), timeZone) !==
+        wallDay(messageDayAt(messages[index - 1] as Dated), timeZone),
+  );
+}
+
+/** A day line's words in CLDR's short weekday and date, the year added outside this one; null for today, whose word is the catalogue's. */
+export function dayLineWords(
+  at: string,
+  now: Date,
+  locale: string,
+  timeZone: string,
+): string | null {
+  const day = wallDay(at, timeZone);
+  const today = wallDay(now, timeZone);
+
+  if (day === today) return null;
+
+  return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
+}
+
+export interface MessageConversation<R> {
+  id: string;
+  first: R;
+  newest: R;
+  /** Oldest first: the first message, then its follow-ups in the order they were written. */
+  messages: R[];
+}
+
+/** The API's messages, newest written first, as conversations: a follow-up under the message it continues, the latest conversation first (sc-3942). */
+export function conversationsOf<R extends { id: string; follows: string | null }>(
+  rows: readonly R[],
+): MessageConversation<R>[] {
+  const byId = new Map<string, R[]>();
+
+  for (const row of rows) {
+    const id = row.follows ?? row.id;
+    byId.set(id, [row, ...(byId.get(id) ?? [])]);
+  }
+
+  return [...byId].flatMap(([id, messages]) => {
+    const first = messages[0];
+    const newest = messages.at(-1);
+
+    return first == null || newest == null ? [] : [{ id, first, newest, messages }];
+  });
+}
+
+/** "Follow-up" starts a conversation's row only while its newest message, a follow-up, is in its ten seconds or still sending; once sent it reads as any row. */
+export function followUpBusy(conversation: {
+  messages: readonly unknown[];
+  newest: { state: string; sending: boolean };
+}): boolean {
+  return (
+    conversation.messages.length > 1 &&
+    (conversation.newest.state === 'countdown' || conversation.newest.sending)
+  );
+}

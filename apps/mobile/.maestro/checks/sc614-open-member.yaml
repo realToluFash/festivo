@@ -1,0 +1,29 @@
+# sc-614: open MEMBER's page from Members and photograph it, leaving the app there.
+#
+#   node .qa/bin/qa-env.mjs maestro checks/sc614-open-member OWNER='<owner name>' MEMBER='<member name>' N=<shot> [--android]
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- runFlow:
+    when:
+      visible:
+        id: 'members.remove'
+    commands:
+      - back
+- extendedWaitUntil:
+    visible:
+      text: '${OWNER}.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: '${MEMBER}.*'
+    timeout: 20000
+- tapOn:
+    text: '${MEMBER}.*'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${N}

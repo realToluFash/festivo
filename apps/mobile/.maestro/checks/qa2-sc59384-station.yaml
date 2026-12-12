@@ -1,0 +1,26 @@
+# sc-59384: ${EVENT_ID}'s kitchen station on ${STATION}: Left to dish with Run out…, its confirmation, Cancel, then Run out on ${ITEM}. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${STATION}, ${ITEM}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: kitchen-station-open.yaml
+    env:
+      SHOT: kitchen-station-${L}-runOutLines-product
+- scrollUntilVisible: { element: { id: 'station\.runOut\.${ITEM}' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: 'station\.runOut\.${ITEM}' }, timeout: 5000 }
+- takeScreenshot: kitchen-station-${L}-runOutLines-item-product
+- tapOn: { id: 'station\.runOut\.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'station\.runOut\.go' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: kitchen-station-${L}-runOutConfirm-product
+- tapOn: { id: 'station\.runOut\.cancel' }
+- extendedWaitUntil: { notVisible: { id: 'station\.runOut\.go' }, timeout: 10000 }
+- takeScreenshot: kitchen-station-${L}-runOutCancelled-product
+- tapOn: { id: 'station\.runOut\.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'station\.runOut\.go' }, timeout: 10000 }
+- tapOn: { id: 'station\.runOut\.go' }
+- extendedWaitUntil: { visible: { id: 'station\.available\.${ITEM}' }, timeout: 15000 }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: 'station\.title' }, direction: UP, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: 'station\.title' }, timeout: 5000 }
+- takeScreenshot: kitchen-station-${L}-runOut-product

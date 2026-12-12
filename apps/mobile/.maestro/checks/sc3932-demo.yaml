@@ -1,0 +1,11 @@
+# sc-3932: the app demo's Waiting for credits state ${STATE}, in ${ORIENT}, shown once ${WAIT} is.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: ${WAIT}
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}

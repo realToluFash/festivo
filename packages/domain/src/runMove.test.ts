@@ -1,0 +1,270 @@
+import type { Schedule, ScheduleItem } from '@soirely/api-client';
+import { describe, expect, it } from 'vitest';
+
+import {
+  moveChanges,
+  movePlaces,
+  moveRequest,
+  moveOpened,
+  moveStepOf,
+  moveTrack,
+  moveUpdated,
+  movedOutside,
+  offeredPlace,
+  placeAmongTies,
+} from './runMove.ts';
+
+function item(
+  id: string,
+  start: string,
+  length: number | null,
+  more: Partial<ScheduleItem> = {},
+): ScheduleItem {
+  return {
+    id,
+    title: id,
+    startsAt: `2027-03-06T${start}:00+01:00`,
+    startedAt: null,
+    endedAt: null,
+    skipped: false,
+    day: '2027-03-06',
+    lengthMinutes: length,
+    place: null,
+    ownerName: null,
+    ownerRole: null,
+    note: null,
+    fixedTime: false,
+    showToGuests: false,
+    course: null,
+    courseNotice: false,
+    version: 1,
+    ...more,
+  };
+}
+
+const evening = (more: Record<string, Partial<ScheduleItem>> = {}): ScheduleItem[] => [
+  item('Dinner', '19:00', 60, more.Dinner),
+  item('Speeches', '20:00', 30, more.Speeches),
+  item('First dance', '20:30', 15, more['First dance']),
+  item('Cake', '20:45', 15, more.Cake),
+];
+
+const said = (changes: ReturnType<typeof moveChanges>): string[] =>
+  changes.map((change) => `${change.title} ${change.from.slice(11)}→${change.to.slice(11)}`);
+
+describe('Move on the run of show (sc-3894)', () => {
+  it('places a later item after an earlier one and closes the span up behind it', () => {
+    expect(
+      said(moveChanges(evening(), 'Cake', { kind: 'after', id: 'Dinner', title: 'Dinner' })),
+    ).toEqual(['Cake 20:45→20:00', 'Speeches 20:00→20:15', 'First dance 20:30→20:45']);
+  });
+
+  it('places an item after a later one, which moves earlier, and follows it', () => {
+    expect(
+      said(
+        moveChanges(evening(), 'Speeches', {
+          kind: 'after',
+          id: 'First dance',
+          title: 'First dance',
+        }),
+      ),
+    ).toEqual(['First dance 20:30→20:00', 'Speeches 20:00→20:15']);
+  });
+
+  it('takes the first start To the start, and starts when the last ends To the end', () => {
+    expect(said(moveChanges(evening(), 'Cake', { kind: 'start' }))).toEqual([
+      'Cake 20:45→19:00',
+      'Dinner 19:00→19:15',
+      'Speeches 20:00→20:15',
+      'First dance 20:30→20:45',
+    ]);
+    expect(said(moveChanges(evening(), 'Dinner', { kind: 'end' }))).toEqual([
+      'Speeches 20:00→19:00',
+      'First dance 20:30→19:30',
+      'Cake 20:45→19:45',
+      'Dinner 19:00→20:00',
+    ]);
+  });
+
+  it('moves a 0-minute item alone, and never a fixed-time item', () => {
+    const items = [...evening(), item('Toast', '21:00', 0)];
+    expect(
+      said(moveChanges(items, 'Toast', { kind: 'after', id: 'Dinner', title: 'Dinner' })),
+    ).toEqual(['Toast 21:00→20:00']);
+    expect(
+      said(
+        moveChanges(evening({ Speeches: { fixedTime: true } }), 'Cake', {
+          kind: 'after',
+          id: 'Dinner',
+          title: 'Dinner',
+        }),
+      ),
+    ).toEqual(['Cake 20:45→20:00', 'First dance 20:30→20:45']);
+  });
+
+  it('offers no place where nothing would change, and To the end for the last', () => {
+    expect(movePlaces(evening(), 'First dance')).toEqual([
+      { kind: 'start' },
+      { kind: 'after', id: 'Dinner', title: 'Dinner' },
+      { kind: 'end' },
+    ]);
+    expect(movePlaces(evening(), 'Cake').map((place) => place.kind)).toEqual([
+      'start',
+      'after',
+      'after',
+    ]);
+  });
+
+  it('offers a place that changes only the order', () => {
+    const tied = [
+      item('Dinner', '19:00', 60),
+      item('Speeches', '20:00', 30),
+      item('Toast', '20:00', 0, { id: 'a-toast', title: 'Toast' }),
+      item('First dance', '20:30', 15),
+    ];
+    const afterDinner = { kind: 'after', id: 'Dinner', title: 'Dinner' } as const;
+    expect(moveChanges(tied, 'a-toast', afterDinner)).toEqual([]);
+    expect(movePlaces(tied, 'a-toast')).toContainEqual(afterDinner);
+    expect(offeredPlace(tied, 'a-toast', afterDinner)).toEqual(afterDinner);
+  });
+
+  it('keeps the order the API lists among items that start together', () => {
+    const tied = [
+      item('Dinner', '19:00', 60),
+      item('Toast', '20:00', 0, { id: 'z-toast', title: 'Toast' }),
+      item('Speeches', '20:00', 30),
+    ];
+    expect(moveTrack(tied, 'Speeches').map((one) => one.title)).toEqual([
+      'Dinner',
+      'Toast',
+      'Speeches',
+    ]);
+  });
+
+  it('counts the place of an item among those on its track that start with it, as the API lists them', () => {
+    const tied = [
+      item('Dinner', '19:00', 60),
+      item('Toast', '20:00', 0),
+      item('Garden photos', '20:00', 0, { place: 'Garden' }),
+      item('Speeches', '20:00', 30),
+    ];
+    expect(placeAmongTies(tied, 'Dinner')).toBe(0);
+    expect(placeAmongTies(tied, 'Toast')).toBe(0);
+    expect(placeAmongTies(tied, 'Speeches')).toBe(1);
+    expect(placeAmongTies(tied, 'Garden photos')).toBe(0);
+  });
+
+  it('changes nothing for an item to follow that is no longer on the track', () => {
+    expect(moveChanges(evening(), 'Cake', { kind: 'after', id: 'Gone', title: 'Gone' })).toEqual(
+      [],
+    );
+  });
+
+  it('keeps a chosen place only while Move still offers it', () => {
+    const speeches = { kind: 'after', id: 'Speeches', title: 'Speeches' } as const;
+    expect(offeredPlace(evening(), 'Cake', speeches)).toEqual(speeches);
+    expect(
+      offeredPlace(
+        evening().filter((one) => one.id !== 'Speeches'),
+        'Cake',
+        speeches,
+      ),
+    ).toBeNull();
+    expect(
+      offeredPlace(
+        evening({ 'First dance': { startedAt: '2027-03-06T20:31:00+01:00' } }),
+        'Cake',
+        speeches,
+      ),
+    ).toBeNull();
+  });
+
+  it('offers places only from the last started item on, and none to an item it passed over', () => {
+    const items = evening({ Speeches: { startedAt: '2027-03-06T20:02:00+01:00' } });
+    expect(movePlaces(items, 'Dinner')).toEqual([]);
+    expect(movePlaces(items, 'Speeches')).toEqual([]);
+    expect(movePlaces(items, 'Cake')).toEqual([
+      { kind: 'after', id: 'Speeches', title: 'Speeches' },
+    ]);
+  });
+
+  it('names each change that would start outside the event or past 05:00', () => {
+    const schedule = {
+      timeZone: 'Africa/Lagos',
+      earliest: '2027-03-06T04:00:00+01:00',
+      latest: '2027-03-06T21:30:00+01:00',
+      itemsMaximum: 200,
+      items: evening(),
+    } satisfies Schedule;
+    const dinner = schedule.items[0] as ScheduleItem;
+    const changes = moveChanges(schedule.items, 'Dinner', { kind: 'end' });
+
+    expect(movedOutside(schedule, dinner, changes)).toEqual([]);
+    expect(
+      movedOutside({ ...schedule, latest: '2027-03-06T19:50:00+01:00' }, dinner, changes).map(
+        (one) => one.id,
+      ),
+    ).toEqual(['Dinner']);
+  });
+
+  it('sends every item on the track with the version it was worked out from', () => {
+    expect(
+      moveRequest(evening(), 'Cake', { kind: 'after', id: 'Dinner', title: 'Dinner' }),
+    ).toEqual({
+      place: { to: 'after', after: 'Dinner' },
+      seen: ['Dinner', 'Speeches', 'First dance', 'Cake'].map((id) => ({ id, version: 1 })),
+    });
+  });
+
+  describe('an open Move when the schedule changes under it', () => {
+    const on = (items: ScheduleItem[]): Schedule => ({
+      timeZone: 'Africa/Lagos',
+      earliest: '2027-03-06T04:00:00+01:00',
+      latest: '2027-03-07T05:00:00+01:00',
+      itemsMaximum: 200,
+      items,
+    });
+    const open = moveOpened(evening(), 'Dinner', { kind: 'end' });
+
+    it('stays as it is while its track has not changed', () => {
+      expect(moveUpdated(on(evening()), open)).toBe(open);
+    });
+
+    it('is marked stale, not closed, when a start takes its last place away', () => {
+      const now = on(evening({ Cake: { startedAt: '2027-03-06T20:45:00+01:00', version: 2 } }));
+      const updated = moveUpdated(now, open);
+
+      expect(updated).toMatchObject({ id: 'Dinner', stale: true, offline: false });
+      expect(updated == null ? null : moveStepOf(now, updated)).toEqual({
+        kind: 'places',
+        places: [],
+        changed: true,
+      });
+    });
+
+    it('stays open on its title once its item is deleted, leaving to the item that followed it', () => {
+      const now = on(evening().slice(1));
+      const marked = moveUpdated(now, open);
+
+      expect(marked).toMatchObject({ title: 'Dinner', stale: true });
+      expect(marked == null ? null : moveUpdated(now, marked)).toBe(marked);
+      expect(marked == null ? null : moveStepOf(now, marked)).toEqual({
+        kind: 'deleted',
+        title: 'Dinner',
+        back: 'Speeches',
+      });
+    });
+
+    it('leaves a deleted last item to the one before it, and a lone one to nothing', () => {
+      const last = moveOpened(evening(), 'Cake', null);
+      const withoutCake = on(evening().filter((one) => one.id !== 'Cake'));
+
+      expect(moveStepOf(withoutCake, last)).toMatchObject({ kind: 'deleted', back: 'First dance' });
+      expect(moveStepOf(on([]), last)).toMatchObject({
+        kind: 'deleted',
+        title: 'Cake',
+        back: null,
+      });
+    });
+  });
+});

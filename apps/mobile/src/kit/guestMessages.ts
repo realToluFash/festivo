@@ -1,0 +1,604 @@
+import {
+  ApiError,
+  type DeliveryState,
+  type GuestCondition,
+  type GuestMessageChannel,
+  type GuestMessageCheck,
+  type GuestMessageDelivery,
+  type GuestMessageInput,
+  type GuestMessageRow,
+  type GuestMessageSummary,
+  type NotSentReason,
+  type ShownCondition,
+} from '@soirely/api-client';
+import {
+  DELIVERY_STATE_KEY,
+  bounceKey,
+  listFormat,
+  numberFormat,
+  messageSegments,
+  neverReached,
+  notSentOnKey,
+  overLimits,
+  shortTitle,
+  smsFailed,
+  smsFailureLine,
+  byGuest,
+  conditionKey,
+  eventFormat,
+  untoldKeys,
+  type Who,
+  wallDayNumber,
+  whatsAppFailed,
+} from '@soirely/domain';
+import type { TFunction } from 'i18next';
+
+import type { MarkKey } from '../components/MessageMarks.tsx';
+import { unsent } from './scheduledMessages.ts';
+
+export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
+
+export type ToChoice = (typeof TO_CHOICES)[number];
+
+export const TO_WORD = {
+  all: 'eventMessages.allGuests',
+  coming: 'eventMessages.coming',
+  notReplied: 'eventMessages.hasntReplied',
+} as const;
+
+export const ALL_GUESTS: Who = { kind: 'all' };
+
+/** All guests, or Coming or Hasn't replied as quick picks: the three To offered before saved audiences, counted as the list opens. */
+export function quickWho(choice: ToChoice): Who {
+  return choice === 'all'
+    ? ALL_GUESTS
+    : { kind: 'conditions', conditions: [{ type: choice }], pick: choice };
+}
+
+/** One of the three, when To is exactly that. */
+export function quickOf(who: Who): ToChoice | null {
+  if (who.kind === 'all') return 'all';
+  if (who.kind !== 'conditions' || who.conditions.length !== 1) return null;
+  const only = who.conditions[0]?.type;
+
+  return only === 'coming' || only === 'notReplied' ? only : null;
+}
+
+/** The same string for the same people asked for: a count or a reach is kept under it. */
+export function whoKey(who: Who): string {
+  const quick = quickOf(who);
+  if (quick != null) return quick;
+  if (who.kind === 'chosen') return `chosen:${[...who.ids].sort().join(',')}`;
+  if (who.kind === 'all') return 'all';
+
+  return `who:${who.conditions.map(conditionKey).sort().join('|')}`;
+}
+
+export type Unloaded = 'saved' | 'guests';
+
+export function unloadedOf(
+  failed: Readonly<Record<Unloaded, boolean>>,
+  held: Readonly<Record<Unloaded, unknown>>,
+): Unloaded[] {
+  return (['saved', 'guests'] as const).filter((list) => failed[list] && held[list] == null);
+}
+
+export type Counts = Partial<Record<string, number | null>>;
+
+/** How many To reaches as last counted; chosen guests are counted as they are ticked. */
+export function countOf(who: Who, counts: Counts): number | null {
+  return who.kind === 'chosen' ? who.ids.length : (counts[whoKey(who)] ?? null);
+}
+
+export interface Written {
+  to: Who;
+  subject: string;
+  message: string;
+  /** What is ticked under Let them know by, in the order the chips show (sc-126757). */
+  channels: readonly GuestMessageChannel[];
+}
+
+export const CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
+
+export const BLANK: Written = { to: ALL_GUESTS, subject: '', message: '', channels: ['email'] };
+
+export function audienceInput(
+  to: Who,
+): Pick<GuestMessageInput, 'audience' | 'conditions' | 'guestIds'> {
+  if (to.kind === 'all') return { audience: 'all' as const };
+  if (to.kind === 'chosen') return { audience: 'chosen' as const, guestIds: [...to.ids] };
+
+  return { audience: 'conditions' as const, conditions: [...to.conditions] };
+}
+
+/** A follow-up names the message it follows and no audience of its own: the API sends it to whom that message went (sc-3942). */
+export function inputOf(
+  { to, subject, message, channels }: Written,
+  follows: string | null = null,
+): GuestMessageInput {
+  return {
+    ...(follows != null ? { audience: 'all' as const, follows } : audienceInput(to)),
+    subject: subject.trim() === '' ? null : subject,
+    message,
+    channels: [...channels],
+  };
+}
+
+/** A chip ticked or unticked, the rest kept, always in the chips' order. */
+export function toggled(
+  channels: readonly GuestMessageChannel[],
+  channel: GuestMessageChannel,
+): GuestMessageChannel[] {
+  const on = channels.includes(channel);
+
+  return CHANNELS.filter((one) => (one === channel ? !on : channels.includes(one)));
+}
+
+/** Whether the check's figures were worked out for what is ticked now; until they are, its Send waits (sc-126757). */
+export function countedFor(
+  counted: readonly GuestMessageChannel[],
+  ticked: readonly GuestMessageChannel[],
+): boolean {
+  return CHANNELS.every((one) => counted.includes(one) === ticked.includes(one));
+}
+
+/** Numbers each ask so only the last one's answer is kept: an answer to an earlier ask, or to one passed over since, is dropped. */
+export function latestAsks() {
+  let latest = 0;
+
+  return {
+    ask: () => ++latest,
+    passOver: () => {
+      latest += 1;
+    },
+    keeps: (asked: number) => asked === latest,
+  };
+}
+
+/** The answer held, while it is for what is asked now: none while nothing is asked or while it answers an earlier ask. */
+export function answerFor<T>(got: { key: string; answer: T } | null, key: string | null): T | null {
+  return key != null && got?.key === key ? got.answer : null;
+}
+
+/** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */
+export interface SendKey {
+  of: string;
+  key: string;
+}
+
+export function sendKey(
+  was: SendKey | null,
+  written: Written,
+  mint: () => string,
+  at: string | null = null,
+  follows: string | null = null,
+): SendKey {
+  const of = JSON.stringify({ ...inputOf(written, follows), at });
+
+  return was?.of === of ? was : { of, key: mint() };
+}
+
+export type SendProblem =
+  | { kind: 'lost' }
+  | { kind: 'nobody' }
+  | { kind: 'fields'; subject?: string; message?: string }
+  | {
+      kind: 'refused';
+      line: 'failRole' | 'failDeleted' | 'failRefused' | null;
+      said: string | null;
+    };
+
+/** How a refused check or Send reads: no answer keeps the words for Try again, the API's 422s go to their field. */
+export function sendProblem(error: unknown): SendProblem {
+  if (neverReached(error)) return { kind: 'lost' };
+
+  const refused = (line: 'failRole' | 'failDeleted' | 'failRefused') =>
+    ({ kind: 'refused', line, said: null }) as const;
+
+  if (!(error instanceof ApiError)) return refused('failRefused');
+  if (error.status === 403) return refused('failRole');
+  if (error.status === 404) return refused('failDeleted');
+  if (error.status === 409) return { kind: 'refused', line: null, said: error.problem.title };
+  if (error.status !== 422) return refused('failRefused');
+
+  const codes = (error.problem.violations ?? []).map((one) => one.code);
+  const fields = error.fieldErrors();
+
+  if (codes.includes('nobody_matches') || fields.audience != null) return { kind: 'nobody' };
+  if (fields.subject == null && fields.message == null) return refused('failRefused');
+
+  return {
+    kind: 'fields',
+    ...(fields.subject == null ? {} : { subject: fields.subject }),
+    ...(fields.message == null ? {} : { message: fields.message }),
+  };
+}
+
+/** Send to {count} people pressed (sc-134695): Soirely not yet answered while `notSent` is null, then the line saying why it was not sent. */
+export interface Going {
+  notSent: string | null;
+}
+
+export const WAITING: Going = { notSent: null };
+
+/** The check greyed: a press waits on Soirely's answer. */
+export function answering(going: Going | undefined): boolean {
+  return going?.notSent === null;
+}
+
+/** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
+export function refusalWords(
+  problem: Extract<SendProblem, { kind: 'refused' }>,
+  t: TFunction,
+): string {
+  return problem.line == null
+    ? (problem.said ?? t('eventMessages.failRefused'))
+    : t(`eventMessages.${problem.line}`);
+}
+
+/** A Send to {count} people that failed (sc-134695): the check stays with its line under its buttons, except where nobody matches or a field is refused, which keep their own answer. */
+export type SendFailed =
+  { kind: 'notSent'; words: string } | Extract<SendProblem, { kind: 'nobody' | 'fields' }>;
+
+export function sendFailed(problem: SendProblem, t: TFunction): SendFailed {
+  if (problem.kind === 'lost') return { kind: 'notSent', words: t('eventMessages.sendOffline') };
+  if (problem.kind === 'refused') return { kind: 'notSent', words: refusalWords(problem, t) };
+
+  return problem;
+}
+
+export type OverField = 'subject' | 'message';
+
+export function firstOver(written: Written): OverField | null {
+  const over = overLimits(written.subject, written.message);
+
+  if (over.subject != null) return 'subject';
+
+  return over.message != null ? 'message' : null;
+}
+
+/** A token reads as its word, never as the marks it travels in (sc-3960). */
+export function plainWords(t: TFunction, wire: string): string {
+  return messageSegments(wire)
+    .map((segment) =>
+      segment.kind === 'text' ? segment.text : t(`eventMessages.token.${segment.token}`),
+    )
+    .join('');
+}
+
+export function messageTitle(
+  t: TFunction,
+  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'>,
+): string {
+  const subject = plainWords(t, message.subject?.trim() ?? '');
+
+  return subject === '' ? shortTitle(plainWords(t, message.firstLine)) : subject;
+}
+
+const CONDITION_WORD: Record<Exclude<GuestCondition['type'], 'inGroup'>, string> = {
+  replied: 'eventMessages.hasReplied',
+  notReplied: 'eventMessages.hasntReplied',
+  coming: 'eventMessages.isComing',
+  notComing: 'eventMessages.isntComing',
+  notSure: 'eventMessages.notSureYet',
+  invited: 'eventMessages.invited',
+  notInvited: 'eventMessages.notYetInvited',
+  hasEmail: 'eventMessages.hasEmail',
+  hasMobile: 'eventMessages.hasMobile',
+};
+
+function conditionWord(t: TFunction, shown: ShownCondition): string {
+  if (shown.type !== 'inGroup') return t(CONDITION_WORD[shown.type]);
+
+  const name = shown.group?.name ?? t('eventMessages.noGroup');
+
+  return t('eventMessages.inGroup', {
+    group: shown.group?.deleted === true ? t('eventMessages.deletedGroup', { group: name }) : name,
+  });
+}
+
+export function toWords(
+  t: TFunction,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions'>,
+): string {
+  if (message.audience === 'all') return t('eventMessages.toAll');
+  if (message.audience !== 'conditions') return t('eventMessages.toChosen');
+
+  const conditions = message.conditions ?? [];
+  const only = conditions.length === 1 ? conditions[0]?.type : undefined;
+  const audience =
+    only === 'coming' || only === 'notReplied'
+      ? t(TO_WORD[only])
+      : `${t('eventMessages.guestsWho')} ${conditions.map((one) => conditionWord(t, one)).join(' · ')}`;
+
+  return t('eventMessages.toAudience', { audience });
+}
+
+const CHANNEL_WORD: Record<GuestMessageChannel, string> = {
+  email: 'eventMessages.email',
+  sms: 'eventMessages.sms',
+  whatsapp: 'eventMessages.whatsApp',
+};
+
+const HEAD_CHANNEL_WORD: Record<GuestMessageChannel, string> = {
+  ...CHANNEL_WORD,
+  email: 'eventMessages.headEmail',
+};
+
+const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
+  scheduled: 'eventMessages.scheduled',
+  cancelled: 'eventMessages.cancelledTag',
+  too_late: 'eventMessages.notSentTooLate',
+};
+
+/** "To all guests · 96 · on their page · told by Email", the line under an opened message's title; one that never went says only where it stands (sc-117928). */
+export function headLine(
+  t: TFunction,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'>,
+  locale: string,
+): string {
+  const to = toWords(t, message);
+  const ended = ENDED_WORD[message.state];
+
+  if (ended != null) return `${to} · ${t(ended)}`;
+  if (message.people == null) return to;
+
+  const page =
+    message.channels.length === 0
+      ? t('eventMessages.headOnTheirPage')
+      : t('eventMessages.headToldBy', {
+          channels: listFormat(locale, { type: 'conjunction' }).format(
+            message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
+          ),
+        });
+
+  return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
+}
+
+/** "To Coming · 96 · Email and SMS", the one line a phone's check shows in place of To and its chips, as the app demo has it (sc-126757). */
+export function checkLine(
+  t: TFunction,
+  chip: string,
+  channels: readonly GuestMessageChannel[],
+  locale: string,
+): string {
+  const to = t('eventMessages.toAudience', { audience: chip });
+
+  return channels.length === 0
+    ? to
+    : `${to} · ${listFormat(locale, { type: 'conjunction' }).format(
+        channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
+      )}`;
+}
+
+/** "To Choose guests · 1 · not sent yet", the line under a message still being written in Messages' list, starting with To as a sent row's does. */
+export function draftLine(t: TFunction, chip: string): string {
+  return `${t('eventMessages.toAudience', { audience: chip })} · ${t('eventMessages.notSentYet')}`;
+}
+
+/** A conversation's row line: who its first message went to, then how far its newest has got. */
+export function rowLine(
+  t: TFunction,
+  row: GuestMessageRow,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'> = row,
+): string {
+  const counts = { count: row.reached, total: row.deliveries };
+
+  return [
+    toWords(t, first),
+    row.sending ? t('eventMessages.reachedSoFar', counts) : t('eventMessages.reached', counts),
+  ].join(' · ');
+}
+
+/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
+  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
+  const shape: Intl.DateTimeFormatOptions =
+    days <= 0
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : days < 7
+        ? { weekday: 'short' }
+        : { month: 'short', day: 'numeric' };
+
+  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
+}
+
+export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
+  return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
+}
+
+export function providerWords(
+  t: TFunction,
+  state: DeliveryState,
+  code: string | null,
+): string | null {
+  if (code == null) return null;
+
+  const key = bounceKey(state, code);
+
+  return key == null ? `(${code})` : `${t(`eventMessages.${key}`)} (${code})`;
+}
+
+/** A failed or unsent text's reason in sc-3946's words, its provider's code after it; a code with no words of its own, or none, is No reason given. */
+export function smsFailureWords(
+  t: TFunction,
+  reason: NotSentReason | null,
+  code: string | null,
+): string {
+  const line = smsFailureLine(reason, code);
+
+  return t(`eventMessages.${line.key}`, { code: line.code });
+}
+
+/** A text to a guest with no number was never tried, so it has no state and no time, only the number it lacks beside its channel (sc-105367). */
+function noPhone(delivery: GuestMessageDelivery): boolean {
+  return (
+    delivery.channel === 'sms' && delivery.state === 'not_sent' && delivery.reason === 'no_address'
+  );
+}
+
+function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
+  if (delivery.state === 'queued' && delivery.held === 'credits')
+    return t('eventMessages.heldForCredits');
+  if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
+    return t('eventMessages.notSentTooLate');
+  if (delivery.state === 'not_sent' && delivery.reason === 'stopped_after_24h')
+    return t('eventMessages.notSentStoppedAfterADay');
+  if (smsFailed(delivery) || whatsAppFailed(delivery)) return t('eventMessages.receipt.failed');
+
+  return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
+}
+
+/** A WhatsApp message that failed or was never sent has no time after it, as the web's `untimed` has it (sc-129828, qa4's #132160). */
+function whatsAppUntimed(delivery: GuestMessageDelivery): boolean {
+  return (
+    delivery.channel === 'whatsapp' &&
+    (delivery.state === 'bounced' || delivery.state === 'not_sent')
+  );
+}
+
+export const MARKS: Record<DeliveryState, MarkKey> = {
+  queued: 'sending',
+  sent: 'sent',
+  delivered: 'delivered',
+  read: 'delivered',
+  reported_as_spam: 'delivered',
+  bounced: 'bounced',
+  not_sent: 'notsent',
+};
+
+/** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
+function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (noPhone(delivery)) return 'none';
+  if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
+  if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
+
+  return MARKS[delivery.state];
+}
+
+function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (
+    delivery.state === 'not_sent' &&
+    (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')
+  )
+    return null;
+  if (whatsAppFailed(delivery)) return null;
+  if (delivery.channel !== 'sms') {
+    return delivery.state === 'not_sent'
+      ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
+      : providerWords(t, delivery.state, delivery.code);
+  }
+  if (noPhone(delivery)) return t('eventMessages.noPhone');
+  if (smsFailed(delivery)) return smsFailureWords(t, delivery.reason, delivery.code);
+  if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
+    return t('eventMessages.stoppedTexts');
+
+  return null;
+}
+
+function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (!('address' in delivery) || delivery.channel === 'whatsapp') return null;
+  if (delivery.address != null) return delivery.address;
+
+  return delivery.channel === 'sms' || delivery.reason === 'no_address'
+    ? null
+    : t('eventMessages.noEmail');
+}
+
+/** Under a person's state: why, when, and their address, which the API gives only with guests.manage. */
+export function deliveryLines(
+  t: TFunction,
+  delivery: GuestMessageDelivery,
+  when: (at: string) => string,
+): string[] {
+  return [
+    whyWords(t, delivery),
+    delivery.at == null ||
+    noPhone(delivery) ||
+    whatsAppUntimed(delivery) ||
+    delivery.reason === 'stopped_after_24h'
+      ? null
+      : when(delivery.at),
+    addressWords(t, delivery),
+  ].filter((line): line is string => line != null && line !== '');
+}
+
+export interface ReachLine {
+  channel: GuestMessageDelivery['channel'];
+  mark: MarkKey;
+  word: string;
+  details: string[];
+}
+
+export interface ReachPerson {
+  guestId: string;
+  name: string;
+  lines: ReachLine[];
+}
+
+/** Who it reached, a person to a row and a line to each way they were told; a WhatsApp line, and each line once a message went by text, names its channel, "SMS · Delivered" (sc-105367, sc-129828). */
+export function reachPeople(
+  t: TFunction,
+  deliveries: readonly GuestMessageDelivery[],
+  when: (at: string) => string,
+): ReachPerson[] {
+  const named = deliveries.some((delivery) => delivery.channel === 'sms');
+
+  return byGuest(deliveries).map((told) => ({
+    guestId: told[0]?.guestId ?? '',
+    name: told[0]?.name ?? '',
+    lines: told.map((delivery) => {
+      const channel = t(CHANNEL_WORD[delivery.channel]);
+      const state = stateWords(t, delivery);
+
+      return {
+        channel: delivery.channel,
+        mark: markOf(delivery),
+        word: noPhone(delivery)
+          ? channel
+          : named || delivery.channel === 'whatsapp'
+            ? `${channel} · ${state}`
+            : state,
+        details: deliveryLines(t, delivery, when),
+      };
+    }),
+  }));
+}
+
+export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
+  return check.cantBeTold.map((one) =>
+    [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
+  );
+}
+
+export type FollowFoot = 'none' | 'readOnly' | 'off' | 'on';
+
+/** What sits at an opened conversation's foot: nothing until its first message has gone, sc-3957's line for a member who only reads, else Write a follow-up, off while the newest message is in its ten seconds. */
+export function followFoot(
+  first: Pick<GuestMessageSummary, 'state'>,
+  newest: Pick<GuestMessageSummary, 'state'>,
+  manages: boolean,
+): FollowFoot {
+  if (unsent(first.state)) return 'none';
+  if (!manages) return first.state === 'countdown' ? 'none' : 'readOnly';
+
+  return newest.state === 'countdown' ? 'off' : 'on';
+}
+
+/** The locked To of a follow-up: the first message's audience and how many it went to. */
+export function followChip(
+  t: TFunction,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'>,
+  people: number,
+  locale: string,
+): string {
+  const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
+  const audience =
+    first.audience === 'all'
+      ? t('eventMessages.allGuests')
+      : first.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
+        ? t(TO_WORD[only])
+        : toWords(t, first);
+
+  return `${audience} · ${numberFormat(locale).format(people)}`;
+}

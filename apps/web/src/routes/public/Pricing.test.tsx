@@ -1,0 +1,459 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
+import { routes } from '../index.tsx';
+import { FEATURES_BEFORE_LOAD, startCountry } from './pricing.ts';
+
+const LIMITS = {
+  liveEvents: 1,
+  peoplePerEvent: 50,
+  teamSeats: 1,
+  email: 100,
+  assistantDrafts: 20,
+  storageBytes: 1_000_000_000,
+  credits: 0,
+};
+
+function pricing(country: string, over: Record<string, unknown> = {}) {
+  const gb = country === 'GB';
+
+  return {
+    country,
+    sold: true,
+    currency: gb ? 'GBP' : 'USD',
+    tax: gb ? { name: 'vat', shown: 'included' } : { name: 'sales_tax', shown: 'plus' },
+    features: ['seating', 'budget'],
+    offer: gb ? { discountBasisPoints: 4000, months: 12, lastStart: '2027-03-31' } : null,
+    plans: [
+      {
+        plan: 'free',
+        sales: 'self_serve',
+        price: { month: 0, year: 0 },
+        foundingPrice: null,
+        limits: LIMITS,
+        features: ['seating'],
+      },
+      {
+        plan: 'enterprise',
+        sales: 'contract',
+        price: gb ? { month: 23880, year: 238800 } : { month: 24900, year: 249000 },
+        foundingPrice: gb ? { month: 14328, year: 143280 } : null,
+        limits: { ...LIMITS, liveEvents: null },
+        features: ['seating', 'budget'],
+      },
+    ],
+    ...over,
+  };
+}
+
+function answering(answer: (country: string) => unknown) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const country = new URL(String(input), 'http://api.test').searchParams.get('country') ?? '';
+
+    return new Response(JSON.stringify(answer(country)), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+}
+
+function open(languages: readonly string[]) {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue(languages[0] ?? 'en');
+
+  return render(
+    <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/pricing'] })} />,
+  );
+}
+
+function plan(name: string): HTMLElement {
+  return screen.getByRole('region', { name });
+}
+
+function valueOf(name: HTMLElement): string {
+  const value = name.nextElementSibling?.cloneNode(true) as HTMLElement;
+  for (const room of value.querySelectorAll('[aria-hidden="true"]')) room.remove();
+  return value.textContent ?? '';
+}
+
+function featureCells(): string[][] {
+  return [...document.querySelectorAll('.pr-feature')].map((cell) =>
+    [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent ?? ''),
+  );
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('Where the Country picker starts (sc-131639)', () => {
+  it('is the region of the browser’s first language, else the United States', () => {
+    expect(startCountry(['en-GB', 'fr-FR'])).toBe('GB');
+    expect(startCountry(['en-NG'])).toBe('NG');
+    expect(startCountry(['en'])).toBe('US');
+    expect(startCountry(['es-419'])).toBe('US');
+    expect(startCountry([])).toBe('US');
+  });
+});
+
+describe('Pricing (sc-131639)', () => {
+  it('shows Enterprise with VAT, the tax line and the founding offer in the United Kingdom', async () => {
+    const asked = answering((country) => pricing(country));
+    open(['en-GB']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(String(asked.mock.calls[0]?.[0])).toContain('/api/pricing?country=GB');
+    expect(enterprise.textContent).toContain('£238.80 a month');
+    expect(enterprise.textContent).toContain('or £2,388 a year');
+    expect(enterprise.textContent).toContain('Sold by contract');
+    expect(enterprise.textContent).toContain('Prices include VAT.');
+    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(enterprise.textContent).toContain('£143.28 a month');
+    expect(enterprise.textContent).toContain('or £1,432.80 a year');
+    expect(enterprise.textContent).toContain('starts on or before 31 March 2027.');
+    expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20Kingdom',
+    );
+    expect(enterprise.textContent).toContain('support@soirely.com');
+    expect(within(enterprise).getByText('Unlimited')).toBeDefined();
+
+    const free = plan('Free');
+    expect(free.textContent).toContain('£0 a month');
+    expect(free.textContent).not.toContain('a year');
+    expect(free.textContent).not.toContain('Prices include');
+    expect(within(free).getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+      '/register',
+    );
+    expect(valueOf(within(free).getByText('Budget'))).toBe('Not included');
+    expect(valueOf(within(free).getByText('Seating'))).toBe('Included');
+  });
+
+  it('shows the price before sales tax with no tax line and no offer in the United States', async () => {
+    answering((country) => pricing(country));
+    open(['en']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(enterprise.textContent).toContain('$249 plus sales tax a month');
+    expect(enterprise.textContent).toContain('or $2,490 plus sales tax a year');
+    expect(enterprise.textContent).not.toContain('Prices include');
+    expect(enterprise.textContent).not.toContain('Founding offer');
+    expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20United%20States',
+    );
+    expect(plan('Free').textContent).toContain('$0 a month');
+  });
+
+  it('changes every price when another country is chosen', async () => {
+    const asked = answering((country) => pricing(country));
+    open(['en']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'united k' } });
+    fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
+
+    expect((await screen.findByRole('region', { name: 'Enterprise' })).textContent).toContain(
+      '£238.80 a month',
+    );
+    expect(String(asked.mock.calls.at(-1)?.[0])).toContain('country=GB');
+  });
+
+  it('says no country matches what was typed', async () => {
+    answering((country) => pricing(country));
+    open(['en']);
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'Atlantis' } });
+
+    expect(screen.getByText('No country matches “Atlantis”.')).toBeDefined();
+  });
+
+  describe('the Country picker’s keys (sc-153875)', () => {
+    function picker(): HTMLInputElement {
+      answering((country) => pricing(country));
+      open(['en-GB']);
+
+      return screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    }
+
+    const press = (field: HTMLElement, key: string) => fireEvent.keyDown(field, { key });
+    const type = (field: HTMLElement, value: string) => {
+      fireEvent.click(field);
+      fireEvent.change(field, { target: { value } });
+    };
+
+    function expectClosedOn(field: HTMLInputElement, name: string) {
+      expect(field.value).toBe(name);
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(field.getAttribute('aria-activedescendant')).toBeNull();
+    }
+
+    it.each<[string, string, (field: HTMLElement) => void]>([
+      [
+        'Enter',
+        'France',
+        (field) => {
+          type(field, 'fra');
+          press(field, 'Enter');
+        },
+      ],
+      [
+        'a click',
+        'France',
+        (field) => {
+          type(field, 'fra');
+          fireEvent.click(screen.getByRole('option', { name: 'France' }));
+        },
+      ],
+      [
+        'Escape',
+        'United Kingdom',
+        (field) => {
+          fireEvent.click(field);
+          press(field, 'ArrowDown');
+          press(field, 'ArrowDown');
+          press(field, 'Escape');
+        },
+      ],
+      [
+        'leaving the field',
+        'United Kingdom',
+        (field) => {
+          type(field, 'ger');
+          fireEvent.blur(field);
+        },
+      ],
+    ])('keep the country on Enter once %s has closed the list', (_, name, closeList) => {
+      const field = picker();
+
+      closeList(field);
+      expectClosedOn(field, name);
+
+      press(field, 'Enter');
+      press(field, 'Enter');
+      expectClosedOn(field, name);
+    });
+
+    it('open the list on Down with no country highlighted, then start at the first', () => {
+      const field = picker();
+      type(field, 'fra');
+      press(field, 'Escape');
+
+      press(field, 'ArrowDown');
+      expect(screen.getByRole('listbox')).toBeDefined();
+      expect(field.getAttribute('aria-activedescendant')).toBeNull();
+
+      press(field, 'ArrowDown');
+      const [first] = screen.getAllByRole('option');
+      expect(field.getAttribute('aria-activedescendant')).toBe(first?.id);
+
+      press(field, 'Enter');
+      expectClosedOn(field, 'Afghanistan');
+    });
+
+    it('scroll the list no further than the highlighted country needs', () => {
+      const scrolled: [string, unknown][] = [];
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+        this: Element,
+        how,
+      ) {
+        scrolled.push([this.id, how]);
+      });
+
+      const field = picker();
+      fireEvent.click(field);
+      expect(scrolled).toEqual([]);
+
+      for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) {
+        press(field, key);
+        expect(scrolled.at(-1)).toEqual([
+          field.getAttribute('aria-activedescendant'),
+          { block: 'nearest' },
+        ]);
+      }
+      expect(scrolled).toHaveLength(3);
+
+      type(field, 'a');
+      type(field, 'al');
+      expect(scrolled).toHaveLength(5);
+    });
+  });
+
+  it('shows the refusal in place of the prices and buttons where the plans are not sold, and keeps the rows', async () => {
+    answering((country) =>
+      pricing(country, {
+        sold: false,
+        offer: null,
+        plans: pricing(country).plans.map((one) => ({ ...one, price: null, foundingPrice: null })),
+      }),
+    );
+    open(['ru-RU']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(enterprise.textContent).toContain('Soirely’s plans are not sold in Russia.');
+    expect(within(enterprise).queryByRole('link')).toBeNull();
+    expect(enterprise.textContent).not.toContain('Prices include');
+    expect(enterprise.textContent).toContain('Live events');
+  });
+
+  it('shows Sold by contract alone and the offer without amounts when the list price is withheld', async () => {
+    answering((country) =>
+      pricing(country, {
+        plans: pricing(country).plans.map((one) =>
+          one.plan === 'enterprise' ? { ...one, price: null, foundingPrice: null } : one,
+        ),
+      }),
+    );
+    open(['en-GB']);
+
+    const enterprise = await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(enterprise.textContent).toContain('Sold by contract');
+    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(enterprise.textContent).not.toContain('£');
+    expect(enterprise.textContent).not.toContain('Prices include');
+    expect(
+      within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href'),
+    ).toContain('founding%20offer');
+  });
+
+  it('says the plans did not load when the prices fail', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    open(['en-GB']);
+
+    expect(
+      await screen.findByText('The plans did not load. Reload the page to try again.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
+  });
+
+  it('draws each loading plan with the lines and rows the country will show, so nothing moves when they arrive', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 7) });
+    const shape = (plans: Element[]) =>
+      plans.map((one) => ({
+        lines: [...one.querySelectorAll('.pr-price > p')].map((line) => line.className),
+        offer: one.querySelector('.pr-offer') != null,
+        talk: one.querySelector('.pr-talk') != null,
+        rows: [...one.querySelectorAll('.pr-row dt')].map((dt) => dt.textContent),
+      }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    const loading = open(['en-GB']);
+    const before = shape([...document.querySelectorAll('.pr-plan-loading')]);
+    loading.unmount();
+    vi.restoreAllMocks();
+
+    answering((country) => pricing(country, { features: FEATURES_BEFORE_LOAD }));
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(before).toEqual(shape([...document.querySelectorAll('.pr-plan')]));
+    expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-contract', 'pr-tax']);
+    expect(before[1]?.offer).toBe(true);
+  });
+
+  it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    const loading = open(['en-GB']);
+    const whileLoading = featureCells();
+    loading.unmount();
+    vi.restoreAllMocks();
+
+    answering((country) => pricing(country));
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(whileLoading).toHaveLength(2 * FEATURES_BEFORE_LOAD.length);
+    for (const words of whileLoading) {
+      expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
+    }
+    expect(featureCells()).toHaveLength(4);
+    for (const words of featureCells()) {
+      expect(words).toEqual(expect.arrayContaining(['Included', 'Not included']));
+    }
+  });
+
+  it('draws no tax line and no offer on a loading Enterprise in the United States', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    open(['en-US']);
+
+    const enterprise = document.querySelectorAll('.pr-plan-loading')[1];
+    expect(enterprise?.querySelector('.pr-tax')).toBeNull();
+    expect(enterprise?.querySelector('.pr-offer')).toBeNull();
+    expect(enterprise?.querySelector('.pr-month')?.textContent).toContain('plus sales tax');
+  });
+
+  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
+    const monthWords = () =>
+      [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) => one.textContent);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    const loading = open(['en-US']);
+    const whileLoading = monthWords();
+    loading.unmount();
+    vi.restoreAllMocks();
+
+    answering((country) => pricing(country));
+    const loaded = open(['en-US']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(whileLoading).toEqual([' plus sales tax a month']);
+    expect(monthWords()).toEqual([' plus sales tax a month']);
+    loaded.unmount();
+
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+    expect(document.querySelector('.pr-month-words')).toBeNull();
+  });
+
+  it('shows placeholders while the prices load, and gives up after 10 seconds', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          );
+        }),
+    );
+    open(['en-GB']);
+
+    expect(screen.getByRole('status').textContent).toBe('Loading the plans…');
+    expect(screen.getByRole('combobox', { name: 'Country' })).toBeDefined();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(screen.getByText('The plans did not load. Reload the page to try again.')).toBeDefined();
+  });
+});
+
+describe('The front page (sc-131639)', () => {
+  it('has a Pricing link beside Sign in that opens /pricing', () => {
+    render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
+
+    expect(screen.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+  });
+});
+
+describe('The plans’ buttons (sc-131639)', () => {
+  const PRICING = stylesheet(import.meta.dirname, 'pricing.css');
+
+  it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {
+    expect(cssRule('.auth-column .button')).toContain('--buttonHit: var(--sizeControlDesktop)');
+    expect(cssRule('.pr-plan .button.pr-go', PRICING)).toContain('--buttonHit: var(--sizeHit)');
+  });
+
+  it('are 48 on a phone', () => {
+    expect(cssRule('.pr-plan .button.pr-go', mediaBlock('(width <= 40rem)', PRICING))).toContain(
+      '--buttonHit: var(--sizeHitPhonePrimary)',
+    );
+  });
+});

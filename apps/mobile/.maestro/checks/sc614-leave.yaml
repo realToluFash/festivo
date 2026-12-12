@@ -1,0 +1,17 @@
+# sc-614: Leave's Ask in Organisation, for whoever is signed in.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- scrollUntilVisible:
+    element:
+      text: 'Leave .*'
+    timeout: 20000
+- tapOn:
+    text: 'Leave .*…'
+- extendedWaitUntil:
+    visible:
+      text: '(You lead .*|.*did not load.*|.*Everything you made stays.*)'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: leave-ask

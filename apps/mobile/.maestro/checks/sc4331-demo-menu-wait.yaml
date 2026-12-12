@@ -1,0 +1,13 @@
+# sc-4331: the Guests demo's changedMenu, shot at 3, 8 and 15 seconds, to see when its Filter menu opens.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/guests?state=changedMenu
+- waitForAnimationToEnd: { timeout: 8000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: changedMenu-3s-demo
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- takeScreenshot: changedMenu-8s-demo
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 7000, optional: true }
+- takeScreenshot: changedMenu-15s-demo
