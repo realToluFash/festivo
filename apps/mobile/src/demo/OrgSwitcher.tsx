@@ -456,6 +456,7 @@ export function OrgSwitcherProvider({
         <TermsReadyWindow
           walk={readying}
           terms="unpublished"
+          asksDiscard
           email={VIEWER.email}
           currencies={SAMPLE_CURRENCIES}
           statusBar={statusBar}

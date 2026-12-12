@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AskLayer } from '../../components/AskLayer.tsx';
 import { NavAction, Progress, WalkButton } from '../../components/CreateWalkParts.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
@@ -29,7 +30,7 @@ import type { TermsMode } from './terms.ts';
 const PANEL = 760;
 const LINE_ID = 'createWalk.terms';
 
-/** Step 3 of the walk as the product draws it, with sc-150522's line over Create organisation: full screen on the phone, one panel over a scrim on the iPad. The product's window has no place for the line yet, so the demo draws this step alone; Back, Cancel and Android's Back close it, except while creating. */
+/** Step 3 of the walk as the product draws it, with sc-150522's line over Create organisation: full screen on the phone, one panel over a scrim on the iPad. The product's window has no place for the line yet, so the demo draws this step alone; Back, Cancel and Android's Back close it, except while creating; with `asksDiscard`, Cancel asks first. */
 export function TermsReadyWindow({
   walk: opened,
   terms,
@@ -40,6 +41,7 @@ export function TermsReadyWindow({
   onClose,
   onCreated,
   onBack = onClose,
+  asksDiscard = false,
 }: {
   walk: Walk;
   terms: TermsMode;
@@ -52,6 +54,8 @@ export function TermsReadyWindow({
   onCreated: (made: Walk) => void;
   /** Where Back goes; sc-150522's demo closes the walk, sc-150613's goes back to its own step 2. */
   onBack?: () => void;
+  /** Cancel asks "Discard" first, as the product's walk does; sc-150613's step 3 is one walk with its steps 1 and 2. */
+  asksDiscard?: boolean;
 }) {
   const { t } = useTranslation();
   const { kind } = useLayout();
@@ -65,6 +69,7 @@ export function TermsReadyWindow({
   const [walk, setWalk] = useState(opened);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
   const [scrolled, setScrolled] = useState(false);
+  const [asking, setAsking] = useState(false);
   const live = useRef(true);
   const question = useRef<TextHandle>(null);
   const creating = walk.sent === 'creating';
@@ -109,8 +114,14 @@ export function TermsReadyWindow({
     };
   }, []);
 
+  function cancel(): void {
+    if (asksDiscard) setAsking(true);
+    else onClose();
+  }
+
   useSystemBack(true, () => {
-    if (!creating) onBack();
+    if (asking) setAsking(false);
+    else if (!creating) onBack();
   });
 
   // Today's focus effect turns the bar light on coming back from Terms; this one runs after it. Putting statusBar back on blur would turn the Terms page light.
@@ -159,47 +170,64 @@ export function TermsReadyWindow({
       testID="createWalk.primary"
     />
   );
-  const cancel = (
-    <NavAction
-      label={t('createOrganisation.cancel')}
-      onPress={onClose}
-      testID="createWalk.cancel"
+  const cancelAction = (
+    <NavAction label={t('createOrganisation.cancel')} onPress={cancel} testID="createWalk.cancel" />
+  );
+  const behind = asking ? ('no-hide-descendants' as const) : ('auto' as const);
+  const ask = asking && (
+    <AskLayer
+      title={t('createOrganisation.discardTitle')}
+      line={t('createOrganisation.discardBody')}
+      keep={{ label: t('eventEdit.keepEditing'), testID: 'createWalk.keep' }}
+      confirm={{
+        label: t('createOrganisation.discard'),
+        removes: true,
+        testID: 'createWalk.discard',
+      }}
+      onKeep={() => setAsking(false)}
+      onConfirm={onClose}
+      width={phone ? 340 : 400}
+      testID="createWalk.ask"
     />
   );
 
   if (phone)
     return (
-      <View
-        style={[StyleSheet.absoluteFill, styles.screen]}
-        accessibilityViewIsModal
-        testID="createWalk"
-      >
+      <View style={StyleSheet.absoluteFill}>
         <View
-          style={[
-            styles.nav,
-            { paddingTop: insets.top, minHeight: insets.top + tokens.sizeHit + tokens.spaceSm },
-            scrolled && styles.navRuled,
-          ]}
+          style={[StyleSheet.absoluteFill, styles.screen]}
+          accessibilityViewIsModal
+          importantForAccessibility={behind}
+          testID="createWalk"
         >
-          <View style={styles.navSide}>
-            {!creating && (
-              <NavAction label={t('steps.back')} back onPress={onBack} testID="createWalk.back" />
-            )}
+          <View
+            style={[
+              styles.nav,
+              { paddingTop: insets.top, minHeight: insets.top + tokens.sizeHit + tokens.spaceSm },
+              scrolled && styles.navRuled,
+            ]}
+          >
+            <View style={styles.navSide}>
+              {!creating && (
+                <NavAction label={t('steps.back')} back onPress={onBack} testID="createWalk.back" />
+              )}
+            </View>
+            <Progress step={3} words={stepWords} align="center" duration={240} reduced={reduced} />
+            <View style={[styles.navSide, styles.navEnd]}>{!creating && cancelAction}</View>
           </View>
-          <Progress step={3} words={stepWords} align="center" duration={240} reduced={reduced} />
-          <View style={[styles.navSide, styles.navEnd]}>{!creating && cancel}</View>
+          <View style={styles.fill}>{step}</View>
+          <View
+            style={[
+              styles.foot,
+              shown && styles.footRuled,
+              { paddingBottom: insets.bottom + tokens.spaceSm },
+            ]}
+          >
+            {line}
+            {primary}
+          </View>
         </View>
-        <View style={styles.fill}>{step}</View>
-        <View
-          style={[
-            styles.foot,
-            shown && styles.footRuled,
-            { paddingBottom: insets.bottom + tokens.spaceSm },
-          ]}
-        >
-          {line}
-          {primary}
-        </View>
+        {ask}
       </View>
     );
 
@@ -207,8 +235,9 @@ export function TermsReadyWindow({
     <View style={StyleSheet.absoluteFill} testID="createWalk">
       <Pressable
         style={[StyleSheet.absoluteFill, styles.scrim]}
-        onPress={onClose}
+        onPress={cancel}
         disabled={creating}
+        importantForAccessibility={behind}
         accessibilityRole="button"
         accessibilityLabel={t('createOrganisation.cancel')}
         testID="createWalk.scrim"
@@ -216,6 +245,7 @@ export function TermsReadyWindow({
       <View
         style={[styles.room, kind === 'tabletLandscape' ? styles.roomSideways : styles.roomUpright]}
         pointerEvents="box-none"
+        importantForAccessibility={behind}
       >
         <View
           style={[styles.panel, { width: Math.min(PANEL, width - 2 * tokens.space3xl) }]}
@@ -232,7 +262,7 @@ export function TermsReadyWindow({
                   duration={tokens.motionBase}
                   reduced={reduced}
                 />
-                {!creating && cancel}
+                {!creating && cancelAction}
               </View>
               <View style={styles.shrink}>{step}</View>
               <View style={styles.wideFoot}>
@@ -257,6 +287,7 @@ export function TermsReadyWindow({
           </View>
         </View>
       </View>
+      {ask}
     </View>
   );
 }

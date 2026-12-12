@@ -478,7 +478,7 @@ const TERMS_STATES: Record<string, { organisation: string; terms: TermsMode }> =
   'terms-unpublished': { organisation: NEW_ORG.name, terms: 'unpublished' },
 };
 
-/** sc-150613's states: opened in an English (Nigeria) browser, Save and continue pressed there, and pressed with a blank name and a short number too (three lines at once). */
+/** sc-150613's states: opened in an English (Nigeria) browser, Save and continue pressed there, and pressed with a blank organisation name and a short number too (three lines at once, frame 19). */
 const NOT_AVAILABLE_STATES: Record<string, { saved: boolean; three?: boolean }> = {
   'country-not-available': { saved: false },
   'country-not-available-saved': { saved: true },
@@ -516,9 +516,9 @@ export function Details({
   const opening = TERMS_STATES[state];
   const nigerian = NOT_AVAILABLE_STATES[state];
   const three = nigerian?.three === true;
-  const [name, setName] = useState(three ? '' : flow.name);
+  const [name, setName] = useState(flow.name);
   const [organisation, setOrganisation] = useState(
-    opening?.organisation ?? (nigerian?.saved === true ? SAMPLE.organisation : ''),
+    opening?.organisation ?? (nigerian?.saved === true && !three ? SAMPLE.organisation : ''),
   );
   const terms = opening?.terms ?? 'line';
   const [startedOn] = useState(() =>
@@ -532,7 +532,7 @@ export function Details({
     refusedAtOpening
       ? detailsLines(name, '', SHORT_NUMBER, SAMPLE.country)
       : three
-        ? detailsLines('', SAMPLE.organisation, SHORT_NUMBER, startedOn)
+        ? detailsLines(flow.name, '', SHORT_NUMBER, startedOn)
         : {},
   );
   const [busy, after] = useBusy();
@@ -545,7 +545,7 @@ export function Details({
 
   useEffect(() => {
     if (refusedAtOpening) organisationField.current?.focus();
-    if (three) nameField.current?.focus();
+    if (three) organisationField.current?.focus();
     else if (nigerian?.saved === true) countryField.current?.focus();
     if (arrival != null && nameField.current?.value === '') nameField.current.focus();
   }, [refusedAtOpening, arrival, nigerian, three]);

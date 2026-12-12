@@ -113,7 +113,7 @@ function Panel({
         return;
       }
 
-      setWalk((now) => ({ ...now, step: 2, nameRefused: null, query: '', inList: true }));
+      setWalk((now) => ({ ...now, step: 2, nameRefused: null, query: '', inList: false }));
       setAnnounce(false);
       land('question');
       return;

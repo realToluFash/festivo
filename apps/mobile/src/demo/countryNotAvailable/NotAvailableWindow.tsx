@@ -30,7 +30,7 @@ import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { putKeysAway, useKeysUp } from '../../components/keyboardWatch.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
-import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { moveScreenReaderFocus, useScreenReaderOn } from '../../components/screenReaderFocus.ts';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { currentLocale } from '../../i18n/index.ts';
@@ -46,6 +46,7 @@ import {
   forward,
   picked,
   rowLabel,
+  scrollsToPick,
   typed,
 } from '../../kit/createWalk.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -88,6 +89,8 @@ export function NotAvailableWindow({
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const keysUp = useKeysUp();
+  const readerOn = useScreenReaderOn();
+  const [searchFocused, setSearchFocused] = useState(false);
   const locale = currentLocale();
   const naming = useMemo<Naming>(() => ({ locale, currencies }), [locale, currencies]);
   const look = useMemo<Look>(() => ({ phone, large: false, sideways: false }), [phone]);
@@ -201,6 +204,7 @@ export function NotAvailableWindow({
         field={search}
         described={line}
         onQuery={(query) => setWalk((was) => ({ ...was, query }))}
+        onFocused={setSearchFocused}
       />
       {!phone && line != null && (
         <NotAvailableLine words={line} announce={announce} answer={answer} testID={LINE_ID} />
@@ -213,7 +217,7 @@ export function NotAvailableWindow({
       naming={naming}
       listRef={list}
       header={phone ? top : null}
-      toPick={opening.toPick || walk.toPick}
+      toPick={scrollsToPick(walk.toPick, opening.toPick, { phone, readerOn })}
       phone={phone}
       onPick={pick}
       onScrolled={setScrolled}
@@ -307,7 +311,9 @@ export function NotAvailableWindow({
                   testID={LINE_ID}
                 />
               )}
-              {step === 2 && dock === 'box' && <Brings walk={walk} naming={naming} />}
+              {step === 2 && dock === 'box' && !(searchFocused && keysUp) && (
+                <Brings walk={walk} naming={naming} />
+              )}
               {continueButton}
             </View>
           </View>
@@ -400,11 +406,13 @@ function Search({
   field,
   described,
   onQuery,
+  onFocused,
 }: {
   value: string;
   field: RefObject<TextInputInstance | null>;
   described: string | null;
   onQuery: (query: string) => void;
+  onFocused: (focused: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
@@ -418,8 +426,14 @@ function Search({
         ref={field}
         value={value}
         onChangeText={onQuery}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => {
+          setFocused(true);
+          onFocused(true);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          onFocused(false);
+        }}
         onSubmitEditing={() => putKeysAway()}
         placeholder={words}
         placeholderTextColor={tokens.colorInkSecondary}

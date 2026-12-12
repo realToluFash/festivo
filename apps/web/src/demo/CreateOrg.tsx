@@ -39,6 +39,7 @@ export function CreateWalk({
         <TermsReady
           start={handed}
           terms="unpublished"
+          asksDiscard
           onClose={onClose}
           onCreated={onCreated}
           onBack={() => {

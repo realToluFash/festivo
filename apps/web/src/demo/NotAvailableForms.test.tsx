@@ -92,16 +92,24 @@ describe('A few details refuses Nigeria (sc-150613)', () => {
     expect(router.state.location.search).toContain('country-not-available-saved');
   });
 
-  it('opens with a blank name, Nigeria and a short number: three lines at once', SLOW, async () => {
-    await details('/demo/create-account?page=details&state=country-not-available-three');
-    const name = screen.getByLabelText('Full name');
+  it(
+    'opens with a blank organisation name, Nigeria and a short number: three lines at once',
+    SLOW,
+    async () => {
+      await details('/demo/create-account?page=details&state=country-not-available-three');
+      const organisation = screen.getByLabelText('Organisation name') as HTMLInputElement;
 
-    await waitFor(() => expect(document.activeElement).toBe(name));
-    expect(name.getAttribute('aria-invalid')).toBe('true');
-    expect(screen.getByLabelText('Country').getAttribute('aria-invalid')).toBe('true');
-    expect(shownLine()).not.toBeNull();
-    expect(screen.getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe('true');
-  });
+      await waitFor(() => expect(document.activeElement).toBe(organisation));
+      expect(organisation.value).toBe('');
+      expect(organisation.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getByText('Add your organisation’s name to carry on.')).not.toBeNull();
+      expect((screen.getByLabelText('Full name') as HTMLInputElement).value).not.toBe('');
+      expect(screen.getByLabelText('Full name').getAttribute('aria-invalid')).not.toBe('true');
+      expect(screen.getByLabelText('Country').getAttribute('aria-invalid')).toBe('true');
+      expect(shownLine()).not.toBeNull();
+      expect(screen.getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe('true');
+    },
+  );
 
   it('shows no Country and no line once an invitation is accepted', SLOW, async () => {
     await details('/demo/ways-in?page=details&state=accepted');
@@ -259,6 +267,23 @@ describe('Where is it based? refuses Nigeria at a desk (sc-150613)', () => {
 
     expect(within(again).getByText(LINE)).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Ready to create it?' })).toBeNull();
+  });
+
+  it('asks Discard before Cancel on step 3 throws the name away', SLOW, async () => {
+    const panel = await walk('country-not-available');
+    const portugal = within(panel).getAllByRole('option', { name: /^Portugal/ })[0];
+    if (portugal == null) throw new Error('No Portugal in the list');
+    fireEvent.click(portugal);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Continue' }));
+    const ready = await screen.findByRole('dialog', { name: 'Create an organisation' }, WAIT);
+    await within(ready).findByRole('heading', { name: 'Ready to create it?' }, WAIT);
+
+    fireEvent.click(within(ready).getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Discard this organisation?', {}, WAIT)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    expect(screen.queryByText('Discard this organisation?')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Ready to create it?' })).toBeDefined();
   });
 
   it('comes back from an older app’s refusal with focus on Search countries', SLOW, async () => {
