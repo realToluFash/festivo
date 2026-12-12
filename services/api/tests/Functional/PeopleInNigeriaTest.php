@@ -56,7 +56,7 @@ final class PeopleInNigeriaTest extends ApiTestCase
         self::em()->flush();
         $connection = self::service(Connection::class);
         $connection->executeStatement('UPDATE organisations SET deleted_at = NOW() WHERE id = :id', ['id' => $gone->getId()->toRfc4122()]);
-        $connection->executeStatement('UPDATE guests SET erased_at = NOW() WHERE id = :id', ['id' => $erased->getId()->toRfc4122()]);
+        $connection->executeStatement('UPDATE guests SET erased_at = NOW(), link_token = NULL WHERE id = :id', ['id' => $erased->getId()->toRfc4122()]);
 
         [$count, $critical] = $this->tally(' ' . $own->getId()->toRfc4122() . ', ');
 
