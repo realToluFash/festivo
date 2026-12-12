@@ -482,7 +482,7 @@
     "run_of_show.version_required": "Envíe la versión que está cambiando, en If-Match.",
     "run_of_show.changed_since": "Otra persona ha cambiado este elemento mientras usted lo tenía abierto. Su cambio no se ha guardado.",
     "run_of_show.item_started": "Este elemento ya ha empezado. No se ha cambiado nada.",
-    "run_of_show.place_not_offered": "This item can’t be moved there. Nothing was moved.",
+    "run_of_show.place_not_offered": "This item cannot be moved there. Nothing was moved.",
     "run_of_show.move_changed_since": "Someone changed the schedule after this list was shown. Nothing was moved.",
     "run_of_show.move_outside": "Starts have to be between {earliest} and {end}, and before 05:00 the next morning. Nothing was moved.",
     "run_of_show.move_undo_stale": "Not undone. An item changed after the move, so the move stands.",
