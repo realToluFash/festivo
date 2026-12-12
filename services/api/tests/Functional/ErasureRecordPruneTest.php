@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Deletion\DeletionRecords;
 use App\Deletion\Exception\EntriesUnreadable;
+use App\Deletion\KeptEntries;
 use App\Domain\Guest\Command\PruneErasureRecordsCommand;
 use App\Domain\Guest\Command\ReplayGuestErasuresCommand;
 use App\Domain\Guest\TheirData\ErasureRecords;
@@ -155,7 +156,7 @@ final class ErasureRecordPruneTest extends FunctionalTestCase
 
     private function records(ObjectStore $store): ErasureRecords
     {
-        return new ErasureRecords($store, new MockClock(self::NOW), $this->logger);
+        return new ErasureRecords($store, new MockClock(self::NOW), new KeptEntries($store, $this->logger));
     }
 
     private function prune(ObjectStore $store): int

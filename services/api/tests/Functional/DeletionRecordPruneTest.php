@@ -9,6 +9,7 @@ use App\Deletion\Command\ReplayDeletionsCommand;
 use App\Deletion\DeletionRecords;
 use App\Deletion\DeletionReplay;
 use App\Deletion\Exception\EntriesUnreadable;
+use App\Deletion\KeptEntries;
 use App\Enum\RecordedDeletionKind;
 use App\Storage\ObjectStore;
 use App\Tests\Double\RecordingLogger;
@@ -84,13 +85,13 @@ final class DeletionRecordPruneTest extends FunctionalTestCase
             $this->records()->latest();
             self::fail('The replay read past entries it could not read.');
         } catch (EntriesUnreadable $e) {
-            self::assertSame([$undated, $unknownKind, $notJson], $e->keys);
+            self::assertSame([$notJson, $unknownKind, $undated], $e->keys);
         }
 
         self::assertSame([LogLevel::ERROR, LogLevel::ERROR, LogLevel::ERROR], $this->levels());
-        self::assertStringContainsString($undated, $this->logger->records[0]['message']);
+        self::assertStringContainsString($notJson, $this->logger->records[0]['message']);
         self::assertStringContainsString($unknownKind, $this->logger->records[1]['message']);
-        self::assertStringContainsString($notJson, $this->logger->records[2]['message']);
+        self::assertStringContainsString($undated, $this->logger->records[2]['message']);
     }
 
     #[Test]
@@ -124,7 +125,7 @@ final class DeletionRecordPruneTest extends FunctionalTestCase
 
     private function records(): DeletionRecords
     {
-        return new DeletionRecords($this->objectStore, new MockClock(self::NOW), $this->logger);
+        return new DeletionRecords($this->objectStore, new MockClock(self::NOW), new KeptEntries($this->objectStore, $this->logger));
     }
 
     /** @return list<mixed> */
