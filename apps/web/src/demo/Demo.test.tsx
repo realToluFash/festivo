@@ -2577,7 +2577,7 @@ describe('People on an event at a desk (sc-29915)', () => {
 
     const add = within(screen.getByRole('dialog', { name: 'Add people' }));
     fireEvent.click(add.getByRole('button', { name: 'Add' }));
-    expect(screen.getByText('+234 803 555 0142 can view now.')).toBeDefined();
+    expect(screen.getByText('+44 7700 900142 can view now.')).toBeDefined();
   });
 
   it('says half an address is neither, and keeps Add off (sc-71)', async () => {

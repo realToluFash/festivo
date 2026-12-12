@@ -622,7 +622,7 @@ export function peopleStart(state: PeopleState): PeopleStart {
     case 'addOutside':
       return { ...start, adding: { typed: BISI, role: FIRST_ROLE } };
     case 'addMobile':
-      return { ...start, adding: { typed: '0803 555 0142', role: FIRST_ROLE } };
+      return { ...start, adding: { typed: '07700 900142', role: FIRST_ROLE } };
     case 'addUnusable':
       return { ...start, adding: { typed: 'bisi@lagos', role: FIRST_ROLE } };
     case 'addLeadOutside':
