@@ -38,7 +38,7 @@ export function moveTrack(items: readonly ScheduleItem[], id: string): ScheduleI
     );
 }
 
-/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last. The place wins over a tie in start, so each changes the order at least. An item an out-of-order start passed over has none. */
+/** After {item} from the last done, running or skipped item onwards, leaving out the item, the one before it and the track's last (To the end is that place); To the start while nothing has started; To the end unless already last; never a place where nothing would change. An item an out-of-order start passed over has none. */
 export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlace[] {
   const track = moveTrack(items, id);
   const at = track.findIndex((one) => one.id === id);
@@ -176,7 +176,6 @@ export function moveCollisions(
   return runTrack(track, schedule.earliest, schedule.timeZone).collisions;
 }
 
-/** What the API needs to apply a place: the place, and every item on the track with the version the list was worked out from. */
 export function moveRequest(
   items: readonly ScheduleItem[],
   id: string,
