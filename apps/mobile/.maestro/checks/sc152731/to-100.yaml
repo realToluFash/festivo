@@ -1,0 +1,11 @@
+# sc-152731: from the opening fit, zoom in until the bar shows 100%, and fail if it does not get there.
+appId: host.exp.Exponent
+---
+- repeat:
+    while:
+      notVisible: '100\s?%'
+    times: 6
+    commands:
+      - tapOn: { id: seating.zoomIn }
+      - waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '100\s?%'

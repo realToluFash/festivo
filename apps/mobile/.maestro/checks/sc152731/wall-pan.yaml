@@ -1,0 +1,100 @@
+# sc-152731: 25 pictures of small drags on empty floor from where the plan stands: none, then down, up and side to side. S is the picture prefix of the stop.
+appId: host.exp.Exponent
+---
+- takeScreenshot: ${S}-00
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-01d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-02d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-03d
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-04u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-05u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-06u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-07u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-08u
+- swipe: { start: '59%,28%', end: '59%,27%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-09u
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-10d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-11d
+- swipe: { start: '59%,28%', end: '59%,29%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-12d
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-13r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-14r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-15r
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-16l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-17l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-18l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-19l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-20l
+- swipe: { start: '59%,28%', end: '58%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-21l
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-22r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-23r
+- swipe: { start: '59%,28%', end: '60%,28%', duration: 900 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: seating.zoomIn }
+- takeScreenshot: ${S}-24r
