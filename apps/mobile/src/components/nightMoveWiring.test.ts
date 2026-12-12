@@ -147,9 +147,10 @@ describe('Move on the night (sc-3894)', () => {
     const alert = cards.slice(cards.indexOf('export function UndoRefusedAlert'));
 
     expect(alert).toMatch(
-      /bringIntoView\(scroll, line\.current, true\);\s*moveScreenReaderFocus\(line\.current\);\s*\}, SETTLED_MS\)/u,
+      /bringIntoView\(scroll, line\.current, true\);\s*moveScreenReaderFocus\(said\.current\);\s*\}, SETTLED_MS\)/u,
     );
     expect(alert).toMatch(/<View ref=\{line\}[^>]*testID="night\.move\.notUndone"/u);
+    expect(alert).toMatch(/<Text ref=\{said\}[^>]*>\s*\{words\}/u);
   });
 
   it('puts the toast up again when Undo never reached the API', () => {

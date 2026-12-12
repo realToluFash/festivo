@@ -289,11 +289,12 @@ export function UndoRefusedAlert({ words, onDismiss }: { words: string; onDismis
   const { t } = useTranslation();
   const scroll = useContext(ScreenScroll);
   const line = useRef<ViewInstance>(null);
+  const said = useRef<TextHandle>(null);
 
   useEffect(() => {
     const later = setTimeout(() => {
       bringIntoView(scroll, line.current, true);
-      moveScreenReaderFocus(line.current);
+      moveScreenReaderFocus(said.current);
     }, SETTLED_MS);
 
     return () => clearTimeout(later);
@@ -301,7 +302,7 @@ export function UndoRefusedAlert({ words, onDismiss }: { words: string; onDismis
 
   return (
     <View ref={line} style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
-      <Text size={14} weight="semibold" style={[styles.attention, styles.grow]}>
+      <Text ref={said} size={14} weight="semibold" style={[styles.attention, styles.grow]}>
         {words}
       </Text>
       <SecondaryButton
