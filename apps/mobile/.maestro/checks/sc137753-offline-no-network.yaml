@@ -1,16 +1,19 @@
-# sc-137753: with the API stopped, a payer's detail says Sending a link needs a connection. Needs ${METRO_URL}, ${EV}, ${P1}, ${HELPER_URL}. Brings the API back in onFlowComplete.
+# sc-137753: (restore line block-style, API and hub offline) with the API stopped, a payer's detail says Sending a link needs a connection. Needs ${METRO_URL}, ${EV}, ${P1}, ${HELPER_URL}. Brings the API back in onFlowComplete.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
 - waitForAnimationToEnd: { timeout: 8000 }
 - extendedWaitUntil: { visible: { id: 'budget\.payer\..*' }, timeout: 30000 }
-- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=stopped' } }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 8000, optional: true }
 - scrollUntilVisible: { element: { id: 'budget.payer.${P1}' }, direction: DOWN, timeout: 20000 }
 - tapOn: { id: 'budget.payer.${P1}' }
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 8000, optional: true }
 - takeScreenshot: offline-top
 - scroll
 - assertVisible: { id: 'budget\.payer.*' }

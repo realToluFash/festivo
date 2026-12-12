@@ -1386,6 +1386,64 @@ describe('Messages at a desk (sc-3942)', () => {
       vi.useRealTimers();
     });
 
+    it('says It went, never to check the connection, when a Cancel’s wait ends after the countdown (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        { state: 'countdown', sendsAt: soon() },
+      );
+      const cancel = await press();
+      const shown: string[] = [];
+      const watch = new MutationObserver(() => {
+        for (const line of [OFFLINE, WENT]) if (screen.queryByText(line) != null) shown.push(line);
+      });
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 21_000);
+      refuse?.();
+
+      expect(await screen.findByText(WENT)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+      watch.disconnect();
+      vi.useRealTimers();
+
+      expect(shown).not.toContain(OFFLINE);
+      expect(screen.queryByText(OFFLINE)).toBeNull();
+    });
+
+    it('keeps the connection line and Cancel when a Cancel’s wait ends with seconds left (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        { state: 'countdown', sendsAt: soon() },
+      );
+      const cancel = await press();
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 5_000);
+      refuse?.();
+
+      expect(await screen.findByText(OFFLINE)).toBeTruthy();
+      expect(screen.queryByText(WENT)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+      vi.useRealTimers();
+    });
+
     it('says It went once, not again when Sending… turns to who it reached', async () => {
       const reads = { state: 'countdown', sendsAt: soon() } as {
         state: 'countdown' | 'sent';
@@ -5199,8 +5257,12 @@ describe('A long conversation opens at its newest message, and brings what the h
       const item = this.closest('.mg-stream > *');
       const list = item?.parentElement;
       if (item == null || list == null) return original.rect.call(this);
+      const top = 100 + offsetOf(list, item) - list.scrollTop;
+      const bottom = top + heightOf(item);
 
-      return { top: 100 + offsetOf(list, item) - list.scrollTop } as DOMRect;
+      return (
+        this.closest('.mg-countdown') == null ? { top, bottom } : { top: bottom - 40, bottom }
+      ) as DOMRect;
     };
   });
 
@@ -5253,10 +5315,14 @@ describe('A long conversation opens at its newest message, and brings what the h
     return at == null ? -1 : offsetOf(stream(), at);
   };
   const inView = (item: Element) => {
-    const top = topOf(item);
-    const { scrollTop } = stream();
+    const top = item.getBoundingClientRect().top - 100;
 
-    return top >= scrollTop && top < scrollTop + PANE;
+    return top >= 0 && top < PANE;
+  };
+  const whole = (item: Element) => {
+    const { top, bottom } = item.getBoundingClientRect();
+
+    return top >= 100 && bottom <= 100 + PANE;
   };
   const scrollUp = () => {
     stream().scrollTop = 0;
@@ -5354,6 +5420,38 @@ describe('A long conversation opens at its newest message, and brings what the h
       { timeout: 2500 },
     );
     expect(stream().scrollTop).toBe(0);
+  });
+
+  it('brings a follow-up taller than the pane to its countdown and Cancel whole, its start above the pane', async () => {
+    await counting();
+
+    const countdown = stream().querySelector('.mg-countdown')!;
+    const start = stream().querySelector('[data-newest="m_6"]')!;
+    await waitFor(() => expect(whole(countdown)).toBe(true));
+    expect(stream().scrollTop).toBe(stream().scrollHeight - PANE);
+    expect(topOf(start)).toBeLessThan(stream().scrollTop);
+  });
+
+  it("keeps Sending… where the countdown was for a host who stayed, and lands Cancel's focus without scrolling", async () => {
+    const sent = await counting();
+    const foot = stream().scrollHeight - PANE;
+    await waitFor(() => expect(stream().scrollTop).toBe(foot));
+    fireEvent.scroll(stream());
+    within(stream()).getByRole('button', { name: 'Cancel' }).focus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    sent.state = 'sending';
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 11_000);
+    await waitFor(() =>
+      expect(stream().querySelector('.mg-sending')?.textContent).toBe('Sending…'),
+    );
+    vi.useRealTimers();
+
+    expect(stream().scrollTop).toBe(stream().scrollHeight - PANE);
+    await waitFor(() => expect(document.activeElement?.classList).toContain('mg-bubble'));
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
   });
 
   it("leaves a host who scrolled up where they are when Sending… takes the countdown's place", async () => {

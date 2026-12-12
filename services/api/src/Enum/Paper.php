@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Enum;
 
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 
 /** The paper a made PDF is laid out on (sc-3911): Letter where CLDR's paperSize data says so, A4 everywhere else. */
@@ -40,11 +41,13 @@ enum Paper: string
     }
 
     /** A card's height: the page less a millimetre, so one table is one page and the fold sits at the sheet's half. */
+    public function cardMillimetres(): float
+    {
+        return $this->millimetres()[1] - 1.0;
+    }
+
     public function cardHeight(): string
     {
-        return match ($this) {
-            self::A4 => '296mm',
-            self::Letter => '278.4mm',
-        };
+        return Math\round($this->cardMillimetres(), 1) . 'mm';
     }
 }

@@ -35,6 +35,13 @@ export function refusal({ env, context, key, path, known }) {
   return null;
 }
 
+/** The setting a run is for, from the caller's environment, handed to the one command it runs (sc-141594). */
+export function settingFlags(env) {
+  return ['ASSISTANT_MODEL', 'ASSISTANT_EFFORT']
+    .filter((name) => (env[name] ?? '') !== '')
+    .flatMap((name) => ['-e', `${name}=${env[name]}`]);
+}
+
 function main() {
   const context = process.argv[2] ?? '';
   const path = keyPath();
@@ -56,6 +63,7 @@ function main() {
       'compose',
       'exec',
       '-T',
+      ...settingFlags(process.env),
       'api',
       'php',
       'bin/console',
@@ -63,6 +71,7 @@ function main() {
       context,
       '--commit',
       commit,
+      ...process.argv.slice(3),
     ],
     { cwd: root, input: key, stdio: ['pipe', 'inherit', 'inherit'] },
   );

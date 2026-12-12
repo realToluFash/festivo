@@ -47,6 +47,7 @@ import { TellClient } from './TellClient.tsx';
 import { TELL_PAGES } from './tellClient.ts';
 import { CALENDAR_PAGES } from './calendar.ts';
 import { CREATE_PAGES } from './createOrg.ts';
+import { TERMS_AT_FOUNDING_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
@@ -60,6 +61,7 @@ import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
 import { ASSIST_PAGES } from './assistantDraft.ts';
 import { ASSISTANT_PAGES, AssistantAreas } from './AssistantAreas.tsx';
+import { OVERVIEW_PAGES } from './overviewAnswers.ts';
 import { SEAT_PAGES } from './seatAssistSeed.ts';
 import { BUDGET_ASSIST_PAGES, BudgetAssistant } from './BudgetAssistant.tsx';
 import { RUNNING_ORDER_PAGES } from './runningOrder.ts';
@@ -165,6 +167,8 @@ import { STAFF_TAB_PAGES } from './staffTabs.ts';
 import { SUPPORT_BILLING_PAGES } from './supportBilling.ts';
 import { SUPPORT_CREDITS_PAGES } from './supportCredits.ts';
 import { SUPPORT_OVERRIDE_PAGES } from './supportOverride.ts';
+import { SUPPORT_VERSION_PAGES } from './supportPlansVersion.ts';
+import { SUPPORT_REFUND_PAGES } from './supportRefund.ts';
 import { SUPPORT_TRIAL_PAGES } from './supportTrial.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
@@ -597,6 +601,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CALENDAR_PAGES} />
           <h3>Create an organisation in B · A short walk · desktop</h3>
           <BoardPages pages={CREATE_PAGES} />
+          <h3>Founding accepts Soirely’s Terms · sc-150522 · desktop and 320 px</h3>
+          <BoardPages pages={TERMS_AT_FOUNDING_PAGES} />
           <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PAGES} />
           <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
@@ -873,6 +879,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <h3>The assistant drafts a budget and costs a question (sc-108) · desktop, 1280 × 800</h3>
           <BoardPages pages={BUDGET_ASSIST_PAGES} />
           <h3>
+            An organiser asks where their event stands, beside Overview, each line linked to its
+            area (sc-3992) · desktop, 1280 × 800
+          </h3>
+          <BoardPages pages={OVERVIEW_PAGES} />
+          <h3>
             The assistant proposes seats beside Seating, accepted a table at a time (sc-3993) ·
             desktop, 1280 × 800
           </h3>
@@ -920,6 +931,17 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             and Awaiting approval above 10,000 (sc-147455) · desktop, and the desk reflowed at 320
           </h3>
           <BoardPages pages={SUPPORT_CREDITS_PAGES} />
+          <h3>
+            Change plans version, one organisation’s subscription moved by staff with a reason, on
+            Billing in the support console (sc-147458) · desktop, and the desk reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_VERSION_PAGES} />
+          <h3>
+            Refunds on Billing in the support console: Refund, Full or Part, through Paddle, each
+            refund’s status, and Awaiting approval above USD 100 (sc-147456) · desktop, and the desk
+            reflowed at 320
+          </h3>
+          <BoardPages pages={SUPPORT_REFUND_PAGES} />
           <h3>
             Overrides on Billing in the support console: Add override, its refusals, the list and
             End now (sc-147454) · desktop, and the desk reflowed at 320

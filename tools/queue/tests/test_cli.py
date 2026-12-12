@@ -399,3 +399,60 @@ class Brief(unittest.TestCase):
             "This is ops@tolu-mac: work only on this machine (disk, Docker, the role stacks, "
             "the manager). Shared duties belong to whichever machine holds the ops lease."))
         self.assertFalse(cli.brief([dict(row, kind="main", pool="ops")], "ops").startswith("This is"))
+
+
+class TerminalControl(unittest.TestCase):
+    """The page's `/terminal/…` controls, as `sq web` hands them to `control`."""
+
+    SESSION = "ab12cd34-0000-4000-8000-000000000000"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = pathlib.Path(folder.name) / "roles"
+        self.home.mkdir()
+        self.desk = mock.Mock()
+        self.desk.open.return_value = (200, {"id": "t1"})
+        self.desk.act.return_value = (200, {"data": "", "next": 0, "ended": False})
+        for patch in (mock.patch("soirely_queue.cli.open_db",
+                                 side_effect=lambda: store.connect(str(self.home / "q.db"))),
+                      mock.patch("soirely_queue.cli.home", return_value=self.home),
+                      mock.patch("soirely_queue.cli.TERMINALS", self.desk)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def logged(self):
+        path = self.home / "runs" / "controls.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def test_an_open_is_handed_to_the_desk_and_logged_with_the_address_it_came_from(self):
+        found = (["claude", "attach", "ab12cd34"], "/checkout", {"TERM": "xterm-256color"})
+        with mock.patch("soirely_queue.cli.terminals.attach", return_value=found) as attach:
+            answer = cli.control("platform", "/terminal/open",
+                                 {"session": self.SESSION, "cols": 120, "rows": 40},
+                                 "192.168.1.20")
+        self.assertEqual(answer, (200, {"id": "t1"}))
+        self.assertEqual(attach.call_args.args[1:], (self.home, "platform", self.SESSION))
+        self.desk.open.assert_called_once_with(self.SESSION, *found, 120, 40)
+        entry = self.logged()[-1]
+        self.assertEqual((entry["action"], entry["session"], entry["from"], entry["said"],
+                          entry["failed"]),
+                         ("terminal/open", self.SESSION, "192.168.1.20", "opened", False))
+
+    def test_a_refused_open_reaches_no_terminal_and_is_logged_with_why(self):
+        status, answer = cli.control(mock.Mock(), "/terminal/open", {"session": self.SESSION},
+                                     "192.168.1.20")
+        self.assertEqual(status, 409)
+        self.assertIn("no worker on this machine recorded that session", answer["error"])
+        self.desk.open.assert_not_called()
+        entry = self.logged()[-1]
+        self.assertEqual((entry["session"], entry["from"], entry["said"], entry["failed"]),
+                         (self.SESSION, "192.168.1.20", answer["error"], True))
+
+    def test_a_read_a_write_a_resize_and_a_close_go_to_the_desk_and_open_no_database(self):
+        for path in ("/terminal/read", "/terminal/write", "/terminal/resize",
+                     "/terminal/close"):
+            asked = {"id": "t1", "after": 3}
+            self.assertEqual(cli.control("platform", path, asked, "x")[0], 200)
+            self.desk.act.assert_called_with(path, asked)
+        cli.open_db.assert_not_called()

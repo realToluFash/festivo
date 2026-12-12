@@ -1,0 +1,239 @@
+/* sc-3916's Dietary needs on the event's Menu: the top line under the title, the section above the courses, and each warned course's own warnings. */
+.dn-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceSm);
+  margin: 0 0 var(--spaceLg);
+  padding: var(--spaceSm) var(--spaceLg);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  color: var(--colorAttentionText);
+}
+
+.dn-top-words {
+  flex: 1 1 14rem;
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.dn-see {
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceXs);
+  border: 0;
+  background: none;
+  color: var(--colorAccentText);
+  font: var(--typeBodyStrong);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  margin: 0 0 var(--spaceLg);
+  padding: var(--spaceXl) var(--spaceXxl);
+  border: 1px solid var(--colorBorder);
+  background: var(--colorCard);
+  color: var(--colorInk);
+}
+
+.dn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spaceXxs) var(--spaceLg);
+}
+
+.dn-title {
+  margin: 0;
+  font: var(--typeTitleSection);
+}
+
+.dn-title:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 4px;
+}
+
+.dn-sub,
+.dn-counts-only,
+.dn-none {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.dn-none {
+  font: var(--typeBody);
+}
+
+.dn-rows,
+.dn-lines,
+.dn-names,
+.dn-course-warns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dn-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.dn-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: var(--spaceLg) 0;
+  border-top: 1px solid var(--colorInsetBorder);
+}
+
+.dn-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.dn-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  min-height: var(--sizePill);
+  padding: 0 var(--spaceSm);
+  border: 1px solid var(--colorControlBorder);
+  border-radius: var(--radiusPill);
+  color: var(--colorInkSecondary);
+  font: var(--typePill);
+}
+
+.dn-kind.is-allergy {
+  border-color: var(--markAllergyRing);
+  color: var(--markAllergyInk);
+}
+
+.dn-need {
+  flex: 1 1 10rem;
+  margin: 0;
+  font: var(--typeRowTitle);
+  font-variant-numeric: tabular-nums;
+}
+
+.dn-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs) var(--spaceLg);
+  padding: var(--spaceSm) var(--spaceLg);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: var(--typeBody);
+}
+
+.dn-names[hidden] {
+  display: none;
+}
+
+.dn-row.is-other .dn-names {
+  flex-direction: column;
+}
+
+.dn-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--spaceSm);
+}
+
+.dn-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  padding: var(--spaceSm) var(--spaceMd);
+  border: 1px solid var(--colorInsetBorder);
+  border-radius: var(--radiusInset);
+  font: var(--typeSmall);
+}
+
+.dn-line.is-warn {
+  border-color: var(--colorAttentionBorder);
+  background: var(--colorAttentionWash);
+  color: var(--colorAttentionText);
+  font: var(--typeSmallStrong);
+}
+
+.dn-line.is-same {
+  color: var(--colorInkSecondary);
+}
+
+.dn-line-course {
+  display: block;
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+}
+
+.dn-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--colorAccent);
+  border-radius: 50%;
+  color: var(--colorAccentText);
+}
+
+.dn-mark.is-not {
+  border-color: var(--colorInkTertiary);
+  color: var(--colorInkSecondary);
+}
+
+.dn-course-warns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  margin-top: var(--spaceSm);
+}
+
+.dn-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.dn-bone {
+  height: 3.5rem;
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+}
+
+.dn-demo-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceLg);
+  padding: var(--spaceSm) var(--spaceLg);
+  border: 1px dashed var(--colorInkTertiary);
+  border-radius: var(--radiusInset);
+}
+
+.dn-demo-label {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeLabel);
+}
+
+@media (width <= 40rem) {
+  .dn {
+    padding: var(--spaceLg);
+  }
+
+  .dn-lines {
+    grid-template-columns: 1fr;
+  }
+}

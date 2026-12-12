@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  type Slot,
+  applied,
+  canMove,
+  changesFor,
+  choose,
+  collisionsOf,
+  placeWords,
+  placesFor,
+  undone,
+} from './runMove.ts';
+
+const slot = (
+  id: string,
+  start: number,
+  length: number | null,
+  extra: Partial<Slot> = {},
+): Slot => ({
+  id,
+  title: id,
+  start,
+  length,
+  fixed: false,
+  started: false,
+  ...extra,
+});
+
+const h = (hh: number, mm = 0): number => hh * 60 + mm;
+
+/** The AC's track: Dinner 19:00–20:00, Speeches 20:00–20:30, First dance 20:30–20:45, Cake 20:45–21:00. */
+const night = (): Slot[] => [
+  slot('Dinner', h(19), 60),
+  slot('Speeches', h(20), 30),
+  slot('First dance', h(20, 30), 15),
+  slot('Cake', h(20, 45), 15),
+];
+
+const times = (
+  track: readonly Slot[],
+  id: string,
+  after: { kind: 'after'; id: string } | { kind: 'start' } | { kind: 'end' },
+) =>
+  Object.fromEntries(
+    changesFor(track, id, after.kind === 'after' ? { ...after, title: after.id } : after).map(
+      (change) => [change.id, change.to],
+    ),
+  );
+
+describe('the ripple', () => {
+  it('moves Cake after Dinner, opening the items between by its length', () => {
+    expect(times(night(), 'Cake', { kind: 'after', id: 'Dinner' })).toEqual({
+      Cake: h(20),
+      Speeches: h(20, 15),
+      'First dance': h(20, 45),
+    });
+  });
+
+  it('moves Speeches after First dance, closing up the item between', () => {
+    expect(times(night(), 'Speeches', { kind: 'after', id: 'First dance' })).toEqual({
+      'First dance': h(20),
+      Speeches: h(20, 15),
+    });
+  });
+
+  it('keeps every length', () => {
+    const track = night();
+    const changes = changesFor(track, 'Cake', { kind: 'after', id: 'Dinner', title: 'Dinner' });
+    const after = applied(track, changes);
+
+    expect(after.map((one) => one.length)).toEqual([60, 15, 30, 15]);
+    expect(after.map((one) => one.id)).toEqual(['Dinner', 'Cake', 'Speeches', 'First dance']);
+  });
+
+  it('puts To the start at the first item’s start', () => {
+    expect(times(night(), 'Cake', { kind: 'start' })).toEqual({
+      Cake: h(19),
+      Dinner: h(19, 15),
+      Speeches: h(20, 15),
+      'First dance': h(20, 45),
+    });
+  });
+
+  it('puts To the end after the last item', () => {
+    expect(times(night(), 'Dinner', { kind: 'end' })).toEqual({
+      Speeches: h(19),
+      'First dance': h(19, 30),
+      Cake: h(19, 45),
+      Dinner: h(20),
+    });
+  });
+
+  it('moves nothing between for a 0-minute item', () => {
+    const track = [slot('A', h(19), 60), slot('Toast', h(20), 0), slot('B', h(20), 30)];
+
+    expect(times(track, 'Toast', { kind: 'after', id: 'B' })).toEqual({ Toast: h(20, 30) });
+  });
+
+  it('never moves a fixed-time item, and flags the collision', () => {
+    const track = night().map((one) => (one.id === 'First dance' ? { ...one, fixed: true } : one));
+    const step = choose(
+      track,
+      'Cake',
+      { kind: 'after', id: 'Dinner', title: 'Dinner' },
+      () => true,
+    );
+
+    expect(times(track, 'Cake', { kind: 'after', id: 'Dinner' })).toEqual({
+      Cake: h(20),
+      Speeches: h(20, 15),
+    });
+    expect(step).toMatchObject({
+      kind: 'changes',
+      collisions: [{ before: 'Speeches', fixed: 'First dance', at: h(20, 30) }],
+    });
+  });
+
+  it('lists the changes in their new order', () => {
+    const changes = changesFor(night(), 'Cake', { kind: 'after', id: 'Dinner', title: 'Dinner' });
+
+    expect(changes.map((one) => one.id)).toEqual(['Cake', 'Speeches', 'First dance']);
+  });
+});
+
+describe('the places', () => {
+  it('offers To the start, After each item but itself and the one before, and To the end', () => {
+    expect(placesFor(night(), 'Speeches').map(placeWords)).toEqual([
+      'To the start',
+      'After First dance',
+      'To the end',
+    ]);
+  });
+
+  it('offers no To the start to the first item, and no To the end to the last', () => {
+    expect(placesFor(night(), 'Dinner').map(placeWords)).toEqual([
+      'After Speeches',
+      'After First dance',
+      'To the end',
+    ]);
+    expect(placesFor(night(), 'Cake').map(placeWords)).toEqual([
+      'To the start',
+      'After Dinner',
+      'After Speeches',
+    ]);
+  });
+
+  it('begins after the last done, running or skipped item, with no To the start', () => {
+    const track = night().map((one) => (one.id === 'Speeches' ? { ...one, started: true } : one));
+
+    expect(placesFor(track, 'Cake').map(placeWords)).toEqual(['After Speeches']);
+    expect(placesFor(track, 'First dance').map(placeWords)).toEqual(['To the end']);
+  });
+
+  it('gives a started item no Move', () => {
+    const track = night().map((one) => (one.id === 'Dinner' ? { ...one, started: true } : one));
+
+    expect(canMove(track, 'Dinner')).toBe(false);
+  });
+
+  it('gives an item with no place left no Move', () => {
+    const track = night().map((one) =>
+      one.id === 'Cake' ? one : { ...one, started: one.id !== 'First dance' },
+    );
+
+    expect(canMove(track, 'Cake')).toBe(true);
+    const ended = night().map((one) => (one.id === 'Cake' ? one : { ...one, started: true }));
+    expect(canMove(ended, 'Cake')).toBe(false);
+  });
+
+  it('gives an item an out-of-order start passed over no Move, so no ripple takes a started item along', () => {
+    const track = night().map((one) => (one.id === 'Speeches' ? { ...one, started: true } : one));
+
+    expect(placesFor(track, 'Dinner')).toEqual([]);
+    expect(canMove(track, 'Dinner')).toBe(false);
+    expect(placesFor(track, 'First dance').map(placeWords)).toEqual(['To the end']);
+  });
+});
+
+describe('refusals and Undo', () => {
+  it('refuses a move that would start an item where it does not fit, naming it', () => {
+    const step = choose(night(), 'Cake', { kind: 'start' }, (start) => start < h(20, 30));
+
+    expect(step).toMatchObject({
+      kind: 'outside',
+      outside: [{ id: 'First dance', to: h(20, 45) }],
+    });
+  });
+
+  it('restores every time the move changed', () => {
+    const track = night();
+    const changes = changesFor(track, 'Cake', { kind: 'after', id: 'Dinner', title: 'Dinner' });
+
+    expect(applied(applied(track, changes), undone(changes))).toEqual(track);
+  });
+
+  it('flags nothing on a track with room', () => {
+    expect(collisionsOf(night())).toEqual([]);
+  });
+});

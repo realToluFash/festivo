@@ -104,6 +104,25 @@ class Review(unittest.TestCase):
                 mock.ANY, mock.ANY, always=sections, only=sections, outline_rest=True)
 
 
+class Owner(unittest.TestCase):
+    def render(self, story_id):
+        from soirely_queue import store
+        db = store.connect(":memory:")
+        store.put_story(db, ticket(labels=()))
+        row = store.item(db, store.add_owned(db, "dev2", "rebase it on main", story_id))
+        p = Lines("dev2")
+        with mock.patch.object(payloads, "story_for") as story_for:
+            payloads.render(p, db, row, None)
+        return " ".join(p.lines), story_for.called
+
+    def test_the_owners_words_are_the_work_with_the_story_when_it_names_one(self):
+        said, with_story = self.render(9)
+        self.assertIn("The owner put this in your queue from sq web:   rebase it on main", said)
+        self.assertIn("dev2 done 1 --note", said)
+        self.assertTrue(with_story)
+        self.assertFalse(self.render(None)[1])
+
+
 if __name__ == "__main__":
     unittest.main()
 

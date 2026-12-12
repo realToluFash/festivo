@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./ServiceWholeRoom.tsx', import.meta.url), 'utf8');
 const requests = readFileSync(new URL('./FloorRequests.tsx', import.meta.url), 'utf8');
+const tab = readFileSync(new URL('./ServiceTab.tsx', import.meta.url), 'utf8');
 const sheet = readFileSync(new URL('./Sheet.tsx', import.meta.url), 'utf8');
 
 describe("Service's whole room on the tablet (sc-4026)", () => {
@@ -36,8 +37,8 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(
       /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : PAGE_TOP\)/u,
     );
-    expect(source).toMatch(/useFocusChain\(stops, stopNode\);/u);
-    expect(chain).toMatch(/focusChain\(stops, tags\)/u);
+    expect(source).toMatch(/useFocusChain\(\[stops, pageTop\], stopNode\);/u);
+    expect(chain).toMatch(/focusChain\(run, tags\)/u);
     expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
     expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
     expect(plan).toMatch(/ref=\{tileRef\(table\.key\)\}\s*nativeID=\{tileId\(table\.key\)\}/u);
@@ -54,9 +55,15 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     for (const stop of ['give', 'choose', 'team', 'go'])
       expect(alerts).toMatch(new RegExp(`tileRef\\(\`${stop}\\.\\$\\{alert\\.id\\}\`\\)`, 'u'));
     expect(source).toMatch(/closeRef=\{tileRef\(PANEL_CLOSE\)\}/u);
-    expect(source).toMatch(/stop === PAGE_TOP \? \(backRef\?\.current \?\? null\)/u);
     expect(source).toMatch(
-      /if \(strayed\(drawn, from, key\)\) moveFocusBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
+      /const pageTop = stops\.length > 0 \? topStops\(topRefs\.length\) : \[\];/u,
+    );
+    expect(source).toMatch(/at >= 0 \? \(topRefs\[at\]\?\.current \?\? null\)/u);
+    expect(tab).toMatch(
+      /topRefs=\{\[backRef, startRef, fireRef, nextRef, endRef, thresholdsRef\]\}/u,
+    );
+    expect(source).toMatch(
+      /if \(strayed\(drawn, from, key\)\) moveKeysBack\(stopNode\(drawn\.at\(-1\)!\)\);/u,
     );
     expect(source).toMatch(
       /onFocus=\{\(\) => onFocus\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,
@@ -70,7 +77,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = key;/u);
-    expect(source).toMatch(/else moveFocusBack\(tiles\.current\.get\(to\) \?\? null\);/u);
+    expect(source).toMatch(/else moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u);
     expect(sheet).toMatch(/setTimeout\(\(\) => moveFocusBack\(opener\.current\), SETTLED_MS\)/u);
   });
 

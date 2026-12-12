@@ -369,6 +369,9 @@ describe('An enquiry’s page (sc-31226)', () => {
     );
     expect(screen.queryByRole('button', { name: 'Book consultation' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
   });
 });
 

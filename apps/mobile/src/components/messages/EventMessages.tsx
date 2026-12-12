@@ -30,7 +30,6 @@ import {
   numberFormat,
   overLimits,
   type Counting,
-  holdCountdown,
   roleHolds,
   serverClock,
   countdownDeadline,
@@ -131,7 +130,7 @@ import {
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
-import { draggedAfter, settleTo } from '../../kit/checkSettle.ts';
+import { HOLD_STARTS, type Hold, holdAfter, settleTo } from '../../kit/checkSettle.ts';
 import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
@@ -1112,8 +1111,9 @@ export function EventMessages({
     );
   };
 
-  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174). */
-  const stopCountdown = (message: GuestMessageDetails | null, id: string) => {
+  /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174), unless its wait ended with the ten seconds over: then it went (sc-151896). */
+  const stopCountdown = (message: GuestMessageDetails | null, counting: Counting) => {
+    const { id } = counting;
     if (stopping.current) return;
     stopping.current = true;
     const was = missed;
@@ -1123,8 +1123,7 @@ export function EventMessages({
       .then(
         () => stopped(message, id),
         (error: unknown) => {
-          holdCountdown({ id, sendsAt: null }, null);
-          const after = afterRefusal(was, id, error);
+          const after = afterRefusal(was, counting, error);
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
@@ -1971,7 +1970,7 @@ export function EventMessages({
             missed={missed}
             eventId={event.id}
             cancelRef={cancelRef}
-            onCancel={() => stopCountdown(null, sent.id)}
+            onCancel={() => stopCountdown(null, sent)}
             onOver={() => overAfterMissed(null, sent.id)}
           />
         )}
@@ -2238,7 +2237,7 @@ export function EventMessages({
                       missed={missed}
                       eventId={event.id}
                       cancelRef={cancelRef}
-                      onCancel={() => stopCountdown(one, one.id)}
+                      onCancel={() => stopCountdown(one, one)}
                       onOver={() => overAfterMissed(one, one.id)}
                     />
                   ) : (
@@ -2279,7 +2278,7 @@ export function EventMessages({
                     missed={missed}
                     eventId={event.id}
                     cancelRef={cancelRef}
-                    onCancel={() => stopCountdown(null, pendingFollow.id)}
+                    onCancel={() => stopCountdown(null, pendingFollow)}
                     onOver={() => overAfterMissed(null, pendingFollow.id)}
                   />
                 )}
@@ -2395,7 +2394,7 @@ export function EventMessages({
                 missed={missed}
                 eventId={event.id}
                 cancelRef={cancelRef}
-                onCancel={() => stopCountdown(shown, shown.id)}
+                onCancel={() => stopCountdown(shown, shown)}
                 onOver={() => overAfterMissed(shown, shown.id)}
               />
             ) : (
@@ -3008,13 +3007,14 @@ function NewPage({
   // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
   // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
   const heldAtTop = phone && checking;
+  const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;
   // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
-  const dragged = useRef(false);
+  const hold = useRef<Hold>(HOLD_STARTS);
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
     const to = settleTo({
       heldAtTop,
-      dragged: dragged.current,
+      hold: hold.current,
       measured: checkAt != null && height > 0,
     });
     if (to === 'end') stream.current?.scrollToEnd({ animated: false });
@@ -3026,8 +3026,14 @@ function NewPage({
   }, [heldAtTop]);
 
   useLayoutEffect(() => {
-    dragged.current = draggedAfter({ kind: 'holdChanged' });
+    hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
   }, [heldAtTop]);
+
+  useLayoutEffect(() => {
+    hold.current = holdAfter(hold.current, {
+      kind: notSent != null ? 'pressFailed' : 'pressAgain',
+    });
+  }, [notSent]);
 
   // The check's last row scrolls whole above whatever reaches into the conversation from below, the keys as well as
   // the composer (ux, #137461 on sc-126757; sc-137714).
@@ -3131,7 +3137,7 @@ function NewPage({
         ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          dragged.current = draggedAfter({ kind: 'drag', heldAtTop });
+          hold.current = holdAfter(hold.current, { kind: 'drag', heldAtTop });
         }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;

@@ -72,6 +72,7 @@ import {
   countdownDeadline,
   countdownReads,
   holdCountdown,
+  countdownRunOut,
   serverClock,
   shortTitle,
   smsFailed,
@@ -218,7 +219,7 @@ interface Desk {
   guests: PickableGuest[] | null;
   guestsFailed: boolean;
   whyOff: string | undefined;
-  focus: (key: string) => void;
+  focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
   say: (words: string) => void;
@@ -3287,7 +3288,7 @@ function MessagePane({
     }
   }
 
-  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174). */
+  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174), and one whose wait ends with the ten seconds over says it went (sc-151896). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
@@ -3301,7 +3302,7 @@ function MessagePane({
           stopped(one);
         },
         (error: unknown) => {
-          const refusal = cancelRefusal(error);
+          const refusal = cancelRefusal(error, countdownRunOut(one));
           if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
           if (refusal === 'cancelled') return stopped(one);
           desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
@@ -3354,7 +3355,7 @@ function MessagePane({
         onCancel={() => cancel(last)}
         onOver={(until, hadFocus) => {
           setEnded(until);
-          if (hadFocus) desk.focus(saidKey(last.id));
+          if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
         }}
         onGoneWithFocus={(id) => {
           goneWithFocus.current = id;

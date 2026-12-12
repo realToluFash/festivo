@@ -686,9 +686,10 @@ function LiveLoaded({
             }}
             onNotOpen={() => {
               setPanel(null);
-              void change(() => api.enquiry(organisationId, enquiry.id)).then(
-                (now) => now != null && setNotOpen(true),
-              );
+              void change(() => api.enquiry(organisationId, enquiry.id)).then((now) => {
+                setNotOpen(now != null);
+                window.setTimeout(() => title.current?.focus());
+              });
             }}
           />
         )}
