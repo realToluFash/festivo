@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Reply;
 
-use App\Domain\Guest\GuestNeedsRecord;
-use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
@@ -24,6 +22,7 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Repository\EventRepository;
+use App\Repository\GuestNeedRepository;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -52,7 +51,7 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
     public function __construct(
         private EventRepository $eventRepository,
         private GuestRepository $guestRepository,
-        private GuestNeedsRecord $guestNeedsRecord,
+        private GuestNeedRepository $guestNeedRepository,
         private GuestEmailUnsubscribe $guestEmailUnsubscribe,
         private GuestReplyWording $guestReplyWording,
         private TranslatorInterface $translator,
@@ -194,10 +193,10 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
     /** @param list<Guest> $people the guest's dietary needs and their companions': allergies and diets, never access or the hosts' note */
     private function gaveNeeds(array $people): bool
     {
-        return Iter\any($this->guestNeedsRecord->of($people), static fn (GuestNeeds $needs): bool => Iter\any(
-            [NeedKind::Allergen, NeedKind::Diet],
-            static fn (NeedKind $kind): bool => [] !== $needs->codesOf($kind) || null !== $needs->otherOf($kind),
-        ));
+        $dietary = [NeedKind::Allergen, NeedKind::Diet];
+
+        return Iter\any($this->guestNeedRepository->findCodesFor($people), static fn (array $need): bool => Iter\contains($dietary, $need['kind']))
+            || Iter\any($people, static fn (Guest $person): bool => Iter\any($dietary, static fn (NeedKind $kind): bool => null !== $person->getOther($kind)));
     }
 
     /** @param array{preview: string, dear: string, opening: string, answer: string, recorded: ?string, withTitle: ?string, with: list<string>, whenTitle: string, when: string, whereTitle: ?string, where: list<string>, needs: ?string, change: string, under: string, footer: string, stop: string} $receipt */

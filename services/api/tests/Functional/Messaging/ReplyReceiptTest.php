@@ -1,0 +1,361 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional\Messaging;
+
+use App\Domain\Guest\Http\GuestSerialiser;
+use App\Domain\Guest\Model\CompanionChoice;
+use App\Domain\Guest\Model\GuestNeeds;
+use App\Domain\Guest\Model\PageReply;
+use App\Domain\Guest\Model\RecordedReply;
+use App\Domain\Guest\Reply\GuestAnswers;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\Model\RenderedNotification;
+use App\Entity\Event;
+use App\Entity\Guest;
+use App\Enum\EventType;
+use App\Enum\GuestChannel;
+use App\Enum\GuestInvitationMethod;
+use App\Enum\GuestReply;
+use App\Enum\GuestReplyHow;
+use App\Enum\GuestReplySource;
+use App\Enum\GuestSuppressionReason;
+use App\Enum\NeedKind;
+use App\Enum\SeededRole;
+use App\Repository\GuestRepository;
+use DateTimeImmutable;
+use DateTimeZone;
+use PHPUnit\Framework\Attributes\Test;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
+
+/** sc-4328: one receipt email, 5 minutes after the guest's last change to their reply, built from the reply as it stands then. */
+final class ReplyReceiptTest extends MessagingTestCase
+{
+    use ClockSensitiveTrait;
+
+    private const string ZONE = 'Africa/Lagos';
+
+    private Event $event;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::at('2026-11-02 10:00');
+        $starts = new DateTimeImmutable('2026-12-19 16:00', new DateTimeZone(self::ZONE));
+        $this->event = new Event($this->organisation, 'Adaeze and Tobi’s wedding', EventType::Wedding, $starts, $starts->modify('+5 hours'), 'NGN');
+        $this->event->makeLive(self::now());
+        self::em()->persist($this->event);
+        self::em()->flush();
+    }
+
+    #[Test]
+    public function aReplySendsOneReceiptBetweenFiveAndSixMinutesLater(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+
+        self::at('2026-11-02 10:04:59');
+        self::runUntilIdle();
+        self::assertSame([], $this->receipts(), 'Nothing goes while the 5 minutes run.');
+        self::assertSame([], $this->rows($kwame), 'And the hosts see no row while it waits.');
+
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        $sent = $this->receipts();
+        self::assertCount(1, $sent);
+        self::assertSame('Adaeze and Tobi’s wedding: you’re coming', $sent[0]->subject);
+        self::assertStringContainsString('Dear Kwame Mensah,', $sent[0]->body);
+        self::assertStringContainsString('You are coming.', $sent[0]->body);
+        self::assertStringNotContainsString('recorded your answer', $sent[0]->body);
+        self::assertStringContainsString('Change my answer' . "\n" . 'http', $sent[0]->body);
+        self::assertStringContainsString(Guest::PAGE_PATH . ($kwame->getLinkToken() ?? self::fail('No link.')), $sent[0]->body);
+        self::assertNotNull($sent[0]->unsubscribe, 'It carries the one-click unsubscribe (RFC 8058).');
+        self::assertNotNull($sent[0]->html);
+        self::assertSame(0, self::rowCount('SELECT COUNT(*) FROM credit_ledger_entries'), 'It costs no credits.');
+    }
+
+    #[Test]
+    public function aChangeAfterTheReceiptWentSendsASecondAndTheHostsSeeBothNewestFirst(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::at('2026-11-02 11:00');
+        $this->reply($kwame, GuestReply::NotComing);
+        self::at('2026-11-02 11:05');
+        self::runUntilIdle();
+
+        self::assertSame(['Adaeze and Tobi’s wedding: you’re coming', 'Adaeze and Tobi’s wedding: you’re not coming'], $this->subjects());
+        $rows = $this->rows($kwame);
+        self::assertCount(2, $rows);
+        self::assertSame(['sent', 'sent'], Vec\map($rows, static fn (array $row): string => $row['state']));
+        self::assertGreaterThan(Type\string()->coerce($rows[1]['at']), Type\string()->coerce($rows[0]['at']), 'Newest first.');
+    }
+
+    #[Test]
+    public function threeChangesAMinuteApartSendOneEmailCarryingTheLastAnswer(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:01');
+        $this->reply($kwame, GuestReply::Maybe);
+        self::at('2026-11-02 10:02');
+        $this->reply($kwame, GuestReply::NotComing);
+
+        self::at('2026-11-02 10:06');
+        self::runUntilIdle();
+        self::assertSame([], $this->receipts(), 'Each change started the 5 minutes again.');
+
+        self::at('2026-11-02 10:07');
+        self::runUntilIdle();
+        self::assertSame(['Adaeze and Tobi’s wedding: you’re not coming'], $this->subjects());
+    }
+
+    #[Test]
+    public function theSameReplyAgainLeavesTheReceiptsTimeAsItWas(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:03');
+        $this->reply($kwame, GuestReply::Coming);
+
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::assertSame(['Adaeze and Tobi’s wedding: you’re coming'], $this->subjects());
+    }
+
+    #[Test]
+    public function needsChangedAloneSendNothing(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::at('2026-11-02 11:00');
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], self::needs(['peanuts'])));
+        self::service(GuestAnswers::class)->kitchen($kwame, self::needs(['peanuts', 'milk']), [], []);
+
+        self::at('2026-11-02 12:00');
+        self::runUntilIdle();
+        self::assertCount(1, $this->receipts());
+    }
+
+    #[Test]
+    public function theEmailSaysNeedsWereGivenAndNeverNamesThem(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], self::needs(['peanuts'])));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        $sent = $this->receipts()[0];
+        self::assertStringContainsString('You told us about dietary needs.', $sent->body);
+        self::assertStringNotContainsStringIgnoringCase('peanut', $sent->body);
+        self::assertStringNotContainsStringIgnoringCase('peanut', $sent->html ?? '');
+    }
+
+    #[Test]
+    public function aRecordedReplySaysTheHostsRecordedIt(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->record($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertSame(['Adaeze and Tobi’s wedding: you’re coming'], $this->subjects());
+        self::assertStringContainsString('recorded your answer.', $this->receipts()[0]->body);
+    }
+
+    #[Test]
+    public function aRecordedReplyTheGuestChangesWithinFiveMinutesSendsOneEmailInTheGuestsOwnWords(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->record($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:02');
+        $this->reply($kwame, GuestReply::NotComing);
+        self::at('2026-11-02 10:07');
+        self::runUntilIdle();
+
+        self::assertSame(['Adaeze and Tobi’s wedding: you’re not coming'], $this->subjects());
+        self::assertStringNotContainsString('recorded your answer', $this->receipts()[0]->body);
+    }
+
+    #[Test]
+    public function aOneTapAnswerFromTheInvitationSendsTheReceipt(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Maybe, source: GuestReplySource::EmailLink);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertSame(['Adaeze and Tobi’s wedding: you’re not sure yet'], $this->subjects());
+    }
+
+    #[Test]
+    public function aCompanionChangeSendsOneAndTheEmailListsEachPlace(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        self::em()->persist(Guest::companionOf($kwame, 'Esi Mensah', 'esi mensah', 1, null));
+        self::em()->persist(Guest::companionOf($kwame, null, null, 2, null));
+        self::em()->flush();
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::at('2026-11-02 11:00');
+        $esi = Vec\filter(self::service(GuestRepository::class)->findCompanionsOf($kwame), static fn (Guest $one): bool => null !== $one->getFullName())[0] ?? self::fail('No Esi.');
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([new CompanionChoice($esi->getId()->toRfc4122(), 'Esi Mensah', 'esi mensah', false)], null));
+        self::at('2026-11-02 11:05');
+        self::runUntilIdle();
+
+        self::assertCount(2, $this->receipts());
+        $last = $this->receipts()[1]->body;
+        self::assertStringContainsString("Coming with you\n", $last);
+        self::assertStringContainsString('Esi Mensah · Not coming', $last);
+        self::assertStringContainsString('Not named yet', $last);
+    }
+
+    #[Test]
+    public function aGuestWhoOptsOutWhileAReceiptWaitsGetsNothingAndTheRowSaysWhy(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:02');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Email, $kwame->getEmail() ?? '', GuestSuppressionReason::Unsubscribed);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertSame([], $this->receipts());
+        self::assertSame([['not_sent', 'unsubscribed']], Vec\map($this->rows($kwame), static fn (array $row): array => [$row['state'], $row['reason']]));
+    }
+
+    #[Test]
+    public function aGuestWithoutEmailGetsNothingAndEachReceiptLeavesARow(): void
+    {
+        $lucia = $this->guest('Lucía Ortega', null);
+        $this->reply($lucia, GuestReply::Coming);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::at('2026-11-02 11:00');
+        $this->reply($lucia, GuestReply::NotComing);
+        self::at('2026-11-02 11:05');
+        self::runUntilIdle();
+
+        self::assertSame([], self::sender()->sent);
+        self::assertSame([['not_sent', 'no_address'], ['not_sent', 'no_address']], Vec\map($this->rows($lucia), static fn (array $row): array => [$row['state'], $row['reason']]));
+    }
+
+    #[Test]
+    public function aMemberWithoutGuestsManageIsSentNoReceiptRows(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertArrayNotHasKey('replyReceipts', self::service(GuestSerialiser::class)->details($kwame, contacts: false));
+        self::assertCount(1, $this->rows($kwame));
+    }
+
+    #[Test]
+    public function aRetriedJobSendsOnce(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $this->reply($kwame, GuestReply::Coming);
+        self::sender()->failuresLeft = 1;
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::assertSame([], $this->receipts());
+        self::assertSame([['queued', null]], Vec\map($this->rows($kwame), static fn (array $row): array => [$row['state'], $row['reason']]), 'Sending… while it waits for its retry.');
+
+        self::at('2026-11-02 10:30');
+        self::runUntilIdle();
+        self::runUntilIdle();
+
+        self::assertCount(1, $this->receipts());
+        self::assertCount(1, $this->rows($kwame));
+    }
+
+    #[Test]
+    public function itIsInTheGuestsLanguage(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        $kwame->setLanguage('fr');
+        self::em()->flush();
+        $this->reply($kwame, GuestReply::Coming);
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertSame(self::service(TranslatorInterface::class)->trans('guest_message.notice.dear', ['greeting' => 'Kwame Mensah'], 'messages', 'fr'), Str\split($this->receipts()[0]->body, "\n")[0]);
+    }
+
+    private function guest(string $name, ?string $email = 'kwame@example.test'): Guest
+    {
+        $guest = Guest::listed($this->event, $name, Str\lowercase($name), $email, null, null, Str\pad_right(Str\replace(Uuid::v4()->toBase58(), '1', 'x'), 43, 'a'), Uuid::v4()->toRfc4122());
+        $guest->invite(GuestInvitationMethod::InPerson, self::now(), null);
+        self::em()->persist($guest);
+        self::em()->flush();
+
+        return $guest;
+    }
+
+    private function reply(Guest $guest, GuestReply $answer): void
+    {
+        self::service(GuestAnswers::class)->answer($guest, $answer);
+        self::runUntilIdle();
+    }
+
+    private function record(Guest $guest, GuestReply $answer): void
+    {
+        $host = $this->member('ada', SeededRole::Admin);
+        self::service(GuestAnswers::class)->answer($guest, $answer, null, new RecordedReply($host, GuestReplyHow::InPerson, false));
+        self::runUntilIdle();
+    }
+
+    /** @param list<string> $allergens */
+    private static function needs(array $allergens): GuestNeeds
+    {
+        $none = GuestNeeds::none();
+
+        return new GuestNeeds([...$none->codes, NeedKind::Allergen->value => $allergens], $none->others, null);
+    }
+
+    /** @return list<RenderedNotification> */
+    private function receipts(): array
+    {
+        return Vec\values(Vec\map(
+            Vec\filter(self::sender()->sent, static fn (array $sent): bool => Str\contains($sent['notification']->subject, ': you’re')),
+            static fn (array $sent): RenderedNotification => $sent['notification'],
+        ));
+    }
+
+    /** @return list<string> */
+    private function subjects(): array
+    {
+        return Vec\map($this->receipts(), static fn (RenderedNotification $one): string => $one->subject);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(Guest $guest): array
+    {
+        return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce(self::service(GuestSerialiser::class)->details($guest, contacts: true)['replyReceipts'] ?? []);
+    }
+
+    private static function at(string $localTime): void
+    {
+        self::mockTime(new DateTimeImmutable($localTime, new DateTimeZone(self::ZONE))->setTimezone(new DateTimeZone('UTC')));
+    }
+
+    private static function now(): DateTimeImmutable
+    {
+        return self::service(ClockInterface::class)->now();
+    }
+}
