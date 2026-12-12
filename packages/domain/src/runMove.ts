@@ -252,7 +252,6 @@ export function refusedChanges(
   }));
 }
 
-/** The open Move once the schedule it shows has changed: marked stale before anything closes it, so a track that lost the last place says so. */
 export function moveUpdated(schedule: Schedule, moving: MoveOpen): MoveOpen | null {
   const seen = moveSeen(schedule.items, moving.id);
 
