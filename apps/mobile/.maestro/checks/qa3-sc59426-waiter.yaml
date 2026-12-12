@@ -1,4 +1,4 @@
-# sc-59426: the waiter on ${EVENT_ID}: Next with the asks, one opened, ${GUEST} answered ${WITH}, then Floor at ${TABLE}. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${GUEST}, ${WITH}, ${TABLE}, ${TABLE_KEY}, ${L}, ${ORIENT}.
+# sc-59426: the waiter on ${EVENT_ID}: Next with the asks, one opened, ${GUEST} answered ${WITH}. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${GUEST}, ${WITH}, ${TABLE_KEY}, ${L}, ${ORIENT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -9,7 +9,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'next\.ask\..*' }, timeout: 20000 }
 - takeScreenshot: next-${L}-askNext-product
 - tapOn: { id: 'next\.ask\..*\.${TABLE_KEY}\..*' }
-- extendedWaitUntil: { visible: { id: 'ask.choose.${GUEST}.${WITH}' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'next\.askOpen\..*' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: next-${L}-askOpen-product
 - scrollUntilVisible:

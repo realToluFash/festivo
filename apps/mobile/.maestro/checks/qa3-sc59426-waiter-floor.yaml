@@ -1,4 +1,4 @@
-# sc-59426: the waiter's Floor on ${EVENT_ID} at ${TABLE}: asked guests at their seats, ${GUEST}'s answer with Change, then Change and Cancel. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${GUEST}, ${TABLE}, ${L}, ${ORIENT}.
+# sc-59426: the waiter's Floor on ${EVENT_ID} at ${TABLE}: asked guests at their seats, ${GUEST}'s answer with Change, then Change and Cancel. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${GUEST}, ${ITEM} (the item key that ran out, e.g. chicken), ${TABLE}, ${L}, ${ORIENT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -12,13 +12,13 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: floor-${L}-askFloor-product
 - scrollUntilVisible:
-    { element: { id: 'floor.ask.change.${GUEST}.chicken' }, timeout: 20000, centerElement: true }
+    { element: { id: 'floor.ask.change.${GUEST}.${ITEM}' }, timeout: 20000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 2000 }
-- extendedWaitUntil: { visible: { id: 'floor.ask.change.${GUEST}.chicken' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'floor.ask.change.${GUEST}.${ITEM}' }, timeout: 5000 }
 - takeScreenshot: floor-${L}-askAnswered-product
-- tapOn: { id: 'floor.ask.change.${GUEST}.chicken' }
-- extendedWaitUntil: { visible: { id: 'floor.ask.cancel.${GUEST}.chicken' }, timeout: 10000 }
+- tapOn: { id: 'floor.ask.change.${GUEST}.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'floor.ask.cancel.${GUEST}.${ITEM}' }, timeout: 10000 }
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: floor-${L}-askChange-product
-- tapOn: { id: 'floor.ask.cancel.${GUEST}.chicken' }
-- extendedWaitUntil: { visible: { id: 'floor.ask.change.${GUEST}.chicken' }, timeout: 10000 }
+- tapOn: { id: 'floor.ask.cancel.${GUEST}.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'floor.ask.change.${GUEST}.${ITEM}' }, timeout: 10000 }

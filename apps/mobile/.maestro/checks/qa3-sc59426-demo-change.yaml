@@ -3,8 +3,8 @@ appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/ask-at-table?state=askChange
-- extendedWaitUntil: { visible: { id: 'next.*|floor.*|ask.*' }, timeout: 30000 }
-- scrollUntilVisible: { element: { text: 'Cancel' }, timeout: 20000, centerElement: true }
+- extendedWaitUntil: { visible: { id: 'ask.back' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'ask.cancel.tb' }, timeout: 20000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'ask.cancel.tb' }, timeout: 5000 }
 - takeScreenshot: floor-${L}-askChange-demo
