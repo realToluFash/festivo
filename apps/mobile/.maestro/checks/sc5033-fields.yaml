@@ -17,11 +17,29 @@ appId: host.exp.Exponent
 - tapOn: { id: 'seating\.tab\.arrange' }
 - tapOn: { id: 'seating\.item\.${ITEM}' }
 - waitForAnimationToEnd
-- swipe: { start: '50%,92%', end: '50%,62%', duration: 600 }
+- runFlow:
+    when:
+      true: ${ORIENT == 'PORTRAIT'}
+    commands:
+      - swipe: { start: '50%,92%', end: '50%,62%', duration: 600 }
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - swipe: { start: '85%,92%', end: '85%,62%', duration: 600 }
 - extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: fields
-- swipe: { start: '50%,92%', end: '50%,62%', duration: 600 }
+- runFlow:
+    when:
+      true: ${ORIENT == 'PORTRAIT'}
+    commands:
+      - swipe: { start: '50%,92%', end: '50%,62%', duration: 600 }
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - swipe: { start: '85%,92%', end: '85%,62%', duration: 600 }
 - waitForAnimationToEnd
 - assertVisible: '(Rotation|Rotación|Rotação)'
 - takeScreenshot: rotation
