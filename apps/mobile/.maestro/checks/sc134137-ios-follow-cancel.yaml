@@ -1,0 +1,56 @@
+# sc-134137 on iOS (run `qa-env.mjs keys off` first, so no on-screen keyboard covers Send): in the app, a follow-up's Send to {{count}} people with every request held 2 s (start ios --clear with QA_API_URL naming a proxy that holds every request 2 s), then Cancel pressed in "Sending in 1…" and pressed again, then the words back in the follow-up's field (the app says "Cancelled…" to screen readers only, on a follow-up). Maestro reads the screen too slowly to catch the last second, so nothing is read between Send and Cancel (the assertTrue before each screenshot reads nothing): WAIT_MS is how long after the press Cancel is tapped (about 11300 with a 2 s hold: the countdown shows when the send's answer arrives, 2.2 to 2.5 s after the press, and reads 1 from 9 s after that), and CANCEL_AT is Cancel's point (86%,80% on the iPhone 17 Pro). Check the DELETE's time against the countdown POST's at the proxy. EV is an event with a sent message FIRST; TAG is the follow-up's words. Screenshots named <state>-${LAYOUT}-product.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-check-${LAYOUT}-product
+- tapOn:
+    id: messages.check.go
+- runScript:
+    file: ../scripts/sc134137-wait.js
+    env:
+      WAIT_MS: ${WAIT_MS}
+- assertTrue: ${true}
+- takeScreenshot: followUp-beforeCancel-${LAYOUT}-product
+- tapOn:
+    point: ${CANCEL_AT}
+- assertTrue: ${true}
+- takeScreenshot: followUp-cancelHeld-${LAYOUT}-product
+- tapOn:
+    point: ${CANCEL_AT}
+- assertTrue: ${true}
+- takeScreenshot: followUp-cancelHeld-2-${LAYOUT}-product
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+      text: '.*${TAG}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: followUp-cancelled-${LAYOUT}-product
