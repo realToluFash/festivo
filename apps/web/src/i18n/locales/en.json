@@ -883,6 +883,12 @@
     "newTo": "New to Soirely?",
     "copyright": "© {{year}} Soirely"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "termsUnpublished": "Soirely’s Terms are not published yet.",
+    "privacyUnpublished": "Soirely’s Privacy notice is not published yet."
+  },
   "register": {
     "title": "Create your account",
     "intro": "Next, we email you a code to check the address is yours.",
