@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import {
   type Item,
+  type ItemKind,
   type Piece,
   type ScrollReport,
   type Week,
@@ -274,9 +275,9 @@ export function MeetingShape({ side }: { side: number }) {
   return <Glyph name="users" size={side} ink={tokens.colorAccentText} weight={2.4} />;
 }
 
-function MarkShape({ item, late }: { item: Item; late: boolean }) {
+function MarkShape({ item, late, wide }: { item: Item; late: boolean; wide: boolean }) {
   if (late) return <Glyph name="clock" size={11} ink={tokens.colorBroken} weight={2.4} />;
-  if (item.kind === 'consultation') return <MeetingShape side={12} />;
+  if (item.kind === 'consultation') return <MeetingShape side={wide ? 12 : 10} />;
 
   return isYou(item) ? <YouDot side={8} /> : <EventSquare />;
 }
@@ -297,21 +298,26 @@ function Mark({
   const { t } = useTranslation();
   const { rowH, gap } = look.week;
   const late = lateOf(piece.item);
+  const meeting = piece.item.kind === 'consultation';
+  const chip = meeting && look.wide;
+  const whole = meeting && !look.wide;
 
   return (
     <View
       style={[
         styles.mark,
-        piece.item.kind === 'consultation' && styles.meeting,
+        chip && styles.chip,
+        whole && styles.tight,
         {
-          left: piece.col * width + 5,
+          left: piece.col * width + (whole ? 1 : 5),
           top: rowsTop(look.week) + piece.lane * (rowH + gap),
-          width: width - 9,
+          width: width - (whole ? 1 : 9),
           height: rowH,
         },
       ]}
+      testID={meeting ? `calendar.consultation.${piece.item.day}` : undefined}
     >
-      <MarkShape item={piece.item} late={late} />
+      <MarkShape item={piece.item} late={late} wide={look.wide} />
       {!look.big && (
         <Text
           size={look.wide ? 12.5 : 12}
@@ -321,9 +327,9 @@ function Mark({
           accessible={false}
           style={[
             styles.grow,
-            late ? styles.late : styles.secondary,
+            late ? styles.late : chip ? styles.ink : styles.secondary,
             styles.figures,
-            { lineHeight: rowH },
+            { lineHeight: chip ? rowH - 2 : rowH },
           ]}
         >
           {markWords(piece.item, look.wide, locale, t)}
@@ -484,6 +490,41 @@ export const WeekRow = memo(function WeekRow({
     </View>
   );
 });
+
+const KEY_WORDS = {
+  event: 'calendar.keyEvent',
+  milestone: 'calendar.keyMilestone',
+  consultation: 'calendar.keyConsultation',
+} as const;
+
+function KeyShape({ kind }: { kind: ItemKind }) {
+  if (kind === 'consultation') return <MeetingShape side={10} />;
+  if (kind === 'milestone') return <EventSquare />;
+
+  return (
+    <View style={styles.keyBar}>
+      <View style={[styles.stripe, { backgroundColor: eventColour({ mesh: 'rose' }) }]} />
+    </View>
+  );
+}
+
+/** Under the month where a cell has no room for words: each kind's shape and its name. Screen readers hear the kind in each day's name. */
+export function KindKey({ kinds }: { kinds: readonly ItemKind[] }) {
+  const { t } = useTranslation();
+
+  return (
+    <View {...hidden} style={styles.key} testID="calendar.key">
+      {kinds.map((kind) => (
+        <View key={kind} style={styles.keyItem}>
+          <KeyShape kind={kind} />
+          <Text accessible={false} size={12} weight="semibold" style={styles.secondary}>
+            {t(KEY_WORDS[kind])}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** Where the weeks will fill while the calendar loads: the real dates, with Sunk bars. */
 const SKELETON: readonly (readonly [number, number, number])[][] = [
@@ -712,10 +753,35 @@ const styles = StyleSheet.create({
   barSunk: { backgroundColor: tokens.colorInsetBorder },
   tint: { opacity: 0.16 },
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
-  meeting: {
-    backgroundColor: tokens.colorAccentTint,
-  },
   mark: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
+  tight: { gap: tokens.spaceHair },
+  chip: {
+    paddingHorizontal: tokens.spaceXxs,
+    borderWidth: 1,
+    borderColor: tokens.colorAccent,
+    borderRadius: 4,
+    backgroundColor: tokens.colorCard,
+  },
+  key: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: tokens.spaceLg,
+    rowGap: tokens.spaceXxs,
+    paddingTop: tokens.spaceSm,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  keyItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
+  keyBar: {
+    width: 14,
+    height: 10,
+    overflow: 'hidden',
+    borderRadius: 3,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
   late: { color: tokens.colorBroken },
   square: { borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   more: { position: 'absolute' },
