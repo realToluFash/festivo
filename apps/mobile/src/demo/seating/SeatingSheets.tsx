@@ -139,7 +139,7 @@ function MoveSheet({ m, go, close }: { m: Seating; go: Go; close: () => void }) 
                 line={m.offline ? undefined : say.freeLine(sectionName(m, t), free(t))}
                 below={
                   m.offline ? (
-                    <Text size={14} weight="medium" style={styles.offInk}>
+                    <Text size={14} weight="medium" wholeLines={1.4} style={styles.offInk}>
                       {say.freeLine(sectionName(m, t), free(t))}
                     </Text>
                   ) : undefined
