@@ -4550,6 +4550,7 @@
     },
     "ask": {
       "kicker": "Ask at the table",
+      "open": "Open",
       "title_one": "{{table}} · {{item}} has run out · ask {{count, number}} guest",
       "title_other": "{{table}} · {{item}} has run out · ask {{count, number}} guests",
       "openTitle": "Ask at {{table}}",

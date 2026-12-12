@@ -4786,6 +4786,7 @@
     },
     "ask": {
       "kicker": "Perguntar à mesa",
+      "open": "Open",
       "title_one": "{{table}} · {{item}}: esgotado · perguntar a {{count, number}} convidado",
       "title_many": "{{table}} · {{item}}: esgotado · perguntar a {{count, number}} de convidados",
       "title_other": "{{table}} · {{item}}: esgotado · perguntar a {{count, number}} convidados",

@@ -4786,6 +4786,7 @@
     },
     "ask": {
       "kicker": "Demander à table",
+      "open": "Open",
       "title_one": "{{table}} · {{item}} épuisé · demander à {{count, number}} invité",
       "title_many": "{{table}} · {{item}} épuisé · demander à {{count, number}} d’invités",
       "title_other": "{{table}} · {{item}} épuisé · demander à {{count, number}} invités",
