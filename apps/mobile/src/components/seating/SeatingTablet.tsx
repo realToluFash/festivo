@@ -49,7 +49,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../BellButton.tsx';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
-import { useKeyboardTop } from '../keyboardWatch.ts';
+import { putKeysAway, useKeyboardTop } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
@@ -66,6 +66,7 @@ import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 import { PrintButton } from './SeatingPrintSheet.tsx';
+import { OfflineNote } from './SeatingSheets.tsx';
 import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
 
@@ -159,6 +160,7 @@ export function SeatingTablet({
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const plan = seating.plan;
+  const offline = offlineAt != null;
   const [view, setView] = useState<SeatingView>('plan');
   const [starting, setStarting] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -167,6 +169,7 @@ export function SeatingTablet({
     event,
     seating,
     rows,
+    offline,
     adopt,
     reload,
     tell,
@@ -191,6 +194,9 @@ export function SeatingTablet({
   useEffect(() => {
     if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
   }, [roomHeight]);
+  useEffect(() => {
+    if (offline) putKeysAway();
+  }, [offline]);
 
   useEffect(() => {
     let live = true;
@@ -250,6 +256,7 @@ export function SeatingTablet({
       <NoPlan
         manages={manages}
         editable={editable}
+        offline={offline}
         starting={starting}
         onStart={() => {
           setStarting(true);
@@ -330,9 +337,9 @@ export function SeatingTablet({
       {peopleOpen && plan != null && presence.people.length > 0 && !presence.lost && (
         <SeatingPeopleList people={presence.people} onClose={() => setPeopleOpen(false)} />
       )}
-      {(bar != null || arrange.placing != null) && plan != null && (
+      {(bar != null || arrange.placing != null) && (plan != null || (starting && offline)) && (
         <View
-          style={[styles.bars, { top: VIEWS_TOP }]}
+          style={[styles.bars, { top: plan == null ? tokens.spaceXl : VIEWS_TOP }]}
           onLayout={(e) => {
             const { x, y, width, height } = e.nativeEvent.layout;
             setBarBox({ top: y, bottom: y + height, right: x + width });
@@ -373,6 +380,7 @@ export function SeatingTablet({
           <StartForm
             event={event}
             seating={seating}
+            off={offline}
             onStarted={(now) => {
               adopt(now);
               setStarting(false);
@@ -418,7 +426,7 @@ export function SeatingTablet({
       >
         {t('eventNav.seating')}
       </BodyTitle>
-      {plan != null && offlineAt != null && <OfflinePill words={offlineAt} />}
+      {offlineAt != null && <OfflinePill words={offlineAt} />}
       {plan != null && offlineAt == null && (
         <SeatingPresence
           people={presence.people}
@@ -442,6 +450,7 @@ export function SeatingTablet({
       {plan != null && (
         <DeletePlan
           plan={plan}
+          offline={offline}
           onKeep={() => setDeleting(false)}
           onDelete={() => {
             setDeleting(false);
@@ -890,11 +899,13 @@ function SaveLineView({ arrange }: { arrange: ReturnType<typeof useSeatingArrang
 function NoPlan({
   manages,
   editable,
+  offline,
   starting,
   onStart,
 }: {
   manages: boolean;
   editable: boolean;
+  offline: boolean;
   starting: boolean;
   onStart: () => void;
 }) {
@@ -923,6 +934,13 @@ function NoPlan({
               testID="seating.startPlan"
             />
           )}
+          {manages && offline && (
+            <ReadOut words={t('seating.changesNeedConnection')}>
+              <Text size={15} weight="semibold" testID="seating.noPlan.offline">
+                {t('seating.changesNeedConnection')}
+              </Text>
+            </ReadOut>
+          )}
         </View>
       )}
     </View>
@@ -932,10 +950,12 @@ function NoPlan({
 function StartForm({
   event,
   seating,
+  off,
   onStarted,
 }: {
   event: OrganisationEvent;
   seating: Seating;
+  off: boolean;
   onStarted: (seating: Seating) => void;
 }) {
   const { t } = useTranslation();
@@ -987,6 +1007,8 @@ function StartForm({
         <TextField
           value={name}
           onChangeText={setName}
+          editable={!off}
+          style={off && styles.offInk}
           accessibilityLabel={t('seating.roomName')}
           testID="seating.start.name"
         />
@@ -1001,6 +1023,8 @@ function StartForm({
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 2400, system)}
               onChangeText={setWidth}
+              editable={!off}
+              style={off && styles.offInk}
               accessibilityLabel={t('seating.width')}
               testID="seating.start.width"
             />
@@ -1015,6 +1039,8 @@ function StartForm({
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 1800, system)}
               onChangeText={setLength}
+              editable={!off}
+              style={off && styles.offInk}
               accessibilityLabel={t('seating.length')}
               testID="seating.start.length"
             />
@@ -1036,6 +1062,7 @@ function StartForm({
         full={false}
         height={48}
         busy={busy}
+        kind={off ? 'off' : 'primary'}
         onPress={start}
         testID="seating.start.go"
       />
@@ -1045,10 +1072,12 @@ function StartForm({
 
 function DeletePlan({
   plan,
+  offline,
   onKeep,
   onDelete,
 }: {
   plan: SeatingPlan;
+  offline: boolean;
   onKeep: () => void;
   onDelete: () => void;
 }) {
@@ -1065,14 +1094,17 @@ function DeletePlan({
           ? t('seating.deletePlanNobody')
           : t('seating.deletePlanSeated', { count: seated })}
       </Text>
+      {offline && <OfflineNote />}
       <View style={styles.actions}>
         <TextAction label={t('seating.keepPlan')} onPress={onKeep} testID="seating.ask.keep" />
-        <TextAction
-          label={t('seating.deletePlan')}
-          removes
-          onPress={onDelete}
-          testID="seating.ask.confirm"
-        />
+        {!offline && (
+          <TextAction
+            label={t('seating.deletePlan')}
+            removes
+            onPress={onDelete}
+            testID="seating.ask.confirm"
+          />
+        )}
       </View>
     </View>
   );
@@ -1093,6 +1125,7 @@ function OfflinePill({ words }: { words: string }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   attention: { color: tokens.colorAttention },
   accent: { color: tokens.colorAccent },
   figures: { fontVariant: ['tabular-nums'] },

@@ -32,7 +32,7 @@ export function openAfterView(
   return was === now ? open : null;
 }
 
-/** What one of an open row's chairs offers: a pill beside it while a guest is picked, or, with nobody picked, the Seats sheet's actions once it is chosen (sc-4027). */
+/** What one of an open row's chairs offers: a pill beside it while a guest is picked, which stays offline for the caller to draw off (sc-5034), or, with nobody picked, the Seats sheet's actions once it is chosen (sc-4027). */
 export interface ChairOffer {
   pill: 'seat' | 'swap' | 'beingMoved' | null;
   choosable: boolean;
@@ -52,7 +52,6 @@ export function chairOffer({
   editable: boolean;
   chosen: boolean;
 }): ChairOffer {
-  if (!editable) return { pill: null, choosable: false, acts: [] };
   if (party != null) {
     const pill =
       state === 'taken' && guestId === party.lead.id
@@ -65,6 +64,7 @@ export function chairOffer({
 
     return { pill, choosable: false, acts: [] };
   }
+  if (!editable) return { pill: null, choosable: false, acts: [] };
 
   return {
     pill: null,

@@ -587,19 +587,7 @@ export function EventSeating({
 
   const summary = (
     <>
-      {asOf != null && (
-        <View style={styles.band} testID="seating.offline">
-          <View style={styles.bandHead}>
-            <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
-            <Text size={15} weight="semibold" style={styles.grow}>
-              {asOf}
-            </Text>
-          </View>
-          <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
-            {t('seating.changesNeedConnection')}
-          </Text>
-        </View>
-      )}
+      {asOf != null && <OfflineBand words={asOf} changes />}
       <View style={styles.summaryRow}>
         {numbers != null && (
           <Text size={15} weight="semibold" style={styles.grow} testID="seating.summary">
@@ -711,6 +699,7 @@ export function EventSeating({
     if (plan == null)
       return (
         <View style={styles.noPlan} testID="seating.noPlan">
+          {asOf != null && <OfflineBand words={asOf} changes={false} />}
           <GlyphTile name="laptop" large />
           <Text size={NO_PLAN_SIZE} weight="semibold" style={styles.noPlanText}>
             {t('seating.noPlanPhone')}
@@ -859,6 +848,7 @@ export function EventSeating({
           rows={rows}
           from={open.id}
           who={there.fullName ?? ''}
+          offline={offline}
           onMove={(to) => moveOne(open.id, open.seat, to)}
           onClose={closeSheet}
         />
@@ -871,6 +861,7 @@ export function EventSeating({
             party: open.party,
           })}
           go={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
+          offline={offline ? 'off' : null}
           onGo={() => {
             close();
             seatAt(sheetRow, open.seat, true);
@@ -890,6 +881,7 @@ export function EventSeating({
             name: there.fullName ?? '',
           })}
           go={t('seating.swapWith', { name: there.fullName ?? '' })}
+          offline={offline ? 'gone' : null}
           onGo={() => swap(open.id, open.seat)}
           onCancel={close}
         />
@@ -1017,6 +1009,27 @@ export function EventSeating({
       )}
       {sheetsWith(NO_ROOM_RINGS)}
       {printSheet}
+    </View>
+  );
+}
+
+/** The phone's offline band; with no plan there is nothing to change, so it only says how old what it shows is (#154700). */
+function OfflineBand({ words, changes }: { words: string; changes: boolean }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.band} testID="seating.offline">
+      <View style={styles.bandHead}>
+        <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
+        <Text size={15} weight="semibold" style={styles.grow}>
+          {words}
+        </Text>
+      </View>
+      {changes && (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
+          {t('seating.changesNeedConnection')}
+        </Text>
+      )}
     </View>
   );
 }

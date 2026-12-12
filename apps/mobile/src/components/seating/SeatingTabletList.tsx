@@ -214,7 +214,8 @@ export function SeatingTabletList({
             row={row}
             rings={rings[row.id] ?? NO_RINGS}
             open={open === row.id}
-            seats={party != null && editable}
+            seats={party != null}
+            off={!editable}
             onToggle={() => onToggle(row.id)}
             onSeat={() => onSeatRow(row)}
             target={(view) => {
@@ -250,6 +251,7 @@ export function SeatingTabletList({
               />
               <Pill
                 label={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
+                kind={editable ? 'primary' : 'off'}
                 full={false}
                 height={tokens.sizeHit}
                 onPress={() => onShortJust(row)}
@@ -315,6 +317,7 @@ function ListLine({
   rings,
   open,
   seats,
+  off,
   onToggle,
   onSeat,
   target,
@@ -325,6 +328,7 @@ function ListLine({
   rings: readonly ColleagueRing[];
   open: boolean;
   seats: boolean;
+  off: boolean;
   onToggle: () => void;
   onSeat: () => void;
   target: (view: ViewInstance | null) => void;
@@ -392,6 +396,7 @@ function ListLine({
       {seats && (
         <Pill
           label={t('seating.seatHere')}
+          kind={off ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           accessibilityLabel={`${t('seating.seatHere')}, ${name}`}
@@ -504,6 +509,7 @@ function ChairLine({
         {offer.pill === 'seat' && (
           <Pill
             label={t('seating.seatHere')}
+            kind={editable ? 'primary' : 'off'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={act('seatHere')}
@@ -514,7 +520,7 @@ function ChairLine({
         {offer.pill === 'swap' && (
           <Pill
             label={t('seating.swap')}
-            kind="secondary"
+            kind={editable ? 'secondary' : 'off'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={act('swap')}
