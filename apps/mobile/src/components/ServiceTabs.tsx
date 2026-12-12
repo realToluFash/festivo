@@ -13,7 +13,7 @@ import { NextScreen } from './NextScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
 import { TeamTab } from './TeamTab.tsx';
 import { Text } from './Text.tsx';
-import { TAB_GAP, TAB_PAD, useTabLabels } from './UndoBand.tsx';
+import { TAB_GAP, useTabLabels } from './UndoBand.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 const TAB_WORD = {
@@ -197,7 +197,7 @@ function TabBar({
           onPress={() => onPick(tab)}
           accessibilityRole="tab"
           accessibilityState={{ selected: current === tab }}
-          style={[styles.tab, current === tab && styles.tabOn]}
+          style={[styles.tab, { paddingHorizontal: fit.pad }, current === tab && styles.tabOn]}
           testID={`service.tab.${tab}`}
         >
           <Text
@@ -238,7 +238,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 52,
-    paddingHorizontal: TAB_PAD,
     paddingVertical: tokens.spaceXs,
     borderRadius: 26,
     alignItems: 'center',
