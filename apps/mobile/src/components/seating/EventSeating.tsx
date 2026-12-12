@@ -8,7 +8,7 @@ import type {
   SeatingPlan,
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
-import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
+import { type EventPhase, type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -59,6 +59,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
 import { EventsFailed } from '../Events.tsx';
 import { OverTabs } from '../FrameOverlay.tsx';
+import { sidebarCardOf } from '../../kit/eventTop.ts';
 import { useOfflineAsOf } from '../useOfflineAsOf.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -132,12 +133,15 @@ const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 /** An event's Seating: on a phone the summary, the room card, Without a seat and the List (sc-4027); on a tablet the room by finger (sc-5033). */
 export function EventSeating({
   event,
+  phase = null,
   titleRef,
   opens,
   onOpened,
   switched = null,
 }: {
   event: OrganisationEvent;
+  /** Where the event is in its life, for the no-plan card's look (sc-158852). */
+  phase?: EventPhase | null;
   titleRef: RefObject<TextHandle | null>;
   opens: SeatingOpens | null;
   onOpened: () => void;
@@ -965,6 +969,7 @@ export function EventSeating({
           offlineAt={asOf}
           onPrint={openPrint}
           printOpener={printOpener}
+          card={sidebarCardOf(event, phase)}
         />
         {printSheet}
       </View>
