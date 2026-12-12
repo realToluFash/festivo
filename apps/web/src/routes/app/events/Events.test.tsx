@@ -6077,6 +6077,114 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     expect(reads).toBe(2);
   });
 
+  describe('a save on Details that moves a date (sc-150317)', () => {
+    const LIVE = { status: 'live', phase: 'live', madeLiveAt: '2026-10-01T09:00:00+01:00' };
+    const STARTS = milestone('2026-11-14T16:00:00+01:00', 'Adaeze and Tunde starts');
+    const ENDS = milestone('2026-11-15T02:00:00+01:00', 'Adaeze and Tunde ends');
+
+    function dates(replyBy: string) {
+      return {
+        timeZone: 'Africa/Lagos',
+        milestones: [
+          milestone(`${replyBy}T23:59:59+01:00`, 'Replies close', 'automatic'),
+          STARTS,
+          ENDS,
+        ],
+      };
+    }
+
+    async function opened(reread: () => Response, saved: Record<string, unknown>) {
+      clockAt('2026-11-01T12:00:00Z');
+      signedIn();
+      let reads = 0;
+      const sent = answering({
+        'GET /api/events/ev_1': () => json({ event: event({ ...LIVE, replyBy: '2026-11-10' }) }),
+        'GET /api/events/ev_1/timeline': () =>
+          ++reads === 1 ? json(dates('2026-11-10')) : reread(),
+        'PATCH /api/events/ev_1': () =>
+          json({ event: event({ ...LIVE, replyBy: '2026-11-10', ...saved }) }),
+      });
+      at('/app/events/ev_1');
+      const panel = await comingUp();
+      await waitFor(() => expect(rows(panel)[0]).toContain('Replies close'));
+      expect(rows(panel)[0]).toContain('Nov 10');
+
+      const before = sent.length;
+      const details = screen.getByRole('region', { name: 'Details' });
+
+      return { panel, details, sent: () => sent.slice(before), reads: () => reads };
+    }
+
+    async function savedReplyBy(
+      reread: () => Response,
+      saved: Record<string, unknown> = { replyBy: '2026-11-12' },
+    ) {
+      const { details, ...read } = await opened(reread, saved);
+      fireEvent.click(within(details).getByRole('button', { name: /Reply by ·/u }));
+      const part = await within(details).findByRole('group', { name: 'Reply by' });
+      fireEvent.change(within(part).getByLabelText(/^Reply by/u), {
+        target: { value: '2026-11-12' },
+      });
+      fireEvent.click(within(part).getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(read.sent().some(({ line }) => line.startsWith('PATCH'))).toBe(true),
+      );
+
+      return read;
+    }
+
+    it('shows the new Reply by in Coming up with no reload, keeping its rows while it reads', async () => {
+      const { panel, sent, reads } = await savedReplyBy(() => json(dates('2026-11-12')));
+
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+      expect(within(panel).queryByText('Loading the dates…')).toBeNull();
+      expect(reads()).toBe(2);
+      expect(sent().some(({ line }) => line === 'GET /api/events/ev_1')).toBe(false);
+      expect(sent().some(({ line }) => line.startsWith('GET /api/notifications'))).toBe(false);
+    });
+
+    it.each([
+      ['a new name', { name: 'Adaeze & Tunde' }],
+      ['a start a week later', { startsAt: '2026-11-21T16:00:00+01:00' }],
+      ['an end a day later', { endsAt: '2026-11-16T02:00:00+01:00' }],
+      ['Reply by removed', { replyBy: null }],
+    ])('reads the dates again when the save answers with %s', async (_, saved) => {
+      const { reads } = await savedReplyBy(() => json(dates('2026-11-12')), saved);
+
+      await waitFor(() => expect(reads()).toBe(2));
+    });
+
+    it('reads nothing again after a Venue save', async () => {
+      const { details, sent, reads } = await opened(() => json(dates('2026-11-12')), {
+        arrivalNote: 'Doors close at 23:00.',
+      });
+      fireEvent.click(within(details).getByRole('button', { name: /Venue to be confirmed/ }));
+      fireEvent.change(await within(details).findByLabelText(/Arrival note/u), {
+        target: { value: 'Doors close at 23:00.' },
+      });
+      fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(within(details).queryByLabelText(/Arrival note/u)).toBeNull());
+
+      expect(sent().some(({ line }) => line === 'PATCH /api/events/ev_1')).toBe(true);
+      await new Promise((settle) => setTimeout(settle, 50));
+      expect(reads()).toBe(1);
+    });
+
+    it('says the dates did not load when the read after the save is refused, not the rows from before it, and Try again shows the new ones', async () => {
+      let refuse = true;
+      const { panel } = await savedReplyBy(() =>
+        refuse ? problem(500, 'internal') : json(dates('2026-11-12')),
+      );
+
+      expect(await within(panel).findByText('The dates did not load.')).toBeDefined();
+      expect(within(panel).queryByText(/Nov 10/u)).toBeNull();
+
+      refuse = false;
+      fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+    });
+  });
+
   it('says Loading the dates… in All dates until the dates arrive', async () => {
     clockAt('2026-10-11T08:00:00Z');
     signedIn();

@@ -3618,7 +3618,7 @@
       "counter": "{{count, number}} of 80 characters",
       "saved": "What is saved",
       "savedLine": "The room’s name and size, its sections, tables, rows and single seats, and its features and wheelchair spaces.",
-      "never": "What never is",
+      "never": "What is never saved",
       "neverLine": "Who sits where, notes and access needs.",
       "save": "Save",
       "cancel": "Cancel",
@@ -6508,6 +6508,8 @@
       "same": "so the total is the same",
       "up": "so the settled total went up by {{amount}}",
       "down": "so the settled total went down by {{amount}}",
+      "upperUp": "so the settled total is the same and the upper figure went up by {{amount}}",
+      "upperDown": "so the settled total is the same and the upper figure went down by {{amount}}",
       "added": "{{name}} was added in another tab, {{change}}.",
       "addedNoPrice": "{{name}} was added in another tab with no price yet, {{change}}.",
       "putBack": "{{name}} was put back in another tab, {{change}}.",
@@ -8199,6 +8201,14 @@
         "ready": "{{item}} is now Ready.",
         "preparing": "{{item}} is now Preparing.",
         "runOut": "{{item}} has run out."
+      },
+      "replaced": {
+        "notOn": "Not on {{item}}, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent."
+      },
+      "replacedWithout": {
+        "notOn": "Not on {{item}}, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent."
       },
       "trayNotYours": "{{name}} has this tray now.",
       "undoExpired_one": "Too late to undo: {{count, number}} minute had passed.",
@@ -10691,5 +10701,28 @@
     "notOpen": "Not created. This enquiry was closed while you were filling this in, so no event was made from it.",
     "forbidden": "Not created. Only an owner or admin can create an event from an enquiry.",
     "fromEnquiry": "From an enquiry · {{client}}"
+  },
+  "assistant": {
+    "title": "Assistant",
+    "knows": "Knows: {{event}} › {{area}}",
+    "close": "Close the assistant",
+    "aiLine": "This is AI and can be wrong. It suggests changes; you decide.",
+    "explainsOnly": "I can answer questions here, but I do not draft or change anything.",
+    "input": "Ask about this event",
+    "ask": "Ask",
+    "you": "You asked",
+    "answered": "The assistant answered",
+    "lookedAt": "Looked at:",
+    "lookedAtNothing": "nothing from this event",
+    "unseen": "a guest you can’t see",
+    "working": "Working… {{duration}}",
+    "busy": "The assistant is busy right now. Your question has been kept.",
+    "refused": "The assistant cannot answer that.",
+    "failed": "The assistant could not answer. Your question has been kept.",
+    "tryAgain": "Try again",
+    "unavailable": "The assistant is not available right now.",
+    "offline": "You are offline. Your question has been kept.",
+    "full": "This conversation is full. Start again to ask more.",
+    "startAgain": "Start again"
   }
 }

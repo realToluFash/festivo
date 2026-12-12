@@ -436,3 +436,43 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
     );
   });
 });
+
+describe('/demo/how-its-going’s Show switch (sc-159873)', () => {
+  const show = () => within(screen.getByRole('group', { name: /^(Show|Afficher|Mostrar)$/ }));
+  const order = () =>
+    show()
+      .getAllByRole('button')
+      .map((one) => one.textContent);
+
+  it('offers the product’s four, in its order, and Team shows its own', async () => {
+    await open('populated');
+    expect(order()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+    fireEvent.click(show().getByRole('button', { name: 'Team' }));
+    expect(show().getByRole('button', { name: 'Team' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('link', { name: 'Open Team’s demo' })).toBeTruthy();
+  });
+
+  it('draws the same four before Start service', async () => {
+    await open('notStarted');
+    expect(order()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+  });
+
+  it('draws Plan and List without service.manage', async () => {
+    await open('noManage');
+    expect(order()).toEqual(['Plan', 'List']);
+  });
+
+  it('draws the French row, the longest', async () => {
+    await open('populated&lang=fr');
+    expect(order()).toEqual(['Où en est le service', 'Plan', 'Liste', 'Équipe']);
+  });
+
+  it('from 641 px goes onto more lines between buttons, never shrinking one below its words', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const own = mediaBlock('(width > 40rem)', sheet.slice(sheet.indexOf('(sc-159873)')));
+    expect(cssRule('.hig-views', own)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-view', own)).toContain('flex: none');
+    expect(cssRule('.hig-view', own)).toContain('max-width: 100%');
+    expect(cssRule('.hig-view', own)).toContain('overflow-wrap: normal');
+  });
+});

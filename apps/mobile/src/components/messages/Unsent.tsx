@@ -218,9 +218,19 @@ export function CountdownLine({
   );
 }
 
-function SystemLine({ text, more, glyph }: { text: string; more?: string; glyph: GlyphName }) {
+export function SystemLine({
+  text,
+  more,
+  glyph,
+  testID,
+}: {
+  text: string;
+  more?: string;
+  glyph: GlyphName;
+  testID?: string;
+}) {
   return (
-    <View style={styles.system}>
+    <View style={styles.system} testID={testID}>
       <View style={styles.markTop}>
         <Glyph name={glyph} size={15} ink={INK2} weight={2.1} />
       </View>

@@ -58,9 +58,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
     expect(page).not.toContain('<Bubble');
     expect(page.match(/<HostMessage/g)).toHaveLength(4);
     expect(
-      page.match(
-        /\{countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/g,
-      ),
+      page.match(/countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/g),
     ).toHaveLength(2);
   });
 

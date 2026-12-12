@@ -174,6 +174,9 @@ import {
   forAndroid,
   openIntent,
   linkIntent,
+  sandboxForm,
+  sandboxRedirect,
+  sandboxTab,
   MAX_RESUMES,
   renewingSession,
   resumeBatch,
@@ -6930,5 +6933,37 @@ describe('staleLogs', () => {
     expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
       'build-0123456789ab.log',
     ]);
+  });
+});
+
+describe('sandbox-return (sc-98774)', () => {
+  it('finds the sandbox page among Chrome tabs', () => {
+    const url = 'http://10.0.2.2:18089/google/authorize?state=s&redirect_uri=x';
+    expect(
+      sandboxTab([
+        { type: 'page', url: 'about:blank' },
+        { type: 'page', url },
+      ]),
+    ).toBe(url);
+    expect(() => sandboxTab([{ type: 'page', url: 'about:blank' }])).toThrow(/sign-in page/);
+  });
+
+  it('posts the name the way the sandbox page does', () => {
+    const form = sandboxForm(' owner  a ');
+    expect(form.get('username')).toBe('owner-a');
+    expect(JSON.parse(form.get('claims'))).toEqual({
+      email: 'owner-a@example.com',
+      email_verified: true,
+    });
+    expect(JSON.parse(sandboxForm('x@y.org').get('claims')).email).toBe('x@y.org');
+    expect(() => sandboxForm('')).toThrow(/who signs in/);
+  });
+
+  it('takes only a soirely:// redirect', () => {
+    expect(sandboxRedirect(302, 'soirely://oauth/google?code=a')).toBe(
+      'soirely://oauth/google?code=a',
+    );
+    expect(() => sandboxRedirect(200, null)).toThrow(/answered 200/);
+    expect(() => sandboxRedirect(302, 'https://x')).toThrow(/not a soirely/);
   });
 });

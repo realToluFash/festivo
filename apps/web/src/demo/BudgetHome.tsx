@@ -81,6 +81,7 @@ import {
   chargedOf,
   marginOf,
   markupWords,
+  upperLiveWords,
 } from './budgetHome.ts';
 import { headlineOf, hoursWords, ratesSample, unratedLine } from './staffRates.ts';
 import { STAFF_RATES_WORDS as SW } from './staffRatesWords.ts';
@@ -349,6 +350,7 @@ export function BudgetHomeContent({
   }, [first, tell]);
   const readOnly = readOnlyPlan ?? first === 'read_only';
   const live = first !== 'not_live';
+  const liveWords = LIVE_WORDS[first] ?? upperLiveWords(first);
   const empty = lines.length === 0;
 
   useEffect(() => onCosts?.(!empty), [empty, onCosts]);
@@ -418,7 +420,7 @@ export function BudgetHomeContent({
           </>
         )}
       </PageTitle>
-      {LIVE_WORDS[first] != null && <LiveLine words={LIVE_WORDS[first]} />}
+      {liveWords != null && <LiveLine words={liveWords} />}
       {!live && (
         <NotLiveStrip
           words="Not live. Figures as of 09:32, 9 minutes ago."
@@ -454,7 +456,12 @@ export function BudgetHomeContent({
           event={event}
           sum={sum}
           heads={heads}
-          washed={first === 'live_heads' || first === 'rate_saved' || flash != null}
+          washed={
+            first === 'live_heads' ||
+            first.startsWith('live_upper') ||
+            first === 'rate_saved' ||
+            flash != null
+          }
           tagsWashed={ceilingLive}
           ceiling={wholeCeiling?.state ?? null}
           next={next}
