@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DoneLine } from '../../components/FormLayers.tsx';
@@ -127,16 +127,18 @@ function Gone({ words, testID }: { words: string; testID: string }) {
 
 /** The draft, read-only: its audience as To names it with Soirely's count, its Subject, and its Message with Insert's chips. */
 export function DraftCard({ draft }: { draft: DraftMessage }) {
-  const { proposed, card, lineAsked } = draft;
+  const { proposed, card, lineWaiting } = draft;
   const lineUnder = useRef<TextHandle>(null);
-  const focused = useRef(lineAsked);
+  const focusLine = useEffectEvent(() => {
+    moveScreenReaderFocus(lineUnder.current);
+    draft.lineFocused();
+  });
   useEffect(() => {
-    if (lineAsked === focused.current) return undefined;
-    focused.current = lineAsked;
-    const later = setTimeout(() => moveScreenReaderFocus(lineUnder.current), FOCUS_AFTER_MS);
+    if (!lineWaiting) return undefined;
+    const later = setTimeout(() => focusLine(), FOCUS_AFTER_MS);
 
     return () => clearTimeout(later);
-  }, [lineAsked]);
+  }, [lineWaiting]);
   const left = leftOutOf(proposed);
   const body = bodyOf(proposed.message);
 

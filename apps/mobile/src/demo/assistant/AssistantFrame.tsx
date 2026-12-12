@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Animated,
   BackHandler,
@@ -53,9 +53,11 @@ function useKeysHeight(): number {
 
 function useFocusOnOpen(open: boolean) {
   const title = useRef<TextHandle>(null);
+  const lineWaiting = useDraftMessage()?.lineWaiting === true;
+  const lineHolds = useEffectEvent(() => lineWaiting);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || lineHolds()) return undefined;
     const later = setTimeout(() => moveScreenReaderFocus(title.current), FOCUS_AFTER_MS);
     return () => clearTimeout(later);
   }, [open]);

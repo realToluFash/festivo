@@ -60,8 +60,9 @@ export interface DraftMessage {
   card: CardAt;
   typed: boolean;
   overComposer: boolean;
-  /** Counts each Use it and Undo the sheet covers New message for, so the card's line under the draft takes focus. */
-  lineAsked: number;
+  /** A Use it or Undo the sheet covers New message for has not yet put focus on the card's line under the draft. */
+  lineWaiting: boolean;
+  lineFocused: () => void;
   next: Next;
   ask: (chip: Chip) => void;
   restart: () => void;
@@ -105,6 +106,7 @@ export function DraftProvider({
   const [armed, setArmed] = useState(false);
   const seeded = useRef(start.composer == null);
   const [lineAsked, setLineAsked] = useState(0);
+  const [lineDone, setLineDone] = useState(0);
 
   const { chips, cost } = useMemo(() => {
     const said = chipsIn(start);
@@ -166,7 +168,8 @@ export function DraftProvider({
       card: shown,
       typed: typedIn(holding) && (shown === 'card' || shown === 'kept'),
       overComposer: link?.shown === true,
-      lineAsked,
+      lineWaiting: lineAsked > lineDone,
+      lineFocused: () => setLineDone(lineAsked),
       next,
       ask: (chip) => {
         if (chip === 'summarise' || chip === 'late') {
@@ -247,6 +250,7 @@ export function DraftProvider({
     before,
     undoable,
     lineAsked,
+    lineDone,
     onChip,
   ]);
 
