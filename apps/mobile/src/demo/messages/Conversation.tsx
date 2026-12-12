@@ -883,12 +883,16 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
   if (end === 'cancelled' && draft.caught === true) {
     const caught = caughtWholeLines(draft.channels, ORG, talk.locale);
     rest = (
-      <SystemLine
-        text={caught.line}
-        {...(caught.more == null ? {} : { more: caught.more })}
-        glyph="x"
-      />
+      <>
+        <SystemLine
+          text={caught.line}
+          {...(caught.more == null ? {} : { more: caught.more })}
+          glyph="x"
+        />
+        {stopRefusal(talk.m, 'composer')}
+      </>
     );
+    foot = stopFoot(talk.m, null);
   } else if (end === 'cancelled')
     rest = (
       <SystemLine

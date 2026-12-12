@@ -251,15 +251,15 @@ const cost = (one: Person) => (one.channel === 'whatsApp' ? WHATSAPP_CREDITS : S
 
 export type Target = 'all' | 'changed' | string;
 
-/** Send the briefing, Send to changed and Send again: refused while stopped, so no check opens. */
+/** Send the briefing, Send to changed and Send again: refused while stopped, so no check opens, and the refusal goes under the button pressed: the card's two, or that person's row. */
 export function pressBriefingSend(
   stop: SoirelyStop | null,
   target: Target,
-): { check: Target | null; soirelyStop: SoirelyStop | null } {
+): { check: Target | null; soirelyStop: SoirelyStop | null; refusedAt: Target | null } {
   if (stop != null && onSendPress(stop) === 'refuse')
-    return { check: null, soirelyStop: refusedNow(stop) };
+    return { check: null, soirelyStop: refusedNow(stop), refusedAt: target };
 
-  return { check: target, soirelyStop: stop };
+  return { check: target, soirelyStop: stop, refusedAt: null };
 }
 
 /** Who the send is for and has no number: Not sent people with a shift for Send the briefing to {n}, changed people for Send to {n} changed, and nobody for one row's Send again. */

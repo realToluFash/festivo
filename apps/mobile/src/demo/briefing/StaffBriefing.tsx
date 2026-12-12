@@ -127,6 +127,7 @@ export function useBriefing(
   const [clipFails, setClipFails] = useState(opening.copy === 'refused');
   const [toast, setToast] = useState<string | null>(null);
   const [soirelyStop, setSoirelyStop] = useState(opening.soirelyStop);
+  const [stopRefusedAt, setStopRefusedAt] = useState<Target | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const { kind, width, height } = useLayout();
   const insets = useSafeAreaInsets();
@@ -176,6 +177,7 @@ export function useBriefing(
     setClipFails(again.copy === 'refused');
     setToast(null);
     setSoirelyStop(again.soirelyStop);
+    setStopRefusedAt(null);
   }
 
   function say(words: string, shownToo = false) {
@@ -197,6 +199,7 @@ export function useBriefing(
   function askSend(target: Target) {
     const pressed = pressBriefingSend(soirelyStop, target);
     setSoirelyStop(pressed.soirelyStop);
+    setStopRefusedAt(pressed.refusedAt);
     if (pressed.check == null) {
       setResult(null);
       return;
@@ -371,7 +374,7 @@ export function useBriefing(
               testID="briefing.changed"
             />
           )}
-          {(soirelyStop?.refused ?? 0) > 0 && (
+          {(stopRefusedAt === 'all' || stopRefusedAt === 'changed') && (
             <View style={styles.wholeRow}>
               <StopRefusalLine
                 refusal={refusalOf('briefing')}
@@ -468,6 +471,13 @@ export function useBriefing(
               />
             )}
           </View>
+        )}
+        {stopRefusedAt === one.id && (
+          <StopRefusalLine
+            refusal={refusalOf('briefing')}
+            press={soirelyStop?.refused ?? 0}
+            testID={`briefing.row.${one.id}.soirelyStop.refused`}
+          />
         )}
         {missed === one.id && one.brief === 'changed' && <Missed />}
         {handHeld?.id === one.id && side?.kind !== 'copy' && result == null && (

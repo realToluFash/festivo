@@ -251,7 +251,72 @@ describe('the other Sends while stopped', () => {
       expect(pressBriefingSend(stop, target)).toEqual({
         check: null,
         soirelyStop: { seen: true, refused: 1 },
+        refusedAt: target,
       });
-    expect(pressBriefingSend(null, 'all')).toEqual({ check: 'all', soirelyStop: null });
+    expect(pressBriefingSend(null, 'all')).toEqual({
+      check: 'all',
+      soirelyStop: null,
+      refusedAt: null,
+    });
+  });
+});
+
+describe('the refusal stays where Send was pressed (sc-156159)', () => {
+  it('goes once another conversation or draft opens, and the notice stays', () => {
+    const refused = run(startOf('messagesStopped', false), { type: 'send' });
+    expect(refused.stopRefusedIn).toBe('composer');
+    const moves: Action[] = [
+      { type: 'open', open: { kind: 'many', key: 'parking' } },
+      { type: 'back' },
+      { type: 'newMessage' },
+      { type: 'followUp', base: 'parking' },
+      { type: 'remind', name: 'Lucía Ortega' },
+    ];
+    for (const move of moves) {
+      const after = run(refused, move);
+      expect(after.stopRefusedIn, move.type).toBeUndefined();
+      expect(noticeOf(after.soirelyStop), move.type).not.toBeNull();
+    }
+  });
+
+  it('is not on Lucía’s answer box when she is opened again', () => {
+    const m = startOf('messagesStopped', false);
+    const again = run(
+      m,
+      { type: 'open', open: { kind: 'guest', key: 'lucia' } },
+      { type: 'answer', key: 'lucia', text: 'Yes, there is parking.' },
+      { type: 'back' },
+      { type: 'open', open: { kind: 'guest', key: 'lucia' } },
+    );
+    expect(again.stopRefusedIn).toBeUndefined();
+    expect(again.soirelyStop?.refused).toBe(1);
+  });
+
+  it('goes when the scheduled message opens from its row', () => {
+    const m = run(startOf('messagesStoppedAtSend', false), { type: 'send' }, { type: 'confirm' });
+    expect(m.stopRefusedIn).toBe('composer');
+    const id = m.kept.find((one) => one.draft.at != null)?.id ?? '';
+    expect(run(m, { type: 'openThread', id }).stopRefusedIn).toBeUndefined();
+  });
+});
+
+describe('a refusal tells the page, and the waiting message shows as caught (sc-156159)', () => {
+  it('marks the kept scheduled message caught when the race’s Send is refused', () => {
+    const m = startOf('messagesStoppedAtSend', false);
+    expect(m.kept.find((one) => one.draft.at != null)?.draft.step).toBe('scheduled');
+    const refused = run(m, { type: 'send' }, { type: 'confirm' });
+    const kept = refused.kept.find((one) => one.draft.at != null)?.draft;
+    expect(kept?.step).toBe('cancelled');
+    expect(kept?.caught).toBe(true);
+  });
+
+  it('keeps the refusal on a scheduled message’s refused Send now, with the notice', () => {
+    const m = startOf('messagesStoppedAtSend', false);
+    const id = m.kept.find((one) => one.draft.at != null)?.id ?? '';
+    const refused = run(m, { type: 'openThread', id }, { type: 'sendNow' }, { type: 'confirm' });
+    expect(refused.draft?.caught).toBe(true);
+    expect(refused.stopRefusedIn).toBe('composer');
+    expect(noticeOf(refused.soirelyStop)).not.toBeNull();
+    expect(run(refused, { type: 'sendNow' }).draft?.step).toBe('cancelled');
   });
 });
