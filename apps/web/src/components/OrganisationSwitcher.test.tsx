@@ -713,7 +713,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
     });
 
     it('founds nothing on a press for older Terms, then shows the line and founds on the next press for the Terms the refusal named (sc-158263)', async () => {
-      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
       let presses = 0;
       const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
         const path = new URL(String(input)).pathname;

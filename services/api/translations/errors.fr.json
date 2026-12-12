@@ -233,5 +233,5 @@
     "contact_invalid": "Saisissez une adresse e-mail, ou un numéro de portable avec son indicatif pays.",
     "team_moved": "{lead} vient d’affecter {name} à {station}.",
     "station_not_worked": "L’accès de {name} ne couvre pas {station}.",
-    "terms_not_accepted": "The Terms in force were not accepted."
+    "terms_not_accepted": "Les Conditions en vigueur n’ont pas été acceptées."
 }
