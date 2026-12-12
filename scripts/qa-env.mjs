@@ -569,11 +569,37 @@ export function simulatorFor(args) {
   return { open, shut: ['phone', 'ipad', 'se'].filter((key) => key !== open) };
 }
 
+// One per machine, shared by its testers: the launch screen's compat splash runs only below Android 12 (sc-39005).
+export const API30_EMULATOR = { name: 'Soirely_QA_Phone_API30', device: 'pixel_8', ramMb: 4096 };
+
+export function api30Image(arch = process.arch) {
+  return `system-images;android-30;google_apis;${emulatorAbi(arch)}`;
+}
+
 export function emulatorFor(args) {
+  if (args.includes('--api30')) return { open: 'api30', shut: 'phone' };
   return args.includes('--tablet')
     ? { open: 'tablet', shut: 'phone' }
     : { open: 'phone', shut: 'tablet' };
 }
+
+export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
+  open === 'api30' ? API30_EMULATOR.name : emulators[open].name;
+
+// The emulator refuses a second instance of an AVD, and says only that it exited.
+export function avdHolder(devices, nameOn, name, ours) {
+  const serials = [...(devices ?? '').matchAll(/^(emulator-\d+)\t/gm)].map((m) => m[1]);
+  const serial = serials
+    .filter((s) => s !== ours)
+    .find((s) => (nameOn(s) ?? '').split('\n')[0].trim() === name);
+  if (!serial) return null;
+  const port = Number(serial.slice('emulator-'.length));
+  return { serial, tester: TESTERS.find((t) => qaConfig(t).emulatorPort === port) ?? null };
+}
+
+export const heldAvdMessage = (name, { serial, tester }) =>
+  `${name} is already running on ${serial}${tester ? `, tester ${tester}'s console` : ''}. ` +
+  'One per machine: wait for it to finish, or open your own phone without --api30.';
 
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
@@ -1665,16 +1691,26 @@ function createEmulators() {
   }
   const tools = androidTools();
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
-  setUpLocalEmulators(tools, Object.values(CONFIG.emulators), existing);
+  setUpLocalEmulators(
+    tools,
+    [...Object.values(CONFIG.emulators), { ...API30_EMULATOR, image: api30Image() }],
+    existing,
+  );
 }
 
 export function setUpLocalEmulators(tools, emulators, existing) {
   const canCreate = existsSync(tools.avdmanager);
   if (!canCreate) console.log(missingCmdlineTools(tools));
-  const image = canCreate ? playImage(tools.sdk) : null;
+  const playStore = canCreate ? playImage(tools.sdk) : null;
   for (const avd of emulators) {
+    const image = avd.image ?? playStore;
     if (existing.includes(avd.name)) {
       console.log(`  ${avd.name}: already there`);
+    } else if (
+      avd.image &&
+      !existsSync(join(tools.sdk, 'system-images', ...image.split(';').slice(1)))
+    ) {
+      console.log(`  ${avd.name}: not made, ${image} is not installed: sdkmanager "${image}"`);
     } else if (canCreate) {
       const created = spawnSync(
         tools.avdmanager,
@@ -2777,6 +2813,13 @@ async function bootEmulator(tools, name) {
     console.log(`  ${name}: already running on ${emulatorSerial()}`);
     return;
   }
+  const holder = avdHolder(
+    capture(tools.adb, ['devices'], { env: tools.env }),
+    (serial) => capture(tools.adb, ['-s', serial, 'emu', 'avd', 'name'], { env: tools.env }),
+    name,
+    emulatorSerial(),
+  );
+  if (holder) throw new Error(heldAvdMessage(name, holder));
   if (running) await stopEmulator(tools);
 
   const args = [
@@ -3202,7 +3245,7 @@ async function android(args) {
   startAppServices(root);
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const started = { tools, root, args };
   for (const part of startParts(args)) {
     for (const command of part.adb ?? []) adbOut(tools, command);
@@ -3539,7 +3582,7 @@ async function releaseAndroid(args) {
   }
 
   step(`The ${open}`);
-  await bootEmulator(tools, CONFIG.emulators[open].name);
+  await bootEmulator(tools, emulatorNamed(open));
   const id = androidPackage(readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8'));
   airplaneMode(tools, offline);
   if (offline) {

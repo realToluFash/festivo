@@ -128,6 +128,11 @@ import {
   COMPOSE_PROJECT,
   emulatorAbi,
   emulatorFor,
+  emulatorNamed,
+  avdHolder,
+  heldAvdMessage,
+  api30Image,
+  API30_EMULATOR,
   emulatorGpu,
   emulatorHostOf,
   agentsFile,
@@ -964,8 +969,48 @@ describe('the emulator android opens', () => {
     [[], { open: 'phone', shut: 'tablet' }],
     [['--phone'], { open: 'phone', shut: 'tablet' }],
     [['--tablet'], { open: 'tablet', shut: 'phone' }],
+    [['--api30'], { open: 'api30', shut: 'phone' }],
   ])('%j opens one and shuts the other', (args, expected) => {
     expect(emulatorFor(args)).toEqual(expected);
+  });
+
+  it("opens the machine's API 30 phone for --api30, and the tester's own otherwise", () => {
+    const emulators = qaConfig(3).emulators;
+    expect(emulatorNamed('api30', emulators)).toBe('Soirely_QA_Phone_API30');
+    expect(emulatorNamed('tablet', emulators)).toBe('Soirely_QA3_Tablet');
+  });
+
+  it('makes the API 30 phone on a Google APIs Android 11 image for the host', () => {
+    expect(api30Image('arm64')).toBe('system-images;android-30;google_apis;arm64-v8a');
+    expect(api30Image('x64')).toBe('system-images;android-30;google_apis;x86_64');
+  });
+
+  it('names the tester whose console already runs the AVD', () => {
+    const devices = 'List of devices attached\nemulator-5574\tdevice\nemulator-5576\tdevice\n';
+    const names = {
+      'emulator-5574': 'Soirely_QA_Phone_API30\nOK',
+      'emulator-5576': 'Soirely_QA3_Phone\nOK',
+    };
+    const holder = avdHolder(devices, (s) => names[s], 'Soirely_QA_Phone_API30', 'emulator-5576');
+    expect(holder).toEqual({ serial: 'emulator-5574', tester: 2 });
+    expect(heldAvdMessage('Soirely_QA_Phone_API30', holder)).toContain(
+      "emulator-5574, tester 2's console",
+    );
+  });
+
+  it('finds no holder when only our own console runs the AVD', () => {
+    const devices = 'List of devices attached\nemulator-5576\tdevice\n';
+    expect(
+      avdHolder(devices, () => 'Soirely_QA_Phone_API30', 'Soirely_QA_Phone_API30', 'emulator-5576'),
+    ).toBeNull();
+    expect(avdHolder(null, () => null, 'Soirely_QA_Phone_API30', 'emulator-5576')).toBeNull();
+  });
+
+  it("names the API 30 phone apart from every tester's own", () => {
+    for (const tester of TESTERS) {
+      const names = Object.values(qaConfig(tester).emulators).map((d) => d.name);
+      expect(names).not.toContain(API30_EMULATOR.name);
+    }
   });
 });
 
@@ -5681,6 +5726,28 @@ describe('setUpLocalEmulators', () => {
       'hw.ramSize=4096\n',
     );
     expect(existsSync(join(home, 'Soirely_QA_Tablet.avd'))).toBe(false);
+  });
+  it('makes an AVD that names its own image only once the image is installed', () => {
+    const home = mkdtempSync(join(tmpdir(), 'avd-'));
+    const tools = {
+      sdk: join(home, 'sdk'),
+      avdmanager: join(home, 'sdk/cmdline-tools/latest/bin/avdmanager'),
+      vars: { ANDROID_AVD_HOME: home },
+      env: {},
+    };
+    const image = 'system-images;android-30;google_apis;arm64-v8a';
+    const printed = [];
+    const log = vi
+      .spyOn(console, 'log')
+      .mockImplementation((...args) => printed.push(args.join(' ')));
+    try {
+      setUpLocalEmulators(tools, [{ ...API30_EMULATOR, image }], []);
+    } finally {
+      log.mockRestore();
+    }
+    expect(printed).toContain(
+      `  Soirely_QA_Phone_API30: not made, ${image} is not installed: sdkmanager "${image}"`,
+    );
   });
 });
 
