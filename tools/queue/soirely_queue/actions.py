@@ -1031,9 +1031,10 @@ def permission_ask(c, a):
     record; only the owner, merging permissions.json and applying it, grants anything."""
     guard(c, "permission-ask")
     rule = a.rule.strip()
-    from .permissions import RULE
-    if not RULE.match(rule):
-        raise Refused(f"{rule!r} is not a permission rule such as Bash(xcrun simctl boot:*)")
+    from .permissions import valid
+    if not valid(rule):
+        raise Refused(f"{rule!r} is not a permission rule such as Bash(xcrun simctl boot:*) "
+                      "or mcp__playwright")
     story = c.story(PERMISSIONS_STORY)
     for thread in W.threads(story):
         if re.search(rf"^Rule: {re.escape(rule)}$", thread[0]["text"], re.M):
