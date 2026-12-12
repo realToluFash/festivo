@@ -1098,5 +1098,21 @@
     "how_service_went.diet.no_pork": "Sans porc",
     "how_service_went.diet.no_beef": "Sans bœuf",
     "how_service_went.diet.no_alcohol": "Sans alcool",
-    "how_service_went.diet.other": "Autre régime"
+    "how_service_went.diet.other": "Autre régime",
+    "before_you_come.email.subject": "{event} on {date}: before you come",
+    "before_you_come.email.opening": "{event} is on {date}. Here is everything you need on the day.",
+    "before_you_come.email.when": "When",
+    "before_you_come.email.when_value": "{date} at {time}",
+    "before_you_come.email.where": "Where",
+    "before_you_come.email.maps": "Open in maps",
+    "before_you_come.email.table": "Your table",
+    "before_you_come.email.code": "Your check-in code",
+    "before_you_come.email.code_line": "Have it ready on your phone at the door.",
+    "before_you_come.email.show_code": "Show my check-in code",
+    "before_you_come.email.programme": "Programme",
+    "before_you_come.email.programme_link": "See it on your page",
+    "before_you_come.email.my_page": "My page",
+    "before_you_come.email.my_page_line": "Your page always shows the latest details. If you can no longer come, you can change your answer there.",
+    "before_you_come.email.forward": "These links are yours alone, so please do not forward this email.",
+    "before_you_come.sms": "{hosts}: {event} is on {date}, {time} at {venue}. Your details and check-in code: {link}"
 }

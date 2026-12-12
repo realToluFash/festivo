@@ -156,6 +156,14 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $answerReminders = true;
 
+    /** The host's switch for Before you come's email (sc-4329): it goes only once the event is published, whatever this says. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $beforeYouCome = true;
+
+    /** Before you come by SMS and WhatsApp as well (sc-4329): off until the host turns it on. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $beforeYouComeTexts = false;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -378,6 +386,26 @@ class Event implements SoftDeletableInterface
     public function setAnswerReminders(bool $on): void
     {
         $this->answerReminders = $on;
+    }
+
+    public function sendsBeforeYouCome(): bool
+    {
+        return $this->beforeYouCome;
+    }
+
+    public function setBeforeYouCome(bool $on): void
+    {
+        $this->beforeYouCome = $on;
+    }
+
+    public function textsBeforeYouCome(): bool
+    {
+        return $this->beforeYouComeTexts;
+    }
+
+    public function setBeforeYouComeTexts(bool $on): void
+    {
+        $this->beforeYouComeTexts = $on;
     }
 
     public function getCalendarSequence(): int
