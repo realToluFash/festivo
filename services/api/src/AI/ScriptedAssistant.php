@@ -14,7 +14,13 @@ use App\AI\Model\Setting;
 use App\AI\Model\ToolCall;
 use Psl\Async;
 use Psl\DateTime\Duration;
+use Psl\Dict;
+use Psl\Iter;
+use Psl\Json;
+use Psl\Regex;
 use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
 
 final readonly class ScriptedAssistant implements AssistantInterface
 {
@@ -32,7 +38,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Availability::STAND_IN;
     }
 
-    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987). */
+    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). */
     public function chat(Ask $ask, Setting $setting): Answer
     {
         $message = Str\trim($ask->lastUserMessage() ?? '');
@@ -46,6 +52,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!slow-primary' === $directive => $this->slow($ask, $setting, $onPrimary, $message),
             '!fail' === $directive => throw new AssistantFailed('A scripted failure.'),
             '!tool' === $directive => $this->toolCall($ask, $argument),
+            '!seat' === $directive => $this->seat($ask),
             default => Answer::text($this->reply($ask, $setting, $message)),
         };
     }
@@ -96,6 +103,73 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Answer::call(new ToolCall(
             name: $tool->name,
             args: [],
+            callId: 'scripted_call_1',
+        ));
+    }
+
+    private function seat(Ask $ask): Answer
+    {
+        $read = [];
+
+        foreach (Str\split($ask->resourceContext ?? '', "\n\n") as $chunk) {
+            [$uri, $json] = Str\split($chunk, "\n", 2) + ['', ''];
+            $read[Str\trim($uri)] = Str\starts_with($json, '{') ? Json\decode($json) : null;
+        }
+
+        $plan = null;
+        $without = null;
+        $eventId = '';
+
+        foreach ($read as $uri => $data) {
+            if (null !== Regex\first_match($uri, '#^soirely://events/([^/]+)/seating-plan$#')) {
+                $plan = Type\shape(['tables' => Type\vec(Type\shape(['id' => Type\string(), 'freeChairs' => Type\int(), 'freeWheelchairSpaces' => Type\int(), 'nearExit' => Type\bool()], true))], true)->coerce($data);
+                $eventId = Str\split($uri, '/')[3] ?? '';
+            } elseif (Str\ends_with($uri, '/seating-plan/without-seat')) {
+                $without = Type\shape(['guests' => Type\vec(Type\shape(['ref' => Type\string(), 'companions' => Type\vec(Type\string()), 'access' => Type\optional(Type\vec(Type\string()))], true))], true)->coerce($data);
+            }
+        }
+
+        if (null === $plan || null === $without) {
+            throw new AssistantFailed('No seating plan to seat: name Seating\'s two resources.');
+        }
+
+        $free = Vec\map($plan['tables'], static fn (array $table): array => [$table['freeChairs'], $table['freeWheelchairSpaces']]);
+        $access = Dict\from_entries(Vec\map($without['guests'], static fn (array $guest): array => [$guest['ref'], $guest['access'] ?? []]));
+        $companion = Dict\from_entries(Vec\flat_map($without['guests'], static fn (array $guest): array => Vec\map($guest['companions'], static fn (string $ref): array => [$ref, true])));
+        $at = [];
+        $notPlaced = [];
+
+        foreach ($without['guests'] as $guest) {
+            if (isset($companion[$guest['ref']])) {
+                continue;
+            }
+
+            $party = [$guest['ref'], ...$guest['companions']];
+            $exit = Iter\any($party, static fn (string $ref): bool => Iter\contains($access[$ref] ?? [], 'near_exit'));
+            $wheelchair = Iter\count(Vec\filter($party, static fn (string $ref): bool => Iter\contains($access[$ref] ?? [], 'wheelchair_space')));
+            $placed = false;
+
+            foreach ($plan['tables'] as $i => $table) {
+                if ($free[$i][0] >= Iter\count($party) && $free[$i][1] >= $wheelchair && (!$exit || $table['nearExit'])) {
+                    $free[$i] = [$free[$i][0] - Iter\count($party), $free[$i][1] - $wheelchair];
+                    $at[$table['id']] = [...$at[$table['id']] ?? [], ...$party];
+                    $placed = true;
+                    break;
+                }
+            }
+
+            if (!$placed) {
+                $notPlaced[] = ['guests' => $party, 'reason' => 'No table has enough free seats together, and parties are not split.'];
+            }
+        }
+
+        return Answer::call(new ToolCall(
+            name: 'propose_seats',
+            args: [
+                'eventId' => $eventId,
+                'tables' => Vec\map_with_key($at, static fn (string $tableId, array $guests): array => ['tableId' => $tableId, 'why' => 'The first table with free seats for the whole party.', 'guests' => $guests]),
+                'notPlaced' => $notPlaced,
+            ],
             callId: 'scripted_call_1',
         ));
     }
