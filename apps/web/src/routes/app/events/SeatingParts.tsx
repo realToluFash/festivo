@@ -22,7 +22,9 @@ import { type Placement, type Placing } from './seatingItems.ts';
 
 export type Panel =
   | { kind: 'start' }
+  | { kind: 'fromLayout' }
   | { kind: 'room' }
+  | { kind: 'layouts' }
   | { kind: 'sectionAdd' }
   | { kind: 'sectionEdit'; id: string }
   | { kind: 'table'; id: string; said?: string }
@@ -97,7 +99,7 @@ export function Line({
   tone = 'quiet',
 }: {
   children: ReactNode;
-  tone?: 'quiet' | 'big';
+  tone?: 'quiet' | 'ink' | 'big';
 }) {
   return <p className={tone === 'quiet' ? 'st-line' : `st-line is-${tone}`}>{children}</p>;
 }

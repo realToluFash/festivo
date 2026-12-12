@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating;
 
+use App\Domain\Seating\Model\Room;
 use App\Entity\Event;
 use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
@@ -12,6 +13,11 @@ use App\Entity\SeatingSeat;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\User;
+use App\Enum\FeatureShape;
+use App\Enum\RoomFeatureKind;
+use App\Enum\SectionColour;
+use App\Enum\TableShape;
+use App\Locale\NameNormaliser;
 use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
@@ -19,8 +25,10 @@ use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
+use Psl\Vec;
 
-/** A duplicated event's room, sections, tables, rows, single seats and room features, with nobody seated (sc-3998, sc-3593, sc-4000, sc-4003, sc-4010); the duplicator flushes. */
+/** A plan's room read out with nobody in it, and a plan built from one: Duplicate event (sc-3593) and a layout (sc-4718) copy the same things. The caller flushes. */
 final readonly class SeatingPlanCopier
 {
     public function __construct(
@@ -38,49 +46,107 @@ final readonly class SeatingPlanCopier
     {
         $plan = $this->seatingPlanRepository->findOneForEvent($original);
 
-        if (null === $plan) {
-            return;
+        if (null !== $plan) {
+            $this->build($copy, $this->read($plan), $by);
+        }
+    }
+
+    public function read(SeatingPlan $plan): Room
+    {
+        $sections = $this->seatingSectionRepository->findInPlan($plan);
+        $places = Dict\flip(Vec\map($sections, static fn (SeatingSection $section): string => $section->getId()->toRfc4122()));
+        $in = static fn (?SeatingSection $section): ?int => null === $section ? null : $places[$section->getId()->toRfc4122()] ?? null;
+
+        return new Room(
+            $plan->getRoomName(),
+            $plan->getWidthCm(),
+            $plan->getLengthCm(),
+            Vec\map($sections, static fn (SeatingSection $section): array => ['name' => $section->getName(), 'colour' => $section->getColour()->value]),
+            Vec\map($this->seatingTableRepository->findInPlan($plan), static fn (SeatingTable $table): array => [
+                'name' => $table->getName(),
+                'section' => $in($table->getSection()),
+                'shape' => $table->getShape()->value,
+                'seats' => $table->getSeats(),
+                'widthCm' => $table->getWidthCm(),
+                'lengthCm' => $table->getLengthCm(),
+                'endSeats' => $table->getEndSeats(),
+                'rotation' => $table->getRotation(),
+                'xCm' => $table->getXCm(),
+                'yCm' => $table->getYCm(),
+                'unusableSeats' => $table->getUnusableSeats(),
+                'wheelchairSpaces' => $table->getWheelchairSpaces(),
+            ]),
+            Vec\map($this->seatingRowRepository->findInPlan($plan), static fn (SeatingRow $row): array => [
+                'label' => $row->getLabel(),
+                'section' => $in($row->getSection()),
+                'seats' => $row->getSeats(),
+                'spacingCm' => $row->getSpacingCm(),
+                'rotation' => $row->getRotation(),
+                'xCm' => $row->getXCm(),
+                'yCm' => $row->getYCm(),
+                'unusableSeats' => $row->getUnusableSeats(),
+            ]),
+            Vec\map($this->seatingSeatRepository->findInPlan($plan), static fn (SeatingSeat $seat): array => [
+                'name' => $seat->getName(),
+                'section' => $in($seat->getSection()),
+                'xCm' => $seat->getXCm(),
+                'yCm' => $seat->getYCm(),
+                'unusable' => $seat->isUnusable(),
+            ]),
+            Vec\map($this->seatingFeatureRepository->findInPlan($plan), static fn (SeatingFeature $feature): array => [
+                'kind' => $feature->getKind()->value,
+                'name' => $feature->getName(),
+                'shape' => $feature->getShape()->value,
+                'widthCm' => $feature->getWidthCm(),
+                'lengthCm' => $feature->getLengthCm(),
+                'rotation' => $feature->getRotation(),
+                'xCm' => $feature->getXCm(),
+                'yCm' => $feature->getYCm(),
+            ]),
+        );
+    }
+
+    public function build(Event $event, Room $room, User $by): SeatingPlan
+    {
+        $plan = new SeatingPlan($event, $room->roomName, $room->widthCm, $room->lengthCm, $by);
+        $this->entityManager->persist($plan);
+
+        $sections = Vec\map($room->sections, function (array $section) use ($plan, $by): SeatingSection {
+            $built = new SeatingSection($plan, $section['name'], NameNormaliser::key($section['name']), SectionColour::from($section['colour']), $by);
+            $this->entityManager->persist($built);
+
+            return $built;
+        });
+        $in = static fn (?int $section): ?SeatingSection => null === $section ? null : $sections[$section] ?? null;
+
+        foreach ($room->tables as $table) {
+            $built = new SeatingTable($plan, $table['name'], NameNormaliser::key($table['name']), TableShape::from($table['shape']), $table['xCm'], $table['yCm'], $by);
+            $built->lay(TableShape::from($table['shape']), $table['seats'], $table['widthCm'], $table['lengthCm'], $table['endSeats'], $table['rotation'], $table['unusableSeats']);
+            $built->setWheelchairSpaces($table['wheelchairSpaces']);
+            $built->setSection($in($table['section']));
+            $this->entityManager->persist($built);
         }
 
-        $copied = new SeatingPlan($copy, $plan->getRoomName(), $plan->getWidthCm(), $plan->getLengthCm(), $by);
-        $this->entityManager->persist($copied);
-
-        $sections = [];
-
-        foreach ($this->seatingSectionRepository->findInPlan($plan) as $section) {
-            $sections[$section->getId()->toRfc4122()] = new SeatingSection($copied, $section->getName(), $section->getNameKey(), $section->getColour(), $by);
-            $this->entityManager->persist($sections[$section->getId()->toRfc4122()]);
+        foreach ($room->rows as $row) {
+            $built = new SeatingRow($plan, $row['label'], NameNormaliser::key($row['label']), $row['xCm'], $row['yCm'], $by);
+            $built->lay($row['seats'], $row['spacingCm'], $row['rotation'], $row['unusableSeats']);
+            $built->setSection($in($row['section']));
+            $this->entityManager->persist($built);
         }
 
-        foreach ($this->seatingTableRepository->findInPlan($plan) as $table) {
-            $copy = new SeatingTable($copied, $table->getName(), $table->getNameKey(), $table->getShape(), $table->getXCm(), $table->getYCm(), $by);
-            $copy->lay($table->getShape(), $table->getSeats(), $table->getWidthCm(), $table->getLengthCm(), $table->getEndSeats(), $table->getRotation(), $table->getUnusableSeats());
-            $copy->setWheelchairSpaces($table->getWheelchairSpaces());
-            $sectionId = $table->getSection()?->getId()->toRfc4122();
-            $copy->setSection(null === $sectionId ? null : $sections[$sectionId] ?? null);
-            $this->entityManager->persist($copy);
+        foreach ($room->singleSeats as $seat) {
+            $built = new SeatingSeat($plan, $seat['name'], NameNormaliser::key($seat['name']), $seat['xCm'], $seat['yCm'], $by);
+            $built->setUnusable($seat['unusable']);
+            $built->setSection($in($seat['section']));
+            $this->entityManager->persist($built);
         }
 
-        foreach ($this->seatingRowRepository->findInPlan($plan) as $row) {
-            $copiedRow = new SeatingRow($copied, $row->getLabel(), $row->getLabelKey(), $row->getXCm(), $row->getYCm(), $by);
-            $copiedRow->lay($row->getSeats(), $row->getSpacingCm(), $row->getRotation(), $row->getUnusableSeats());
-            $sectionId = $row->getSection()?->getId()->toRfc4122();
-            $copiedRow->setSection(null === $sectionId ? null : $sections[$sectionId] ?? null);
-            $this->entityManager->persist($copiedRow);
+        foreach ($room->features as $feature) {
+            $built = new SeatingFeature($plan, RoomFeatureKind::from($feature['kind']), $feature['name'], FeatureShape::from($feature['shape']), $feature['widthCm'], $feature['lengthCm'], $feature['xCm'], $feature['yCm'], $by);
+            $built->setRotation($feature['rotation']);
+            $this->entityManager->persist($built);
         }
 
-        foreach ($this->seatingSeatRepository->findInPlan($plan) as $seat) {
-            $copiedSeat = new SeatingSeat($copied, $seat->getName(), $seat->getNameKey(), $seat->getXCm(), $seat->getYCm(), $by);
-            $copiedSeat->setUnusable($seat->isUnusable());
-            $sectionId = $seat->getSection()?->getId()->toRfc4122();
-            $copiedSeat->setSection(null === $sectionId ? null : $sections[$sectionId] ?? null);
-            $this->entityManager->persist($copiedSeat);
-        }
-
-        foreach ($this->seatingFeatureRepository->findInPlan($plan) as $feature) {
-            $copiedFeature = new SeatingFeature($copied, $feature->getKind(), $feature->getName(), $feature->getShape(), $feature->getWidthCm(), $feature->getLengthCm(), $feature->getXCm(), $feature->getYCm(), $by);
-            $copiedFeature->setRotation($feature->getRotation());
-            $this->entityManager->persist($copiedFeature);
-        }
+        return $plan;
     }
 }
