@@ -28,7 +28,7 @@ const reminder = (o: Partial<Reminder> = {}): Reminder => ({
 const one = (o: Partial<Reachable> = {}): Reachable => ({
   brief: 'sent',
   shift: '17:00 to 23:00',
-  mobile: '+447946000001',
+  mobile: '+447700900801',
   ...o,
 });
 const card = (o: Partial<Reminder> = {}) => cardOf(noticePeople(), reminder(o), cost);

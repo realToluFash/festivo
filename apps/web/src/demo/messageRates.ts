@@ -296,7 +296,7 @@ export interface RatesStart {
 
 export const RATES_STATES = [
   'rates',
-  'rates-uk',
+  'rates-ng',
   'rates-de',
   'rates-au',
   'rates-no-card',
@@ -363,8 +363,8 @@ export function ratesStartOf(state: string | null): RatesStart | null {
   switch (state) {
     case 'rates':
       return start(ORG_COUNTRY);
-    case 'rates-uk':
-      return start('GB');
+    case 'rates-ng':
+      return start('NG');
     case 'rates-de':
     case 'rates-no-card':
     case 'rates-no-figure':
@@ -397,7 +397,7 @@ export const RATES_PAGES: readonly { name: string; states: readonly DemoLink[] }
     name: 'The Message rates view',
     states: [
       at('rates', 'Opened from the Credits card: the United Kingdom, the organisation’s country'),
-      at('rates-uk', 'United Kingdom: every rate from the unit-cost version (9, 5, 12)'),
+      at('rates-ng', 'Nigeria: every rate from the unit-cost version (62, 2, 10)'),
       at('rates-de', 'Germany: WhatsApp 9 from the version, marketing 22 from the card'),
       at('rates-au', 'Australia: SMS by the rule, WhatsApp 2 and marketing 14 from the card'),
       at('rates-no-card', 'No card in force: Germany’s marketing by the rule'),

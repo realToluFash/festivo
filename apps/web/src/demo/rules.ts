@@ -32,7 +32,7 @@ export const SAMPLE = {
   /** The right code from the email and from the phone. */
   code: '482913',
   country: 'GB',
-  number: '7400 123456',
+  number: '7700 900142',
   /** The authenticator's code, and the recovery codes: one unused, one used already. */
   authenticator: '714302',
   recovery: 'vtxp-rh7y',

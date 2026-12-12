@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { noticePeople } from './briefing.ts';
 import {
   type Draft,
   RW,
@@ -99,5 +100,16 @@ describe('the roster (sc-3906)', () => {
     expect(nextLine(sample(), false)).toBe(RW.nextSend);
     expect(nextLine([byId('grace')], false)).toBe(null);
     expect(nextLine(sample(), true)).toBe(RW.nextHours);
+  });
+});
+
+describe('the roster’s numbers (sc-150523)', () => {
+  it('gives everyone on the Roster a number of their own in Ofcom’s drama range', () => {
+    const mobiles = [...sample(), ...noticePeople()].flatMap((one) =>
+      one.mobile == null ? [] : [one.mobile],
+    );
+
+    for (const mobile of mobiles) expect(mobile).toMatch(/^\+447700900\d{3}$/u);
+    expect(new Set(mobiles).size).toBe(mobiles.length);
   });
 });

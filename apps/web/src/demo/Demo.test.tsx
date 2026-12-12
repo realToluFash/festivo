@@ -723,7 +723,7 @@ describe('the demo creates an account (sc-29061)', () => {
     await wait();
 
     await screen.findByRole('heading', { name: 'Check your messages' });
-    expect(screen.getByText(/your WhatsApp on \+44 7400 123456/)).toBeDefined();
+    expect(screen.getByText(/your WhatsApp on \+44 7700 900142/)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Text it to me instead' }));
     await wait();

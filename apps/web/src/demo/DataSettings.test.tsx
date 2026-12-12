@@ -251,11 +251,11 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
   });
 
   it.each([
-    ['an owner', ''],
-    ['an admin', '&as=julien'],
+    ['an owner', '', '11:05 BST'],
+    ['an admin', '&as=julien', '12:05 CEST'],
   ])(
     'shows an organisation that left Enterprise its kept period and holds, read only, to %s',
-    async (_who, as) => {
+    async (_who, as, heldAt) => {
       await data(`${AT}?state=rt_downgraded${as}`);
 
       expect(
@@ -274,7 +274,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
       const held = block('Held back');
       expect(within(held).getByText('Tola & Seun’s wedding')).toBeDefined();
       expect(
-        within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 1[12]:05 /u),
+        within(held).getByText(`Held by Julien Moreau · Friday, Oct 16 at ${heldAt}`),
       ).toBeDefined();
       expect(within(held).getByText('Reason: The caterer’s claim is still open.')).toBeDefined();
       expect(

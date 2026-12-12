@@ -11,12 +11,13 @@ export function writtenTime(at: string | Date, locale: string, timeZone?: string
   return formatTimeOfDay(at, locale);
 }
 
-const LONDON_NAME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/London',
-  timeZoneName: 'short',
-});
+/** A zone named as CLDR names it on that date (sc-138899): GMT in winter and BST in summer for London, CEST for Paris; UTC for an account with no zone. */
+export function zoneName(at: string | Date, zone: string | null): string {
+  if (zone == null) return 'UTC';
 
-/** London named as the server names it on that date: GMT in winter, BST in summer. */
-export function londonZoneName(at: Date): string {
-  return LONDON_NAME.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value ?? 'GMT';
+  return (
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'short' })
+      .formatToParts(new Date(at))
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC'
+  );
 }
