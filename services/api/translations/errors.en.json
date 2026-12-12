@@ -173,6 +173,7 @@
     "idempotency_key_reused": "This Idempotency-Key was sent with a different press.",
     "plan_required": "The organisation’s plan does not include this.",
     "billing_read_only": "The organisation is read-only until the payment is made.",
+    "messages_stopped": "Not sent. Soirely stopped this organisation’s messages, so nothing was queued and no credits were used.",
     "email_domain_taken": "Another organisation has already proved this domain.",
     "audit_export_too_many": "Too many entries to export.",
     "sso_untested": "Single sign-on has not been tested.",

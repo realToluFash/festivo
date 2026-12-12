@@ -48,6 +48,7 @@ final readonly class OrganisationSerialiser
             'timezone' => $organisation->getTimezone(),
             'contactAddress' => $organisation->getContactAddress(),
             'locale' => $organisation->getLocale(),
+            'messagesStoppedAt' => $organisation->getMessagesStoppedAt()?->format(DateTimeInterface::ATOM),
             // sc-581: what the plan unlocks is in the plan catalogue (sc-3928); a client shows the lock from this.
             'plan' => $subscription->getPlan()->value,
             // What the plan switches on, so a client shows a feature such as Enquiries only where it is unlocked (sc-31226).

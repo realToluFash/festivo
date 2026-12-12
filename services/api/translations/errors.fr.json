@@ -173,6 +173,7 @@
     "idempotency_key_reused": "Cette Idempotency-Key a déjà été envoyée avec un autre appui.",
     "plan_required": "Le forfait de l’organisation n’inclut pas cette fonctionnalité.",
     "billing_read_only": "L’organisation est en lecture seule jusqu’au paiement.",
+    "messages_stopped": "Not sent. Soirely stopped this organisation’s messages, so nothing was queued and no credits were used.",
     "email_domain_taken": "Une autre organisation a déjà vérifié ce domaine.",
     "audit_export_too_many": "Trop d’entrées à exporter.",
     "sso_untested": "L’authentification unique n’a pas été testée.",

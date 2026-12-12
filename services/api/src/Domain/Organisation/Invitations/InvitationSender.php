@@ -7,6 +7,7 @@ namespace App\Domain\Organisation\Invitations;
 use App\Audit\Auditor;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Organisation\Roles\RoleManager;
 use App\Domain\User\EmailAddressNormaliser;
 use App\Domain\User\SignInMethods\RecentProof;
@@ -49,6 +50,7 @@ final readonly class InvitationSender
         private HardLimitsInterface $hardLimits,
         private ClockInterface $clock,
         private BillingReadOnlyInterface $billingReadOnly,
+        private MessagesStop $messagesStop,
     ) {
     }
 
@@ -57,6 +59,7 @@ final readonly class InvitationSender
     {
         $address = $this->address($email);
         $this->roleManager->mayGrant($organisation, $by, $role);
+        $this->messagesStop->require($organisation);
 
         if ($role->isOwner()) {
             $this->recentProof->require($by, $proof);
