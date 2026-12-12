@@ -4,6 +4,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { TextAction } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
+import { useHandOver } from '../layers.ts';
 import { MoveSteps } from './RunMove.tsx';
 import {
   type MoveMade,
@@ -207,6 +208,7 @@ function NightBody({
   const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
   const [menuOpen, setMenuOpen] = useState(first.menuOpen);
   const [rows] = useState(() => new Map<string, HTMLButtonElement>());
+  const handOver = useHandOver();
   const tracks = pickerTracks(night);
   const track = tracks.find((one) => one.id === trackId) ?? tracks[0];
   const view = track == null ? null : trackView(night, track, locale);
@@ -283,13 +285,13 @@ function NightBody({
       setNotUndone(changedSince);
       setChangedSince(null);
       setMoved(null);
+      handOver(() => document.getElementById('nt-not-undone'));
       return;
     }
     setNotUndone(null);
     setNight(pressUndoMove(night, moved.trackId, moved.changes, moved.order));
     setMoved(null);
-    const row = rows.get(moved.id);
-    window.setTimeout(() => row?.focus());
+    handOver(() => rows.get(moved.id) ?? null);
   };
   const touch = (item: string) => {
     const title = moved?.trackId === id ? touchedBy(moved, item) : null;
@@ -415,7 +417,7 @@ function NightBody({
           </div>
         )}
         {notUndone != null && (
-          <div className="nt-alert" role="alert">
+          <div id="nt-not-undone" className="nt-alert" role="alert" tabIndex={-1}>
             <p className="nt-alert-words">{notUndoneWords(notUndone)}</p>
             <button type="button" className="rv-act" onClick={() => setNotUndone(null)}>
               {NW.dismiss}

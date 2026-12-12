@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -127,6 +127,37 @@ describe('Move on the night at a desk (sc-3894)', () => {
     expect(screen.getByRole('alert').textContent).toContain('so the move stands.');
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
+
+  it.each(['move_changes', 'move_moved'])(
+    'puts focus on the moved item’s row once Undo goes through, at %s',
+    SLOW,
+    async (state) => {
+      await open(state);
+      const move = screen.queryByRole('button', { name: 'Move' });
+      if (move != null) fireEvent.click(move);
+      const undo = screen.getByRole('button', { name: 'Undo' });
+      undo.focus();
+      fireEvent.click(undo);
+      await waitFor(() => {
+        expect(document.activeElement?.classList.contains('nt-later-row')).toBe(true);
+        expect(document.activeElement?.textContent).toContain('Cake cutting');
+      });
+    },
+  );
+
+  it.each(['move_undo_deleted', 'move_undo_refused'])(
+    'puts focus on why Undo was refused, at %s',
+    SLOW,
+    async (state) => {
+      await open(state);
+      const undo = screen.getByRole('button', { name: 'Undo' });
+      undo.focus();
+      fireEvent.click(undo);
+      await waitFor(() => {
+        expect(document.activeElement).toBe(screen.getByRole('alert'));
+      });
+    },
+  );
 
   it('goes back to the places under the amber line after a 409', SLOW, async () => {
     await open('move_gone_next');
