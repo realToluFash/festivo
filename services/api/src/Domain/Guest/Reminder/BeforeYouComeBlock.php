@@ -8,40 +8,40 @@ final readonly class BeforeYouComeBlock
 {
     /** @param list<BeforeYouComeRow> $rows */
     private function __construct(
-        public string $style,
+        public BeforeYouComeBlockStyle $style,
         public array $rows,
     ) {
     }
 
     public static function line(BeforeYouComeRow $row): self
     {
-        return new self('line', [$row]);
+        return new self(BeforeYouComeBlockStyle::Line, [$row]);
     }
 
     /** @param list<BeforeYouComeRow> $rows */
     public static function owes(array $rows): self
     {
-        return new self('owes', $rows);
+        return new self(BeforeYouComeBlockStyle::Owes, $rows);
     }
 
     /** @param list<BeforeYouComeRow> $rows */
     public static function of(array $rows): self
     {
-        return new self('block', $rows);
+        return new self(BeforeYouComeBlockStyle::Block, $rows);
     }
 
     public static function foot(BeforeYouComeRow $row): self
     {
-        return new self('foot', [$row]);
+        return new self(BeforeYouComeBlockStyle::Foot, [$row]);
     }
 
     public function isFoot(): bool
     {
-        return 'foot' === $this->style;
+        return BeforeYouComeBlockStyle::Foot === $this->style;
     }
 
     public function isOwes(): bool
     {
-        return 'owes' === $this->style;
+        return BeforeYouComeBlockStyle::Owes === $this->style;
     }
 }

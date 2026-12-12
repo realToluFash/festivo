@@ -314,10 +314,10 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
 
     private function plain(BeforeYouComeRow $row, string $locale): string
     {
-        return match (true) {
-            'item' === $row->kind => '- ' . $row->text,
-            null !== $row->url => $this->labelled($row->text, $row->url, $locale),
-            default => $row->text,
+        return match ($row->kind) {
+            BeforeYouComeRowKind::Item => '- ' . $row->text,
+            BeforeYouComeRowKind::Link, BeforeYouComeRowKind::Button, BeforeYouComeRowKind::StrongButton => $this->labelled($row->text, $row->url ?? '', $locale),
+            BeforeYouComeRowKind::Heading, BeforeYouComeRowKind::Text, BeforeYouComeRowKind::Quiet => $row->text,
         };
     }
 
