@@ -813,6 +813,7 @@ runs, so it costs no tokens.
 | No branch of its own (lead, product manager, designer, business manager, creative, ops, testers) | `git fetch`, then the checkout moves to the newest `origin/main`                                                                                        |
 | Developer building (In Progress, Failed QA, Failed Code Review)                                  | `git fetch`, then `origin/main` is merged into the branch. No rebase, no force-push. A conflicting merge is undone and the worker is told to resolve it |
 | Developer in review (In Review, Passed Code Review)                                              | `git fetch` only: merging `main` would void the lead's pass                                                                                             |
+| A tester whose story is In QA                                                                    | `git fetch` only: the build under test must not move mid-pass                                                                                           |
 | Changes nobody committed (untracked files do not count)                                          | nothing is touched, and the worker is told. _(Later: `sq status` shows it too.)_                                                                        |
 
 - Each worker's prompt starts with the `main` commit it was prepared against, so its report
