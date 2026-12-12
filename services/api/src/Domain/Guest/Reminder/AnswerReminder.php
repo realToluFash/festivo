@@ -69,6 +69,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         private SmsSenders $smsSenders,
         private FirstTexts $firstTexts,
         private ListJoiner $listJoiner,
+        private BeforeYouCome $beforeYouCome,
         private Connection $connection,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -152,7 +153,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
 
     public function collapseKey(array $payload): ?string
     {
-        return null;
+        return BeforeYouCome::sameDay($payload);
     }
 
     /** Read again when it goes: the switch still on, or a guest's own day to be asked again (sc-1363), which the switch never holds; the guest still owing one of the day's answers, and fewer than four other days' sent to them for this event. Whether their address or number is reached is GuestReach's, as it fans out. */
@@ -221,6 +222,10 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
+        if (Iter\any($payloads, BeforeYouCome::isItsPayload(...))) {
+            return $this->beforeYouCome->render($channel, $recipient, $payloads);
+        }
+
         $event = $this->event($payloads[0]) ?? throw new LogicException('Its event went after it was found still due.');
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id) ?? throw new LogicException('Its guest went after they were found still due.');
         $owed = $this->owedOn($event, $guest, $payloads[0]);

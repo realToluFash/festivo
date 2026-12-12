@@ -40,6 +40,7 @@ use Doctrine\DBAL\Connection;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -152,9 +153,22 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return true;
     }
 
+    /** The day's, which Reminders to answer shares, so a guest due both at 10:00 gets one message and is charged for one (sc-104). */
     public function collapseKey(array $payload): ?string
     {
-        return null;
+        return self::DAY === ($payload['kind'] ?? self::DAY) ? self::sameDay($payload) : null;
+    }
+
+    /** @param array<string, mixed> $payload */
+    public static function sameDay(array $payload): string
+    {
+        return 'guests.day:' . Type\string()->coerce($payload['eventId'] ?? '') . ':' . Type\string()->coerce($payload['day'] ?? '');
+    }
+
+    /** @param array<string, mixed> $payload */
+    public static function isItsPayload(array $payload): bool
+    {
+        return isset($payload['kind']);
     }
 
     public function emails(array $payload): bool
@@ -204,7 +218,8 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
-        $event = $this->event($payloads[0]) ?? throw new LogicException('Its event went after it was found still due.');
+        $payloads = Vec\filter($payloads, self::isItsPayload(...));
+        $event = $this->event($payloads[0] ?? []) ?? throw new LogicException('Its event went after it was found still due.');
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id) ?? throw new LogicException('Its guest went after they were found still due.');
         $locale = $recipient->locale;
         $link = Str\trim_right($this->webOrigin, '/') . Guest::PAGE_PATH . ($guest->getLinkToken() ?? throw new LogicException('Before you come needs the guest\'s page.'));
@@ -238,11 +253,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             ...Vec\filter([$event->getVenueName() ?? '', $address ?? ''], static fn (string $line): bool => '' !== $line),
             ...null === $address || '' === $address ? [] : [$this->link('before_you_come.email.maps', 'https://www.google.com/maps/search/?api=1&query=' . \rawurlencode($address), $locale)],
             ...null === $seat ? [] : ['', $this->trans('before_you_come.email.table', [], $locale), Type\string()->coerce($seat['name'] ?? '')],
+            ...$this->comingWithYou($guest, $locale),
             '',
             $this->trans('before_you_come.email.code', [], $locale),
             $this->trans('before_you_come.email.code_line', [], $locale),
             $this->link('before_you_come.email.show_code', $link, $locale),
-            ...[] === $programme ? [] : ['', $this->trans('before_you_come.email.programme', [], $locale), ...Vec\map($programme, static fn (array $item): string => $item['title']), $this->link('before_you_come.email.programme_link', $link, $locale)],
+            ...[] === $programme ? [] : ['', $this->trans(Iter\count(Vec\unique(Vec\map($programme, static fn (array $item): string => $item['day']))) > 1 ? 'guest.programme' : 'guest.the_day', [], $locale), ...Vec\map($programme, static fn (array $item): string => $item['title']), $this->link('before_you_come.email.programme_link', $link, $locale)],
             '',
             $this->link('before_you_come.email.my_page', $link, $locale),
             $this->trans('before_you_come.email.my_page_line', [], $locale),
@@ -260,6 +276,33 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             unsubscribe: $this->guestEmailUnsubscribe->url($guest),
             senderName: $this->trans('guest_message.notice.from', ['organisation' => $event->getOrganisation()->getName()], $locale),
         );
+    }
+
+    /**
+     * The people on their reply who are coming, each named one by name, then how many are not yet named; nothing for a guest who brings nobody.
+     *
+     * @return list<string>
+     */
+    private function comingWithYou(Guest $guest, string $locale): array
+    {
+        $coming = Vec\filter(
+            $this->guestRepository->findCompanionsOf($guest),
+            static fn (Guest $companion): bool => null === $companion->getRemovedAt() && !$companion->isNotComingByGuest(),
+        );
+
+        if ([] === $coming) {
+            return [];
+        }
+
+        $named = Vec\filter_nulls(Vec\map($coming, static fn (Guest $companion): ?string => '' === ($companion->getFullName() ?? '') ? null : $companion->getFullName()));
+        $unnamed = Iter\count($coming) - Iter\count($named);
+
+        return [
+            '',
+            $this->trans('before_you_come.email.coming_with_you', [], $locale),
+            ...$named,
+            ...0 === $unnamed ? [] : [$this->trans('before_you_come.email.not_yet_named', ['count' => $unnamed], $locale)],
+        ];
     }
 
     /** Its date carries no weekday, every name goes with plain punctuation, and it never says "tomorrow", since a late Coming gets it the same day. */
