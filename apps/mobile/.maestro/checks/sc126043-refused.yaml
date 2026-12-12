@@ -1,0 +1,49 @@
+# sc-126043: ${R_TBL} on Floor; the API stopped and seat ${R_SEAT}'s Send back kept; ${R_GUEST}'s plate put back to To serve elsewhere (in the database, while the API is down); the API back, the server refuses it: Not sent shows and the Undo bar goes, after Dismiss and after a reopen too.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${R_TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${R_TBL}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=stopped' } }
+- scrollUntilVisible: { element: { id: 'floor\.sendBack\.${R_SEAT}(\..*)?' }, timeout: 15000 }
+- tapOn: { id: 'floor\.sendBack\.${R_SEAT}(\..*)?' }
+- extendedWaitUntil: { visible: { id: floor.sendBack.sheet }, timeout: 10000 }
+- tapOn: { id: 'floor\.reason\..*', index: 0 }
+- tapOn: { id: floor.sendBack.send }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- scrollUntilVisible: { element: { id: floor.undo }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.undo }
+- takeScreenshot: kept
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=toserve&event=${EV}&guest=${R_GUEST}'
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- extendedWaitUntil: { visible: { id: floor.notSent }, timeout: 60000 }
+- takeScreenshot: notsent
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 20000, optional: true }
+- assertNotVisible: { id: floor.undo }
+- takeScreenshot: notsent-20s
+- scrollUntilVisible: { element: { id: floor.notSent.dismiss }, timeout: 10000, direction: UP }
+- tapOn: { id: floor.notSent.dismiss }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: floor.undo }
+- takeScreenshot: dismissed
+- stopApp
+- launchApp: { stopApp: false }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 60000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${R_TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${R_TBL}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- assertNotVisible: { id: floor.undo }
+- takeScreenshot: reopened

@@ -1,0 +1,69 @@
+# sc-90: the app demo's Budget ceiling states, in ${ORIENT}: each state's top, then its rows scrolled.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 10000 }
+- takeScreenshot: default-top
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'budget.ceiling' }, timeout: 10000 }
+- takeScreenshot: default-rows
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: default-rows-2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=ceiling_categories_only
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 10000 }
+- takeScreenshot: ceiling_categories_only-top
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: ceiling_categories_only-rows
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: ceiling_categories_only-rows-2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=ceiling_live_set
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 10000 }
+- takeScreenshot: ceiling_live_set-top
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'budget.ceiling' }, timeout: 10000 }
+- takeScreenshot: ceiling_live_set-rows
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: ceiling_live_set-rows-2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=ceiling_live_changed
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 10000 }
+- takeScreenshot: ceiling_live_changed-top
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'budget.ceiling' }, timeout: 10000 }
+- takeScreenshot: ceiling_live_changed-rows
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: ceiling_live_changed-rows-2
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=ceiling_live_cleared
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.dueNext}}', timeout: 10000 }
+- takeScreenshot: ceiling_live_cleared-top
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: ceiling_live_cleared-rows
+- swipe: { start: '50%,80%', end: '50%,30%', duration: 800 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: '{{t:any:eventBudget.costs}}', timeout: 10000 }
+- takeScreenshot: ceiling_live_cleared-rows-2

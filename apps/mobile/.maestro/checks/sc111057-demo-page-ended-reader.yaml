@@ -1,0 +1,8 @@
+# sc-111057: the design demo's event page, passed Draft, reader, beside the product's (side-by-side row).
+# Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-shower-2?state=draftPastReader
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '{{t:eventLive.endPassedReader}}', timeout: 30000 }
+- takeScreenshot: demo-page-ended-reader

@@ -1,0 +1,317 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { Glyph } from '../components/Glyph.tsx';
+import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
+import { BILLING_WORDS as W, WAIT_MS, longDate, money, slowIn, waitLook } from './billing.ts';
+import { HostedStandIn, WaitInset } from './BillingStandIns.tsx';
+import { ComparePlans, PlanAsk, type PlanAskKind } from './ComparePlans.tsx';
+import {
+  CATALOGUE,
+  COMPARE_WORDS,
+  NEXT_YEAR,
+  type Period,
+  catalogueOf,
+  houseDate,
+} from './comparePlans.ts';
+import { CREDITS_WORDS, type Lang } from './credits.ts';
+import { A_WORDS, shortDate } from './planBillingA.ts';
+import { type PlanChangeStart, startFor } from './planChange.ts';
+
+/** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
+export function PlanChange({
+  start: from,
+  lang,
+  locale,
+  manages,
+  tell,
+}: {
+  start: PlanChangeStart;
+  lang: Lang;
+  locale: string;
+  manages: boolean;
+  tell: Tell;
+}) {
+  const { currency, buyer } = from;
+  const w = A_WORDS[lang];
+  const cw = CREDITS_WORDS[lang];
+  const pw = COMPARE_WORDS[lang];
+  const [start] = useState(() => startFor(from.state, manages, Date.now()));
+  const [plan, setPlan] = useState(start.plan);
+  const [planPaidAt, setPlanPaidAt] = useState(() =>
+    start.paidAgo == null ? null : Date.now() - start.paidAgo,
+  );
+  const [yearPaidAt, setYearPaidAt] = useState<number | null>(null);
+  const [declined, setDeclined] = useState(start.declined);
+  const [period, setPeriod] = useState(start.period);
+  const [renews, setRenews] = useState(start.renews);
+  const [scheduled, setScheduled] = useState(start.scheduled);
+  const [downgraded, setDowngraded] = useState(start.downgraded);
+  const [compare, setCompare] = useState(start.compare);
+  const [ask, setAsk] = useState(start.ask);
+  const [talk, setTalk] = useState(start.talk);
+  const [hosted, setHosted] = useState<'plan' | 'update' | null>(start.checkout ? 'plan' : null);
+  const [said, setSaid] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const [catalogue] = useState(() => catalogueOf(start.selfServe, start.fromLine));
+  const planName = useRef<HTMLSpanElement>(null);
+  const changePlan = useRef<HTMLButtonElement>(null);
+  const keepPlan = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const current = plan === 'enterprise' ? 'enterprise' : 'free';
+  const planWaiting = plan === 'confirming' && planPaidAt != null;
+  const pending = scheduled || yearPaidAt != null;
+  const planLine = (on: Period = period, until = renews) =>
+    (on === 'year' ? w.yearly : w.monthly)(
+      money(CATALOGUE.enterprise.prices[currency][on], currency, locale),
+      shortDate(until, locale),
+    );
+
+  useEffect(() => {
+    const times = [planWaiting ? planPaidAt : null, yearPaidAt]
+      .filter((at) => at != null)
+      .map((at) => slowIn(at, Date.now()))
+      .filter((ms) => ms > 0);
+    if (times.length === 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(...times) + 50);
+
+    return () => clearTimeout(timer);
+  }, [planWaiting, planPaidAt, yearPaidAt, now]);
+
+  const focusLater = (target: () => HTMLElement | null | undefined) =>
+    requestAnimationFrame(() => target()?.focus());
+
+  const openAsk = (kind: PlanAskKind) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAsk(kind);
+  };
+
+  const closeCompare = () => {
+    setCompare(false);
+    focusLater(() => changePlan.current);
+  };
+
+  const keepAsk = () => {
+    setAsk(null);
+    setDeclined(false);
+    focusLater(() => opener.current);
+  };
+
+  const updateForYearly = () => {
+    setAsk(null);
+    setDeclined(false);
+    setHosted('update');
+  };
+
+  const goAsk = () => {
+    const kind = ask;
+    setAsk(null);
+    setCompare(false);
+    if (kind === 'upgrade') {
+      setHosted('plan');
+    } else if (kind === 'yearly') {
+      setYearPaidAt(Date.now());
+      setSaid(W.confirming);
+      focusLater(() => planName.current);
+    } else {
+      setScheduled(true);
+      setSaid(pw.moving(pw.names.free, houseDate(renews, locale)));
+      focusLater(() => keepPlan.current);
+    }
+  };
+
+  const closeHosted = () => {
+    setHosted(null);
+    focusLater(() => changePlan.current);
+  };
+
+  const planPaid = () => {
+    setHosted(null);
+    setPlan('confirming');
+    setPlanPaidAt(Date.now());
+    setSaid(W.confirming);
+    focusLater(() => planName.current);
+  };
+
+  const planLands = () => {
+    setPlan('enterprise');
+    setPlanPaidAt(null);
+    setDowngraded(false);
+    setSaid(`${cw.yourPlan}: ${W.enterprise}. ${planLine()}.`);
+    focusLater(() => changePlan.current);
+  };
+
+  const yearLands = () => {
+    setYearPaidAt(null);
+    setPeriod('year');
+    setRenews(NEXT_YEAR);
+    setSaid(`${cw.yourPlan}: ${W.enterprise}. ${planLine('year', NEXT_YEAR)}.`);
+    focusLater(() => changePlan.current);
+  };
+
+  const keepEnterprise = () => {
+    setScheduled(false);
+    setSaid(pw.kept(pw.names.enterprise));
+    focusLater(() => changePlan.current);
+  };
+
+  const periodEnds = () => {
+    setScheduled(false);
+    setPlan('free');
+    setPeriod('month');
+    setDowngraded(true);
+    setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded}`);
+    focusLater(() => changePlan.current);
+  };
+
+  const twoMinutes = () => {
+    setPlanPaidAt((at) => (at == null ? at : at - WAIT_MS));
+    setYearPaidAt((at) => (at == null ? at : at - WAIT_MS));
+    setNow(Date.now());
+  };
+
+  const steps = manages && plan !== 'confirming' && !pending;
+  const selfServeSteps =
+    steps && plan === 'enterprise' && catalogue.enterprise.sales === 'self_serve';
+
+  return (
+    <>
+      <Card>
+        <div className={ask === 'yearly' && declined ? 'cp-plan is-refused' : 'cp-plan'}>
+          <p className="pb-label is-on-card">{w.yourPlan}</p>
+          <div className="pb-plan-name">
+            <Says>
+              <span ref={planName} tabIndex={-1}>
+                {plan === 'enterprise' ? w.enterprise : w.free}
+              </span>
+            </Says>
+          </div>
+          {plan === 'enterprise' && <OnCard>{planLine()}</OnCard>}
+          {downgraded && plan === 'free' && <OnCard>{pw.downgraded}</OnCard>}
+          {plan === 'enterprise' && scheduled && (
+            <div className="bl-inset cp-plan-inset">
+              <Glyph name="clock" size={18} weight={2.2} />
+              <div className="bl-inset-words">
+                <p>{pw.moving(pw.names.free, houseDate(renews, locale))}</p>
+              </div>
+              {manages && (
+                <button ref={keepPlan} type="button" className="desk-text" onClick={keepEnterprise}>
+                  {pw.keep(pw.names.enterprise)}
+                </button>
+              )}
+            </div>
+          )}
+          {planWaiting && (
+            <WaitInset
+              look={waitLook(planPaidAt, now)}
+              words={W.confirming}
+              onLand={planLands}
+              landLabel="Webhook: the plan is paid"
+              className="cp-plan-inset"
+            />
+          )}
+          {yearPaidAt != null && (
+            <WaitInset
+              look={waitLook(yearPaidAt, now)}
+              words={W.confirming}
+              onLand={yearLands}
+              landLabel="Webhook: the year is paid"
+              className="cp-plan-inset"
+            />
+          )}
+          {steps && (
+            <div className="pb-steps">
+              <CardStep ref={changePlan} label={w.changePlan} onClick={() => setCompare(true)} />
+              {selfServeSteps && period === 'month' && (
+                <button type="button" className="desk-step" onClick={() => openAsk('yearly')}>
+                  {w.switchYearly}
+                </button>
+              )}
+              {selfServeSteps && (
+                <button type="button" className="desk-step" onClick={() => openAsk('cancel')}>
+                  {pw.cancelPlan}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
+      <p className="bl-said" role="status" aria-live="polite">
+        {said}
+      </p>
+
+      {start.selfServe && (
+        <div className="bl-demo-only">
+          <p>{W.sandbox}</p>
+          {scheduled && (
+            <button type="button" className="desk-text" onClick={periodEnds}>
+              {longDate(renews, locale)} comes
+            </button>
+          )}
+          {(planWaiting || yearPaidAt != null) && (
+            <button type="button" className="desk-text" onClick={twoMinutes}>
+              Two minutes pass
+            </button>
+          )}
+        </div>
+      )}
+
+      {compare && (
+        <ComparePlans
+          catalogue={catalogue}
+          current={current}
+          meter={start.meter}
+          currency={currency}
+          buyer={buyer}
+          lang={lang}
+          locale={locale}
+          talk={talk}
+          onTalk={setTalk}
+          onUpgrade={() => openAsk('upgrade')}
+          onDowngrade={() => openAsk('downgrade')}
+          onClose={closeCompare}
+        />
+      )}
+
+      {ask != null && (
+        <PlanAsk
+          kind={ask}
+          catalogue={catalogue}
+          current={current}
+          meter={start.meter}
+          currency={currency}
+          buyer={buyer}
+          lang={lang}
+          locale={locale}
+          ends={renews}
+          previewed={start.previewed}
+          declined={declined}
+          onKeep={keepAsk}
+          onGo={goAsk}
+          onUpdate={updateForYearly}
+        />
+      )}
+
+      {hosted != null && (
+        <Dialog
+          title={hosted === 'update' ? W.pageTitle : W.checkoutTitle}
+          verb={null}
+          dismiss={W.close}
+          onDismiss={closeHosted}
+          onConfirm={closeHosted}
+        >
+          <HostedStandIn
+            hosted={{ kind: hosted }}
+            currency={currency}
+            locale={locale}
+            onPay={planPaid}
+            onFail={closeHosted}
+            onSave={() => {
+              closeHosted();
+              tell('The new payment method is saved (sc-3934).');
+            }}
+          />
+        </Dialog>
+      )}
+    </>
+  );
+}

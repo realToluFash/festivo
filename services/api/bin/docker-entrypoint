@@ -1,0 +1,15 @@
+#!/bin/sh
+# Checks the minimum app versions (sc-22620) and the Terms' effective date
+# (sc-150522) before the server starts, so a malformed one stops the API rather
+# than failing the requests that read it, and takes anybody removed by an older
+# API out of the kitchen's copies (sc-157623). Other commands,
+# such as the notification worker's, pass straight through.
+set -e
+
+if [ "${1#-}" != "$1" ] || [ "$1" = frankenphp ]; then
+	php /app/bin/console app:minimum-app-versions:check --no-interaction
+	php /app/bin/console app:terms-in-force:check --no-interaction
+	php /app/bin/console app:kitchen-copies:forget-gone --no-interaction
+fi
+
+exec docker-php-entrypoint "$@"

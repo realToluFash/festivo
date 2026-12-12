@@ -1,0 +1,31 @@
+# sc-99215: signed out, through Sign in and its code step to Lost your two-factor's phone code, with the code sent and its box on screen.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil: { visible: { id: 'welcome\.email|signIn\.email' }, timeout: 60000 }
+- runFlow:
+    when: { visible: { id: 'welcome.email' } }
+    commands:
+      - tapOn: { id: 'welcome.email', optional: true }
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 15000 }
+- tapOn: { id: 'signIn.email' }
+- eraseText: 120
+- inputText: ${EMAIL}
+- tapOn: { id: 'signIn.password' }
+- eraseText: 120
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil: { visible: { id: 'twoFactor.code' }, timeout: 30000 }
+- runFlow: ../sc29072-close-code-pad.yaml
+- scrollUntilVisible: { element: { id: 'twoFactor.lostBoth' } }
+- tapOn: { id: 'twoFactor.lostBoth' }
+- extendedWaitUntil:
+    { visible: { id: 'lostTwoFactor\.send|lostTwoFactor\.emailCode' }, timeout: 30000 }
+- runFlow:
+    when: { notVisible: { id: 'lostTwoFactor.emailCode' } }
+    commands:
+      - scrollUntilVisible: { element: { id: 'lostTwoFactor.send' } }
+      - tapOn: { id: 'lostTwoFactor.send' }
+- extendedWaitUntil: { visible: { id: 'lostTwoFactor.emailCode' }, timeout: 30000 }
+- waitForAnimationToEnd

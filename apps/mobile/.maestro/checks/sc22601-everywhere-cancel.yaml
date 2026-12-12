@@ -1,0 +1,43 @@
+# sc-22601: closing Google's prompt on Sign out everywhere else leaves the step as before, with Google's button back at full opacity. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- extendedWaitUntil:
+    visible:
+      id: 'security.password'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'security.everywhere'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'security.everywhere'
+- runFlow:
+    when:
+      visible:
+        id: 'security.everywhere.confirm'
+    commands:
+      - tapOn:
+          id: 'security.everywhere.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.provider'
+    timeout: 15000
+- takeScreenshot: before
+- tapOn:
+    id: 'security.confirm.provider'
+- extendedWaitUntil:
+    visible: '.*Wants to Use.*'
+    timeout: 15000
+- takeScreenshot: prompt
+- tapOn: 'Cancel'
+- extendedWaitUntil:
+    visible:
+      id: 'security.confirm.provider'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'security.confirm.provider'
+- takeScreenshot: cancelled

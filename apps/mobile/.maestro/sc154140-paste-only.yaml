@@ -1,0 +1,7 @@
+# sc-154140: on a code step, tap Apple's Paste control and let the step answer. Screenshot: pasted.
+appId: host.exp.Exponent
+---
+- tapOn: '.*Paste.*'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: pasted
