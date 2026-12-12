@@ -171,8 +171,10 @@
   stroke-linejoin: round;
 }
 
+/* The Show switch goes onto a second line, or more, when its buttons do not fit, between buttons and in their order, and no button shrinks below its words (sc-159873, sc-160540). A label wider than the whole row breaks only at its spaces. */
 .hig-views {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spaceXs);
   padding: 0 var(--space3xl) var(--spaceLg);
   border-bottom: var(--borderCard);
@@ -180,6 +182,8 @@
 }
 
 .hig-view {
+  flex: none;
+  max-width: 100%;
   min-height: var(--sizeHit);
   padding: 0 var(--spaceXl);
   border: var(--borderControl);
@@ -187,6 +191,7 @@
   background: var(--colorCard);
   color: var(--colorInk);
   font: var(--typeButton);
+  overflow-wrap: normal;
   cursor: pointer;
 }
 
@@ -756,47 +761,32 @@
   padding: 0;
 }
 
-/* From 641 px a Queue row wraps by its column, never inside its own words: in a card under 444 px the moves go under the words, every row at once, and keep to the right edge. Build the queue's Save goes under Cancel when the two do not fit (sc-156471). */
-@media (width > 40rem) {
-  .hig-scroll .queue-row {
-    flex-wrap: wrap;
-    row-gap: var(--spaceSm);
-  }
-
-  .hig-scroll .queue-row > .queue-what {
-    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
-  }
-
-  .hig-scroll .queue-controls {
-    margin-left: auto;
-  }
-
-  .hig-scroll .queue-tag {
-    max-width: 100%;
-    padding-block: var(--spaceHair);
-    font: var(--typePillWrapped);
-  }
-
-  .hig-scroll .queue-tag > svg {
-    flex: none;
-  }
-
-  .hig-scroll .queue-build-foot {
-    flex-wrap: wrap;
-  }
+/* At every width a Queue row wraps by its column, never inside its own words: in a card under 444 px the moves go under the words, every row at once, and keep to the right edge. Build the queue's Save goes under Cancel when the two do not fit (sc-156471, sc-160540). */
+.hig-scroll .queue-row {
+  flex-wrap: wrap;
+  row-gap: var(--spaceSm);
 }
 
-/* From 641 px the Show switch goes onto a second line, or more, when its buttons do not fit, between buttons and in their order, and no button shrinks below its words (sc-159873). A label wider than the whole row breaks only at its spaces. */
-@media (width > 40rem) {
-  .hig-views {
-    flex-wrap: wrap;
-  }
+.hig-scroll .queue-row > .queue-what {
+  flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
+}
 
-  .hig-view {
-    flex: none;
-    max-width: 100%;
-    overflow-wrap: normal;
-  }
+.hig-scroll .queue-controls {
+  margin-left: auto;
+}
+
+.hig-scroll .queue-tag {
+  max-width: 100%;
+  padding-block: var(--spaceHair);
+  font: var(--typePillWrapped);
+}
+
+.hig-scroll .queue-tag > svg {
+  flex: none;
+}
+
+.hig-scroll .queue-build-foot {
+  flex-wrap: wrap;
 }
 
 /* Before service starts, Queue's section list goes to a wrapping row above the queue, as in the product. */
@@ -849,7 +839,7 @@
   }
 }
 
-/* sc-160540: up to 640 px, as Show this page anyway shows it, the desk page reflows into one column so that nothing is lost at 400% zoom (320 CSS px, WCAG 2.2 1.4.10). The switch wraps between its buttons, each card is the page's width in the grid's own order, and every word stays whole. */
+/* sc-160540: up to 640 px, as Show this page anyway shows it, the desk page reflows into one column so that nothing is lost at 400% zoom (320 CSS px, WCAG 2.2 1.4.10). Each card is the page's width in the grid's own order, and every word stays whole. */
 @media (width <= 40rem) {
   .hig-desk {
     flex-direction: column;
@@ -867,14 +857,7 @@
   }
 
   .hig-views {
-    flex-wrap: wrap;
     padding: 0 var(--spaceXl) var(--spaceLg);
-  }
-
-  .hig-view {
-    flex: none;
-    max-width: 100%;
-    overflow-wrap: normal;
   }
 
   .hig-scroll {
@@ -926,7 +909,7 @@
     flex-basis: 10rem;
   }
 
-  /* An alert's button steps down under its words, lined up with them. */
+  /* An alert's button steps down under its words, lined up with them; the Team button under "nobody else" has no icon beside it and stays at the left edge. */
   .hig-alert {
     flex-wrap: wrap;
   }
@@ -937,35 +920,11 @@
 
   .hig-alert-button {
     max-width: 100%;
-    margin-left: calc(var(--sizeAvatar) + var(--spaceMd));
     white-space: normal;
   }
 
-  .hig-scroll .queue-row {
-    flex-wrap: wrap;
-    row-gap: var(--spaceSm);
-  }
-
-  .hig-scroll .queue-row > .queue-what {
-    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
-  }
-
-  .hig-scroll .queue-controls {
-    margin-left: auto;
-  }
-
-  .hig-scroll .queue-tag {
-    max-width: 100%;
-    padding-block: var(--spaceHair);
-    font: var(--typePillWrapped);
-  }
-
-  .hig-scroll .queue-tag > svg {
-    flex: none;
-  }
-
-  .hig-scroll .queue-build-foot {
-    flex-wrap: wrap;
+  .hig-alert > .hig-alert-button {
+    margin-left: calc(var(--sizeAvatar) + var(--spaceMd));
   }
 
   .hig-demo {
