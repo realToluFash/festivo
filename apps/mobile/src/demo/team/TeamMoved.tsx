@@ -9,6 +9,7 @@ import { goBack } from '../DemoScreen.tsx';
 import { SECTIONS, type SectionId, WAITER, placedOn } from '../queue/QueueModel.ts';
 import { WaiterNext } from '../queue/QueueNext.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
+import { GLYPH } from '../station/StationParts.tsx';
 import {
   NOW,
   type TeamState,
@@ -21,7 +22,7 @@ import {
 } from './TeamModel.ts';
 import { Disc } from './TeamParts.tsx';
 
-/** /demo/team-moved (sc-36034): the moved person's own screen, the waiter's Next from sc-36033 or a disher's station. */
+/** /demo/team-moved (sc-36034): the moved person's own screen, the waiter's Next from sc-36033 or a disher's station, each with its own screen's moved band (#153936). */
 export function TeamMovedRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
   const state = teamStateOf(params.state);
@@ -65,8 +66,8 @@ function MovedLine({ words }: { words: string }) {
 
   return words === '' ? null : (
     <View style={styles.line} testID="moved.line">
-      <Glyph paths={['M5 12h14', 'm12 5 7 7-7 7']} ink={tokens.colorAccentText} side={15} />
-      <Text size={15} weight="semibold" style={styles.accent}>
+      <Glyph paths={GLYPH.info} ink={tokens.colorAccentText} side={18} circle />
+      <Text size={16} weight="semibold" style={styles.grow}>
         {words}
       </Text>
     </View>
@@ -81,11 +82,10 @@ function Station({ s }: { s: TeamState }) {
   return (
     <Frame>
       <Text size={30} weight="bold" accessibilityRole="header">
-        {stations.length > 0 ? stationText(stations) : 'On no station'}
+        {stations.length > 0 ? `Kitchen station · ${stationText(stations)}` : 'On no station'}
       </Text>
       <Text size={15} weight="medium" style={styles.secondary}>
-        {who}
-        {two ? ' · two stations' : ''} · Connected · up to date at {NOW}
+        {who} · Connected · up to date at {NOW}
       </Text>
       <MovedLine words={s.lines[who] ?? ''} />
       <View style={styles.card}>
@@ -122,8 +122,8 @@ const styles = StyleSheet.create({
   line: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceXs,
-    padding: tokens.spaceMd,
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAccentTint,
   },
