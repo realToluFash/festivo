@@ -78,6 +78,17 @@ describe('the Terms line at founding (sc-150522)', () => {
     expect(line).not.toMatch(/Checkbox|checkbox/u);
   });
 
+  it('turns the phone status bar dark again on coming back from Terms, and puts the page under it back only on closing', () => {
+    const window = read('src', 'demo', 'termsAtFounding', 'TermsReadyWindow.tsx');
+
+    expect(window).toMatch(
+      /useFocusEffect\(\s*useCallback\(\(\) => \{\s*if \(phone\) setStatusBarStyle\('dark'\);\s*\}, \[phone\]\),/u,
+    );
+    expect(window).toMatch(
+      /return \(\) => setStatusBarStyle\(statusBar\);\s*\}, \[phone, statusBar\]\);/u,
+    );
+  });
+
   it('puts the line over Continue on Your organisation, never naming it (pm, #153042), and none while unpublished', () => {
     const step = read('app', 'demo', '(steps)', 'organisation.tsx');
 

@@ -1,5 +1,6 @@
+import { useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -109,9 +110,15 @@ export function TermsReadyWindow({
     if (!creating) onClose();
   });
 
+  // Today's focus effect turns the bar light on coming back from Terms; this one runs after it. Putting statusBar back on blur would turn the Terms page light.
+  useFocusEffect(
+    useCallback(() => {
+      if (phone) setStatusBarStyle('dark');
+    }, [phone]),
+  );
+
   useEffect(() => {
     if (!phone) return undefined;
-    setStatusBarStyle('dark');
 
     return () => setStatusBarStyle(statusBar);
   }, [phone, statusBar]);
