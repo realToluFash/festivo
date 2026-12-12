@@ -114,6 +114,10 @@ import {
   runId,
   runAsync,
   runBudgetMs,
+  API_BACK_MS,
+  bothBack,
+  holdClocks,
+  loadWarning,
   startHelper,
   aloneHelper,
   membershipChanges,
@@ -3214,8 +3218,73 @@ describe('the API brought back up', () => {
 
   it('fails the move, and reads Docker again, when the API never answers', async () => {
     const { control } = dockerDouble('paused', { healthy: async () => false });
-    await expect(control.move('up')).rejects.toThrow('never answered /api/health');
+    await expect(control.move('up')).rejects.toThrow(
+      'api did not answer /api/health within 10 min',
+    );
     expect(control.state()).toBeUndefined();
+  });
+
+  const loaded = () => 'load 41.3 on 16 CPUs';
+  const notBackFrom = async (missing) => {
+    const ran = [];
+    const control = apiControl({
+      read: async () => ['paused', 'running'],
+      run: async (args) => (ran.push(args.join(' ')), true),
+      healthy: async () => missing,
+      load: loaded,
+    });
+    return control.move('up').catch((error) => error.message);
+  };
+
+  it('names the service that is not back, and the host load', async () => {
+    expect(await notBackFrom(['api'])).toBe(
+      'api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom(['mercure'])).toBe(
+      'mercure did not report healthy within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom(['api', 'mercure'])).toBe(
+      'api did not answer /api/health and mercure did not report healthy within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom([])).toBeUndefined();
+  });
+
+  it('prints the line before it throws, so no run ends on a bare timeout', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await notBackFrom(['api']);
+    expect(error).toHaveBeenCalledWith(
+      '\napi did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+    );
+    error.mockRestore();
+  });
+
+  it('waits ten minutes for the API: back at 9 passes, not back at 10 fails', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const [backAt, expected] of [
+        [9 * 60_000, true],
+        [11 * 60_000, false],
+      ]) {
+        const begun = Date.now();
+        const get = async () => ({ ok: Date.now() - begun >= backAt });
+        const waiting = answers('http://api/health', { ms: API_BACK_MS, get });
+        await vi.advanceTimersByTimeAsync(API_BACK_MS + 1_000);
+        expect(await waiting).toBe(expected);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for both services at once and lists the ones not back', async () => {
+    expect(await bothBack({ api: async () => true, mercure: async () => true })).toEqual([]);
+    expect(await bothBack({ api: async () => true, mercure: async () => false })).toEqual([
+      'mercure',
+    ]);
+    expect(await bothBack({ api: async () => false, mercure: async () => false })).toEqual([
+      'api',
+      'mercure',
+    ]);
   });
 
   it('asks nothing when the API was already up, or is being held', async () => {
@@ -3707,6 +3776,46 @@ describe('the batch helper', () => {
       expect(turned).toEqual(['GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ']);
       expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
       expect(turned).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('asks again while the API comes back, as one move, and says the wait is the API', async () => {
+    let release;
+    let moves = 0;
+    const { server, ask, control } = await helperFor('paused', undefined, {
+      waitMs: 30,
+      heard: { at: 0 },
+    });
+    const move = control.move.bind(control);
+    control.move = (to) => {
+      moves += 1;
+      return new Promise((resolve) => {
+        release = () => resolve(move(to));
+      });
+    };
+    try {
+      expect(await ask('/api?to=up')).toEqual({ wait: true, api: true });
+      expect(await ask('/membership?change=clear')).toEqual({ membership: 'clear' });
+      expect(await ask('/api?to=up')).toEqual({ wait: true, api: true });
+      expect(moves).toBe(1);
+      release();
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('answers with the line, as an error, when the move says the API is not back', async () => {
+    const { server, ask, control } = await helperFor('paused', undefined, { waitMs: 30 });
+    control.move = async () => {
+      throw new Error('api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)');
+    };
+    try {
+      expect(await ask('/api?to=up')).toEqual({
+        error: 'api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+      });
     } finally {
       server.close();
     }
@@ -4571,6 +4680,51 @@ describe('the time a Maestro run is given', () => {
     clearInterval(beat);
     expect(ok).toBe(true);
     expect(stall.stalled).toBeUndefined();
+  });
+});
+
+describe('the clocks a wait on the API stops', () => {
+  it('does not end a run on its budget while the harness waits on the API', async () => {
+    const heard = { at: Date.now() };
+    const stall = { ms: 60_000, heard };
+    const hold = holdClocks(heard, new Promise((resolve) => setTimeout(resolve, 1_500)));
+    const ok = await runAsync(process.execPath, ['-e', 'setTimeout(() => {}, 2_500)'], {
+      timeoutMs: 1_200,
+      stall,
+    });
+    await hold;
+    expect(ok).toBe(true);
+  });
+
+  it('does not stall-stop a run while the harness waits on the API, and does after', async () => {
+    const heard = { at: Date.now() - 10_000 };
+    const stall = { ms: 300, heard };
+    const hold = holdClocks(heard, new Promise((resolve) => setTimeout(resolve, 800)));
+    const ok = await runAsync(process.execPath, ['-e', 'setInterval(() => {}, 1e3)'], {
+      timeoutMs: 60_000,
+      stall,
+    });
+    await hold;
+    expect(ok).toBe(false);
+    expect(stall.stalled).toBe(true);
+  });
+});
+
+describe('the host load warning', () => {
+  it('speaks above the CPU count, and not at it', () => {
+    expect(loadWarning(17, 16)).toBe(
+      'Host 17.0 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+    );
+    expect(loadWarning(38.2, 16)).toBe(
+      'Host 38.2 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+    );
+    expect(loadWarning(16, 16)).toBeNull();
+    expect(loadWarning(3, 16)).toBeNull();
+  });
+
+  it('says nothing on a host that reports no load average', () => {
+    expect(loadWarning(0, 16)).toBeNull();
+    expect(loadWarning(Number.NaN, 16)).toBeNull();
   });
 });
 
