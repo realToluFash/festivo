@@ -287,6 +287,16 @@ export function hereTrays(s: StationState): readonly Tray[] {
     );
 }
 
+/** The top tray is framed, the one to work first, while another is here and it isn't paused; it reads Arrived first only when no tray here came earlier, which a paused one under it can (sc-34107). */
+export function topOfHere(s: StationState): { id: string; arrivedFirst: boolean } | null {
+  const st = s.station;
+  const trays = hereTrays(s);
+  const top = trays[0];
+  if (st == null || top == null || top.paused || trays.length < 2) return null;
+  const since = hereSince(top, st) ?? 0;
+  return { id: top.id, arrivedFirst: trays.every((t) => (hereSince(t, st) ?? 0) >= since) };
+}
+
 export function headingTrays(s: StationState): readonly Tray[] {
   const st = s.station;
   if (st == null) return [];

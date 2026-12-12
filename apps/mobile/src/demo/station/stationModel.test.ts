@@ -51,6 +51,7 @@ import {
   strip,
   takePlateOff,
   takeToTable,
+  topOfHere,
   takenLine,
   trayCounts,
   trayReading,
@@ -229,6 +230,23 @@ describe('when a tray is here', () => {
       'Table 12',
       'Table 2',
     ]);
+  });
+
+  it('lists several paused trays at the Pass oldest started first, after the trays not paused', () => {
+    const s = pauseTray({ ...fresh(), station: 'pass' as const }, 'Row B', true);
+    expect(labels(hereTrays(s))).toEqual(['Table 2', 'Row B', 'Table 12']);
+  });
+
+  it('frames the top tray while it is not paused, and reads it Arrived first only when nothing here came earlier', () => {
+    const s = { ...fresh(), station: 'pass' as const };
+    expect(topOfHere(s)).toEqual({ id: 'rb', arrivedFirst: true });
+    const taken = takeToTable(s);
+    expect(topOfHere(taken)).toEqual({ id: 't2', arrivedFirst: false });
+    expect(topOfHere(pauseTray(taken, 'Table 12', false))).toEqual({
+      id: 't12',
+      arrivedFirst: true,
+    });
+    expect(topOfHere(pauseTray(taken, 'Table 2', true))).toBeNull();
   });
 
   it('moves a tray paused once here back under Heading here, and Carry on returns it with its first here since', () => {
