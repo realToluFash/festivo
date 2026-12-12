@@ -958,7 +958,7 @@
 }
 
 /* sc-150613: the refused country row's red edge, in General's details. */
-.desk-row.na-wrong {
+.na-wrong.is-plain {
   box-shadow: inset 3px 0 0 var(--colorBroken);
   padding-left: var(--spaceMd);
 }
