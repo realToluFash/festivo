@@ -1240,9 +1240,9 @@
     "keepEditing": "Continuer à modifier"
   },
   "termsAtFounding": {
-    "named": "By creating <name>{{organisation}}</name>, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
-    "yours": "By creating your organisation, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
-    "newTab": "(opens in a new tab)"
+    "named": "En créant <name>{{organisation}}</name>, vous acceptez les <terms>Conditions</terms> de Soirely pour cette organisation, y compris l’accord de traitement des données.",
+    "yours": "En créant votre organisation, vous acceptez les <terms>Conditions</terms> de Soirely pour elle, y compris l’accord de traitement des données.",
+    "newTab": "(s’ouvre dans un nouvel onglet)"
   },
   "roles": {
     "owner": "Propriétaire",

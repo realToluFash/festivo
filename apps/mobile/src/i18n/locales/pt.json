@@ -842,10 +842,10 @@
     "discardBody": "Nada é criado e o que introduziu não fica guardado.",
     "discard": "Descartar",
     "noneYet": "Nenhuma por agora",
-    "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
-    "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
-    "termsWord": "Terms",
-    "termsHint": "Opens Soirely’s Terms."
+    "termsLine": "Ao criar {{organisation}}, aceita os {{terms}} da Soirely para esta organização, incluindo o respetivo acordo de tratamento de dados.",
+    "termsLineYours": "Ao criar a sua organização, aceita os {{terms}} da Soirely para ela, incluindo o respetivo acordo de tratamento de dados.",
+    "termsWord": "Termos",
+    "termsHint": "Abre os Termos da Soirely."
   },
   "roles": {
     "owner": "Proprietário",
