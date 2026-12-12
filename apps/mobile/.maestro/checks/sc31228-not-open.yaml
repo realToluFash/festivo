@@ -1,4 +1,4 @@
-# sc-31228 (qa6): a booking saved from an out-of-date page. Opens Book a consultation on ENQ (an Open enquiry of ORG), chooses a date later this month, closes the enquiry as Lost through the API, then books. Pass ENQ, ORG and DAY (a day of this month still to come, as the picker names it, e.g. 'December 28').
+# sc-31228 (qa6): a booking saved from an out-of-date page. Opens Book a consultation on ENQ (an Open enquiry of ORG), chooses a date later this month, closes the enquiry as Lost through the API, then books. Pass ENQ, ORG and DAY (a day of this month still to come, as the picker names it, e.g. '28').
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/enquiries/${ENQ}
@@ -24,7 +24,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: consultations.form.date
 - waitForAnimationToEnd
-- tapOn: '.*${DAY}.*'
+- tapOn: '.*\b${DAY}\b.*'
 - tapOn:
     id: events.pick.done
 - tapOn:

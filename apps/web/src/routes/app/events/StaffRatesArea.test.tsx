@@ -326,7 +326,7 @@ describe('Budget / Staff rates (sc-101)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save rate' }));
 
     await screen.findByText(/^Not saved\./u);
-    expect(document.activeElement).toBe(screen.getByLabelText('Rate an hour'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Rate an hour')));
   });
 
   it('removes a job’s rate', async () => {

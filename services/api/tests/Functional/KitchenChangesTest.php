@@ -4,22 +4,31 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\GuestEditor;
 use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Guest\GuestRules;
 use App\Domain\Guest\Model\GuestNeeds;
+use App\Domain\Guest\Removal\GuestRemovals;
+use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\GuestErasure;
 use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\NeedKind;
 use App\Enum\Permission;
+use App\Http\EntityTag;
+use App\Pdf\Deadline;
+use App\Pdf\Interfaces\PdfMakerInterface;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPdfMaker;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -31,7 +40,9 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -55,6 +66,8 @@ final class KitchenChangesTest extends ApiTestCase
     private MenuDish $jollof;
 
     private MenuDish $egusi;
+
+    private string $handed = '';
 
     protected function setUp(): void
     {
@@ -253,6 +266,167 @@ final class KitchenChangesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCompanionRemovedOnEditWhileTheCopyIsMadeIsNotInItAndTheCountsAreAsRead(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+
+        $this->giveWhile(function () use ($bisi, $ngozi): void {
+            $guest = self::em()->find(Guest::class, Uuid::fromString($bisi)) ?? self::fail('no guest');
+            $new = self::service(GuestRules::class)->guest('Bisi Adewale', null, null, ['Ngozi Eze']);
+            self::service(GuestEditor::class)->edit($guest, EntityTag::of($guest->getVersion()), $new, [$ngozi], $this->managedOwner(), false);
+        });
+
+        $this->assertOnlyTheyLeft($chidi, 'Chidi Okonkwo', [$bisi, $ngozi], coming: 3);
+    }
+
+    #[Test]
+    public function aGuestErasedWhileTheCopyIsMadeIsNotInItAndTheCountsAreAsRead(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+
+        $this->giveWhile(function () use ($chidi): void {
+            $erasure = new GuestErasure(self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation'), $this->managedOwner(), new DateTimeImmutable(), [$chidi], [$this->eventId]);
+            self::em()->persist($erasure);
+            self::em()->flush();
+            self::assertTrue(self::service(GuestErasures::class)->run($erasure));
+        });
+
+        $this->assertOnlyTheyLeft($chidi, 'Chidi Okonkwo', [$bisi, $ngozi], coming: 3);
+    }
+
+    #[Test]
+    public function aGuestWhoseUndoRunsOutWhileTheCopyIsMadeLeavesItWithTheirCompanionsAndTheCountsAreAsRead(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo']]);
+        $this->coming([['fullName' => 'Ngozi Eze']], 'Tunde Bakare');
+        [$bisi, $chidi, $tunde, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Tunde Bakare'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $tunde => 'milk', $ngozi => 'celery']);
+
+        $this->giveWhile(function () use ($bisi): void {
+            $event = self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('no event');
+            self::service(GuestRemovals::class)->remove($event, $bisi, $this->managedOwner());
+            self::mockTime(new DateTimeImmutable('2026-10-03T09:16:00+00:00'));
+            self::assertSame(1, self::service(GuestRemovals::class)->eraseLapsed());
+        });
+
+        $this->assertOnlyTheyLeft($chidi, 'Chidi Okonkwo', [$tunde, $ngozi], coming: 4);
+        self::assertStringNotContainsString($bisi, Json\encode($this->sheets()[0]));
+        self::assertStringNotContainsString('Bisi', Json\encode($this->sheets()[0]));
+    }
+
+    #[Test]
+    public function aCopyMadeWhileNobodyIsRemovedKeepsEveryoneAsRead(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+
+        $this->giveWhile(static fn () => null);
+
+        self::assertSame([$bisi, $chidi, $ngozi], self::peopleIn($this->sheets()[0]));
+        self::assertStringContainsString('Chidi Okonkwo', $this->copyHtml($this->copyIds()[0]));
+    }
+
+    #[Test]
+    public function aCompanionRemovedByAnApiThatDidNotForgetThemLeavesTheCopiesOnceThisOneStarts(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+        $this->give();
+        $this->records($chidi, ['sesame', 'milk']);
+        self::mockTime(new DateTimeImmutable('2026-10-04T09:00:00+00:00'));
+        $this->give();
+        $before = $this->sheets();
+        self::service(Connection::class)->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $chidi]);
+        self::assertStringContainsString($chidi, Json\encode($this->sheets()), 'an API without sc-157231 leaves them in');
+
+        self::assertSame('Took the people gone from their event out of 2 kitchen copies.', $this->forgetGone());
+
+        foreach ($this->sheets() as $at => $sheet) {
+            self::assertSame([$bisi, $ngozi], self::peopleIn($sheet));
+            self::assertStringNotContainsString($chidi, Json\encode($sheet));
+            self::assertStringNotContainsString('Chidi', Json\encode($sheet));
+
+            foreach (['coming', 'allergicCount', 'allergyCounts', 'dietCounts', 'courses'] as $count) {
+                self::assertSame($before[$at][$count], $sheet[$count], $count);
+            }
+        }
+
+        self::assertStringContainsString('<li>New allergy: Milk (1 guest)</li>', $this->copyHtml($this->copyIds()[1]));
+        self::assertSame('Took the people gone from their event out of 0 kitchen copies.', $this->forgetGone(), 'nothing left to take out');
+    }
+
+    #[Test]
+    public function aCompanionRemovedWhileALaterCopyIsMadeIsNotNamedOnItsChangesPage(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+        $this->give();
+        $this->records($chidi, ['sesame', 'milk']);
+        self::mockTime(new DateTimeImmutable('2026-10-04T09:00:00+00:00'));
+
+        $this->giveWhile(function () use ($bisi, $ngozi): void {
+            $guest = self::em()->find(Guest::class, Uuid::fromString($bisi)) ?? self::fail('no guest');
+            $new = self::service(GuestRules::class)->guest('Bisi Adewale', null, null, ['Ngozi Eze']);
+            self::service(GuestEditor::class)->edit($guest, EntityTag::of($guest->getVersion()), $new, [$ngozi], $this->managedOwner(), false);
+        });
+
+        self::assertStringContainsString('<li>New allergy: Milk (Chidi Okonkwo)</li>', $this->handed, 'the PDF handed over is the sheet as read');
+        $sheet = $this->sheets()[1];
+        self::assertSame([$bisi, $ngozi], self::peopleIn($sheet));
+        self::assertStringNotContainsString($chidi, Json\encode($sheet));
+        self::assertStringNotContainsString('Chidi', Json\encode($sheet));
+        $html = $this->copyHtml($this->copyIds()[1]);
+        self::assertStringContainsString('<li>New allergy: Milk (1 guest)</li>', $html);
+        self::assertStringNotContainsString('Chidi', $html);
+    }
+
+    #[Test]
+    public function aCompanionRemovedWhileACopyIsMadeWithoutGuestsManageIsNotInIt(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo'], ['fullName' => 'Ngozi Eze']]);
+        [$bisi, $chidi, $ngozi] = [$this->personId('Bisi Adewale'), $this->personId('Chidi Okonkwo'), $this->personId('Ngozi Eze')];
+        $this->allergic([$bisi => 'peanuts', $chidi => 'sesame', $ngozi => 'celery']);
+        $directory = self::service(WithholdingMembershipDirectory::class);
+        $directory->withhold(Permission::GuestsManage);
+
+        $this->giveWhile(function () use ($bisi, $ngozi, $directory): void {
+            $directory->restore();
+            $guest = self::em()->find(Guest::class, Uuid::fromString($bisi)) ?? self::fail('no guest');
+            $new = self::service(GuestRules::class)->guest('Bisi Adewale', null, null, ['Ngozi Eze']);
+            self::service(GuestEditor::class)->edit($guest, EntityTag::of($guest->getVersion()), $new, [$ngozi], $this->managedOwner(), false);
+        });
+
+        $sheet = $this->sheets()[0];
+        self::assertNull($sheet['allergic'] ?? null, 'a recorder without guests.manage keeps people, not names');
+        $people = Type\vec(Type\shape(['id' => Type\string()], true))->coerce($sheet['people'] ?? null);
+        self::assertSame(Vec\sort([$bisi, $ngozi]), Vec\sort(Vec\map($people, static fn (array $one): string => $one['id'])));
+        self::assertStringNotContainsString($chidi, Json\encode($sheet));
+        self::assertSame(3, $sheet['coming']);
+    }
+
+    #[Test]
+    public function theSweepTakesNobodyOutOfASchemaNotYetMigrated(): void
+    {
+        $this->coming([['fullName' => 'Chidi Okonkwo']]);
+        $chidi = $this->personId('Chidi Okonkwo');
+        $this->allergic([$chidi => 'sesame']);
+        $this->give();
+        $connection = self::service(Connection::class);
+        $connection->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $chidi]);
+        $connection->executeStatement('ALTER TABLE guests DROP COLUMN erased_at');
+
+        self::assertSame('Nothing taken out: the schema is not migrated.', $this->forgetGone());
+        self::assertStringContainsString($chidi, Json\encode($this->sheets()));
+    }
+
+    #[Test]
     public function theCountLineOnThePdfPutsAColonAfterTheDishAsTheWebDoes(): void
     {
         $line = self::service(TranslatorInterface::class)->trans('kitchen_sheet.changes.count', ['dish' => 'Pepper soup', 'old' => 50, 'new' => 52], 'messages', 'en');
@@ -377,6 +551,66 @@ final class KitchenChangesTest extends ApiTestCase
         return self::service(Connection::class)->fetchOne('SELECT differs_since FROM kitchen_final_numbers WHERE event_id = :id', ['id' => $this->eventId]) ?: null;
     }
 
+    /** Gives the sheet with `$removal` landing after it was read and before its copy is recorded, as the PDF is made; the PDF handed over is the sheet as read. */
+    private function giveWhile(Closure $removal): void
+    {
+        $maker = self::service(ScriptedPdfMaker::class);
+        $maker->through(new class($removal) implements PdfMakerInterface {
+            public function __construct(
+                private readonly Closure $removal,
+            ) {
+            }
+
+            public function make(string $html, ?Deadline $deadline = null): string
+            {
+                ($this->removal)();
+
+                return '%PDF-1.7';
+            }
+        });
+        $this->give();
+        $this->handed = $maker->html ?? self::fail('no html');
+        $maker->answer('%PDF-1.7');
+    }
+
+    /** @param list<string> $stay */
+    private function assertOnlyTheyLeft(string $gone, string $name, array $stay, int $coming): void
+    {
+        self::assertStringContainsString($name, $this->handed, 'the PDF handed over is the sheet as read');
+        $sheet = $this->sheets()[0];
+        self::assertSame(Vec\sort($stay), Vec\sort(self::peopleIn($sheet)));
+        self::assertStringNotContainsString($gone, Json\encode($sheet));
+        self::assertStringNotContainsString($name, Json\encode($sheet));
+        self::assertSame($coming, $sheet['coming']);
+        self::assertSame($coming, $sheet['allergicCount']);
+        self::assertContains(['code' => 'sesame', 'count' => 1], Type\vec(Type\mixed())->coerce($sheet['allergyCounts']));
+        self::assertStringNotContainsString($name, $this->copyHtml($this->copyIds()[0]));
+        self::assertContains('allergyGone::1', $this->lines(), 'gone since the copy: a count');
+    }
+
+    /** @param array<string, string> $allergies each person's one allergy */
+    private function allergic(array $allergies): void
+    {
+        foreach ($allergies as $guestId => $allergy) {
+            $this->records($guestId, [$allergy]);
+        }
+    }
+
+    private function managedOwner(): User
+    {
+        return self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+    }
+
+    private function forgetGone(): string
+    {
+        $application = new Application(self::$kernel ?? self::fail('no kernel'));
+        $tester = new CommandTester($application->find('app:kitchen-copies:forget-gone'));
+        self::assertSame(0, $tester->execute([]));
+        self::em()->clear();
+
+        return Str\trim($tester->getDisplay());
+    }
+
     private function due(?string $day): void
     {
         $this->as('PUT', $this->duePath(), ['due' => $day]);
@@ -475,9 +709,9 @@ final class KitchenChangesTest extends ApiTestCase
     }
 
     /** @param list<array{fullName: ?string}> $companions */
-    private function coming(array $companions): string
+    private function coming(array $companions, string $host = 'Bisi Adewale'): string
     {
-        $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => 'Bisi Adewale', 'companions' => Vec\map($companions, static fn (array $one): array => ['fullName' => $one['fullName']])]);
+        $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => $host, 'companions' => Vec\map($companions, static fn (array $one): array => ['fullName' => $one['fullName']])]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         $guestId = Type\shape(['id' => Type\string()], true)->coerce($this->last()['guest'] ?? null)['id'];
         $this->as('GET', '/api/events/' . $this->eventId . '/guests/' . $guestId . '/link');

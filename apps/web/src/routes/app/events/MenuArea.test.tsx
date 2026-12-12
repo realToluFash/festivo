@@ -6,7 +6,7 @@ import type { OutsideEvent } from '@soirely/api-client';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 
 const MENU_CSS = stylesheet(import.meta.dirname, 'menu.css');
 
@@ -792,6 +792,25 @@ describe('The event’s Menu (sc-3902)', () => {
       expect(card.textContent).toContain('Picks closed on Saturday, Nov 14');
       expect(card.textContent).toContain('Set by the event’s start. Closed at 16:00, Lagos time.');
       expect(card.textContent).toContain('Guests can no longer change their Main pick.');
+    });
+
+    it('at 320 keeps the clock at 15 px and gives the close the header’s full width (sc-157468)', async () => {
+      await onMenu({
+        'GET /api/events/ev_1/menu': menuOf({ ...MAIN, picksClose: byReplyBy }),
+      });
+
+      const close = await screen.findByText('picks close Monday, Oct 19');
+      expect(close.closest('.mc-picks-head')?.querySelector('svg')?.getAttribute('width')).toBe(
+        '15',
+      );
+      expect(close.closest('.mc-top > .mn-head')).not.toBeNull();
+      expect(cssRule(':is(.mc-picks-head, .mc-close-pill, .mc-said-line) svg', MENU_CSS)).toContain(
+        'flex: none;',
+      );
+      expect(document.querySelector('.mc-close-pill svg')).not.toBeNull();
+      expect(cssRule('.mc-top > .mn-head', mediaBlock('(width <= 40rem)', MENU_CSS))).toContain(
+        'flex-basis: 100%;',
+      );
     });
   });
 

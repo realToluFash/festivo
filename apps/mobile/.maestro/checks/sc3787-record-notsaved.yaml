@@ -1,0 +1,53 @@
+# sc-3787: Save on Record a reply that the server fails (database stopped mid-form, by the batch helper's /db) says "Not saved. Nothing was changed. Try again." and keeps what was chosen.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 30000
+- tapOn:
+    id: 'guests.search'
+- inputText: ${G_REQ_NAME}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${G_REQ}'
+    timeout: 15000
+- tapOn:
+    id: 'guests.row.${G_REQ}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${G_REQ}'
+    timeout: 30000
+- tapOn:
+    id: 'guest.card.step'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.record.coming'
+    timeout: 10000
+- tapOn:
+    id: 'guest.record.coming'
+- tapOn:
+    id: 'guest.record.how.phone'
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /db?to=down
+- tapOn:
+    id: 'guest.record.save'
+- extendedWaitUntil:
+    visible: '{{t:guestList.notSaved}}'
+    timeout: 60000
+- assertVisible:
+    id: 'guest.record.coming'
+    checked: true
+- assertVisible:
+    id: 'guest.record.how.phone'
+    checked: true
+- takeScreenshot: not-saved
