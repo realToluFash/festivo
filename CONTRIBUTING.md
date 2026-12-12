@@ -160,6 +160,8 @@ pictures, not the exit code: a chord that exits 0 can still leave focus where it
 Harness notes from qa6's run (#157514): a release build; Simulator.app need not be open; focus a
 field first, since a simulator with nothing focused shows no movement; a `tab` after `shift+tab`
 left the ring on the same element, so read the hierarchy or send an arrow next before relying on it.
+On the iPad, `hideKeyboard` presses Return, so a flow that dismisses the keyboard there also submits. Sign-up and
+reset have limits that a retest runs into; a fresh account per run avoids them.
 The driver uses private Apple frameworks: rebuild and recheck it on every Xcode update.
 
 The stack sends its pushes to Smocker's Expo stand-in, so nothing reaches a device. `node .qa/bin/qa-env.mjs push`
