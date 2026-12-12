@@ -4,7 +4,7 @@ onFlowComplete:
   - runScript:
       file: ../batch/helper.js
       env:
-        ASK: /db?to=up
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
 - extendedWaitUntil:
@@ -42,6 +42,6 @@ onFlowComplete:
 - tapOn:
     id: 'guest.record.save'
 - extendedWaitUntil:
-    visible: '.*Not saved.*'
+    visible: '{{t:guestList.notSaved}}'
     timeout: 60000
 - takeScreenshot: not-saved
