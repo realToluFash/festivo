@@ -122,8 +122,9 @@ final class SeatingFullFloorTest extends ApiTestCase
         foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($seating['plan'][$list] ?? null) as $one) {
             if ($one['id'] === $answer[$key]) {
                 $name = Type\string()->coerce($one['name'] ?? $one['label'] ?? null);
-                $this->adds[] = ['name' => 'rowId' === $key ? 'Row ' . $name : $name, 'seconds' => $took];
-                self::assertLessThan('tables' === $path ? self::ONE_TABLE_WITHIN_S : self::WITHIN_S, $took, $path . ' is slow: ' . $this->timings());
+                $label = 'rowId' === $key ? 'Row ' . $name : $name;
+                $this->adds[] = ['name' => $label, 'seconds' => $took];
+                self::assertLessThan('tables' === $path ? self::ONE_TABLE_WITHIN_S : self::WITHIN_S, $took, Str\format('%s took %.2f s (%s); %s', $label, $took, $path, $this->timings()));
 
                 return $one;
             }
