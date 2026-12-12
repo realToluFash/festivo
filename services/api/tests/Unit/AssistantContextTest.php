@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\Enum\AssistantContext;
+use App\Enum\Effort;
 use App\Enum\PromptSection;
 use FilesystemIterator;
 use PHPUnit\Framework\Attributes\Test;
@@ -43,6 +44,29 @@ final class AssistantContextTest extends TestCase
             AssistantContext::cases(),
             'A second context owes the two tests sc-77 could not write with one: a tool declared in one context only is neither listed, offered nor run in the other (its call there refused 400 assistant.tool_unknown), and a method naming the second context beside its class\'s is listed in both. Write them, aimed at the context filter in ToolRunner::available, and remove this test.',
         );
+    }
+
+    /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
+    #[Test]
+    public function theOrganiserRunsOnItsMeasuredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            AssistantContext::Organiser->models(),
+        );
+        self::assertSame(40, AssistantContext::Organiser->worstCaseSeconds());
+    }
+
+    /** One model's overload must not take both attempts down. */
+    #[Test]
+    public function everyContextFallsBackToAnotherTier(): void
+    {
+        foreach (AssistantContext::cases() as $context) {
+            $models = $context->models();
+            $tier = static fn (string $model): string => Str\split($model, '-')[1] ?? $model;
+
+            self::assertNotSame($tier($models['primary'][0]), $tier($models['fallback'][0]), $context->value);
+        }
     }
 
     #[Test]

@@ -62,6 +62,12 @@ final class AssistantEvalCommandTest extends ApiTestCase
     }
 
     #[Test]
+    public function anUnknownEffortIsRefusedNamingTheEfforts(): void
+    {
+        self::assertRefused('No effort named "huge". The efforts are: low, medium, high, xhigh, max.', ['context' => 'organiser', '--effort' => 'huge'], 'sk-a-key');
+    }
+
+    #[Test]
     public function aRunInCiIsRefused(): void
     {
         \putenv('CI=true');
