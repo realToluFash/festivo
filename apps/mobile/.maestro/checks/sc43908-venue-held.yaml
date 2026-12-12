@@ -19,9 +19,11 @@ appId: host.exp.Exponent
     id: 'eventForm.venue.name'
 - inputText: 'Held venue hall'
 - hideKeyboard
-- swipe:
-    start: 3%, 70%
-    end: 3%, 45%
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.venue.name'
+    timeout: 15000
+    centerElement: true
 - waitForAnimationToEnd
 - assertVisible:
     id: 'eventForm.venue.name'
