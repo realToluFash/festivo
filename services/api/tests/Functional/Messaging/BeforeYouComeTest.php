@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Guest\Reminder\BeforeYouCome;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Domain\User\Verification\RecordingWhatsAppSender;
 use App\Entity\Guest;
 use App\Entity\Organisation;
 use App\Entity\User;
@@ -17,6 +19,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -149,6 +152,32 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function withItsTextsOnANumberThatAgreedToWhatsAppGetsItsOwnTemplateWithMyPageAndNoText(): void
+    {
+        $this->publish();
+        $this->patch(['name' => 'Amara and Tobi’s wedding']);
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $ada) ?? self::fail('no guest'), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $sent = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(1, $sent);
+        self::assertSame('+447700900001', $sent[0]['to']);
+        self::assertSame(
+            ['soirely_before_you_come', 'en', ['Funmi Adeyemi', 'Amara and Tobi’s wedding', 'December 19, 2026', '4:00 PM', 'The Grand Ballroom'], $this->token($ada)],
+            [$sent[0]['message']->name, $sent[0]['message']->language, $sent[0]['message']->body, $sent[0]['message']->button],
+        );
+        self::assertSame(['+447700900004'], $this->texted());
+        self::assertSame(['ada@example.test'], $this->emailed());
+        self::assertSame([['email', 'sent', null], ['whatsapp', 'sent', null]], $this->deliveriesOf($ada));
+    }
+
+    #[Test]
     public function aGuestWhoSaysComingAfterItWentGetsItOnceAndOneWhoStoppedComingGetsNothing(): void
     {
         $this->publish();
@@ -261,6 +290,7 @@ final class BeforeYouComeTest extends ApiTestCase
     {
         self::service(RecordingEmailSender::class)->sent = [];
         self::service(RecordingTextMessageSender::class)->sent = [];
+        self::service(RecordingWhatsAppSender::class)->templates = [];
         self::mockTime(new DateTimeImmutable($at));
 
         if (null !== $then) {

@@ -143,7 +143,7 @@ final readonly class GuestReach
     }
 
     /**
-     * Before you come's deliveries (sc-4329): an email to every guest, one with no address recorded Not reached; with its texts on, a text to every guest with a mobile as well. The texts come first for guests with no email, then in the order the guests said Coming, so a balance that covers only some is spent on them in that order.
+     * Before you come's deliveries (sc-4329): an email to every guest, one with no address recorded Not reached; with its texts on, one more message to every guest with a mobile as well, by WhatsApp to a number that agreed to it and by text otherwise. The texts come first for guests with no email, then in the order the guests said Coming, so a balance that covers only some is spent on them in that order.
      *
      * @param list<Uuid> $ids
      *
@@ -174,12 +174,21 @@ final readonly class GuestReach
 
             return (null === $email || '' === $email ? '0' : '1') . ($guest?->getRepliedAt()?->format('Y-m-d\TH:i:s.u') ?? '9999');
         };
+        $whatsApp = Dict\from_entries(Vec\map(
+            Vec\filter($this->whatsApp($found, $planned), static fn (PlannedDelivery $message): bool => $message->isQueued()),
+            static fn (PlannedDelivery $message): array => [$message->recipientId->toRfc4122(), $message],
+        ));
         $textsOut = Vec\sort_by(
-            Vec\filter($this->texts($found, $planned), static fn (PlannedDelivery $text): bool => null !== $text->address),
-            $first,
+            Vec\map(
+                Vec\filter($this->texts($found, $planned), static fn (PlannedDelivery $text): bool => null !== $text->address),
+                static fn (PlannedDelivery $text): array => isset($whatsApp[$text->recipientId->toRfc4122()])
+                    ? [NotificationChannel::WhatsApp, $whatsApp[$text->recipientId->toRfc4122()]]
+                    : [NotificationChannel::Sms, $text],
+            ),
+            static fn (array $row): string => $first($row[1]),
         );
 
-        return [...$rows, ...Vec\map($textsOut, static fn (PlannedDelivery $text): array => [NotificationChannel::Sms, $text])];
+        return [...$rows, ...$textsOut];
     }
 
     /**

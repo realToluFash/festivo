@@ -16,6 +16,7 @@ use App\Domain\Messaging\Sms\FirstTexts;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSenders;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
 use App\Entity\Event;
@@ -48,7 +49,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * G4, "Before you come" (sc-4329): once to each Coming guest, the day before at 10:00 the event's time, or at once to a guest who says Coming after that, and never once the event has started. By email, and by text too while the event's second switch is on.
+ * G4, "Before you come" (sc-4329): once to each Coming guest, the day before at 10:00 the event's time, or at once to a guest who says Coming after that, and never once the event has started. By email, and by WhatsApp or text too while the event's second switch is on.
  */
 final readonly class BeforeYouCome implements NotificationTypeInterface, GuestChannelsInterface, UsageLineInterface
 {
@@ -75,6 +76,8 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         private ClockInterface $clock,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
+        #[Autowire(env: 'WHATSAPP_BEFORE_YOU_COME_TEMPLATE')]
+        private string $whatsAppTemplate,
     ) {
     }
 
@@ -105,7 +108,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
 
     public function channels(): array
     {
-        return [NotificationChannel::Email, NotificationChannel::Sms];
+        return [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp];
     }
 
     public function eventRule(): NotificationEventRule
@@ -210,6 +213,10 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             return $this->text($event, $guest, $recipient, $link);
         }
 
+        if (NotificationChannel::WhatsApp === $channel) {
+            return $this->whatsApp($event, $guest, $locale);
+        }
+
         $words = [
             'event' => $event->getName(),
             'date' => $this->day($event, $locale, 'EEEEdMMMMy'),
@@ -274,6 +281,21 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $stopLink = Str\trim_right($this->webOrigin, '/') . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $organisation->getId(), GuestChannel::Texts);
 
         return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);
+    }
+
+    /** Its own approved template, never the notice's: no link in the body, the guest's page at its My page button. */
+    private function whatsApp(Event $event, Guest $guest, string $locale): RenderedNotification
+    {
+        $words = [
+            'hosts' => $this->hosts($event, $locale),
+            'event' => $event->getName(),
+            'date' => $this->day($event, $locale, 'yMMMMd'),
+            'time' => $this->time($event, $locale),
+            'venue' => $event->getVenueName() ?? '',
+        ];
+        $template = new WhatsAppTemplateMessage($this->whatsAppTemplate, $locale, Vec\values($words), $guest->getLinkToken() ?? throw new LogicException('Before you come needs the guest\'s page.'));
+
+        return new RenderedNotification('', $this->trans('before_you_come.whatsapp', $words, $locale), whatsApp: $template);
     }
 
     /**

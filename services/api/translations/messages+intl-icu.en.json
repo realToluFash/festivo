@@ -1116,5 +1116,6 @@
     "before_you_come.email.my_page": "My page",
     "before_you_come.email.my_page_line": "Your page always shows the latest details. If you can no longer come, you can change your answer there.",
     "before_you_come.email.forward": "These links are yours alone, so please do not forward this email.",
-    "before_you_come.sms": "{hosts}: {event} is on {date}, {time} at {venue}. Your details and check-in code: {link}"
+    "before_you_come.sms": "{hosts}: {event} is on {date}, {time} at {venue}. Your details and check-in code: {link}",
+    "before_you_come.whatsapp": "{hosts}: {event} is on {date}, {time} at {venue}. Tap My page for your details and check-in code."
 }
