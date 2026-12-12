@@ -178,6 +178,14 @@ export function controlTaken(): void {
   takers.forEach((taken) => taken());
 }
 
+/** `controlTaken`, then the control's own focus handler. */
+export function controlTakenThen(then: (() => void) | undefined): () => void {
+  return () => {
+    controlTaken();
+    then?.();
+  };
+}
+
 /** Calls `taken` each time a control other than a field is taken. Returns the unsubscribe. */
 export function watchControlTaken(taken: () => void): () => void {
   takers.add(taken);

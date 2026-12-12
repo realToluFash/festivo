@@ -3,7 +3,7 @@ import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-
 
 import { tokens } from '../theme/tokens.ts';
 import { CONTROL_TEXT_SIZE } from './Field.tsx';
-import { controlTaken } from './focusedField.ts';
+import { controlTaken, controlTakenThen } from './focusedField.ts';
 import { useOneHeight } from './OneHeight.tsx';
 import { Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
@@ -82,10 +82,7 @@ export function PrimaryButton({
       accessibilityHint={accessibilityHint}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
-      onFocus={() => {
-        controlTaken();
-        onFocus?.();
-      }}
+      onFocus={controlTakenThen(onFocus)}
       onBlur={onBlur}
       testID={testID}
     >
@@ -160,10 +157,7 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={link ? 'link' : 'button'}
       accessibilityState={{ disabled: off }}
-      onFocus={() => {
-        controlTaken();
-        onFocus?.();
-      }}
+      onFocus={controlTakenThen(onFocus)}
       onBlur={onBlur}
       testID={testID}
     >
