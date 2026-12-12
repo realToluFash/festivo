@@ -517,13 +517,14 @@
 
 .hig-waiter {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceMd);
+  gap: 0 var(--spaceMd);
   min-height: var(--sizeHit);
 }
 
 .hig-waiter-line {
-  flex: 1;
+  flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));
   min-width: 0;
   font: var(--typeSmall);
 }
@@ -693,4 +694,141 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--spaceSm);
+}
+
+/* sc-156471: with service.manage and service started, Queue stands beside Sections, as in the product. */
+.hig-grid[data-queue] {
+  grid-template:
+    'course course' auto
+    'sections queue' auto
+    'kitchen alerts' auto
+    'earlier alerts' 1fr
+    / minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+.hig-grid-first[data-queue] {
+  grid-template:
+    'course course' auto
+    'sections queue' auto
+    'kitchen alerts' 1fr
+    / minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+.hig-queue {
+  grid-area: queue;
+  min-width: 0;
+}
+
+.hig-section[data-selected] {
+  margin: 0 calc(-1 * var(--spaceMd));
+  padding-inline: var(--spaceMd);
+  border-radius: var(--radiusRow);
+  background: var(--colorAccentTint);
+  box-shadow: inset 0 0 0 1px var(--colorAccent);
+}
+
+.hig-select {
+  min-height: var(--sizeHit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--colorInk);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--colorInkSecondary);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.hig-select:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.hig-selected {
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+}
+
+.hig-scroll .queue-body {
+  flex: none;
+  padding: 0;
+}
+
+/* From 641 px a Queue row wraps by its column, never inside its own words: in a card under 444 px the moves go under the words, every row at once, and keep to the right edge. Build the queue's Save goes under Cancel when the two do not fit (sc-156471). */
+@media (width > 40rem) {
+  .hig-scroll .queue-row {
+    flex-wrap: wrap;
+    row-gap: var(--spaceSm);
+  }
+
+  .hig-scroll .queue-row > .queue-what {
+    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
+  }
+
+  .hig-scroll .queue-controls {
+    margin-left: auto;
+  }
+
+  .hig-scroll .queue-tag {
+    max-width: 100%;
+    padding-block: var(--spaceHair);
+    font: var(--typePillWrapped);
+  }
+
+  .hig-scroll .queue-tag > svg {
+    flex: none;
+  }
+
+  .hig-scroll .queue-build-foot {
+    flex-wrap: wrap;
+  }
+}
+
+/* Before service starts, Queue's section list goes to a wrapping row above the queue, as in the product. */
+@media (width < 64rem) {
+  .hig-scroll .queue-body {
+    flex-direction: column;
+    gap: var(--spaceXl);
+  }
+
+  .hig-scroll .queue-sections {
+    flex-flow: row wrap;
+    width: auto;
+  }
+
+  .hig-scroll .queue-sections > h2 {
+    flex-basis: 100%;
+  }
+
+  .hig-scroll .queue-section {
+    flex: 1 1 12rem;
+  }
+}
+
+/* 641 to 960 px (sc-60699, sc-156471): one column in the grid's own order, in every state, each card the page's full width, and the course's counts two by two. */
+@media (40rem < width <= 60rem) {
+  .hig-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hig-counts {
+    flex-direction: column;
+  }
+
+  .hig-count-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+  }
+
+  .hig-count:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .hig-not-here {
+    min-width: 0;
+  }
 }
