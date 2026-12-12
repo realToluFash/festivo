@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -195,6 +196,14 @@ export function TellGuests({
   onRun: (run: TellRun) => void;
 }) {
   const [note, setNote] = useState(run.note);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const refusedPress = stop.refused ? (stop.stop?.refused ?? 0) : 0;
+  // Not now clears the refusal; the press it answered stays, so closing the sheet scrolls nothing.
+  const [lastPress, setLastPress] = useState(refusedPress);
+  if (refusedPress > 0 && refusedPress !== lastPress) setLastPress(refusedPress);
+  useEffect(() => {
+    if (refusedPress > 0) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
   const title = tellTitle(change, run);
@@ -402,6 +411,7 @@ export function TellGuests({
         cancelTestID="messages.tell.notNow"
         opener={opener}
         gap={14}
+        toTop={lastPress}
         testID="messages.tell"
       >
         {parts}
@@ -411,6 +421,7 @@ export function TellGuests({
   return (
     <Sheet open={open} onClose={onNotNow} opener={opener} headingTakesFocus testID="messages.tell">
       <ScrollView
+        ref={scroll}
         style={styles.tellScroll}
         contentContainerStyle={styles.sheetBody}
         keyboardShouldPersistTaps="handled"
