@@ -1,0 +1,23 @@
+# sc-152733: the floor lead's run-out panel on ${EVENT_ID} while guests are asked, read only. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'going.choose.*' }, timeout: 5000 }
+- takeScreenshot: going-${L}-alert
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: panel-${L}-top
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: panel-${L}-mid
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: panel-${L}-foot
