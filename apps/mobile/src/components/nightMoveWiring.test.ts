@@ -143,6 +143,15 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).toMatch(/<UndoRefusedAlert\s+words=\{notUndoneWords\(notUndone, t\)\}/u);
   });
 
+  it('brings the refused Undo’s line into sight and focus, though it is drawn above the cards', () => {
+    const alert = cards.slice(cards.indexOf('export function UndoRefusedAlert'));
+
+    expect(alert).toMatch(
+      /bringIntoView\(scroll, line\.current, true\);\s*moveScreenReaderFocus\(line\.current\);\s*\}, SETTLED_MS\)/u,
+    );
+    expect(alert).toMatch(/<View ref=\{line\}[^>]*testID="night\.move\.notUndone"/u);
+  });
+
   it('puts the toast up again when Undo never reached the API', () => {
     expect(view).toMatch(
       /setMoved\(\{ \.\.\.done, tries: done\.tries \+ 1 \}\);\s*refused\('offline'\)/u,

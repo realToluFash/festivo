@@ -1,5 +1,5 @@
 import { type LaterRow, type MoveStep, type NightView, timeSlot } from '@soirely/domain';
-import type { ReactNode, RefObject } from 'react';
+import { type ReactNode, type RefObject, useContext, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,9 @@ import type { LayoutKind } from '../layout/classify.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
 import { type NightChosenMove, NightMoveSheet } from './NightMove.tsx';
+import { bringIntoView, SETTLED_MS } from './intoView.ts';
+import { ScreenScroll } from './Screen.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text, type TextHandle } from './Text.tsx';
 
 type Shown = NightView<NightShownItem>;
@@ -281,11 +284,23 @@ export function LostAlert({
   );
 }
 
+/** Drawn above the cards, so it brings itself to where Undo was pressed, as the web moves focus to it. */
 export function UndoRefusedAlert({ words, onDismiss }: { words: string; onDismiss: () => void }) {
   const { t } = useTranslation();
+  const scroll = useContext(ScreenScroll);
+  const line = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    const later = setTimeout(() => {
+      bringIntoView(scroll, line.current, true);
+      moveScreenReaderFocus(line.current);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(later);
+  }, [scroll, words]);
 
   return (
-    <View style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
+    <View ref={line} style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
       <Text size={14} weight="semibold" style={[styles.attention, styles.grow]}>
         {words}
       </Text>
