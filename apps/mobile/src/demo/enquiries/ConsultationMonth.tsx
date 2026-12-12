@@ -108,7 +108,7 @@ export function ConsultationMonth({
           </>
         )}
       </View>
-      {!wide && kinds.length > 0 && <Key kinds={kinds} />}
+      {!grid.wide && kinds.length > 0 && <Key kinds={kinds} />}
       {open != null && (
         <View style={styles.dayList} testID="consultations.month.day">
           <Text size={17} weight="bold">
