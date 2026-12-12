@@ -34,8 +34,14 @@ import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { type CopyOutcome, copyIssued, plainItem } from '../../../copyIssued.ts';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { StoppedNotice, StoppedRefusal } from '../../../components/MessagesStopped.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import {
+  refusalWords as stoppedRefusalWords,
+  stoppedWhen,
+  useMessagesStop,
+} from '../../../messagesStopped.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { codeChoice, phoneProblemMessage } from '../../../phoneProblem.ts';
 import { canOn, useSession } from '../../../session.ts';
@@ -114,6 +120,12 @@ const LINK_MARKS: Record<StaffLink, string> = {
 };
 
 /** Copied or Shared: given out, and not yet marked as sent. */
+const NOT_SENT = <span className="bf-mark is-none" aria-hidden="true" />;
+
+function stoppedId(at: string): string {
+  return `rs-stopped-${at}`;
+}
+
 function unmarked(link: StaffLink): boolean {
   return link === 'copied' || link === 'shared';
 }
@@ -363,6 +375,8 @@ function Roster({
   } | null>(null);
   const [pressing, setPressing] = useState(false);
   const [checkFailed, setCheckFailed] = useState(false);
+  const halt = useMessagesStop();
+  const [stopRefused, setStopRefused] = useState<{ at: string; presses: number } | null>(null);
   const focusAfter = useRef<string | null>(null);
 
   useEffect(() => {
@@ -494,8 +508,19 @@ function Roster({
     }
   }
 
+  function refuseForStop(entry: StaffEntry | null) {
+    const at = entry?.id ?? 'all';
+    setStopRefused((was) => ({ at, presses: was?.at === at ? was.presses + 1 : 1 }));
+    focusAfter.current = stoppedId(at);
+  }
+
   async function askText(entry: StaffEntry | null) {
     if (asking != null) return;
+    if (halt.stop != null) {
+      refuseForStop(entry);
+      return;
+    }
+    setStopRefused(null);
     setAsking(entry == null ? 'rs-bulk' : `rs-text-${entry.id}`);
     setMissed(null);
     try {
@@ -544,7 +569,13 @@ function Roster({
         if (line != null) say([line]);
         focusAfter.current = `rs-copy-${entry.id}`;
       }
-    } catch {
+    } catch (error) {
+      if (halt.learn(error)) {
+        setChecking(null);
+        setCheckFailed(false);
+        refuseForStop(entry);
+        return;
+      }
       setCheckFailed(true);
       announce(t('roster.linkNotIssued'));
     } finally {
@@ -737,6 +768,8 @@ function Roster({
           ? t('roster.nextSend')
           : null;
   const check = checking?.check ?? null;
+  const stopWords =
+    halt.stop == null ? null : stoppedRefusalWords('link', halt.stop.organisation, t);
 
   return (
     <>
@@ -752,6 +785,12 @@ function Roster({
       <div className={briefing.side ? 'bf is-side' : 'bf'}>
         <div className="mn-split">
           <div className="mn-list">
+            {halt.stop != null && (
+              <StoppedNotice
+                organisation={halt.stop.organisation}
+                when={stoppedWhen(halt.stop.stoppedAt, event.timeZone, t)}
+              />
+            )}
             {staff.length > 0 && briefing.card}
             <section className="sn-card">
               <div className="sn-card-top">
@@ -791,6 +830,14 @@ function Roster({
                   </button>
                 )}
               </div>
+              {stopRefused?.at === 'all' && stopWords != null && (
+                <StoppedRefusal
+                  key={stopRefused.presses}
+                  id={stoppedId('all')}
+                  words={stopWords}
+                  mark={NOT_SENT}
+                />
+              )}
               {staff.length === 0 ? (
                 <div className="rs-empty">
                   <Glyph name="staff" size={28} weight={2} />
@@ -888,6 +935,18 @@ function Roster({
                               />
                             </td>
                           </tr>
+                          {stopRefused?.at === one.id && stopWords != null && (
+                            <tr className="rs-held-row">
+                              <td colSpan={span}>
+                                <StoppedRefusal
+                                  key={stopRefused.presses}
+                                  id={stoppedId(one.id)}
+                                  words={stopWords}
+                                  mark={NOT_SENT}
+                                />
+                              </td>
+                            </tr>
+                          )}
                           {held?.id === one.id && (
                             <tr className="rs-held-row">
                               <td colSpan={span}>

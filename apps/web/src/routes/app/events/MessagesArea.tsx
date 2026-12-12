@@ -99,9 +99,16 @@ import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 import { api } from '../../../api.ts';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import {
+  refusalWords as stoppedRefusalWords,
+  stoppedAtOf,
+  stoppedWhen,
+  useMessagesStop,
+} from '../../../messagesStopped.ts';
 import { meshFor } from '../../../mesh.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
@@ -925,6 +932,12 @@ function endedRow(
         tag: { kind: 'ended', word: t('eventMessages.notSentTooLate') },
       };
     case 'cancelled':
+      if (message.reason === 'messages_stopped')
+        return {
+          line: `${audience} · ${goes}`,
+          when: '',
+          tag: { kind: 'ended', word: t('messagesStopped.rowStatus') },
+        };
       return {
         line: t('eventMessages.cancelledByRow', {
           name: message.cancelledBy ?? t('eventMessages.soirely'),
@@ -1331,6 +1344,8 @@ function ComposePane({
   const [channels, setChannels] = useState<GuestMessageChannel[]>(first.channels ?? ['email']);
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [later, setLater] = useState<{ refused: string | null; busy: boolean } | null>(null);
+  const halt = useMessagesStop();
+  const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
   const guests = desk.guests;
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
@@ -1371,9 +1386,19 @@ function ComposePane({
       desk.focus(field === 'who' ? 'to-chip' : field === 'subject' ? 'subject' : 'body');
   }
 
+  function stopRefused(): void {
+    setStep({ kind: 'write' });
+    setStopRefusals((n) => n + 1);
+    desk.focus(STOPPED_FOCUS);
+  }
+
   function fromApi(error: unknown): void {
     if (readOnly.refuse(error)) {
       setStep({ kind: 'write' });
+      return;
+    }
+    if (halt.learn(error)) {
+      stopRefused();
       return;
     }
 
@@ -1421,6 +1446,11 @@ function ComposePane({
       desk.focus('refused');
       return;
     }
+    if (halt.stop != null) {
+      stopRefused();
+      return;
+    }
+    setStopRefusals(0);
     setCancelled(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
@@ -1480,6 +1510,7 @@ function ComposePane({
   function notSent(error: unknown, check: GuestMessageCheck): void {
     if (
       readOnly.refuse(error) ||
+      stoppedAtOf(error) != null ||
       audienceRefusalOf(error) != null ||
       (error instanceof ApiError && error.status === 422)
     ) {
@@ -1625,12 +1656,20 @@ function ComposePane({
           ? t('eventMessages.chooseGuests')
           : `${t('eventMessages.chooseGuests')} · ${numberFormat(currentLocale()).format(chosen.length)}`;
 
-  const said = step.kind === 'write' && cancelled && (
-    <p className="mg-status" role="status">
-      <Glyph name="info" size={15} weight={2.2} />
-      {t('eventMessages.cancelledBack')}
-    </p>
-  );
+  const said =
+    step.kind !== 'write' ? null : stopRefusals > 0 && halt.stop != null ? (
+      <StoppedSlot
+        refusals={stopRefusals}
+        words={stoppedRefusalWords('message', halt.stop.organisation, t)}
+      />
+    ) : (
+      cancelled && (
+        <p className="mg-status" role="status">
+          <Glyph name="info" size={15} weight={2.2} />
+          {t('eventMessages.cancelledBack')}
+        </p>
+      )
+    );
   const check = step.kind !== 'write' && (
     <CheckCard
       step={step}
@@ -1780,6 +1819,12 @@ function ComposePane({
           {check}
           {laterDialog}
         </div>
+      )}
+      {halt.stop != null && (
+        <StoppedNotice
+          organisation={halt.stop.organisation}
+          when={stoppedWhen(halt.stop.stoppedAt, desk.event.timeZone, t)}
+        />
       )}
       <form
         className={[
@@ -1932,6 +1977,8 @@ function InviteCompose({
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [previewing, setPreviewing] = useState(false);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
+  const halt = useMessagesStop();
+  const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
   const chip = useRef<HTMLButtonElement>(null);
   const ids = useId();
@@ -1969,9 +2016,19 @@ function InviteCompose({
   const firstGuest = people[0] ?? null;
   const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
 
+  function stopRefused(): void {
+    setStep(null);
+    setStopRefusals((n) => n + 1);
+    desk.focus(STOPPED_FOCUS);
+  }
+
   function fromApi(error: unknown): void {
     if (readOnly.refuse(error)) {
       setStep(null);
+      return;
+    }
+    if (halt.learn(error)) {
+      stopRefused();
       return;
     }
 
@@ -2057,6 +2114,11 @@ function InviteCompose({
       return;
     }
     setNoteWrong(null);
+    if (halt.stop != null) {
+      stopRefused();
+      return;
+    }
+    setStopRefusals(0);
     setCancelled(false);
     setStep({ kind: 'checking' });
     desk.focus('check');
@@ -2250,7 +2312,13 @@ function InviteCompose({
       </header>
       <div className="mg-compose-body">
         <InviteInset eventId={desk.event.id} guest={firstGuest} />
-        {step == null && cancelled && (
+        {step == null && halt.stop != null && (
+          <StoppedSlot
+            refusals={stopRefusals}
+            words={stoppedRefusalWords('invitations', halt.stop.organisation, t)}
+          />
+        )}
+        {step == null && stopRefusals === 0 && cancelled && (
           <p className="mg-status" role="status">
             <Glyph name="info" size={15} weight={2.2} />
             {t('eventMessages.invite.cancelled')}
@@ -2282,6 +2350,12 @@ function InviteCompose({
           />
         )}
       </div>
+      {halt.stop != null && (
+        <StoppedNotice
+          organisation={halt.stop.organisation}
+          when={stoppedWhen(halt.stop.stoppedAt, desk.event.timeZone, t)}
+        />
+      )}
       <NoteBox
         note={note}
         wrong={noteWrong}
@@ -3343,6 +3417,8 @@ function MessagePane({
   const goneWithFocus = useRef<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
+  const [stopRefused, setStopRefused] = useState<{ id: string; presses: number } | null>(null);
+  const halt = useMessagesStop();
 
   /** Nothing went: a follow-up or New goes back in the box, and a Send now is Scheduled again with focus on its Send now. */
   function stopped(one: GuestMessageDetails): void {
@@ -3483,6 +3559,9 @@ function MessagePane({
       setEditing(null);
       setChecking(null);
     },
+    stopRefused,
+    onStopRefused: (id) =>
+      setStopRefused((was) => ({ id, presses: was?.id === id ? was.presses + 1 : 1 })),
   };
 
   if (message == null) return <Bones />;
@@ -3557,6 +3636,12 @@ function MessagePane({
           )}
           {follow != null && <li ref={setEnd} className="mg-stream-end" />}
         </ol>
+      )}
+      {!covered && unsent(message.state) && halt.stop != null && (
+        <StoppedNotice
+          organisation={halt.stop.organisation}
+          when={stoppedWhen(halt.stop.stoppedAt, desk.event.timeZone, t)}
+        />
       )}
       {editing != null && message.id === editing.id && (
         <EditBox
@@ -4232,6 +4317,32 @@ function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null
   return null;
 }
 
+/** A delivery the stop cancelled (sc-156159): Not sent, and a text says it waited for the morning. */
+function caughtOf(
+  delivery: GuestMessageDelivery,
+  t: TFunction,
+): { word: string; why: string | null } | null {
+  if (delivery.state !== 'not_sent' || delivery.reason !== 'messages_stopped') return null;
+
+  return {
+    word: `${t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} · ${t('eventMessages.stateNotSent')}`,
+    why:
+      delivery.channel === 'sms' ? t('messagesStopped.caughtLine', { time: morningTime() }) : null,
+  };
+}
+
+function CaughtLine({ caught }: { caught: { word: string; why: string | null } }) {
+  return (
+    <li>
+      <DeliveryMark kind="notsent" />
+      <span>
+        <strong>{caught.word}</strong>
+        {caught.why != null && ` · ${caught.why}`}
+      </span>
+    </li>
+  );
+}
+
 /** One way a guest was told: its state, why, when, and the address it went to. */
 function ReachedLine({
   delivery,
@@ -4243,6 +4354,7 @@ function ReachedLine({
   timeZone: string;
 }) {
   const { t } = useTranslation();
+  const caught = caughtOf(delivery, t);
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
   const ended = endedWords(delivery, t);
   const stated = waiting ? t('eventMessages.heldForCredits') : ended;
@@ -4272,6 +4384,8 @@ function ReachedLine({
           : t(delivery.channel === 'email' ? 'eventMessages.noEmail' : 'eventMessages.noPhone')))
       : null,
   ].filter((line): line is string => line != null && line !== '');
+
+  if (caught != null) return <CaughtLine caught={caught} />;
 
   return (
     <li>
@@ -4453,6 +4567,7 @@ function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; t
 /** A channel's line: its state and why, or when it reached them; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
 function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; timeZone: string }) {
   const { t } = useTranslation();
+  const caught = caughtOf(delivery, t);
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
   const morning = queued && delivery.waitsForMorning === true;
@@ -4489,6 +4604,8 @@ function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; time
       : queued && (morning || delivery.held === 'credits')
         ? 'held'
         : MARKS[delivery.state];
+
+  if (caught != null) return <CaughtLine caught={caught} />;
 
   return (
     <li>

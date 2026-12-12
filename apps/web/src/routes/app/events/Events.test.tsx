@@ -7163,6 +7163,37 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
+  it('keeps the offer open when Soirely has stopped the organisation’s messages, with the notice and the refusal (sc-156159)', async () => {
+    signedIn();
+    const stopped = () =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/messages_stopped',
+          title: 'Not sent.',
+          status: 409,
+          stoppedAt: '2030-11-05T08:20:00+00:00',
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    const { keys } = await madeLive(json(figures()), [stopped]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).queryByText('Messages are stopped')).toBeNull();
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    const refusal = await within(offer).findByText(
+      'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+    );
+    expect(within(offer).getByText('Messages are stopped')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(refusal.closest('p')));
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    expect(keys).toHaveLength(1);
+    expect(screen.queryByText('Invitations queued. Sending to 10 guests now.')).toBeNull();
+  });
+
   it('makes no offer and says ✓ Live with nobody Not yet invited', async () => {
     signedIn();
     await madeLive(json(figures({ people: 0, cantBeTold: [] })));

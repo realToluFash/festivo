@@ -10603,5 +10603,18 @@
       "other": "Other",
       "plate": "Change a plate"
     }
+  },
+  "messagesStopped": {
+    "title": "Messages are stopped",
+    "body": "Soirely stopped messages from {{organisation}} to guests, staff and clients on {{when}}. Nothing goes by email, text or WhatsApp until Soirely lets them go again. Soirely support tells your owners why.",
+    "when": "{{day}} at {{time}}",
+    "refusedMessage": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Your message is still here.",
+    "refusedInvitations": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Your guests stay not yet invited.",
+    "refusedLink": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Copy link still works.",
+    "rowStatus": "Not sent · Messages stopped",
+    "cancelled": "Cancelled by Soirely at {{time}}, when messages from {{organisation}} were stopped. It will not go later.",
+    "cancelledAt": "{{time}} on {{day}}",
+    "creditsBack": "The credits set aside for it are back in your balance.",
+    "caughtLine": "Text waited until {{time}}, their time, and was cancelled when messages were stopped."
   }
 }

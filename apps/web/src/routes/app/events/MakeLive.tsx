@@ -24,8 +24,14 @@ import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { StoppedNotice, StoppedRefusal } from '../../../components/MessagesStopped.tsx';
 import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import {
+  refusalWords as stoppedRefusalWords,
+  stoppedWhen,
+  useMessagesStop,
+} from '../../../messagesStopped.ts';
 import { canOn } from '../../../session.ts';
 import { HostOneField } from '../../../components/HostOneField.tsx';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
@@ -73,6 +79,8 @@ interface Offering {
   key: string;
   sending: boolean;
   failed: boolean;
+  /** Send them presses Soirely refused for the stop (sc-156159), so each reads out again. */
+  stopRefusals: number;
 }
 
 /** The offer's place taken by why nothing can be sent: nobody a channel reaches, a role that no longer sends, or an event the member no longer sees. */
@@ -83,6 +91,8 @@ interface Stopped {
 }
 
 type Asking = Confirming | Told | Offering | Stopped;
+
+const REFUSAL_ID = 'ml-stopped';
 
 /** After Send them: the toast, and the conversation its Messages opens. */
 interface Queued {
@@ -113,6 +123,7 @@ export function useMakeLive({
   const [queued, setQueued] = useState<Queued | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const readOnly = useReadOnlyRefusal('makeLive', () => close());
+  const halt = useMessagesStop();
 
   function close(): void {
     setAsking(null);
@@ -173,6 +184,7 @@ export function useMakeLive({
           key: crypto.randomUUID(),
           sending: false,
           failed: false,
+          stopRefusals: 0,
         });
       }
       return;
@@ -224,10 +236,34 @@ export function useMakeLive({
 
   async function send(offer: Offering): Promise<void> {
     if (offer.sending) return;
+    const refusedForStop = { ...offer, failed: false, stopRefusals: offer.stopRefusals + 1 };
+    const refuse = () => {
+      setAsking(refusedForStop);
+      focusWhenFree(() => document.getElementById(REFUSAL_ID));
+    };
+    if (halt.stop != null) {
+      refuse();
+      return;
+    }
     setAsking({ ...offer, sending: true, failed: false });
-    const sent = await sendInvitationOffer(api, event.id, offer.key, offer.check.rates);
+    let stopped = false;
+    const sent = await sendInvitationOffer(
+      {
+        invitationOfferCheck: (eventId) => api.invitationOfferCheck(eventId),
+        sendInvitationOffer: (...args) =>
+          api.sendInvitationOffer(...args).catch((error: unknown) => {
+            stopped = halt.learn(error);
+            throw error;
+          }),
+      },
+      event.id,
+      offer.key,
+      offer.check.rates,
+    );
 
-    if (sent.kind === 'sent') {
+    if (stopped) {
+      refuse();
+    } else if (sent.kind === 'sent') {
       setAsking(null);
       setQueued({ reached: offer.reached, messageId: sent.id });
       focusWhenFree(() => heading.current);
@@ -274,6 +310,7 @@ export function useMakeLive({
         <InvitationOffer
           asking={asking}
           name={opened.event.name}
+          timeZone={opened.event.timeZone}
           onSend={() => asking.kind === 'offer' && void send(asking)}
           onClose={() => {
             if (asking.kind === 'offer' && asking.sending) return;
@@ -365,16 +402,19 @@ export function DraftRow({
 function InvitationOffer({
   asking,
   name,
+  timeZone,
   onSend,
   onClose,
 }: {
   asking: Offering | Stopped;
   name: string;
+  timeZone: string;
   onSend: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { count } = asking;
+  const { stop } = useMessagesStop();
 
   if (asking.kind === 'stopped')
     return (
@@ -415,6 +455,12 @@ function InvitationOffer({
       onKeep={onClose}
       onGo={onSend}
     >
+      {stop != null && (
+        <StoppedNotice
+          organisation={stop.organisation}
+          when={stoppedWhen(stop.stoppedAt, timeZone, t)}
+        />
+      )}
       {cost.kind !== 'none' && (
         <div className="ml-cost" data-testid="make-live-cost">
           {cost.kind === 'covered' && (
@@ -438,6 +484,13 @@ function InvitationOffer({
             </p>
           )}
         </div>
+      )}
+      {asking.stopRefusals > 0 && stop != null && (
+        <StoppedRefusal
+          key={asking.stopRefusals}
+          id={REFUSAL_ID}
+          words={stoppedRefusalWords('invitations', stop.organisation, t)}
+        />
       )}
     </Ask>
   );
