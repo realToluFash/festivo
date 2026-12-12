@@ -6029,7 +6029,16 @@
     "notDeletedOffline": "No se ha eliminado. Compruebe su conexión e inténtelo de nuevo.",
     "savedNotLoaded": "No se han podido cargar sus públicos guardados.",
     "guestsNotLoaded": "No se han podido cargar los invitados.",
-    "checkConnection": "Compruebe su conexión e inténtelo de nuevo."
+    "checkConnection": "Compruebe su conexión e inténtelo de nuevo.",
+    "invite": {
+      "title": "Invitación",
+      "soirelysOwn": "Las palabras de Soirely, en el idioma de cada invitado y con su propio enlace",
+      "sentWhenLive": "Invitación enviada cuando {{name}} publicó el evento y eligió Enviarlas.",
+      "noteFrom": "Una nota de {{hosts}}",
+      "nowInvited_one": "{{count, number}} invitado consta ya Con invitación, por el mensaje de Soirely.",
+      "nowInvited_many": "{{count, number}} de invitados constan ya Con invitación, por el mensaje de Soirely.",
+      "nowInvited_other": "{{count, number}} invitados constan ya Con invitación, por el mensaje de Soirely."
+    }
   },
   "eventBudget": {
     "liveMark": "En directo",
