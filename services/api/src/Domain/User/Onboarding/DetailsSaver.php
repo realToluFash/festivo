@@ -57,6 +57,8 @@ final readonly class DetailsSaver
         $trimmed = Str\trim($name);
         $violations = $this->accountName->violations($trimmed);
         $phone = null;
+        // Before founding, which records who accepted the Terms by the name this screen saves (sc-154600).
+        $user->setName($trimmed);
 
         $needsOrganisation = $this->accountCompleteness->needsOrganisation($user);
         $asking = $needsOrganisation ? $askToJoin : null;
@@ -95,7 +97,6 @@ final readonly class DetailsSaver
         }
 
         $texted = $this->primaryPhoneSetter->set($user, $phone);
-        $user->setName($trimmed);
         $user->markDetailsSaved();
         $this->entityManager->flush();
 

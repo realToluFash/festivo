@@ -36,7 +36,6 @@ use App\Entity\Membership;
 use App\Entity\MembershipTransition;
 use App\Entity\NotificationItem;
 use App\Entity\NotificationPreference;
-use App\Entity\Organisation;
 use App\Entity\OrganisationExport;
 use App\Entity\OwnerClaim;
 use App\Entity\Passkey;
@@ -153,7 +152,6 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         MembershipTransition::class . '::membership' => self::HISTORY,
         NotificationItem::class . '::user' => self::ACCOUNT,
         NotificationPreference::class . '::user' => self::ACCOUNT,
-        Organisation::class . '::termsAcceptedBy' => self::HISTORY,
         OrganisationExport::class . '::askedBy' => self::REQUEST,
         OwnerClaim::class . '::claimant' => self::REQUEST,
         OwnerClaim::class . '::stoppedBy' => self::HISTORY,

@@ -135,6 +135,19 @@ who need help most are the ones who deleted something an hour before an event.
 
 Hard deletion happens on a schedule after the window, or on an explicit erasure request.
 
+### What outlives a purge
+
+**Who accepted Soirely's Terms for an organisation** (sc-154600), in `terms_acceptances`:
+the account's id, its name and its primary email address, or its primary phone number in
+E.164 when it has no email address, as they were when taken (`taken_at`); when it accepted,
+and which Terms. It holds ids and no foreign key, so it outlives the account. The purge of
+the organisation writes the organisation's name and the date on it, through
+`PurgedRecordKeeperInterface`, and the first purge six years after that removes it
+(Limitation Act 1980 s. 5). An organisation still in use keeps its record.
+
+No endpoint returns the contact. To answer a person's access request, look for it as it
+was taken: `SELECT * FROM terms_acceptances WHERE email_address = '…'`, or `phone_number`.
+
 ## Audit
 
 One call, through `Auditor::record()`. It picks up the request's correlation id and IP
