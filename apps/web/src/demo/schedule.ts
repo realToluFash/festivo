@@ -376,6 +376,26 @@ export function placeOf(one: Item): string {
   return one.place ?? MAIN;
 }
 
+/** The id of a place's table heading. */
+export const placeHeadingId = (place: string): string =>
+  `ro-place-${place.replace(/\W+/g, '-').toLowerCase()}`;
+
+/** sc-3894, #154583: the moved item deleted under an open Move. Move keeps its title, and its way out lands on the item that followed it on its track, else the one before it, else the track's heading. */
+export function goneOf(
+  items: readonly Item[],
+  one: Item,
+  marks: Readonly<Record<string, Mark>> = {},
+): { title: string; back: string } {
+  const track = trackOf(items, one, marks);
+  const at = track.findIndex((slot) => slot.id === one.id);
+  const near = track[at + 1] ?? track[at - 1];
+
+  return {
+    title: one.title,
+    back: near == null ? placeHeadingId(placeOf(one)) : `ro-open-${near.id}`,
+  };
+}
+
 /** Items that start together keep the order they are kept in, which a move sets (pm, 12 Dec). */
 const byStart = (a: Item, b: Item): number =>
   a.starts === b.starts ? 0 : a.starts < b.starts ? -1 : 1;
@@ -757,7 +777,9 @@ export interface ScheduleStart {
   notDismissed: NotDismissed[];
   failsNext: DismissFailure[];
   /** sc-3894: the item whose Move is open, and the place chosen; `stale` once a 412, a 409 or a live update has come back; `offline` once a press never reached the API. */
-  moving: { id: string; place: Place | null; stale: boolean; offline?: boolean } | null;
+  moving: MoveOpen | null;
+  /** The moved item deleted by someone else: the next Move press gets the 412 without it. */
+  deletedNext: boolean;
   /** The schedule as someone else left it: the next Move press gets the 412 and this list. */
   staleNext: Item[] | null;
   /** The night as someone else left it: the next Move press gets the 409 `item_started` or `place_not_offered`. */
@@ -769,6 +791,15 @@ export interface ScheduleStart {
   changedSince: { title: string; deleted: boolean } | null;
   undoOffline: boolean;
   marks: Readonly<Record<string, Mark>>;
+}
+
+/** sc-3894: an open Move. `gone` once the moved item itself was deleted under it (#154583). */
+export interface MoveOpen {
+  id: string;
+  place: Place | null;
+  stale: boolean;
+  offline?: boolean;
+  gone?: { title: string; back: string };
 }
 
 /** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
@@ -817,6 +848,7 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     notDismissed: [],
     failsNext: [],
     moving: null,
+    deletedNext: false,
     staleNext: null,
     marksNext: null,
     offlineNext: false,
@@ -1267,6 +1299,27 @@ const STATES = {
       marks: { entrance: 'done', speeches: 'running' },
       moving: { id: 'dinner', place: null, stale: true },
     }),
+  moveDeletedNext: () =>
+    start({
+      name: 'Dinner After Speeches, someone deletes Dinner first: press Move for the 412',
+      moving: { id: 'dinner', place: after('speeches', 'Speeches'), stale: false },
+      deletedNext: true,
+    }),
+  moveDeleted: () => {
+    const items = sampleItems();
+    const dinner = items.find((one) => one.id === 'dinner');
+
+    return start({
+      name: 'Dinner deleted under its Move: the amber line and Cancel · Esc only',
+      items: items.filter((one) => one.id !== 'dinner'),
+      moving: {
+        id: 'dinner',
+        place: null,
+        stale: true,
+        ...(dinner == null ? {} : { gone: goneOf(items, dinner) }),
+      },
+    });
+  },
   moveOfflineNext: () =>
     start({
       name: 'Dinner After Speeches, the connection drops: press Move for the line, again to move',
@@ -1443,6 +1496,8 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'moveGoneNext',
           'moveGone',
           'moveNoneLeft',
+          'moveDeletedNext',
+          'moveDeleted',
           'moveOfflineNext',
           'moveOffline',
           'moveNoTimes',

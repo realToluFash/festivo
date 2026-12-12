@@ -57,6 +57,8 @@ import {
   afterChange,
   cakeLonger,
   danceStarted,
+  goneOn,
+  withoutItem,
   dismiss,
   fitsDay,
   headerWords,
@@ -131,6 +133,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [chosen, setChosen] = useState<string | null>(first.chosen);
   const [moving, setMoving] = useState(first.moving);
   const [staleNext, setStaleNext] = useState(first.staleNext);
+  const [deletedNext, setDeletedNext] = useState(first.deletedNext);
   const [goneNext, setGoneNext] = useState(first.goneNext);
   const [offlineNext, setOfflineNext] = useState(first.offlineNext);
   const [undoOffline, setUndoOffline] = useState(first.undoOffline);
@@ -163,7 +166,10 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const track = tracks.find((one) => one.id === trackId) ?? tracks[0];
   const view = track == null ? null : trackView(night, track, locale);
   const chosenRow = view?.later.find((row) => row.item.id === chosen) ?? null;
-  const sheetShown = useModalOpen(kind !== 'tabletLandscape' && chosenRow != null);
+  const gone = chosenRow == null ? (moving?.gone ?? null) : null;
+  const sheetShown = useModalOpen(
+    kind !== 'tabletLandscape' && (chosenRow != null || gone != null),
+  );
   const rows = useRef(new Map<string, ViewInstance>());
   const [back, setBack] = useState<{ id: string } | null>(null);
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
@@ -188,6 +194,12 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     setMoving(null);
   };
   const close = () => {
+    if (moving?.gone != null) {
+      if (moving.gone.back != null) setBack({ id: moving.gone.back });
+      setChosen(null);
+      setMoving(null);
+      return;
+    }
     if (chosen != null) setBack({ id: chosen });
     setChosen(null);
     setMoving(null);
@@ -196,21 +208,29 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const slots = track == null ? [] : slotsOf(track);
   const places = chosen == null ? [] : placesFor(slots, chosen);
   const moveStep: MoveStep | null =
-    moving == null || chosen == null || track == null
-      ? null
-      : moving.place == null
-        ? { kind: 'places', changed: moving.changed }
-        : withOffline(
-            choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
-            moving.offline,
-          );
-  const leaveMove = () => setMoving(null);
+    moving?.gone != null
+      ? { kind: 'deleted', title: moving.gone.title }
+      : moving == null || chosen == null || track == null
+        ? null
+        : moving.place == null
+          ? { kind: 'places', changed: moving.changed }
+          : withOffline(
+              choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
+              moving.offline,
+            );
+  const leaveMove = () => (moving?.gone != null ? close() : setMoving(null));
   const backOut = () => (moveStep == null ? close() : leaveMove());
   const applyMove = () => {
     if (moving == null || chosen == null || moveStep?.kind !== 'changes') return;
     if (offlineNext) {
       setOfflineNext(false);
       setMoving({ ...moving, offline: true });
+      return;
+    }
+    if (deletedNext && track != null) {
+      setDeletedNext(false);
+      setNight({ ...night, tracks: withoutItem(night.tracks, chosen) });
+      setMoving({ ...moving, place: null, gone: goneOn(track, chosen) });
       return;
     }
     if (staleNext || goneNext) {
@@ -462,16 +482,20 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
             </DemoOnly>
           )}
         </ScrollView>
-        {kind === 'tabletLandscape' && chosenRow != null && (
+        {kind === 'tabletLandscape' && (chosenRow != null || gone != null) && (
           <View style={[styles.docked, { paddingBottom: insets.bottom }]}>
-            <Chosen
-              row={chosenRow}
-              view={view}
-              manage={night.manage}
-              move={move}
-              onClose={close}
-              acts={acts}
-            />
+            {chosenRow != null ? (
+              <Chosen
+                row={chosenRow}
+                view={view}
+                manage={night.manage}
+                move={move}
+                onClose={close}
+                acts={acts}
+              />
+            ) : (
+              gone != null && <Deleted title={gone.title} move={move} onClose={close} />
+            )}
           </View>
         )}
       </View>
@@ -497,21 +521,25 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
               accessibilityElementsHidden
               importantForAccessibility="no"
             />
-            {chosenRow != null && (
+            {(chosenRow != null || gone != null) && (
               <View
                 style={[
                   phone ? styles.sheet : styles.dialog,
                   phone && { paddingBottom: insets.bottom + tokens.spaceXl },
                 ]}
               >
-                <Chosen
-                  row={chosenRow}
-                  view={view}
-                  manage={night.manage}
-                  move={move}
-                  onClose={close}
-                  acts={acts}
-                />
+                {chosenRow != null ? (
+                  <Chosen
+                    row={chosenRow}
+                    view={view}
+                    manage={night.manage}
+                    move={move}
+                    onClose={close}
+                    acts={acts}
+                  />
+                ) : (
+                  gone != null && <Deleted title={gone.title} move={move} onClose={close} />
+                )}
               </View>
             )}
           </View>
@@ -1113,6 +1141,33 @@ function Chosen({
           outlined
         />
       )}
+    </Panel>
+  );
+}
+
+/** A Move whose item was deleted under it (#154583): Move's own title, the line, and Leave it. */
+function Deleted({
+  title,
+  move,
+  onClose,
+}: {
+  title: string;
+  move: ChosenMove;
+  onClose: () => void;
+}) {
+  if (move.step == null) return null;
+
+  return (
+    <Panel title={`${NW.move}: ${title}`} onClose={onClose}>
+      <MoveSheet
+        title={title}
+        places={[]}
+        step={move.step}
+        time={move.time}
+        onPlace={move.onPlace}
+        onMove={move.onMove}
+        onLeave={move.onLeave}
+      />
     </Panel>
   );
 }

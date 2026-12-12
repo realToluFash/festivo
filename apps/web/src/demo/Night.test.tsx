@@ -173,6 +173,37 @@ describe('Move on the night at a desk (sc-3894)', () => {
     expect(screen.getByRole('button', { name: 'Leave it' })).toBeDefined();
   });
 
+  it(
+    'keeps Move open with the amber line when its item was deleted, and leaves to the next row',
+    SLOW,
+    async () => {
+      await open('move_deleted_next');
+      fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+      const line = screen.getByRole('alert');
+      expect(line.textContent).toBe(
+        'Cake cutting was deleted after Move was opened. Nothing was moved.',
+      );
+      expect(screen.getByRole('heading', { level: 2, name: 'Move: Cake cutting' })).toBeDefined();
+      await waitFor(() => expect(document.activeElement).toBe(line));
+      expect(screen.queryByRole('button', { name: 'Move' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Leave it' }));
+      await waitFor(() => {
+        expect(document.activeElement?.classList.contains('nt-later-row')).toBe(true);
+        expect(document.activeElement?.textContent).toContain('The band’s first set');
+      });
+      expect(screen.queryByText(/was deleted after Move/)).toBeNull();
+    },
+  );
+
+  it('opens on the deleted item’s line, with Leave it only', SLOW, async () => {
+    await open('move_deleted');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Cake cutting was deleted after Move was opened. Nothing was moved.',
+    );
+    expect(screen.getByRole('button', { name: 'Leave it' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'To the end' })).toBeNull();
+  });
+
   it('keeps the list when Move never reaches the API', SLOW, async () => {
     await open('move_offline_next');
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));
