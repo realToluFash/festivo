@@ -18,7 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Linking, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Keyboard, Linking, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -699,6 +699,8 @@ function Codes({
     phoneCode: useRef<CodeBoxesHandle>(null),
   };
   const [errors, setErrors] = useState<Partial<Record<RecoveryField, string>>>({});
+  // The first wrong code's line, new with each refusal: with the keys up its AboveKeyboardView brings it, and that moves nothing with them down.
+  const [refused, setRefused] = useState<{ field: RecoveryField } | null>(null);
   const [asking, setAsking] = useState(false);
   // New with each tap that fails, or that finds the codes spent, so the same words are read out again.
   const [failed, setFailed] = useState<object | null>(null);
@@ -812,7 +814,10 @@ function Codes({
       if (marked != null) {
         setErrors(Object.fromEntries(marked.map((field) => [field, wrong[field]])));
         for (const field of marked) boxes[field].current?.refuse();
-        if (marked[0] != null) boxes[marked[0]].current?.focusRefused();
+        if (marked[0] != null) {
+          setRefused(Keyboard.isVisible() ? null : { field: marked[0] });
+          boxes[marked[0]].current?.focusRefused();
+        }
         return;
       }
 
@@ -979,7 +984,11 @@ function Codes({
                     autoFocus={index === 0}
                     testID={`lostTwoFactor.${field}`}
                   />
-                  {errors[field] != null && <Says words={errors[field]} />}
+                  {errors[field] != null && (
+                    <AnswerInView answer={refused?.field === field ? refused : null}>
+                      <Says words={errors[field]} />
+                    </AnswerInView>
+                  )}
                   <SentLine
                     words={
                       field === 'emailCode'
