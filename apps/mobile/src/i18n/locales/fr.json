@@ -4625,11 +4625,11 @@
         "confirmAsk_other": "Demander à {{count, number}} invités à leur table ?",
         "confirmAskLater": "Demander à table aux invités à venir ?",
         "stayAsked": "Les invités déjà questionnés à table ne changent pas",
-        "askCount_one": "{{chosen, number}} sur {{count, number}} invité a choisi à table",
-        "askCount_other": "{{chosen, number}} sur {{count, number}} invités ont choisi à table",
+        "askCount_one": "Choix à table : {{chosen, number}} sur {{count, number}}",
+        "askCount_other": "Choix à table : {{chosen, number}} sur {{count, number}}",
         "saidAsking": "{{name}} : demande à table.",
         "confirmAsk_many": "Demander à {{count, number}} d’invités à leur table ?",
-        "askCount_many": "{{chosen, number}} sur {{count, number}} d’invités ont choisi à table"
+        "askCount_many": "Choix à table : {{chosen, number}} sur {{count, number}}"
       }
     },
     "queue": {
@@ -4793,11 +4793,11 @@
       "openTitle": "{{table}} : demander à table",
       "ranOut": "{{item}} épuisé",
       "intro": "Dans l’ordre des places. Un appui enregistre la réponse de l’invité.",
-      "now": "Désormais",
+      "now": "Son choix",
       "none": "Aucune question en cours.",
       "available": "{{item}} est de nouveau disponible",
       "dishing": "{{name}} : l’assiette est déjà en dressage, la réponse ne peut plus changer. Rien n’a changé.",
-      "said": "{{name}}: {{choice}}",
+      "said": "{{name}} : {{choice}}",
       "change": "Modifier",
       "changeSaid": "Modifier la réponse de {{name}}",
       "cancel": "Annuler",

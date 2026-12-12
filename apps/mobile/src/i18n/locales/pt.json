@@ -4625,11 +4625,11 @@
         "confirmAsk_other": "Perguntar à mesa a {{count, number}} convidados?",
         "confirmAskLater": "Perguntar à mesa aos convidados que vierem depois?",
         "stayAsked": "Os convidados já questionados à mesa não mudam",
-        "askCount_one": "{{chosen, number}} de {{count, number}} convidado já escolheu à mesa",
-        "askCount_other": "{{chosen, number}} de {{count, number}} convidados já escolheram à mesa",
+        "askCount_one": "Escolhas à mesa: {{chosen, number}} de {{count, number}}",
+        "askCount_other": "Escolhas à mesa: {{chosen, number}} de {{count, number}}",
         "saidAsking": "{{name}}: a perguntar à mesa.",
         "confirmAsk_many": "Perguntar à mesa a {{count, number}} de convidados?",
-        "askCount_many": "{{chosen, number}} de {{count, number}} de convidados já escolheram à mesa"
+        "askCount_many": "Escolhas à mesa: {{chosen, number}} de {{count, number}}"
       }
     },
     "queue": {
