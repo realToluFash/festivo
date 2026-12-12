@@ -78,7 +78,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /const to = pastPlanEnd\(drawnStops\(\), from\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
     );
     expect(source).toMatch(
-      /ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}\s*onBlur=\{\(\) => setFocusedStop\(null\)\}\s*focusable=\{endOpen\}/u,
+      /ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}\s*onBlur=\{\(\) => setFocusedStop\(null\)\}\s*focusable=\{endOpen\}\s*accessible=\{endOpen\}/u,
     );
     expect(source).toMatch(/const endOpen = planEndOpen\(stops, focusedStop\);/u);
     expect(source).toMatch(

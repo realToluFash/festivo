@@ -546,6 +546,7 @@ function Room({
       onFocus={planEndFocused}
       onBlur={() => setFocusedStop(null)}
       focusable={endOpen}
+      accessible={endOpen}
       importantForAccessibility="no-hide-descendants"
       style={styles.planEnd}
       testID="room.plan.end"
