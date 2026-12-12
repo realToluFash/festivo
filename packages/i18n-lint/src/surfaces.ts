@@ -108,6 +108,7 @@ export const SMS_BODIES: readonly string[] = [
   '*.sms*',
   '*_text.*',
   'cue_texts.text*',
+  'cue_texts.later',
   'verification.text',
 ];
 
