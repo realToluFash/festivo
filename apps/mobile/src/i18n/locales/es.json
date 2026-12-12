@@ -7196,6 +7196,6 @@
     "offline": "No tiene conexión. Se ha conservado su pregunta.",
     "full": "Esta conversación está llena. Empiece de nuevo para preguntar más.",
     "startAgain": "Empezar de nuevo",
-    "draftingOff": "Drafting is off until {{date}}, or sooner if credits are added."
+    "draftingOff": "La redacción está desactivada hasta el {{date}}, o antes si se añaden créditos."
   }
 }
