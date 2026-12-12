@@ -57,8 +57,6 @@ final readonly class DetailsSaver
         $trimmed = Str\trim($name);
         $violations = $this->accountName->violations($trimmed);
         $phone = null;
-        // Before founding, which records who accepted the Terms by the name this screen saves (sc-154600).
-        $user->setName($trimmed);
 
         $needsOrganisation = $this->accountCompleteness->needsOrganisation($user);
         $asking = $needsOrganisation ? $askToJoin : null;
@@ -68,7 +66,7 @@ final readonly class DetailsSaver
 
         if ($needsOrganisation && null === $asking && !$foundsNone) {
             try {
-                $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '', $termsAccepted);
+                $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '', $termsAccepted, $trimmed);
             } catch (ApiException $e) {
                 // Only the fields this screen has: currency and timezone are derived, so nobody could fix them here.
                 $shown = Vec\filter(Vec\map($e->violations, self::onThisScreen(...)), static fn (array $v): bool => Iter\contains(self::SCREEN_FIELDS, $v['propertyPath']));
@@ -97,6 +95,7 @@ final readonly class DetailsSaver
         }
 
         $texted = $this->primaryPhoneSetter->set($user, $phone);
+        $user->setName($trimmed);
         $user->markDetailsSaved();
         $this->entityManager->flush();
 

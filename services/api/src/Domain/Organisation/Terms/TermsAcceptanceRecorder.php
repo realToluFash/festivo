@@ -22,7 +22,7 @@ final readonly class TermsAcceptanceRecorder
     }
 
     /** @param ?string $termsAccepted the effective date of the Terms the screen showed */
-    public function record(Organisation $organisation, User $by, ?string $termsAccepted): void
+    public function record(Organisation $organisation, User $by, string $name, ?string $termsAccepted): void
     {
         $effectiveOn = $this->termsInForce->effectiveOn;
 
@@ -37,7 +37,7 @@ final readonly class TermsAcceptanceRecorder
             $this->clock->now()->setTimezone(new DateTimeZone('UTC')),
             $effectiveOn,
             $by->getId(),
-            $by->getName(),
+            $name,
             $emailAddress,
             null === $emailAddress ? $by->getPrimaryPhoneNumber()?->getNumber() : null,
         ));

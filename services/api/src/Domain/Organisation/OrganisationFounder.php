@@ -38,8 +38,9 @@ final readonly class OrganisationFounder
      * Currency follows the country, the timezone is the device's, the contact address is the owner's.
      *
      * @param ?string $termsAccepted the effective date of the Terms the screen showed over the button pressed
+     * @param ?string $acceptedAs    the name the same screen is saving, not yet on the account: a refusal here may flush
      */
-    public function found(User $owner, string $name, string $countryCode, string $timezone, ?string $termsAccepted = null): Organisation
+    public function found(User $owner, string $name, string $countryCode, string $timezone, ?string $termsAccepted = null, ?string $acceptedAs = null): Organisation
     {
         $this->managedAccounts->refuseUnlessHome($owner, null, 'create');
 
@@ -66,7 +67,7 @@ final readonly class OrganisationFounder
             $fields['locale'],
         );
         $this->entityManager->persist($organisation);
-        $this->termsAcceptanceRecorder->record($organisation, $owner, $termsAccepted);
+        $this->termsAcceptanceRecorder->record($organisation, $owner, $acceptedAs ?? $owner->getName(), $termsAccepted);
         $roles = Vec\map(SeededRole::cases(), static fn (SeededRole $seeded): Role => new Role($organisation, $seeded));
 
         foreach ($roles as $role) {
