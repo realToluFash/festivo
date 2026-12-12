@@ -148,17 +148,18 @@ export function DraftCard({ draft }: { draft: DraftMessage }) {
       <View style={[styles.card, styles.leftOut]} testID="draft.leftOut">
         <View style={styles.leftLine}>
           <Glyph name="alert" size={18} ink={tokens.colorBroken} weight={2.2} />
-          <Text
-            size={BODY}
-            weight="medium"
-            style={[styles.line, styles.ink, styles.grow]}
+          <View
+            style={styles.grow}
+            accessible
             accessibilityLabel={`${DM.leftOut} ${DM.reasons[left ?? 'incomplete']}`}
           >
-            <Text size={BODY} weight="semibold">
+            <Text size={BODY} weight="semibold" style={[styles.line, styles.ink]}>
               {DM.leftOut}
             </Text>
-            {` ${DM.reasons[left ?? 'incomplete']}`}
-          </Text>
+            <Text size={BODY} weight="medium" style={[styles.line, styles.ink]}>
+              {DM.reasons[left ?? 'incomplete']}
+            </Text>
+          </View>
         </View>
         <View style={styles.start}>
           <Pill
