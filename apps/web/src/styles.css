@@ -364,7 +364,7 @@ span {
     grid-template-rows: 1fr;
   }
 
-  /* Positioned, so a hidden live region below the fold is held inside the card's scroll and does not make the window scroll too, taking a second scrollbar's width from the page (sc-157847). */
+  /* Positioned, so the page's hidden live regions stay inside the card's scroll and the window never scrolls beside it (sc-157847). */
   .shell-content.is-card {
     position: relative;
     box-sizing: border-box;
