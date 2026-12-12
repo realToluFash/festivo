@@ -2021,6 +2021,19 @@ describe('Move on the Schedule (sc-3894)', () => {
         'Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.',
       );
     });
+
+    it('says no place is left, on the amber line, when the hub takes the last place away', async () => {
+      await toTheEnd({ 'POST /api/events/ev_1/schedule/subscriptions': hub });
+      await waitFor(() => expect(scheduled()).toHaveLength(1));
+      scheduled()[0]!.publish(
+        schedule([WELCOME, DINNER, DANCE, { ...SPEECHES, startedAt: at('21:30'), version: 2 }]),
+      );
+
+      expect(within(dialog()).getByRole('alert').textContent).toBe(
+        'Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.',
+      );
+      expect(within(dialog()).getByText('No place is left for it now.')).toBeDefined();
+    });
   });
 
   it('on a 412, says nothing was moved and lists what moves now', async () => {

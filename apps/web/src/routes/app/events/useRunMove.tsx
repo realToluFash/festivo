@@ -12,6 +12,7 @@ import {
   moveRequest,
   moveSeen,
   moveStepOf,
+  moveUpdated,
   refusedChanges,
 } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
@@ -62,12 +63,10 @@ export function useRunMove({
     openNow.current = moving;
   }, [moving]);
   const shown = pressed != null && pressed.moving === moving ? pressed.on : schedule;
-  const step = moving == null ? null : moveStepOf(shown, moving);
-  const seen = moving == null ? '' : moveSeen(shown.items, moving.id);
+  const updated = moving == null ? null : moveUpdated(shown, moving);
 
-  if (moving != null && step == null) setMoving(null);
-  else if (moving != null && moving.seen !== seen)
-    setMoving({ ...moving, seen, stale: true, offline: false });
+  if (updated !== moving) setMoving(updated);
+  const step = updated == null ? null : moveStepOf(shown, updated);
 
   function open(item: ScheduleItem, place: MovePlace | null) {
     setMoving(moveOpened(schedule.items, item.id, place));

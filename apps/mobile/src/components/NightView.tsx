@@ -13,6 +13,7 @@ import {
   moveRequest,
   moveSeen,
   moveStepOf,
+  moveUpdated,
   nightDayOf,
   nightTracks,
   nightView,
@@ -464,14 +465,16 @@ function Shown({
   useOpenSheet(sheetOpen, close);
   const say = (words: string) => setSaid((was) => ({ words, count: (was?.count ?? 0) + 1 }));
   const moveShown = movePressed != null && movePressed.moving === moving ? movePressed.on : shown;
-  const moveStep =
+  const moveUpdate =
     moveShown == null || moving == null || moving.id !== chosen
-      ? null
-      : moveStepOf(moveShown, moving);
-  const seen = moveShown == null || moving == null ? '' : moveSeen(moveShown.items, moving.id);
+      ? moving
+      : moveUpdated(moveShown, moving);
 
-  if (moving != null && moveStep != null && moving.seen !== seen)
-    setMoving({ ...moving, seen, stale: true, offline: false });
+  if (moveUpdate !== moving) setMoving(moveUpdate);
+  const moveStep =
+    moveShown == null || moveUpdate == null || moveUpdate.id !== chosen
+      ? null
+      : moveStepOf(moveShown, moveUpdate);
   const backOut = () => (moveStep == null ? close() : setMoving(null));
   const applyMove = () => {
     if (shown == null || moving?.place == null || moveStep?.kind !== 'changes' || moveBusy) return;

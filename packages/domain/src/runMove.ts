@@ -252,6 +252,15 @@ export function refusedChanges(
   }));
 }
 
+/** The open Move once the schedule it shows has changed: marked stale before anything closes it, so a track that lost the last place says so. */
+export function moveUpdated(schedule: Schedule, moving: MoveOpen): MoveOpen | null {
+  const seen = moveSeen(schedule.items, moving.id);
+
+  if (moving.seen !== seen) return { ...moving, seen, stale: true, offline: false };
+
+  return moveStepOf(schedule, moving) == null ? null : moving;
+}
+
 /** What the open Move shows from the schedule as it stands; null once the item is gone, or has no place left with nothing changed to say so. A chosen place no longer offered goes back to the places. */
 export function moveStepOf(schedule: Schedule, moving: MoveOpen): MoveStep | null {
   const items = schedule.items;

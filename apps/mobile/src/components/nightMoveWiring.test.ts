@@ -42,18 +42,20 @@ describe('Move on the night (sc-3894)', () => {
     expect(sheet).toMatch(/step\.changed \?[\s\S]*t\('night\.movePlacesChanged'\)/u);
   });
 
-  it('marks what shows stale when a live update changes its track', () => {
+  it('marks what shows stale when a live update changes its track, before anything closes it', () => {
     expect(view).toMatch(
-      /moving\.seen !== seen\)\s*setMoving\(\{ \.\.\.moving, seen, stale: true, offline: false \}\)/u,
+      /: moveUpdated\(moveShown, moving\);\s*if \(moveUpdate !== moving\) setMoving\(moveUpdate\);/u,
     );
+    expect(view).toMatch(/: moveStepOf\(moveShown, moveUpdate\);/u);
+    expect(view).not.toMatch(/moveStep != null && moving\.seen/u);
   });
 
   it('keeps the step pressed, from the schedule it was pressed on, until Move’s answer, so the host’s own move is not marked stale', () => {
     expect(view).toMatch(
       /const moveShown = movePressed != null && movePressed\.moving === moving \? movePressed\.on : shown;/u,
     );
-    expect(view).toMatch(/moveStepOf\(moveShown, moving\)/u);
-    expect(view).toMatch(/moveSeen\(moveShown\.items, moving\.id\)/u);
+    expect(view).toMatch(/moveUpdated\(moveShown, moving\)/u);
+    expect(view).toMatch(/moveStepOf\(moveShown, moveUpdate\)/u);
     expect(view).toMatch(
       /setMovePressed\(\{ moving: was, on: shown \}\);\s*void api\.moveScheduleItem/u,
     );

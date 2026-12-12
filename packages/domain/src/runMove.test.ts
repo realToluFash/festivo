@@ -5,7 +5,10 @@ import {
   moveChanges,
   movePlaces,
   moveRequest,
+  moveOpened,
+  moveStepOf,
   moveTrack,
+  moveUpdated,
   movedOutside,
   offeredPlace,
   placeAmongTies,
@@ -210,6 +213,41 @@ describe('Move on the run of show (sc-3894)', () => {
     ).toEqual({
       place: { to: 'after', after: 'Dinner' },
       seen: ['Dinner', 'Speeches', 'First dance', 'Cake'].map((id) => ({ id, version: 1 })),
+    });
+  });
+
+  describe('an open Move when the schedule changes under it', () => {
+    const on = (items: ScheduleItem[]): Schedule => ({
+      timeZone: 'Africa/Lagos',
+      earliest: '2027-03-06T04:00:00+01:00',
+      latest: '2027-03-07T05:00:00+01:00',
+      itemsMaximum: 200,
+      items,
+    });
+    const open = moveOpened(evening(), 'Dinner', { kind: 'end' });
+
+    it('stays as it is while its track has not changed', () => {
+      expect(moveUpdated(on(evening()), open)).toBe(open);
+    });
+
+    it('is marked stale, not closed, when a start takes its last place away', () => {
+      const now = on(evening({ Cake: { startedAt: '2027-03-06T20:45:00+01:00', version: 2 } }));
+      const updated = moveUpdated(now, open);
+
+      expect(updated).toMatchObject({ id: 'Dinner', stale: true, offline: false });
+      expect(updated == null ? null : moveStepOf(now, updated)).toEqual({
+        kind: 'places',
+        places: [],
+        changed: true,
+      });
+    });
+
+    it('closes once its item is gone and the change is already marked', () => {
+      const now = on(evening().slice(1));
+      const marked = moveUpdated(now, open);
+
+      expect(marked?.stale).toBe(true);
+      expect(marked == null ? 'closed' : moveUpdated(now, marked)).toBeNull();
     });
   });
 });
