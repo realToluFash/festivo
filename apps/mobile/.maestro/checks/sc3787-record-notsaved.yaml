@@ -44,4 +44,10 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: '{{t:guestList.notSaved}}'
     timeout: 60000
+- assertVisible:
+    id: 'guest.record.coming'
+    checked: true
+- assertVisible:
+    id: 'guest.record.how.phone'
+    checked: true
 - takeScreenshot: not-saved
