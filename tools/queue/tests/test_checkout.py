@@ -193,7 +193,10 @@ class Prepare(unittest.TestCase):
         with mock.patch.object(checkout.subprocess, "Popen", return_value=child), \
                 mock.patch.object(checkout.os, "killpg"):
             note = checkout.install_packages(self.role, "lead")
-        child.wait.assert_not_called()
+        calls = [call[0] for call in child.method_calls]
+        self.assertEqual(set(calls), {"communicate", "stdout.close", "stderr.close"})
+        waits = [call.kwargs.get("timeout") for call in child.communicate.call_args_list]
+        self.assertNotIn(None, waits)
         self.assertIn("did not finish", note)
 
     def test_a_further_worker_gets_a_worktree_of_the_role_s_checkout_once(self):
