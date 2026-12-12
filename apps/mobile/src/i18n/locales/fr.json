@@ -6685,7 +6685,7 @@
       "deleted": "Cette disposition a été supprimée. Choisissez-en une autre.",
       "failed": "Impossible de charger les dispositions de votre organisation.",
       "notStarted": "Le plan n’a pas été créé. Réessayez.",
-      "conflict": "Cet événement a déjà un plan : une disposition ne peut en créer qu’un vide. Pour recommencer, supprimez le plan dans les Paramètres de la salle.",
+      "conflict": "Cet événement a déjà un plan : une disposition ne peut en créer qu’un vide. Pour recommencer, supprimez le plan dans les Paramètres de la salle.",
       "chooseToSee": "Choisissez une disposition pour voir sa salle.",
       "used": "Le plan est prêt, repris de {{name}}. Personne n’est encore placé.",
       "size": "{{width}} × {{roomLength}}",
