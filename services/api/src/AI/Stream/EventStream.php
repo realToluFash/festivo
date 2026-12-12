@@ -7,15 +7,23 @@ namespace App\AI\Stream;
 use App\AI\Exception\TurnStopped;
 use App\AI\Interfaces\AskerConnectionInterface;
 use App\AI\Interfaces\FragmentWriterInterface;
+use Closure;
+use Psl\Dict;
 use Psl\Json;
+use Psl\Regex;
 
 /** One turn as server-sent events: `text` fragments, then `proposal`, `looked_at`, `usage` and `done`, or `error` (sc-3988). */
 final class EventStream implements FragmentWriterInterface
 {
     private string $written = '';
 
+    /** @var array<string, true> */
+    private array $named = [];
+
+    /** @param Closure(string): array<string, array{guestId: string, name: string}>|null $names each guest reference in the text so far that resolves for the asker */
     public function __construct(
         private readonly AskerConnectionInterface $connection,
+        private readonly ?Closure $names = null,
     ) {
     }
 
@@ -27,8 +35,8 @@ final class EventStream implements FragmentWriterInterface
             return;
         }
 
-        $this->event('text', ['text' => $fragment]);
         $this->written .= $fragment;
+        $this->event('text', ['text' => $fragment, 'references' => (object) $this->newNames()]);
         $this->stopIfClosed();
     }
 
@@ -57,6 +65,19 @@ final class EventStream implements FragmentWriterInterface
     public function isClosed(): bool
     {
         return $this->connection->isClosed();
+    }
+
+    /** @return array<string, array{guestId: string, name: string}> a reference is named once, and not while the text may still be adding to it */
+    private function newNames(): array
+    {
+        if (null === $this->names) {
+            return [];
+        }
+
+        $fresh = Dict\filter_keys(($this->names)(Regex\replace($this->written, '/[\p{L}\p{N}_]+$/u', '')), fn (string $reference): bool => !isset($this->named[$reference]));
+        $this->named += Dict\map($fresh, static fn (): bool => true);
+
+        return $fresh;
     }
 
     private function stopIfClosed(): void

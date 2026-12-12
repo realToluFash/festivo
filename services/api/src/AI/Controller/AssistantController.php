@@ -182,7 +182,7 @@ final class AssistantController
 
         return new StreamedResponse(function () use ($request, $ask, $prompt, $lookedAt, $references, $readable, $user): void {
             \ignore_user_abort(true);
-            $stream = new EventStream($this->connection);
+            $stream = new EventStream($this->connection, fn (string $written): array => $this->namesFor(Answer::text($written), $ask, $references, $readable, false));
             $attempted = $this->contextAssistant->answer($ask, $stream);
 
             try {
@@ -302,7 +302,7 @@ final class AssistantController
      *
      * @return array<string, array{guestId: string, name: string}>
      */
-    private function namesFor(Answer $answer, Ask $ask, ReferenceBook $references, array $readable): array
+    private function namesFor(Answer $answer, Ask $ask, ReferenceBook $references, array $readable, bool $logged = true): array
     {
         $said = [...self::referencesIn($answer->text ?? '', true), ...null === $answer->toolCall ? [] : self::referencesInArgs($answer->toolCall->args)];
         $names = [];
@@ -315,7 +315,7 @@ final class AssistantController
             $guestId = $references->guestOf($reference);
 
             if (null === $guestId) {
-                if ($meant) {
+                if ($meant && $logged) {
                     $this->logger->error('The assistant named a guest reference its conversation never issued: {reference} in {sessionId}', [
                         'reference' => $reference,
                         'sessionId' => $ask->sessionId ?? '(none)',
