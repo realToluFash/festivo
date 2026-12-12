@@ -286,7 +286,14 @@ final class OnboardingGateTest extends ApiTestCase
         $this->verify($user);
         $this->signIn($user);
 
-        $body = $this->call('PATCH', '/api/auth/complete-profile', ['name' => 'Folake Adeyemi', 'organisationName' => 'Ìrè Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $body = $this->call('PATCH', '/api/auth/complete-profile', [
+            'name' => 'Folake Adeyemi',
+            'organisationName' => 'Ìrè Events',
+            'countryCode' => 'NG',
+            'timezone' => 'Africa/Lagos',
+            'phoneCountryCode' => 'NG',
+            'phoneNumber' => '0803 555 0142',
+        ]);
 
         self::assertSame(422, $this->client->getResponse()->getStatusCode());
         $violations = Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']);
@@ -296,6 +303,27 @@ final class OnboardingGateTest extends ApiTestCase
         self::service(EntityManagerInterface::class)->clear();
         self::assertSame([], self::service(MembershipRepository::class)->findActiveFor($user));
         self::assertNotSame('Folake Adeyemi', Type\instance_of(User::class)->coerce(self::em()->find(User::class, $user->getId()))->getName());
+        self::assertSame(0, self::service(PhoneNumberRepository::class)->count([]), 'the mobile number is not saved either');
+        self::assertSame([], $this->texts());
+    }
+
+    #[Test]
+    public function nigeriaIsRefusedInTheLanguageTheAccountAsksIn(): void
+    {
+        $user = $this->registered('lagos-fr@example.com');
+        $this->verify($user);
+        $this->signIn($user);
+
+        $body = $this->call(
+            'PATCH',
+            '/api/auth/complete-profile',
+            ['name' => 'Folake Adeyemi', 'organisationName' => 'Ìrè Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos'],
+            ['HTTP_ACCEPT_LANGUAGE' => 'fr'],
+        );
+
+        self::assertSame(422, $this->client->getResponse()->getStatusCode());
+        $violations = Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']);
+        self::assertSame('Soirely n’est pas disponible au Nigéria.', $violations[0]['message']);
     }
 
     /** An invited account joins the inviting organisation, so it is not asked for one. */
@@ -475,15 +503,16 @@ final class OnboardingGateTest extends ApiTestCase
 
     /**
      * @param array<string, mixed>|null $body
+     * @param array<string, string>     $server
      *
      * @return array<string, mixed>
      */
-    private function call(string $method, string $path, ?array $body = null): array
+    private function call(string $method, string $path, ?array $body = null, array $server = []): array
     {
         $this->client->request(
             $method,
             $path,
-            server: ['CONTENT_TYPE' => 'application/json'],
+            server: ['CONTENT_TYPE' => 'application/json', ...$server],
             content: null === $body ? null : Json\encode($body),
         );
 
