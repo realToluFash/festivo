@@ -512,29 +512,6 @@ export function useKeptInSight(
   return kept;
 }
 
-/** Brings `shown` wholly into sight once it mounts, unless it already is, then moves screen reader focus to `read` (`readRef` when given). */
-export function useBroughtIntoView<Read extends ScreenReaderTarget = ViewInstance>(
-  readRef?: RefObject<Read | null>,
-): FocusedOnAnswer<Read> {
-  const scroll = useContext(ScreenScroll);
-  const ref = useRef<ViewInstance>(null);
-  const ownRead = useRef<Read>(null);
-  const read = readRef ?? ownRead;
-
-  useEffect(
-    () =>
-      settleOnto(
-        scroll,
-        () => ref.current,
-        () => read.current,
-        true,
-      ),
-    [scroll, read],
-  );
-
-  return { shown: ref, read };
-}
-
 /** Each time `asked` counts up, brings `shown` wholly into sight and moves screen reader focus to `read`, as a tap on Today does in the Calendar's Agenda (sc-3625). */
 export function useBroughtIntoViewOn<Read extends ScreenReaderTarget = ViewInstance>(
   asked: number,
