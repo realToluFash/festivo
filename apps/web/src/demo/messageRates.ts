@@ -167,14 +167,21 @@ function pricedCountries(world: World): string[] {
   return [...new Set([...listed, ...Object.keys(MARKETS)])];
 }
 
-/** The Credits card's line: the earliest day a loaded card raises a WhatsApp rate a send would be charged; null when cards only lower rates or change listed cells. */
+/** The Credits card's line: the earliest day a loaded card starts to apply and raises a WhatsApp rate a send would be charged; null when cards only lower rates or change listed cells. */
 export function whatsAppRiseDay(world: World): string | null {
+  const cardDays = new Set(
+    world.cards
+      .filter((card) => card.loaded <= world.now)
+      .map(appliesFrom)
+      .filter((day) => day > world.now),
+  );
   const days = pricedCountries(world).flatMap((country) =>
     (['utility', 'marketing'] as const).flatMap((key) =>
       rateOf(world, country, key)
         .changes.filter(
           (change) =>
             change.source === 'card' &&
+            cardDays.has(change.from) &&
             change.was != null &&
             change.figure != null &&
             change.figure > change.was,

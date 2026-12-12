@@ -206,6 +206,22 @@ describe('Message rates: the Credits card’s line', () => {
     expect(whatsAppRiseDay({ ...TODAY, versions: [IN_FORCE, pending] })).toBeNull();
   });
 
+  it('gives no line when a pending version drops a listed cell to a card already in force', () => {
+    const pricier = card('In force', STAND_IN.applies, { utility: { de: 90_000 } });
+    const dropsDe = {
+      ...IN_FORCE,
+      name: 'next',
+      from: '2026-12-26T00:00:00Z',
+      utility: Object.fromEntries(
+        Object.entries(IN_FORCE.utility).filter(([country]) => country !== 'DE'),
+      ),
+    };
+    const world: World = { ...TODAY, versions: [IN_FORCE, dropsDe], cards: [pricier] };
+
+    expect(lines(world, 'DE', 'utility')).toEqual([['2026-12-26', 15]]);
+    expect(whatsAppRiseDay(world)).toBeNull();
+  });
+
   it('gives a first card a line in the view and none on the Credits card (#153696)', () => {
     const first: World = { ...TODAY, cards: [RISE_CARD] };
 
