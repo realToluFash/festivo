@@ -35,12 +35,12 @@ describe('Text the link on the link screen (sc-77904)', () => {
 
   it('checks first, confirms with the opener’s label, and says the result', () => {
     expect(screen).toContain('api.checkStaffLinkText(eventId, entry.id)');
-    expect(screen).toContain('api.textStaffLink(eventId, entry.id)');
+    expect(screen).toContain('api.textStaffLink(eventId, entry.id, textCheck?.rates)');
     expect(screen).toMatch(
       /title=\{t\('staffText\.checkOne', \{ name: entry\.fullName \}\)\}\s+goLabel=\{t\('staffText\.text'\)\}/,
     );
     expect(screen).toMatch(
-      /resultLine\(t, answer\.result, entry\.fullName\);\s+setToast\(words\);\s+announce\(words\);/,
+      /resultLine\(t, answer\.result, answer\.staff, locale\);\s+if \(words != null\) \{\s+setToast\(words\);\s+announce\(words\);/,
     );
   });
 
@@ -79,7 +79,7 @@ describe('Text links to {n} on the Staff list', () => {
   it('confirms with the button’s own label and announces the result', () => {
     expect(roster).toContain("goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}");
     expect(roster).toContain("title={t('staffText.checkMany', { count: bulkCheck?.people ?? 0 })}");
-    expect(roster).toContain('api.textStaffLinks(eventId)');
+    expect(roster).toContain('api.textStaffLinks(eventId, bulkCheck?.rates)');
     expect(roster).toMatch(
       /const lines = resultLines\(t, answer\.result\);\s+if \(lines\.length > 0\) said\(lines\.join\(' '\)\);/,
     );
@@ -90,6 +90,17 @@ describe('Text links to {n} on the Staff list', () => {
     expect(roster).toContain(
       'const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);',
     );
+  });
+});
+
+describe('a press whose check finds only people with no price (sc-148721)', () => {
+  it('records why on their rows, for the links and for the briefing', () => {
+    expect(roster).toMatch(
+      /check\.people > 0\) setBulkCheck\(check\);\s+else if \(check\.unpriced > 0\)\s+tookAll\(\(await api\.textStaffLinks\(eventId, null, true\)\)\.staff\);/,
+    );
+    expect(roster).toContain('if (check.unpriced > 0) await recordUnpriced(scope);');
+    expect(roster).toContain('api.sendBriefingTexts(eventId, scope, null, true)');
+    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id, null, true)');
   });
 });
 

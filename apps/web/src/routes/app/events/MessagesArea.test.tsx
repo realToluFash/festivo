@@ -393,7 +393,7 @@ describe('Messages at a desk (sc-3942)', () => {
       'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
       'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
       'POST /api/events/ev_1/messages/check': () =>
-        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+        json({ people: 3, toldByEmail: 2, cantBeTold: [], rates: 'sealed' }),
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_3', queued: { email: 2 }, notSent: { email: 1 } }, 202),
     });
@@ -438,6 +438,7 @@ describe('Messages at a desk (sc-3942)', () => {
         message: 'Gates open at six',
         follows: 'm_1',
         channels: ['email'],
+        rates: 'sealed',
         goes: 'countdown',
         pressedAt: expect.any(String),
       }),
@@ -3207,7 +3208,8 @@ describe('Past too few credits (sc-114844)', () => {
         json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
       'GET /api/events/ev_1/messages/m_1': () =>
         json({ message: { ...scheduled, deliveries: [], follows: null } }),
-      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/check': () =>
+        json({ ...SHORT, whatsAppHeld: 30, rates: 'sealed' }),
       'POST /api/events/ev_1/messages/m_1/send-now': () =>
         json({ sendsAt: new Date(Date.now() + 10_000).toISOString() }),
     });
@@ -3223,7 +3225,7 @@ describe('Past too few credits (sc-114844)', () => {
     await waitFor(() =>
       expect(
         sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/send-now')?.body,
-      ).toMatchObject({ without: ['whatsapp'] }),
+      ).toMatchObject({ without: ['whatsapp'], rates: 'sealed' }),
     );
   });
 

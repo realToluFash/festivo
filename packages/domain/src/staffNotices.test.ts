@@ -36,6 +36,7 @@ const EN: Record<string, string> = {
   'notices.toldByText': 'Told on {{date}} at {{time}}, by text.',
   'notices.failed': 'Not delivered: {{reason}}.',
   'notices.reason.no_credits': 'no credits left',
+  'notices.reason.no_country_price': 'texts cannot be sent to this country',
   'notices.reason.phone_off': 'phone off or out of signal ({{code}})',
   'notices.cost_one': '1 by text or WhatsApp, using {{credits}} of your credits.',
   'notices.cost_other': '{{count}} by text or WhatsApp, using {{credits}} of your credits.',
@@ -328,6 +329,14 @@ describe('the Briefing column’s lines by text (sc-96965)', () => {
         }),
       ),
     ).toEqual(['Not delivered: no credits left.']);
+    expect(
+      words(
+        person({
+          noticeReach: 'text',
+          notice: { state: 'failed', reason: 'no_country_price', code: null },
+        }),
+      ),
+    ).toEqual(['Not delivered: texts cannot be sent to this country.']);
   });
 });
 

@@ -33,8 +33,8 @@ describe("the phone's Staff area (sc-138190)", () => {
 
   it("sends the briefing from the phone through the tablet's own calls", () => {
     expect(roster).toContain('api.checkBriefingTexts(eventId, scope)');
-    expect(roster).toContain('api.sendBriefingTexts(eventId, scope)');
-    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id)');
+    expect(roster).toContain('api.sendBriefingTexts(eventId, scope, brief.check?.rates)');
+    expect(roster).toContain('api.sendBriefingTextAgain(eventId, scope.id, brief.check?.rates)');
   });
 
   it("keeps a changed row's Send again and Copy link side by side, wrapping when they do not fit, on a phone and a tablet alike", () => {

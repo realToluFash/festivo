@@ -724,6 +724,7 @@
     "cue_texts.codes_today": "Trop de codes aujourd’hui pour ce lien.",
     "cue_texts.link_codes_spent": "Trop de codes pour ce lien. Demandez un nouveau lien à l’organisation.",
     "cue_texts.no_credits": "Impossible d’envoyer des messages aujourd’hui. Gardez cet écran ouvert.",
+    "cue_texts.no_country_price": "Impossible d’envoyer des messages vers ce pays. Gardez cet écran ouvert.",
     "cue_texts.cannot_move": "Vos messages ne peuvent pas passer sur ce numéro.",
     "cue_texts.too_close": "Votre prochaine consigne est trop proche pour un message.",
     "validation.share_scope_required": "Choisissez ce que le lien affiche.",

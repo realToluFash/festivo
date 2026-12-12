@@ -1098,6 +1098,9 @@ export function EventMessages({
         {
           ...inputOf(written, follows),
           ...(without.length > 0 ? { without } : {}),
+          ...(draft.step.kind === 'check' && draft.step.check.rates != null
+            ? { rates: draft.step.check.rates }
+            : {}),
           goes: 'countdown',
         },
         key.current.key,
@@ -1222,7 +1225,10 @@ export function EventMessages({
       setSendNow((was) => (was?.id === id ? { ...was, going: next } : was));
 
     goingNow(WAITING);
-    answeredWithin(api.sendGuestMessageNow(event.id, id, without), () => new NotReached()).then(
+    answeredWithin(
+      api.sendGuestMessageNow(event.id, id, without, sendNow.check?.rates),
+      () => new NotReached(),
+    ).then(
       () => {
         setSendNow(null);
         again();
