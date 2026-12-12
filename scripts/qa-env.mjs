@@ -3374,6 +3374,69 @@ async function android(args) {
   await new Promise((done) => started.metro.on('exit', done));
 }
 
+// The sandbox's sign-in page is open in Chrome on the emulator, and Android does not hand its
+// soirely:// redirect back to Expo Go. Chrome's devtools list the tab; the form is posted from
+// here and the redirect it answers with goes to the experience as `link` does (sc-98774).
+export function sandboxTab(tabs) {
+  const tab = tabs.find(
+    (t) => t.type === 'page' && /\/(google|apple)\/authorize\?/.test(t.url ?? ''),
+  );
+  if (!tab)
+    throw new Error('no Chrome tab on the sandbox sign-in page: open it from the app first');
+  return tab.url;
+}
+
+export function sandboxForm(who) {
+  const name = String(who ?? '')
+    .trim()
+    .replace(/\s+/g, '-');
+  if (!name) throw new Error('who signs in? `sandbox-return owner-a`');
+  const email = name.includes('@') ? name : `${name}@example.com`;
+  return new URLSearchParams({
+    username: name,
+    claims: JSON.stringify({ email, email_verified: true }),
+  });
+}
+
+export function sandboxRedirect(status, location) {
+  if (status >= 300 && status < 400 && /^soirely:\/\//.test(location ?? '')) return location;
+  throw new Error(
+    `the sandbox answered ${status}${location ? ` to ${location}` : ''}, not a soirely:// redirect`,
+  );
+}
+
+async function sandboxReturn(args) {
+  const tools = androidTools();
+  if (!emulatorOnline(tools)) {
+    throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
+  }
+  const port = 9222 + CONFIG.tester;
+  run(
+    tools.adb,
+    ['-s', emulatorSerial(), 'forward', `tcp:${port}`, 'localabstract:chrome_devtools_remote'],
+    {
+      env: tools.env,
+    },
+  );
+  try {
+    const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    const seen = new URL(sandboxTab(tabs));
+    const url = new URL(`${seen.pathname}${seen.search}`, CONFIG.urls.oidc);
+    const answer = await fetch(url, {
+      method: 'POST',
+      redirect: 'manual',
+      body: sandboxForm(args.find((a) => !a.startsWith('--'))),
+    });
+    const target = sandboxRedirect(answer.status, answer.headers.get('location'));
+    run(tools.adb, ['-s', emulatorSerial(), ...linkIntent(target)], { env: tools.env });
+  } finally {
+    run(tools.adb, ['-s', emulatorSerial(), 'forward', '--remove', `tcp:${port}`], {
+      env: tools.env,
+      optional: true,
+    });
+  }
+}
+
 function link(args) {
   const intent = linkIntent(args.find((a) => !a.startsWith('--')));
   const tools = androidTools();
@@ -6690,6 +6753,7 @@ const COMMANDS = {
   'release-build': releaseBuildInUnit,
   push,
   link,
+  'sandbox-return': sandboxReturn,
   talkback,
   maestro,
   'google-sign-in': googleSignIn,
