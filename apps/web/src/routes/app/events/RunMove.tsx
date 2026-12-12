@@ -114,6 +114,26 @@ export function MoveSteps({
       </div>
     );
 
+  if (step.kind === 'deleted')
+    return (
+      <div className="mv">
+        <p
+          className="mv-stale"
+          role="alert"
+          tabIndex={-1}
+          ref={(node) => void (top.current = node)}
+        >
+          <Glyph name="refresh" size={17} weight={2.4} />
+          {t('runMove.deleted', { title: step.title })}
+        </p>
+        <div className="mv-actions">
+          <button type="button" className="mv-quiet" onClick={onCancel}>
+            {leave}
+          </button>
+        </div>
+      </div>
+    );
+
   if (step.kind === 'outside') {
     const limit = time(NEXT_MORNING);
 

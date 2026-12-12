@@ -5476,6 +5476,7 @@
     "stale": "Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.",
     "placesChanged": "Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.",
     "noPlaceLeft": "No place is left for it now.",
+    "deleted": "{{title}} was deleted after Move was opened. Nothing was moved.",
     "noTimes": "No times change.",
     "notMovedOffline": "Not moved. Check your connection and try again.",
     "undoDeleted": "Not undone. {{title}} was deleted after the move, so the move stands.",

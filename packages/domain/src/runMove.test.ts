@@ -242,12 +242,29 @@ describe('Move on the run of show (sc-3894)', () => {
       });
     });
 
-    it('closes once its item is gone and the change is already marked', () => {
+    it('stays open on its title once its item is deleted, leaving to the item that followed it', () => {
       const now = on(evening().slice(1));
       const marked = moveUpdated(now, open);
 
-      expect(marked?.stale).toBe(true);
-      expect(marked == null ? 'closed' : moveUpdated(now, marked)).toBeNull();
+      expect(marked).toMatchObject({ title: 'Dinner', stale: true });
+      expect(marked == null ? null : moveUpdated(now, marked)).toBe(marked);
+      expect(marked == null ? null : moveStepOf(now, marked)).toEqual({
+        kind: 'deleted',
+        title: 'Dinner',
+        back: 'Speeches',
+      });
+    });
+
+    it('leaves a deleted last item to the one before it, and a lone one to nothing', () => {
+      const last = moveOpened(evening(), 'Cake', null);
+      const withoutCake = on(evening().filter((one) => one.id !== 'Cake'));
+
+      expect(moveStepOf(withoutCake, last)).toMatchObject({ kind: 'deleted', back: 'First dance' });
+      expect(moveStepOf(on([]), last)).toMatchObject({
+        kind: 'deleted',
+        title: 'Cake',
+        back: null,
+      });
     });
   });
 });

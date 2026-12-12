@@ -213,6 +213,9 @@ function lastStarted(track: readonly ScheduleItem[]): number {
 
 export interface MoveOpen {
   id: string;
+  /** The moved item's title and its track's ids as last seen, which name it and find where to land once it is deleted under Move. */
+  title: string;
+  track: readonly string[];
   place: MovePlace | null;
   stale: boolean;
   refused: MoveChange[] | null;
@@ -230,14 +233,24 @@ export type MoveStep =
       stale: boolean;
       offline: boolean;
     }
-  | { kind: 'outside'; place: MovePlace; outside: MoveChange[] };
+  | { kind: 'outside'; place: MovePlace; outside: MoveChange[] }
+  | { kind: 'deleted'; title: string; back: string | null };
 
 export function moveOpened(
   items: readonly ScheduleItem[],
   id: string,
   place: MovePlace | null,
 ): MoveOpen {
-  return { id, place, stale: false, refused: null, offline: false, seen: moveSeen(items, id) };
+  return {
+    id,
+    title: items.find((one) => one.id === id)?.title ?? '',
+    track: moveTrack(items, id).map((one) => one.id),
+    place,
+    stale: false,
+    refused: null,
+    offline: false,
+    seen: moveSeen(items, id),
+  };
 }
 
 export function refusedChanges(
@@ -255,17 +268,39 @@ export function refusedChanges(
 export function moveUpdated(schedule: Schedule, moving: MoveOpen): MoveOpen | null {
   const seen = moveSeen(schedule.items, moving.id);
 
-  if (moving.seen !== seen) return { ...moving, seen, stale: true, offline: false };
+  if (moving.seen !== seen)
+    return { ...seenAgain(schedule.items, moving), seen, stale: true, offline: false };
 
   return moveStepOf(schedule, moving) == null ? null : moving;
 }
 
-/** What the open Move shows from the schedule as it stands; null once the item is gone, or has no place left with nothing changed to say so. A chosen place no longer offered goes back to the places. */
+/** The open Move as the schedule now has it: its title and track follow the item while it is there, and keep their last sight of it once it is deleted. */
+export function seenAgain(items: readonly ScheduleItem[], moving: MoveOpen): MoveOpen {
+  const item = items.find((one) => one.id === moving.id);
+
+  return item == null
+    ? moving
+    : { ...moving, title: item.title, track: moveTrack(items, item.id).map((one) => one.id) };
+}
+
+/** Where leaving a deleted item's Move lands (#154583): the item that followed it on its track, else the one before it, else nothing left on that track. */
+function backOf(items: readonly ScheduleItem[], moving: MoveOpen): string | null {
+  const at = moving.track.indexOf(moving.id);
+  const there = (id: string) => items.some((one) => one.id === id);
+
+  return (
+    moving.track.slice(at + 1).find(there) ??
+    moving.track.slice(0, Math.max(0, at)).reverse().find(there) ??
+    null
+  );
+}
+
+/** What the open Move shows from the schedule as it stands; null once its item has no place left with nothing changed to say so. A chosen place no longer offered goes back to the places, and an item deleted under it says so, with only the way out (#154583). */
 export function moveStepOf(schedule: Schedule, moving: MoveOpen): MoveStep | null {
   const items = schedule.items;
   const item = items.find((one) => one.id === moving.id);
 
-  if (item == null) return null;
+  if (item == null) return { kind: 'deleted', title: moving.title, back: backOf(items, moving) };
   if (moving.place != null && moving.refused != null && moving.refused.length > 0)
     return { kind: 'outside', place: moving.place, outside: moving.refused };
   const place = offeredPlace(items, item.id, moving.place);

@@ -290,8 +290,6 @@ function ScheduleView({
     landAfter: (id, refused) =>
       refused ? byId('ro-not-undone') : (byId(`ro-grip-${id}`) ?? byId(`ro-open-${id}`)),
   });
-  const movingItem =
-    move.moving == null ? null : (items.find((one) => one.id === move.moving?.id) ?? null);
 
   const formOpen = panel != null;
   useEffect(() => {
@@ -560,8 +558,13 @@ function ScheduleView({
 
   function cancelMove() {
     const id = move.moving?.id;
+    const step = move.step;
     move.cancel();
-    if (id != null) landOnRow(id);
+    if (step?.kind === 'deleted')
+      land(
+        () => (step.back == null ? null : byId(`ro-open-${step.back}`)) ?? byId('ro-page-title'),
+      );
+    else if (id != null) landOnRow(id);
   }
 
   async function applyMove() {
@@ -589,7 +592,9 @@ function ScheduleView({
         <Crumbs event={event} chrome night={night} />
         <header className="gs-top ro-chrome ro-top">
           <div className="mn-head">
-            <h1 className="gs-title">{t('schedule.heading', { day: dayName(day, reader) })}</h1>
+            <h1 id="ro-page-title" className="gs-title" tabIndex={-1}>
+              {t('schedule.heading', { day: dayName(day, reader) })}
+            </h1>
             {line != null && <p className="mn-sub">{line}</p>}
           </div>
           {items.length > 0 && (
@@ -899,10 +904,10 @@ function ScheduleView({
           }}
         />
       )}
-      {movingItem != null && move.step != null && move.moving != null && (
-        <MoveDialog title={movingItem.title} onCancel={cancelMove}>
+      {move.step != null && move.moving != null && (
+        <MoveDialog title={move.moving.title} onCancel={cancelMove}>
           <MoveSteps
-            title={movingItem.title}
+            title={move.moving.title}
             lead={false}
             step={move.step}
             busy={move.busy}

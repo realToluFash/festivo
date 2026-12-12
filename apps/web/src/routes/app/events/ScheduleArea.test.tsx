@@ -2034,6 +2034,58 @@ describe('Move on the Schedule (sc-3894)', () => {
       );
       expect(within(dialog()).getByText('No place is left for it now.')).toBeDefined();
     });
+
+    it('keeps Move open on the amber line when the hub deletes its item, and Cancel lands on the next item', async () => {
+      await toTheEnd({ 'POST /api/events/ev_1/schedule/subscriptions': hub });
+      await waitFor(() => expect(scheduled()).toHaveLength(1));
+      scheduled()[0]!.publish(schedule([WELCOME, DANCE, SPEECHES]));
+
+      const line = within(dialog()).getByRole('alert');
+      expect(line.textContent).toBe('Dinner was deleted after Move was opened. Nothing was moved.');
+      await waitFor(() => expect(document.activeElement).toBe(line));
+      expect(within(dialog()).queryByRole('button', { name: 'Move' })).toBeNull();
+
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel · Esc' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(document.getElementById('ro-open-it_dance')),
+      );
+    });
+
+    it('lands on the page title when the deleted item was its track’s only one', async () => {
+      await onSchedule({
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(TRACK) }),
+        'POST /api/events/ev_1/schedule/subscriptions': hub,
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Move Dinner' }));
+      await waitFor(() => expect(scheduled()).toHaveLength(1));
+      scheduled()[0]!.publish(schedule([]));
+      fireEvent.keyDown(dialog(), { key: 'Escape' });
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(document.getElementById('ro-page-title')),
+      );
+    });
+  });
+
+  it('on a 412 whose schedule no longer has the item, says it was deleted with Cancel · Esc only', async () => {
+    await toTheEnd({
+      [MOVES]: () =>
+        problem('precondition_failed', 412, { schedule: schedule([WELCOME, DANCE, SPEECHES]) }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(within(dialog()).getByRole('alert').textContent).toBe(
+      'Dinner was deleted after Move was opened. Nothing was moved.',
+    );
+    expect(
+      within(dialog())
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Cancel · Esc']);
   });
 
   it('on a 412, says nothing was moved and lists what moves now', async () => {
