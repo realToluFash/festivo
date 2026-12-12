@@ -1,0 +1,52 @@
+# sc-36034: /demo/team's sheet states, each reached from another route so the screen remounts, shot once the sheet shows. L names the layout; LAND=1 turns the tablet first.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- openLink: ${METRO_URL}/--/demo/team?state=sheetSection
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- takeScreenshot: team-${L}-sheetSection-demo
+- openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- openLink: ${METRO_URL}/--/demo/team?state=sheetChosen
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- takeScreenshot: team-${L}-sheetChosen-demo
+- openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- openLink: ${METRO_URL}/--/demo/team?state=sheetInstead
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- takeScreenshot: team-${L}-sheetInstead-demo
+- openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- openLink: ${METRO_URL}/--/demo/team?state=sheetKitchen
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- takeScreenshot: team-${L}-sheetKitchen-demo
+- openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- openLink: ${METRO_URL}/--/demo/team?state=sheetTwo
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- takeScreenshot: team-${L}-sheetTwo-demo
+- openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
+- openLink: ${METRO_URL}/--/demo/team?state=sheetBlank
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 4000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: 'Cancel' }, timeout: 5000 }
+- takeScreenshot: team-${L}-sheetBlank-demo
