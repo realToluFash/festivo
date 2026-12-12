@@ -126,3 +126,13 @@ export function receiptLines(receipts: readonly Receipt[], lang: RowLang = 'en')
 export function receiptWaitingLine(due: string): string {
   return `Demo only: the receipt goes at ${due}, 5 minutes after the last change, and a change before then starts the 5 minutes again. No row shows until it goes.`;
 }
+
+/** Only a host who manages guests (guests.manage) sees the receipt, as with the contact details: its rows and the demo's waiting line. */
+export function receiptShown(
+  g: { receipts?: readonly Receipt[]; receiptDue?: string },
+  manages: boolean,
+): { receipts: readonly Receipt[] | null; due: string | null } {
+  if (!manages) return { receipts: null, due: null };
+
+  return { receipts: g.receipts ?? null, due: g.receiptDue ?? null };
+}

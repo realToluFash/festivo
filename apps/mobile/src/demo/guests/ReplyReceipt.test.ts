@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { areaStart, guestOf, guestsAt } from './GuestsModel.ts';
-import { receiptLines } from './ReplyReceipt.ts';
+import { areaStart, guestOf, guestsAt, roleOf } from './GuestsModel.ts';
+import { receiptLines, receiptShown } from './ReplyReceipt.ts';
 
 const at = (state: Parameters<typeof guestsAt>[0], key: string) => {
   const guest = guestsAt(state).find((one) => one.key === key);
@@ -55,5 +55,17 @@ describe('Reply received under the answer row (sc-4328)', () => {
       'Não enviado · 3 de nov., 09:36',
       'O endereço está a devolver os e-mails',
     ]);
+  });
+
+  it('shows nothing of the receipt to somebody who can only view guests', () => {
+    const kwame = at('guestViewer', 'kwame');
+    expect(kwame.receipts).not.toBeUndefined();
+    expect(roleOf('guestViewer')).toBe('viewer');
+    expect(receiptShown(kwame, roleOf('guestViewer') === 'owner')).toEqual({
+      receipts: null,
+      due: null,
+    });
+    const waiting = at('receiptWaiting', 'kwame');
+    expect(receiptShown(waiting, true)).toEqual({ receipts: waiting.receipts, due: '09:44' });
   });
 });

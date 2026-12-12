@@ -189,4 +189,11 @@ describe('the opt-out states (sc-3969)', () => {
         expect(g.optOuts ?? NO_OPT_OUTS, `${state} ${g.key}`).toEqual(NO_OPT_OUTS);
     }
   });
+
+  it("gives sc-4328's Not sent receipt only Kwame's email opt-out", () => {
+    for (const g of guestsAt('receiptOptedOut'))
+      expect(g.optOuts ?? NO_OPT_OUTS, g.key).toEqual(
+        g.key === 'kwame' ? { ...NO_OPT_OUTS, email: expect.anything() } : NO_OPT_OUTS,
+      );
+  });
 });

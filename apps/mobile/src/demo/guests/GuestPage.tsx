@@ -41,7 +41,7 @@ import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
 import { MarkSlot } from '../../components/ReplyMark.tsx';
 import { type WhatsAppRow, whatsAppRowOf } from './WhatsAppConsent.ts';
 import { ReceiptRows } from './ReplyReceiptRows.tsx';
-import { receiptWaitingLine } from './ReplyReceipt.ts';
+import { receiptShown, receiptWaitingLine } from './ReplyReceipt.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 
 const REOPENED_ON = '2026-11-05';
@@ -159,6 +159,7 @@ export function GuestPage({
   if (shows === 'loading' || g == null) return <GuestLoading />;
 
   const owner = role === 'owner';
+  const receipt = receiptShown(g, owner);
   const invites = eventAllows(event.phase, 'invite');
   const draft = event.phase === 'draft';
   const card = cardOf(g, role, replies, locale, actions, invites, replyBy, draft);
@@ -226,11 +227,11 @@ export function GuestPage({
             lead={<MarkSlot kind={kind} />}
             testID="guest.reply"
           />
-          {owner && g.receipts != null && (
-            <ReceiptRows receipts={g.receipts} lang={g.receiptLang} />
+          {receipt.receipts != null && (
+            <ReceiptRows receipts={receipt.receipts} lang={g.receiptLang} />
           )}
-          {owner && g.receiptDue != null && (
-            <DemoOnly title={receiptWaitingLine(g.receiptDue)}>{null}</DemoOnly>
+          {receipt.due != null && (
+            <DemoOnly title={receiptWaitingLine(receipt.due)}>{null}</DemoOnly>
           )}
           {owner && (
             <TextAction
