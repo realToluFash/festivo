@@ -1,0 +1,80 @@
+# sc-105404: on Floor for ${EV}, ${TBL}'s Add request: blank, then Change a plate blank, seat 1's dishes and flags, seat 2's other allergy, a dish chosen and sent. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil:
+    {
+      visible: '(?:Flagged guests|Requests|Invitados con avisos|Solicitudes|Invités signalés|Demandes|Convidados assinalados|Pedidos).*',
+      timeout: 30000,
+    }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: requests-${L}
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: add-${L}
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: addPlate-${L}
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: addPlateBlank-${L}
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: addPlateBlankTop-${L}
+- scrollUntilVisible: { element: { id: floor.requests.who.1 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.1 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat1-a-${L}
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat1-b-${L}
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat1-c-${L}
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat1-d-${L}
+- scrollUntilVisible: { element: { id: floor.requests.who.2 }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.who.2 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat2-a-${L}
+- scroll
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat2-b-${L}
+- scrollUntilVisible: { element: { id: 'floor\.requests\.dish\..*' }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: seat2-noDish-${L}
+- scrollUntilVisible: { element: { id: '${DISH}' }, direction: UP, timeout: 15000 }
+- tapOn: { id: '${DISH}' }
+- scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
+- tapOn: { id: floor.requests.words }
+- inputText: ${WORDS}
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.words }
+- takeScreenshot: keyboard-${L}
+- hideKeyboard
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: filled-${L}
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: floor.requests }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: added-${L}

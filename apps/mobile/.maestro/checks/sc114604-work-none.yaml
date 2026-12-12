@@ -1,0 +1,22 @@
+# sc-114604: as service.work alone with nobody leading the floor on ${EV}: Table 1's open moments carry no button; the closed list reads who closed them, when, and why.
+# It has no prep: run it with the floor lead unset (LEAD=none and no lead on the event), or it reads the lead's buttons.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: work-top
+- scrollUntilVisible:
+    { element: { text: 'Toast for the couple' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: floor.requests }
+- assertNotVisible:
+    { id: 'floor\.request\.(done|decline)\..*', below: { text: 'Toast for the couple' }, index: 0 }
+- takeScreenshot: work-moments
+- scrollUntilVisible: { element: { id: floor.requests.closed }, timeout: 15000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: work-closed

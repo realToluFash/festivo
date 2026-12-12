@@ -1,0 +1,39 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange: ${ITEM} chosen, Across ${ACROSS} typed and applied while the stack refuses seating writes; Retrying, then Not saved with Try again. Needs a proxy in front of the API that answers the field save with a failure, started before the run, with the app's QA_API_URL pointing at it: node scripts/qa-slow-proxy.mjs --target <api url> --method PATCH --path '^/api/events/[^/]+/seating-plan/furniture$' --status 503 --delay 1500. Return on iOS, on Android Down and hide the keyboard (sc-18648). Vars: METRO_URL, EV, ORIENT, ITEM, ACROSS.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
+- tapOn: { id: 'seating\.field\.across' }
+- eraseText: 20
+- inputText: '${ACROSS}'
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - tapOn: { id: 'seating\.field\.down' }
+      - hideKeyboard
+- extendedWaitUntil: { visible: '{{t:seating.retrying}}', timeout: 15000 }
+- takeScreenshot: retrying
+- extendedWaitUntil: { visible: { id: 'seating\.tryAgain' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: not-saved

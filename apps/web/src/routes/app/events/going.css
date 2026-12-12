@@ -1,0 +1,596 @@
+.hg-grid {
+  display: grid;
+  grid-template:
+    'course course' auto
+    'sections kitchen' auto
+    'sections alerts' 1fr
+    'earlier alerts' auto
+    / minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--spaceLg);
+  align-items: start;
+}
+
+.hg-grid[data-queue] {
+  grid-template:
+    'course course' auto
+    'sections queue' auto
+    'kitchen alerts' auto
+    'earlier alerts' 1fr
+    / minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+.hg-grid[data-first] {
+  grid-template:
+    'course course' auto
+    'sections kitchen' auto
+    'sections alerts' 1fr
+    / minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.hg-grid[data-queue][data-first] {
+  grid-template:
+    'course course' auto
+    'sections queue' auto
+    'kitchen alerts' 1fr
+    / minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+.hg-queue {
+  grid-area: queue;
+  min-width: 0;
+}
+
+.hg-queue .qu-body {
+  margin-top: 0;
+}
+
+.hg-course {
+  grid-area: course;
+}
+
+.hg-sections {
+  grid-area: sections;
+}
+
+.hg-kitchen {
+  grid-area: kitchen;
+}
+
+.hg-alerts {
+  grid-area: alerts;
+}
+
+.hg-earlier {
+  grid-area: earlier;
+}
+
+.hg-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  padding: var(--spaceXl) var(--spaceXxl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.hg-card-title {
+  margin: 0;
+  font: var(--typeTitleSection);
+}
+
+.hg-card-title:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.hg-label {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeLabel);
+  letter-spacing: var(--typeLabelTracking);
+  text-transform: uppercase;
+}
+
+.hg-course-line {
+  margin: 0;
+  font: var(--typeNumberTile);
+  letter-spacing: var(--typeNumberTileTracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.hg-bar {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  border-radius: var(--radiusPill);
+  overflow: hidden;
+}
+
+.hg-bar-part {
+  flex: 0 1 0;
+  min-width: 0;
+}
+
+.hg-bar-part[data-kind='served'],
+.hg-swatch[data-kind='served'] {
+  background: var(--colorAccent);
+}
+
+.hg-bar-part[data-kind='tray'],
+.hg-swatch[data-kind='tray'] {
+  background: var(--colorAccentTintBorder);
+}
+
+.hg-bar-part[data-kind='kitchen'],
+.hg-swatch[data-kind='kitchen'] {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--colorInkTertiary) 0 2px,
+    var(--colorTrack) 2px 4px
+  );
+}
+
+.hg-bar-part[data-kind='serve'],
+.hg-swatch[data-kind='serve'] {
+  background: var(--colorTrack);
+}
+
+.hg-bar-part[data-kind='choice'] {
+  background: var(--colorInkSecondary);
+}
+
+.hg-counts {
+  display: flex;
+  gap: var(--spaceLg);
+  align-items: stretch;
+}
+
+.hg-count-list {
+  display: grid;
+  flex: 1;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--spaceMd);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hg-count,
+.hg-not-here {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+  padding: var(--spaceMd) var(--spaceLg);
+  border-radius: var(--radiusRow);
+  background: var(--colorInset);
+}
+
+.hg-not-here {
+  flex: none;
+  min-width: 140px;
+  border: 1.5px dashed var(--colorFieldBorder);
+  background: var(--colorCard);
+}
+
+.hg-count[data-kind='choice'] {
+  border: var(--borderControl);
+  background: var(--colorCard);
+}
+
+.hg-swatch {
+  width: 14px;
+  height: 14px;
+}
+
+.hg-swatch[data-kind='served'] {
+  border-radius: 3px;
+}
+
+.hg-swatch[data-kind='tray'] {
+  border-radius: var(--radiusPill);
+}
+
+.hg-swatch[data-kind='kitchen'] {
+  box-sizing: border-box;
+  border: 1.5px solid var(--colorInkTertiary);
+  border-radius: 3px;
+}
+
+.hg-swatch[data-kind='serve'] {
+  box-sizing: border-box;
+  border: 2px solid var(--colorInkSecondary);
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+}
+
+.hg-count-word {
+  font: var(--typeSmallStrong);
+}
+
+.hg-count-n {
+  font: var(--typeNumberTile);
+  font-variant-numeric: tabular-nums;
+}
+
+.hg-rows,
+.hg-waiters,
+.hg-candidates {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hg-rows > li + li {
+  border-top: var(--borderCard);
+}
+
+.hg-section {
+  display: flex;
+  gap: var(--spaceLg);
+  padding: var(--spaceMd) 0;
+}
+
+.hg-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sizeHit);
+  height: var(--sizeHit);
+  border-radius: var(--radiusRow);
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+  font: var(--typeTitleSection);
+}
+
+.hg-tile[data-nobody] {
+  border: 2px dashed var(--colorInkTertiary);
+  background: var(--colorCard);
+  color: var(--colorInk);
+}
+
+.hg-initials {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sizeAvatar);
+  height: var(--sizeAvatar);
+  border-radius: var(--radiusPill);
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+  font: var(--typePill);
+}
+
+.hg-initials[data-nobody] {
+  border: 2px solid var(--colorInkTertiary);
+  background: var(--colorCard);
+  color: var(--colorInk);
+}
+
+.hg-section-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  min-width: 0;
+}
+
+.hg-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+}
+
+.hg-section-words,
+.hg-kitchen-words,
+.hg-alert-words,
+.hg-candidate-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceHair);
+  min-width: 0;
+}
+
+.hg-section-head > .hg-section-words {
+  flex: 1 1 12rem;
+  min-width: auto;
+}
+
+.hg-section-head :is(strong, span, button) {
+  overflow-wrap: normal;
+}
+
+.hg-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceSm);
+  font: var(--typeRowTitle);
+}
+
+.hg-left {
+  flex: none;
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.hg-chip,
+.hg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  min-height: var(--sizePill);
+  padding: 0 var(--spaceSm);
+  border-radius: var(--radiusPill);
+  background: var(--colorNeutralFill);
+  color: var(--colorInk);
+  font: var(--typePill);
+  white-space: nowrap;
+}
+
+.hg-tag {
+  margin-left: var(--spaceXs);
+  border: var(--borderControl);
+  background: var(--colorCard);
+}
+
+.hg-paused {
+  margin-left: var(--spaceXs);
+  background: var(--colorPausedTint);
+  color: var(--colorPausedText);
+}
+
+.hg-ready {
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+}
+
+.hg-ready .hg-glyph {
+  fill: currentcolor;
+}
+
+.hg-held-up {
+  border: var(--borderControl);
+  background: var(--colorCard);
+}
+
+.hg-waiter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--spaceMd);
+  min-height: var(--sizeHit);
+}
+
+/* A name never breaks mid-word at 1024: Pause the tray drops under the line instead. */
+.hg-waiter-line {
+  flex: 1 1 12rem;
+  font: var(--typeSmall);
+}
+
+.hg-waiter :is(span, button) {
+  overflow-wrap: normal;
+}
+
+.hg-text-button {
+  flex: none;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceSm);
+  border: 0;
+  background: none;
+  color: var(--colorAccentText);
+  font: var(--typeButton);
+  cursor: pointer;
+}
+
+.hg-text-button:hover {
+  text-decoration: underline;
+}
+
+.hg-kitchen-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd) 0;
+}
+
+.hg-waiting {
+  font: var(--typeSmallStrong);
+}
+
+.hg-sub {
+  margin: var(--spaceSm) 0 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeLabel);
+  letter-spacing: var(--typeLabelTracking);
+  text-transform: uppercase;
+}
+
+.hg-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd) 0;
+}
+
+.hg-alert-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sizeAvatar);
+  height: var(--sizeAvatar);
+  border-radius: var(--radiusPill);
+  background: var(--colorNeutralFill);
+  color: var(--colorInk);
+}
+
+.hg-alert-icon[data-kind='allergy'],
+.hg-alert-icon[data-kind='leftBehind'] {
+  background: var(--colorBrokenTint);
+  color: var(--colorBrokenText);
+}
+
+.hg-alert-icon[data-kind='paused'] {
+  background: var(--colorPausedTint);
+  color: var(--colorPausedText);
+}
+
+.hg-alert-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.hg-flag {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  color: var(--colorBrokenText);
+  font: var(--typeSmallStrong);
+}
+
+.hg-earlier-row {
+  padding: var(--spaceMd) 0;
+  font: var(--typeSmall);
+  font-variant-numeric: tabular-nums;
+}
+
+.hg-refused,
+.hg-note {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceMd) var(--spaceLg);
+  border-radius: var(--radiusSmall);
+  background: var(--colorNeutralFill);
+  font: var(--typeSmallStrong);
+}
+
+.hg-dialog {
+  gap: var(--spaceMd);
+}
+
+.hg-dialog-title {
+  margin: 0;
+  font: var(--typeTitleDialog);
+  letter-spacing: var(--typeTitleDialogTracking);
+}
+
+.hg-candidates {
+  gap: var(--spaceXs);
+}
+
+.hg-candidate {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: var(--spaceSm) var(--spaceMd);
+  border: var(--borderControl);
+  border-radius: var(--radiusRow);
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hg-candidate:hover {
+  background: var(--colorInset);
+}
+
+.hg-nobody-else {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+}
+
+.hg-nobody-else p {
+  margin: 0;
+  font: var(--typeBodyStrong);
+}
+
+.hg-cancel {
+  align-self: flex-start;
+}
+
+.hg-section[data-selected] {
+  margin: 0 calc(-1 * var(--spaceMd));
+  padding-inline: var(--spaceMd);
+  border-radius: var(--radiusRow);
+  background: var(--colorAccentTint);
+  box-shadow: inset 0 0 0 1px var(--colorAccent);
+}
+
+.hg-select {
+  min-height: var(--sizeHit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--colorInk);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--colorInkSecondary);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.hg-select:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+.hg-selected {
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+}
+
+/* The words never ask for more than the row has beside the initials, so only Pause the tray goes under them (sc-156471). */
+@media (width > 40rem) {
+  .hg-waiter-line {
+    flex-basis: min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));
+  }
+}
+
+/* 641 to 960 px (sc-60699, sc-156471): one column in the grid's own order. */
+@media (40rem < width <= 60rem) {
+  .hg-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* 641 to 1056 px (sc-156471, sc-157847): the course's counts two by two, so Spanish "Esperando" and Portuguese "tabuleiro" stay whole. */
+@media (40rem < width <= 66rem) {
+  .hg-counts {
+    flex-direction: column;
+  }
+
+  .hg-count-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+  }
+
+  .hg-count:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .hg-not-here {
+    min-width: 0;
+  }
+}

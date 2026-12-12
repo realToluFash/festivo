@@ -1,0 +1,25 @@
+# sc-124902: Next of ${EV} with the tray in hand paused: its line and Carry on. Needs ${METRO_URL} and ${EV} with a paused tray.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.paused'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: paused-top
+- scrollUntilVisible:
+    element:
+      id: 'next.carryOn'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- assertVisible:
+    id: 'next.carryOn'
+- takeScreenshot: carry-on

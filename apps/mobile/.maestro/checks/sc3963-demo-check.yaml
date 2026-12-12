@@ -1,0 +1,72 @@
+# sc-3963: the app demo's Messages at some of the states the story names, at ${ORIENT}, one screenshot each named <state>-${LAYOUT}-demo. Needs ${METRO_URL}, ${ORIENT}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=check
+- waitForAnimationToEnd: { timeout: 8000 }
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=check
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: check-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsWa
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkWaitsWa-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsSms
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkWaitsSms-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsBoth
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkWaitsBoth-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsNoEmail
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkWaitsNoEmail-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsOnly
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: checkWaitsOnly-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=countdown
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil: { visible: { id: 'messages.countdown.cancel' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: countdown-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=cancelled
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 9000
+    optional: true
+- extendedWaitUntil:
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: cancelled-${LAYOUT}-demo

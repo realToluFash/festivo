@@ -1,0 +1,30 @@
+# sc-107455: on the release build, Single sign-on from its top, then its foot.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: true
+- waitForAnimationToEnd
+- openLink: soirely://settings/sign-in-rules/single-sign-on
+- runFlow:
+    when:
+      visible: 'Open'
+    commands:
+      - tapOn:
+          text: 'Open'
+          index: 1
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sso-top
+- scrollUntilVisible:
+    element:
+      id: 'sso.copy.*'
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: 'sso.copy.*'
+- takeScreenshot: sso-foot
