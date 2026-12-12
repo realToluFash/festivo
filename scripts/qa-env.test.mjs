@@ -144,6 +144,8 @@ import {
   avdHolder,
   heldAvdMessage,
   api30Image,
+  api35Image,
+  API35_EMULATOR,
   API30_EMULATOR,
   emulatorGpu,
   emulatorHostOf,
@@ -989,6 +991,7 @@ describe('the emulator android opens', () => {
     [['--phone'], { open: 'phone', shut: 'tablet' }],
     [['--tablet'], { open: 'tablet', shut: 'phone' }],
     [['--api30'], { open: 'api30', shut: 'phone' }],
+    [['--api35'], { open: 'api35', shut: 'phone' }],
   ])('%j opens one and shuts the other', (args, expected) => {
     expect(emulatorFor(args)).toEqual(expected);
   });
@@ -1002,6 +1005,12 @@ describe('the emulator android opens', () => {
   it('makes the API 30 phone on a Google APIs Android 11 image for the host', () => {
     expect(api30Image('arm64')).toBe('system-images;android-30;google_apis;arm64-v8a');
     expect(api30Image('x64')).toBe('system-images;android-30;google_apis;x86_64');
+  });
+
+  it("opens the machine's API 35 phone for --api35 on a Google APIs Android 15 image", () => {
+    expect(emulatorNamed('api35', qaConfig(6).emulators)).toBe('Soirely_QA_Phone_API35');
+    expect(api35Image('x64')).toBe('system-images;android-35;google_apis;x86_64');
+    expect(API35_EMULATOR.name).not.toBe(API30_EMULATOR.name);
   });
 
   it('names the tester whose console already runs the AVD', () => {
