@@ -18,8 +18,14 @@ appId: host.exp.Exponent
 - runFlow: ../../developer-menu-close.yaml
 - waitForAnimationToEnd:
     timeout: 8000
-- tapOn:
-    id: '${TAB}'
+# The reload leaves Today on screen, and the tablet sidebar gives Today no testID, so the tap runs only where the row is there.
+- runFlow:
+    when:
+      visible:
+        id: '${TAB}'
+    commands:
+      - tapOn:
+          id: '${TAB}'
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
