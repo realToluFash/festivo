@@ -4019,6 +4019,33 @@ describe('a published arrival (sc-21785)', () => {
   });
 });
 
+describe('termsInForce', () => {
+  function answering(response: Response): ApiClient {
+    return new ApiClient({ baseUrl: () => 'http://api.test', fetch: async () => response });
+  }
+
+  test('gives the effective date, or null while the Terms are not published', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: '2027-01-15' })).termsInForce(),
+    ).resolves.toEqual({ effectiveOn: '2027-01-15' });
+    await expect(answering(Response.json({ effectiveOn: null })).termsInForce()).resolves.toEqual({
+      effectiveOn: null,
+    });
+  });
+
+  test('throws on a shape it does not know', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: 20270115 })).termsInForce(),
+    ).rejects.toThrow('/api/terms');
+  });
+
+  test('throws on a failed answer', async () => {
+    await expect(answering(problem(500, 'internal_error')).termsInForce()).rejects.toBeInstanceOf(
+      ApiError,
+    );
+  });
+});
+
 describe('minimumAppVersions', () => {
   function answering(response: Response): ApiClient {
     return new ApiClient({ baseUrl: () => 'http://api.test', fetch: async () => response });

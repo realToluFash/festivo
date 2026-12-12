@@ -707,6 +707,11 @@ export interface MinimumAppVersions {
   android: string | null;
 }
 
+/** The Terms in force (sc-150522): their effective date, YYYY-MM-DD, or null while they are not published (sc-150305). */
+export interface TermsInForce {
+  effectiveOn: string | null;
+}
+
 export interface LinkedAddress {
   id: string;
   address: string;
@@ -8667,6 +8672,25 @@ export class ApiClient {
     return minimums;
   }
 
+  /** Signed out too. Throws on a failed answer or a shape it does not know. */
+  async termsInForce(): Promise<TermsInForce> {
+    const response = await this.send('/api/terms', {
+      method: 'GET',
+      anonymous: true,
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    const terms = asTermsInForce(await response.json().catch(() => null));
+
+    if (terms == null) {
+      throw new Error(
+        'The API answered /api/terms in a shape this client does not know. Check TermsController in services/api.',
+      );
+    }
+
+    return terms;
+  }
+
   private async send(path: string, init: RequestOptions): Promise<Response> {
     const doFetch = this.options.fetch ?? fetch;
     const headers: Record<string, string> = {
@@ -10616,6 +10640,16 @@ function asMinimumAppVersions(raw: unknown): MinimumAppVersions | null {
   if (android !== null && typeof android !== 'string') return null;
 
   return { ios, android };
+}
+
+function asTermsInForce(raw: unknown): TermsInForce | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { effectiveOn } = raw as Record<string, unknown>;
+
+  if (effectiveOn !== null && typeof effectiveOn !== 'string') return null;
+
+  return { effectiveOn };
 }
 
 function asChallenge(raw: unknown): TwoFactorChallenge | null {

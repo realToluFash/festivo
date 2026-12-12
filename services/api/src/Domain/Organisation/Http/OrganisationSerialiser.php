@@ -13,11 +13,13 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Enum\Permission;
 use App\Enum\PlanFeature;
+use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Http\Access\Grants;
 use App\Repository\SubscriptionRepository;
 use DateTimeInterface;
+use DateTimeZone;
 use Psl\Vec;
 
 final readonly class OrganisationSerialiser
@@ -73,7 +75,9 @@ final readonly class OrganisationSerialiser
         $organisation = $membership->getOrganisation();
         $name = static fn (Permission $permission): string => $permission->value;
 
-        return $this->organisation($organisation) + [
+        $ownersOnly = SeededRole::Owner === $role->getSeededAs() ? ['termsAcceptance' => self::termsAcceptance($organisation)] : [];
+
+        return $this->organisation($organisation) + $ownersOnly + [
             'role' => [
                 'id' => $role->getId()->toRfc4122(),
                 'seededAs' => $role->getSeededAs()->value,
@@ -94,6 +98,26 @@ final readonly class OrganisationSerialiser
                 ...SignInRulesEditor::rulesOf($organisation),
                 'changedAt' => $organisation->getSignInRulesChangedAt()?->format(DateTimeInterface::ATOM),
             ],
+        ];
+    }
+
+    /** @return ?array{by: ?array{id: string, name: string}, at: string, effectiveOn: string} */
+    private static function termsAcceptance(Organisation $organisation): ?array
+    {
+        $at = $organisation->getTermsAcceptedAt();
+        $effectiveOn = $organisation->getTermsAccepted();
+
+        if (null === $at || null === $effectiveOn) {
+            return null;
+        }
+
+        $by = $organisation->getTermsAcceptedBy();
+
+        return [
+            // Null once the account that accepted is deleted; the acceptance stands.
+            'by' => null === $by ? null : ['id' => $by->getId()->toRfc4122(), 'name' => $by->getName()],
+            'at' => $at->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'effectiveOn' => $effectiveOn->format('Y-m-d'),
         ];
     }
 
