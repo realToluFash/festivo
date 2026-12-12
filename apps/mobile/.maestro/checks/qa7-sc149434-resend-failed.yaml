@@ -1,0 +1,23 @@
+# sc-149434: verify sheet, keys up, 12 typed, Send a new code fails (WhatsApp 500 once): its note comes wholly above the keys, keys up, 12 kept. ORIENT, NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc149434-open-verify.yaml
+- runScript:
+    file: ../scripts/qa7-sc149434-whatsapp-fails-once.js
+- inputText: '12'
+- extendedWaitUntil:
+    visible: '{{t:verifyEmail.resend}}'
+    timeout: 90000
+- takeScreenshot: ${SHOT}-resend-ready
+- tapOn:
+    id: 'account.verify.resend'
+- extendedWaitUntil:
+    visible: '{{t:verifyEmail.failedBody}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-resend-failed
+- inputText: '3'
+- assertVisible:
+    id: 'account.verify.resend'
+- takeScreenshot: ${SHOT}-resend-next-digit

@@ -1,0 +1,71 @@
+# sc-149434: onboarding's Mobile number with a number Twilio refuses, then Check WhatsApp on its side: keys up, 12, Text it to me instead; the note comes wholly above the keys, keys up, 12 kept. ORIENT, NUMBER (NG), SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/phone?from=onboarding
+- extendedWaitUntil:
+    visible:
+      id: 'phone.number'
+    timeout: 30000
+- tapOn:
+    id: 'phone.country'
+- extendedWaitUntil:
+    visible:
+      id: 'phone.country.search'
+    timeout: 10000
+- tapOn:
+    id: 'phone.country.search'
+- inputText: 'Nigeria'
+- tapOn:
+    id: 'phone.country.NG'
+- extendedWaitUntil:
+    notVisible:
+      id: 'phone.country.search'
+    timeout: 10000
+- tapOn:
+    id: 'phone.number'
+- eraseText: 30
+- inputText: ${NUMBER}
+- tapOn:
+    id: 'phone.send'
+- extendedWaitUntil:
+    visible:
+      id: 'verifyPhone.code'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- tapOn:
+    id: 'verifyPhone.code'
+- inputText: '12'
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: 'verifyPhone.code'
+- takeScreenshot: ${SHOT}-typed
+- swipe:
+    start: 12%, 50%
+    end: 12%, 5%
+    duration: 1200
+- waitForAnimationToEnd
+- swipe:
+    start: 12%, 50%
+    end: 12%, 5%
+    duration: 1200
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'verifyPhone.textInstead'
+- takeScreenshot: ${SHOT}-scrolled-to-tap
+- tapOn:
+    id: 'verifyPhone.textInstead'
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.textInsteadFailed}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-refused
+- inputText: '3'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'verifyPhone.code'
+- takeScreenshot: ${SHOT}-next-digit
+- setOrientation: PORTRAIT

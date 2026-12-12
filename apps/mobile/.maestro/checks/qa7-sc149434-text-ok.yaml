@@ -1,0 +1,17 @@
+# sc-149434 regression: on a number Twilio does not refuse, Text it to me instead texts the code and the intro line changes to say so. ORIENT, NUMBER (not 80355540xx), SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc149434-open-verify.yaml
+- inputText: '12'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.text'
+- tapOn:
+    id: 'account.verify.text'
+- extendedWaitUntil:
+    notVisible:
+      id: 'account.verify.text'
+    timeout: 15000
+- assertNotVisible: '{{t:verifyPhone.textInsteadFailed}}'
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-texted

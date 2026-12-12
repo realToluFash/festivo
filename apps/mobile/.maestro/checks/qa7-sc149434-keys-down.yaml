@@ -1,0 +1,19 @@
+# sc-149434: verify sheet, 12 typed, keys put down, then Text it to me instead: the note shows and the keys stay down. ORIENT, NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc149434-open-verify.yaml
+- inputText: '12'
+- tapOn:
+    point: '97%,96%'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.text'
+- takeScreenshot: ${SHOT}-keys-down
+- tapOn:
+    id: 'account.verify.text'
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.textInsteadFailed}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-keys-down-refused

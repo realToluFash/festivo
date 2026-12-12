@@ -1,0 +1,19 @@
+# sc-149434: verify sheet, keys up, 12, refused text tap; scroll the note away; a second refused tap brings it back. ORIENT, NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc149434-open-verify.yaml
+- runFlow: qa7-sc149434-text-refused.yaml
+- swipe:
+    start: 60%, 40%
+    end: 60%, 60%
+    duration: 500
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.code'
+- takeScreenshot: ${SHOT}-scrolled
+- tapOn:
+    id: 'account.verify.text'
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: '{{t:verifyPhone.textInsteadFailed}}'
+- takeScreenshot: ${SHOT}-second

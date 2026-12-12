@@ -1,0 +1,82 @@
+# sc-149434: the staff-link sign-in (/d/CODE) with a number Twilio refuses: on Check WhatsApp, keys up, 12, Text it to me instead; the note comes wholly above the keys, keys up, 12 kept. Signs the batch's session out: run it alone with --cold. ORIENT, CODE, NUMBER (NG), SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.name.field'
+    timeout: 30000
+- tapOn:
+    id: 'redeem.name.field'
+- eraseText: 60
+- inputText: 'Ada Staff'
+- scrollUntilVisible:
+    element:
+      id: 'redeem.event.country'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'redeem.event.country'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.event.country.search'
+    timeout: 10000
+- tapOn:
+    id: 'redeem.event.country.search'
+- inputText: 'Nigeria'
+- tapOn:
+    id: 'redeem.event.country.NG'
+- extendedWaitUntil:
+    notVisible:
+      id: 'redeem.event.country.search'
+    timeout: 10000
+- tapOn:
+    id: 'redeem.event.number'
+- eraseText: 30
+- inputText: ${NUMBER}
+- scrollUntilVisible:
+    element:
+      id: 'redeem.event.send'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'redeem.event.send'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.code.text'
+    timeout: 20000
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- tapOn:
+    id: 'redeem.code.code'
+- inputText: '12'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'redeem.code.code'
+- takeScreenshot: ${SHOT}-typed
+- waitForAnimationToEnd:
+    timeout: 4000
+- swipe:
+    start: 12%, 50%
+    end: 12%, 5%
+    duration: 1200
+- waitForAnimationToEnd
+- swipe:
+    start: 12%, 50%
+    end: 12%, 5%
+    duration: 1200
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'redeem.code.text'
+- takeScreenshot: ${SHOT}-scrolled-to-tap
+- tapOn:
+    id: 'redeem.code.text'
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.textInsteadFailed}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-refused
+- setOrientation: PORTRAIT

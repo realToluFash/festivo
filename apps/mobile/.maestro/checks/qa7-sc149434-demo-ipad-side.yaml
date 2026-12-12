@@ -1,0 +1,40 @@
+# sc-149434 (iPad landscape, swipes inside the sheet): the Design demo's Your account verify sheet, state verifyPhoneRefused, on iOS in ORIENT: keys up, 12, Text it to me instead refused, then Send a new code failed. SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/settings/account?state=verifyPhoneRefused
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.text'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-demo-typed
+- swipe:
+    start: 34%, 45%
+    end: 34%, 12%
+    duration: 1200
+- waitForAnimationToEnd
+- swipe:
+    start: 34%, 45%
+    end: 34%, 12%
+    duration: 1200
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.text'
+- takeScreenshot: ${SHOT}-demo-scrolled
+- tapOn:
+    id: 'account.verify.text'
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.textInsteadFailed}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-demo-refused
+- tapOn:
+    id: 'account.verify.resend'
+- extendedWaitUntil:
+    visible: '{{t:verifyEmail.failedBody}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-demo-failed

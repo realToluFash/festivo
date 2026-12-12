@@ -1,0 +1,30 @@
+# sc-149434: the product's verify sheet in ORIENT for the demo pair: keys up, 12, Text it to me instead refused, then (after the countdown) Send a new code failed via a one-off WhatsApp 500. NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc149434-open-verify.yaml
+- inputText: '12'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.code'
+- takeScreenshot: ${SHOT}-product-typed
+- tapOn:
+    id: 'account.verify.text'
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.textInsteadFailed}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-product-refused
+- runScript:
+    file: ../scripts/qa7-sc149434-whatsapp-fails-once.js
+- extendedWaitUntil:
+    visible: '{{t:verifyEmail.resend}}'
+    timeout: 90000
+- tapOn:
+    id: 'account.verify.resend'
+- extendedWaitUntil:
+    visible: '{{t:verifyEmail.failedBody}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-product-failed
