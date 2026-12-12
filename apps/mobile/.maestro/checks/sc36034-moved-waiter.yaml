@@ -28,7 +28,7 @@ appId: host.exp.Exponent
       MOVE: '?${WAITER}=C'
 - extendedWaitUntil:
     {
-      visible: '(?:You.re on|Ahora atiende|Vous servez désormais|Passa a servir) Section C\..*',
+      visible: '(?:You.re on|Ahora atiende|Vous servez désormais|Passa a servir) Section C(?: now)?\..*',
       timeout: 10000,
     }
 - takeScreenshot: team-${L}-movedInstead-product

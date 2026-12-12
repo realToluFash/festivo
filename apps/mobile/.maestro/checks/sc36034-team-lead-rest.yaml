@@ -2,13 +2,13 @@
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
-      file: sc36034/side.js
-      env:
-        MOVE: '?mend=1'
-  - runScript:
       file: ../batch/helper.js
       env:
         ASK: /api?to=up
+  - runScript:
+      file: sc36034/side.js
+      env:
+        MOVE: '?mend=1'
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
 - runScript:
