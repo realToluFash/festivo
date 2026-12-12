@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
@@ -57,6 +57,7 @@ export function ServiceTabs({
   const [opens, setOpens] = useState<{ key: string; at: number } | null>(null);
   const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const { t } = useTranslation();
+  const barStart = useRef<ViewInstance | null>(null);
 
   useEffect(() => {
     void lastServiceTab(eventId).then((was) => setLast({ tab: was }));
@@ -93,6 +94,7 @@ export function ServiceTabs({
       current={chosen}
       onPick={pick}
       bottom={Math.max(insets.bottom, tokens.spaceSm)}
+      startRef={barStart}
     />
   );
 
@@ -140,6 +142,7 @@ export function ServiceTabs({
                       }
                     : undefined
                 }
+                barRef={chosen === 'service' ? barStart : undefined}
               />
             </View>
           )}
@@ -172,11 +175,13 @@ function TabBar({
   current,
   onPick,
   bottom,
+  startRef,
 }: {
   tabs: readonly ServiceTabId[];
   current: ServiceTabId;
   onPick: (tab: ServiceTabId) => void;
   bottom: number;
+  startRef: RefObject<ViewInstance | null>;
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -194,6 +199,7 @@ function TabBar({
       {tabs.map((tab, at) => (
         <Pressable
           key={tab}
+          ref={at === 0 ? startRef : undefined}
           onPress={() => onPick(tab)}
           accessibilityRole="tab"
           accessibilityState={{ selected: current === tab }}
