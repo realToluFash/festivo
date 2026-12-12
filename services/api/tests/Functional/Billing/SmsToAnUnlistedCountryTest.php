@@ -99,18 +99,38 @@ final class SmsToAnUnlistedCountryTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function aFailedReadUsesTheLastPriceReadHoweverOldAndTheNextTextReadsAgain(): void
+    public function aFailedReadUsesTheLastPriceReadHoweverOldAndIsNotTriedAgainForSixtySeconds(): void
     {
         $this->price('AU');
         $this->twilio->down = true;
         $this->at('2027-02-24T10:00:00Z');
-
         self::assertSame(10, $this->price('AU'));
+        self::assertCount(2, $this->twilio->reads);
+
         $this->twilio->down = false;
         $this->twilio->prices['AU'] = 126_000;
+        $this->at('2027-02-24T10:00:59Z');
+        self::assertSame(10, $this->price('AU'));
+        self::assertSame(10, $this->meter()->reserve($this->organisation, self::sms('AU'))->creditsPerUnit);
+        self::assertCount(2, $this->twilio->reads, 'neither a check nor a hold reads within the minute');
+
+        $this->at('2027-02-24T10:01:00Z');
         self::assertSame(20, $this->price('AU'));
-        self::assertCount(3, $this->twilio->reads);
         self::assertSame([3, 1, 1], $this->twilio->waits, 'a kept price is worth little waiting');
+    }
+
+    #[Test]
+    public function aFailedReadPausesItsOwnCountryAlone(): void
+    {
+        $this->price('AU');
+        $this->price('JP');
+        $this->twilio->down = true;
+        $this->at('2027-02-24T10:00:00Z');
+        $this->price('AU');
+
+        $this->twilio->down = false;
+        $this->twilio->prices['JP'] = 126_000;
+        self::assertSame(20, $this->price('JP'));
     }
 
     #[Test]

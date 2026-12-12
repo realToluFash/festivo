@@ -13,13 +13,16 @@ use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Psl\Type;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
-/** Twilio's price of a text to a country, kept for 24 hours (sc-148721). A read that fails is never kept: the last price read stands in for it, however old (RFC 5861 §4), and the next text reads again. */
+/** Twilio's price of a text to a country, kept for 24 hours (sc-148721). A read that fails is never kept: the last price read stands in for it, however old (RFC 5861 §4), and for 60 seconds nothing reads again. A country with no price yet is read for every text. */
 final readonly class SmsPriceBook
 {
     public const int FRESH_HOURS = 24;
+
+    public const int PAUSE_SECONDS = 60;
 
     private const int FIRST_READ_SECONDS = 3;
 
@@ -31,6 +34,8 @@ final readonly class SmsPriceBook
         private Connection $connection,
         private ClockInterface $clock,
         private LoggerInterface $logger,
+        /** Not a column beside the price: a hold reads inside a transaction, which would hide the failure from the others until it commits, and lose it on a rollback. */
+        private CacheItemPoolInterface $smsPriceFailuresCache,
     ) {
     }
 
@@ -43,12 +48,20 @@ final readonly class SmsPriceBook
             return $kept['microDollars'] ?? throw self::nonePublished($country);
         }
 
+        $last = $kept['microDollars'] ?? null;
+
+        if (null !== $last && $this->paused($country, $now)) {
+            return $last;
+        }
+
         try {
-            $read = $this->smsPriceList->microDollarsPerSegment($country, null === ($kept['microDollars'] ?? null) ? self::FIRST_READ_SECONDS : self::READ_AGAIN_SECONDS);
+            $read = $this->smsPriceList->microDollarsPerSegment($country, null === $last ? self::FIRST_READ_SECONDS : self::READ_AGAIN_SECONDS);
         } catch (PriceListUnreadable $unreadable) {
             $this->logger->warning('The SMS price list could not be read.', ['country' => $country, 'reason' => $unreadable->getMessage(), 'lastRead' => $kept['readAt'] ?? null]);
 
-            return $kept['microDollars'] ?? throw new Unpriced('No SMS price was ever read for ' . $country . ', and none can be read now.');
+            $this->pause($country);
+
+            return $last ?? throw new Unpriced('No SMS price was ever read for ' . $country . ', and none can be read now.');
         }
 
         $this->connection->executeStatement(
@@ -62,6 +75,18 @@ final readonly class SmsPriceBook
         );
 
         return $read ?? throw self::nonePublished($country);
+    }
+
+    private function paused(string $country, DateTimeImmutable $now): bool
+    {
+        $failedAt = $this->smsPriceFailuresCache->getItem($country)->get();
+
+        return null !== $failedAt && $now->getTimestamp() < (Type\int()->coerce($failedAt) + self::PAUSE_SECONDS);
+    }
+
+    private function pause(string $country): void
+    {
+        $this->smsPriceFailuresCache->save($this->smsPriceFailuresCache->getItem($country)->set($this->clock->now()->getTimestamp())->expiresAfter(self::PAUSE_SECONDS));
     }
 
     /** @return ?array{microDollars: ?int, readAt: DateTimeImmutable} */

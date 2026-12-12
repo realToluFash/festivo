@@ -143,7 +143,8 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   0.0063⌉, about a 30% margin in the smallest pack, with the table by country in #4131. SMS
   is charged per segment, and WhatsApp by the category Meta charged for the message. An SMS to
   a country the table leaves out takes the same formula on Twilio's published list price, read
-  at most once in 24 hours (sc-148721); with no published price it is not sent. AI is
+  at most once in 24 hours (sc-148721); with no published price it is not sent. A read that
+  fails leaves the country's last price in use and is not tried again for 60 seconds. AI is
   13 credits per delivered proposal on the model in force (claude-opus-5-5); questions about
   the host's own event cost 0 (sc-3928 #4278). Guest email takes no credits and has no quota.
 - **Payment rails** (epic 37, bm #5168): Enterprise is USD 249 a month or 2,490 a year, sold
