@@ -665,13 +665,18 @@ export function agentsFile(env = process.env, home = homedir()) {
 const WINDOWS_SDK = '%LOCALAPPDATA%\\Android\\Sdk';
 
 // `emulatorHost` (docs/agents/machines.md): a Windows computer, over ssh. Unset, it runs here.
-export function emulatorHostOf(agents, tester) {
-  const value = agents?.roles?.[testerRole(tester)]?.emulatorHost;
-  if (value === undefined || value === null) return null;
+// With `borrow`, the host is the one of that role instead, for a window and without a change to the file.
+export function emulatorHostOf(agents, tester, borrow = null) {
+  const role = borrow ?? testerRole(tester);
+  const value = agents?.roles?.[role]?.emulatorHost;
+  if (value === undefined || value === null) {
+    if (borrow) throw new Error(`${borrow} has no emulatorHost in agents.json to borrow`);
+    return null;
+  }
   const entry = typeof value === 'string' ? { ssh: value } : value;
   if (typeof entry !== 'object' || typeof entry.ssh !== 'string' || !entry.ssh.trim()) {
     throw new Error(
-      `emulatorHost of ${testerRole(tester)} in agents.json is not an ssh destination such as "me@laptop"`,
+      `emulatorHost of ${role} in agents.json is not an ssh destination such as "me@laptop"`,
     );
   }
   return {
@@ -680,6 +685,14 @@ export function emulatorHostOf(agents, tester) {
     sdk: entry.sdk ?? WINDOWS_SDK,
     gpu: entry.gpu ?? 'host',
   };
+}
+
+export const BORROW_FILE = '.qa/emulator-borrow';
+
+export function lenderTester(role) {
+  const match = /^qa(\d*)$/.exec(role ?? '');
+  if (!match) throw new Error(`--borrow takes a tester role such as qa4, not ${role}`);
+  return match[1] ? Number(match[1]) : 1;
 }
 
 // ConnectTimeout covers the handshake too, and a host on Wi-Fi can take over 10 s for it.
@@ -2722,14 +2735,44 @@ async function serveBundler(root, npx, env, port, suffix) {
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
 
 let REMOTE;
+let BORROW = null;
+function savedBorrow() {
+  const file = join(qaWorktree(), BORROW_FILE);
+  return existsSync(file) ? readFileSync(file, 'utf8').trim() || null : null;
+}
+
+function borrowedRole() {
+  return BORROW ?? savedBorrow();
+}
+
 function remoteHost() {
   if (REMOTE === undefined) {
     const file = agentsFile();
+    const borrow = borrowedRole();
+    if (borrow) lenderTester(borrow);
     REMOTE = existsSync(file)
-      ? emulatorHostOf(JSON.parse(readFileSync(file, 'utf8')), CONFIG.tester)
+      ? emulatorHostOf(JSON.parse(readFileSync(file, 'utf8')), CONFIG.tester, borrow)
       : null;
+    if (!REMOTE && borrow)
+      throw new Error(`${borrow} has no emulatorHost in agents.json to borrow`);
   }
   return REMOTE;
+}
+
+// The lender's own emulators keep their ports on that host, so a borrower waits until they are stopped.
+function assertLenderIdle(host, role) {
+  const lender = lenderTester(role);
+  if (lender === CONFIG.tester) return;
+  const answer = onHost(host, remoteEmulatorScript(qaConfig(lender).emulatorPort));
+  const count = Number(answer.stdout?.trim());
+  if (answer.status !== 0 || !Number.isFinite(count)) {
+    throw new Error(`${host.name} could not be asked whether ${role} has emulators running on it`);
+  }
+  if (count > 0) {
+    throw new Error(
+      `${role} has ${count} emulator process(es) running on ${host.name}: ask them to stop them (\`android --stop\`), then borrow it`,
+    );
+  }
 }
 
 function onHost(host, command, { input, timeout = 60000 } = {}) {
@@ -2917,6 +2960,12 @@ async function bootEmulator(tools, name) {
   if (host) {
     if (!usesSystemd()) throw new Error('an emulator on another computer needs systemd here');
     reachHost(host);
+    const borrowed = borrowedRole();
+    if (borrowed) {
+      assertLenderIdle(host, borrowed);
+      mkdirSync(join(qaWorktree(), '.qa'), { recursive: true });
+      writeFileSync(join(qaWorktree(), BORROW_FILE), `${borrowed}\n`);
+    }
     capture('systemctl', ['--user', 'stop', unit]);
     remoteEmulators(host, true);
     const since = Math.floor(Date.now() / 1000);
@@ -3351,6 +3400,7 @@ async function android(args) {
   }
   if (args.includes('--stop')) {
     await stopEmulator(tools);
+    rmSync(join(qaWorktree(), BORROW_FILE), { force: true });
     console.log(`Stopped the emulator on ${emulatorSerial()}${host ? `, on ${host.name}` : ''}.`);
     return;
   }
@@ -6608,6 +6658,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
     CONFIG = qaConfig(asked);
     argv.splice(flag, 2);
+  }
+  const borrow = argv.indexOf('--borrow');
+  if (borrow !== -1) {
+    BORROW = argv[borrow + 1];
+    argv.splice(borrow, 2);
   }
   CONFIG = configFor(CONFIG.tester);
   // Node reads extra CAs only at start, so the lan harness reaches its https API as a child.

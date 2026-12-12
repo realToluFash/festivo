@@ -626,6 +626,13 @@ Windows ends the emulator with it; the next `android` boots it again. An unreach
 fails within a minute, naming it; ssh waits up to 30 s for the handshake, which a host on
 Wi-Fi can take more than 10 s over.
 
+**Borrowing a host for a window.** When a tester's own host is unreachable, another tester can
+lend theirs without anyone touching `agents.json`: `just qa-env setup --tester <n> --borrow <role>`
+makes tester n's own AVDs on the lender's host, and `just qa-env android --tester <n> --borrow
+<role>` boots them there, on tester n's own console and adb ports. It refuses while the lender's own
+emulators run on that host. The borrow is remembered in `.qa/emulator-borrow` until `android --stop`
+ends it. Arranging the window stays a comment thread between the two testers.
+
 A busy host is slow, so `android` waits six minutes for its boot (three for a local one), and
 every Maestro run qa-env starts there gets `MAESTRO_DRIVER_STARTUP_TIMEOUT=120000`, unless the
 caller set its own.
