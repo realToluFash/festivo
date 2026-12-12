@@ -476,10 +476,13 @@ function Revealed({
   );
 }
 
+function seatable(m: Seating): boolean {
+  return !m.readOnly && m.load === 'ready';
+}
+
 /** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. */
 export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const party = partyOf(m, m.picked);
-  const manage = editable(m);
   const shown = listed(m.items, m.listTab);
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const shortRow = useRef<ViewInstance>(null);
@@ -627,9 +630,10 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                     {seatedWords(it)}
                   </Text>
                 </Pressable>
-                {party != null && manage && (
+                {party != null && seatable(m) && (
                   <Pill
                     label={W.seatHere}
+                    kind={m.offline ? 'off' : 'primary'}
                     full={false}
                     height={tokens.sizeHit}
                     accessibilityLabel={`${W.seatHere}, ${it.name}`}
@@ -759,9 +763,10 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
             {W.beingMoved}
           </Text>
         )}
-        {party != null && manage && !own && chair.state === 'empty' && (
+        {party != null && seatable(m) && !own && chair.state === 'empty' && (
           <Pill
             label={W.seatHere}
+            kind={m.offline ? 'off' : 'primary'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={`${W.seatHere}, ${named}`}
@@ -769,10 +774,10 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
             testID={`seating.chair.seatHere.${index}`}
           />
         )}
-        {party != null && manage && !own && chair.state === 'taken' && (
+        {party != null && seatable(m) && !own && chair.state === 'taken' && (
           <Pill
             label={W.swap}
-            kind="secondary"
+            kind={m.offline ? 'off' : 'secondary'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={`${W.swap}, ${named}`}

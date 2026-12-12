@@ -122,6 +122,7 @@ function MoveSheet({ m, go, close }: { m: Seating; go: Go; close: () => void }) 
   return (
     <ScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle title={say.moveWho(who)} onClose={close} />
+      {m.offline && <Notice words={W.changesNeedConnection} tone="note" />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {W.moveToLine}
       </Text>
@@ -137,6 +138,7 @@ function MoveSheet({ m, go, close }: { m: Seating; go: Go; close: () => void }) 
                 line={say.freeLine(sectionName(m, t), free(t))}
                 lead={tile(m, t)}
                 opens
+                off={m.offline}
                 pad={8}
                 onPress={() => go({ type: 'moveTo', id: it.id, chair: sheet.chair, to: t.id })}
                 testID={`seating.move.${t.id}`}
