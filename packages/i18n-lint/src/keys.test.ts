@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { keysOf, load } from './catalogues.ts';
-import { findKeys, resolver, resolves } from './keys.ts';
+import { findKeys, resolver } from './keys.ts';
 import { sourcesOf } from './sources.ts';
 import { SURFACES } from './surfaces.ts';
 
@@ -43,10 +43,10 @@ describe('a key resolves', () => {
   const catalogue = { error: { network: 'x' }, guests: { count_one: 'x', count_other: 'x' } };
 
   it.each(['error.network', 'guests.count'])('%s', (key) => {
-    expect(resolves(catalogue, key)).toBe(true);
+    expect(resolver(catalogue)(key)).toBe(true);
   });
 
   it.each(['error', 'error.retry', 'guests.coun', 'guests.count_', 'err'])('not %s', (key) => {
-    expect(resolves(catalogue, key)).toBe(false);
+    expect(resolver(catalogue)(key)).toBe(false);
   });
 });

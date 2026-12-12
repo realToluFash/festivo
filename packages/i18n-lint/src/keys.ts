@@ -69,8 +69,3 @@ export function resolver(catalogue: Catalogue | readonly string[]): (key: string
 
   return (key) => known.has(key);
 }
-
-/** A message or the base of a plural family; a branch renders as an object, not a string. */
-export function resolves(catalogue: Catalogue | readonly string[], key: string): boolean {
-  return resolver(catalogue)(key);
-}
