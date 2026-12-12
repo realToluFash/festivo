@@ -6167,6 +6167,8 @@
       "same": "así que el total no cambia",
       "up": "así que la cifra confirmada ha subido {{amount}}",
       "down": "así que la cifra confirmada ha bajado {{amount}}",
+      "upperUp": "so the settled total is the same and the upper figure went up by {{amount}}",
+      "upperDown": "so the settled total is the same and the upper figure went down by {{amount}}",
       "added": "Se ha añadido {{name}}, {{change}}.",
       "addedNoPrice": "Se ha añadido {{name}} sin precio, {{change}}.",
       "putBack": "Se ha recuperado {{name}}, {{change}}.",
