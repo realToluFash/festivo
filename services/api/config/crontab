@@ -9,6 +9,7 @@
 28 3 * * * php /app/bin/console app:prune-sso-sign-ins --no-interaction
 30 3 * * * php /app/bin/console app:prune-deleted --no-interaction
 35 3 * * * php /app/bin/console app:prune-deletion-records --no-interaction
+37 3 * * * php /app/bin/console app:prune-erasure-records --no-interaction
 40 3 * * * php /app/bin/console app:prune-notification-items --no-interaction
 50 3 * * * php /app/bin/console app:erase-staff-contacts --no-interaction
 52 3 * * * php /app/bin/console app:erase-assistant-text --no-interaction
