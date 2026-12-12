@@ -19,6 +19,7 @@ import { flagWords } from '../kit/flagWords.ts';
 import { itemName } from '../kit/goingWords.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
+import { useAnnounce } from './ReadOut.tsx';
 import { Text } from './Text.tsx';
 
 export interface AnswerPress {
@@ -39,13 +40,12 @@ export function useAnswer(
   after: () => void,
 ): {
   refused: string | null;
-  heard: string | null;
   answer: (press: AnswerPress) => void;
   clear: () => void;
 } {
   const { t } = useTranslation();
   const [refused, setRefused] = useState<string | null>(null);
-  const [heard, setHeard] = useState<string | null>(null);
+  const announce = useAnnounce();
   const answer = (press: AnswerPress) => {
     if (typeof tapNow('answer', freshness) === 'object') {
       setRefused(t(NEEDS_CONNECTION_KEYS.answer ?? ''));
@@ -59,14 +59,14 @@ export function useAnswer(
         { item: press.item, guest: press.guestId, with: press.with },
         randomUUID(),
       )
-      .then(() => setHeard(t('service.ask.said', { name: press.who, choice: press.said })))
+      .then(() => announce(t('service.ask.said', { name: press.who, choice: press.said })))
       .catch((error: unknown) =>
         setRefused(answerRefusal(t, error, { item: press.itemName, who: press.who })),
       )
       .finally(after);
   };
 
-  return { refused, heard, answer, clear: () => setRefused(null) };
+  return { refused, answer, clear: () => setRefused(null) };
 }
 
 /** An ask on Next (sc-59426): not a request, so no owner line and no age; the whole card opens it. */

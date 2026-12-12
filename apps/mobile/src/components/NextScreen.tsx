@@ -60,7 +60,7 @@ import { AskCard, AskOpen, AskingLine, useAnswer } from './AskAtTable.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
 import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
-import { ReadOut, useReadOut } from './ReadOut.tsx';
+import { ReadOut, useAnnounce } from './ReadOut.tsx';
 import { PageToast } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
@@ -111,7 +111,7 @@ export function NextScreen({
   const foot = useBandFoot();
   const floor = useFloor(eventId);
   const [undo, setUndo] = useState<NextUndo | null>(null);
-  const [heard, setHeard] = useState<string | null>(null);
+  const announce = useAnnounce();
   const [refused, setRefused] = useState<string | null>(null);
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [afterTray, setAfterTray] = useState<string | null>(null);
@@ -127,9 +127,6 @@ export function NextScreen({
   useEffect(() => {
     says.current = saysMoved;
   }, [saysMoved]);
-
-  useReadOut(heard);
-  useReadOut(answering.heard);
 
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const locale = dateLocale();
@@ -160,8 +157,8 @@ export function NextScreen({
     if (now == null) return;
     const line = movedLine(t, was ?? [], read.yours);
     setMoved(line);
-    if (line != null && says.current) setHeard(line);
-  }, [read, t]);
+    if (line != null && says.current) announce(line);
+  }, [announce, read, t]);
 
   const lasting = undoLasts(undo, keptOn);
   if (lasting !== undo) setUndo(lasting);
@@ -182,8 +179,8 @@ export function NextScreen({
     const fresh = landedKey === '' ? [] : landedKey.split('\n');
     const unsaid = fresh.filter((line) => !landedSaid.current.has(line));
     landedSaid.current = new Set(fresh);
-    if (unsaid.length > 0) setHeard(unsaid.join(' '));
-  }, [landedKey]);
+    if (unsaid.length > 0) announce(unsaid.join(' '));
+  }, [announce, landedKey]);
 
   const asksSaid = useRef<ReadonlySet<string> | null>(null);
   const newsNow: AskNews[] | null =
@@ -204,8 +201,8 @@ export function NextScreen({
     if (newsKey == null) return;
     const news = askNews(asksSaid.current, JSON.parse(newsKey) as AskNews[]);
     asksSaid.current = news.said;
-    if (news.line != null) setHeard(news.line);
-  }, [newsKey]);
+    if (news.line != null) announce(news.line);
+  }, [announce, newsKey]);
 
   useEffect(() => {
     if (undo == null) return;
@@ -243,7 +240,7 @@ export function NextScreen({
     const kept = floor.freshness.state === 'noConnection';
     void floor.tap(step, { plates }).then((ok) => {
       if (!ok) return;
-      setHeard(line);
+      announce(line);
       setUndo(
         undoOf == null
           ? null
@@ -290,7 +287,7 @@ export function NextScreen({
       case 'check':
         if (step.left > 0) {
           setFailedCheck(id);
-          setHeard(t('service.next.leftLine', { count: step.left }));
+          announce(t('service.next.leftLine', { count: step.left }));
           return;
         }
         setFailedCheck(null);
@@ -367,7 +364,7 @@ export function NextScreen({
       .startServiceTray(eventId, offer.courseId, offer.table.key)
       .then((trayId) => {
         const line = t('service.next.step.start', { table: blockName(t, offer.table) });
-        setHeard(line);
+        announce(line);
         setUndo({
           subject: trayId,
           kept: false,
@@ -390,7 +387,7 @@ export function NextScreen({
     if (plates < PLATES_PER_TRIP.least || plates > PLATES_PER_TRIP.most || read.you == null) return;
     setRefused(null);
     void floor.tap({ kind: 'platesPerTrip', waiterId: read.you, plates }, {}).then((ok) => {
-      if (ok) setHeard(t('service.next.perTripNow', { count: plates }));
+      if (ok) announce(t('service.next.perTripNow', { count: plates }));
     });
   };
 
@@ -467,7 +464,7 @@ export function NextScreen({
     if (undo == null) return;
     void floor.tap({ kind: 'undo', subject: undo.subject }, { plates: undo.after });
     setUndo(null);
-    setHeard(t('service.floor.undone'));
+    announce(t('service.floor.undone'));
   };
 
   const head = (

@@ -278,7 +278,6 @@ export function FloorScreen({
   const headingRef = useRef<ViewInstance | null>(null);
 
   useReadOut(heard);
-  useReadOut(answering.heard);
 
   function showTable(key: string | null): void {
     setOpen(key);
