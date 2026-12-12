@@ -10,9 +10,11 @@ import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'rea
 import { useTranslation } from 'react-i18next';
 
 import { checkAll, type FieldErrors } from '../kit/formChecks.ts';
+import { notReleased, refusedMove } from '../kit/notReleased.ts';
 import { type CardSaid, cardWords, type SaveOutcome, savedWords } from '../kit/organisationSave.ts';
 import { tokens } from '../theme/tokens.ts';
 import { focusPicker } from './CountryPicker.tsx';
+import { Refusal } from './CreateWalkParts.tsx';
 import { FailureLine } from './FailureLine.tsx';
 import {
   Field,
@@ -318,6 +320,8 @@ export function DetailsScreen({
   }, [refused]);
 
   function problem(field: OrganisationField, value: string): string | null {
+    const moved = field === 'countryCode' ? refusedMove(saved.countryCode, value, t) : null;
+    if (moved != null) return moved;
     const found = organisationProblem(field, value);
 
     return found == null ? null : t(`orgGeneral.${found}`);
@@ -350,7 +354,7 @@ export function DetailsScreen({
     const next = { ...picked, [field]: code };
     setPicked(next);
     setChanges(changeCount(saved, next, typed.current));
-    setError(field, null);
+    setError(field, field === 'countryCode' ? problem(field, code) : null);
   }
 
   async function save(): Promise<void> {
@@ -361,6 +365,8 @@ export function DetailsScreen({
     setErrors(found.errors);
     if (found.first === 'name') focusChecked(nameRef);
     if (found.first === 'contactAddress') focusChecked(contactRef);
+    if (found.first === 'countryCode')
+      focusPicker({ current: rowRefs.current.countryCode ?? null });
     if (found.first === 'currency') focusPicker({ current: rowRefs.current.currency ?? null });
     if (found.first != null) return;
 
@@ -446,6 +452,7 @@ export function DetailsScreen({
     const { label, testID } = pickers[field];
     const chosen = choiceName(choices, field, picked[field], t('orgGeneral.currencyPlaceholder'));
     const error = errors[field];
+    const notAvailable = field === 'countryCode' && error != null && notReleased(picked[field]);
 
     return (
       <View>
@@ -462,11 +469,24 @@ export function DetailsScreen({
               setGiven({ ...typed.current });
               setPicking(field);
             }}
-            accessibilityLabel={`${label}, ${chosen}`}
+            accessibilityLabel={
+              notAvailable ? `${label}, ${chosen}, ${error}` : `${label}, ${chosen}`
+            }
             testID={testID}
           />
         </PickerEdge>
-        {error != null && <FieldError message={error} />}
+        {notAvailable ? (
+          <View style={styles.notAvailable}>
+            <Refusal
+              words={error}
+              size={13.5}
+              answer={picked.countryCode}
+              testID="orgGeneral.country.notAvailable"
+            />
+          </View>
+        ) : (
+          error != null && <FieldError message={error} />
+        )}
       </View>
     );
   };
@@ -568,4 +588,5 @@ const styles = StyleSheet.create({
   },
   lock: { marginTop: 1 },
   group: { gap: tokens.spaceHair, paddingTop: tokens.spaceXs },
+  notAvailable: { paddingTop: tokens.spaceSm },
 });

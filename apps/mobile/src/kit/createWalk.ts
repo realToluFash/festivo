@@ -9,6 +9,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import { type Turned, phoneOnItsSide } from './keyboard';
+import { notReleased } from './notReleased.ts';
 
 export type Step = 1 | 2 | 3;
 export const STEPS = 3;
@@ -61,7 +62,8 @@ export function stepRefusal(walk: Walk, t: TFunction): string | null {
 export function forward(walk: Walk, t: TFunction): Walk {
   const refusal = stepRefusal(walk, t);
   if (refusal != null) return { ...walk, refusal };
-  if (walk.step === 3) return walk;
+  // Nigeria's line is on the step already, from the pick, so Continue stays and says nothing new.
+  if (walk.step === 3 || (walk.step === 2 && notReleased(walk.country))) return walk;
 
   return {
     ...walk,

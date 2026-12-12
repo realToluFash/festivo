@@ -226,6 +226,14 @@ describe('the walk turning between steps (qa3, #39178)', () => {
     expect(forward({ ...country, country: 'ZW' }, t).toPick).toBe(false);
   });
 
+  it('stays on the country step with Nigeria, and moves on once another country is picked (sc-150613)', () => {
+    const nigeria: Walk = { ...country, country: 'NG' };
+
+    expect(forward(nigeria, t)).toBe(nigeria);
+    expect(forward({ ...nigeria, country: 'GB' }, t).step).toBe(3);
+    expect(forward({ ...name, country: 'NG' }, t).step).toBe(2);
+  });
+
   it('never scrolls to the pick on the phone with a screen reader on (sc-100878)', () => {
     expect(scrollsToPick(true, false, { phone: true, readerOn: true })).toBe(false);
     expect(scrollsToPick(false, true, { phone: true, readerOn: true })).toBe(false);
