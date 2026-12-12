@@ -1296,6 +1296,13 @@ export function onItsWay(draft: Draft): boolean {
   );
 }
 
+const UNSENT: readonly Step[] = ['write', 'preview', 'check'];
+
+/** sc-160355: no time on its row until Soirely takes the Send; the countdown is the first step with one. */
+export function unsent(draft: Draft): boolean {
+  return UNSENT.includes(draft.step);
+}
+
 /** sc-134137: the check greyed while Soirely answers Send to {count} people. */
 export function answering(draft: Draft): boolean {
   return draft.step === 'check' && draft.going === 'waiting';
