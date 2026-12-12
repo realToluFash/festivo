@@ -19,9 +19,16 @@ import { RUN_OF_SHOW_CHANNEL, openedFromCard } from './runOfShowCards.ts';
 const ASKED = 'soirely.pushAsked';
 const REFUSED = 'soirely.pushRefused';
 
+/** A real phone, or a QA build on an Android emulator, whose Google Play image can hold an FCM token (sc-147507). An iOS simulator cannot: its push needs the APNs key. */
+function mayHoldPushToken(): boolean {
+  if (config.easProjectId == null) return false;
+
+  return Device.isDevice || (config.environment === 'qa' && Platform.OS === 'android');
+}
+
 /** Run on every signed-in load: a push target ends with the session it was registered under (sc-3980). */
 export async function registerAppPush(): Promise<void> {
-  if (!Device.isDevice || config.easProjectId == null) return;
+  if (!mayHoldPushToken()) return;
 
   const { granted } = await Notifications.getPermissionsAsync();
   if (!granted) return;
@@ -59,7 +66,7 @@ async function nameThePushes(): Promise<void> {
 }
 
 async function renameThePushes(): Promise<void> {
-  if (!Device.isDevice || config.easProjectId == null) return;
+  if (!mayHoldPushToken()) return;
   if ((await Notifications.getPermissionsAsync()).granted) await nameThePushes();
 }
 

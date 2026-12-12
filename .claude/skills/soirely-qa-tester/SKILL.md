@@ -425,6 +425,17 @@ node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contrac
 node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
 ```
 
+**Real push on the Android emulator** (`checkout <target> --real-push`). Every QA stack sends push
+to Smocker's `/expo`, so a pass proves what the server sent, not what a phone shows. Use the flag
+only for a story whose AC or "Where it is tested" names the emulator's real push. The stack then
+sends through Expo for that checkout only: the next `checkout` without the flag is back on
+Smocker, and `status` prints `https://exp.host` on its Push line while it lasts. Build the
+emulator's release build after it (`release`), allow notifications when asked, and the push
+reaches the emulator's shade. The machine needs `~/.soirely/qa-lan-push.env` with `EAS_PROJECT_ID`
+in it, and the Firebase file at `~/.config/soirely/google-services.json` (tolu-linux today). With
+any of the three missing, the checkout stops before it changes anything and says which; it never
+falls back to Smocker, so a row is never passed on the mock. An iOS simulator has no real push.
+
 **Billing on a QA stack** answers from Smocker's Paddle mocks, and a fresh stack sells its
 contract plans self-serve, so checkout and upgrade preview work with no catalogue published by
 hand. `paddle <event> ORG=<name or id>` signs and posts `subscription.created`, `.updated`,

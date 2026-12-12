@@ -188,6 +188,32 @@ describe("the app's push (sc-3980)", () => {
     expect(api.registerPushTarget).not.toHaveBeenCalled();
   });
 
+  it('registers a token on an Android emulator in a QA build only (sc-147507)', async () => {
+    device.isDevice = false;
+    platform.OS = 'android';
+    settings.environment = 'qa';
+    await registerAppPush();
+    expect(api.registerPushTarget).toHaveBeenCalledTimes(1);
+
+    api.registerPushTarget.mockClear();
+    settings.environment = 'production';
+    await registerAppPush();
+    settings.environment = 'qa';
+    settings.easProjectId = undefined;
+    await registerAppPush();
+
+    expect(api.registerPushTarget).not.toHaveBeenCalled();
+  });
+
+  it('registers no token on an iOS simulator, even in a QA build (sc-147507)', async () => {
+    device.isDevice = false;
+    platform.OS = 'ios';
+    settings.environment = 'qa';
+    await registerAppPush();
+
+    expect(api.registerPushTarget).not.toHaveBeenCalled();
+  });
+
   it('offers the ask on every check until it is answered, then never on this device (sc-110164)', async () => {
     notifications.getPermissionsAsync.mockResolvedValue({
       granted: false,

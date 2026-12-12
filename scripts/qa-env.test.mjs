@@ -211,6 +211,9 @@ import {
   lanCaDir,
   lanPushValues,
   savedLanPush,
+  realPushKeys,
+  firebaseFile,
+  REAL_PUSH_FILE,
   lanProxy,
   lanAddress,
   qaConfig,
@@ -6864,6 +6867,79 @@ describe('the lan stack push file', () => {
       throw Object.assign(new Error('missing'), { code: 'ENOENT' });
     };
     expect(configFor(2, '/qa2', missing).overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
+  });
+});
+
+describe('real push, for one checkout (sc-147507)', () => {
+  const file =
+    'EXPO_PUSH_API_BASE=https://exp.host\nEXPO_ACCESS_TOKEN=secret-token\nEAS_PROJECT_ID=proj-1\n';
+  const home = '/home/t';
+  const keys = (files, firebase = true) =>
+    realPushKeys({
+      env: {},
+      home,
+      read: (path) => {
+        if (path in files) return files[path];
+        throw Object.assign(new Error('no'), { code: 'ENOENT' });
+      },
+      exists: () => firebase,
+    });
+
+  it('sends a tester stack to Expo and hands the build the project id and the Firebase file', () => {
+    const real = keys({ [`${home}/.soirely/qa-lan-push.env`]: file });
+    const config = qaConfig(2, undefined, { realPush: real });
+    expect(config.overrides.EXPO_PUSH_API_BASE).toBe('https://exp.host');
+    expect(config.overrides.EXPO_ACCESS_TOKEN).toBe('secret-token');
+    expect(config.app.EAS_PROJECT_ID).toBe('proj-1');
+    expect(config.nativeApp.GOOGLE_SERVICES_JSON).toBe(
+      `${home}/.config/soirely/google-services.json`,
+    );
+    expect(config.realPush).toBe(true);
+  });
+
+  it('leaves a stack on Smocker without the opt-in', () => {
+    const config = qaConfig(2);
+    expect(config.overrides).not.toHaveProperty('EXPO_ACCESS_TOKEN');
+    expect(config.overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
+    expect(config.nativeApp).not.toHaveProperty('GOOGLE_SERVICES_JSON');
+    expect(config.app).not.toHaveProperty('EAS_PROJECT_ID');
+    expect(config.realPush).toBe(false);
+  });
+
+  it('refuses with no push file, no project id, or no Firebase file, and names which', () => {
+    expect(() => keys({})).toThrow(/push file \/home\/t\/\.soirely\/qa-lan-push\.env/);
+    expect(() =>
+      keys({ [`${home}/.soirely/qa-lan-push.env`]: 'EXPO_PUSH_API_BASE=https://exp.host' }),
+    ).toThrow(/EAS_PROJECT_ID in/);
+    expect(() => keys({ [`${home}/.soirely/qa-lan-push.env`]: file }, false)).toThrow(
+      /Firebase file \/home\/t\/\.config\/soirely\/google-services\.json/,
+    );
+  });
+
+  it('never prints a key in a refusal', () => {
+    try {
+      keys({ [`${home}/.soirely/qa-lan-push.env`]: 'EXPO_ACCESS_TOKEN=secret-token' });
+    } catch (error) {
+      expect(error.message).not.toContain('secret-token');
+    }
+  });
+
+  it('keeps a real-push build apart from one without the Firebase file', () => {
+    const sha = 'c8646738ce1413ea1e718dce85ff4973f0f9b22c';
+    expect(releaseApk('/qa', sha, true)).toBe('/qa/.qa/release/soirely-c8646738ce14-push.apk');
+    expect(staleBuilds(['soirely-c8646738ce14-push.apk'], releaseApk('/qa', sha))).toEqual([
+      'soirely-c8646738ce14-push.apk',
+    ]);
+  });
+
+  it('takes the marker only from the checkout that asked for it', () => {
+    const read = (path) => {
+      if (path.endsWith(REAL_PUSH_FILE)) return 'real push';
+      if (path.endsWith('qa-lan-push.env')) return file;
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    };
+    expect(configFor(2, '/qa2', read, { realPush: null }).realPush).toBe(false);
+    expect(firebaseFile({ SOIRELY_GOOGLE_SERVICES_JSON: '/x.json' }, home)).toBe('/x.json');
   });
 });
 
