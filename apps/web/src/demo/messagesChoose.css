@@ -190,18 +190,26 @@
   margin-inline: 0;
 }
 
-/* sc-3981: who Send reminder left out, under the chosen guests, a shape with the words. */
+/* sc-3981: who Send reminder left out, under the chosen guests: the shape, the words wrapping beside it, then Change. */
 .mgc-left-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceXs) var(--spaceSm);
-  margin: 0;
-  padding: 0 0 0 calc(var(--space3xl) + var(--spaceMd));
+  gap: var(--spaceSm);
   color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
 }
 
-.mgc-left-line > span {
+.mgc-left-line > svg {
+  flex: none;
+}
+
+.mgc-left-words {
+  flex: 1 1 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.mgc-left-line > .desk-text {
+  align-self: center;
+  margin-inline: 0;
 }

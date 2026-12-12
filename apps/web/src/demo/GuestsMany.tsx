@@ -32,7 +32,6 @@ import {
   type Guest,
   type Reply,
   type Values,
-  WEDDING,
   addGuest,
   countsOf,
   guestsCardOf,
@@ -64,7 +63,7 @@ import {
   shownGuests,
   undoMany,
 } from './guestsMany.ts';
-import { reminderOf } from './guestsRemind.ts';
+import { eventSends, reminderOf } from './guestsRemind.ts';
 import { openReminder } from './guestsRemindOpen.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import './guests.css';
@@ -133,7 +132,7 @@ function RemindOpened({ selection }: { selection: readonly string[] }) {
 
 function ManyAt({ state }: { state: ManyState }) {
   const [start] = useState(() => manyStart(state));
-  const event = sampleEvent(WEDDING);
+  const event = sampleEvent(start.event);
 
   if (event == null) return null;
 
@@ -188,6 +187,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   const undoing = line?.kind === 'removed' && undo != null;
   const looking = choice !== 'all' || q.trim() !== '' || groupFilters.length > 0;
   const marks = invitesOn(event, CLOCKS.rest);
+  const sends = eventSends(event, CLOCKS.rest);
   const empty = list.length === 0;
   /** sc-50772: once a removal empties the list, the line sits above the card until Undo or its 10 seconds end; a save there clears any filter so the saved guest shows. */
   const lineOnTop = empty || adding || grouping || emptied;
@@ -492,7 +492,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                       companions={companions}
                       pretend={pretend}
                       onMark={marks ? () => tell(MMW.markTheirOwn) : null}
-                      onRemind={start.messages && start.sends ? pressRemind : null}
+                      onRemind={start.messages && sends ? pressRemind : null}
                       onAdd={pressAdd}
                       onRemove={pressRemove}
                       onClear={() => {

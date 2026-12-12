@@ -7,7 +7,7 @@ import {
   withGroup,
 } from './guestGroups.ts';
 import { type Removed, arrivedIn, putBack, staysBecause } from './guestRemove.ts';
-import { type Choice, type Guest, type ListView, WEDDING, sampleGuests } from './guests.ts';
+import { type Choice, DRAFT, type Guest, type ListView, WEDDING, sampleGuests } from './guests.ts';
 import { MOST_AT_ONCE } from './guestsMark.ts';
 import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
 import { figure } from './guestsWords.ts';
@@ -239,8 +239,8 @@ export interface ManyStart {
   meanwhile: string[];
   /** sc-3981: messages.manage, which Send reminder needs beside guests.manage. */
   messages: boolean;
-  /** sc-3981: the event can send: not a Draft, not deleted, not finished over 30 days ago. */
-  sends: boolean;
+  /** The sample event the page is on; sc-3981's can't-send state is on a Draft. */
+  event: string;
 }
 
 export const MANY_STATES = [
@@ -365,7 +365,7 @@ export function manyStart(state: ManyState): ManyStart {
     undo: null,
     meanwhile: [],
     messages: true,
-    sends: true,
+    event: WEDDING,
   };
   const some = { ...start, selected: SOME };
   const arrived = arrivedIn(list, ARRIVED, '18:05');
@@ -468,7 +468,16 @@ export function manyStart(state: ManyState): ManyStart {
     }
     case 'remindNoMessages':
       return { ...some, messages: false };
-    case 'remindCantSend':
-      return { ...some, sends: false };
+    case 'remindCantSend': {
+      const draft = sampleGuests(DRAFT);
+
+      return {
+        ...start,
+        event: DRAFT,
+        list: draft,
+        groups: [],
+        selected: draft.slice(0, 4).map((one) => one.id),
+      };
+    }
   }
 }

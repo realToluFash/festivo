@@ -297,7 +297,7 @@ export function LeftOutLine({
       {said != null && (
         <p className="mgc-left-line">
           <Glyph name="info" size={16} weight={2.4} />
-          <span>{said}</span>
+          <span className="mgc-left-words">{said}</span>
           <button type="button" className="desk-text" data-to="left-out" onClick={onChange}>
             {CHW.change}
           </button>

@@ -66,16 +66,18 @@ describe('Send reminder from the bar (sc-3981)', () => {
     ]);
   });
 
-  it.each(['remindNoMessages', 'remindCantSend'])(
-    'is not on the bar for %s, the rest of it as before',
-    SLOW,
-    async (state) => {
-      await guests(`/demo/guests/many?state=${state}`);
+  it.each([
+    ['remindNoMessages', ['Mark as invited', 'Add to group', 'Remove from the list', 'Clear']],
+    ['remindCantSend', ['Add to group', 'Remove from the list', 'Clear']],
+  ])('is not on the bar for %s, the rest of it as before', SLOW, async (state, buttons) => {
+    await guests(`/demo/guests/many?state=${state}`);
 
-      expect(within(bar()).queryByRole('button', { name: 'Send reminder' })).toBeNull();
-      expect(within(bar()).getByRole('button', { name: 'Add to group' })).toBeDefined();
-    },
-  );
+    expect(
+      within(bar())
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(buttons);
+  });
 
   it(
     'opens New message with only the guests with no reply, blank, and says who it left out',
@@ -101,6 +103,7 @@ describe('Send reminder from the bar (sc-3981)', () => {
         ),
       ).toBeDefined();
       expect(screen.getByRole('textbox', { name: /^Subject/u })).toHaveProperty('value', '');
+      expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('');
     },
   );
 
@@ -116,7 +119,7 @@ describe('Send reminder from the bar (sc-3981)', () => {
     await newMessage();
 
     await screen.findByText(words, {}, WAIT);
-    expect(document.querySelector('.mgc-left-line > span')?.textContent).toBe(words);
+    expect(document.querySelector('.mgc-left-words')?.textContent).toBe(words);
   });
 
   it('shows no line when nobody was left out', SLOW, async () => {
