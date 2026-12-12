@@ -426,6 +426,17 @@ describe('the chosen panel while Move is open (sc-3894)', () => {
     ).toBe('cake');
   });
 
+  it('keeps the item when a colleague changes its place, so it leaves the track on screen', () => {
+    const shown = [speeches(done), dance(), { ...cake(), place: 'Garden' }, toast()].map(runItemOf);
+    const now = at('2030-11-15T20:30');
+    const track = nightTracks(shown, now).find((one) => one.place === 'Ballroom');
+    const view = nightView(track!, now, 'Europe/London');
+
+    expect(
+      nightChosenRow(view, shown, 'cake', moveOpened(night().items, 'cake', null))?.item.id,
+    ).toBe('cake');
+  });
+
   it('shows only a Later row when Move is not open', () => {
     expect(rowOf([speeches(done), dance(), cake(), toast()], false)).toBe('cake');
     expect(

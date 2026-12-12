@@ -380,6 +380,7 @@ function Night({
   const [chosen, setChosen] = useState<string | null>(null);
   const [rows] = useState(() => new Map<string, HTMLButtonElement>());
   const cards = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const handOver = useHandOver();
   const move = useRunMove({
     eventId: event.id,
@@ -401,7 +402,7 @@ function Night({
     view == null || chosen == null
       ? null
       : moveOpen
-        ? nightMoveRow(view, track?.items ?? [], chosen)
+        ? nightMoveRow(view, items, chosen)
         : (view.later.find((row) => row.item.id === chosen && row.mark === 'notStarted') ?? null);
   const labelOf = (one: NightTrack<RunItem>) => {
     const place = one.place ?? t('schedule.main');
@@ -491,7 +492,16 @@ function Night({
     handOver(() => document.getElementById('nt-move'));
   };
   const applyMove = async () => {
-    if (await move.apply()) close();
+    const id = chosen;
+    if (!(await move.apply())) return;
+    settle();
+    handOver(() =>
+      panel.current != null
+        ? null
+        : ((id == null ? undefined : rows.get(id)) ??
+          cards.current?.querySelector<HTMLElement>('button.nt-big') ??
+          cards.current),
+    );
   };
 
   const escape = useEffectEvent(leaveMove);
@@ -597,7 +607,7 @@ function Night({
           />
         </div>
         {chosenRow != null && view != null && (
-          <aside className="nt-panel" aria-label={chosenRow.item.title}>
+          <aside ref={panel} className="nt-panel" aria-label={chosenRow.item.title}>
             <Chosen
               row={chosenRow}
               busy={view.now != null}

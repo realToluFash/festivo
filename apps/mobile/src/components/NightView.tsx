@@ -394,7 +394,7 @@ function Shown({
     null;
   const view = track == null ? null : nightView(track, now, timeZone);
   const label = track == null ? '' : trackLabel(track, today, locale, t);
-  const chosenRow = nightChosenRow(view, track?.items ?? [], chosen, moving);
+  const chosenRow = nightChosenRow(view, items, chosen, moving);
   const inLater = view?.later.some((row) => row.item.id === chosen) ?? false;
   const sheetOpen = kind !== 'tabletLandscape' && chosenRow != null;
   const sheetShown = useModalOpen(sheetOpen);
@@ -477,7 +477,7 @@ function Shown({
     moveShown == null || moveUpdate == null || moveUpdate.id !== chosen
       ? null
       : moveStepOf(moveShown, moveUpdate);
-  const backOut = () => (moveStep == null ? close() : setMoving(null));
+  const backOut = () => (moveStep == null || !inLater ? close() : setMoving(null));
   const applyMove = () => {
     if (shown == null || moving?.place == null || moveStep?.kind !== 'changes' || moveBusy) return;
     const was = moving;

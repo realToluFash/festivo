@@ -694,6 +694,18 @@ describe('Move on the night (sc-3894)', () => {
     );
   });
 
+  it('keeps focus on the night when the move makes the item Next', async () => {
+    await cakeAfterSpeeches({ [MOVES]: movedAnswer });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+
+    await waitFor(() =>
+      expect(screen.queryByRole('complementary', { name: 'Cake cutting' })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('lands focus on the moved item’s row under Later after an Undo that goes through', async () => {
     await cakeAfterSpeeches({
       [MOVES]: movedAnswer,
@@ -754,6 +766,10 @@ describe('Move on the night (sc-3894)', () => {
     [
       'a colleague skips it',
       [ARRIVE, DINNER, SPOKEN, DANCE, { ...CAKE, skipped: true, version: 2 }],
+    ],
+    [
+      'a colleague changes its place',
+      [ARRIVE, DINNER, SPOKEN, DANCE, { ...CAKE, place: 'Garden', version: 2 }],
     ],
   ])('keeps Move open and says so when %s, and Leave it lands on the night', async (_, now) => {
     await cakeAfterSpeeches({ [MOVES]: changedUnder(now) });
