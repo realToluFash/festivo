@@ -1,17 +1,45 @@
-import { countryChoices, deviceCountry, isNotReleased as isNotAvailable } from '@soirely/domain';
+import { deviceCountry } from '@soirely/domain';
 
-export { isNotReleased as isNotAvailable } from '@soirely/domain';
+/** countries.yaml's `sold: false` rows (sc-158854): Paddle's list, read 12 Dec 2026, and the six under sanctions; the product's list follows when it is built. */
+const NOT_AVAILABLE: ReadonlySet<string> = new Set([
+  'AF',
+  'AQ',
+  'MM',
+  'CF',
+  'CD',
+  'HT',
+  'IQ',
+  'LY',
+  'ML',
+  'NI',
+  'SO',
+  'SS',
+  'SD',
+  'VE',
+  'YE',
+  'ZW',
+  'CW',
+  'SX',
+  'BQ',
+  'BY',
+  'CU',
+  'IR',
+  'KP',
+  'RU',
+  'SY',
+]);
 
-export const NIGERIAN_BROWSER = ['en-NG'] as const;
-export const LAGOS = 'Africa/Lagos';
+export const NOT_AVAILABLE_LINE = 'Soirely isn’t available in this country.';
 
-const NAMES = new Map(countryChoices('en').map(({ code, name }) => [code, name]));
+export const CUBAN_BROWSER = ['es-CU'] as const;
+export const HAVANA = 'America/Havana';
+
+export function isNotAvailable(code: string | null | undefined): boolean {
+  return NOT_AVAILABLE.has((code ?? '').trim().toUpperCase());
+}
 
 export function notAvailableLine(code: string | null): string | null {
-  if (code == null || !isNotAvailable(code)) return null;
-  const upper = code.trim().toUpperCase();
-
-  return `Soirely isn’t available in ${NAMES.get(upper) ?? upper}.`;
+  return isNotAvailable(code) ? NOT_AVAILABLE_LINE : null;
 }
 
 /** General refuses a change to such a country; one the organisation already has stays and saves. */
