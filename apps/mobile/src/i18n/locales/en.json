@@ -216,7 +216,7 @@
     "emailBlank": "Enter your email address.",
     "emailShape": "That does not look like an email address. Check it has an @ and a domain.",
     "countryBlank": "Choose a country.",
-    "countryNotReleased": "Soirely isn’t available in Nigeria.",
+    "countryNotReleased": "Soirely isn’t available in this country.",
     "invalid": "Invalid"
   },
   "oauth": {
