@@ -66,9 +66,19 @@ const ENQUIRY: Enquiry = {
   createdAt: '2026-12-08T08:15:00+00:00',
   closedAt: null,
   notes: [],
-  may: { edit: true, assign: true, delete: true, book: true, chooseLeader: true },
+  may: {
+    edit: true,
+    assign: true,
+    delete: true,
+    book: true,
+    chooseLeader: true,
+    createEvent: true,
+  },
   consultations: [],
   readsAsLeader: false,
+  event: null,
+  eventDeleted: false,
+  proposedLead: null,
   nextConsultation: null,
 };
 

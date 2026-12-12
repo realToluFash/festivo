@@ -11375,5 +11375,28 @@
       "other": "Autre",
       "plate": "Changer une assiette"
     }
+  },
+  "enquiryEvent": {
+    "createEvent": "Create event",
+    "memberLine": "An owner or admin creates the event from this enquiry.",
+    "won": "Won",
+    "became": "Became {{name}}",
+    "notReopened": "Not reopened. This enquiry became an event meanwhile, so it stays Won.",
+    "notClosed": "Not closed. This enquiry became an event meanwhile, so it stays Won.",
+    "eventDeleted": "The event made from this enquiry was deleted.",
+    "filledIn": "Filled in from {{client}}’s enquiry. Check each field before you create the event.",
+    "fromBudget": "From the budget in the enquiry.",
+    "lead": "Lead",
+    "leadLine": "They get the event role Lead when you create the event.",
+    "change": "Change",
+    "remove": "Remove",
+    "noLead": "No lead",
+    "noRole": "{{member}} won’t be given a role on this event.",
+    "chooseLead": "Choose a lead",
+    "members": "Members",
+    "leadNamed": "Lead: {{member}}",
+    "notOpen": "Not created. This enquiry was closed while you were filling this in, so no event was made from it.",
+    "forbidden": "Not created. Only an owner or admin can create an event from an enquiry.",
+    "fromEnquiry": "From an enquiry · {{client}}"
   }
 }

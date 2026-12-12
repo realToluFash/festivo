@@ -319,7 +319,7 @@ final class ConsultationsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertTrue($page['readsAsLeader']);
         self::assertSame([], $page['notes']);
-        self::assertSame(['edit' => false, 'assign' => false, 'delete' => false, 'book' => false, 'chooseLeader' => false], $page['may']);
+        self::assertSame(['edit' => false, 'assign' => false, 'delete' => false, 'book' => false, 'chooseLeader' => false, 'createEvent' => false], $page['may']);
         self::assertSame(['change' => false], $this->only($page)['may']);
 
         $this->send($member, 'PATCH', $this->path($enquiry) . '/consultations/' . $id, $this->ahead());

@@ -7023,6 +7023,27 @@
         "booked": "Reunión con {{org}}, {{day}}",
         "cancelled": "Reunión cancelada, {{day}}"
       }
+    },
+    "event": {
+      "create": "Create event",
+      "memberLine": "An owner or admin creates the event from this enquiry.",
+      "became": "Became {{event}}",
+      "notReopened": "Not reopened. This enquiry became an event meanwhile, so it stays Won.",
+      "notClosed": "Not closed. This enquiry became an event meanwhile, so it stays Won.",
+      "notOpen": "Not created. This enquiry was closed while you were filling this in, so no event was made from it.",
+      "eventDeleted": "The event made from this enquiry was deleted.",
+      "filled": "Filled in from {{client}}’s enquiry. Check each field before you create the event.",
+      "fromBudget": "From the budget in the enquiry.",
+      "lead": "Lead",
+      "leadLine": "They get the event role Lead when you create the event.",
+      "leadLabel": "Lead: {{member}}",
+      "change": "Change",
+      "remove": "Remove",
+      "noLead": "No lead",
+      "notGiven": "{{member}} won’t be given a role on this event.",
+      "chooseLead": "Choose a lead",
+      "forbidden": "Not created. Only an owner or admin can create an event from an enquiry.",
+      "fromEnquiry": "From an enquiry · {{client}}"
     }
   },
   "howServiceWent": {

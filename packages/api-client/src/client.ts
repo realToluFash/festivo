@@ -14,6 +14,7 @@ import type {
   EnquiryList,
   EnquiryLostReason,
   EnquiryPerson,
+  EventEnquiry,
   EnquirySearchResults,
   EnquiryStatus,
   NewEnquiryInput,
@@ -2864,6 +2865,30 @@ export class ApiClient {
     });
   }
 
+  /** Who Create event may make the event's Lead: the organisation's active Members (sc-31232). */
+  async enquiryLeads(organisationId: string): Promise<EnquiryPerson[]> {
+    const body = await this.get<{ leads: EnquiryPerson[] }>(
+      this.enquiriesPath(organisationId, 'leads'),
+    );
+
+    return body.leads;
+  }
+
+  /** New event's fields and refusals, with `lead` the Member to give the role Lead. Refused `enquiry_not_open` (409), with nothing created, once it is Won or Lost (sc-31232). */
+  async createEventFromEnquiry(
+    organisationId: string,
+    enquiryId: string,
+    event: NewEvent,
+    lead: string | null,
+  ): Promise<{ event: OrganisationEvent; enquiry: Enquiry }> {
+    const body = await this.post<{ event?: unknown; enquiry: Enquiry }>(
+      this.enquiriesPath(organisationId, enquiryId, 'event'),
+      { ...event, lead },
+    );
+
+    return { event: this.organisationEvent(body), enquiry: body.enquiry };
+  }
+
   async reopenEnquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {
     return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'reopen'));
   }
@@ -3840,6 +3865,15 @@ export class ApiClient {
     return this.organisationEvent(
       await this.get<{ event?: unknown }>(`/api/events/${encodeURIComponent(eventId)}`),
     );
+  }
+
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  async eventEnquiry(eventId: string): Promise<EventEnquiry | null> {
+    const body = await this.get<{ fromEnquiry?: EventEnquiry | null }>(
+      `/api/events/${encodeURIComponent(eventId)}`,
+    );
+
+    return body.fromEnquiry ?? null;
   }
 
   /** Everyone with a role on the event (sc-29912), read by everyone on it and by Owners and Admins, with its Owners' and Admins' names, each under their role. */

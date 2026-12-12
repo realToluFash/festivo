@@ -26,6 +26,7 @@
     "event_host_required": "El evento necesita al menos un anfitrión.",
     "event_call_off_first": "Este evento no se puede eliminar hasta que haya terminado.",
     "enquiry_has_event": "Esta consulta se convirtió en un evento, así que no se puede eliminar mientras el evento exista.",
+    "enquiry_not_open": "Esta consulta ya no está abierta, así que no se creó ningún evento a partir de ella.",
     "budget_line_currency_changed": "La moneda del evento ha cambiado desde que se quitó este coste.",
     "budget_has_costs": "Este presupuesto ya tiene costes, así que no se ha copiado nada. Un presupuesto solo puede partir de otro anterior mientras no tenga ninguno.",
     "budget_has_no_costs": "Este presupuesto aún no tiene costes, así que no hay nada que guardar como plantilla.",
