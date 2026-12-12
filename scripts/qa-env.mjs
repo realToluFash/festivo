@@ -2209,8 +2209,9 @@ function press(args) {
   run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
   const shoot = (name) => screenshotDevice(device.udid, false, join(out, name));
   shoot('00-start.png');
+  const developer = capture('xcode-select', ['-p']);
   chords.forEach((chord, index) => {
-    run(binary, [device.udid, chord]);
+    run(binary, [device.udid, chord], { env: { DEVELOPER_DIR: developer } });
     spawnSync('sleep', ['0.6']);
     shoot(pressShotName(index, chord));
   });
