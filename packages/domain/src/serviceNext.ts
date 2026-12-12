@@ -289,14 +289,17 @@ export function unsettled(tray: NextTray): { plateId: string; item: string }[] {
   );
 }
 
-/** Bring after is drawn only where another item on the plate is On. */
+/** Bring after is drawn only where another item on the plate is On (sc-1361), or for an item run out, may still go (sc-59384). */
 export function canBringAfter(tray: NextTray, plateId: string, item: string): boolean {
-  return tray.stops.some((stop) =>
-    stop.rows.some(
-      ({ plate, items }) =>
-        plate.plate.id === plateId &&
-        items.some((one) => one.key !== item && !one.toFollow && one.mark === 'on'),
-    ),
+  const items = tray.stops
+    .flatMap((stop) => stop.rows)
+    .filter((row) => row.plate.plate.id === plateId)
+    .flatMap((row) => row.items);
+  const runOut = items.some((one) => one.key === item && one.runOut);
+
+  return items.some(
+    (one) =>
+      one.key !== item && !one.toFollow && (one.mark === 'on' || (runOut && one.mark == null)),
   );
 }
 

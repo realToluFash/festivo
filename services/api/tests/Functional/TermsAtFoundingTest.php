@@ -13,6 +13,7 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Repository\TermsAcceptanceRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -23,7 +24,6 @@ use Psl\Type;
 use stdClass;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\Uid\Uuid;
 
 final class TermsAtFoundingTest extends ApiTestCase
 {
@@ -87,9 +87,11 @@ final class TermsAtFoundingTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $organisation = self::em()->getRepository(Organisation::class)->findOneBy(['name' => 'Okafor Family']) ?? self::fail('not founded');
-        self::assertSame($user, $organisation->getTermsAcceptedBy());
-        self::assertSame(self::EFFECTIVE_ON, $organisation->getTermsAccepted()?->format('Y-m-d'));
-        self::assertNotNull($organisation->getTermsAcceptedAt());
+        $record = self::service(TermsAcceptanceRepository::class)->findOneOf($organisation) ?? self::fail('not recorded');
+        self::assertEquals($user->getId(), $record->getAccountId());
+        self::assertSame('Ada Okeke', $record->getName(), 'the name this screen saved, not the one at sign-up');
+        self::assertSame('details@example.com', $record->getEmailAddress());
+        self::assertSame(self::EFFECTIVE_ON, $record->getEffectiveOn()->format('Y-m-d'));
     }
 
     #[Test]
@@ -103,10 +105,7 @@ final class TermsAtFoundingTest extends ApiTestCase
         $created = Type\dict(Type\string(), Type\mixed())->coerce($body['organisation']);
         self::assertArrayHasKey('termsAcceptance', $created, 'an owner is told there is none');
         self::assertNull($created['termsAcceptance']);
-        $organisation = self::em()->find(Organisation::class, Uuid::fromString(Type\string()->coerce($created['id']))) ?? self::fail('not stored');
-        self::assertNull($organisation->getTermsAcceptedAt());
-        self::assertNull($organisation->getTermsAccepted());
-        self::assertNull($organisation->getTermsAcceptedBy());
+        self::assertSame(0, $this->acceptedCount());
     }
 
     /** A build without the line, or a screen opened before the Terms changed, showed no sentence for these Terms. */
@@ -194,7 +193,7 @@ final class TermsAtFoundingTest extends ApiTestCase
 
     private function acceptedCount(): int
     {
-        return (int) self::em()->createQuery('SELECT COUNT(o.id) FROM ' . Organisation::class . ' o WHERE o.termsAcceptedAt IS NOT NULL')->getSingleScalarResult();
+        return self::service(TermsAcceptanceRepository::class)->count([]);
     }
 
     /**

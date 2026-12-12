@@ -3618,13 +3618,14 @@ describe('events (sc-1486)', () => {
       goes: 'later',
       at: '2026-11-15T09:00:00Z',
     });
-    await api.sendGuestMessageNow('e1', 'm1');
+    await api.sendGuestMessageNow('e1', 'm1', [], 'sealed');
 
     expect(bodies.map((body) => (body as { pressedAt?: string }).pressedAt)).toEqual([
       '2026-11-14T15:00:00.000Z',
       undefined,
       '2026-11-14T15:00:00.000Z',
     ]);
+    expect(bodies[2]).toMatchObject({ rates: 'sealed' });
   });
 
   test.each([

@@ -833,6 +833,43 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aChangeTextedToAustraliaIsPricedByTheFormulaAndTheReminderCardCountsItsCost(): void
+    {
+        $this->setCredits(100000);
+        $this->withoutNumber($this->ada);
+        $this->texted('Jack Murray', '0412 345 678', country: 'AU');
+        $card = Type\shape(['texts' => Type\shape(['count' => Type\int(), 'credits' => Type\int()], true)], true)->coerce($this->as($this->owner, 'GET', $this->path('reminder')));
+        self::assertSame(1, $card['texts']['count']);
+        self::assertSame([0, true], [$card['texts']['credits'] % 10, $card['texts']['credits'] > 0]);
+        self::mockTime(new DateTimeImmutable('2027-03-02T03:00:00Z'));
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-02T03:15:00Z');
+
+        self::assertCount(1, $this->texts());
+        self::assertSame(['AU', 10], self::em()->getConnection()->fetchNumeric('SELECT country, credits_per_unit FROM usage_records'));
+    }
+
+    #[Test]
+    #[TestWith(['CU', '+53 5 1234567', 'no_country_price'])]
+    #[TestWith(['IS', '+354 611 2345', 'no_reason_given'])]
+    public function aChangeToANumberWithNoPriceReadsNotDeliveredAndTheReminderCardCantReachThem(string $country, string $mobile, string $reason): void
+    {
+        $this->setCredits(100000);
+        $yoel = $this->texted('Yoel Cruz', $mobile, country: $country);
+        $card = $this->as($this->owner, 'GET', $this->path('reminder'));
+        self::assertSame([1, null], [$card['unreachable'] ?? null, $card['texts'] ?? null]);
+
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-02T14:15:00Z');
+        $this->at('2027-03-03T14:15:00Z');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => $reason, 'code' => null], 'briefing' => 'changed'], $this->row($yoel));
+        self::assertSame([], $this->texts());
+        self::assertSame([], $this->metered());
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT credits_held FROM billing_accounts'));
+    }
+
+    #[Test]
     public function withinTwentyFourHoursOfTheStartATextIgnoresQuietHours(): void
     {
         $this->setCredits(100000);

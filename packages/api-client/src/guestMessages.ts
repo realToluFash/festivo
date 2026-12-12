@@ -55,6 +55,7 @@ export type NotSentReason =
   | 'failed'
   | 'too_late'
   | 'stopped_after_24h'
+  | 'no_country_price'
   | SmsFailureReason;
 
 /** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
@@ -188,6 +189,8 @@ export interface GuestMessageCheck {
   /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
   peopleWaiting: number;
   credits: { used: number; after: number } | null;
+  /** The prices this check was worked out at, sealed (sc-148721): given back on Send, so no text is held above them. */
+  rates?: string | null;
   /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
   alreadyInvited?: AlreadyInvited[];
   /** Whether the check offers Leave them out and Send again: only when leaving them out still leaves somebody. */
@@ -257,6 +260,8 @@ export interface GuestMessageInput {
   channels?: GuestMessageChannel[];
   /** Send without (sc-114844): ticked paid channels left out, whose people are told on no other instead. */
   without?: GuestMessageChannel[];
+  /** The check's own `rates`, as it gave them. */
+  rates?: string | null;
   /** An invitation goes by email and SMS only, never later, with `note` in place of `message` (sc-3971). */
   kind?: GuestMessageKind;
   /** An invitation that goes to the guests already invited too: Send again, not Leave them out. */

@@ -468,6 +468,14 @@ export function partyOf(m: Seating, id: string | null): Party | null {
 
 export const isTable = (it: Item): boolean => it.kind !== 'row' && it.kind !== 'single';
 export const partySize = (p: Party): number => 1 + p.plus;
+
+/** While a guest is picked the room lights every table, row and seat their party fits at whole, on the phone and the tablet alike (sc-4027, sc-145124); otherwise what the last act lit. */
+export function litNow(m: Seating): readonly string[] {
+  const party = partyOf(m, m.picked);
+  return party == null
+    ? m.lit
+    : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
+}
 export const partyWho = (p: Party): string => p.lead;
 
 const SHAPE: Record<Kind, string> = {

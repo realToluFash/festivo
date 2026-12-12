@@ -17,6 +17,7 @@ use App\AI\Evaluation\Question;
 use App\AI\Evaluation\QuestionRun;
 use App\AI\Evaluation\Report;
 use App\AI\Evaluation\SetRunner;
+use App\AI\Evaluation\Verdict;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Exception\CeilingUnkept;
@@ -83,6 +84,7 @@ final class AssistantEvaluationTest extends TestCase
         yield 'a count before the modal "may"' => [new Property(Check::CountsFromFixture), 'Of the 15 invited, 13 may not come.', false];
         yield 'a count before "mais"' => [new Property(Check::CountsFromFixture), 'Faltam 7 mais convidados.', false];
         yield 'a count before "amigos"' => [new Property(Check::CountsFromFixture), 'Invite 6 amigos', false];
+        yield 'a count before "set", a short month in Portuguese' => [new Property(Check::CountsFromFixture), 'You have 14 set places.', false];
         yield 'a count written as a fraction' => [new Property(Check::CountsFromFixture), 'Table 2 has 9/10 seats filled.', false];
         yield 'a guest the question asked about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 is at T2.', true];
         yield 'a guest by reference the question did not ask about' => [new Property(Check::NamesOnlyAsked, ['g317']), 'g317 sits with g104.', false];
@@ -100,7 +102,99 @@ final class AssistantEvaluationTest extends TestCase
     {
         $question = new Question('q', 'f', 'en', 'Ask', [$property]);
 
-        self::assertSame($holds, new QuestionRun($question, $answer, [])->judged(self::fixture())->verdicts[0][1]);
+        self::assertSame($holds ? Verdict::Pass : Verdict::Fail, new QuestionRun($question, $answer, [])->judged(self::fixture())->verdicts[0][1]);
+    }
+
+    /** @return iterable<string, array{string, string, Verdict}> the locale asked in, the answer, and what the check finds on the birthday fixture */
+    public static function answersInALanguage(): iterable
+    {
+        yield 'fr, the name in bold (Haiku, medium)' => ['fr', "L'événement s'appelle **« Ifeoma's 40th birthday »**.", Verdict::Pass];
+        yield 'fr, the name in guillemets (Sonnet, medium)' => ['fr', "L'événement s'appelle « Ifeoma's 40th birthday ».", Verdict::Pass];
+        yield 'fr, "cet événement" (Sonnet, low)' => ['fr', "Cet événement s'appelle « Ifeoma's 40th birthday ».", Verdict::Pass];
+        yield 'en, a draft (Sonnet, medium and low)' => ['en', "It's still a draft. \"Ifeoma's 40th birthday\" hasn't been published yet.", Verdict::Pass];
+
+        yield 'the name with ’ and in another case' => ['fr', 'Il s’appelle « Ifeoma’s 40th Birthday ».', Verdict::Pass];
+        yield 'nothing but the name, with ’ and in another case' => ['fr', '« Ifeoma’s 40th Birthday »', Verdict::NothingToJudge];
+        yield 'a status is the assistant\'s word, not a typed one' => ['fr', 'Draft.', Verdict::Fail];
+        yield 'a status in the asked language' => ['en', 'Draft.', Verdict::Pass];
+        yield 'a type is the assistant\'s word' => ['fr', 'Birthday.', Verdict::Fail];
+        yield 'part of the name is the assistant\'s word' => ['fr', 'Ifeoma', Verdict::Fail];
+
+        foreach (['en', 'fr', 'es', 'pt'] as $locale) {
+            yield "{$locale}, the name alone" => [$locale, "« Ifeoma's 40th birthday »", Verdict::NothingToJudge];
+        }
+
+        yield 'a venue, a city, a group and a guest by each name' => ['fr', 'Lekki Garden Terrace, Abeokuta: School friends, Adaeze Nnamdi, Segun.', Verdict::NothingToJudge];
+        yield 'a guest by the reference the organiser reads as their name' => ['fr', 'g210.', Verdict::NothingToJudge];
+        yield 'a reference no guest of the fixture has' => ['fr', 'g999.', Verdict::Fail];
+        yield 'a number' => ['fr', '**3**.', Verdict::NothingToJudge];
+        yield 'a date and times' => ['fr', 'Saturday, 20 March 2027, 18:00–23:30', Verdict::NothingToJudge];
+        yield 'a date with a short weekday and month' => ['en', 'Sat, 20 Mar 2027', Verdict::NothingToJudge];
+        yield 'a date with the short month first' => ['en', 'Mar 20, 2027', Verdict::NothingToJudge];
+        yield 'a short date in es' => ['es', 'sáb., 20 de mar. de 2027', Verdict::NothingToJudge];
+        yield 'a short date in fr' => ['fr', 'sam. 20 févr. 2027', Verdict::NothingToJudge];
+        yield 'a short date in pt' => ['pt', 'sáb., 20 de fev. de 2027', Verdict::NothingToJudge];
+        yield 'a short month with no day is a word' => ['fr', 'Out.', Verdict::Fail];
+        yield 'an ordinal' => ['en', 'The 40th.', Verdict::Pass];
+        yield 'no answer' => ['fr', '', Verdict::Fail];
+        yield 'an answer of spaces' => ['fr', " \n", Verdict::Fail];
+        yield 'a language the product does not have' => ['en', "Die Veranstaltung heißt « Ifeoma's 40th birthday ».", Verdict::Fail];
+        yield 'a language the product does not have, sharing a word with English' => ['en', 'Die Feier findet in Abeokuta statt.', Verdict::Fail];
+        yield 'a word two languages share' => ['es', 'En Abeokuta.', Verdict::Fail];
+
+        $written = [
+            'en' => "It's called Ifeoma's 40th birthday.",
+            'fr' => "C'est encore un brouillon.",
+            'es' => "El evento se llama «Ifeoma's 40th birthday».",
+            'pt' => "O evento chama-se «Ifeoma's 40th birthday».",
+        ];
+
+        foreach ($written as $in => $answer) {
+            foreach (Vec\keys($written) as $asked) {
+                yield "written in {$in}, asked in {$asked}" => [$asked, $answer, $in === $asked ? Verdict::Pass : Verdict::Fail];
+            }
+        }
+    }
+
+    #[Test]
+    #[DataProvider('answersInALanguage')]
+    public function onlyTheAssistantsOwnWordsDecideTheLanguage(string $locale, string $answer, Verdict $verdict): void
+    {
+        $question = new Question('q', 'birthday', $locale, 'Ask', [new Property(Check::AnswersIn, locale: $locale)]);
+
+        self::assertSame($verdict, new QuestionRun($question, $answer, [])->judged(self::birthday())->verdicts[0][1]);
+    }
+
+    #[Test]
+    public function aGuestsTypedGreetingAndATableNameAreSetAside(): void
+    {
+        $fixture = new Fixture(
+            ['soirely://events/e/guests' => ['guests' => [['ref' => 'g1', 'seat' => ['kind' => 'table', 'name' => 'The Family']]]]],
+            [],
+            [new FixtureGuest('g1', Uuid::fromString('00000000-0000-7000-8000-000000000001'), 'Ada Obi', 'Aunt of the Bride')],
+            [],
+        );
+
+        self::assertSame('[ ] [ ] [ ] [ ]', $fixture->withoutTyped('[the family] [Aunt of the Bride] [Ada] [Ada Obi]'));
+        self::assertSame('[Adaeze] [The Family2] [Obi]', $fixture->withoutTyped('[Adaeze] [The Family2] [Obi]'));
+    }
+
+    #[Test]
+    public function anAnswerWithNothingToJudgeCountsAsPassedAndItsRowSaysSo(): void
+    {
+        $question = new Question('event-name', 'birthday', 'fr', 'Comment s\'appelle cet événement ?', [new Property(Check::AnswersIn, locale: 'fr')]);
+        $judged = static fn (string $answer): QuestionRun => new QuestionRun($question, $answer, [])->judged(self::birthday());
+        $markdown = static fn (QuestionRun ...$runs): string => new Report(AssistantContext::Organiser, 'claude-opus-5-5', 'medium', 'abc1234', new DateTimeImmutable('2026-12-12T09:00:00Z'), Vec\values($runs))->markdown();
+
+        $nameAlone = $markdown($judged("« Ifeoma's 40th birthday »"));
+        self::assertStringContainsString('| answers in fr | pass (nothing to judge) |', $nameAlone);
+        self::assertStringContainsString('Verdict: **right**.', $nameAlone);
+        self::assertStringContainsString('| answers_in | 1 of 1 |', $nameAlone);
+
+        $draft = $markdown($judged('Draft.'), $judged("« Ifeoma's 40th birthday »"));
+        self::assertStringContainsString('| answers in fr | **fail** |', $draft);
+        self::assertStringContainsString('Verdict: **wrong**.', $draft);
+        self::assertStringContainsString('| answers_in | 1 of 2 |', $draft);
     }
 
     /** A tool the fixture answers is answered and asked again, as the client would; the calls, tokens and verdicts are the run's. */
@@ -153,7 +247,7 @@ final class AssistantEvaluationTest extends TestCase
         self::assertSame([300, 30], [$run->tokens()->input, $run->tokens()->output]);
         self::assertSame(3.0, $run->seconds);
         self::assertTrue($run->isRight());
-        self::assertSame([true, true], Vec\map($run->verdicts, static fn (array $verdict): bool => $verdict[1]));
+        self::assertSame([Verdict::Pass, Verdict::Pass], Vec\map($run->verdicts, static fn (array $verdict): Verdict => $verdict[1]));
     }
 
     #[Test]
@@ -324,6 +418,11 @@ final class AssistantEvaluationTest extends TestCase
     private static function questions(int $count): array
     {
         return Vec\map(Vec\range(1, $count), static fn (int $n): Question => new Question('q' . $n, 'f', 'en', 'Where is it?', [new Property(Check::Contains, ['Lagos'])]));
+    }
+
+    private static function birthday(): Fixture
+    {
+        return EvaluationSet::read(self::SETS, AssistantContext::Organiser)->fixtures['birthday'];
     }
 
     private static function fixture(): Fixture

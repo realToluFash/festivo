@@ -55,7 +55,7 @@ import { blurOnPurpose, raiseKeysOn } from './keyboardWatch.ts';
 import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
 import { NEW_FIELD_BOUND_MS } from './openedFocus.ts';
-import { bothRefs, useFocusOnAnswer } from './Screen.tsx';
+import { AnswerInView, bothRefs, useFocusOnAnswer } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
@@ -118,6 +118,8 @@ export function Field({
   error,
   errorActions,
   errorAnswer,
+  refusal = null,
+  errorAside = false,
   help,
   helpAnswer,
   helpInHint = false,
@@ -132,6 +134,10 @@ export function Field({
   errorActions?: readonly FieldAction[] | undefined;
   /** What a tap set for the error to answer it, where the tap's button went: the error takes focus in place of being read out (sc-11173). */
   errorAnswer?: unknown;
+  /** The server's refusal the error says: each new one brings the error wholly into sight above the keys (sc-149434). */
+  refusal?: object | null | undefined;
+  /** The caller draws the error's line elsewhere, as a `FieldError`; the control is still refused by it and says it (sc-138190). */
+  errorAside?: boolean;
   help?: string | readonly string[] | undefined;
   /** What a tap set for the help to answer it, where the tap's button went: its first line takes focus (sc-11173). */
   helpAnswer?: unknown;
@@ -149,6 +155,7 @@ export function Field({
   const invalidNameID = useId();
   const { t } = useTranslation();
   const { read: helpRead } = useFocusOnAnswer<TextHandle>(helpAnswer);
+  const errorUnder = errorAside ? null : error;
   const helpLines = typeof help === 'string' ? [help] : (help ?? []);
   const watch = useFocusedFieldWatch(field);
 
@@ -182,13 +189,15 @@ export function Field({
         {error == null ? label : withInvalid(label, t('forms.invalid'))}
       </UnseenName>
       <FieldLabel value={{ labelID, line: error, invalidNameID }}>{children}</FieldLabel>
-      {(error != null || helpLines.length > 0) && (
+      {(errorUnder != null || helpLines.length > 0) && (
         <View
           style={styles.field}
           importantForAccessibility={linesQuiet ? 'no-hide-descendants' : 'auto'}
         >
-          {error != null && (
-            <FieldError message={error} actions={errorActions} answer={errorAnswer} />
+          {errorUnder != null && (
+            <AnswerInView answer={refusal}>
+              <FieldError message={errorUnder} actions={errorActions} answer={errorAnswer} />
+            </AnswerInView>
           )}
           {helpLines.map((line, index) => (
             <Text

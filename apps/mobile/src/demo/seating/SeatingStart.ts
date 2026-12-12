@@ -654,7 +654,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'seat':
       return seat;
     case 'picked':
-      return { ...kwame, lit: ['t8'] };
+      return kwame;
     case 'seated':
       return { ...kwameSeated, held: true };
     case 'apart':
@@ -668,7 +668,6 @@ function tablet(state: SeatingState, b: Seating): Seating {
         ...lucia,
         zoom: at(0.75, 1590, 620),
         pop: { kind: 'swap', id: 't4', chair: 2 },
-        lit: ['t4'],
       };
     case 'race':
       return { ...lucia, people: BOTH, bar: { kind: 'amber', words: say.race('Lucía Ortega') } };
@@ -699,7 +698,7 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'tables':
       return { ...seat, view: 'Tables' };
     case 'tablesPicked':
-      return { ...kwame, view: 'Tables', lit: ['t8'] };
+      return { ...kwame, view: 'Tables' };
     case 'list':
       return { ...seat, view: 'List' };
     case 'listOpen':

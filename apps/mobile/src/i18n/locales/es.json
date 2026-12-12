@@ -842,10 +842,10 @@
     "discardBody": "No se crea nada y no se guarda lo que ha introducido.",
     "discard": "Descartar",
     "noneYet": "Ninguna por ahora",
-    "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
-    "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
-    "termsWord": "Terms",
-    "termsHint": "Opens Soirely’s Terms."
+    "termsLine": "Al crear {{organisation}}, acepta las {{terms}} de Soirely para esta organización, incluido su acuerdo de tratamiento de datos.",
+    "termsLineYours": "Al crear su organización, acepta las {{terms}} de Soirely para ella, incluido su acuerdo de tratamiento de datos.",
+    "termsWord": "Condiciones",
+    "termsHint": "Abre las Condiciones de Soirely."
   },
   "roles": {
     "owner": "Propietario",
@@ -5505,6 +5505,7 @@
       "number_cannot_receive_texts": "el número no admite SMS ({{code}})",
       "phone_off": "teléfono apagado o sin cobertura ({{code}})",
       "blocked_by_network": "bloqueado por su operador ({{code}})",
+      "no_country_price": "no se pueden enviar SMS a este país",
       "no_reason_given": "sin motivo indicado"
     },
     "cost_one": "1 por SMS o WhatsApp, con {{credits, number}} de sus créditos.",
@@ -5738,6 +5739,7 @@
     "waitingUntil": "En espera hasta las {{time}}, hora local de esa persona",
     "stoppedTexts": "Ha dejado de recibir SMS",
     "smsNumberNotInUse": "Número no asignado ({{code}})",
+    "smsNoCountryPrice": "No se pueden enviar SMS a este país",
     "smsNumberCannotReceiveTexts": "El número no admite SMS ({{code}})",
     "smsPhoneOff": "Teléfono apagado o sin cobertura ({{code}})",
     "smsBlockedByNetwork": "Bloqueado por su operador ({{code}})",

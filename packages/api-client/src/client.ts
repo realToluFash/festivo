@@ -4525,9 +4525,11 @@ export class ApiClient {
   async textStaffLink(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
   ): Promise<{ result: StaffTextResult; staff: StaffEntry }> {
     const body = await this.post<{ result?: unknown; staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text`,
+      rates == null ? undefined : { rates },
     );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffAnswerOf(body).staff };
@@ -4540,9 +4542,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts everyone owed a link as the press finds them, answered with the whole roster. */
-  async textStaffLinks(eventId: string): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
-    const body = await this.post<{ result?: unknown }>(`${this.staffPath(eventId)}/link-texts`);
+  /** Texts everyone owed a link as the press finds them, answered with the whole roster. `unpricedOnly` texts nobody and records why on the rows of those with no price, for a check that found only them. */
+  async textStaffLinks(
+    eventId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
+  ): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
+    const body = await this.post<{ result?: unknown }>(
+      `${this.staffPath(eventId)}/link-texts`,
+      staffTextPress(rates, unpricedOnly),
+    );
 
     return { result: this.staffTextResultOf(body.result), staff: this.staffRosterOf(body) };
   }
@@ -4587,14 +4596,16 @@ export class ApiClient {
     );
   }
 
-  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. */
+  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. `unpricedOnly` as for textStaffLinks. */
   async sendBriefingTexts(
     eventId: string,
     scope: BriefingTextScope,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry[] }> {
     const body = await this.post<unknown>(
       `/api/events/${encodeURIComponent(eventId)}/briefing/texts`,
-      { scope },
+      { scope, ...staffTextPress(rates, unpricedOnly) },
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffRosterOf(body) };
@@ -4613,9 +4624,12 @@ export class ApiClient {
   async sendBriefingTextAgain(
     eventId: string,
     staffId: string,
+    rates: string | null = null,
+    unpricedOnly = false,
   ): Promise<BriefingTextSent & { staff: StaffEntry }> {
     const body = await this.post<{ staff?: unknown }>(
       `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text`,
+      staffTextPress(rates, unpricedOnly),
     );
 
     return { ...this.briefingTextSentOf(body), staff: this.staffAnswerOf(body).staff };
@@ -5254,10 +5268,14 @@ export class ApiClient {
   }
 
   /** Send them: at once, with no note. The same `key` again answers as the send it first made, so a retry after a lost answer invites nobody twice. */
-  sendInvitationOffer(eventId: string, key: string): Promise<GuestMessageSent> {
+  sendInvitationOffer(
+    eventId: string,
+    key: string,
+    rates: string | null = null,
+  ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      { ...INVITATION_OFFER, goes: 'now' },
+      { ...INVITATION_OFFER, goes: 'now', ...(rates == null ? {} : { rates }) },
       { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -5352,12 +5370,15 @@ export class ApiClient {
     eventId: string,
     messageId: string,
     without: GuestMessageChannel[] = [],
+    rates: string | null = null,
   ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
-      without.length > 0
-        ? { without, pressedAt: this.pressedAt() }
-        : { pressedAt: this.pressedAt() },
+      {
+        ...(without.length > 0 ? { without } : {}),
+        ...(rates == null ? {} : { rates }),
+        pressedAt: this.pressedAt(),
+      },
     );
 
     return body.sendsAt;
@@ -9046,6 +9067,15 @@ export function gateOf(
 const MOST_EVENTS_PER_PAGE = 200;
 
 const REQUEST_STANDINGS = ['member', 'waiting', 'cooling_off'] as const;
+
+function staffTextPress(
+  rates: string | null,
+  unpricedOnly: boolean,
+): { rates?: string; unpricedOnly?: true } | undefined {
+  if (unpricedOnly) return { unpricedOnly };
+
+  return rates == null ? undefined : { rates };
+}
 
 function eventPersonOf(body: { person?: unknown }): EventPerson {
   const person = asEventPerson(body.person);

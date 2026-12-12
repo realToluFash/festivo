@@ -377,7 +377,7 @@ final readonly class GuestMessageSerialiser
      */
     private static function failed(string $channel, ?string $notSent): array
     {
-        return NotificationChannel::Sms->value === $channel && null === $notSent
+        return NotificationChannel::Sms->value === $channel && Iter\contains([null, DeliveryNotSentReason::NoReasonGiven->value], $notSent)
             ? [self::BOUNCED, null]
             : [self::NOT_SENT, $notSent ?? DeliveryNotSentReason::Failed->value];
     }

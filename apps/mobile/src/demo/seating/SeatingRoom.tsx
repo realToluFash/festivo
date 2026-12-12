@@ -70,6 +70,7 @@ import {
   hexOf,
   itemOf,
   length,
+  litNow,
   ofWords,
   ringsOf,
   roomLine,
@@ -847,7 +848,7 @@ export function looksOf(
 ): Record<string, Look> {
   const looks: Record<string, Look> = {};
   const add = (id: string, look: Look) => (looks[id] = { ...looks[id], ...look });
-  m.lit.forEach((id) => add(id, { lit: true }));
+  litNow(m).forEach((id) => add(id, { lit: true }));
   if (hover != null) add(hover, { lit: true });
   if (m.chosen != null)
     add(m.chosen, {

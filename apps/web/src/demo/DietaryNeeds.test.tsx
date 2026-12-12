@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -7,6 +8,13 @@ import { routes } from '../routes/index.tsx';
 import { DW } from './dietaryNeeds.ts';
 import { resetSample } from './events.ts';
 import { CW, type CoursesStateName, coursesAt } from './menuCourses.ts';
+
+const t = i18next.getFixedT('en');
+const NO_GLUTEN = t('dietaryNeeds.allergyWarning', {
+  course: 'Dessert',
+  count: 3,
+  allergen: 'gluten',
+});
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -48,9 +56,7 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
         '1 kosher',
       ]);
       expect(screen.getByText('2 courses have nothing for someone.')).toBeTruthy();
-      expect(
-        within(card('Dessert')).getByText('Dessert has nothing for 3 guests who can’t eat gluten.'),
-      ).toBeTruthy();
+      expect(within(card('Dessert')).getByText(NO_GLUTEN)).toBeTruthy();
       expect(within(card('Main')).getByText('Main has nothing kosher for 1 guest.')).toBeTruthy();
       expect(within(section()).getAllByText('Catfish pepper soup does not suit').length).toBe(3);
     },
@@ -117,7 +123,7 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
       await menu('dietaryFailed');
 
       expect(within(section()).getByRole('alert').textContent).toBe(FAILED);
-      expect(within(section()).queryByText('Coming guests · 48 · biggest first')).toBeNull();
+      expect(section().querySelector('.dn-sub')).toBeNull();
       expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
       expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
       fireEvent.click(within(section()).getByRole('button', { name: 'Try again' }));

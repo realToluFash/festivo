@@ -587,7 +587,8 @@ function VerifyStep({
   const email = kind === 'email';
   const check = useCodeCheck(kind, row.id);
   const { status, setStatus, cooldown, wording } = check;
-  const [resendFailed, setResendFailed] = useState(false);
+  // A new one with each failed tap, as useCodeCheck's textingFailed.
+  const [resendFailed, setResendFailed] = useState<object | null>(null);
   const line: CodeLine = email ? 'email' : wording.line;
   const words = verifyWords(line, row.shown, t);
   const spent =
@@ -613,7 +614,7 @@ function VerifyStep({
       onVerify={async (typed): Promise<CodeSays | null> => {
         const problem = codeProblem(typed);
         if (problem != null) return { error: problem, checked: true };
-        setResendFailed(false);
+        setResendFailed(null);
         setStatus({ kind: 'verifying' });
         const checked = await check.verify(cleanCode(typed));
         if (checked.verified) {
@@ -627,16 +628,23 @@ function VerifyStep({
       }}
       onResend={async () => {
         const resent = await check.resend();
-        setResendFailed(resent === 'failed');
+        setResendFailed(resent === 'failed' ? {} : null);
 
         return resent === 'sent';
       }}
-      onTextInstead={!email && wording.offerText ? check.textInstead : null}
+      onTextInstead={
+        !email && wording.offerText
+          ? () => {
+              setResendFailed(null);
+              return check.textInstead();
+            }
+          : null
+      }
       note={
-        check.textingFailed != null
-          ? t('verifyPhone.textInsteadFailed')
-          : resendFailed
-            ? t('verifyEmail.failedBody')
+        resendFailed != null
+          ? { words: t('verifyEmail.failedBody'), answer: resendFailed }
+          : check.textingFailed != null
+            ? { words: t('verifyPhone.textInsteadFailed'), answer: check.textingFailed }
             : null
       }
     />

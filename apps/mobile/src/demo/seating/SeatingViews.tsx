@@ -73,6 +73,7 @@ import {
   editable,
   hexOf,
   isPickedChair,
+  litNow,
   listed,
   seatedWords,
   ofWords,
@@ -108,6 +109,7 @@ function sectionOrder(m: Seating, it: Item): number {
 
 /** The Tables view (sc-4013): a card per table by section then name, each its chairs in order, not to scale; a tap chooses or seats. */
 export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) {
+  const lit = litNow(m);
   const its = m.items
     .filter((it) => m.tableFilter == null || it.sec === m.tableFilter)
     .sort(
@@ -139,7 +141,7 @@ export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) 
             key={it.id}
             m={m}
             it={it}
-            lit={m.lit.includes(it.id) || m.chosen === it.id}
+            lit={lit.includes(it.id) || m.chosen === it.id}
             onPress={() => go({ type: 'tapItem', id: it.id })}
             onChair={(chair) => go({ type: 'tapChair', id: it.id, chair })}
           />

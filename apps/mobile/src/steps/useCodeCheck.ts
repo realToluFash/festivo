@@ -77,6 +77,8 @@ export function useCodeCheck(kind: 'email' | 'phone', id: string | undefined) {
   );
 
   const resend = useCallback(async (): Promise<Resent> => {
+    setTextingFailed(null);
+
     try {
       restart(await (email ? api.resendVerification(id) : api.resendPhoneCode(id)));
       setStatus({ kind: 'entering' });
