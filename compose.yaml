@@ -383,7 +383,8 @@ services:
     healthcheck:
       # Accepts "available" (ready, unused) and "running" (ready, used). Matching
       # only the first reports a working stack as unhealthy the moment anything
-      # touches it. The second check holds the store unhealthy until the buckets exist.
+      # touches it. The second check holds the store unhealthy until the buckets exist, and
+      # a hook that failed (state ERROR) still completes, so it is refused by name.
       test:
         - CMD-SHELL
         - >-
@@ -391,6 +392,8 @@ services:
           '"s3": ?"(available|running)"'
           && curl -sf http://localhost:4566/_localstack/init/ready | grep -qE
           '"completed": ?true'
+          && ! curl -sf http://localhost:4566/_localstack/init/ready | grep -qE
+          '"state": ?"ERROR"'
       interval: 60s
       timeout: 5s
       retries: 3

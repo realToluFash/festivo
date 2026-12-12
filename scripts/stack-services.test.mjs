@@ -46,6 +46,12 @@ describe('compose.yaml', () => {
     expect(built[0].image).toBeDefined();
   });
 
+  it('runs the bucket script each time the store starts', () => {
+    expect(stack.storage.volumes).toContain(
+      './infra/storage/ready.d:/etc/localstack/init/ready.d:ro',
+    );
+  });
+
   it('loads the mocks each time Smocker starts, as they are lost with the process', () => {
     expect(stack.smocker.volumes).toContain('./infra/smocker:/mocks:ro');
     expect(stack.smocker.command.at(-1)).toContain('--post-file /mocks/mocks.yml');
