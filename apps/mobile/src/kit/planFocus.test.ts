@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PAGE_TOP,
   PANEL_CLOSE,
+  TAB_BAR,
   focusChain,
   intoPlan,
   planStops,
@@ -135,6 +136,7 @@ const UPRIGHT = {
     'Table 12',
     'go.3',
   ],
+  outside: [TAB_BAR],
 };
 
 /** The page scrolls under the header; Alerts' last button sits above the plan's last rows. */
@@ -157,7 +159,7 @@ const ON_ITS_SIDE = {
     'Table 7',
     'Table 12',
   ],
-  outside: ['tab.bar'],
+  outside: [TAB_BAR],
 };
 
 /** On its side with the panel docked beside the page: Alerts gives way to it, and the last table has tables to its right. */
@@ -177,21 +179,20 @@ const DOCKED = {
     'Table 7',
     'Table 8',
   ],
-  outside: [PANEL_CLOSE, 'panel.take', 'tab.bar'],
+  outside: [PANEL_CLOSE, 'panel.take', TAB_BAR],
 };
 
-const PLAN = planStops(roomViews(true), ORDER, GO, PAGE_TOP).map((stop) =>
-  stop === PAGE_TOP ? 'header.back' : stop,
-);
+const PLAN = planStops(roomViews(true), ORDER, GO, TAB_BAR);
 const DOCKED_PLAN = planStops(roomViews(true), ORDER, [], PANEL_CLOSE);
 const TOP_STOPS = ['header.back', 'bar.fire', 'bar.end', 'bar.thresholds'];
 
 /** As the tablet sorted it on Plan: Fire starter before the plan's chain, End service after it (qa8, #151847). */
-const BAR_SPLIT = { page: [...UPRIGHT.page, 'bar.end'] };
+const BAR_SPLIT = { page: [...UPRIGHT.page, 'bar.end'], outside: [TAB_BAR] };
 
 /** As the tablet sorted it on Plan, When to suggest the next course after End service (qa6, #154970). */
 const THRESHOLDS_LAST = {
   page: [...UPRIGHT.page.slice(0, 2), 'bar.end', 'bar.thresholds', ...UPRIGHT.page.slice(2)],
+  outside: [TAB_BAR],
 };
 
 /** What When to suggest opens and a cue draws, after it on the page: each course's − and +, then Not now and Fire now. */
@@ -209,6 +210,7 @@ const STEPS_AND_CUE = {
 /** As the tablet sorted it on Plan, When to suggest the next course beside Fire starter (qa8, #152286). */
 const THRESHOLDS_BY_FIRE = {
   page: [...UPRIGHT.page.slice(0, 2), 'bar.thresholds', ...UPRIGHT.page.slice(2), 'bar.end'],
+  outside: [TAB_BAR],
 };
 
 describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
@@ -229,17 +231,16 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     ['upright', UPRIGHT],
     ['on its side', ON_ITS_SIDE],
   ])(
-    'takes the views, every table in the plan’s order, Alerts, then leaves for the page’s top, %s',
+    'takes the views, every table in the plan’s order, Alerts, then leaves for the tab bar, %s',
     (_, screen) => {
-      expect(walk(screen, PLAN, 'view.going', 16)).toEqual([
+      expect(walk(screen, PLAN, 'view.going', 15)).toEqual([
         'view.going',
         'view.plan',
         'view.list',
         ...ORDER,
         ...GO,
+        TAB_BAR,
         'header.back',
-        'bar.fire',
-        'view.going',
       ]);
     },
   );
@@ -271,8 +272,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   });
 
   it('goes on from Back to Fire starter and End service, however Android sorted the bar against the plan', () => {
-    expect(walk(BAR_SPLIT, PLAN, 'go.3', 3, false, true, TOP_STOPS)).toEqual([
-      'go.3',
+    expect(walk(BAR_SPLIT, PLAN, 'header.back', 2, false, true, TOP_STOPS)).toEqual([
       'header.back',
       'bar.fire',
       'bar.end',
@@ -338,13 +338,25 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     ]);
   });
 
+  it.each([
+    ['upright', UPRIGHT],
+    ['on its side', ON_ITS_SIDE],
+  ])(
+    'reaches the tab bar with Shift-Tab from Back, and Alerts’ last button from the tab bar, %s',
+    (_, screen) => {
+      const top = intoPlan(TOP_STOPS, PLAN);
+
+      expect(walk(screen, PLAN, 'header.back', 2, true, true, top)).toEqual([
+        'header.back',
+        TAB_BAR,
+        'go.3',
+      ]);
+    },
+  );
+
   it('runs the stops above the plan into it only when both are drawn', () => {
     expect(intoPlan(['a', 'b'], ['c', 'd'])).toEqual(['a', 'b', 'c']);
     expect(intoPlan([], ['c'])).toEqual([]);
-  });
-
-  it('without Back naming its next, goes from Back to End service and passes Fire starter, as QA found', () => {
-    expect(walk(BAR_SPLIT, PLAN, 'go.3', 2)).toEqual(['go.3', 'header.back', 'bar.end']);
   });
 
   it('without the plan run ending on a stop it names, leaves the page’s ScrollView back into the plan, as QA found', () => {

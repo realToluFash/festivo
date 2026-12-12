@@ -53,8 +53,8 @@ import {
 import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
-  PAGE_TOP,
   PANEL_CLOSE,
+  TAB_BAR,
   focusChain,
   intoPlan,
   planStops,
@@ -202,14 +202,17 @@ export function ServiceWholeRoom({
   shape,
   top,
   topRefs,
+  barRef,
   contentStyle,
   onTeam,
 }: {
   eventId: string;
   phase: ServicePhase;
   shape: Exclude<RoomShape, 'phone'>;
-  /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order: Tab goes on to Back from the plan's last stop, and through them. */
+  /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order, which Tab takes before the plan. */
   topRefs?: readonly RefObject<ViewInstance | null>[];
+  /** The service tab bar's first tab, where Tab goes from the plan's last stop. */
+  barRef?: RefObject<ViewInstance | null> | undefined;
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
@@ -259,6 +262,7 @@ export function ServiceWholeRoom({
       shape={shape}
       page={{ top, contentStyle }}
       topRefs={topRefs ?? []}
+      barRef={barRef}
       onTeam={onTeam}
     />
   );
@@ -353,6 +357,7 @@ function Room({
   shape,
   page,
   topRefs,
+  barRef,
   onTeam,
 }: {
   eventId: string;
@@ -362,6 +367,7 @@ function Room({
   shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
   topRefs: readonly RefObject<ViewInstance | null>[];
+  barRef: RefObject<ViewInstance | null> | undefined;
   onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -495,10 +501,11 @@ function Room({
   const afterPlan = read.manage && !docked ? alerts.flatMap(alertStops) : [];
   const stops =
     view === 'plan' && hasPlan
-      ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : PAGE_TOP)
+      ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : TAB_BAR)
       : [];
   const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
   const stopNode = (stop: string) => {
+    if (stop === TAB_BAR) return barRef?.current ?? null;
     const at = pageTop.indexOf(stop);
 
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);

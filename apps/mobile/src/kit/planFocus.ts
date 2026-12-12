@@ -10,6 +10,8 @@ export function viewStop(view: RoomView): string {
 
 export const PAGE_TOP = 'page.top';
 export const PANEL_CLOSE = 'panel.close';
+/** The service tab bar's first tab, under the page: the plan's way out, so nothing names Back and Shift-Tab from Back reaches the tab bar (qa6, #156518). */
+export const TAB_BAR = 'tab.bar';
 
 /** Back, then the bar's buttons, in the page's order. Android sorts a stop no chain names out of place among chained ones, so on Plan these name their next too. */
 export function topStops(count: number): string[] {

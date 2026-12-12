@@ -6,6 +6,7 @@ const source = readFileSync(new URL('./ServiceWholeRoom.tsx', import.meta.url), 
 const requests = readFileSync(new URL('./FloorRequests.tsx', import.meta.url), 'utf8');
 const tab = readFileSync(new URL('./ServiceTab.tsx', import.meta.url), 'utf8');
 const sheet = readFileSync(new URL('./Sheet.tsx', import.meta.url), 'utf8');
+const tabs = readFileSync(new URL('./ServiceTabs.tsx', import.meta.url), 'utf8');
 
 describe("Service's whole room on the tablet (sc-4026)", () => {
   it('lays the plan out in the sorted sections, never in the order the read arrived in', () => {
@@ -35,7 +36,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(source).toMatch(
-      /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : PAGE_TOP\)/u,
+      /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : TAB_BAR\)/u,
     );
     expect(source).toMatch(/useFocusChain\(\[stops, intoPlan\(pageTop, stops\)\], stopNode\);/u);
     expect(chain).toMatch(/focusChain\(run, tags\)/u);
@@ -45,7 +46,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(views).toMatch(/ref=\{stopRef\?\.\(viewStop\(one\)\)\}/u);
   });
 
-  it('runs Tab on through Alerts’ buttons to the page’s Back, or to the docked panel’s Close, and sends a focus the ScrollView strayed back into the plan on to it (sc-146603)', () => {
+  it('runs Tab on through Alerts’ buttons to the service tab bar’s first tab, or to the docked panel’s Close, and sends a focus the ScrollView strayed back into the plan on to it (sc-146603)', () => {
     const alerts = source.slice(
       source.indexOf('function Alerts('),
       source.indexOf('function Panel('),
@@ -59,6 +60,10 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /const pageTop = stops\.length > 0 \? topStops\(topRefs\.length\) : \[\];/u,
     );
     expect(source).toMatch(/at >= 0 \? \(topRefs\[at\]\?\.current \?\? null\)/u);
+    expect(source).toMatch(/if \(stop === TAB_BAR\) return barRef\?\.current \?\? null;/u);
+    expect(tab).toMatch(/barRef=\{barRef\}/u);
+    expect(tabs).toMatch(/ref=\{at === 0 \? startRef : undefined\}/u);
+    expect(tabs).toMatch(/barRef=\{barStart\}/u);
     expect(tab).toMatch(
       /topRefs=\{\[\s*backRef,\s*startRef,\s*fireRef,\s*nextRef,\s*endRef,\s*thresholdsRef,\s*\.\.\.stepRefs\.values\(\),\s*promptLaterRef,\s*promptGoRef,\s*suggestLaterRef,\s*suggestGoRef,\s*\]\}/u,
     );
