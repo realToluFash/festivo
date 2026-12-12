@@ -1,0 +1,27 @@
+# sc-34107 (qa3): the lead's How it's going on ${EVENT_ID}, each block screenshotted top to foot, as ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: going-${L}-top-product
+- scrollUntilVisible:
+    { element: { id: 'going.sections' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'going.sections' }, timeout: 5000 }
+- takeScreenshot: going-${L}-sections-product
+- scrollUntilVisible:
+    { element: { id: 'going.kitchen' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'going.kitchen' }, timeout: 5000 }
+- takeScreenshot: going-${L}-kitchen-product
+- scrollUntilVisible:
+    { element: { id: 'going.alerts' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'going.alerts' }, timeout: 5000 }
+- takeScreenshot: going-${L}-alerts-product
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'going.alerts' }, timeout: 5000 }
+- takeScreenshot: going-${L}-foot-product

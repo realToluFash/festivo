@@ -1,0 +1,36 @@
+# sc-34107 (qa3): the lead's Fire sheet, its confirm, and (phone) the queue's section sheet ${SECTION} on ${EVENT_ID}, each screenshotted for its padding, then closed. L names the layout. Needs ${METRO_URL}, ${EVENT_ID}, ${SECTION}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'service.fire' }, timeout: 20000 }
+- tapOn: { id: 'service.fire' }
+- extendedWaitUntil: { visible: { id: 'service.fire.go' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'service.sheet' }, timeout: 5000 }
+- takeScreenshot: fire-${L}-sheet-product
+- tapOn: { id: 'service.fire.go' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when: { visible: { id: 'service.confirm' } }
+    commands:
+      - extendedWaitUntil: { visible: { id: 'service.confirm.keep' }, timeout: 5000 }
+      - takeScreenshot: fire-${L}-confirm-product
+      - tapOn: { id: 'service.confirm.keep' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when: { visible: { id: 'service.fire.cancel' } }
+    commands:
+      - tapOn: { id: 'service.fire.cancel' }
+- runFlow:
+    when: { visible: { id: 'queue.section.${SECTION}' } }
+    commands:
+      - tapOn: { id: 'queue.section.${SECTION}' }
+      - extendedWaitUntil: { visible: { id: 'queue.sheet' }, timeout: 10000 }
+      - waitForAnimationToEnd: { timeout: 3000 }
+      - extendedWaitUntil: { visible: { id: 'queue.sheet.scroll' }, timeout: 5000 }
+      - takeScreenshot: queue-${L}-sheet-product
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 5000 }
+- takeScreenshot: sheets-${L}-end

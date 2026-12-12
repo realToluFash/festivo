@@ -1,0 +1,14 @@
+# sc-34107 (qa3): the waiter's Next on ${EVENT_ID}, top and one scroll, as ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 5000 }
+- takeScreenshot: next-${L}-top-product
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 5000 }
+- takeScreenshot: next-${L}-scroll-product
