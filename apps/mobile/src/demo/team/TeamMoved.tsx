@@ -1,9 +1,10 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { SECTIONS, type SectionId, WAITER, placedOn } from '../queue/QueueModel.ts';
@@ -22,7 +23,7 @@ import {
 } from './TeamModel.ts';
 import { Disc } from './TeamParts.tsx';
 
-/** /demo/team-moved (sc-36034): the moved person's own screen, the waiter's Next from sc-36033 or a disher's station, each with its own screen's moved band (#153936). */
+/** /demo/team-moved (sc-36034): the moved person's own screen, the waiter's Next from sc-36033 or a disher's station. */
 export function TeamMovedRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
   const state = teamStateOf(params.state);
@@ -74,6 +75,30 @@ function MovedLine({ words }: { words: string }) {
   );
 }
 
+function Title({ words, pick }: { words: string; pick: string }) {
+  const phone = useLayout().kind === 'phone';
+
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/demo/kitchen-station', params: { state: 'pick' } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${words}. ${pick}`}
+      style={[styles.title, { minHeight: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit }]}
+      testID="moved.title"
+    >
+      <Text
+        size={phone ? 26 : 30}
+        weight="bold"
+        accessibilityRole="header"
+        style={styles.titleWords}
+      >
+        {words}
+      </Text>
+      <Glyph paths={GLYPH.chevron} ink={tokens.colorInk} side={22} />
+    </Pressable>
+  );
+}
+
 function Station({ s }: { s: TeamState }) {
   const who = s.disher;
   const { stations, trays } = dishTrays(s, who);
@@ -81,9 +106,11 @@ function Station({ s }: { s: TeamState }) {
 
   return (
     <Frame>
-      <Text size={30} weight="bold" accessibilityRole="header">
-        {stations.length > 0 ? `Kitchen station · ${stationText(stations)}` : 'On no station'}
-      </Text>
+      {stations.length > 0 ? (
+        <Title words={`Kitchen station · ${stationText(stations)}`} pick="Pick another station" />
+      ) : (
+        <Title words="On no station" pick="Pick a station" />
+      )}
       <Text size={15} weight="medium" style={styles.secondary}>
         {who} · Connected · up to date at {NOW}
       </Text>
@@ -118,6 +145,13 @@ const styles = StyleSheet.create({
   body: { padding: tokens.spaceLg, gap: tokens.spaceLg },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   accent: { color: tokens.colorAccentText },
+  title: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    alignSelf: 'flex-start',
+  },
+  titleWords: { flexShrink: 1 },
   secondary: { color: tokens.colorInkSecondary },
   line: {
     flexDirection: 'row',
