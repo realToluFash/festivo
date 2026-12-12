@@ -3,7 +3,7 @@ appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/demo/consultations?state=notOpen
 - extendedWaitUntil:
-    visible: '{{t:enquiries.consultations.bookTitle}}'
+    visible: '{{t:any:enquiries.consultations.bookTitle}}'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: demo-notOpenBefore

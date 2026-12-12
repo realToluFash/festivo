@@ -45,6 +45,10 @@ appId: host.exp.Exponent
     visible: '{{t:enquiries.consultations.notOpen}}'
     timeout: 15000
 - waitForAnimationToEnd
+- assertVisible:
+    id: enquiry.back
+- assertVisible:
+    id: enquiry.lost
 - takeScreenshot: not-open
 - swipe:
     start: 50%, 30%
