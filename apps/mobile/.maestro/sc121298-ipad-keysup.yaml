@@ -1,0 +1,23 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/d/556VSW4C
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.event.send'
+    timeout: 45000
+- tapOn: 'Your name'
+- eraseText: 80
+- inputText: 'Adebayo Ola'
+- tapOn:
+    id: 'redeem.event.number'
+- eraseText: 30
+- inputText: '4444444444'
+- waitForAnimationToEnd
+- takeScreenshot: filled-keysup
+- tapOn:
+    point: '50%,93%'
+- extendedWaitUntil:
+    visible: 'That is not a mobile number.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: refused-keysup
