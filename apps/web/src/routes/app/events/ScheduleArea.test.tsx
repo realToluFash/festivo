@@ -1945,6 +1945,143 @@ describe('Move on the Schedule (sc-3894)', () => {
     expect(within(dialog()).getByRole('button', { name: 'Move' })).toBeDefined();
   });
 
+  it('on a 412 that took the place away, shows the places now under the amber line, on the first', async () => {
+    await toTheEnd({
+      [MOVES]: () => problem('precondition_failed', 412, { schedule: schedule([WELCOME, DINNER]) }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(within(dialog()).getByRole('alert').textContent).toBe(
+      'Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.',
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog()).getByRole('button', { name: 'To the start' }),
+      ),
+    );
+  });
+
+  it('on a 409 that left no place, says so with Cancel · Esc only, on the amber line', async () => {
+    let started = false;
+    await toTheEnd({
+      'GET /api/events/ev_1/schedule': () =>
+        json({
+          schedule: schedule(
+            started ? [WELCOME, DINNER, DANCE, { ...SPEECHES, startedAt: at('21:30') }] : TRACK,
+          ),
+        }),
+      [MOVES]: () => {
+        started = true;
+        return problem('place_not_offered', 409);
+      },
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    const line = await within(dialog()).findByRole('alert');
+    expect(line.textContent).toBe(
+      'Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.',
+    );
+    expect(within(dialog()).getByText('No place is left for it now.')).toBeDefined();
+    expect(
+      within(dialog())
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Cancel · Esc']);
+    await waitFor(() => expect(document.activeElement).toBe(line));
+  });
+
+  it('keeps the list when Move never reaches the API, and Move tries again', async () => {
+    let tries = 0;
+    await toTheEnd({
+      [MOVES]: () =>
+        ++tries === 1 ? Promise.reject(new TypeError('Failed to fetch')) : movedAnswer(),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(within(dialog()).getByRole('alert').textContent).toBe(
+      'Not moved. Check your connection and try again.',
+    );
+    expect(within(dialog()).getByText('Dinner, 20:00 to 21:15')).toBeDefined();
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByText('2 items moved.')).toBeDefined();
+  });
+
+  it('offers a place that changes only the order, saying No times change.', async () => {
+    const toast = item('it_toast', 'Toast', at('21:00'), DAY, { lengthMinutes: 0 });
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule([WELCOME, DINNER, DANCE, toast, SPEECHES]) }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Toast' }));
+    fireEvent.click(within(dialog('Toast')).getByRole('button', { name: 'After Dinner' }));
+
+    expect(within(dialog('Toast')).getByText('No times change.')).toBeDefined();
+    expect(within(dialog('Toast')).queryByRole('list')).toBeNull();
+    expect(within(dialog('Toast')).getByRole('button', { name: 'Move' })).toBeDefined();
+  });
+
+  it('names an item deleted after the move from the move’s own list', async () => {
+    let deleted = false;
+    await toTheEnd({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule(deleted ? [WELCOME, DINNER, DANCE] : TRACK) }),
+      [MOVES]: movedAnswer,
+      [UNDOES]: () => {
+        deleted = true;
+        return problem('move_undo_stale', 409, { changedItem: 'it_speech' });
+      },
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    });
+
+    expect(
+      await screen.findByText(
+        'Not undone. Speeches was deleted after the move, so the move stands.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('keeps Undo when it never reaches the API, so the next press tries again', async () => {
+    let tries = 0;
+    const sent = await toTheEnd({
+      [MOVES]: movedAnswer,
+      [UNDOES]: () =>
+        ++tries === 1
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : json({ schedule: schedule(TRACK) }),
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    });
+
+    expect(
+      await screen.findByText('Not undone. Check your connection and try again.'),
+    ).toBeDefined();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    });
+
+    expect(sent.filter(({ line }) => line === UNDOES)).toHaveLength(2);
+    expect(await screen.findByText('Move undone. Every time is back as it was.')).toBeDefined();
+  });
+
   it('refuses a place that would start an item outside the event’s times, naming it, with Cancel · Esc only', async () => {
     await onSchedule({
       'GET /api/events/ev_1/schedule': () =>

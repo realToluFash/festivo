@@ -17,7 +17,6 @@ export function MoveSteps({
   title,
   lead,
   step,
-  failed,
   busy,
   times,
   leave,
@@ -28,7 +27,6 @@ export function MoveSteps({
   title: string;
   lead: boolean;
   step: MoveStep;
-  failed: boolean;
   busy: boolean;
   /** The event's times, where the refusal names them; the night names only 05:00. */
   times: { earliest: string; end: string } | null;
@@ -41,18 +39,17 @@ export function MoveSteps({
   const locale = dateLocale();
   const time = (wall: string) => formatWallClock(wall, locale);
   const top = useRef<HTMLElement | null>(null);
-  const shown = step.kind === 'changes' ? `${step.kind}${String(step.stale)}` : step.kind;
+  const shown =
+    step.kind === 'changes'
+      ? `${step.kind}${String(step.stale)}${String(step.offline)}`
+      : step.kind === 'places'
+        ? `${step.kind}${String(step.changed)}`
+        : step.kind;
 
   useEffect(() => {
     top.current?.focus();
   }, [shown]);
 
-  const notMoved = failed && (
-    <p className="mv-refused-head" role="alert">
-      <Glyph name="alert" size={17} weight={2.4} />
-      {t('runMove.notMoved')}
-    </p>
-  );
   const cancel = (
     <button type="button" className="mv-quiet" onClick={onCancel}>
       {t('runMove.cancel')}
@@ -62,11 +59,22 @@ export function MoveSteps({
   if (step.kind === 'places')
     return (
       <div className="mv">
+        {step.changed && (
+          <p
+            className="mv-stale"
+            role="alert"
+            tabIndex={-1}
+            ref={step.places.length === 0 ? (node) => void (top.current = node) : undefined}
+          >
+            <Glyph name="refresh" size={17} weight={2.4} />
+            {t('runMove.placesChanged')}
+          </p>
+        )}
         {lead && <p className="mv-lead">{t('runMove.lead', { title })}</p>}
-        {notMoved}
         <h3 className="mv-label" id="mv-places">
           {t('runMove.places')}
         </h3>
+        {step.places.length === 0 && <p className="mv-none">{t('runMove.noPlaceLeft')}</p>}
         <ul className="mv-places" aria-labelledby="mv-places">
           {step.places.map((place, at) => (
             <li key={place.kind === 'after' ? place.id : place.kind}>
@@ -137,11 +145,18 @@ export function MoveSteps({
           {t('runMove.stale')}
         </p>
       )}
-      {notMoved}
+      {step.offline && (
+        <p className="mv-failed" role="alert">
+          <Glyph name="alert" size={17} weight={2.4} />
+          {t('runMove.notMovedOffline')}
+        </p>
+      )}
       <p className="mv-count" tabIndex={-1} ref={(node) => void (top.current = node)}>
-        {t('runMove.moves', { count: step.changes.length })}
+        {step.changes.length === 0
+          ? t('runMove.noTimes')
+          : t('runMove.moves', { count: step.changes.length })}
       </p>
-      <ChangeList changes={step.changes} time={time} />
+      {step.changes.length > 0 && <ChangeList changes={step.changes} time={time} />}
       {step.collisions.map(({ before, fixed }) => (
         <p key={`${before.id}|${fixed.id}`} className="mv-collision">
           <Glyph name="lock" size={15} weight={2.4} />

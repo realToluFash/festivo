@@ -281,13 +281,13 @@ export function LostAlert({
   );
 }
 
-export function UndoRefusedAlert({ title, onDismiss }: { title: string; onDismiss: () => void }) {
+export function UndoRefusedAlert({ words, onDismiss }: { words: string; onDismiss: () => void }) {
   const { t } = useTranslation();
 
   return (
     <View style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
       <Text size={14} weight="semibold" style={[styles.attention, styles.grow]}>
-        {t('night.moveUndoRefused', { title })}
+        {words}
       </Text>
       <SecondaryButton
         label={t('night.dismiss')}

@@ -5,7 +5,7 @@ import {
   type ScheduleItem,
   asSchedule,
 } from '@soirely/api-client';
-import { type MovePlace, moveRequest } from '@soirely/domain';
+import { type MovePlace, moveRequest, moveSeen } from '@soirely/domain';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -42,18 +42,22 @@ export function useRunMove({
   const [moved, setMoved] = useState<Moved | null>(null);
   const [notUndone, setNotUndone] = useState<string | null>(null);
   const presses = useRef(0);
+  const undoing = useRef(false);
   const handOver = useHandOver();
   const step = moving == null ? null : moveStepOf(schedule, moving);
+  const seen = moving == null ? '' : moveSeen(schedule.items, moving.id);
 
   if (moving != null && step == null) setMoving(null);
+  else if (moving != null && moving.seen !== seen)
+    setMoving({ ...moving, seen, stale: true, offline: false });
 
   function open(item: ScheduleItem, place: MovePlace | null) {
-    setMoving(opened(item.id, place));
+    setMoving(opened(schedule.items, item.id, place));
     setNotUndone(null);
   }
 
   function choose(place: MovePlace) {
-    if (moving != null) setMoving(opened(moving.id, place));
+    if (moving != null) setMoving(opened(schedule.items, moving.id, place));
   }
 
   function cancel() {
@@ -68,40 +72,53 @@ export function useRunMove({
       const answer = await api.moveScheduleItem(eventId, moving.id, place, seen);
       onSchedule(answer.schedule);
       presses.current += 1;
+      const title = schedule.items.find((one) => one.id === moving.id)?.title;
       setMoved({
         key: presses.current,
         id: moving.id,
         count: answer.moved,
         undo: answer.undo,
-        titles: Object.fromEntries(step.changes.map((one) => [one.id, one.title])),
+        titles: Object.fromEntries([
+          ...(title == null ? [] : [[moving.id, title]]),
+          ...step.changes.map((one) => [one.id, one.title]),
+        ]),
       });
       onSaid('');
       setMoving(null);
       return true;
     } catch (error) {
       const now = error instanceof ApiError ? asSchedule(error.problem.schedule) : null;
-      if (error instanceof ApiError && error.status === 412 && now != null) {
-        onSchedule(now);
-        setMoving({ ...moving, stale: true, failed: false });
-      } else if (error instanceof ApiError && error.code === 'move_outside') {
-        setMoving({ ...moving, refused: error.problem.movedOutside ?? [], failed: false });
-      } else {
-        setMoving({ ...moving, failed: true });
-        if (error instanceof ApiError && error.status === 409)
-          api.schedule(eventId).then(onSchedule, () => undefined);
+      if (error instanceof ApiError && error.code === 'move_outside') {
+        setMoving({ ...moving, refused: error.problem.movedOutside ?? [], offline: false });
+        return false;
       }
+      const again =
+        error instanceof ApiError && error.status === 412 && now != null
+          ? now
+          : error instanceof ApiError && error.status === 409
+            ? await api.schedule(eventId).catch(() => null)
+            : null;
+      if (again == null) {
+        setMoving({ ...moving, offline: true });
+        return false;
+      }
+      onSchedule(again);
+      setMoving({ ...moving, stale: true, offline: false, seen: moveSeen(again.items, moving.id) });
       return false;
     } finally {
       setBusy(false);
     }
   }
 
+  /** A refusal for a changed item ends the move's Undo; one that never reached the API keeps it, so the next press tries again. */
   async function undo() {
-    if (moved == null) return;
+    if (moved == null || undoing.current) return;
     const was = moved;
-    setMoved(null);
+    undoing.current = true;
     try {
       onSchedule(await api.undoScheduleMove(eventId, was.undo));
+      setMoved(null);
+      setNotUndone(null);
       onSaid(t('runMove.undone'));
       handOver(() => landAfter(was.id, false));
     } catch (error) {
@@ -109,18 +126,25 @@ export function useRunMove({
         error instanceof ApiError && error.code === 'move_undo_stale'
           ? (error.problem.changedItem ?? '')
           : null;
-      const title =
-        changed == null
-          ? null
-          : (schedule.items.find((one) => one.id === changed)?.title ?? was.titles[changed]);
-      setNotUndone(
-        changed == null
-          ? t('runMove.notUndone')
-          : title == null
+      if (changed == null) {
+        setNotUndone(t('runMove.notUndone'));
+      } else {
+        setMoved(null);
+        const now = await api.schedule(eventId).catch(() => null);
+        if (now != null) onSchedule(now);
+        const title = was.titles[changed];
+        const gone = !(now ?? schedule).items.some((one) => one.id === changed);
+        setNotUndone(
+          title == null
             ? t('runMove.undoRefusedAny')
-            : t('runMove.undoRefused', { title }),
-      );
+            : gone
+              ? t('runMove.undoDeleted', { title })
+              : t('runMove.undoRefused', { title }),
+        );
+      }
       handOver(() => landAfter(was.id, true));
+    } finally {
+      undoing.current = false;
     }
   }
 

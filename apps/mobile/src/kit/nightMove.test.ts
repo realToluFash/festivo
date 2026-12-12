@@ -10,9 +10,12 @@ import {
   moveRefusalOf,
   movedTitles,
   nightMovePlaces,
+  nightMoveShown,
   nightMoveStep,
+  nightMoving,
+  notUndoneOf,
+  notUndoneWords,
   placeWords,
-  undoRefusedTitle,
 } from './nightMove.ts';
 
 beforeAll(() =>
@@ -105,19 +108,29 @@ describe('Move on a chosen Later item', () => {
 
   it('opens on the places, and choosing one lists every change sorted by new start', () => {
     expect(
-      nightMoveStep(night(), { itemId: 'cake', place: null, stale: false, refused: null }),
+      nightMoveStep(night(), {
+        itemId: 'cake',
+        place: null,
+        stale: false,
+        refused: null,
+        offline: false,
+        seen: '',
+      }),
     ).toMatchObject({ kind: 'places' });
     const step = nightMoveStep(night(), {
       itemId: 'cake',
       place: { kind: 'after', id: 'speeches', title: 'Speeches' },
       stale: false,
       refused: null,
+      offline: false,
+      seen: '',
     });
 
     expect(step).toEqual({
       kind: 'changes',
       place: { kind: 'after', id: 'speeches', title: 'Speeches' },
       stale: false,
+      offline: false,
       changes: [
         { id: 'cake', title: 'Cake cutting', from: '2030-11-15T20:40', to: '2030-11-15T20:25' },
         { id: 'dance', title: 'First dance', from: '2030-11-15T20:25', to: '2030-11-15T20:45' },
@@ -139,6 +152,8 @@ describe('Move on a chosen Later item', () => {
       place: { kind: 'after', id: 'speeches', title: 'Speeches' },
       stale: false,
       refused: null,
+      offline: false,
+      seen: '',
     });
 
     expect(step?.kind === 'changes' && step.collisions.map((one) => one.fixed.id)).toEqual([
@@ -152,6 +167,8 @@ describe('Move on a chosen Later item', () => {
       place: { kind: 'after', id: 'dance', title: 'First dance' } as const,
       stale: false,
       refused: null,
+      offline: false,
+      seen: '',
     };
 
     expect(nightMoveStep(night(), chosen)).toMatchObject({ kind: 'changes' });
@@ -160,7 +177,11 @@ describe('Move on a chosen Later item', () => {
         schedule([speeches({ startedAt: '2030-11-15T19:46' }), cake(), toast()]),
         chosen,
       ),
-    ).toEqual({ kind: 'places', places: [{ kind: 'after', id: 'speeches', title: 'Speeches' }] });
+    ).toEqual({
+      kind: 'places',
+      places: [{ kind: 'after', id: 'speeches', title: 'Speeches' }],
+      changed: false,
+    });
     expect(
       nightMoveStep(
         schedule([
@@ -172,6 +193,46 @@ describe('Move on a chosen Later item', () => {
         chosen,
       ),
     ).toBeNull();
+  });
+
+  it('after a change, shows the places under the amber line, even when none is left', () => {
+    const changed = {
+      itemId: 'toast',
+      place: { kind: 'after', id: 'dance', title: 'First dance' } as const,
+      stale: true,
+      refused: null,
+      offline: false,
+      seen: '',
+    };
+    const noneLeft = schedule([
+      speeches({ startedAt: '2030-11-15T19:46' }),
+      dance(),
+      cake({ startedAt: '2030-11-15T20:41' }),
+      toast(),
+    ]);
+
+    expect(nightMoveStep(noneLeft, changed)).toEqual({ kind: 'places', places: [], changed: true });
+    expect(nightMoveShown({ kind: 'places', places: [], changed: true })).not.toBe(
+      nightMoveShown({ kind: 'places', places: [], changed: false }),
+    );
+    expect(t('night.moveNoPlaceLeft')).toBe('No place is left for it now.');
+  });
+
+  it('offers a place that changes only the order, with no times to list', () => {
+    const tied = schedule([
+      speeches({ startedAt: '2030-11-15T19:46' }),
+      item('dance', 'First dance', '2030-11-15T20:25', 15),
+      cake(),
+      item('cue', 'Lights down', '2030-11-15T20:40', 0),
+    ]);
+    const after = { kind: 'after', id: 'dance', title: 'First dance' } as const;
+
+    expect(nightMovePlaces(tied.items, 'cue', true)).toContainEqual(after);
+    expect(nightMoveStep(tied, nightMoving(tied.items, 'cue', after))).toMatchObject({
+      kind: 'changes',
+      changes: [],
+    });
+    expect(t('night.moveNoTimes')).toBe('No times change.');
   });
 
   it('says each change as one line for a screen reader', () => {
@@ -195,6 +256,8 @@ describe('Move on a chosen Later item', () => {
       place: { kind: 'start' },
       stale: false,
       refused: null,
+      offline: false,
+      seen: '',
     });
 
     expect(step).toMatchObject({ kind: 'outside', outside: [{ id: 'rolls' }] });
@@ -236,6 +299,8 @@ describe('what a refused move shows', () => {
         place: { kind: 'after', id: 'speeches', title: 'Speeches' },
         stale: true,
         refused: null,
+        offline: false,
+        seen: '',
       }),
     ).toMatchObject({
       kind: 'changes',
@@ -263,13 +328,23 @@ describe('what a refused move shows', () => {
         place: { kind: 'end' },
         stale: false,
         refused: refusal.outside,
+        offline: false,
+        seen: '',
       }),
     ).toMatchObject({ kind: 'outside', outside: refusal.outside });
   });
 
-  it('has nothing of its own to show for any other refusal', () => {
-    expect(moveRefusalOf(problem(409, 'item_started'), night())).toEqual({ kind: 'other' });
-    expect(moveRefusalOf(new Error('offline'), night())).toEqual({ kind: 'other' });
+  it('reads the schedule again on a 409, and keeps the list when the request never reached the API', () => {
+    expect(moveRefusalOf(problem(409, 'item_started'), night())).toEqual({ kind: 'gone' });
+    expect(moveRefusalOf(problem(409, 'place_not_offered'), night())).toEqual({ kind: 'gone' });
+    expect(moveRefusalOf(new Error('offline'), night())).toEqual({ kind: 'offline' });
+    expect(
+      nightMoveStep(night(), {
+        ...nightMoving(night().items, 'cake', { kind: 'after', id: 'speeches', title: 'Speeches' }),
+        offline: true,
+      }),
+    ).toMatchObject({ kind: 'changes', offline: true });
+    expect(t('night.moveOffline')).toBe('Not moved. Check your connection and try again.');
   });
 });
 
@@ -277,18 +352,19 @@ describe('Undo', () => {
   it('names the item that changed after the move when the API refuses it', () => {
     const refused = problem(409, 'move_undo_stale', { changedItem: 'cake' });
 
-    expect(
-      undoRefusedTitle(
-        refused,
-        movedTitles(night(), [
-          { id: 'cake', version: 4, startsAt: '2030-11-15T20:40', tieOrder: 0 },
-        ]),
-      ),
-    ).toBe('Cake cutting');
-    expect(t('night.moveUndoRefused', { title: 'Cake cutting' })).toBe(
+    const why = notUndoneOf(
+      refused,
+      movedTitles(night(), [{ id: 'cake', version: 4, startsAt: '2030-11-15T20:40', tieOrder: 0 }]),
+      night(),
+    );
+
+    expect(why).toEqual({ title: 'Cake cutting', deleted: false });
+    expect(notUndoneWords(why, t)).toBe(
       'Not undone. Cake cutting changed after the move, so the move stands.',
     );
-    expect(undoRefusedTitle(problem(409, 'item_started'), { cake: 'Cake cutting' })).toBeNull();
+    expect(notUndoneWords(notUndoneOf(refused, {}, night()), t)).toBe(
+      'Not undone. An item changed after the move, so the move stands.',
+    );
   });
 
   it('still names an item deleted since the move, from the move’s own titles', () => {
@@ -297,9 +373,21 @@ describe('Undo', () => {
       { id: 'dance', version: 2, startsAt: '2030-11-15T20:25', tieOrder: 0 },
     ]);
 
-    expect(
-      undoRefusedTitle(problem(409, 'move_undo_stale', { changedItem: 'dance' }), titles),
-    ).toBe('First dance');
+    const why = notUndoneOf(
+      problem(409, 'move_undo_stale', { changedItem: 'dance' }),
+      titles,
+      schedule([speeches(), cake(), toast()]),
+    );
+
+    expect(notUndoneWords(why, t)).toBe(
+      'Not undone. First dance was deleted after the move, so the move stands.',
+    );
+  });
+
+  it('keeps Undo when the request never reached the API', () => {
+    expect(notUndoneOf(new Error('offline'), {}, null)).toBe('offline');
+    expect(notUndoneOf(problem(500, 'server_error'), {}, null)).toBe('offline');
+    expect(notUndoneWords('offline', t)).toBe('Not undone. Check your connection and try again.');
   });
 
   it('says how many moved', () => {

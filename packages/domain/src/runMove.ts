@@ -63,11 +63,6 @@ export function movePlaces(items: readonly ScheduleItem[], id: string): MovePlac
   return places;
 }
 
-/** The places whose list has a planned time in it. A place that changes only the order waits for Move's demo to draw 'No times change.' (sc-3894, [ux] #153635). */
-export function timedPlaces(items: readonly ScheduleItem[], id: string): MovePlace[] {
-  return movePlaces(items, id).filter((place) => moveChanges(items, id, place).length > 0);
-}
-
 export function offeredPlace(
   items: readonly ScheduleItem[],
   id: string,
@@ -75,11 +70,11 @@ export function offeredPlace(
 ): MovePlace | null {
   return chosen == null
     ? null
-    : (timedPlaces(items, id).find((place) => samePlace(place, chosen)) ?? null);
+    : (movePlaces(items, id).find((place) => samePlace(place, chosen)) ?? null);
 }
 
 export function canMove(items: readonly ScheduleItem[], id: string): boolean {
-  return timedPlaces(items, id).length > 0;
+  return movePlaces(items, id).length > 0;
 }
 
 export function samePlace(a: MovePlace, b: MovePlace): boolean {
@@ -185,6 +180,13 @@ export function moveRequest(
     place: place.kind === 'after' ? { to: 'after', after: place.id } : { to: place.kind },
     seen: moveTrack(items, id).map((one) => ({ id: one.id, version: one.version })),
   };
+}
+
+/** The track's versions an open Move was worked out from: a live update that changes them has changed what Move shows. */
+export function moveSeen(items: readonly ScheduleItem[], id: string): string {
+  return moveTrack(items, id)
+    .map((one) => `${one.id}.${String(one.version)}`)
+    .join();
 }
 
 function trackKey(item: ScheduleItem): string {

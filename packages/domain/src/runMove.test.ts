@@ -8,7 +8,6 @@ import {
   moveTrack,
   movedOutside,
   offeredPlace,
-  timedPlaces,
 } from './runMove.ts';
 
 function item(
@@ -112,7 +111,7 @@ describe('Move on the run of show (sc-3894)', () => {
     ]);
   });
 
-  it('offers a place that changes only the order, and keeps it out of what the clients draw', () => {
+  it('offers a place that changes only the order', () => {
     const tied = [
       item('Dinner', '19:00', 60),
       item('Speeches', '20:00', 30),
@@ -122,7 +121,7 @@ describe('Move on the run of show (sc-3894)', () => {
     const afterDinner = { kind: 'after', id: 'Dinner', title: 'Dinner' } as const;
     expect(moveChanges(tied, 'a-toast', afterDinner)).toEqual([]);
     expect(movePlaces(tied, 'a-toast')).toContainEqual(afterDinner);
-    expect(timedPlaces(tied, 'a-toast')).not.toContainEqual(afterDinner);
+    expect(offeredPlace(tied, 'a-toast', afterDinner)).toEqual(afterDinner);
   });
 
   it('keeps the order the API lists among items that start together', () => {

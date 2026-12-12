@@ -898,7 +898,6 @@ function ScheduleView({
             title={movingItem.title}
             lead={false}
             step={move.step}
-            failed={move.moving.failed}
             busy={move.busy}
             times={{
               earliest: dayAndTime(wallOfZoned(schedule.earliest), reader, t),

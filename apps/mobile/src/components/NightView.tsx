@@ -9,6 +9,7 @@ import {
 } from '@soirely/api-client';
 import {
   moveRequest,
+  moveSeen,
   nightDayOf,
   nightTracks,
   nightView,
@@ -42,12 +43,15 @@ import {
 import {
   type NightMoved,
   type NightMoving,
+  type NotUndone,
   movedKey,
   moveRefusalOf,
   nightMovePlaces,
+  nightMoving,
   movedTitles,
   nightMoveStep,
-  undoRefusedTitle,
+  notUndoneOf,
+  notUndoneWords,
 } from '../kit/nightMove.ts';
 import { nightPressQueue, storedPresses } from '../kit/nightPresses.ts';
 import { pressedCardsOf, runOfShowCardOf } from '../kit/runOfShowCard.ts';
@@ -367,7 +371,9 @@ function Shown({
   const [moving, setMoving] = useState<NightMoving | null>(null);
   const [moveBusy, setMoveBusy] = useState(false);
   const [moved, setMoved] = useState<NightMoved | null>(null);
-  const [notUndone, setNotUndone] = useState<string | null>(null);
+  const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
+  /** The toast closes itself after Undo; an Undo that never reached the API shows it again. */
+  const undoAgain = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [said, setSaid] = useState<{ words: string; count: number } | null>(null);
   const [back, setBack] = useState<{ id: string } | null>(null);
@@ -454,6 +460,10 @@ function Shown({
     shown == null || moving == null || moving.itemId !== chosen
       ? null
       : nightMoveStep(shown, moving);
+  const seen = shown == null || moving == null ? '' : moveSeen(shown.items, moving.itemId);
+
+  if (moving != null && moveStep != null && moving.seen !== seen)
+    setMoving({ ...moving, seen, stale: true, offline: false });
   const backOut = () => (moveStep == null ? close() : setMoving(null));
   const applyMove = () => {
     if (shown == null || moving?.place == null || moveStep?.kind !== 'changes' || moveBusy) return;
@@ -471,6 +481,7 @@ function Shown({
           count: result.moved,
           key: movedKey(result.undo),
           titles: movedTitles(shown, result.undo),
+          tries: 0,
         });
         setBack({ id: was.itemId });
         setChosen(null);
@@ -480,28 +491,57 @@ function Shown({
         setMoveBusy(false);
         const refusal = moveRefusalOf(error, shown);
 
-        if (refusal.kind === 'stale') {
-          night.took(refusal.schedule);
-          setMoving({ ...was, stale: true, refused: null });
-        } else if (refusal.kind === 'outside') setMoving({ ...was, refused: refusal.outside });
-        else night.tryNow();
+        const stale = (now: Schedule) => {
+          night.took(now);
+          setMoving({
+            ...was,
+            stale: true,
+            refused: null,
+            offline: false,
+            seen: moveSeen(now.items, was.itemId),
+          });
+        };
+
+        if (refusal.kind === 'stale') stale(refusal.schedule);
+        else if (refusal.kind === 'outside')
+          setMoving({ ...was, refused: refusal.outside, offline: false });
+        else if (refusal.kind === 'gone')
+          void api.schedule(eventId).then(stale, () => setMoving({ ...was, offline: true }));
+        else setMoving({ ...was, offline: true });
       },
     );
   };
   const undoMove = (done: NightMoved) => {
+    if (undoAgain.current) return;
     setNotUndone(null);
+    undoAgain.current = true;
     void api.undoScheduleMove(eventId, done.undo).then(
       (now) => {
+        undoAgain.current = false;
+        setMoved(null);
         night.took(now);
         say(t('night.moveUndone'));
       },
       (error: unknown) => {
-        const changed = undoRefusedTitle(error, done.titles);
+        const refused = (why: NotUndone) => {
+          setNotUndone(why);
+          say(notUndoneWords(why, t));
+        };
 
-        night.tryNow();
-        if (changed == null) return;
-        setNotUndone(changed);
-        say(t('night.moveUndoRefused', { title: changed }));
+        undoAgain.current = false;
+        if (notUndoneOf(error, done.titles, null) === 'offline') {
+          setMoved({ ...done, tries: done.tries + 1 });
+          refused('offline');
+          return;
+        }
+        setMoved(null);
+        void api.schedule(eventId).then(
+          (now) => {
+            night.took(now);
+            refused(notUndoneOf(error, done.titles, now));
+          },
+          () => refused(notUndoneOf(error, done.titles, null)),
+        );
       },
     );
   };
@@ -510,10 +550,10 @@ function Shown({
     step: moveStep,
     busy: moveBusy,
     onOpen: () => {
-      if (chosen != null) setMoving({ itemId: chosen, place: null, stale: false, refused: null });
+      if (chosen != null && shown != null) setMoving(nightMoving(shown.items, chosen, null));
     },
     onPlace: (place) => {
-      if (chosen != null) setMoving({ itemId: chosen, place, stale: false, refused: null });
+      if (chosen != null && shown != null) setMoving(nightMoving(shown.items, chosen, place));
     },
     onMove: applyMove,
     onLeave: () => setMoving(null),
@@ -606,7 +646,10 @@ function Shown({
           />
         )}
         {notUndone != null && (
-          <UndoRefusedAlert title={notUndone} onDismiss={() => setNotUndone(null)} />
+          <UndoRefusedAlert
+            words={notUndoneWords(notUndone, t)}
+            onDismiss={() => setNotUndone(null)}
+          />
         )}
         {shown == null ? (
           <NightSkeleton layout={kind} />
@@ -667,9 +710,11 @@ function Shown({
       {moved != null && (
         <PageToast
           words={t('night.moved', { count: moved.count })}
-          id={moved.key}
+          id={`${moved.key}.${String(moved.tries)}`}
           action={{ label: t('toast.undo'), onPress: () => undoMove(moved) }}
-          onClose={() => setMoved(null)}
+          onClose={() => {
+            if (!undoAgain.current) setMoved(null);
+          }}
           bottom={Math.max(insets.bottom, tokens.spaceLg)}
         />
       )}

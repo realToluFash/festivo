@@ -49,14 +49,33 @@ export function NightMoveSheet({
   if (step.kind === 'places')
     return (
       <View style={styles.steps}>
-        <View ref={top} accessible>
-          <Text size={15} style={styles.secondary}>
-            {t('night.moveLead', { title })}
-          </Text>
-        </View>
+        {step.changed ? (
+          <View
+            ref={top}
+            accessible
+            accessibilityRole="alert"
+            style={styles.flag}
+            testID="night.move.changed"
+          >
+            <Text size={14} style={styles.attention}>
+              {t('night.movePlacesChanged')}
+            </Text>
+          </View>
+        ) : (
+          <View ref={top} accessible>
+            <Text size={15} style={styles.secondary}>
+              {t('night.moveLead', { title })}
+            </Text>
+          </View>
+        )}
         <Text size={13} weight="semibold" style={styles.secondary} accessibilityRole="header">
           {t('night.movePlaces')}
         </Text>
+        {step.places.length === 0 && (
+          <Text size={15} style={styles.secondary} testID="night.move.noPlace">
+            {t('night.moveNoPlaceLeft')}
+          </Text>
+        )}
         <View>
           {step.places.map((place) => (
             <Pressable
@@ -123,12 +142,26 @@ export function NightMoveSheet({
           </Text>
         </View>
       )}
+      {step.offline && (
+        <View
+          accessible
+          accessibilityRole="alert"
+          style={styles.failed}
+          testID="night.move.offline"
+        >
+          <Text size={14} weight="semibold" style={styles.broken}>
+            {t('night.moveOffline')}
+          </Text>
+        </View>
+      )}
       <View ref={top} accessible>
         <Text size={17} weight="semibold">
-          {t('night.moves', { count: step.changes.length })}
+          {step.changes.length === 0
+            ? t('night.moveNoTimes')
+            : t('night.moves', { count: step.changes.length })}
         </Text>
       </View>
-      <Changes changes={step.changes} locale={locale} />
+      {step.changes.length > 0 && <Changes changes={step.changes} locale={locale} />}
       {step.collisions.map(({ before, fixed }) => {
         const [key, values] = collisionWords(before, fixed, locale);
 
@@ -229,6 +262,13 @@ const styles = StyleSheet.create({
   refused: {
     gap: tokens.spaceXs,
     padding: tokens.spaceMd,
+    borderWidth: 1,
+    borderColor: tokens.colorBroken,
+    borderRadius: tokens.radiusSmall,
+    backgroundColor: tokens.colorBrokenTint,
+  },
+  failed: {
+    padding: tokens.spaceSm,
     borderWidth: 1,
     borderColor: tokens.colorBroken,
     borderRadius: tokens.radiusSmall,

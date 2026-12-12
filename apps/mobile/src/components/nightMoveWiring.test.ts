@@ -32,11 +32,25 @@ describe('Move on the night (sc-3894)', () => {
     expect(view).toMatch(/\(result\) => \{[\s\S]*night\.took\(result\.schedule\)/u);
   });
 
-  it('on a 412 takes the schedule as it stands and shows the list again, marked stale', () => {
+  it('on a 412 or a 409 takes the schedule as it stands and shows it again, marked stale', () => {
+    expect(view).toMatch(/refusal\.kind === 'stale'\) stale\(refusal\.schedule\)/u);
     expect(view).toMatch(
-      /refusal\.kind === 'stale'\) \{\s*night\.took\(refusal\.schedule\);\s*setMoving\(\{ \.\.\.was, stale: true, refused: null \}\)/u,
+      /refusal\.kind === 'gone'\)\s*void api\.schedule\(eventId\)\.then\(stale,/u,
     );
+    expect(view).toMatch(/night\.took\(now\);\s*setMoving\(\{\s*\.\.\.was,\s*stale: true,/u);
     expect(sheet).toMatch(/\{step\.stale && \([\s\S]*t\('night\.moveStale'\)/u);
+    expect(sheet).toMatch(/step\.changed \?[\s\S]*t\('night\.movePlacesChanged'\)/u);
+  });
+
+  it('marks what shows stale when a live update changes its track', () => {
+    expect(view).toMatch(
+      /moving\.seen !== seen\)\s*setMoving\(\{ \.\.\.moving, seen, stale: true, offline: false \}\)/u,
+    );
+  });
+
+  it('keeps the list when Move never reached the API, and says so', () => {
+    expect(view).toMatch(/else setMoving\(\{ \.\.\.was, offline: true \}\)/u);
+    expect(sheet).toMatch(/\{step\.offline && \([\s\S]*t\('night\.moveOffline'\)/u);
   });
 
   it('shows the refusal with only the way out when a start falls outside', () => {
@@ -68,10 +82,16 @@ describe('Move on the night (sc-3894)', () => {
   });
 
   it('says why Undo was refused, naming the item that changed from the move’s own titles', () => {
-    expect(view).toMatch(/undoRefusedTitle\(error, done\.titles\)/u);
+    expect(view).toMatch(/notUndoneOf\(error, done\.titles, now\)/u);
     expect(view).toMatch(/titles: movedTitles\(shown, result\.undo\)/u);
-    expect(view).toMatch(/<UndoRefusedAlert title=\{notUndone\}/u);
-    expect(cards).toMatch(/t\('night\.moveUndoRefused', \{ title \}\)/u);
+    expect(view).toMatch(/<UndoRefusedAlert\s+words=\{notUndoneWords\(notUndone, t\)\}/u);
+  });
+
+  it('puts the toast up again when Undo never reached the API', () => {
+    expect(view).toMatch(
+      /setMoved\(\{ \.\.\.done, tries: done\.tries \+ 1 \}\);\s*refused\('offline'\)/u,
+    );
+    expect(view).toMatch(/if \(!undoAgain\.current\) setMoved\(null\)/u);
   });
 
   it('moves screen-reader focus to each step shown, not each render, and reads out the undo', () => {

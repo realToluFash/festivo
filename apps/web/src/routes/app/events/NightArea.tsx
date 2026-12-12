@@ -588,7 +588,6 @@ function Night({
               move={{
                 can: manage && canMove(schedule.items, chosenRow.item.id),
                 step: moveOpen ? move.step : null,
-                failed: move.moving?.failed ?? false,
                 busy: move.busy,
                 onOpen: () => move.open(chosenRow.item, null),
                 onPlace: move.choose,
@@ -1063,7 +1062,6 @@ function LaterLine({
 interface ChosenMove {
   can: boolean;
   step: MoveStep | null;
-  failed: boolean;
   busy: boolean;
   onOpen: () => void;
   onPlace: Parameters<typeof MoveSteps>[0]['onPlace'];
@@ -1106,7 +1104,6 @@ function Chosen({
           title={item.title}
           lead
           step={move.step}
-          failed={move.failed}
           busy={move.busy}
           times={null}
           leave={t('night.leaveIt')}
