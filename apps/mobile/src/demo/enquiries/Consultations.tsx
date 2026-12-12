@@ -687,9 +687,17 @@ const WEEK: readonly Line[] = [
 
 const KIND_WORD = { event: 'Event', milestone: 'Milestone', consultation: CW.calendarWord };
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({
+  title,
+  wide = false,
+  children,
+}: {
+  title: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <TaskPage back={{ label: 'Back', onPress: () => router.back() }} title={title}>
+    <TaskPage back={{ label: 'Back', onPress: () => router.back() }} title={title} wide={wide}>
       {children}
     </TaskPage>
   );
@@ -713,7 +721,7 @@ function CalendarStrip({ start }: { start: ConsultationStart }) {
     : lines;
 
   return (
-    <Page title="Calendar">
+    <Page title="Calendar" wide>
       <Chips
         items={[
           { key: 'month', title: 'Month' },

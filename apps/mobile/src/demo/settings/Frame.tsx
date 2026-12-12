@@ -27,11 +27,11 @@ import { openSearch, SearchButton } from '../search/SearchHeader.tsx';
 import { aloneOf, heldOf, inAnOrganisation } from './HeldModel.ts';
 import { viewerOfRole } from './sample.ts';
 import { underSavedName, useSavedName } from './savedName.ts';
-import { type Looking, ShellContext, useShell } from '../../components/settingsShell.ts';
+import { type Looking, ShellContext, kindOf, useShell } from '../../components/settingsShell.ts';
 import { Back } from '../../components/SettingsParts.tsx';
 import { Bell as ProductBell } from '../../components/BellButton.tsx';
 import { PortraitRow, PortraitTop as ProductPortraitTop } from '../../components/ListTop.tsx';
-import { useSideFrame } from '../../components/listFrame.ts';
+import { LIST_EDGES, useSideFrame } from '../../components/listFrame.ts';
 import { usePillFit } from '../../components/usePillFit.tsx';
 import { useWayBackToNone } from '../../components/wayBackToNone.ts';
 
@@ -130,6 +130,7 @@ export function TaskPage({
   title,
   titleRef,
   sub,
+  wide = false,
   children,
 }: {
   back?: { label: string; onPress: () => void } | null;
@@ -137,6 +138,8 @@ export function TaskPage({
   title: string;
   titleRef?: Ref<TextHandle>;
   sub?: string;
+  /** A tablet's whole page at a list screen's edges, for a page that draws the Calendar's grid. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const shell = useShell();
@@ -148,7 +151,7 @@ export function TaskPage({
       <ScrollView
         contentContainerStyle={[
           styles.task,
-          tablet && styles.taskTablet,
+          tablet && (wide ? LIST_EDGES[kindOf(shell.layout)] : styles.taskTablet),
           {
             paddingTop: insets.top + tokens.spaceXl,
             paddingBottom: insets.bottom + tokens.space6xl,

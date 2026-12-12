@@ -5,8 +5,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { EventSquare, MeetingShape } from '../../components/CalendarWeeks.tsx';
 import { eventColour } from '../../components/EventMesh.tsx';
 import { Text } from '../../components/Text.tsx';
-import { PHONE_WEEK, WIDE_WEEK, type WeekLook, rowsTop } from '../../kit/calendar.ts';
+import { BIG_WEEK, PHONE_WEEK, WIDE_WEEK, type WeekLook, rowsTop } from '../../kit/calendar.ts';
+import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { PHONE_SHAPE, WIDE_SHAPE, markBox } from './ConsultationMonthModel.ts';
 
 export interface MonthLine {
   date: number;
@@ -21,6 +23,13 @@ const LEAD = 6;
 const WEEKS = 6;
 const MONDAY = 1;
 const MESHES = ['rose', 'teal', 'amber'] as const;
+const FIXED = 1;
+
+interface Grid {
+  week: WeekLook;
+  wide: boolean;
+  big: boolean;
+}
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -38,11 +47,14 @@ export function ConsultationMonth({
   locale: string;
   onOpen: (line: MonthLine) => void;
 }) {
+  const big = useAccessibilitySizes();
   const [width, setWidth] = useState(0);
   const [open, setOpen] = useState<number | null>(19);
-  const look = wide ? WIDE_WEEK : PHONE_WEEK;
+  const grid: Grid = big
+    ? { week: BIG_WEEK, wide: false, big: true }
+    : { week: wide ? WIDE_WEEK : PHONE_WEEK, wide, big: false };
   const cw = width / 7;
-  const names = weekdayNames(locale, MONDAY, wide ? 'short' : 'narrow');
+  const names = weekdayNames(locale, MONDAY, grid.wide ? 'short' : 'narrow');
   const kinds = (['event', 'milestone', 'consultation'] as const).filter((kind) =>
     lines.some((line) => line.kind === kind),
   );
@@ -53,21 +65,33 @@ export function ConsultationMonth({
       <Text size={22} weight="bold">
         November 2026
       </Text>
-      <View style={styles.bleed} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <View
+        style={!wide && styles.bleed}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      >
         {width > 0 && (
           <>
             <View {...hidden} style={styles.heads}>
               {names.map((name, index) => (
-                <Text
-                  accessible={false}
-                  key={index}
-                  size={12}
-                  weight="semibold"
-                  numberOfLines={1}
-                  style={[styles.secondary, styles.head, { width: cw }, !wide && styles.centred]}
-                >
-                  {name}
-                </Text>
+                <View key={index} style={[styles.head, { width: cw }]}>
+                  <Text
+                    accessible={false}
+                    size={grid.big ? 24 : 12}
+                    weight="semibold"
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={FIXED}
+                    style={[
+                      styles.secondary,
+                      {
+                        width: grid.wide ? undefined : grid.week.numH,
+                        lineHeight: grid.big ? 32 : 22,
+                      },
+                      !grid.wide && styles.centred,
+                    ]}
+                  >
+                    {name}
+                  </Text>
+                </View>
               ))}
             </View>
             {Array.from({ length: WEEKS }, (_, week) => (
@@ -75,8 +99,7 @@ export function ConsultationMonth({
                 key={week}
                 week={week}
                 cw={cw}
-                wide={wide}
-                look={look}
+                grid={grid}
                 lines={lines}
                 open={open}
                 onDay={setOpen}
@@ -137,20 +160,19 @@ function dayWords(date: number): string {
 function Week({
   week,
   cw,
-  wide,
-  look,
+  grid,
   lines,
   open,
   onDay,
 }: {
   week: number;
   cw: number;
-  wide: boolean;
-  look: WeekLook;
+  grid: Grid;
   lines: readonly MonthLine[];
   open: number | null;
   onDay: (date: number) => void;
 }) {
+  const look = grid.week;
   const dates = Array.from({ length: 7 }, (_, col) => week * 7 + col - LEAD + 1);
   const lanes = Math.max(1, ...dates.map((date) => lines.filter((l) => l.date === date).length));
   const height = Math.max(look.minH, rowsTop(look) + lanes * (look.rowH + look.gap) + look.padB);
@@ -186,14 +208,23 @@ function Week({
               <View
                 style={[
                   styles.disc,
-                  { top: look.padT, width: look.numH, height: look.numH },
-                  date === TODAY && styles.discToday,
+                  {
+                    top: look.padT,
+                    width: look.numH,
+                    height: look.numH,
+                    borderRadius: look.numH / 2,
+                  },
+                  date === TODAY ? styles.discToday : open === date ? styles.discLit : null,
                 ]}
               >
                 <Text
-                  size={13}
-                  weight={date === TODAY ? 'bold' : 'semibold'}
-                  style={[styles.figures, date === TODAY && styles.onDark]}
+                  size={grid.big ? 24 : 13}
+                  weight={date === TODAY || open === date ? 'bold' : 'semibold'}
+                  maxFontSizeMultiplier={FIXED}
+                  style={[
+                    styles.figures,
+                    date === TODAY ? styles.onDark : open === date ? styles.accent : styles.ink,
+                  ]}
                 >
                   {date}
                 </Text>
@@ -205,7 +236,7 @@ function Week({
                   key={line.title}
                   line={line}
                   cw={cw}
-                  wide={wide}
+                  grid={grid}
                   top={rowsTop(look) + lane * (look.rowH + look.gap)}
                   rowH={look.rowH}
                 />
@@ -220,16 +251,17 @@ function Week({
 function Piece({
   line,
   cw,
-  wide,
+  grid,
   top,
   rowH,
 }: {
   line: MonthLine;
   cw: number;
-  wide: boolean;
+  grid: Grid;
   top: number;
   rowH: number;
 }) {
+  const { wide } = grid;
   const size = wide ? 12.5 : 12;
 
   if (line.kind === 'event')
@@ -241,20 +273,24 @@ function Piece({
             { backgroundColor: eventColour({ mesh: MESHES[line.date % 3] ?? 'rose' }) },
           ]}
         />
-        <Text
-          accessible={false}
-          size={size}
-          weight="semibold"
-          numberOfLines={1}
-          style={[styles.grow, { lineHeight: rowH }]}
-        >
-          {line.title}
-        </Text>
+        {!grid.big && (
+          <Text
+            accessible={false}
+            size={size}
+            weight="semibold"
+            numberOfLines={1}
+            maxFontSizeMultiplier={FIXED}
+            style={[styles.grow, { lineHeight: rowH }]}
+          >
+            {line.title}
+          </Text>
+        )}
       </View>
     );
 
   const meeting = line.kind === 'consultation';
   const words = wide ? `${line.time} ${line.title}` : line.time;
+  const box = meeting ? markBox(cw, wide) : { left: 5, width: cw - 9 };
 
   return (
     <View
@@ -263,32 +299,34 @@ function Piece({
         styles.mark,
         meeting && wide && styles.chip,
         meeting && !wide ? styles.tight : null,
-        meeting && !wide ? { left: 2, width: cw - 4 } : { left: 5, width: cw - 9 },
-        { top, height: rowH },
+        { left: box.left, width: box.width, top, height: rowH },
       ]}
       testID={meeting ? `consultations.month.mark.${line.date}` : undefined}
     >
-      {meeting ? <MeetingShape side={wide ? 12 : 10} /> : <EventSquare />}
-      <Text
-        accessible={false}
-        size={size}
-        weight="medium"
-        numberOfLines={1}
-        style={[
-          styles.grow,
-          meeting && wide ? styles.ink : styles.secondary,
-          styles.figures,
-          { lineHeight: rowH - (meeting && wide ? 2 : 0) },
-        ]}
-      >
-        {words}
-      </Text>
+      {meeting ? <MeetingShape side={wide ? WIDE_SHAPE : PHONE_SHAPE} /> : <EventSquare />}
+      {!grid.big && (
+        <Text
+          accessible={false}
+          size={size}
+          weight="medium"
+          numberOfLines={1}
+          maxFontSizeMultiplier={FIXED}
+          style={[
+            styles.grow,
+            meeting && wide ? styles.ink : styles.secondary,
+            styles.figures,
+            { lineHeight: rowH - (meeting && wide ? 2 : 0) },
+          ]}
+        >
+          {words}
+        </Text>
+      )}
     </View>
   );
 }
 
 function KindShape({ kind }: { kind: MonthLine['kind'] }) {
-  if (kind === 'consultation') return <MeetingShape side={10} />;
+  if (kind === 'consultation') return <MeetingShape side={PHONE_SHAPE} />;
   if (kind === 'milestone') return <EventSquare />;
 
   return (
@@ -319,11 +357,12 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ink: { color: tokens.colorInk },
   secondary: { color: tokens.colorInkSecondary },
+  accent: { color: tokens.colorAccentText },
   onDark: { color: tokens.colorInkOnDark },
   figures: { fontVariant: ['tabular-nums'] },
   centred: { textAlign: 'center' },
   heads: { flexDirection: 'row' },
-  head: { paddingLeft: tokens.spaceXxs, lineHeight: 22 },
+  head: { paddingLeft: tokens.spaceXxs },
   week: { position: 'relative' },
   rule: {
     position: 'absolute',
@@ -357,9 +396,9 @@ const styles = StyleSheet.create({
     left: tokens.spaceXxs,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 13,
   },
   discToday: { backgroundColor: tokens.colorAccent },
+  discLit: { backgroundColor: tokens.colorCard },
   bar: {
     position: 'absolute',
     flexDirection: 'row',
