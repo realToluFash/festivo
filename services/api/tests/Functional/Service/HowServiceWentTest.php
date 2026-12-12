@@ -10,20 +10,26 @@ use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\Membership;
 use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
+use App\Entity\Role;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\StaffMember;
 use App\Entity\StaffStation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\EventRole;
 use App\Enum\EventStatus;
+use App\Enum\MembershipStatus;
 use App\Enum\NeedKind;
 use App\Enum\SectionColour;
+use App\Enum\SeededRole;
 use App\Enum\StationKind;
 use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
+use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
@@ -39,6 +45,8 @@ use ZipArchive;
 /** sc-4029: the night's figures read back from its steps, once service has ended. */
 final class HowServiceWentTest extends ServiceTestCase
 {
+    use PutsPeopleOnEvents;
+
     private SeatingSection $sectionB;
 
     private SeatingTable $tableB;
@@ -345,7 +353,7 @@ final class HowServiceWentTest extends ServiceTestCase
     #[Test]
     public function whoeverRunsTheFloorReadsItAndWhoeverWorksItDoesNot(): void
     {
-        $levels = ['can_run_floor' => 200, 'can_work_floor' => 403, 'can_work_pass' => 403];
+        $levels = ['can_run_floor' => 200, 'can_work_floor' => 403, 'can_work_pass' => 403, 'can_view' => 403];
         $people = [];
 
         foreach ($levels as $role => $status) {
@@ -370,6 +378,31 @@ final class HowServiceWentTest extends ServiceTestCase
         $this->caller = $this->account('other@elsewhere.events', 'Tunde Other');
         $this->readIt();
         self::assertSame(404, $this->statusCode());
+    }
+
+    #[Test]
+    public function aMemberWhoOnlyReadsTheEventReadsIt(): void
+    {
+        $people = [];
+
+        foreach ([EventRole::CanView, EventRole::CanCheckIn] as $role) {
+            $people[$role->value] = $this->member($role->value . '@ire.events', $role);
+        }
+
+        $this->fire();
+        $this->endService('19:30');
+
+        foreach ($people as $role => $user) {
+            $this->caller = $user;
+
+            foreach (['', '/csv'] as $path) {
+                $this->readIt($path);
+                self::assertSame(200, $this->statusCode(), $role . $path);
+            }
+
+            $this->as('GET', $this->path('/service/ended'));
+            self::assertSame(200, $this->statusCode(), $role);
+        }
     }
 
     #[Test]
@@ -569,6 +602,18 @@ final class HowServiceWentTest extends ServiceTestCase
         $guest = self::em()->find(Guest::class, $this->guests[$name]->getId()) ?? self::fail('no guest');
         self::service(GuestNeedsRecord::class)->write($guest, new GuestNeeds([$kind->value => null === $other ? $codes : [...$codes, NeedKind::OTHER]], null === $other ? [] : [$kind->value => $other], null), $by);
         self::em()->flush();
+    }
+
+    private function member(string $address, EventRole $role): User
+    {
+        $user = $this->account($address, $role->value);
+        $organisation = $this->event->getOrganisation();
+        $seeded = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => SeededRole::Member]) ?? self::fail('no member role');
+        self::em()->persist(new Membership($organisation, $user, $seeded, MembershipStatus::Active, new DateTimeImmutable('2027-03-01T00:00:00Z')));
+        self::em()->flush();
+        self::onEvent($user, $this->event->getId()->toRfc4122(), $role);
+
+        return $user;
     }
 
     private function worker(string $address, string $name, string $role): User
