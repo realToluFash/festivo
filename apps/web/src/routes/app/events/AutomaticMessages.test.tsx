@@ -440,3 +440,87 @@ describe('Automatic messages keeps the bell at the top right of the pane (sc-125
     await waitFor(() => expect(pane().firstElementChild?.className).toBe('mg-why'));
   });
 });
+
+const BEFORE = {
+  key: 'beforeYouCome',
+  on: true,
+  available: true,
+  texts: false,
+  time: '10:00',
+  next: { date: '2030-11-14', count: 9 },
+  sent: null,
+  waiting: 9,
+};
+
+function withBefore(before: Partial<typeof BEFORE> = {}, published = true) {
+  return { published, rows: [ON, { ...BEFORE, ...before }] };
+}
+
+const BEFORE_PATH = 'PUT /api/events/ev_1/automatic-messages/before-you-come';
+const TEXTS_PATH = 'PUT /api/events/ev_1/automatic-messages/before-you-come/texts';
+const before = () => screen.getByRole('switch', { name: 'Before you come' });
+const texts = () => screen.getByRole('switch', { name: 'Also by SMS and WhatsApp' });
+
+describe('Before you come’s row (sc-4329)', () => {
+  it('shows its lines, its texts switch and the next send under Reminders to answer', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(withBefore()) });
+
+    await screen.findByRole('switch', { name: 'Before you come' });
+    expect(before().getAttribute('aria-checked')).toBe('true');
+    expect(texts().getAttribute('aria-checked')).toBe('false');
+    expect(
+      screen.getByText(
+        'To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Next on Thursday, Nov 14, to 9 guests as things stand.')).toBeTruthy();
+    expect(autoRow().textContent).toContain('Reminders to answer · On · Before you come · On');
+  });
+
+  it('says when the day’s send went and to how many, in place of the next line', async () => {
+    at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(withBefore({ next: null, sent: { date: '2030-11-14', count: 13 } })),
+    });
+
+    expect(await screen.findByText('Sent on Thursday, Nov 14, to 13 guests.')).toBeTruthy();
+    expect(screen.queryByText(/to 9 guests as things stand/u)).toBeNull();
+  });
+
+  it('asks before turning off with guests waiting, and turns off on Turn off', async () => {
+    const { sent } = at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(withBefore()),
+      [BEFORE_PATH]: () => json(withBefore({ on: false, next: null, waiting: 0 })),
+    });
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Before you come' }));
+    const asked = screen.getByRole('dialog', { name: 'Turn off Before you come?' });
+    expect(within(asked).getByText('9 guests who are coming will not get it.')).toBeTruthy();
+    fireEvent.click(within(asked).getByRole('button', { name: 'Turn off' }));
+
+    await waitFor(() => expect(before().getAttribute('aria-checked')).toBe('false'));
+    expect(sent.filter(({ line }) => line === BEFORE_PATH).map(({ body }) => body)).toEqual([
+      { on: false },
+    ]);
+    expect(screen.queryByRole('switch', { name: 'Also by SMS and WhatsApp' })).toBeNull();
+    await waitFor(() => expect(screen.getByText('Before you come is off.')).toBeTruthy());
+  });
+
+  it('turns its texts on without asking, and says only that it is on', async () => {
+    const { sent } = at(`${MESSAGES}/automatic`, {
+      [CARD_PATH]: () => json(withBefore()),
+      [TEXTS_PATH]: () =>
+        json(withBefore({ texts: true, next: { date: '2030-11-14', count: 12 } })),
+    });
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Also by SMS and WhatsApp' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(texts().getAttribute('aria-checked')).toBe('true'));
+    expect(sent.filter(({ line }) => line === TEXTS_PATH).map(({ body }) => body)).toEqual([
+      { on: true },
+    ]);
+    expect(
+      screen.getByText('Next on Thursday, Nov 14, to 12 guests as things stand.'),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Also by SMS and WhatsApp is on.')).toBeTruthy());
+  });
+});

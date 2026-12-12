@@ -8367,7 +8367,17 @@
       "keepOn": "Mantê-los ativados",
       "turnOff": "Desativar",
       "sentTitle": "Automático · {{name}}",
-      "sentWhat": "Um lembrete a cada convidado do que ainda lhe faltava fazer nesse dia."
+      "sentWhat": "Um lembrete a cada convidado do que ainda lhe faltava fazer nesse dia.",
+      "before": "Before you come",
+      "beforeWhen": "To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.",
+      "beforeTexts": "Also by SMS and WhatsApp",
+      "beforeTitle": "Turn off Before you come?",
+      "beforeBody_one": "1 guest who is coming will not get it.",
+      "beforeBody_other": "{{count, number}} guests who are coming will not get it.",
+      "gone_one": "Sent on {{date}}, to 1 guest.",
+      "gone_other": "Sent on {{date}}, to {{count, number}} guests.",
+      "beforeBody_many": "{{count, number}} guests who are coming will not get it.",
+      "gone_many": "Sent on {{date}}, to {{count, number}} guests."
     },
     "receipt": {
       "inProgress": "Em curso",

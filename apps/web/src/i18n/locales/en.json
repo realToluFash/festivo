@@ -7938,7 +7938,15 @@
       "keepOn": "Keep it on",
       "turnOff": "Turn off",
       "sentTitle": "Automatic · {{name}}",
-      "sentWhat": "A reminder to each guest of what they still owed that day."
+      "sentWhat": "A reminder to each guest of what they still owed that day.",
+      "before": "Before you come",
+      "beforeWhen": "To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.",
+      "beforeTexts": "Also by SMS and WhatsApp",
+      "beforeTitle": "Turn off Before you come?",
+      "beforeBody_one": "1 guest who is coming will not get it.",
+      "beforeBody_other": "{{count, number}} guests who are coming will not get it.",
+      "gone_one": "Sent on {{date}}, to 1 guest.",
+      "gone_other": "Sent on {{date}}, to {{count, number}} guests."
     },
     "receipt": {
       "inProgress": "In progress",
