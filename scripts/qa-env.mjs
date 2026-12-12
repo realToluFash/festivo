@@ -1149,7 +1149,7 @@ export async function openUntilShown({
       last = now();
     }
   }
-  throw new Error(`Expo Go never showed ${link}, sent ${sent} times in ${within / 1000} s`);
+  throw new Error(`Expo Go never showed ${link}, sent ${sent} times within ${within / 1000} s`);
 }
 
 // am start says Error on stdout and still exits 0.

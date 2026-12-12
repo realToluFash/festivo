@@ -2038,7 +2038,7 @@ describe('a flow on Android', () => {
   it('fails, naming the link, when Expo Go never shows it', async () => {
     const never = clocked();
     await expect(openUntilShown({ ...never.options, link: 'exp://x/--/events/7' })).rejects.toThrow(
-      'Expo Go never showed exp://x/--/events/7, sent 3 times in 8 s',
+      'Expo Go never showed exp://x/--/events/7, sent 3 times within 8 s',
     );
     expect(never.sent).toEqual([0, 2500, 5000]);
     expect(never.at()).toBe(7500);
