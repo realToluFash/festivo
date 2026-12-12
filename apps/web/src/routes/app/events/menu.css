@@ -253,7 +253,7 @@
   font-weight: 600;
 }
 
-.mc-picks-head svg {
+:is(.mc-picks-head, .mc-close-pill, .mc-said-line) svg {
   flex: none;
 }
 

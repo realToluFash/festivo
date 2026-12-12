@@ -794,7 +794,7 @@ describe('The event’s Menu (sc-3902)', () => {
       expect(card.textContent).toContain('Guests can no longer change their Main pick.');
     });
 
-    it('at 320 keeps the clock and the lock at 15 px and gives the close the header’s full width (sc-157468)', async () => {
+    it('at 320 keeps the clock at 15 px and gives the close the header’s full width (sc-157468)', async () => {
       await onMenu({
         'GET /api/events/ev_1/menu': menuOf({ ...MAIN, picksClose: byReplyBy }),
       });
@@ -804,7 +804,10 @@ describe('The event’s Menu (sc-3902)', () => {
         '15',
       );
       expect(close.closest('.mc-top > .mn-head')).not.toBeNull();
-      expect(cssRule('.mc-picks-head svg', MENU_CSS)).toContain('flex: none;');
+      expect(cssRule(':is(.mc-picks-head, .mc-close-pill, .mc-said-line) svg', MENU_CSS)).toContain(
+        'flex: none;',
+      );
+      expect(document.querySelector('.mc-close-pill svg')).not.toBeNull();
       expect(cssRule('.mc-top > .mn-head', mediaBlock('(width <= 40rem)', MENU_CSS))).toContain(
         'flex-basis: 100%;',
       );
