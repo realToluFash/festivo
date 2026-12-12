@@ -1,5 +1,10 @@
 # sc-5033: on ${EV}'s Floor plan in ${ORIENT}, Arrange, table ${TABLE} chosen: Across ${OVER} onto a neighbour (overlap), Across ${WALL} past the room's edge (refused), then Across ${BACK} with the API stopped (not saved), and the API back. Vars: METRO_URL, EV, ORIENT, TABLE, OVER, WALL, BACK.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
@@ -39,7 +44,3 @@ appId: host.exp.Exponent
     timeout: 8000
 - assertVisible: { id: 'seating\.field\.across' }
 - takeScreenshot: not-saved
-- runScript:
-    file: ../batch/helper.js
-    env:
-      ASK: /api?to=up
