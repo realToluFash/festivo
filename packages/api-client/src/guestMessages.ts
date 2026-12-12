@@ -140,10 +140,10 @@ export interface GuestMessageDetails extends GuestMessageSummary {
 /** What a host ticks under Let them know by (sc-3946, WhatsApp sc-110578). */
 export type GuestMessageChannel = 'email' | 'sms' | 'whatsapp';
 
-/** A day's automatic send in Messages (sc-3974): a sent record, not a conversation; `id` is its day in the event's time zone. */
+/** An automatic send in Messages: a sent record, not a conversation. Reminders to answer's `id` is its day in the event's time zone (sc-3974); Before you come's is `before-you-come`, one send for the event (sc-4329). */
 export interface AutomaticSendRow {
   id: string;
-  name: 'reminders';
+  name: 'reminders' | 'beforeYouCome';
   /** The channels it went by, email first (sc-112821). */
   channels: GuestMessageChannel[];
   sentAt: string;
@@ -155,6 +155,8 @@ export interface AutomaticSendRow {
 
 export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries'> {
   deliveries: GuestMessageDelivery[];
+  /** Before you come's guests it reached by nothing for want of an email address (sc-4329). */
+  noEmail?: number;
 }
 
 /** All messages: the host's own, and each day's automatic send beside them. */
@@ -323,7 +325,22 @@ export interface AutomaticMessageRow {
   waiting: number;
 }
 
+/** Before you come's row (sc-4329): `next` while the day's send waits, `sent` once it has gone; `texts` is its second switch, Also by SMS and WhatsApp. */
+export interface BeforeYouComeRow {
+  key: 'beforeYouCome';
+  on: boolean;
+  /** Published: both switches can be pressed by someone with messages.manage. */
+  available: boolean;
+  texts: boolean;
+  time: string;
+  next: { date: string; count: number } | null;
+  /** The day it went, Y-m-d in the event's time zone, and every guest it has reached since. */
+  sent: { date: string; count: number } | null;
+  /** The Coming guests it can reach and has not yet sent to, which the off confirm counts. */
+  waiting: number;
+}
+
 export interface AutomaticMessages {
   published: boolean;
-  rows: AutomaticMessageRow[];
+  rows: (AutomaticMessageRow | BeforeYouComeRow)[];
 }

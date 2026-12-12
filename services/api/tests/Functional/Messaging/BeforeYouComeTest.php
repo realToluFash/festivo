@@ -1,0 +1,697 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional\Messaging;
+
+use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Meter\UnitPricer;
+use App\Domain\Guest\Reminder\AnswerReminder;
+use App\Domain\Guest\Reminder\AnswerReminderDates;
+use App\Domain\Guest\Reminder\BeforeYouCome;
+use App\Domain\Messaging\Audience\GuestAudienceResolver;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\Model\Recipient;
+use App\Domain\Messaging\Model\RenderedNotification;
+use App\Domain\Messaging\NotificationScheduler;
+use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Domain\User\Verification\RecordingWhatsAppSender;
+use App\Entity\Event;
+use App\Entity\Guest;
+use App\Entity\Organisation;
+use App\Entity\User;
+use App\Enum\AnswerDue;
+use App\Enum\ErrorCode;
+use App\Enum\GuestReply;
+use App\Enum\GuestReplySource;
+use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationChannel;
+use App\Enum\UsageLine;
+use App\Enum\WhatsAppConsentHow;
+use App\Tests\ApiTestCase;
+use App\Tests\Double\Messaging\RecordingEmailSender;
+use App\Tests\Traits\OnboardsAccounts;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
+use Psl\Json;
+use Psl\Type;
+use Psl\Vec;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Uid\Uuid;
+
+/** sc-4329: Before you come goes once to each Coming guest the day before at 10:00 the event's time, by email, and by text too while its second switch is on. */
+final class BeforeYouComeTest extends ApiTestCase
+{
+    use ClockSensitiveTrait;
+    use OnboardsAccounts;
+
+    /** @mago-expect lint:no-literal-password */
+    private const string PASSWORD = 'a decent passphrase';
+
+    /** The day before Saturday 19 December 2026, at 10:00 in London. */
+    private const string DUE = '2026-12-18T10:00:00Z';
+
+    private User $owner;
+
+    private Organisation $organisation;
+
+    private string $eventId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->client->disableReboot();
+        self::mockTime(new DateTimeImmutable('2026-11-20T10:00:00Z'));
+        $this->owner = self::service(UserRegistrar::class)->register('owner@ire.events', 'Person', self::PASSWORD)->user;
+        self::onboard($this->owner, withOrganisation: false);
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $this->setCredits(100000);
+        $this->eventId = $this->draft();
+    }
+
+    #[Test]
+    public function aDraftPlansNothingAndItsSwitchCannotBePressed(): void
+    {
+        self::assertSame([], $this->pending());
+        $row = $this->row();
+        self::assertSame([false, false, false], [$row['on'], $row['available'], $row['texts']]);
+
+        $this->as('PUT', $this->switchPath(), ['on' => false]);
+        self::assertSame([409, ErrorCode::EventStateInvalid->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+    }
+
+    #[Test]
+    public function publishingPlansItTheDayBeforeAt10TheEventsTimeAndPlanningTwiceKeepsOne(): void
+    {
+        $this->publish();
+        $this->patch(['startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00']);
+
+        self::assertSame(['2026-12-18 10:00:00'], $this->pending());
+        $row = $this->row();
+        self::assertSame([true, true, false, '10:00'], [$row['on'], $row['available'], $row['texts'], $row['time']]);
+        self::assertSame(['date' => '2026-12-18', 'count' => 0], $row['next']);
+        self::assertNull($row['sent']);
+    }
+
+    #[Test]
+    public function movingTheDateMovesItAcrossAChangeOfClocks(): void
+    {
+        $this->publish();
+        $this->patch(['startsAt' => '2027-04-03T16:00', 'endsAt' => '2027-04-04T02:00']);
+
+        self::assertSame(['2027-04-02 09:00:00'], $this->pending(), 'British Summer Time by then, so 10:00 in London is 09:00 UTC');
+    }
+
+    #[Test]
+    public function itGoesOnlyToComingGuestsAndAGuestWithNoEmailIsNotReachedWhileItsTextsAreOff(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->add('Bisi Bello', 'bisi@example.test', null, GuestReply::NotComing);
+        $this->add('Chidi Eze', 'chidi@example.test');
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+
+        self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['next'], 'Dayo cannot be reached by email, so is not counted');
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame(['ada@example.test'], $this->emailed());
+        self::assertSame([], $this->texted());
+        $email = $this->emailTo('ada@example.test');
+        self::assertSame("Amara and Tobi's wedding on Saturday, December 19, 2026: before you come", $email->subject);
+        self::assertStringContainsString('Dear Ada Obi,', $email->body);
+        self::assertStringContainsString("Saturday, December 19, 2026 at 4:00\u{202F}PM", $email->body);
+        self::assertStringContainsString("Where\nThe Grand Ballroom", $email->body);
+        self::assertStringContainsString('Show my check-in code: https://app.soirely.test/i/' . $this->token($ada), $email->body);
+        self::assertStringContainsString('My page: https://app.soirely.test/i/' . $this->token($ada), $email->body);
+        self::assertStringNotContainsString('Your table', $email->body, 'the tables are not shared');
+        self::assertSame([['email', 'failed', 'no_address']], $this->deliveriesOf($dayo));
+
+        $send = $this->send();
+        self::assertSame([1, ['email'], 1], [$send['reached'], $send['channels'], $send['noEmail']], 'Dayo is counted among those with no email address');
+        self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['sent']);
+        self::assertNull($this->row()['next']);
+        self::assertTrue($this->row()['on']);
+    }
+
+    #[Test]
+    public function withItsTextsOnACuriousApostropheGoesPlainAndTheEmailKeepsIt(): void
+    {
+        $this->publish();
+        $this->patch(['name' => 'Amara and Tobi’s wedding']);
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+
+        self::assertSame(2, Type\shape(['count' => Type\int()], true)->coerce($this->row()['next'])['count']);
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame(['+447700900001', '+447700900004'], $this->texted());
+        self::assertStringStartsWith(
+            "Funmi Adeyemi: Amara and Tobi's wedding is on December 19, 2026, 4:00\u{202F}PM at The Grand Ballroom. Your details and check-in code: https://app.soirely.test/i/" . $this->token($ada),
+            $this->textTo('+447700900001'),
+        );
+        self::assertStringContainsString('Amara and Tobi’s wedding', $this->emailTo('ada@example.test')->subject);
+    }
+
+    #[Test]
+    public function withItsTextsOnANumberThatAgreedToWhatsAppGetsItsOwnTemplateWithMyPageAndNoText(): void
+    {
+        $this->publish();
+        $this->patch(['name' => 'Amara and Tobi’s wedding']);
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $ada) ?? self::fail('no guest'), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $sent = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(1, $sent);
+        self::assertSame('+447700900001', $sent[0]['to']);
+        self::assertSame(
+            ['soirely_before_you_come', 'en', ['Funmi Adeyemi', 'Amara and Tobi’s wedding', 'December 19, 2026', '4:00 PM', 'The Grand Ballroom'], $this->token($ada)],
+            [$sent[0]['message']->name, $sent[0]['message']->language, $sent[0]['message']->body, $sent[0]['message']->button],
+        );
+        self::assertSame(['+447700900004'], $this->texted());
+        self::assertSame(['ada@example.test'], $this->emailed());
+        self::assertSame([['email', 'sent', null], ['whatsapp', 'sent', null]], $this->deliveriesOf($ada));
+    }
+
+    #[Test]
+    public function aGuestWhoSaysComingAfterItWentGetsItOnceAndOneWhoStoppedComingGetsNothing(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $bisi = $this->add('Bisi Bello', 'bisi@example.test', null, GuestReply::Coming);
+        $chidi = $this->add('Chidi Eze', 'chidi@example.test');
+        $this->answer($bisi, GuestReply::NotComing);
+
+        $this->sendAt(self::DUE);
+        self::assertSame(['ada@example.test'], $this->emailed());
+
+        $this->sendAt('2026-12-18T15:00:00Z', fn () => $this->answer($chidi, GuestReply::Coming));
+        self::assertSame(['chidi@example.test'], $this->emailed());
+
+        $this->answer($ada, GuestReply::NotComing);
+        $this->sendAt('2026-12-18T16:00:00Z', fn () => $this->answer($ada, GuestReply::Coming));
+        self::assertSame([], $this->emailed(), 'Ada already had it');
+        self::assertSame(2, $this->row()['sent']['count'] ?? null);
+    }
+
+    #[Test]
+    public function switchingItOffCancelsWhatWaitsAndNothingGoes(): void
+    {
+        $this->publish();
+        $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        self::assertSame(1, $this->row()['waiting']);
+
+        $this->as('PUT', $this->switchPath(), ['on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->pending());
+
+        $this->sendAt(self::DUE);
+        self::assertSame([], $this->emailed());
+    }
+
+    #[Test]
+    public function switchingItsTextsOnAfterTheSendTextsOnlyTheGuestsWithNoEmail(): void
+    {
+        $this->publish();
+        $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $this->sendAt(self::DUE);
+
+        $this->sendAt('2026-12-18T12:00:00Z', function (): void {
+            $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        });
+
+        self::assertSame([], $this->emailed());
+        self::assertSame(['+447700900004'], $this->texted());
+        self::assertSame(2, $this->row()['sent']['count'] ?? null);
+    }
+
+    #[Test]
+    public function atNoCreditsTheEmailGoesAndTheTextIsDroppedUnchargedAtTheStart(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->setCredits(0);
+
+        $this->sendAt(self::DUE);
+        self::assertSame(['ada@example.test'], $this->emailed());
+        self::assertSame([], $this->texted());
+        self::assertSame([['email', 'sent', null], ['sms', 'pending', null]], $this->deliveriesOf($ada));
+
+        $this->sendAt('2026-12-19T16:01:00Z');
+        self::assertSame([], $this->texted());
+        self::assertSame('too_late', $this->deliveriesOf($ada)[1][1] ?? null);
+        self::assertSame(0, self::connection()->fetchOne("SELECT COUNT(*) FROM usage_records WHERE kind = 'sms'"));
+    }
+
+    #[Test]
+    public function itsTextsSwitchedOnFromTheRowAfterGoLiveGoWithTheDaysSend(): void
+    {
+        $this->publish();
+        $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        self::assertSame([false, 1], [$this->row()['texts'], Type\shape(['count' => Type\int()], true)->coerce($this->row()['next'])['count']]);
+
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([true, 2], [$this->row()['texts'], Type\shape(['count' => Type\int()], true)->coerce($this->row()['next'])['count']]);
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame(['ada@example.test'], $this->emailed());
+        self::assertSame(['+447700900001', '+447700900004'], $this->texted());
+        self::assertSame(0, $this->send()['noEmail']);
+    }
+
+    #[Test]
+    public function aPausedEventsSendWaitsAndGoesOnResumeBeforeTheStart(): void
+    {
+        $this->publish();
+        $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $this->as('POST', '/api/events/' . $this->eventId . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->sendAt(self::DUE);
+        self::assertSame([], $this->emailed());
+
+        $this->sendAt('2026-12-18T12:00:00Z', function (): void {
+            $this->as('POST', '/api/events/' . $this->eventId . '/resume');
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        });
+        self::assertSame(['ada@example.test'], $this->emailed());
+    }
+
+    #[Test]
+    public function aSharedTableIsInTheEmail(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $plan = '/api/events/' . $this->eventId . '/seating-plan';
+        $this->as('POST', $plan, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $table = Type\string()->coerce($this->as('POST', $plan . '/tables', ['shape' => 'round'])['tableId'] ?? self::fail(Json\encode($this->last())));
+        $this->as('POST', $plan . '/guests/seat', ['guestId' => $ada, 'kind' => 'table', 'placeId' => $table, 'seat' => null, 'justGuest' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PATCH', $plan . '/sharing', ['shared' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->sendAt(self::DUE);
+
+        self::assertStringContainsString("Your table\nTable 1", $this->emailTo('ada@example.test')->body);
+    }
+
+    #[Test]
+    public function aTextHeldAtNoCreditsGoesOnceATopUpCoversIt(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->setCredits(0);
+
+        $this->sendAt(self::DUE);
+        self::assertSame([], $this->texted());
+        self::assertSame([['email', 'sent', null], ['sms', 'pending', null]], $this->deliveriesOf($ada));
+
+        $this->sendAt('2026-12-18T10:05:00Z', fn () => $this->setCredits(100000));
+        self::assertSame(['+447700900001'], $this->texted());
+        self::assertSame([['email', 'sent', null], ['sms', 'sent', null]], $this->deliveriesOf($ada));
+    }
+
+    #[Test]
+    public function aBalanceThatCoversOneTextGoesFirstToTheGuestWithNoEmail(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        self::mockTime(new DateTimeImmutable('2026-11-21T10:00:00Z'));
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        self::mockTime(new DateTimeImmutable(self::DUE));
+        $this->setCredits($this->textCost($dayo, '+447700900004'));
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame(['+447700900004'], $this->texted(), 'Ada said Coming first but has an email, so Dayo is texted first');
+        self::assertSame([['email', 'sent', null], ['sms', 'pending', null]], $this->deliveriesOf($ada));
+    }
+
+    /** A reply-by date can't be the event's day, so the day's reminder is planned here as AnswerReminders plans one. */
+    #[Test]
+    public function aGuestAlsoDueAReminderThatMorningGetsOneMessage(): void
+    {
+        $this->publish();
+        $body = $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => 'Ada Obi', 'email' => 'ada@example.test', 'companions' => [['fullName' => 'Kemi Obi'], ['fullName' => null]]]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $ada = Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
+        self::connection()->executeStatement("UPDATE guests SET invited_at = NOW(), reply = 'coming', replied_at = NOW() WHERE id = :id OR host_id = :id", ['id' => $ada]);
+        self::em()->clear();
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        self::service(NotificationScheduler::class)->schedule(
+            AnswerReminder::NAME,
+            AnswerReminder::key($event, '2026-12-18'),
+            $this->eventId . ':2026-12-18',
+            AnswerReminderDates::trigger('2026-12-18'),
+            GuestAudienceResolver::owing($event->getId(), [AnswerDue::Names]),
+            ['eventId' => $this->eventId, 'day' => '2026-12-18', 'dues' => [AnswerDue::Names->value]],
+            $event,
+        );
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame(['ada@example.test'], $this->emailed(), 'one message, not two');
+        $email = $this->emailTo('ada@example.test');
+        self::assertStringContainsString('before you come', $email->subject);
+        self::assertStringContainsString("Coming with you\nKemi Obi\n1 more, not yet named", $email->body);
+        self::assertMatchesRegularExpression('~Here is everything you need on the day\.\n\nYour hosts still need:\n- The names of the people coming with you\nAdd their names: \S+/i/' . \preg_quote($this->token($ada), '~') . '\n\nWhen\n~', $email->body);
+        self::assertSame(1, $this->send()['reached']);
+        self::assertSame(1, self::connection()->fetchOne("SELECT COUNT(*) FROM notification_deliveries WHERE recipient_id = :guest AND channel = 'email' AND status = 'sent' AND collapsed_into IS NOT NULL", ['guest' => $ada]));
+    }
+
+    #[Test]
+    public function aReminderTextDueWithItsWhatsAppGoesAsThatOneWhatsAppChargedOnce(): void
+    {
+        $dayo = $this->aGuestDueAReminderTextAndBeforeYouComesWhatsApp();
+        $before = $this->holds();
+
+        $this->sendAt(self::DUE);
+
+        self::assertSame([], $this->texted(), 'no text beside the WhatsApp');
+        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame('soirely_before_you_come', self::service(RecordingWhatsAppSender::class)->templates[0]['message']->name);
+        $whatsApp = self::connection()->fetchOne("SELECT id FROM notification_deliveries WHERE type = :type AND recipient_id = :guest AND channel = 'whatsapp' AND status = 'sent'", ['type' => BeforeYouCome::NAME, 'guest' => $dayo]);
+        self::assertIsString($whatsApp);
+        self::assertSame([['sms', 'sent', $whatsApp]], $this->reminderDeliveriesOf($dayo), 'the reminder\'s text is recorded Sent with the WhatsApp');
+        self::assertSame($before + 1, $this->holds(), 'credits set aside for one message');
+    }
+
+    #[Test]
+    public function aReminderTextWhoseWhatsAppIsHeldForCreditsPastItsHourIsTooLateAndTheWhatsAppGoesOnATopUp(): void
+    {
+        $dayo = $this->aGuestDueAReminderTextAndBeforeYouComesWhatsApp();
+        $before = $this->holds();
+        $this->setCredits(0);
+
+        $this->sendAt(self::DUE);
+        self::assertSame([], $this->texted());
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates, 'the WhatsApp waits for credits');
+
+        $this->sendAt('2026-12-18T11:05:00Z');
+        self::assertSame([['sms', 'too_late', null]], $this->reminderDeliveriesOf($dayo), 'the reminder\'s text is Not sent: too late once its hour has passed');
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+
+        $this->sendAt('2026-12-18T11:10:00Z', fn () => $this->setCredits(100000));
+        self::assertSame([], $this->texted(), 'no text at all');
+        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame('soirely_before_you_come', self::service(RecordingWhatsAppSender::class)->templates[0]['message']->name);
+        self::assertSame([['sms', 'too_late', null]], $this->reminderDeliveriesOf($dayo));
+        self::assertSame($before + 1, $this->holds(), 'credits set aside for the WhatsApp alone');
+    }
+
+    /** A guest with no email, invited by text, who agreed to WhatsApp, Coming with one companion unnamed, so a Reminders to answer text and Before you come's WhatsApp are both due on the day before. */
+    private function aGuestDueAReminderTextAndBeforeYouComesWhatsApp(): string
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $body = $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => 'Dayo Ade', 'email' => null, 'companions' => [['fullName' => null]]]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $dayo = Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
+        self::connection()->executeStatement("UPDATE guests SET mobile = '+447700900004' WHERE id = :id", ['id' => $dayo]);
+        self::em()->clear();
+        $invited = $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['kind' => 'invitation', 'audience' => 'chosen', 'guestIds' => [$dayo], 'channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($invited));
+        $this->sendAt('2026-11-20T10:00:00Z');
+        self::assertSame(['+447700900004'], $this->texted(), 'the invitation went by text');
+        self::connection()->executeStatement("UPDATE guests SET reply = 'coming', replied_at = NOW() WHERE id = :id OR host_id = :id", ['id' => $dayo]);
+        self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $dayo) ?? self::fail('no guest'), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        self::service(NotificationScheduler::class)->schedule(
+            AnswerReminder::NAME,
+            AnswerReminder::key($event, '2026-12-18'),
+            $this->eventId . ':2026-12-18',
+            AnswerReminderDates::trigger('2026-12-18'),
+            GuestAudienceResolver::owing($event->getId(), [AnswerDue::Names]),
+            ['eventId' => $this->eventId, 'day' => '2026-12-18', 'dues' => [AnswerDue::Names->value]],
+            $event,
+        );
+        self::em()->clear();
+
+        return $dayo;
+    }
+
+    private function holds(): int
+    {
+        return Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM usage_reservations'));
+    }
+
+    /** @return list<list<mixed>> */
+    private function reminderDeliveriesOf(string $guestId): array
+    {
+        return self::connection()->fetchAllNumeric('SELECT channel, status, collapsed_into FROM notification_deliveries WHERE type = :type AND recipient_id = :guest', ['type' => AnswerReminder::NAME, 'guest' => $guestId]);
+    }
+
+    /** What one Before you come text to this guest costs, as the meter prices it. */
+    private function textCost(string $guestId, string $number): int
+    {
+        $rendered = self::service(BeforeYouCome::class)->render(
+            NotificationChannel::Sms,
+            new Recipient(NotificationAudienceKind::Guest, Uuid::fromString($guestId), '', 'en', $number),
+            [['eventId' => $this->eventId, 'kind' => BeforeYouCome::DAY, 'day' => '2026-12-18']],
+        );
+        $use = SmsMeteredUse::of($number, SmsSegmentCounter::count($rendered->body)->parts, UsageLine::Reminders) ?? self::fail('no price for ' . $number);
+
+        return $use->quantity * self::service(UnitPricer::class)->in(self::service(Catalogue::class)->unitCosts(), $use);
+    }
+
+    /** @return list<string> each send still to go, by when it is due in UTC */
+    private function pending(): array
+    {
+        return Type\vec(Type\string())->coerce(self::connection()->fetchFirstColumn(
+            "SELECT to_char(due_at, 'YYYY-MM-DD HH24:MI:SS') FROM scheduled_notifications WHERE type = :type AND event_id = :event AND status = 'pending' ORDER BY due_at",
+            ['type' => BeforeYouCome::NAME, 'event' => $this->eventId],
+        ));
+    }
+
+    /** @return array<string, mixed> */
+    private function row(): array
+    {
+        $card = $this->as('GET', '/api/events/' . $this->eventId . '/automatic-messages');
+        self::assertSame(200, $this->statusCode(), Json\encode($card));
+
+        return Iter\first(Vec\filter(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($card['rows'] ?? []),
+            static fn (array $row): bool => 'beforeYouCome' === $row['key'],
+        )) ?? self::fail('no Before you come row');
+    }
+
+    /** @return array<string, mixed> */
+    private function send(): array
+    {
+        $send = $this->as('GET', '/api/events/' . $this->eventId . '/messages/automatic/before-you-come');
+        self::assertSame(200, $this->statusCode(), Json\encode($send));
+
+        return Type\dict(Type\string(), Type\mixed())->coerce($send['send'] ?? null);
+    }
+
+    private function switchPath(): string
+    {
+        return '/api/events/' . $this->eventId . '/automatic-messages/before-you-come';
+    }
+
+    /** @param (callable(): void)|null $then done at that time, before the worker runs */
+    private function sendAt(string $at, ?callable $then = null): void
+    {
+        self::service(RecordingEmailSender::class)->sent = [];
+        self::service(RecordingTextMessageSender::class)->sent = [];
+        self::service(RecordingWhatsAppSender::class)->templates = [];
+        self::mockTime(new DateTimeImmutable($at));
+
+        if (null !== $then) {
+            $then();
+        }
+
+        $worker = self::service(NotificationWorker::class);
+        $steps = 0;
+
+        while ($steps < 100 && $worker->step()) {
+            ++$steps;
+        }
+
+        self::em()->clear();
+    }
+
+    private function answer(string $guestId, GuestReply $reply): void
+    {
+        self::em()->clear();
+        (self::em()->find(Guest::class, $guestId) ?? self::fail('no guest'))->reply($reply, new DateTimeImmutable(), GuestReplySource::Host);
+        self::em()->flush();
+        self::em()->clear();
+    }
+
+    /** @return list<string> */
+    private function emailed(): array
+    {
+        return Vec\sort(Vec\map(
+            Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $sent): bool => NotificationAudienceKind::Guest === $sent['recipient']->kind),
+            static fn (array $sent): string => (string) $sent['recipient']->emailAddress,
+        ));
+    }
+
+    private function emailTo(string $address): RenderedNotification
+    {
+        foreach (self::service(RecordingEmailSender::class)->sent as $sent) {
+            if ($address === $sent['recipient']->emailAddress) {
+                return $sent['notification'];
+            }
+        }
+
+        self::fail('No email to ' . $address);
+    }
+
+    /** @return list<string> */
+    private function texted(): array
+    {
+        return Vec\sort(Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): string => $one['to']));
+    }
+
+    private function textTo(string $number): string
+    {
+        $sent = Iter\first(Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): bool => $number === $one['to'])) ?? self::fail('No text to ' . $number);
+
+        return Type\string()->coerce($sent['body']);
+    }
+
+    /** @return list<array{string, string, ?string}> */
+    private function deliveriesOf(string $guestId): array
+    {
+        return Vec\map(
+            self::connection()->fetchAllAssociative(
+                'SELECT channel, status, not_sent_reason FROM notification_deliveries WHERE type = :type AND recipient_id = :guest ORDER BY channel, created_at',
+                ['type' => BeforeYouCome::NAME, 'guest' => $guestId],
+            ),
+            static fn (array $row): array => [Type\string()->coerce($row['channel']), Type\string()->coerce($row['status']), Type\nullable(Type\string())->coerce($row['not_sent_reason'])],
+        );
+    }
+
+    private function add(string $name, ?string $email, ?string $mobile = null, ?GuestReply $reply = null): string
+    {
+        $body = $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => $name, 'email' => $email]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $id = Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
+        self::em()->clear();
+        $guest = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+
+        if (null !== $mobile) {
+            $guest->setMobile($mobile);
+        }
+
+        if (null !== $reply) {
+            $guest->reply($reply, new DateTimeImmutable(), GuestReplySource::Host);
+        }
+
+        self::em()->flush();
+        self::em()->clear();
+
+        return $id;
+    }
+
+    private function token(string $guestId): string
+    {
+        return (string) (self::em()->find(Guest::class, $guestId) ?? self::fail('no guest'))->getLinkToken();
+    }
+
+    private function setCredits(int $credits): void
+    {
+        self::connection()->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$credits, $this->organisation->getId()->toRfc4122()],
+        );
+    }
+
+    private function draft(): string
+    {
+        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => "Amara and Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => 'Europe/London', 'currency' => 'NGN']);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $id = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+        self::connection()->executeStatement('UPDATE events SET hosts = :hosts, venue_name = :venue WHERE id = :id', ['hosts' => '["Funmi Adeyemi"]', 'venue' => 'The Grand Ballroom', 'id' => $id]);
+        self::em()->clear();
+
+        return $id;
+    }
+
+    private function publish(): void
+    {
+        $this->as('POST', '/api/events/' . $this->eventId . '/make-live');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function patch(array $fields): void
+    {
+        $path = '/api/events/' . $this->eventId;
+        $this->as('GET', $path);
+        $tag = (string) $this->client->getResponse()->headers->get('ETag');
+        $this->as('PATCH', $path, $fields, $tag);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private static function connection(): Connection
+    {
+        return self::service(Connection::class);
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     *
+     * @return array<string, mixed>
+     */
+    private function as(string $method, string $path, ?array $body = null, ?string $ifMatch = null): array
+    {
+        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+        $this->client->request($method, $path, server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'HTTP_ACCEPT_LANGUAGE' => 'en',
+        ] + (null === $ifMatch ? [] : ['HTTP_IF_MATCH' => $ifMatch]), content: match ($body) {
+            null => null,
+            [] => '{}',
+            default => Json\encode($body),
+        });
+
+        return $this->last();
+    }
+
+    /** @return array<string, mixed> */
+    private function last(): array
+    {
+        $raw = (string) $this->client->getResponse()->getContent();
+
+        return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
+    }
+
+    private function statusCode(): int
+    {
+        return $this->client->getResponse()->getStatusCode();
+    }
+}

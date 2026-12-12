@@ -1,4 +1,9 @@
-import { ApiError, type AutomaticMessageRow, type AutomaticMessages } from '@soirely/api-client';
+import {
+  ApiError,
+  type AutomaticMessageRow,
+  type AutomaticMessages,
+  type BeforeYouComeRow,
+} from '@soirely/api-client';
 import { formatWallClock } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -7,11 +12,23 @@ const KEY = 'eventMessages.automatic';
 export type AutomaticLoad =
   { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; card: AutomaticMessages };
 
+export type RowKey = AutomaticMessageRow['key'] | BeforeYouComeRow['key'];
+
 export function remindersOf(card: AutomaticMessages): AutomaticMessageRow | null {
-  return card.rows.find((row) => row.key === 'reminders') ?? null;
+  return card.rows.find((row): row is AutomaticMessageRow => row.key === 'reminders') ?? null;
 }
 
-export const shownOn = (row: AutomaticMessageRow): boolean => row.available && row.on;
+export function beforeOf(card: AutomaticMessages): BeforeYouComeRow | null {
+  return card.rows.find((row): row is BeforeYouComeRow => row.key === 'beforeYouCome') ?? null;
+}
+
+export const shownOn = (row: AutomaticMessageRow | BeforeYouComeRow): boolean =>
+  row.available && row.on;
+
+const NAME: Record<RowKey, string> = {
+  reminders: `${KEY}.reminders`,
+  beforeYouCome: `${KEY}.before`,
+};
 
 export function draftLine(t: TFunction, card: AutomaticMessages): string | null {
   return card.published ? null : t(`${KEY}.draft`);
@@ -23,7 +40,7 @@ export function entryLine(t: TFunction, card: AutomaticMessages): string {
   if (draft != null) return draft;
 
   return card.rows
-    .map((row) => `${t(`${KEY}.reminders`)} · ${t(shownOn(row) ? `${KEY}.on` : `${KEY}.off`)}`)
+    .map((row) => `${t(NAME[row.key])} · ${t(shownOn(row) ? `${KEY}.on` : `${KEY}.off`)}`)
     .join(' · ');
 }
 
@@ -79,25 +96,69 @@ export function rowView(
   };
 }
 
+export interface BeforeView {
+  name: string;
+  when: string;
+  time: string;
+  shownOn: boolean;
+  disabled: boolean;
+  hint: string;
+  /** Also by SMS and WhatsApp: shown only while the row is on. */
+  texts: { name: string; on: boolean } | null;
+  gone: string | null;
+  next: string | null;
+}
+
+export function beforeView(
+  t: TFunction,
+  row: BeforeYouComeRow,
+  locale: string,
+  manages: boolean,
+): BeforeView {
+  const on = shownOn(row);
+  const when = t(`${KEY}.beforeWhen`);
+
+  return {
+    name: t(`${KEY}.before`),
+    when,
+    time: t(`${KEY}.time`, { time: formatWallClock(row.time, locale) }),
+    shownOn: on,
+    disabled: !manages || !row.available,
+    hint: manages ? when : `${t(`${KEY}.noSwitch`)} ${when}`,
+    texts: on ? { name: t(`${KEY}.beforeTexts`), on: row.texts } : null,
+    gone:
+      on && row.sent != null
+        ? t(`${KEY}.gone`, { date: nextDay(row.sent.date, locale), count: row.sent.count })
+        : null,
+    next:
+      on && row.next != null
+        ? t(`${KEY}.next`, { date: nextDay(row.next.date, locale), count: row.next.count })
+        : null,
+  };
+}
+
 export type Press = { kind: 'none' } | { kind: 'confirm' } | { kind: 'switch'; on: boolean };
 
 /** Turning off with sends waiting asks first; with none waiting, or turning on, it switches at once. */
-export function pressOf(row: AutomaticMessageRow, manages: boolean): Press {
+export function pressOf(row: AutomaticMessageRow | BeforeYouComeRow, manages: boolean): Press {
   if (!manages || !row.available) return { kind: 'none' };
   if (!row.on) return { kind: 'switch', on: true };
 
   return row.waiting > 0 ? { kind: 'confirm' } : { kind: 'switch', on: false };
 }
 
-export function confirmWords(t: TFunction, waiting: number): { title: string; body: string } {
-  return {
-    title: t(`${KEY}.turnOffTitle`),
-    body: t(`${KEY}.turnOffBody`, { count: waiting }),
-  };
+export function confirmWords(
+  t: TFunction,
+  key: RowKey,
+  waiting: number,
+): { title: string; body: string } {
+  return key === 'beforeYouCome'
+    ? { title: t(`${KEY}.beforeTitle`), body: t(`${KEY}.beforeBody`, { count: waiting }) }
+    : { title: t(`${KEY}.turnOffTitle`), body: t(`${KEY}.turnOffBody`, { count: waiting }) };
 }
 
-export function saidWords(t: TFunction, on: boolean): string {
-  return t(on ? `${KEY}.isOn` : `${KEY}.isOff`, { name: t(`${KEY}.reminders`) });
+export function saidWords(t: TFunction, on: boolean, name = t(`${KEY}.reminders`)): string {
+  return t(on ? `${KEY}.isOn` : `${KEY}.isOff`, { name });
 }
 
 /** A refused switch reads as the API's own words; anything else says nothing, and the switch stays as it was. */

@@ -4,6 +4,7 @@ import {
   type AutomaticMessageRow,
   type AutomaticSendDetails,
   type AutomaticSendRow,
+  type BeforeYouComeRow,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageChannel,
@@ -116,7 +117,14 @@ import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
 import { AskOwner } from './MessagesWaysPast.tsx';
-import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
+import {
+  type Asking,
+  type CardLoad,
+  automaticLine,
+  beforeOf,
+  remindersOf,
+  shownOn,
+} from './automaticMessages.ts';
 import {
   type Field,
   type Refusals,
@@ -318,7 +326,7 @@ export function MessagesArea({
   const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
   const navigate = useNavigate();
   const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<Asking | null>(null);
   const switching = useRef(false);
   const sent = useRef<Sent | null>(null);
   const onePane = useMatches(ONE_PANE);
@@ -438,7 +446,7 @@ export function MessagesArea({
   }
 
   function backToList(): void {
-    setAsking(false);
+    setAsking(null);
     setPane({ kind: 'idle' });
     if (automatic) {
       backFromCard.current = true;
@@ -469,17 +477,28 @@ export function MessagesArea({
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  function switchReminders(on: boolean): void {
+  function switchRow(key: Asking | 'beforeYouComeTexts', on: boolean): void {
     switching.current = true;
-    api
-      .switchAnswerReminders(event.id, on)
+    const call =
+      key === 'reminders'
+        ? api.switchAnswerReminders(event.id, on)
+        : key === 'beforeYouCome'
+          ? api.switchBeforeYouCome(event.id, on)
+          : api.switchBeforeYouComeTexts(event.id, on);
+    call
       .then(
         (shown) => {
           setCard({ kind: 'loaded', card: shown });
-          const row = remindersOf(shown);
-          const name = t('eventMessages.automatic.reminders');
+          const before = beforeOf(shown);
+          const reminders = remindersOf(shown);
+          const [name, nowOn] =
+            key === 'reminders'
+              ? [t('eventMessages.automatic.reminders'), reminders != null && shownOn(reminders)]
+              : key === 'beforeYouCome'
+                ? [t('eventMessages.automatic.before'), before != null && shownOn(before)]
+                : [t('eventMessages.automatic.beforeTexts'), before?.texts === true];
           say(
-            row != null && shownOn(row)
+            nowOn
               ? t('eventMessages.automatic.isOn', { name })
               : t('eventMessages.automatic.isOff', { name }),
           );
@@ -488,15 +507,20 @@ export function MessagesArea({
       )
       .finally(() => {
         switching.current = false;
-        focus('switch:reminders');
+        focus(`switch:${key}`);
       });
   }
 
-  function pressReminders(row: AutomaticMessageRow): void {
+  function pressRow(row: AutomaticMessageRow | BeforeYouComeRow): void {
     if (!manage || !row.available || switching.current) return;
-    if (!shownOn(row)) switchReminders(true);
-    else if (row.waiting > 0) setAsking(true);
-    else switchReminders(false);
+    if (!shownOn(row)) switchRow(row.key, true);
+    else if (row.waiting > 0) setAsking(row.key);
+    else switchRow(row.key, false);
+  }
+
+  function pressTexts(row: BeforeYouComeRow): void {
+    if (!manage || !row.available || switching.current) return;
+    switchRow('beforeYouComeTexts', !row.texts);
   }
 
   function startNew(): void {
@@ -618,7 +642,7 @@ export function MessagesArea({
             on={automatic}
             onOpen={() => {
               remember('row:automatic');
-              setAsking(false);
+              setAsking(null);
               focus('automatic');
             }}
           />
@@ -683,14 +707,15 @@ export function MessagesArea({
               manage={manage}
               whyId={cardWhyId}
               asking={asking}
-              onPress={pressReminders}
+              onPress={pressRow}
+              onPressTexts={pressTexts}
               onKeep={() => {
-                setAsking(false);
-                focus('switch:reminders');
+                if (asking != null) focus(`switch:${asking}`);
+                setAsking(null);
               }}
               onTurnOff={() => {
-                setAsking(false);
-                switchReminders(false);
+                if (asking != null) switchRow(asking, false);
+                setAsking(null);
               }}
               onAgain={again}
             />
@@ -830,8 +855,14 @@ function sentKey(send: Pick<AutomaticSendRow, 'name' | 'id'>): string {
   return `automatic:${send.name}:${send.id}`;
 }
 
-function sentTitle(t: TFunction): string {
-  return t('eventMessages.automatic.sentTitle', { name: t('eventMessages.automatic.reminders') });
+function automaticName(name: AutomaticSendRow['name'], t: TFunction): string {
+  return name === 'beforeYouCome'
+    ? t('eventMessages.automatic.before')
+    : t('eventMessages.automatic.reminders');
+}
+
+function sentTitle(name: AutomaticSendRow['name'], t: TFunction): string {
+  return t('eventMessages.automatic.sentTitle', { name: automaticName(name, t) });
 }
 
 /** When an automatic send went, in the event's own time, as its time on the card is. */
@@ -1061,7 +1092,7 @@ function Rows({
   const sentRow = (send: AutomaticSendRow) => {
     const key = sentKey(send);
     const on = key === lit;
-    const title = sentTitle(t);
+    const title = sentTitle(send.name, t);
     const line = [
       ...channelsWords(send.channels, t),
       send.sending
@@ -4058,7 +4089,10 @@ function HeldPane({
 function heldTitle(one: HeldMessage, messages: readonly GuestMessageRow[], t: TFunction): string {
   if (one.automatic != null)
     return t('eventMessages.held.fromAutomatic', {
-      name: one.automatic === 'reminders' ? t('eventMessages.automatic.reminders') : one.automatic,
+      name:
+        one.automatic === 'reminders' || one.automatic === 'beforeYouCome'
+          ? automaticName(one.automatic, t)
+          : one.automatic,
     });
   const message = messages.find((row) => row.id === one.messageId);
 
@@ -4380,7 +4414,7 @@ function AutomaticSentPane({
         <ClockMark eventId={event.id} size={44} />
         <div className="mg-head-words">
           <h2 tabIndex={-1} data-focus="heading">
-            {sentTitle(t)}
+            {sentTitle(row.name, t)}
           </h2>
           <p>
             {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
@@ -4389,7 +4423,11 @@ function AutomaticSentPane({
         <PaneBell />
       </header>
       <div className="mg-reached-body">
-        <p className="mg-reached-line">{t('eventMessages.automatic.sentWhat')}</p>
+        <p className="mg-reached-line">
+          {row.name === 'beforeYouCome'
+            ? t('eventMessages.automatic.beforeWhen')
+            : t('eventMessages.automatic.sentWhat')}
+        </p>
         {send == null ? (
           <ReceiptBones />
         ) : send === 'failed' ? (
@@ -4413,7 +4451,10 @@ function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone:
   return (
     <>
       <h3 className="mg-reached-sum">
-        {t('eventMessages.reached', { count: send.reached, total: of })}
+        {[
+          t('eventMessages.reached', { count: send.reached, total: of }),
+          ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
+        ].join(' · ')}
       </h3>
       <ReachBar
         parts={legendOrder(groups).map(({ group, guests }) => ({

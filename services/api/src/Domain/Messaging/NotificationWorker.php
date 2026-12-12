@@ -15,6 +15,7 @@ use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
+use App\Domain\Messaging\Interfaces\GuestChannelsInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
@@ -381,9 +382,12 @@ final class NotificationWorker implements StopsReleasedInterface
 
         if (null !== $eventId && NotificationAudienceKind::Guest === $kind) {
             $closes = $type instanceof ClosesForGuestsInterface ? $type->closesFor($payload, $recipients) : [];
+            $planned = $type instanceof GuestChannelsInterface
+                ? $this->guestReach->bySwitches(Uuid::fromString($eventId), $recipients, $type->emails($payload), $type->texts($payload))
+                : $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type->channels());
 
             return Vec\map(
-                $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type->channels()),
+                $planned,
                 static fn (array $row): array => [
                     $row[1]->recipientId,
                     $row[0],
@@ -559,6 +563,11 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         $collapseKey = $type->collapseKey(self::dict($row['payload']));
+
+        if (null !== $collapseKey && NotificationChannel::Sms === $channel && $this->goesWithWhatsApp($row, $collapseKey, $now)) {
+            return;
+        }
+
         $collapsed = null === $collapseKey ? [] : $this->claimCollapsible($row, $collapseKey, $now);
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
@@ -969,6 +978,100 @@ final class NotificationWorker implements StopsReleasedInterface
     }
 
     /**
+     * A text that shares its collapse key with a WhatsApp to the same person goes as that one message (sc-4329): SMS and WhatsApp to one number are one phone (sc-3954). It is recorded Sent with the WhatsApp once that has gone, waits while the WhatsApp waits, and hands the send to it once it is due.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function goesWithWhatsApp(array $row, string $collapseKey, DateTimeImmutable $now): bool
+    {
+        $whatsApp = $this->connection->fetchAssociative(
+            <<<'SQL'
+                SELECT id, status, held, next_attempt_at, claimed_until
+                FROM notification_deliveries
+                WHERE recipient_kind = :kind
+                  AND recipient_id = :recipient
+                  AND channel = :whatsApp
+                  AND collapse_key = :collapse
+                  AND status IN (:pending, :sent)
+                ORDER BY status = :sent DESC, id
+                LIMIT 1
+                SQL,
+            [
+                'kind' => $row['recipient_kind'],
+                'recipient' => $row['recipient_id'],
+                'whatsApp' => NotificationChannel::WhatsApp->value,
+                'collapse' => $collapseKey,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'sent' => NotificationDeliveryStatus::Sent->value,
+            ],
+        );
+
+        if (false === $whatsApp) {
+            return false;
+        }
+
+        $whatsAppId = Type\string()->coerce($whatsApp['id']);
+
+        if (NotificationDeliveryStatus::Sent->value === $whatsApp['status']) {
+            $this->connection->executeStatement(
+                'UPDATE notification_deliveries SET status = :sent, collapsed_into = :into, held = NULL, finished_at = :now, claimed_until = NULL WHERE id = :id',
+                ['sent' => NotificationDeliveryStatus::Sent->value, 'into' => $whatsAppId, 'now' => $now, 'id' => $row['id']],
+                ['now' => Types::DATETIME_IMMUTABLE],
+            );
+
+            return true;
+        }
+
+        if ($this->lapsedBesideWhatsApp($row, $now)) {
+            return true;
+        }
+
+        $dueAt = self::moment($whatsApp['next_attempt_at']) ?? $now;
+        $claimedUntil = self::moment($whatsApp['claimed_until']);
+
+        if ($dueAt > $now || (null !== $claimedUntil && $claimedUntil >= $now)) {
+            $this->connection->executeStatement(
+                'UPDATE notification_deliveries SET held = :held, next_attempt_at = :wake, claimed_until = NULL WHERE id = :id',
+                ['held' => $whatsApp['held'], 'wake' => $dueAt > $now ? $dueAt : $now->add(new DateInterval(self::LEASE)), 'id' => $row['id']],
+                ['wake' => Types::DATETIME_IMMUTABLE],
+            );
+
+            return true;
+        }
+
+        $this->connection->executeStatement('UPDATE notification_deliveries SET claimed_until = NULL WHERE id = :id', ['id' => $row['id']]);
+        $claimed = $this->connection->executeStatement(
+            'UPDATE notification_deliveries SET claimed_at = :now, claimed_until = :lease WHERE id = :id AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)',
+            ['now' => $now, 'lease' => $now->add(new DateInterval(self::LEASE)), 'id' => $whatsAppId, 'pending' => NotificationDeliveryStatus::Pending->value],
+            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (1 === $claimed) {
+            $this->deliver($whatsAppId, $now);
+        }
+
+        return true;
+    }
+
+    /**
+     * A text waiting on its WhatsApp waits only as long as its own send could have been held (sc-4329): past that it is recorded Not sent: too late, uncharged, and the WhatsApp goes alone.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function lapsedBesideWhatsApp(array $row, DateTimeImmutable $now): bool
+    {
+        $fanOutBy = self::moment($row['fan_out_by']);
+
+        if (null === $fanOutBy || $fanOutBy >= $now) {
+            return false;
+        }
+
+        $this->finishDelivery(Type\string()->coerce($row['id']), NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::TooLate);
+
+        return true;
+    }
+
+    /**
      * @param array<string, mixed> $row
      *
      * @return list<array<string, mixed>>
@@ -985,7 +1088,7 @@ final class NotificationWorker implements StopsReleasedInterface
                       AND id <> :id
                       AND recipient_kind = :kind
                       AND recipient_id = :recipient
-                      AND channel = :channel
+                      AND channel IN (:channels)
                       AND collapse_key = :collapse
                       AND next_attempt_at <= :now
                       AND (claimed_until IS NULL OR claimed_until < :now)
@@ -1001,10 +1104,10 @@ final class NotificationWorker implements StopsReleasedInterface
                 'id' => $row['id'],
                 'kind' => $row['recipient_kind'],
                 'recipient' => $row['recipient_id'],
-                'channel' => $row['channel'],
+                'channels' => NotificationChannel::WhatsApp->value === $row['channel'] ? [NotificationChannel::WhatsApp->value, NotificationChannel::Sms->value] : [$row['channel']],
                 'collapse' => $collapseKey,
             ],
-            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE],
+            ['now' => Types::DATETIME_IMMUTABLE, 'lease' => Types::DATETIME_IMMUTABLE, 'channels' => ArrayParameterType::STRING],
         );
 
         $collapsible = [];
@@ -1018,6 +1121,10 @@ final class NotificationWorker implements StopsReleasedInterface
             if (null === $siblingType) {
                 $this->release([$sibling]);
 
+                continue;
+            }
+
+            if (NotificationChannel::WhatsApp->value === $row['channel'] && NotificationChannel::Sms->value === $sibling['channel'] && $this->lapsedBesideWhatsApp($sibling, $now)) {
                 continue;
             }
 
@@ -1172,7 +1279,7 @@ final class NotificationWorker implements StopsReleasedInterface
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload
+                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload, s.send_by AS fan_out_by
                 FROM notification_deliveries d
                 JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id
                 LEFT JOIN events e ON e.id = d.event_id
