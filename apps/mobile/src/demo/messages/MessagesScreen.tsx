@@ -53,7 +53,7 @@ import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
-import { onSendPress } from './SoirelyStop.ts';
+import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
   type Action,
   type Closed,
@@ -571,6 +571,7 @@ export function MessagesScreen({
       const text = (typed[key] ?? '').trim();
       if (text === '') return;
       dispatch({ type: 'answer', key, text });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       setTyped((now) => ({ ...now, [key]: '' }));
     },
     onDone,
@@ -966,6 +967,7 @@ export function MessagesScreen({
         onNow={() => dispatch({ type: 'when', open: false })}
         onSchedule={(at) => {
           dispatch({ type: 'schedule', at });
+          if (draft?.step === 'check' && onConfirmPress(m.soirelyStop) === 'refuse') return;
           readOut(say.scheduledSaid(dayWords(at.date, locale), at.time));
           setTimeout(() => moveScreenReaderFocus(headRef.current), 500);
         }}

@@ -24,7 +24,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { Notice } from '../../components/Notice.tsx';
-import { refusalOf } from '../messages/SoirelyStop.ts';
+import { STOP_SEEN, refusalOf } from '../messages/SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import {
   ISSUE_MS,
@@ -115,6 +115,7 @@ export function StaffLinkRoute() {
     return {
       ...s,
       texting: textingFor(person, { credits: creditsNow() === BALANCE ? credits : creditsNow() }),
+      ...(params.state === MESSAGES_STOPPED ? { soirelyStop: STOP_SEEN } : {}),
     };
   };
 
@@ -309,11 +310,6 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
 
   const actions = !acts(s) ? null : (
     <View style={styles.actions}>
-      <StopRefusalLine
-        refusal={refusalOf('staffLink')}
-        press={s.soirelyStop?.refused ?? 0}
-        testID="staffLink.soirelyStop.refused"
-      />
       {s.failed && (
         <View style={styles.failed} accessibilityRole="alert" testID="staffLink.failed">
           <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />
@@ -374,6 +370,11 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
           testID="staffLink.text"
         />
       )}
+      <StopRefusalLine
+        refusal={refusalOf('staffLink')}
+        press={s.soirelyStop?.refused ?? 0}
+        testID="staffLink.soirelyStop.refused"
+      />
       {t != null && t.stopped && who.mobile != null && s.view === 'manage' && (
         <View style={styles.note} testID="staffLink.stopped">
           <Glyph name="x" size={18} ink={tokens.colorInkSecondary} />

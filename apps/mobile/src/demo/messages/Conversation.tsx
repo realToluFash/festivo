@@ -432,6 +432,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       )}
       {doneLine && at != null && <SystemLine text={say.doneBy(reader, at)} glyph="tick" />}
       {doneLine && taps}
+      {stopRefusal(m, key)}
     </>
   );
   const doneOrWaiting = done ? (
@@ -486,22 +487,50 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     foot: !stop.manage ? (
       <NoManageCard />
     ) : (
-      <AnswerBox
-        name={guest.name}
-        channel={tellingBy(m, key)}
-        cost={noticeCostOf(m, key)}
-        others={tellNowBy(m, key)}
-        value={talk.typed}
-        reason={talk.closed}
-        fieldRef={talk.answerRef}
-        autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
-        onChange={talk.onTyped}
-        onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
-        onSend={() => talk.onAnswer(key)}
-        notice={kase == null ? {} : noticeOf(talk, key, kase)}
-      />
+      stopFoot(
+        m,
+        <AnswerBox
+          name={guest.name}
+          channel={tellingBy(m, key)}
+          cost={noticeCostOf(m, key)}
+          others={tellNowBy(m, key)}
+          value={talk.typed}
+          reason={talk.closed}
+          fieldRef={talk.answerRef}
+          autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
+          onChange={talk.onTyped}
+          onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
+          onSend={() => talk.onAnswer(key)}
+          notice={kase == null ? {} : noticeOf(talk, key, kase)}
+        />,
+      )
     ),
   };
+}
+
+/** The refusal stays where Send was pressed, under the message it kept. */
+function stopRefusal(m: Messages, where: GuestKey | 'composer') {
+  if (m.stopRefusedIn !== where) return null;
+
+  return (
+    <StopRefusalLine
+      refusal={refusalOf('composer')}
+      press={m.soirelyStop?.refused ?? 0}
+      end
+      testID="messages.soirelyStop.refused"
+    />
+  );
+}
+
+function stopFoot(m: Messages, box: ReactNode) {
+  if (m.soirelyStop?.seen !== true) return box;
+
+  return (
+    <View style={styles.stopFoot}>
+      <StopNotice stop={m.soirelyStop} testID="messages.soirelyStop.notice" />
+      {box}
+    </View>
+  );
 }
 
 function parkingBit(kase: NoticeCase | null): Bit {
@@ -697,24 +726,11 @@ function ownParts(talk: Talk, followUp: string): Own {
         <>
           {earlier}
           {draft.cancelled && talk.wide && <StatusLine text={W.cancelled} />}
-          <StopRefusalLine
-            refusal={refusalOf('composer')}
-            press={m.soirelyStop?.refused ?? 0}
-            end
-            testID="messages.soirelyStop.refused"
-          />
+          {stopRefusal(m, 'composer')}
         </>
       ),
       align: 'end',
-      foot:
-        m.soirelyStop?.seen === true ? (
-          <View style={styles.stopFoot}>
-            <StopNotice stop={m.soirelyStop} testID="messages.soirelyStop.notice" />
-            {composer(true)}
-          </View>
-        ) : (
-          composer(true)
-        ),
+      foot: stopFoot(m, composer(true)),
       writing: true,
     };
   if (draft.step === 'preview')

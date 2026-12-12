@@ -26,7 +26,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
 import { SW, afterResend, reachTallyOf, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { StatusShape } from '../staffLink/StaffLinkScreen.tsx';
-import { onSendPress, refusalOf, refusedNow } from '../messages/SoirelyStop.ts';
+import { refusalOf } from '../messages/SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { type OnRoster, shiftWithMore } from '../staffLink/StaffRosterModel.ts';
 import {
@@ -52,6 +52,7 @@ import {
   noteOf,
   offersOf,
   onShift,
+  pressBriefingSend,
   QUIET_ENDS,
   resultLines,
   sendTo,
@@ -194,12 +195,13 @@ export function useBriefing(
   }
 
   function askSend(target: Target) {
-    if (soirelyStop != null && onSendPress(soirelyStop) === 'refuse') {
+    const pressed = pressBriefingSend(soirelyStop, target);
+    setSoirelyStop(pressed.soirelyStop);
+    if (pressed.check == null) {
       setResult(null);
-      setSoirelyStop(refusedNow(soirelyStop));
       return;
     }
-    open({ kind: 'check', target });
+    open({ kind: 'check', target: pressed.check });
   }
 
   function change(id: string, to: (one: Person) => Person) {
@@ -369,6 +371,15 @@ export function useBriefing(
               testID="briefing.changed"
             />
           )}
+          {(soirelyStop?.refused ?? 0) > 0 && (
+            <View style={styles.wholeRow}>
+              <StopRefusalLine
+                refusal={refusalOf('briefing')}
+                press={soirelyStop?.refused ?? 0}
+                testID="briefing.soirelyStop.refused"
+              />
+            </View>
+          )}
           <SecondaryButton
             ref={opener}
             label={BW.copy}
@@ -390,11 +401,6 @@ export function useBriefing(
           testID="briefing.preview"
         />
       </View>
-      <StopRefusalLine
-        refusal={refusalOf('briefing')}
-        press={soirelyStop?.refused ?? 0}
-        testID="briefing.soirelyStop.refused"
-      />
       {result != null && (
         <View style={styles.result} testID="briefing.result">
           <View style={styles.inline}>
@@ -1241,6 +1247,7 @@ const styles = StyleSheet.create({
   },
   inline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, flexWrap: 'wrap' },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
+  wholeRow: { flexBasis: '100%' },
   below: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },
   rowActs: {
     flexDirection: 'row',

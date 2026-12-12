@@ -1,0 +1,187 @@
+import { init } from 'i18next';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import en from '../../i18n/locales/en.json';
+import { briefingStart, pressBriefingSend } from '../briefing/briefingModel.ts';
+import { reachOf, reduceMakeLive, makeLiveStart } from '../events/MakeLive.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
+import { pressTextAll, pressTextLink, stoppedSeed, textSeed } from '../staffLink/StaffTextModel.ts';
+import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
+import { reachViewOf } from './Reach.ts';
+import {
+  STOP_SEEN,
+  STOP_UNSEEN,
+  caughtWholeLines,
+  noticeOf,
+  onConfirmPress,
+  onSendPress,
+  refusalOf,
+  refusedNow,
+  stopTime,
+  stopWhen,
+} from './SoirelyStop.ts';
+
+beforeAll(() =>
+  init({
+    lng: 'en',
+    resources: { en: { translation: en } },
+    interpolation: { escapeValue: false },
+  }),
+);
+
+const LEAD =
+  'Not sent. Soirely stopped messages from Ire Events, so nothing was queued and no credits were used.';
+
+const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduce, m);
+
+describe('a press while Soirely has stopped the organisation’s messages (sc-156159)', () => {
+  it('refuses Send at once only when the page knows', () => {
+    expect(onSendPress(null)).toBe('carryOn');
+    expect(onSendPress(undefined)).toBe('carryOn');
+    expect(onSendPress(STOP_UNSEEN)).toBe('carryOn');
+    expect(onSendPress(STOP_SEEN)).toBe('refuse');
+  });
+
+  it('has the server refuse the check’s own Send whether or not the page knew', () => {
+    expect(onConfirmPress(null)).toBe('carryOn');
+    expect(onConfirmPress(STOP_UNSEEN)).toBe('refuse');
+    expect(onConfirmPress(STOP_SEEN)).toBe('refuse');
+  });
+
+  it('counts each refusal, and the page knows from the first', () => {
+    expect(refusedNow(STOP_UNSEEN)).toEqual({ seen: true, refused: 1 });
+    expect(refusedNow(refusedNow(STOP_SEEN))).toEqual({ seen: true, refused: 2 });
+  });
+
+  it('shows the notice only once the page knows', () => {
+    expect(noticeOf(null)).toBeNull();
+    expect(noticeOf(STOP_UNSEEN)).toBeNull();
+    expect(noticeOf(STOP_SEEN)).toEqual({
+      title: 'Messages are stopped',
+      body: 'Soirely stopped messages from Ire Events to guests, staff and clients on Monday, Nov 2 at 20:40. Nothing goes by email, text or WhatsApp until Soirely lets them go again. Soirely support tells your owners why.',
+    });
+  });
+
+  it('writes the stop with its day, and a cancelled line’s time with its day too', () => {
+    expect(stopWhen()).toBe('Monday, Nov 2 at 20:40');
+    expect(stopTime()).toBe('20:40 on Mon, Nov 2');
+  });
+
+  it('ends each surface’s refusal with what still holds there', () => {
+    expect(refusalOf('composer').words).toBe(`${LEAD} Your message is still here.`);
+    expect(refusalOf('invitations').words).toBe(`${LEAD} Your guests stay not yet invited.`);
+    expect(refusalOf('invitations', 'Ire Events', { copyLink: false, ownWhatsApp: true })).toEqual({
+      lead: LEAD,
+      tail: 'Your guests stay not yet invited. You can still invite from your own WhatsApp.',
+      words: `${LEAD} Your guests stay not yet invited. You can still invite from your own WhatsApp.`,
+    });
+    expect(refusalOf('staffLink').words).toBe(`${LEAD} Copy link still works.`);
+    expect(refusalOf('briefing').words).toBe(`${LEAD} Copy link still works.`);
+    expect(refusalOf('briefing', 'Ire Events', { copyLink: false, ownWhatsApp: false })).toEqual({
+      lead: LEAD,
+      tail: null,
+      words: LEAD,
+    });
+  });
+
+  it('gives the credits line only to a caught message that had texts or WhatsApp messages', () => {
+    const line =
+      'Cancelled by Soirely at 20:40 on Mon, Nov 2, when messages from Ire Events were stopped. It will not go later.';
+    expect(caughtWholeLines({ sms: false, wa: false })).toEqual({ line, more: null });
+    expect(caughtWholeLines({ sms: true, wa: false }).more).toBe(
+      'The credits set aside for it are back in your balance.',
+    );
+    expect(caughtWholeLines({ sms: false, wa: true }).more).not.toBeNull();
+  });
+});
+
+describe('Messages while stopped', () => {
+  it('keeps the message on write at Send, with no check, and says so again on a second press', () => {
+    const m = startOf('messagesStopped', false);
+    const once = run(m, { type: 'send' });
+    expect(once.draft?.step).toBe('write');
+    expect(once.draft?.body).toBe(m.draft?.body);
+    expect(once.soirelyStop).toEqual({ seen: true, refused: 1 });
+    expect(once.stopRefusedIn).toBe('composer');
+    expect(run(once, { type: 'send' }).soirelyStop?.refused).toBe(2);
+  });
+
+  it('opens the check in the race, and the check’s Send is refused and the stop known', () => {
+    const m = startOf('messagesStoppedAtSend', false);
+    const checking = run(m, { type: 'send' });
+    expect(checking.draft?.step).toBe('check');
+    const refused = run(checking, { type: 'confirm' });
+    expect(refused.draft?.step).toBe('write');
+    expect(refused.draft?.going).toBeUndefined();
+    expect(refused.soirelyStop).toEqual({ seen: true, refused: 1 });
+    expect(noticeOf(refused.soirelyStop)).not.toBeNull();
+  });
+
+  it('refuses Later… from the race’s check, so nothing is scheduled', () => {
+    const checking = run(startOf('messagesStoppedAtSend', false), { type: 'send' });
+    const refused = run(checking, {
+      type: 'schedule',
+      at: { date: '2026-11-05', time: '09:00' },
+    });
+    expect(refused.draft?.step).toBe('write');
+    expect(refused.when).toBe(false);
+    expect(refused.soirelyStop).toEqual({ seen: true, refused: 1 });
+  });
+
+  it('refuses an answer to a guest: not told, no credits spent, the refusal in that conversation', () => {
+    const m = startOf('messagesStopped', false);
+    const refused = run(m, { type: 'answer', key: 'lucia', text: 'Yes, there is parking.' });
+    expect(refused.answers.lucia).toBeUndefined();
+    expect(refused.balance).toBe(m.balance);
+    expect(refused.soirelyStop?.refused).toBe(1);
+    expect(refused.stopRefusedIn).toBe('lucia');
+  });
+
+  it('has the scheduled message caught whole and the stop’s texts not reached: 129 of 142', () => {
+    const stopped = startOf('messagesStopped', false);
+    expect(stopped.kept.some((one) => one.draft.caught === true)).toBe(true);
+    const view = reachViewOf(startOf('messagesStoppedCaught', false), 'parking');
+    expect(view.title).toBe('Reached 129 of 142');
+    expect(view.head).toBe('Not reached · 13');
+    expect(view.groups.find((group) => group.key === 'stopped')?.count).toBe(2);
+  });
+});
+
+describe('the other Sends while stopped', () => {
+  it('refuses Make live’s Send them, and nothing starts sending', () => {
+    const event = sampleEvent('evt-draft-4');
+    if (event == null) throw new Error('evt-draft-4 is in the sample');
+    const s = reduceMakeLive(
+      makeLiveStart('makeLiveOfferMessagesStopped'),
+      { type: 'send' },
+      reachOf('makeLiveOfferMessagesStopped', event),
+    );
+    expect(s.turn).toMatchObject({ at: 'offer', sending: false });
+    expect(s.soirelyStop).toEqual({ seen: true, refused: 1 });
+  });
+
+  it('refuses a person’s Text the link, and no check opens', () => {
+    const s = pressTextLink(stoppedSeed());
+    expect(s.soirelyStop).toEqual({ seen: true, refused: 1 });
+    expect(s.texting?.checking ?? false).toBe(false);
+    expect(pressTextLink(textSeed('smsOn')).soirelyStop).toBeUndefined();
+  });
+
+  it('refuses Text links to on the roster', () => {
+    expect(pressTextAll(STOP_SEEN)).toEqual({
+      checking: false,
+      soirelyStop: { seen: true, refused: 1 },
+    });
+    expect(pressTextAll(null)).toEqual({ checking: true, soirelyStop: null });
+  });
+
+  it('refuses each briefing Send, and Send to changed and Send again with it', () => {
+    const stop = briefingStart('messagesStopped').soirelyStop;
+    for (const target of ['all', 'changed', 'chinedu'])
+      expect(pressBriefingSend(stop, target)).toEqual({
+        check: null,
+        soirelyStop: { seen: true, refused: 1 },
+      });
+    expect(pressBriefingSend(null, 'all')).toEqual({ check: 'all', soirelyStop: null });
+  });
+});

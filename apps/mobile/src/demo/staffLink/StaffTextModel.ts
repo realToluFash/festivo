@@ -2,7 +2,7 @@ import { EVENT_OF_KEY, sampleEvent } from '../events/EventsSample.ts';
 import { LINK_CHARS, asSent, smsParts, textCost } from '../events/MakeLive.ts';
 import { ORG, formatCount } from '../messages/MessagesSample.ts';
 import { W, WW, say } from '../messages/MessagesWords.ts';
-import { STOP_SEEN, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 import {
   type LinkState,
   type Texting,
@@ -181,6 +181,17 @@ export function pressTextLink(s: LinkState): LinkState {
     return { ...s, soirelyStop: refusedNow(s.soirelyStop) };
 
   return askText(s, true);
+}
+
+/** Text links to {n} on the roster: refused while stopped, so its check never opens. */
+export function pressTextAll(stop: SoirelyStop | null): {
+  checking: boolean;
+  soirelyStop: SoirelyStop | null;
+} {
+  if (stop != null && onSendPress(stop) === 'refuse')
+    return { checking: false, soirelyStop: refusedNow(stop) };
+
+  return { checking: true, soirelyStop: stop };
 }
 
 export function askText(s: LinkState, open: boolean): LinkState {

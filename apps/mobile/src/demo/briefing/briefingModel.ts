@@ -2,7 +2,7 @@ import type { Finished, Reach, ShiftNotice } from '../shiftNotices/shiftNoticesM
 import type { LinkStatus, Trail } from '../staffLink/StaffLinkModel.ts';
 import { type OnRoster, rosterOrder, sampleRoster } from '../staffLink/StaffRosterModel.ts';
 import { TW } from '../staffLink/StaffTextModel.ts';
-import { STOP_SEEN, type SoirelyStop } from '../messages/SoirelyStop.ts';
+import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
 
 /** The briefing on the event's Staff page on every layout (sc-3917, sc-138190, Staffing.dc.html › Tweaks › Briefing, rows two and four), the web's demo rules on the app's roster sample. */
 export type Brief = 'read' | 'sent' | 'none' | 'changed';
@@ -250,6 +250,17 @@ export interface Check {
 const cost = (one: Person) => (one.channel === 'whatsApp' ? WHATSAPP_CREDITS : SMS_CREDITS);
 
 export type Target = 'all' | 'changed' | string;
+
+/** Send the briefing, Send to changed and Send again: refused while stopped, so no check opens. */
+export function pressBriefingSend(
+  stop: SoirelyStop | null,
+  target: Target,
+): { check: Target | null; soirelyStop: SoirelyStop | null } {
+  if (stop != null && onSendPress(stop) === 'refuse')
+    return { check: null, soirelyStop: refusedNow(stop) };
+
+  return { check: target, soirelyStop: stop };
+}
 
 /** Who the send is for and has no number: Not sent people with a shift for Send the briefing to {n}, changed people for Send to {n} changed, and nobody for one row's Send again. */
 export function noMobileFor(people: readonly Person[], target: Target): number {
@@ -741,7 +752,7 @@ const STATES = {
   messagesStopped: () =>
     start({
       title: 'Messages stopped by Soirely',
-      what: 'Messages are stopped above the send buttons; each refuses with no check, and Copy link still works',
+      what: 'Messages are stopped above the send buttons; each refuses with no check, and so does Text links to on the roster; Copy link still works',
       soirelyStop: STOP_SEEN,
     }),
 } satisfies Record<string, () => BriefingStart>;
@@ -760,7 +771,7 @@ export function briefingStart(state: BriefingState): BriefingStart {
 
 /** The roster under the briefing: no Text links before epic 36 ships, the roster read-only with staff.read only, and Text links to {n} otherwise. */
 export function rosterUnder(state: BriefingState): 'populated' | 'smsReadOnly' | 'smsOn' {
-  if (state === 'notLive' || state === 'messagesStopped') return 'populated';
+  if (state === 'notLive') return 'populated';
 
   return state === 'readOnly' ? 'smsReadOnly' : 'smsOn';
 }

@@ -521,6 +521,8 @@ export interface Messages {
   toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
   soirelyStop?: SoirelyStop;
+  /** Where Soirely's stop last refused a Send: the composer, or a guest's answer box. */
+  stopRefusedIn?: GuestKey | 'composer';
 }
 
 export function blankDraft(): Draft {
@@ -1528,6 +1530,7 @@ export function reduce(m: Messages, action: Action): Messages {
           ...stepped(m, ['preview'], 'write'),
           picking: false,
           soirelyStop: refusedNow(m.soirelyStop),
+          stopRefusedIn: 'composer',
         };
       if (matchesNobody(draft)) return m;
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
@@ -1547,6 +1550,7 @@ export function reduce(m: Messages, action: Action): Messages {
         return {
           ...withDraft(m, (draft) => ({ ...answered(draft), step: 'write' })),
           soirelyStop: refusedNow(m.soirelyStop),
+          stopRefusedIn: 'composer',
         };
 
       return withDraft(unsaidAll(m), (draft) =>
@@ -1580,6 +1584,17 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'when':
       return { ...m, when: action.open };
     case 'schedule':
+      if (
+        m.draft?.step === 'check' &&
+        m.soirelyStop != null &&
+        onConfirmPress(m.soirelyStop) === 'refuse'
+      )
+        return {
+          ...withDraft(m, (draft) => ({ ...answered(draft), step: 'write' })),
+          when: false,
+          soirelyStop: refusedNow(m.soirelyStop),
+          stopRefusedIn: 'composer',
+        };
       return {
         ...withDraft(m, (draft) => ({
           ...draft,
@@ -1625,6 +1640,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, matched: action.name, matching: false };
     case 'answer': {
       if (m.closed != null || readsOnly(m)) return m;
+      if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
+        return { ...m, soirelyStop: refusedNow(m.soirelyStop), stopRefusedIn: action.key };
       const by = tellingBy(m, action.key);
       const kase = caseFor(m, action.key);
       const block = kase?.blocks?.[by];
