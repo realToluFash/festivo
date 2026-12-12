@@ -101,6 +101,22 @@ def stack_build(path):
         return None
 
 
+def install_packages(path, role):
+    """Brings a role stack's PHP packages up to the lock a move to main gained, or returns what
+    went wrong. The stack bind-mounts this checkout, so its API crash-loops until they match."""
+    script = pathlib.Path(path) / "scripts" / "php-packages.mjs"
+    from . import agents
+    if not script.exists() or role not in agents.role_stacks():
+        return None
+    done = subprocess.run(["node", "scripts/php-packages.mjs"], cwd=path, capture_output=True,
+                          text=True)
+    if done.returncode:
+        return ("The PHP packages could not be installed after the checkout moved, so the stack's "
+                f"API may be crash-looping. `node scripts/php-packages.mjs` said: "
+                f"{(done.stderr or done.stdout).strip()[-400:]}")
+    return None
+
+
 def prepare(path, role, story=None, sleep=time.sleep):
     """Returns `(main_sha, note)`; the note is what the worker is told, or None."""
     fetch(path, sleep=sleep)
@@ -111,6 +127,7 @@ def prepare(path, role, story=None, sleep=time.sleep):
     if action == "leave-dirty":
         return main, ("Your checkout has changes nobody committed, so it was not brought up to "
                       "main. Look at them first: they may be an earlier run's work.")
+    before = git(path, "rev-parse", "HEAD", check=False).stdout.strip()
     moved, stopped = clear_way(path) if action != "fetch-only" else ([], None)
     note = None
     if action == "move-to-main":
@@ -135,6 +152,8 @@ def prepare(path, role, story=None, sleep=time.sleep):
             "them before you rely on either: " + "; ".join(moved))]))
     built = stack_build(path) if role in roles.TESTERS else None
     head = git(path, "rev-parse", "HEAD").stdout.strip()
+    if head != before:
+        note = "\n".join(filter(None, [note, install_packages(path, role)]))
     if built and not head.startswith(built):
         stopped = "\n".join(filter(None, [stopped, STALE_STACK.format(built=built, head=head[:7])]))
     note = "\n".join(filter(None, [note, stopped])) or None

@@ -98,7 +98,6 @@ import {
   codeStep,
   databaseCommands,
   dependencySteps,
-  vendorHasLockedPackages,
   composeBatch,
   localise,
   parseBatch,
@@ -5148,29 +5147,6 @@ describe('the dependencies, from a checkout', () => {
       { step: 'PHP dependencies', run: null },
       'clearApiCache',
     ]);
-  });
-});
-
-describe('the vendor directory, from a checkout', () => {
-  const checkout = (installed) => {
-    const root = mkdtempSync(join(tmpdir(), 'qa-vendor-'));
-    mkdirSync(join(root, 'services/api/vendor/composer'), { recursive: true });
-    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
-    writeFileSync(
-      join(root, 'services/api/composer.lock'),
-      JSON.stringify({ packages: [{ name: 'a/one' }, { name: 'b/two' }], 'packages-dev': [] }),
-    );
-    for (const name of installed)
-      mkdirSync(join(root, 'services/api/vendor', name), { recursive: true });
-    return root;
-  };
-
-  it('accepts a vendor holding every locked package', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one', 'b/two']))).toBe(true);
-  });
-
-  it('rejects one an install left short of a package (sc-126590)', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one']))).toBe(false);
   });
 });
 

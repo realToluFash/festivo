@@ -134,6 +134,34 @@ class Prepare(unittest.TestCase):
         _, note = checkout.prepare(self.role, "qa2")
         self.assertIsNone(note)
 
+    def test_a_stack_role_whose_checkout_moved_gets_its_packages_installed(self):
+        self.commit(self.origin, "b.txt", "two")
+        with mock.patch.object(checkout, "install_packages", return_value=None) as install:
+            checkout.prepare(self.role, "lead")
+        install.assert_called_once_with(self.role, "lead")
+
+    def test_a_checkout_that_did_not_move_installs_nothing(self):
+        with mock.patch.object(checkout, "install_packages", return_value=None) as install:
+            checkout.prepare(self.role, "lead")
+        install.assert_not_called()
+
+    def test_a_failed_install_is_told_to_the_worker(self):
+        self.commit(self.origin, "b.txt", "two")
+        with mock.patch.object(checkout, "install_packages", return_value="no composer"):
+            _, note = checkout.prepare(self.role, "lead")
+        self.assertEqual(note, "no composer")
+
+    def test_the_install_runs_the_script_only_for_a_role_with_a_stack(self):
+        script = self.role / "scripts"
+        script.mkdir()
+        (script / "php-packages.mjs").write_text("")
+        with mock.patch.object(checkout.subprocess, "run") as run:
+            self.assertIsNone(checkout.install_packages(self.role, "pm"))
+            run.assert_not_called()
+            run.return_value = subprocess.CompletedProcess([], 0, "", "")
+            self.assertIsNone(checkout.install_packages(self.role, "lead"))
+        run.assert_called_once()
+
     def test_a_further_worker_gets_a_worktree_of_the_role_s_checkout_once(self):
         second = self.role.with_name("role-2")
         checkout.ensure(self.role, second)

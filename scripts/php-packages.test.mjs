@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { stalePackages } from './php-packages.mjs';
+import { stalePackages } from './qa-env.mjs';
 
 function checkout({ lock, installed }) {
   const root = mkdtempSync(join(tmpdir(), 'php-packages-'));
@@ -44,5 +44,13 @@ describe('the PHP packages a checkout needs', () => {
   it('is quiet when lock and vendor agree', () => {
     const root = checkout({ lock: { packages: [psr, saml] }, installed: [saml, psr] });
     expect(stalePackages(root)).toEqual([]);
+  });
+});
+
+describe('the PHP packages, where an install died partway (sc-126590)', () => {
+  it('names the package an install left out although vendor/autoload exists', () => {
+    const root = checkout({ lock: { packages: [psr, saml] }, installed: [psr] });
+    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
+    expect(stalePackages(root)).toEqual(['onelogin/php-saml']);
   });
 });
