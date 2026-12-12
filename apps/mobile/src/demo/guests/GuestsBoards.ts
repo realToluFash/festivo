@@ -168,6 +168,44 @@ const GUESTS: Record<GuestsState, Board> = {
     'sc-1363: Lucía Ortega will be asked again Nov 1, Folasade asked again Oct 23',
   ],
   askAgainWont: ['Not sure yet, not asked again', 'sc-1363: Lucía Ortega won’t be asked again'],
+  receiptSending: [
+    'Reply received: Sending…',
+    'sc-4328: the row under Kwame Mensah’s answer as the receipt goes, at 09:41',
+  ],
+  receiptDelivered: [
+    'Reply received: Delivered',
+    'sc-4328: Delivered · Nov 3, 09:36, with no action and no answer',
+  ],
+  receiptBounced: [
+    'Reply received: Bounced',
+    'sc-4328: Bounced, the provider’s reason under it, as Who it reached shows it',
+  ],
+  receiptFailed: ['Reply received: Failed', 'sc-4328: Failed, with Bounced’s shape'],
+  receiptOptedOut: [
+    'Reply received: Not sent, Unsubscribed',
+    'sc-4328: Not sent with its reason, beside sc-3969’s Unsubscribed from email in Details',
+  ],
+  receiptNoEmail: [
+    'Reply received: Not sent, No email address',
+    'sc-4328: Lucía Ortega, who has no email address',
+  ],
+  receiptTwo: [
+    'two receipts',
+    'sc-4328: a change after the first went sends another; each its own row, newest first',
+  ],
+  receiptWaiting: [
+    'a change in its 5 minutes',
+    'sc-4328: no row for it yet, the earlier receipt’s row stays',
+  ],
+  receiptLoading: ['Kwame Mensah loading', 'sc-4328: the card and rows in Sunk'],
+  receiptFr: [
+    'Reply received in French',
+    'sc-4328: Réponse reçue, Non envoyé and Rejeté at their length',
+  ],
+  receiptPt: [
+    'Reply received in Portuguese',
+    'sc-4328: Resposta recebida, Não enviado and Devolvido at their length',
+  ],
   replyFromLink: [
     'where a reply came from',
     'sc-1291: Sophie Laurent from the email link, Camille Dubois from the page',

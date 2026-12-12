@@ -1,3 +1,5 @@
+import type { RoomSortKey } from '@soirely/domain';
+
 import type { RoomView } from './serviceUpright.ts';
 
 export function roomViews(manage: boolean): readonly RoomView[] {
@@ -16,6 +18,33 @@ export const TAB_BAR = 'tab.bar';
 /** Back, then the bar's buttons, in the page's order. Android sorts a stop no chain names out of place among chained ones, so on Plan these name their next too. */
 export function topStops(count: number): string[] {
   return Array.from({ length: count }, (_, at) => (at === 0 ? PAGE_TOP : `page.${at}`));
+}
+
+export type ListColumn =
+  | { key: RoomSortKey; flex: number; sorts: true }
+  | { key: 'covers' | 'state' | 'onIt'; flex: number; sorts: false };
+
+/** List's columns as they stand, so its headings and its Tab chain read one order (sc-157423). */
+export const LIST_COLUMNS: readonly ListColumn[] = [
+  { key: 'table', flex: 1, sorts: true },
+  { key: 'section', flex: 1.1, sorts: true },
+  { key: 'covers', flex: 0.7, sorts: false },
+  { key: 'state', flex: 2, sorts: false },
+  { key: 'wait', flex: 1.1, sorts: true },
+  { key: 'onIt', flex: 1.6, sorts: false },
+];
+
+export const LIST_SORTS: readonly RoomSortKey[] = LIST_COLUMNS.flatMap((column) =>
+  column.sorts ? [column.key] : [],
+);
+
+export function sortStop(key: RoomSortKey): string {
+  return `sort.${key}`;
+}
+
+/** List's run in Plan's place: the headings that sort, then each row in the sort shown (sc-157423). */
+export function listOrder(rows: readonly string[]): string[] {
+  return [...LIST_SORTS.map(sortStop), ...rows];
 }
 
 /** The stops above the plan, ending on the plan's first so the bar's last button names a next of its own. */

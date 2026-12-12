@@ -135,6 +135,7 @@ function CountryField({
   function close() {
     setOpen(false);
     setTyped(null);
+    keys.setActive(-1);
   }
 
   function choose(code: string) {
@@ -151,6 +152,12 @@ function CountryField({
     },
     onEscape: close,
   });
+  const { active } = keys;
+
+  useEffect(() => {
+    if (active < 0) return;
+    document.getElementById(`${id}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [id, active, options]);
 
   return (
     <div className="pr-country">
@@ -166,7 +173,7 @@ function CountryField({
           aria-expanded={open}
           aria-controls={`${id}-list`}
           aria-autocomplete="list"
-          aria-activedescendant={keys.active >= 0 ? `${id}-${keys.active}` : undefined}
+          aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
           autoComplete="off"
           spellCheck={false}
           value={shown}
@@ -178,8 +185,11 @@ function CountryField({
             keys.setActive(0);
           }}
           onKeyDown={(event) => {
-            if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-              setOpen(true);
+            if (!open) {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                setOpen(true);
+              }
               return;
             }
             keys.onKeyDown(event);
@@ -206,8 +216,8 @@ function CountryField({
                 key={option.code}
                 id={`${id}-${index}`}
                 role="option"
-                aria-selected={index === keys.active}
-                className={index === keys.active ? 'pr-combo-option is-active' : 'pr-combo-option'}
+                aria-selected={index === active}
+                className={index === active ? 'pr-combo-option is-active' : 'pr-combo-option'}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(option.code)}
                 onKeyDown={(event) => {

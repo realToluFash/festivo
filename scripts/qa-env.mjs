@@ -578,15 +578,27 @@ export function api30Image(arch = process.arch) {
   return `system-images;android-30;google_apis;${emulatorAbi(arch)}`;
 }
 
+// One per machine too: Android 15 sends a Back on a menu to the background (sc-104924).
+export const API35_EMULATOR = { name: 'Soirely_QA_Phone_API35', device: 'pixel_8', ramMb: 4096 };
+
+export function api35Image(arch = process.arch) {
+  return `system-images;android-35;google_apis;${emulatorAbi(arch)}`;
+}
+
 export function emulatorFor(args) {
   if (args.includes('--api30')) return { open: 'api30', shut: 'phone' };
+  if (args.includes('--api35')) return { open: 'api35', shut: 'phone' };
   return args.includes('--tablet')
     ? { open: 'tablet', shut: 'phone' }
     : { open: 'phone', shut: 'tablet' };
 }
 
 export const emulatorNamed = (open, emulators = CONFIG.emulators) =>
-  open === 'api30' ? API30_EMULATOR.name : emulators[open].name;
+  open === 'api30'
+    ? API30_EMULATOR.name
+    : open === 'api35'
+      ? API35_EMULATOR.name
+      : emulators[open].name;
 
 // The emulator refuses a second instance of an AVD, and says only that it exited.
 export function avdHolder(devices, nameOn, name, ours) {
@@ -601,7 +613,7 @@ export function avdHolder(devices, nameOn, name, ours) {
 
 export const heldAvdMessage = (name, { serial, tester }) =>
   `${name} is already running on ${serial}${tester ? `, tester ${tester}'s console` : ''}. ` +
-  'One per machine: wait for it to finish, or open your own phone without --api30.';
+  'One per machine: wait for it to finish, or open your own phone without --api30 or --api35.';
 
 // An emulator's 127.0.0.1 is itself; reversed, these reach the host's, as on a simulator.
 export function reversedPorts(ports, env = process.env) {
@@ -1741,7 +1753,11 @@ function createEmulators() {
   const existing = (capture(tools.emulator, ['-list-avds'], { env: tools.env }) ?? '').split('\n');
   setUpLocalEmulators(
     tools,
-    [...Object.values(CONFIG.emulators), { ...API30_EMULATOR, image: api30Image() }],
+    [
+      ...Object.values(CONFIG.emulators),
+      { ...API30_EMULATOR, image: api30Image() },
+      { ...API35_EMULATOR, image: api35Image() },
+    ],
     existing,
   );
 }
@@ -5745,51 +5761,83 @@ export function rerunHints(name, failures, { args, email, secret, rest = {} }) {
 // --ready finishes Complete your profile and founds one organisation; --two-factor also turns it on.
 // --no-organisation founds one too, since the profile is only completed by founding, then deletes it.
 // --second-owner makes a second account an Owner of that organisation, and implies --ready.
+// --role <seeded role> does the same with that role (administrator, member, …) instead.
+const SEEDED_ROLES = ['owner', 'administrator', 'member'];
+
 export function accountKind(args) {
   const asked = (flag) => args.includes(flag);
+  const at = args.indexOf('--role');
+  const role = at === -1 ? null : args[at + 1];
+  if (at !== -1 && (!role || role.startsWith('--'))) {
+    throw new Error('--role needs a role: --role member');
+  }
+  if (role && !SEEDED_ROLES.includes(role)) {
+    throw new Error(`--role ${role} is not a role: ${SEEDED_ROLES.join(', ')}`);
+  }
+  if (role && asked('--second-owner')) {
+    throw new Error('--role cannot go with --second-owner: --role owner is the same');
+  }
   const clash = ['--ready', '--two-factor', '--second-owner'].filter(asked);
+  if (role) clash.push('--role');
   if (asked('--no-organisation') && clash.length > 0) {
     throw new Error(`--no-organisation cannot go with ${clash.join(' or ')}: pick one`);
   }
   const passed = args.filter(
-    (a) => !['--ready', '--two-factor', '--no-organisation', '--second-owner'].includes(a),
+    (a, i) =>
+      !['--ready', '--two-factor', '--no-organisation', '--second-owner', '--role'].includes(a) &&
+      !(at !== -1 && i === at + 1),
   );
-  const secondOwner = asked('--second-owner');
-  if (asked('--no-organisation')) return { kind: 'no-organisation', passed, secondOwner };
-  if (asked('--two-factor')) return { kind: 'two-factor', passed, secondOwner };
-  return { kind: asked('--ready') || secondOwner ? 'ready' : 'plain', passed, secondOwner };
+  const secondRole = role ?? (asked('--second-owner') ? 'owner' : null);
+  const secondOwner = secondRole === 'owner';
+  if (asked('--no-organisation'))
+    return { kind: 'no-organisation', passed, secondOwner, secondRole };
+  if (asked('--two-factor')) return { kind: 'two-factor', passed, secondOwner, secondRole };
+  return {
+    kind: asked('--ready') || secondRole ? 'ready' : 'plain',
+    passed,
+    secondOwner,
+    secondRole,
+  };
 }
 
 export async function inviteAndAccept({ inviter, org, seededAs, email, session, proof }) {
   const { roles } = await inviter(`/api/orgs/${org}/roles`, { method: 'GET' });
-  const roleId = roles.find((r) => r.seededAs === seededAs).id;
+  const roleId = roles.find((r) => r.seededAs === seededAs)?.id;
+  if (!roleId) {
+    throw new Error(
+      `no role seeded as ${seededAs}: ${roles
+        .map((r) => r.seededAs)
+        .filter(Boolean)
+        .join(', ')}`,
+    );
+  }
   const body = proof === undefined ? { email, roleId } : { email, roleId, proof };
   const { invitation } = await inviter(`/api/orgs/${org}/members/invite`, { body });
   await session(`/api/invitations/${invitation.id}/accept`, {});
 }
 
 // Before two-factor goes on, so the password alone is the proof an Owner invitation asks for.
-export async function secondOwner({ owner, password, second }) {
+export async function secondOwner({ owner, password, second, role = 'owner' }) {
   const { organisations } = await owner('/api/orgs', { method: 'GET' });
   const { id } = organisations.find((o) => o.name === ACCOUNT_ORGANISATION) ?? {};
   if (!id) throw new Error(`the account owns no ${ACCOUNT_ORGANISATION} to add an owner to`);
-  const { proof } = await owner('/api/auth/proof', { body: { password } });
+  const { proof } = role === 'owner' ? await owner('/api/auth/proof', { body: { password } }) : {};
   const made = await second();
   await inviteAndAccept({
     inviter: owner,
     org: id,
-    seededAs: 'owner',
+    seededAs: role,
     email: made.email,
     session: made.session,
     proof,
   });
-  return { email: made.email, password: made.password };
+  return { email: made.email, password: made.password, role };
 }
 
 async function account(args) {
   const root = qaWorktree();
   const env = { SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit };
-  const { kind, passed, secondOwner: withSecond } = accountKind(args);
+  const { kind, passed, secondRole } = accountKind(args);
   if (kind === 'plain') {
     run('node', ['scripts/qa-account.mjs', ...args], { cwd: root, env });
     return;
@@ -5800,12 +5848,15 @@ async function account(args) {
     accessToken: token,
     sessionId,
   } = await founder(root, ACCOUNT_ORGANISATION, passed);
-  const second = withSecond
+  const second = secondRole
     ? await secondOwner({
+        role: secondRole,
         owner: (path, options) => api(path, { ...options, token }),
         password,
         second: async () => {
-          const made = await founder(root, 'QA Second Owner');
+          const made = await founder(root, 'QA Second Account');
+          // Memberships open oldest first: its own organisation would be the one it signs in to.
+          await leaveNoOrganisation(made.accessToken);
           return { ...made, session: (path, o) => api(path, { ...o, token: made.accessToken }) };
         },
       })
@@ -5932,17 +5983,18 @@ export function readyReport({
   organisation = true,
   second = null,
 }) {
+  const kind = second?.role ?? 'owner';
   const lines = [
     `  email        ${email}`,
     `  password     ${password}`,
     ...(secret ? [`  TOTP_SECRET  ${secret}`] : []),
     `  accessToken  ${accessToken}`,
     `  sessionId    ${sessionId}`,
-    ...(second ? [`  2nd owner    ${second.email} / ${second.password}`] : []),
+    ...(second ? [`  ${`2nd ${kind}`.padEnd(12)} ${second.email} / ${second.password}`] : []),
   ];
   return (
     `\n▸ registered, profile complete, ${organisation ? 'owning QA Organisation' : 'in no organisation'}` +
-    `${second ? ' with a second owner' : ''}${secret ? ', two-factor on' : ''}` +
+    `${second ? ` with a second ${kind}` : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
   );

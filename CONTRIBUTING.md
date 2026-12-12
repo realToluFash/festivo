@@ -126,7 +126,9 @@ it fresh on the tester's phone emulator (`--tablet` for the other) and opens it,
 is its first. `--api30`, on `release` or `android`, takes the machine's Android 11 phone,
 `Soirely_QA_Phone_API30`, for that one run instead: the launch screen's compat splash runs only
 below Android 12. One per machine, so two testers do not boot it at once; `setup` makes it once
-`sdkmanager "system-images;android-30;google_apis;<abi>"` has installed its image. `--offline` turns airplane mode on, cuts the stack and waits until the emulator has no
+`sdkmanager "system-images;android-30;google_apis;<abi>"` has installed its image.
+`--api35` likewise takes `Soirely_QA_Phone_API35`, Android 15, for a bullet that must hold below
+Android 16 (sc-104924); `sdkmanager "system-images;android-35;google_apis;<abi>"` first, then `setup`. `--offline` turns airplane mode on, cuts the stack and waits until the emulator has no
 network before that launch. It records the launch's first 15 seconds under `.qa/release`, since
 the emulator has no window to watch the splash in. Run
 `checkout main` first for main. A QA worktree made before the command existed has an old

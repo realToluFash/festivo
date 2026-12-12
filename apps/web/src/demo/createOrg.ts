@@ -186,7 +186,7 @@ export function walkOf(state: CreateState, t: TFunction): DemoWalk | null {
   }
 }
 
-const CREATING_MS = 1200;
+export const CREATING_MS = 1200;
 
 /** What pressing Create organisation answers in the demo, after a moment: too many for now holds until 10:41, and anything else creates Lumen Feiras. */
 export function sampleSend(walk: Walk): Promise<WalkAnswer<typeof NEW_ORG>> {

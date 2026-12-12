@@ -838,6 +838,7 @@ function Codes({
   }
 
   async function resend(): Promise<void> {
+    keysStayDown();
     setTextingFailed(null);
 
     try {
@@ -867,6 +868,7 @@ function Codes({
   }
 
   async function textInstead(): Promise<void> {
+    keysStayDown();
     setTextingFailed(null);
 
     try {

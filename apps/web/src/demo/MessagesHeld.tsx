@@ -11,7 +11,8 @@ import {
   heldCounts,
   heldOwnersOf,
 } from './messagesHeld.ts';
-import { DeliveryMark, LeadMark } from './MessagesParts.tsx';
+import { DeliveryMark } from './DeliveryMark.tsx';
+import { LeadMark } from './MessagesParts.tsx';
 import { Head } from './MessagesThread.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import './messagesHeld.css';

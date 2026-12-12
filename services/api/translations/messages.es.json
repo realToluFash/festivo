@@ -484,7 +484,7 @@
     "run_of_show.item_started": "Este elemento ya ha empezado. No se ha cambiado nada.",
     "run_of_show.place_not_offered": "Este elemento no se puede mover ahí. No se ha movido nada.",
     "run_of_show.move_changed_since": "Alguien cambió el programa después de mostrar esta lista. No se ha movido nada.",
-    "run_of_show.move_outside": "Los inicios deben estar entre las {earliest} y las {end}, y antes de las 05:00 de la mañana siguiente. No se ha movido nada.",
+    "run_of_show.move_outside": "Los inicios deben estar entre {earliest} y {end}, y antes de las 05:00 de la mañana siguiente. No se ha movido nada.",
     "run_of_show.move_undo_stale": "No se ha deshecho. Un elemento cambió después del movimiento, así que el movimiento se mantiene.",
     "run_of_show.item_not_started": "Empiece este elemento antes de marcarlo como terminado.",
     "run_of_show.item_finished": "Este elemento ya está terminado. No se ha cambiado nada.",

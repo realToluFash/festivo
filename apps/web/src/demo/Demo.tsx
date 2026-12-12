@@ -48,7 +48,7 @@ import { TellClient } from './TellClient.tsx';
 import { TELL_PAGES } from './tellClient.ts';
 import { CALENDAR_PAGES } from './calendar.ts';
 import { CREATE_PAGES } from './createOrg.ts';
-import { TERMS_AT_FOUNDING_PAGES } from './termsAtFounding.ts';
+import { TERMS_AT_FOUNDING_PAGES, TERMS_REFUSED_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
@@ -140,6 +140,8 @@ import { ServiceFirePage } from './ServiceFire.tsx';
 import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
 import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
 import { BeforeYouCome } from './BeforeYouCome.tsx';
+import { ReplyReceipt } from './ReplyReceipt.tsx';
+import { RR_AT, RR_STATES, RR_STATE_WHAT } from './replyReceipt.ts';
 import { BYC_AT, BYC_PREVIEWS, BYC_PREVIEW_WHAT } from './beforeYouCome.ts';
 import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
 import { HowServiceWentPage } from './HowServiceWent.tsx';
@@ -476,6 +478,7 @@ export default function Demo() {
       <Route path="how-service-went" element={<HowServiceWentPage />} />
       <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="before-you-come" element={<BeforeYouCome />} />
+      <Route path="reply-receipt" element={<ReplyReceipt />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -604,6 +607,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CREATE_PAGES} />
           <h3>Founding accepts Soirely’s Terms · sc-150522 · desktop and 320 px</h3>
           <BoardPages pages={TERMS_AT_FOUNDING_PAGES} />
+          <h3>
+            A press that did not accept the Terms founds nothing, and asks again · sc-158263 ·
+            desktop and 320 px
+          </h3>
+          <BoardPages pages={TERMS_REFUSED_PAGES} />
           <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PAGES} />
           <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
@@ -1122,6 +1130,13 @@ const AUTO_PAGES = [
     states: BYC_PREVIEWS.map((state) => ({
       to: `${BYC_AT}?state=${state}`,
       name: BYC_PREVIEW_WHAT[state],
+    })),
+  },
+  {
+    name: 'The email a guest gets after replying (sc-4328)',
+    states: RR_STATES.map((state) => ({
+      to: `${RR_AT}?state=${state}`,
+      name: RR_STATE_WHAT[state],
     })),
   },
 ];

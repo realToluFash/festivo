@@ -4,8 +4,33 @@ import { NEW_ORG } from './createOrg.ts';
 export type TermsMode = 'line' | 'unpublished';
 
 export function termsModeOf(raw: string | null): TermsMode | null {
-  return raw === 'line' || raw === 'long' ? 'line' : raw === 'unpublished' ? 'unpublished' : null;
+  return raw === 'line' || raw === 'long' || termsAskOf(raw) != null
+    ? 'line'
+    : raw === 'unpublished'
+      ? 'unpublished'
+      : null;
 }
+
+/** sc-158263, a press that did not accept the Terms in force: `changed` shows older Terms and is refused, `missing` failed to read them and shows no line until refused, `refused` opens refused. */
+export type TermsAsk = 'changed' | 'missing' | 'refused';
+
+export function termsAskOf(raw: string | null): TermsAsk | null {
+  return raw === 'changed' || raw === 'missing' || raw === 'refused' ? raw : null;
+}
+
+/** Whether the line shows before any press: not after a failed read, until the refusal names the Terms. */
+export function linedAtOpening(ask: TermsAsk | null): boolean {
+  return ask !== 'missing';
+}
+
+/** Whether the first press is refused; the press after a refusal founds. */
+export function refusesFirst(ask: TermsAsk | null): boolean {
+  return ask === 'changed' || ask === 'missing';
+}
+
+/** The message after the refusal, pm's proposal for [en] to settle. */
+export const TERMS_REFUSED =
+  'Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again.';
 
 /** The step 3 name for `?terms=long`: exactly the 100 characters step 1 lets through. */
 export const NAME_100 =
@@ -39,6 +64,33 @@ export const TERMS_WORDS = {
 } as const;
 
 const at = (create: string, terms: string) => `/demo/events?create=${create}&terms=${terms}`;
+
+const details = (state: string) => `/demo/create-account?page=details&state=${state}`;
+
+export const TERMS_REFUSED_PAGES: readonly {
+  name: string;
+  states: readonly { to: string; name: string }[];
+}[] = [
+  {
+    name: 'Ready to create it? · the press refused, asked again',
+    states: [
+      { to: at('ready', 'refused'), name: 'Refused: nothing created, the line, press again' },
+      { to: at('ready', 'changed'), name: 'The Terms changed while open: press to be refused' },
+      { to: at('ready', 'missing'), name: 'The Terms did not load: no line, press to be refused' },
+    ],
+  },
+  {
+    name: 'A few details · the press refused, asked again',
+    states: [
+      { to: details('terms-refused'), name: 'Refused: nothing created, the line, press again' },
+      { to: details('terms-changed'), name: 'The Terms changed while open: press to be refused' },
+      {
+        to: details('terms-missing'),
+        name: 'The Terms did not load: no line, press to be refused',
+      },
+    ],
+  },
+];
 
 export const TERMS_AT_FOUNDING_PAGES: readonly {
   name: string;

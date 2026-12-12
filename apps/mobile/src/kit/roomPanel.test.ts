@@ -113,7 +113,8 @@ describe('the room holds the panel in one place (sc-157591)', () => {
 
   it('hears focus on List’s rows as on Plan’s tables and Alerts’ buttons', () => {
     expect(list).toMatch(/onFocus=\{\(\) => onFocus\(table\.key\)\}/u);
-    expect(room).toMatch(/onFocus=\{keysAt\}/u);
+    expect(room).not.toMatch(/onFocus=\{keysAt\}/u);
+    expect(room.match(/onFocus=\{tileFocused\}/gu)).toHaveLength(3);
     expect(room).toMatch(/setFocusedStop\(key\);\s*keysAt\(key\);/u);
   });
 });

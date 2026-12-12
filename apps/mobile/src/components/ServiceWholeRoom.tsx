@@ -58,10 +58,14 @@ import {
   TAB_BAR,
   focusChain,
   intoPlan,
+  LIST_COLUMNS,
+  listOrder,
+  type ListColumn,
   pastPlanEnd,
   planEndOpen,
   planStops,
   roomViews,
+  sortStop,
   topStops,
   viewStop,
 } from '../kit/planFocus.ts';
@@ -518,10 +522,17 @@ function Room({
   const docked = !column && openTable != null;
   const afterPlan =
     read.manage && !docked ? alerts.flatMap((alert) => alertStop(alert, onTeam != null) ?? []) : [];
+  const rows = sortedRows(tables, sort, locale);
+  const run =
+    !hasPlan || view === 'going'
+      ? null
+      : view === 'plan'
+        ? order
+        : listOrder(rows.map((table) => table.key));
   const stops =
-    view === 'plan' && hasPlan
-      ? planStops(roomViews(read.manage), order, afterPlan, docked ? PANEL_CLOSE : TAB_BAR)
-      : [];
+    run == null
+      ? []
+      : planStops(roomViews(read.manage), run, afterPlan, docked ? PANEL_CLOSE : TAB_BAR);
   const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
   const stopNode = (stop: string) => {
     if (stop === TAB_BAR) return barRef?.current ?? null;
@@ -648,13 +659,14 @@ function Room({
   const list = hasPlan ? (
     <List
       read={read}
-      tables={sortedRows(tables, sort, locale)}
+      tables={rows}
       sort={sort}
       open={open?.key ?? null}
       tileRef={tileRef}
       onSort={(key) => setSort(pressSort(sort, key))}
       onOpen={(key) => openPanel(key)}
-      onFocus={keysAt}
+      onFocus={tileFocused}
+      onBlur={tileBlurred}
     />
   ) : (
     <View style={styles.card} testID="room.noPlanList">
@@ -1062,8 +1074,11 @@ function Plan({
   );
 }
 
-const LIST_COLUMNS = ['table', 'section', 'covers', 'state', 'wait', 'onIt'] as const;
-type ListColumn = (typeof LIST_COLUMNS)[number];
+type ListColumnKey = ListColumn['key'];
+
+const LIST_FLEX = Object.fromEntries(
+  LIST_COLUMNS.map((column) => [column.key, column.flex]),
+) as Record<ListColumnKey, number>;
 
 function keyed(widths: Readonly<Record<string, number>>, look: string): Record<string, number> {
   const prefix = `${look}|`;
@@ -1084,6 +1099,7 @@ function List({
   onSort,
   onOpen,
   onFocus,
+  onBlur,
 }: {
   read: FloorRead;
   tables: readonly FloorTable[];
@@ -1092,8 +1108,9 @@ function List({
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onSort: (key: RoomSortKey) => void;
   onOpen: (key: string) => void;
-  /** Heard so that a turn of the tablet puts the keys back on the row (sc-157591). */
+  /** Heard so that `PLAN_END` takes focus only beside the list's last row, and a turn puts the keys back on the row (sc-157423, sc-157591). */
   onFocus: (key: string) => void;
+  onBlur: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
@@ -1101,14 +1118,14 @@ function List({
     setWidths((now) =>
       now[`${look}|${word}`] === width ? now : { ...now, [`${look}|${word}`]: width },
     );
-  const headWord = (key: ListColumn) => t(`service.room.column.${key}`);
+  const headWord = (key: ListColumnKey) => t(`service.room.column.${key}`);
   const waitWord = (table: FloorTable) =>
     table.wait == null
       ? t('service.room.nothingWaiting')
       : t('service.room.minutes', { count: table.wait });
   const onItWord = (table: FloorTable) =>
     table.people.length === 0 ? t('service.room.nobody') : peopleOf(table.people, dateLocale());
-  const body: Record<ListColumn, { look: 'row' | 'rowBold'; texts: string[] }> = {
+  const body: Record<ListColumnKey, { look: 'row' | 'rowBold'; texts: string[] }> = {
     table: { look: 'rowBold', texts: tables.map((table) => blockName(t, table)) },
     section: { look: 'row', texts: tables.map((table) => sectionName(t, table.section)) },
     covers: { look: 'row', texts: tables.map((table) => String(table.covers)) },
@@ -1117,22 +1134,26 @@ function List({
     onIt: { look: 'row', texts: tables.map(onItWord) },
   };
   const floors = Object.fromEntries(
-    LIST_COLUMNS.map((key) => [
+    LIST_COLUMNS.map(({ key }) => [
       key,
       Math.max(
         columnFloor(wordsIn([headWord(key)]), keyed(widths, 'head')),
         columnFloor(wordsIn(body[key].texts), keyed(widths, body[key].look)),
       ),
     ]),
-  ) as Record<ListColumn, number>;
-  const floor = (key: ListColumn) => floors[key];
+  ) as Record<ListColumnKey, number>;
+  const floor = (key: ListColumnKey) => floors[key];
   const head = (key: RoomSortKey, flex: number) => {
     const said = ariaSort(sort, key);
     const word = headWord(key);
 
     return (
       <Pressable
+        key={key}
+        ref={tileRef(sortStop(key))}
         onPress={() => onSort(key)}
+        onFocus={() => onFocus(sortStop(key))}
+        onBlur={() => onBlur(sortStop(key))}
         accessibilityRole="button"
         accessibilityLabel={
           said === 'none' ? word : t(`service.room.said.sorted.${said}`, { column: word })
@@ -1148,6 +1169,7 @@ function List({
   };
   const plain = (key: 'covers' | 'state' | 'onIt', flex: number) => (
     <Text
+      key={key}
       size={12}
       weight="bold"
       style={[styles.cell, styles.secondary, { flex, minWidth: floor(key) }]}
@@ -1159,7 +1181,7 @@ function List({
   return (
     <View style={styles.card} testID="room.list">
       <MeasuredWords
-        words={wordsIn(LIST_COLUMNS.map(headWord))}
+        words={wordsIn(LIST_COLUMNS.map((column) => headWord(column.key)))}
         size={12}
         weight="bold"
         onWidth={measured('head')}
@@ -1171,17 +1193,14 @@ function List({
         onWidth={measured('rowBold')}
       />
       <MeasuredWords
-        words={wordsIn(LIST_COLUMNS.flatMap((key) => (key === 'table' ? [] : body[key].texts)))}
+        words={wordsIn(LIST_COLUMNS.flatMap(({ key }) => (key === 'table' ? [] : body[key].texts)))}
         size={14}
         onWidth={measured('row')}
       />
       <View style={styles.listRow}>
-        {head('table', 1)}
-        {head('section', 1.1)}
-        {plain('covers', 0.7)}
-        {plain('state', 2)}
-        {head('wait', 1.1)}
-        {plain('onIt', 1.6)}
+        {LIST_COLUMNS.map((column) =>
+          column.sorts ? head(column.key, column.flex) : plain(column.key, column.flex),
+        )}
       </View>
       {tables.map((table) => {
         const request = hasOpenRequest(read, table.key);
@@ -1192,6 +1211,7 @@ function List({
             ref={tileRef(table.key)}
             onPress={() => onOpen(table.key)}
             onFocus={() => onFocus(table.key)}
+            onBlur={() => onBlur(table.key)}
             accessibilityRole="button"
             accessibilityLabel={tableSaid(t, table, request)}
             accessibilityState={{ expanded: open === table.key }}
@@ -1201,24 +1221,46 @@ function List({
             <Text
               size={14}
               weight="bold"
-              style={[styles.cell, styles.accent, { flex: 1, minWidth: floor('table') }]}
+              style={[
+                styles.cell,
+                styles.accent,
+                { flex: LIST_FLEX.table, minWidth: floor('table') },
+              ]}
             >
               {blockName(t, table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('section') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.section, minWidth: floor('section') }]}
+            >
               {sectionName(t, table.section)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 0.7, minWidth: floor('covers') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.covers, minWidth: floor('covers') }]}
+            >
               {table.covers}
             </Text>
-            <View style={[styles.cell, styles.tight, { flex: 2, minWidth: floor('state') }]}>
+            <View
+              style={[
+                styles.cell,
+                styles.tight,
+                { flex: LIST_FLEX.state, minWidth: floor('state') },
+              ]}
+            >
               <StateLine table={table} />
               <Extras table={table} request={request} />
             </View>
-            <Text size={14} style={[styles.cell, { flex: 1.1, minWidth: floor('wait') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.wait, minWidth: floor('wait') }]}
+            >
               {waitWord(table)}
             </Text>
-            <Text size={14} style={[styles.cell, { flex: 1.6, minWidth: floor('onIt') }]}>
+            <Text
+              size={14}
+              style={[styles.cell, { flex: LIST_FLEX.onIt, minWidth: floor('onIt') }]}
+            >
               {onItWord(table)}
             </Text>
           </Pressable>
