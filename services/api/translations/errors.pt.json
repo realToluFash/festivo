@@ -204,6 +204,7 @@
     "event_not_happening": "Só pode iniciar o serviço enquanto o evento está a decorrer ou em pausa.",
     "service_not_started": "O serviço ainda não começou. Inicie-o primeiro.",
     "service_ended": "O serviço terminou, por isso já não é possível mandar avançar mais nada.",
+    "service_not_ended": "O serviço ainda não terminou, por isso ainda não há nada para mostrar sobre como correu.",
     "service_no_menu": "Este evento ainda não tem menu. Adicione um para iniciar o serviço.",
     "service_last_course": "Já não há mais serviços para mandar avançar. Termine o serviço.",
     "course_fired": "Este serviço já avançou, por isso já não pode ser alterado.",

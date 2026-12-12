@@ -39,6 +39,7 @@ enum ErrorCode: string
     case EventNotHappening = 'event_not_happening';
     case ServiceNotStarted = 'service_not_started';
     case ServiceEnded = 'service_ended';
+    case ServiceNotEnded = 'service_not_ended';
     case ServiceNoMenu = 'service_no_menu';
     case ServiceLastCourse = 'service_last_course';
     case CourseFired = 'course_fired';
@@ -297,7 +298,7 @@ enum ErrorCode: string
             self::GuestErased, self::CoveredRecordsChanged => 409,
             self::LevelNotAllowedForCode, self::StationNotWorked => 422,
             self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest, self::ItemRunOut, self::ItemNotRunOut, self::ItemNotForGuest => 409,
-            self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
+            self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNotEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
             self::SsoUntested, self::SsoNotOn, self::SsoRequiredOn, self::SsoDomainUnproved => 409,
         };
     }

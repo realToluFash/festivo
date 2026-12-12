@@ -235,6 +235,7 @@ final class OrganisationExportTest extends ApiTestCase
         'sign_in_proofs' => "sign-in credentials (sc-611's rule)",
         'passkey_challenges' => "sign-in credentials (sc-611's rule)",
         'passkeys' => "sign-in credentials (sc-611's rule)",
+        'station_spells' => "the night's service as it ran: who stood where and when, for How service went (sc-4029)",
         'subscription_changes' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'subscriptions' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'two_factor_challenges' => "sign-in credentials (sc-611's rule)",

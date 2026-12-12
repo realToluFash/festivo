@@ -204,6 +204,7 @@
     "event_not_happening": "Solo puede iniciar el servicio mientras el evento está en curso o en pausa.",
     "service_not_started": "El servicio aún no ha empezado. Inícielo primero.",
     "service_ended": "El servicio ha terminado, así que ya no puede marchar ningún pase más.",
+    "service_not_ended": "El servicio todavía no ha terminado, así que aún no hay nada que mostrar sobre cómo fue.",
     "service_no_menu": "Este evento aún no tiene menú. Añada uno para iniciar el servicio.",
     "service_last_course": "No quedan más pases por marchar. Termine el servicio.",
     "course_fired": "Este pase ya ha marchado, así que ya no se puede cambiar.",

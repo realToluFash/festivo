@@ -204,6 +204,7 @@
     "event_not_happening": "Le service ne peut être lancé que pendant que l’événement est en cours ou en pause.",
     "service_not_started": "Le service n’est pas encore lancé. Lancez-le d’abord.",
     "service_ended": "Le service est terminé : plus rien ne peut être envoyé.",
+    "service_not_ended": "Le service n’est pas encore terminé, il n’y a donc rien à montrer sur son déroulement.",
     "service_no_menu": "Cet événement n’a pas encore de menu. Ajoutez-en un pour lancer le service.",
     "service_last_course": "Il n’y a plus de suite à envoyer. Terminez le service.",
     "course_fired": "Ce service est déjà envoyé : il ne peut plus être modifié.",
