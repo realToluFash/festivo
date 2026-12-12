@@ -1291,6 +1291,16 @@ final class SeatingPrintTest extends ApiTestCase
         for ($i = 0; $i < 40; ++$i) {
             $this->addTable();
         }
+        $english = null;
+        foreach (['en', 'es', 'fr', 'pt'] as $language) {
+            $printed = $this->partsIn($language);
+            $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+            $this->assertPartsClear($html, 40);
+            $this->assertMatchNamesClear($html, $language);
+            $printed['made'] = '';
+            $english ??= $printed;
+            self::assertSame($english, $printed, $language . ': the same grid, the same items on each part and the same scale as in English');
+        }
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['', '&format=png'] as $format) {
@@ -1312,11 +1322,14 @@ final class SeatingPrintTest extends ApiTestCase
                 $html = self::service(ScriptedRenderMaker::class)->html ?? '';
                 self::assertStringContainsString('<section class="sheet"', $html, $paper . $format);
                 self::assertSame(10, \substr_count($html, '<div class="chip exit"'), $paper . $format . ': every exit named once, on the overview');
+                $this->assertPartsClear($html, 40);
+                $this->assertMatchNamesClear($html, 'en');
                 $parts = Vec\drop(Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]), 1);
                 self::assertGreaterThan(1, Iter\count($parts), $paper . $format);
                 $named = [];
                 foreach ($parts as $part) {
                     [$letter, $cell] = $this->partCell($part, 3000);
+                    $this->assertKeptToItsPart($part, $cell, 3000, 2000, $paper . $format . ' Part ' . $letter);
                     $drawn = $this->partNames($part);
                     foreach (Vec\range(1, 10) as $n) {
                         $exit = Box::of(FeatureGeometry::box(FeatureShape::Rectangle, 200, 30, 90, 15, 300 + 160 * ($n - 1)));
@@ -3016,6 +3029,77 @@ final class SeatingPrintTest extends ApiTestCase
         $drawn = Str\join(Vec\map(Regex\every_match($section, "~url\\('data:image/svg\\+xml,([^']*)'\\)~", Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \rawurldecode($one[1])), '');
 
         return Vec\map(Regex\every_match($drawn, '~<text [^>]*font-size="12" font-weight="600"[^>]*>([^<]*)</text>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \html_entity_decode($one[1], \ENT_QUOTES));
+    }
+
+    /** sc-149337: on a part page every reference sits inside its part on each side that meets another part, and the part's own items end at the strip there, short of the key and the scale bar. */
+    private function assertKeptToItsPart(string $section, Box $cell, int $roomW, int $roomL, string $what): void
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $width = $f((Regex\first_match($section, '~<div class="room bare" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no part'))[1]);
+        $cm = $roomW / $width;
+        foreach (Regex\every_match($section, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;[^"]*">([^<]*)</span>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $ref) {
+            $box = new Box($f($ref[1]) * $cm, $f($ref[2]) * $cm, ($f($ref[1]) + $f($ref[3])) * $cm, ($f($ref[2]) + $f($ref[4])) * $cm);
+            $named = $what . ': ' . \html_entity_decode($ref[5], \ENT_QUOTES);
+            self::assertTrue($cell->x0 < 1 || $box->x0 >= $cell->x0 - 0.5, $named . ' in the strip on the left');
+            self::assertTrue($cell->y0 < 1 || $box->y0 >= $cell->y0 - 0.5, $named . ' in the strip above');
+            self::assertTrue($cell->x1 > $roomW - 1 || $box->x1 <= $cell->x1 + 0.5, $named . ' in the strip on the right');
+            self::assertTrue($cell->y1 > $roomL - 1 || $box->y1 <= $cell->y1 + 0.5, $named . ' in the strip below');
+        }
+        $clips = Regex\every_match($section, '~<div class="clip" style="left: ([-0-9.]+)pt; top: ([-0-9.]+)pt; width: ([0-9.]+)pt; height: ([0-9.]+)pt;">~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
+        self::assertCount(2, $clips, $what . ': the grey items\' clip and the part\'s own');
+        $own = $clips[1];
+        $scale = Regex\first_match($section, '~<p class="scale" style="left: [-0-9.]+mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no scale bar');
+        $key = Regex\first_match($section, '~<div class="key-at" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
+        if ($cell->y1 < $roomL - 1) {
+            self::assertLessThan($f($scale[1]) * 72 / 25.4, $f($own[2]) + $f($own[4]), $what . ': its own items run onto the scale bar');
+        }
+        if ($cell->x1 < $roomW - 1) {
+            self::assertLessThan($f($key[1]), $f($own[1]) + $f($own[3]), $what . ': its own items run onto the key');
+        }
+    }
+
+    /** sc-149337: on every part page each match line's name, as drawn, covers no reference, no reference's line and no feature's name. */
+    private function assertMatchNamesClear(string $html, string $language): void
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $pt = 72 / 25.4;
+        $sections = Vec\map(Regex\every_match($html, '~<section class="sheet"[^>]*>(.*?)</section>~s', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => $one[1]);
+        foreach (Vec\drop($sections, 1) as $at => $section) {
+            $what = $language . ' Part ' . Str\chr(65 + $at) . ': ';
+            $own = Regex\replace($section, '~<div class="clip".*?(?=<div class="room bare")~s', '');
+            $rooms = Regex\every_match($own, '~<div class="room bare" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? [];
+            $room = Iter\last($rooms) ?? self::fail($what . 'no part');
+            $ox = $f($room[1]) * $pt + 36;
+            $oy = $f($room[2]) * $pt + 30;
+            $drawn = Str\join(Vec\map(Regex\every_match($section, "~url\\('data:image/svg\\+xml,([^']*)'\\)~", Type\shape([1 => Type\string()], true)) ?? [], static fn (array $one): string => \rawurldecode($one[1])), '');
+            $names = Regex\every_match($drawn, '~<text x="([-0-9.]+)" y="([-0-9.]+)"[^>]* font-size="8.00" font-weight="700" text-anchor="middle"( transform="rotate[^"]*")? fill="#000">([^<]+ [A-I])</text>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
+            self::assertNotSame([], $names, $what . 'no match line\'s name');
+            $refs = Vec\map(
+                Regex\every_match($section, '~<span class="ref( off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+                static function (array $ref) use ($f, $pt, $ox, $oy): Box {
+                    $box = new Box($ox + $f($ref[2]) * $pt, $oy + $f($ref[3]) * $pt, $ox + ($f($ref[2]) + $f($ref[4])) * $pt, $oy + ($f($ref[3]) + $f($ref[5])) * $pt);
+
+                    return '' === $ref[1] ? $box : $box->grown(-1.0);
+                },
+            );
+            $lines = Vec\flat_map(
+                Regex\every_match($drawn, '~<polyline points="([^"]+)" fill="none" stroke="#000" stroke-width="0.75"/><circle cx="[-0-9.]+" cy="[-0-9.]+" r="1.6" fill="#000" stroke="#fff"~', Type\shape([1 => Type\string()], true)) ?? [],
+                static fn (array $line): array => Segment::path(Vec\map(Str\split($line[1], ' '), static fn (string $pair): Point => new Point($ox + $f(Str\split($pair, ',')[0]), $oy + $f(Str\split($pair, ',')[1] ?? '0')))),
+            );
+            $chips = Vec\map(
+                Regex\every_match($drawn, '~<rect x="([-0-9.]+)" y="([-0-9.]+)" width="([0-9.]+)" height="([0-9.]+)" rx="3" fill="#fff"~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [],
+                static fn (array $chip): Box => new Box($f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4])),
+            );
+            foreach ($names as [, $x, $y, $turn, $name]) {
+                $name = \html_entity_decode($name, \ENT_QUOTES);
+                $long = InstrumentSans::width($name, 8.0) * 1.04;
+                $middle = $f($y) - 8 * 0.35;
+                $box = '' === $turn ? Box::around($f($x), $middle, $long, 8.0) : Box::around($f($x), $middle, 8.0, $long);
+                self::assertFalse(Iter\any($refs, $box->crosses(...)), $what . $name . ' covers a reference');
+                self::assertFalse(Iter\any($lines, static fn (Segment $line): bool => $line->cuts($box)), $what . $name . ' covers a reference\'s line');
+                self::assertFalse(Iter\any($chips, $box->crosses(...)), $what . $name . ' covers a feature\'s name');
+            }
+        }
     }
 
     /** @return array{string, Box} the part a part page draws, by its letter and its cell in centimetres, read off its key plan */

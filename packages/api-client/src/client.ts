@@ -270,6 +270,7 @@ import {
   asEventMenu,
   asMenuAskedAgain,
 } from './menu.ts';
+import { type MenuNeeds, asMenuNeeds } from './menuNeeds.ts';
 import { type EventPicks, type HostPick, asEventPicks } from './picks.ts';
 import {
   type Schedule,
@@ -5141,6 +5142,19 @@ export class ApiClient {
   /** See picks (sc-3909): refused 403 without menu.read; without guests.read the names, `waiting` and `people` are null. */
   async menuPicks(eventId: string): Promise<EventPicks> {
     return this.picksOf(await this.get<unknown>(`${this.menuPath(eventId)}/picks`));
+  }
+
+  /** Dietary needs (sc-3916): refused 403 without menu.read; no one is named without guests.manage. */
+  async menuNeeds(eventId: string): Promise<MenuNeeds> {
+    const body = await this.get<{ needs?: unknown }>(`${this.menuPath(eventId)}/needs`);
+    const needs = asMenuNeeds(body?.needs);
+
+    if (needs == null)
+      throw new Error(
+        'The API answered the dietary needs in a shape this client does not know. Check RoomNeeds in services/api.',
+      );
+
+    return needs;
   }
 
   /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */

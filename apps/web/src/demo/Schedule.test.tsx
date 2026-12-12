@@ -592,6 +592,89 @@ describe('Move on a row (sc-3894)', () => {
     expect(rows('Ballroom')[1]).toContain('Speeches');
   });
 
+  it(
+    'goes back to the places under the amber line when a 409 takes the place away',
+    SLOW,
+    async () => {
+      await open('moveGoneNext');
+      const move = screen.getByRole('dialog', { name: 'Move Late food' });
+      fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+      expect(within(move).getByRole('alert').textContent).toBe(
+        'Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.',
+      );
+      expect(within(move).queryByRole('button', { name: 'After Speeches' })).toBeNull();
+      expect(within(move).getByRole('button', { name: 'After First dance' })).toBeTruthy();
+    },
+  );
+
+  it('says no place is left, with Cancel · Esc only', SLOW, async () => {
+    await open('moveNoneLeft');
+    expect(within(dialog()).getByText('No place is left for it now.')).toBeTruthy();
+    expect(
+      within(dialog())
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Cancel · Esc']);
+  });
+
+  it(
+    'keeps the list when Move never reaches the API, and moves on the next press',
+    SLOW,
+    async () => {
+      await open('moveOfflineNext');
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+      expect(within(dialog()).getByRole('alert').textContent).toBe(
+        'Not moved. Check your connection and try again.',
+      );
+      expect(within(dialog()).getByText('Moves 2 items:')).toBeTruthy();
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+      expect(screen.getByText('2 items moved.')).toBeTruthy();
+    },
+  );
+
+  it(
+    'moves an item with no length among items that start with it, changing no time',
+    SLOW,
+    async () => {
+      await open('moveNoTimes');
+      const move = screen.getByRole('dialog', { name: 'Move Lights down' });
+      expect(within(move).getByText('No times change.')).toBeTruthy();
+      expect(within(move).queryByText(/^Moves/)).toBeNull();
+      fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+      expect(screen.getByText('1 item moved.')).toBeTruthy();
+      const order = rows('Ballroom').map((row) =>
+        row.includes('Lights down') ? 'L' : row.includes('Sparklers out') ? 'S' : '',
+      );
+      expect(order.join('')).toBe('SL');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(
+        rows('Ballroom')
+          .map((row) =>
+            row.includes('Lights down') ? 'L' : row.includes('Sparklers out') ? 'S' : '',
+          )
+          .join(''),
+      ).toBe('LS');
+    },
+  );
+
+  it('names a deleted item from the move’s own list when Undo is refused', SLOW, async () => {
+    await open('moveUndoDeleted');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Speeches was deleted after the move, so the move stands.',
+    );
+  });
+
+  it('keeps Undo when it never reaches the API, and undoes on the next press', SLOW, async () => {
+    await open('moveUndoOffline');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Check your connection and try again.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('lands a row dropped on the track’s last row To the end', SLOW, async () => {
     await open('populated');
     const transfer = { setData: () => undefined, effectAllowed: '', dropEffect: '' };
@@ -632,5 +715,90 @@ describe('Move on a row (sc-3894)', () => {
   it('has no Move without run_of_show.manage', SLOW, async () => {
     await open('readOnly');
     expect(screen.queryAllByRole('button', { name: /^Move / })).toHaveLength(0);
+  });
+});
+
+describe('Undo after a move that kept times, and the order held (sc-3894)', () => {
+  const rows = (place: string) =>
+    within(screen.getByRole('table', { name: place }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent ?? '');
+  const titles = (place: string, names: readonly string[]) =>
+    rows(place).flatMap((row) => names.filter((name) => row.includes(name)));
+
+  it('refuses Undo once the moved item is edited, when no time changed', SLOW, async () => {
+    await open('moveNoTimes');
+    const move = screen.getByRole('dialog', { name: 'Move Lights down' });
+    fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lights down' }));
+    fireEvent.change(screen.getByLabelText(/^Owner/), { target: { value: 'Tunde Bakare' } });
+    fireEvent.click(button('Save item') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Lights down changed after the move, so the move stands.',
+    );
+    expect(titles('Ballroom', ['Lights down', 'Sparklers out'])).toEqual([
+      'Sparklers out',
+      'Lights down',
+    ]);
+  });
+
+  it('takes Undo away once the move is undone', SLOW, async () => {
+    await open('moveNoTimes');
+    const move = screen.getByRole('dialog', { name: 'Move Lights down' });
+    fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+    fireEvent.click(button('Undo') as HTMLElement);
+    expect(screen.getAllByText(/^Move undone\./).length).toBeGreaterThan(0);
+    expect(button('Undo')).toBeNull();
+    expect(document.activeElement?.id).toBe('ro-grip-lights');
+  });
+
+  it('takes Undo away once it is refused, so the move stands', SLOW, async () => {
+    await open('moveUndoDeleted');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toContain('so the move stands.');
+    expect(button('Undo')).toBeNull();
+  });
+
+  it('names a moved item deleted by hand as deleted', SLOW, async () => {
+    await open('moveChanges');
+    const move = screen.getByRole('dialog', { name: 'Move Dinner' });
+    fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speeches' }));
+    fireEvent.click(button('Delete item…') as HTMLElement);
+    fireEvent.click(button('Delete item') as HTMLElement);
+    fireEvent.click(button('Undo') as HTMLElement);
+    fireEvent.click(button('Undo') as HTMLElement);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Speeches was deleted after the move, so the move stands.',
+    );
+  });
+
+  it(
+    'keeps an item’s place in the order when neither its start nor Place changed',
+    SLOW,
+    async () => {
+      await open('populated');
+      fireEvent.click(screen.getByRole('button', { name: 'Drinks reception' }));
+      fireEvent.change(screen.getByLabelText(/^Owner/), { target: { value: 'Tunde Bakare' } });
+      fireEvent.click(button('Save item') as HTMLElement);
+      expect(titles('Garden', ['Drinks reception', 'Photos'])).toEqual([
+        'Drinks reception',
+        'Photos',
+      ]);
+    },
+  );
+
+  it('puts a deleted item back where it was in the order', SLOW, async () => {
+    await open('populated');
+    fireEvent.click(screen.getByRole('button', { name: 'Drinks reception' }));
+    fireEvent.click(button('Delete item…') as HTMLElement);
+    fireEvent.click(button('Delete item') as HTMLElement);
+    fireEvent.click(button('Undo') as HTMLElement);
+    expect(titles('Garden', ['Drinks reception', 'Photos'])).toEqual([
+      'Drinks reception',
+      'Photos',
+    ]);
   });
 });

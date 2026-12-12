@@ -975,7 +975,7 @@ final class OrganisationExportTest extends ApiTestCase
         $this->download($this->owner, $this->latest()->getId()->toRfc4122());
 
         $actions = Vec\map(
-            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC']),
+            self::em()->getRepository(AuditEntry::class)->findBy(['subjectType' => 'Organisation', 'subjectId' => $this->organisation->getId()], ['occurredAt' => 'ASC', 'id' => 'ASC']),
             static fn (AuditEntry $entry): string => $entry->getAction(),
         );
 

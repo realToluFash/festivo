@@ -177,7 +177,9 @@ import {
   withAvdRam,
   parseTarget,
   hardwareKeyboardOff,
-  HARDWARE_KEYBOARD_SCRIPT,
+  KEYBOARD_SETTLE_MS,
+  connectHardwareKeyboard,
+  hardwareKeyboardCalls,
   hardwareKeyboardCommand,
   keysRequest,
   KEYS_USAGE,
@@ -1586,17 +1588,33 @@ describe('a release build', () => {
   });
 
   it('switches the keyboard of one simulator by its UDID, writing no Mac-wide setting', () => {
-    const [command, args] = hardwareKeyboardCommand('A-1', true, '/Xcode/Developer');
+    const [command, args] = hardwareKeyboardCommand('A-1', 'on', '/Xcode/Developer');
     expect(command).toBe('osascript');
-    expect(args.slice(-3)).toEqual(['A-1', 'off,on', '/Xcode/Developer']);
-    expect(hardwareKeyboardCommand('A-1', false, '/d')[1].at(-2)).toBe('off');
+    expect(args.slice(-3)).toEqual(['A-1', 'on', '/Xcode/Developer']);
+    expect(hardwareKeyboardCalls('A-1', false, '/d')).toEqual([
+      hardwareKeyboardCommand('A-1', 'off', '/d'),
+    ]);
     expect(args.join(' ')).not.toMatch(/defaults|com\.apple\.(dt\.Devices|iphonesimulator)/);
   });
 
-  it('disconnects before connecting, so keys off holds after iOS brought the keys back', () => {
-    const [, args] = hardwareKeyboardCommand('A-1', true, '/d');
-    expect(args.at(-2).split(',')).toEqual(['off', 'on']);
-    expect(HARDWARE_KEYBOARD_SCRIPT).toMatch(/states\.split\(','\)/);
+  it('disconnects and connects in separate calls, so keys off holds after iOS brought the keys back', () => {
+    expect(hardwareKeyboardCalls('A-1', true, '/d')).toEqual([
+      hardwareKeyboardCommand('A-1', 'off', '/d'),
+      hardwareKeyboardCommand('A-1', 'on', '/d'),
+    ]);
+    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('waits the settle time between the disconnect and the connect, and not before a lone disconnect', () => {
+    const events = [];
+    const run = (command, args) => (events.push(args.at(-2)), 'ok');
+    const sleep = (ms) => events.push(`sleep ${ms}`);
+    expect(connectHardwareKeyboard('A-1', true, { run, sleep, developer: '/d' })).toBe(true);
+    expect(events).toEqual(['off', `sleep ${KEYBOARD_SETTLE_MS}`, 'on']);
+
+    events.length = 0;
+    expect(connectHardwareKeyboard('A-1', false, { run, sleep, developer: '/d' })).toBe(true);
+    expect(events).toEqual(['off']);
   });
 
   it.each([
@@ -1619,8 +1637,8 @@ describe('on-screen keys after setup and ios', () => {
     const steps = onScreenKeysSteps('Xcode 27.2\nBuild version 27B52', own, '/d');
     expect(steps.map((step) => step.device.udid)).toEqual(['PHONE-1', 'SE-1']);
     expect(steps.map((step) => step.command)).toEqual([
-      hardwareKeyboardCommand('PHONE-1', false, '/d'),
-      hardwareKeyboardCommand('SE-1', false, '/d'),
+      hardwareKeyboardCommand('PHONE-1', 'off', '/d'),
+      hardwareKeyboardCommand('SE-1', 'off', '/d'),
     ]);
     expect(steps.some((step) => 'simulatorPreferences' in step)).toBe(false);
     expect(JSON.stringify(steps)).not.toMatch(/defaults|com\.apple\.iphonesimulator/);

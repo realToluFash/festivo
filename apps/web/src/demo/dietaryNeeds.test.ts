@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  type CourseLine,
-  type Need,
-  type Person,
-  DW,
-  counted,
-  needsOf,
-  suits,
-  warningsOf,
-} from './dietaryNeeds.ts';
+import type { NeedCourse, MenuNeed } from '@soirely/api-client';
+
+import { warnedCourses } from '../routes/app/events/dietaryNeeds.ts';
+import { type Person, counted, needsOf, suits } from './dietaryNeeds.ts';
 import {
   COMING,
   allSuitPeople,
@@ -56,11 +50,11 @@ function course(dishes: readonly EvDish[], more: Partial<EvCourse> = {}): EvCour
 
 const plate = (one: EvDish) => ({ dishId: one.id, variantId: null, optionIds: [] });
 
-const GLUTEN: Need = { kind: 'allergy', code: 'gluten' };
-const VEGETARIAN: Need = { kind: 'diet', code: 'vegetarian' };
+const GLUTEN: MenuNeed = { kind: 'allergen', code: 'gluten' };
+const VEGETARIAN: MenuNeed = { kind: 'diet', code: 'vegetarian' };
 
-const lineFor = (people: readonly Person[], courses: readonly EvCourse[]): CourseLine | null =>
-  needsOf(people, courses, 'en').rows[0]?.lines[0] ?? null;
+const lineFor = (people: readonly Person[], courses: readonly EvCourse[]): NeedCourse | null =>
+  needsOf(people, courses).rows[0]?.courses[0] ?? null;
 
 describe('who Dietary needs counts', () => {
   it('counts coming guests and their companions, never Not sure yet, not coming, no reply or a walk-in', () => {
@@ -74,43 +68,32 @@ describe('who Dietary needs counts', () => {
     ];
 
     expect(counted(people).map((one) => one.name)).toEqual(['A', 'B']);
-    expect(needsOf(people, [], 'en').rows[0]?.count).toBe(2);
+    expect(needsOf(people, []).rows[0]?.count).toBe(2);
   });
 
   it('counts the sample room as 48 coming', () => {
-    expect(needsOf(samplePeople(), [], 'en').coming).toBe(COMING);
-    expect(needsOf(otherPeople(), [], 'en').coming).toBe(COMING);
+    expect(needsOf(samplePeople(), []).coming).toBe(COMING);
+    expect(needsOf(otherPeople(), []).coming).toBe(COMING);
   });
 });
 
-describe('the order of needs', () => {
-  it('goes biggest first, allergies before diets at equal counts, then alphabetically', () => {
-    const rows = needsOf(samplePeople(), [], 'en').rows.map((row) => DW.need(row.count, row.words));
-
-    expect(rows).toEqual([
-      '6 vegetarian',
-      '3 gluten (coeliac)',
-      '2 milk',
-      '2 peanuts',
-      '2 vegan',
-      '1 sesame',
-      '1 kosher',
-    ]);
-  });
-
-  it('puts Other last, counting the needs written', () => {
-    const needs = needsOf(otherPeople(), [], 'en');
+describe('the needs counted', () => {
+  it('counts Other by the needs written, and names nobody without guests.manage', () => {
+    const needs = needsOf(otherPeople(), []);
 
     expect(needs.other?.count).toBe(3);
-    expect(DW.other(needs.other?.count ?? 0)).toBe('3 other needs');
-    expect(needs.other?.people).toEqual([
-      { name: 'Bola Ajayi', words: ['Cinnamon'] },
-      { name: 'Ngozi Eze', words: ['Kiwi', 'No mushrooms'] },
-    ]);
+    expect(needs.other?.people).toContainEqual({
+      name: 'Ngozi Eze',
+      words: ['Kiwi', 'No mushrooms'],
+    });
+
+    const unnamed = needsOf(otherPeople(), [], false);
+    expect(unnamed.other).toEqual({ count: 3, people: null });
+    expect(unnamed.rows.every((row) => row.names == null)).toBe(true);
   });
 
-  it('reads No dietary needs recorded with nobody counted having one', () => {
-    const needs = needsOf(noNeedsPeople(), dietaryCourses(), 'en');
+  it('has no row and no Other with nobody counted having one', () => {
+    const needs = needsOf(noNeedsPeople(), dietaryCourses());
 
     expect(needs.rows).toEqual([]);
     expect(needs.other).toBeNull();
@@ -157,8 +140,8 @@ describe('what suits', () => {
     });
 
     expect(lineFor([person('A', { allergies: ['gluten'] })], [course([jollof])])).toMatchObject({
-      kind: 'suits',
-      dishes: 2,
+      answer: 'choose',
+      suits: 2,
     });
   });
 
@@ -174,9 +157,7 @@ describe('what suits', () => {
     const one = course([rice]);
     const plain = { dishId: 'rice', variantId: 'a', optionIds: [] };
 
-    expect(lineFor([person('A', { diets: ['vegetarian'] })], [one])).toMatchObject({
-      kind: 'warn',
-    });
+    expect(lineFor([person('A', { diets: ['vegetarian'] })], [one])).toMatchObject({ suits: 0 });
     expect(suits(one, plain, VEGETARIAN)).toBe(false);
   });
 
@@ -186,46 +167,30 @@ describe('what suits', () => {
     expect(
       lineFor([person('A', { allergies: ['gluten'] })], [course([hidden, dish('ok')])]),
     ).toMatchObject({
-      kind: 'suits',
-      dishes: 1,
+      answer: 'choose',
+      suits: 1,
     });
   });
 });
 
-describe('course lines and warnings', () => {
-  it('warns on an allergy and on a diet, in the decided sentences', () => {
-    const courses = [course([dish('bread', { contains: ['gluten'] })], { name: 'Starters' })];
-
-    expect(lineFor([person('A', { allergies: ['gluten'] })], courses)).toMatchObject({
-      kind: 'warn',
-      words: 'Starters has nothing for 1 guest who can’t eat gluten.',
-    });
-    expect(
-      lineFor([person('A', { diets: ['vegan'] }), person('B', { diets: ['vegan'] })], courses),
-    ).toMatchObject({ kind: 'warn', words: 'Starters has nothing vegan for 2 guests.' });
-  });
-
-  it('still warns on a course guests may skip', () => {
+describe('course lines', () => {
+  it('has nothing on a course guests may skip, like any other', () => {
     const courses = [course([dish('bread', { contains: ['gluten'] })], { skip: true })];
 
-    expect(lineFor([person('A', { allergies: ['gluten'] })], courses)?.kind).toBe('warn');
+    expect(lineFor([person('A', { allergies: ['gluten'] })], courses)?.suits).toBe(0);
   });
 
   it('gives a course with no dishes no line', () => {
     expect(lineFor([person('A', { allergies: ['gluten'] })], [course([])])).toBeNull();
   });
 
-  it('says suits or does not suit on Everyone gets the same, and never counts it in the top line', () => {
+  it('weighs the one dish on Everyone gets the same, and never counts it in the top line', () => {
     const soup = dish('Pepper soup', { contains: ['fish'], diets: ['pescatarian'] });
     const same = [course([soup], { answer: 'same', name: 'Starter' })];
-    const needs = needsOf([person('A', { diets: ['vegetarian'] })], same, 'en');
+    const needs = needsOf([person('A', { diets: ['vegetarian'] })], same);
 
-    expect(needs.rows[0]?.lines[0]).toMatchObject({
-      kind: 'same',
-      words: 'Pepper soup does not suit',
-      suits: false,
-    });
-    expect(needs.warned).toEqual([]);
+    expect(needs.rows[0]?.courses[0]).toMatchObject({ dish: 'Pepper soup', suits: false });
+    expect(warnedCourses(needs)).toBe(0);
   });
 
   it('suits Everyone gets the same when one of its Everyone variants does', () => {
@@ -236,31 +201,14 @@ describe('course lines and warnings', () => {
 
     expect(
       lineFor([person('A', { diets: ['vegetarian'] })], [course([soup], { answer: 'same' })]),
-    ).toMatchObject({ kind: 'same', words: 'Pepper soup suits' });
+    ).toMatchObject({ answer: 'same', suits: true });
   });
 });
 
 describe('the sample states', () => {
-  it('warns on Main and Dessert, each course repeating its own warnings', () => {
-    const needs = needsOf(samplePeople(), dietaryCourses(), 'en');
-
-    expect(needs.warned).toEqual(['k2', 'k3']);
-    expect(DW.top(needs.warned.length)).toBe('2 courses have nothing for someone.');
-    expect(warningsOf(needs, 'k3')).toEqual([
-      'Dessert has nothing for 3 guests who can’t eat gluten.',
-      'Dessert has nothing for 2 guests who can’t eat milk.',
-    ]);
-    expect(warningsOf(needs, 'k2')).toEqual(['Main has nothing kosher for 1 guest.']);
-    expect(warningsOf(needs, 'k4')).toEqual([]);
-  });
-
-  it('says the top line in the singular with one course warned', () => {
-    const needs = needsOf(oneCoursePeople(), dietaryCourses(), 'en');
-
-    expect(DW.top(needs.warned.length)).toBe('1 course has nothing for someone.');
-  });
-
-  it('has no warning when all suit', () => {
-    expect(needsOf(allSuitPeople(), dietaryCourses(true), 'en').warned).toEqual([]);
+  it('warns on two courses, on one, and on none', () => {
+    expect(warnedCourses(needsOf(samplePeople(), dietaryCourses()))).toBe(2);
+    expect(warnedCourses(needsOf(oneCoursePeople(), dietaryCourses()))).toBe(1);
+    expect(warnedCourses(needsOf(allSuitPeople(), dietaryCourses(true)))).toBe(0);
   });
 });

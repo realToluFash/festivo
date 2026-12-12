@@ -332,11 +332,16 @@ describe('Move on the night (sc-3894)', () => {
   it('applies the move in one press, and Undo restores it', () => {
     const start = nightAt('move_moved');
     const moved = start.moved ?? [];
-    const after = pressUndoMove(start.night, 'hall', moved);
+    const before = nightAt('move_places').night.tracks;
+    const order = before[0]?.items.map((one) => one.id) ?? [];
+    const after = pressUndoMove(start.night, 'hall', moved, order);
+    const cakeAfterSpeeches = { kind: 'after', id: 'speeches', title: 'Speeches' } as const;
 
     expect(moved).toHaveLength(2);
     expect(after.said).toBe('Move undone. Every time is back as it was.');
-    expect(after.tracks).toEqual(nightAt('move_places').night.tracks);
-    expect(pressMove(after, 'hall', moved).tracks).toEqual(start.night.tracks);
+    expect(after.tracks).toEqual(before);
+    expect(pressMove(after, 'hall', moved, 'cake', cakeAfterSpeeches).tracks).toEqual(
+      start.night.tracks,
+    );
   });
 });
