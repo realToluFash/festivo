@@ -1,3 +1,4 @@
+import type { BeforeYouComeRow } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -441,7 +442,7 @@ describe('Automatic messages keeps the bell at the top right of the pane (sc-125
   });
 });
 
-const BEFORE = {
+const BEFORE: BeforeYouComeRow = {
   key: 'beforeYouCome',
   on: true,
   available: true,
@@ -452,7 +453,7 @@ const BEFORE = {
   waiting: 9,
 };
 
-function withBefore(before: Partial<typeof BEFORE> = {}, published = true) {
+function withBefore(before: Partial<BeforeYouComeRow> = {}, published = true) {
   return { published, rows: [ON, { ...BEFORE, ...before }] };
 }
 
