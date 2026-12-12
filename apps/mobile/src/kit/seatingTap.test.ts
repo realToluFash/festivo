@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { TARGET } from './seatingRoom.ts';
-import { afterPick, building, chairTarget, seatingOpening, tapOutcome } from './seatingTap.ts';
+import {
+  adding,
+  afterPick,
+  building,
+  chairTarget,
+  seatingOpening,
+  tapOutcome,
+} from './seatingTap.ts';
 
 const on = { editable: true, arrangeTab: true, floorPlan: true, picking: false };
 
@@ -15,6 +22,20 @@ describe('building the room by finger', () => {
     expect(building({ ...on, floorPlan: false })).toBe(false);
     expect(building({ ...on, arrangeTab: false })).toBe(false);
     expect(building({ ...on, picking: true })).toBe(false);
+  });
+});
+
+describe('the floating add bar', () => {
+  const shown = { manages: true, floorPlan: true, picking: false };
+
+  it('shows on the Floor plan with nobody picked, whichever tab is chosen', () => {
+    expect(adding(shown)).toBe(true);
+  });
+
+  it('hides without seating.manage, on Tables or List, and with a guest picked', () => {
+    expect(adding({ ...shown, manages: false })).toBe(false);
+    expect(adding({ ...shown, floorPlan: false })).toBe(false);
+    expect(adding({ ...shown, picking: true })).toBe(false);
   });
 });
 
