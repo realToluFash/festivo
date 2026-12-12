@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type RefObject, useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, G, Rect } from 'react-native-svg';
 
 import { RadioMark } from '../../components/RadioMark.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -9,6 +11,7 @@ import type { Action } from './SeatingActs.ts';
 import { CHAIR_R, chairPoints, turn } from './SeatingGeometry.ts';
 import { LW, type SavedLayout, byName, countsOf, labelOf, sizeOf } from './SeatingLayouts.ts';
 import { type Seating, hexOf } from './SeatingModel.ts';
+import { BackHead } from './SeatingPanel.tsx';
 import { Notice } from './SeatingParts.tsx';
 import { NO_SECTION_EDGE } from './SeatingSample.ts';
 import { W } from './SeatingWords.ts';
@@ -115,15 +118,18 @@ function LayoutCard({
   go,
   layout,
   red,
+  focus,
 }: {
   m: Seating;
   go: Go;
   layout: SavedLayout;
   red: boolean;
+  focus?: RefObject<ViewInstance | null> | undefined;
 }) {
   const on = m.layouts.chosen === layout.id;
   return (
     <Pressable
+      ref={focus}
       onPress={() => go({ type: 'chooseLayout', id: layout.id })}
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
@@ -172,13 +178,23 @@ function Head() {
 
 const close = (go: Go) => () => go({ type: 'closeLayouts' });
 
+/** Two to a row, the last alone on the left when the count is odd. */
+function pairs<T>(all: T[]): [T, T | null][] {
+  return all.flatMap((a, i): [T, T | null][] => (i % 2 === 0 ? [[a, all[i + 1] ?? null]] : []));
+}
+
 /** Start from a layout, in the panel beside the room on its side and under it upright (sc-158852). */
-export function LayoutsPanel({ m, go }: { m: Seating; go: Go }) {
+export function LayoutsPanel({ m, go, upright }: { m: Seating; go: Go; upright: boolean }) {
   const p = m.layouts;
+  const red = p.error === 'choose';
+  const first = useRef<ViewInstance>(null);
+  useEffect(() => {
+    if (red) moveScreenReaderFocus(first.current);
+  }, [red]);
   if (p.listed === 'failed')
     return (
       <>
-        <Head />
+        <BackHead title={LW.startFrom} line={LW.line} onClose={close(go)} />
         <Notice words={LW.failed} tone="red" />
         <Pill
           label={W.tryAgain}
@@ -187,7 +203,6 @@ export function LayoutsPanel({ m, go }: { m: Seating; go: Go }) {
           onPress={() => go({ type: 'layoutsRetry' })}
           testID="seating.layouts.retry"
         />
-        <Pill label={W.cancel} kind="secondary" height={tokens.sizeHit} onPress={close(go)} />
       </>
     );
   if (p.saved.length === 0)
@@ -211,7 +226,35 @@ export function LayoutsPanel({ m, go }: { m: Seating; go: Go }) {
         />
       </>
     );
-  const red = p.error === 'choose';
+  const sorted = byName(p.saved);
+  const card = (layout: SavedLayout) => (
+    <LayoutCard
+      key={layout.id}
+      m={m}
+      go={go}
+      layout={layout}
+      red={red}
+      focus={layout === sorted[0] ? first : undefined}
+    />
+  );
+  const use = (
+    <Pill
+      label={LW.use}
+      kind={m.offline ? 'off' : 'primary'}
+      height={tokens.sizeHit}
+      onPress={() => go({ type: 'useLayout' })}
+      testID="seating.layouts.use"
+    />
+  );
+  const cancel = (
+    <Pill
+      label={W.cancel}
+      kind="secondary"
+      height={tokens.sizeHit}
+      onPress={close(go)}
+      testID="seating.layouts.cancel"
+    />
+  );
   return (
     <>
       <Head />
@@ -219,27 +262,29 @@ export function LayoutsPanel({ m, go }: { m: Seating; go: Go }) {
       <Text size={14} weight="semibold" style={styles.secondary}>
         {LW.legend}
       </Text>
-      <View accessibilityRole="radiogroup" style={styles.cards}>
-        {byName(p.saved).map((layout) => (
-          <LayoutCard key={layout.id} m={m} go={go} layout={layout} red={red} />
-        ))}
+      <View accessibilityRole="radiogroup" style={styles.cards} testID="seating.layouts.cards">
+        {upright
+          ? pairs(sorted).map(([a, b]) => (
+              <View key={a.id} style={styles.pair}>
+                <View style={styles.half}>{card(a)}</View>
+                <View style={styles.half}>{b != null && card(b)}</View>
+              </View>
+            ))
+          : sorted.map(card)}
       </View>
       {red && <Notice words={LW.choose} tone="red" />}
       {p.error === 'notStarted' && <Notice words={LW.notStarted} tone="red" />}
-      <Pill
-        label={LW.use}
-        kind={m.offline ? 'off' : 'primary'}
-        height={tokens.sizeHit}
-        onPress={() => go({ type: 'useLayout' })}
-        testID="seating.layouts.use"
-      />
-      <Pill
-        label={W.cancel}
-        kind="secondary"
-        height={tokens.sizeHit}
-        onPress={close(go)}
-        testID="seating.layouts.cancel"
-      />
+      {upright ? (
+        <View style={styles.pair} testID="seating.layouts.buttons">
+          <View style={styles.half}>{cancel}</View>
+          <View style={styles.half}>{use}</View>
+        </View>
+      ) : (
+        <>
+          {use}
+          {cancel}
+        </>
+      )}
     </>
   );
 }
@@ -252,6 +297,8 @@ const styles = StyleSheet.create({
   title: { letterSpacing: 20 * -0.015, lineHeight: 24 },
   preview: { alignItems: 'center', gap: tokens.spaceSm },
   cards: { gap: tokens.spaceSm },
+  pair: { flexDirection: 'row', gap: tokens.spaceSm },
+  half: { flex: 1, minWidth: 0 },
   card: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',

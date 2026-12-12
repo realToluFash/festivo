@@ -711,11 +711,11 @@ function RoomArea({
   );
 }
 
-function PanelBody({ m, go }: { m: Seating; go: Go }) {
+function PanelBody({ m, go, upright }: { m: Seating; go: Go; upright: boolean }) {
   if (m.load === 'layouts')
     return (
       <View style={styles.panelGap}>
-        <LayoutsPanel m={m} go={go} />
+        <LayoutsPanel m={m} go={go} upright={upright} />
       </View>
     );
   if (m.load === 'loading')
@@ -928,7 +928,7 @@ export function SeatingTablet({
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
-  const panelBody = <PanelBody m={m} go={go} />;
+  const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} />;
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);

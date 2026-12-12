@@ -939,6 +939,8 @@ function phone(state: SeatingState, b: Seating): Seating {
     case 'layFromDrops':
     case 'layFromFeet':
     case 'layFromLong':
+    case 'layConflict':
+    case 'layUsed':
       return { ...b, load: 'noPlan' };
     case 'readOnly':
       return { ...b, readOnly: true };

@@ -134,5 +134,7 @@ describe('Start from a layout on the tablet (sc-158852)', () => {
   it('leaves the phone’s card as it is', () => {
     expect(startOf('layFromChosen', 'phone').load).toBe('noPlan');
     expect(startOf('layCard', 'phone').load).toBe('noPlan');
+    expect(startOf('layConflict', 'phone').load).toBe('noPlan');
+    expect(startOf('layUsed', 'phone').load).toBe('noPlan');
   });
 });
