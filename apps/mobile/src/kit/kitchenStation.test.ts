@@ -740,6 +740,27 @@ describe('the stations the screen shows and its title names (sc-36034)', () => {
     });
   });
 
+  it('take the screen’s move from stationsMoved alone, never from the station on screen', () => {
+    const view = readFileSync(
+      new URL('../components/station/KitchenStationView.tsx', import.meta.url),
+      'utf8',
+    );
+    const effect =
+      /useEffect\(\(\) => \{(?:(?!useEffect\()[\s\S])*?yours\.current = list\.allYours;[\s\S]*?\n {2}\}, \[[^\]]*\]\);/u.exec(
+        view,
+      )?.[0] ?? '';
+
+    expect(effect).toMatch(
+      /const to = stationsMoved\(was, list\);\s+if \(to == null\) return;\s+setStation\(to\.opens\);/u,
+    );
+    expect(effect.match(/setStation\([^;]*\);/gu)).toEqual([
+      'setStation(openingStation(list, picked));',
+      'setStation(to.opens);',
+    ]);
+    expect(effect).not.toMatch(/(?<![.'])\bstation\b(?!:)/u);
+    expect(effect).toContain('}, [loaded, picked, t]);');
+  });
+
   it('name the title, its spoken label and the title Back shows', () => {
     const view = readFileSync(
       new URL('../components/station/KitchenStationView.tsx', import.meta.url),
