@@ -123,7 +123,10 @@ Expo Go fetches the bundle from Metro and draws its own splash, so a bullet abou
 offline from first launch, or its own splash screen, needs the app itself.
 `node .qa/bin/qa-env.mjs release` builds a release APK of the QA worktree's commit, with the bundle and fonts inside, installs
 it fresh on the tester's phone emulator (`--tablet` for the other) and opens it, so that launch
-is its first. `--offline` turns airplane mode on, cuts the stack and waits until the emulator has no
+is its first. `--api30`, on `release` or `android`, takes the machine's Android 11 phone,
+`Soirely_QA_Phone_API30`, for that one run instead: the launch screen's compat splash runs only
+below Android 12. One per machine, so two testers do not boot it at once; `setup` makes it once
+`sdkmanager "system-images;android-30;google_apis;<abi>"` has installed its image. `--offline` turns airplane mode on, cuts the stack and waits until the emulator has no
 network before that launch. It records the launch's first 15 seconds under `.qa/release`, since
 the emulator has no window to watch the splash in. Run
 `checkout main` first for main. A QA worktree made before the command existed has an old
