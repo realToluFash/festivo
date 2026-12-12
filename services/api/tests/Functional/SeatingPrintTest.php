@@ -8,6 +8,7 @@ use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Seating\FeatureGeometry;
 use App\Domain\Seating\FloorGeometry;
 use App\Domain\Seating\Print\InstrumentSans;
+use App\Domain\Seating\Print\LineBreaks;
 use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Point;
@@ -73,6 +74,10 @@ final class SeatingPrintTest extends ApiTestCase
 
     /** The room's wall, 3 pt as the demo strokes it, drawn outside the room it walls. */
     private const float WALL_MM = 3 * 25.4 / 72;
+
+    private const string KOREAN_EVENT = '신랑과신부의결혼식에오신모든분을환영합니다함께축하해주세요서울한강공원야외정원에서열리는가을잔치입니다';
+
+    private const string LONG_EVENT = 'The wedding of Oluwaseun Adeyemi-Okonkwo and Chukwuemeka Fitzgerald-Nwachukwu with both families and friends at Lagos 26';
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -307,8 +312,8 @@ final class SeatingPrintTest extends ApiTestCase
     #[Test]
     #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', '', 'pt64'])]
     #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', '?paper=letter', 'pt64'])]
-    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '', 'pt64'])]
-    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '?paper=letter', 'pt64'])]
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '', 'long'])]
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '?paper=letter', 'long'])]
     #[TestWith(["The bride's university friends", '', 'long'])]
     #[TestWith(["The bride's university friends", '?paper=letter', 'long'])]
     #[TestWith(['新娘大学时代的同窗好友', '?paper=letter', null])]
@@ -324,32 +329,62 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['', 'pt64'])]
+    #[TestWith(['?paper=letter', 'pt56'])]
+    public function aKoreanNameAboveAMadeLineOfThreeLinesStepsDown(string $paper, string $class): void
+    {
+        self::assertSame(120, Str\length(self::LONG_EVENT));
+        $this->startPlan();
+        $this->rename($this->addTable(), '신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리');
+        $this->nameTheEvent(self::LONG_EVENT);
+
+        self::assertStringContainsString('<h1 class="' . $class . '">', $this->print('table-cards', $paper));
+    }
+
+    #[Test]
+    public function aKoreanEventNameIsMeasuredAtItsOwnWidthInTheMadeLine(): void
+    {
+        $this->startPlan();
+        $this->rename($this->addTable(), '신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리');
+        $this->nameTheEvent(self::KOREAN_EVENT);
+
+        self::assertStringContainsString('<h1 class="long">', $this->print('table-cards', '?paper=a4'));
+    }
+
+    #[Test]
     #[TestWith(["The bride's university friends", ''])]
     #[TestWith(["The bride's university friends", '?paper=letter'])]
     #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', ''])]
     #[TestWith(['新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌', '?paper=letter'])]
     #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', ''])]
     #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '?paper=letter'])]
-    public function theLongestNameATableMayHavePrintsWholeOnEachHalfClearOfTheFoldAndAboveTheMadeLine(string $name, string $paper): void
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '', self::LONG_EVENT, 3])]
+    #[TestWith(['신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리', '?paper=letter', self::LONG_EVENT, 3])]
+    public function theLongestNameATableMayHavePrintsWholeOnEachHalfClearOfTheFoldAndAboveTheMadeLine(string $name, string $paper, ?string $event = null, int $madeLines = 1): void
     {
         self::assertSame(SeatingTable::NAME_MAXIMUM, Str\length($name));
         $this->startPlan();
         $this->rename($this->addTable(), $name);
+        if (null !== $event) {
+            $this->nameTheEvent($event);
+        }
         self::service(ScriptedRenderMaker::class)->real();
 
         $pdf = $this->pdf('table-cards', $paper);
         $boxes = $this->pageWords($pdf)[0] ?? self::fail('no page');
         $height = Type\float()->coerce((Regex\first_match($this->print('table-cards', $paper), '~\.card \{[^}]*height: ([0-9.]+)mm~', Type\shape([1 => Type\string()], true)) ?? self::fail('no card height'))[1]);
         $fold = $height / 2 * 72 / 25.4;
-        $page = Iter\first(Vec\filter($boxes, static fn (array $word): bool => 'Page' === $word['text'])) ?? self::fail('no made line');
-        $made = Vec\filter($boxes, static fn (array $word): bool => Math\abs($word['yMin'] - $page['yMin']) < 2.0);
+        $made = Vec\filter($boxes, static fn (array $word): bool => $word['yMax'] - $word['yMin'] < 40.0 && 'Fold' !== $word['text']);
         $madeTop = Math\min(Vec\map($made, static fn (array $word): float => $word['yMin']));
         $words = Vec\filter($boxes, static fn (array $word): bool => 'Fold' !== $word['text'] && !Iter\contains($made, $word));
         $top = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] < 2 * $fold);
         $bottom = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] >= 2 * $fold);
         $what = '' === $paper ? 'A4' : 'Letter';
+        // pdftotext's box is Noto Sans CJK's whole 1.448 em line, 0.168 em of it under the letter's em.
+        $underEm = LineBreaks::eastAsian($name) ? 0.168 / 1.448 : 0.0;
 
         self::assertSame(1, $this->pages($pdf), $what . ': one card');
+        self::assertCount($madeLines, Dict\unique(Vec\map($made, static fn (array $word): float => Math\round($word['yMin']))), $what . ': the made line\'s lines');
         $this->assertPdfUa($pdf, $what);
         $letters = static fn (string $text): array => Vec\sort(Str\split(Str\replace($text, ' ', ''), ''));
         self::assertSame($letters($name), $letters(Str\join(Vec\map($top, static fn (array $word): string => $word['text']), '')), $what . ': every character on the top half');
@@ -360,7 +395,7 @@ final class SeatingPrintTest extends ApiTestCase
         }
         foreach ($bottom as $word) {
             self::assertGreaterThan($fold, $word['yMin'], $what . ': "' . $word['text'] . '" clear of the fold');
-            self::assertLessThan($madeTop, $word['yMax'], $what . ': "' . $word['text'] . '" above the made line');
+            self::assertLessThan($madeTop, $word['yMax'] - $underEm * ($word['yMax'] - $word['yMin']), $what . ': "' . $word['text'] . '" above the made line');
         }
         foreach ($words as $word) {
             self::assertGreaterThanOrEqual(0.0, $word['xMin'], $what . ': "' . $word['text'] . '" inside the left edge');
