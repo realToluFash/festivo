@@ -164,7 +164,10 @@ summary, posted together as a single review:
 sq lead review 61 --pass|--back --findings findings.md --summary summary.md --qa "…"
 ```
 
-Write the two files first, in a call of their own, and run `sq lead review` as a command by
+Write the two files first, with the Write tool, at the top of the worktree you are reviewing
+in, and delete them once the review is posted. The owner allowed this on 12 Dec 2026. Nowhere
+else: a write to the job's `tmp` folder or by a Bash heredoc is refused, and a refused review
+is a review nobody reads. Then run `sq lead review` as a command by
 itself: nothing before it, no `&&`, no pipe, no redirect. Your permission rules allow that
 command as it stands. Joined to anything else it goes to the permission classifier, which
 refuses about one review in ten. If it is refused all the same, run it once more as it is.
