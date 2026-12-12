@@ -592,6 +592,39 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
       expect(plan.people()).toEqual(['Kemi Adeyemi', 'Priya Shah', 'Ngozi Eze']);
     });
 
+    it('says one shown again by a listing after a lost connection has left, and then joined, when they leave and come back within 15 seconds', async () => {
+      const plan = wired();
+      plan.controller.start();
+      await plan.open([
+        subscription('u_kemi', 'Kemi Adeyemi'),
+        subscription('u_priya', 'Priya Shah'),
+      ]);
+
+      plan.controller.lost();
+      await plan.open([subscription('u_priya', 'Priya Shah')]);
+      const spoken = plan.state().spoken;
+
+      plan.line.listing = [
+        subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2'),
+        subscription('u_priya', 'Priya Shah'),
+      ];
+      plan.time.advance(BEAT_MS);
+      plan.controller.heard({ here: true, userId: 'u_kemi' });
+      await settle();
+      expect(plan.people()).toEqual(['Kemi Adeyemi', 'Priya Shah']);
+      expect(plan.state().spoken).toBe(spoken);
+
+      plan.time.advance(3_000);
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false, 'urn:kemi-2'));
+      plan.time.advance(LEAVING_HOLD_MS);
+      expect(plan.people()).toEqual(['Priya Shah']);
+      expect(plan.state().spoken).toBe('leftPlan Kemi Adeyemi');
+
+      plan.time.advance(1_000);
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-3'));
+      expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi');
+    });
+
     it('says one shown before a lost connection has joined once they return later than 15 seconds after the first listing', async () => {
       const plan = wired();
       plan.controller.start();

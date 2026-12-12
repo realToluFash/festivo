@@ -38,7 +38,7 @@ export interface PresenceState {
   heard: Record<string, number>;
   /** People the hub still lists but who have not been heard for {@link QUIET_MS}. */
   quiet: string[];
-  /** People shown when the connection was lost whom the first listing after it left out, until when their return is no arrival (sc-157931). */
+  /** People shown when the connection was lost whom the first listing after it left out, until when their return is no arrival; a later listing that shows them again ends it (sc-157931). */
   returning: Record<string, number>;
 }
 
@@ -91,10 +91,13 @@ export function listed(
   const heard = { ...state.heard };
   for (const tab of list) if (!quiet.includes(tab.userId)) heard[tab.userId] = now;
   const returning: Record<string, number> = {};
-  if (state.connection === 'lost')
+  if (state.connection === 'lost') {
     for (const userId of Object.values(state.tabs).map((tab) => tab.userId))
       if (present(state.tabs, state.quiet, userId) && hereNow(tabs, userId) == null)
         returning[userId] = now + QUIET_MS;
+  } else
+    for (const [userId, until] of Object.entries(state.returning))
+      if (hereNow(tabs, userId) == null) returning[userId] = until;
 
   return {
     ...state,
@@ -103,7 +106,7 @@ export function listed(
     quiet,
     heard,
     leaving,
-    returning: state.connection === 'lost' ? returning : state.returning,
+    returning,
     connection: 'open',
   };
 }
