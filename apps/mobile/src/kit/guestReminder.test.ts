@@ -130,4 +130,10 @@ describe('the way back from a reminder (sc-155983)', () => {
     expect(returnsTo(from, '2026-11-02T09:00:00Z')).toBeUndefined();
     expect(returnsTo({ ...from, since: 'all' }, 'all')).toBe('g_emeka');
   });
+
+  it('opens Guests on the guest again when the sidebar clears the bell’s look', () => {
+    expect(returnsTo({ guestId: 'g_emeka', since: '2026-11-02T09:00:00Z' }, undefined)).toBe(
+      'g_emeka',
+    );
+  });
 });

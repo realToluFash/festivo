@@ -51,10 +51,12 @@ export function stillFrom(was: RemindedFrom | null, open: string | null): Remind
   return was != null && was.guestId === open ? was : null;
 }
 
-/** The guest Guests opens on again, unless the bell has since opened it on who changed. */
+/** The guest Guests opens on again, unless the bell has since opened it on a different look at who changed. */
 export function returnsTo(
   from: RemindedFrom | null,
   since: string | undefined,
 ): string | undefined {
-  return from != null && from.since === since ? from.guestId : undefined;
+  if (from == null) return undefined;
+
+  return since != null && since !== from.since ? undefined : from.guestId;
 }
