@@ -15,6 +15,7 @@ use App\Entity\SeatingPlan;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\EntityTag;
@@ -33,7 +34,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 
-/** An organisation's saved rooms (sc-4718): seating.manage, across the organisation or on any one event, lists, renames and deletes them; on an event, it saves the plan's room as one and starts an empty plan from one. */
+/** An organisation's saved rooms (sc-4718): seating.manage, across the organisation or on any one event, lists, renames and deletes them; on an event, it saves the plan's room as one and starts an empty plan from one. From outside the organisation the library is not theirs: 403 on all five, even on an event they edit (Decided, 12 Dec). */
 final readonly class SeatingLayoutsController
 {
     public function __construct(
@@ -45,6 +46,7 @@ final readonly class SeatingLayoutsController
         private SeatingLayouts $seatingLayouts,
         private SeatingPlanEditor $seatingPlanEditor,
         private SeatingSerialiser $seatingSerialiser,
+        private MembershipDirectoryInterface $membershipDirectory,
     ) {
     }
 
@@ -63,7 +65,7 @@ final readonly class SeatingLayoutsController
     #[InEvent(Permission::SeatingManage)]
     public function save(Request $request, string $eventId): JsonResponse
     {
-        $event = $this->event($eventId);
+        $event = $this->memberEvent($eventId);
         $body = Input::body($request, Type\shape(['name' => Type\string()]));
         $plan = $this->seatingPlanRepository->findOneForEvent($event) ?? throw ApiException::notFound('seating.no_plan');
 
@@ -75,7 +77,7 @@ final readonly class SeatingLayoutsController
     #[InEvent(Permission::SeatingManage)]
     public function use(Request $request, string $eventId): JsonResponse
     {
-        $event = $this->event($eventId);
+        $event = $this->memberEvent($eventId);
         $body = Input::body($request, Type\shape(['layoutId' => Type\string()]));
         $layout = $this->layout($event->getOrganisation(), $body['layoutId']);
         $plan = $this->seatingPlanEditor->startFrom($event, $this->user(), Room::fromArray($layout->getRoom()));
@@ -133,9 +135,15 @@ final readonly class SeatingLayoutsController
         return $this->organisationRepository->find($id) ?? throw ApiException::notFound('access.not_found');
     }
 
-    private function event(string $id): Event
+    private function memberEvent(string $id): Event
     {
-        return $this->eventRepository->find($id) ?? throw ApiException::notFound('access.not_found');
+        $event = $this->eventRepository->find($id) ?? throw ApiException::notFound('access.not_found');
+
+        if (null === $this->membershipDirectory->grantsIn($this->user(), $event->getOrganisation()->getId())) {
+            throw ApiException::permissionRequired(Permission::SeatingManage);
+        }
+
+        return $event;
     }
 
     private function user(): User

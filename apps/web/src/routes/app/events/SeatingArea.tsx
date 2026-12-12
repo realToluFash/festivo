@@ -96,7 +96,7 @@ import {
   useHandOver,
 } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { canOn, useSession } from '../../../session.ts';
+import { canOn, outsideOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
 import {
   type Asking,
@@ -776,6 +776,8 @@ function Plan({
   const plan = seating.plan;
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
+  const fromOutside = outsideOn(useSession(), event.id) != null;
+  const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
   const [placeChoose, chooseBottom] = useChooseBottom();
   const empty =
@@ -2633,6 +2635,7 @@ function Plan({
     system,
     plan,
     readOnly,
+    layouts,
     send,
     newest: newestOf,
     place,
@@ -3268,7 +3271,7 @@ function Plan({
                 }}
               />
             )}
-            {!readOnly && (
+            {layouts && (
               <CardStep
                 label={t('seating.layouts.startFrom')}
                 onClick={() => {
@@ -4064,10 +4067,12 @@ function RoomHead({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
               label={t('seating.roomSettings')}
               onClick={() => ctx.open({ kind: 'room' })}
             />
-            <TextAction
-              label={t('seating.layouts.layouts')}
-              onClick={() => ctx.open({ kind: 'layouts' })}
-            />
+            {ctx.layouts && (
+              <TextAction
+                label={t('seating.layouts.layouts')}
+                onClick={() => ctx.open({ kind: 'layouts' })}
+              />
+            )}
           </span>
         )}
       </div>

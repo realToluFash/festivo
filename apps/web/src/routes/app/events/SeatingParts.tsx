@@ -60,6 +60,8 @@ export interface PlanApi {
   system: MeasurementSystem;
   plan: SeatingPlan | null;
   readOnly: boolean;
+  /** The organisation's layouts: seating.manage, and not from outside it (sc-4718). */
+  layouts: boolean;
   /** Sends one change once the ones before it have answered; a 412 reloads the plan and says who changed it first. Returns the field's refusal, if any. */
   send: (
     change: () => Promise<Seating | Placed>,

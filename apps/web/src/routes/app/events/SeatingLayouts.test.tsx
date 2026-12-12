@@ -96,7 +96,10 @@ const LAWN = {
   room: room(1600, 2000),
 };
 
-function signedIn(): void {
+const ELSEWHERE = membership({ id: 'org_2', name: 'Lagos Lights' });
+
+/** From outside, a member of another organisation who is Can edit on this event (sc-71). */
+function signedIn(fromOutside = false): void {
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -107,11 +110,25 @@ function signedIn(): void {
     userId: 'u_folake',
     needsOrganisation: false,
     hasPassword: true,
-    organisation: IRE,
-    organisations: [IRE],
+    organisation: fromOutside ? ELSEWHERE : IRE,
+    organisations: [fromOutside ? ELSEWHERE : IRE],
     organisationCountry: null,
     timezone: null,
     waitingFor: null,
+    outsideEvents: fromOutside
+      ? [
+          {
+            id: EVENT.id,
+            name: EVENT.name,
+            organisationName: 'Ìrè Events',
+            role: 'can_edit',
+            jobLabel: null,
+            startsAt: EVENT.startsAt,
+            endsAt: EVENT.endsAt,
+            timeZone: EVENT.timeZone,
+          },
+        ]
+      : [],
   };
 
   __setSessionState({ status: 'signedIn', session });
@@ -280,6 +297,15 @@ describe('Start from a layout (sc-4718)', () => {
     expect(screen.queryByRole('button', { name: 'Start the plan' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start from a layout' })).toBeNull();
   });
+
+  it('offers only Start the plan from outside the organisation, even to its editor', async () => {
+    signedIn(true);
+    const sent = await onSeating({ 'GET /api/events/ev_1/seating-plan': NO_PLAN });
+
+    expect(await screen.findByRole('button', { name: 'Start the plan' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Start from a layout' })).toBeNull();
+    expect(sent.some((one) => one.line.includes('seating-layouts'))).toBe(false);
+  });
 });
 
 describe('Layouts beside Room settings (sc-4718)', () => {
@@ -399,5 +425,13 @@ describe('Layouts beside Room settings (sc-4718)', () => {
     expect(await screen.findAllByText('Garden room · 18 m × 24 m')).not.toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Layouts' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Room settings' })).toBeNull();
+  });
+
+  it('is not shown from outside the organisation, beside Room settings as it was', async () => {
+    signedIn(true);
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': WITH_PLAN });
+
+    expect(await screen.findByRole('button', { name: 'Room settings' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Layouts' })).toBeNull();
   });
 });

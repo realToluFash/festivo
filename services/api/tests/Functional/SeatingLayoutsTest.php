@@ -11,6 +11,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\SeatingLayout;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
@@ -274,6 +275,35 @@ final class SeatingLayoutsTest extends ApiTestCase
     }
 
     #[Test]
+    public function fromOutsideNoLayoutIsReachedEvenOnAnEventTheyEdit(): void
+    {
+        $this->furnished($this->eventId);
+        $layout = Type\string()->coerce($this->save('Garden room')['id']);
+        $other = $this->newEvent($this->owner, $this->organisation);
+        $caterer = $this->account('bisi@lagoslights.example');
+
+        foreach ([$this->eventId, $other] as $event) {
+            $this->as($this->owner, 'POST', '/api/events/' . $event . '/people', ['address' => 'bisi@lagoslights.example', 'role' => 'can_edit']);
+            self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        foreach ([
+            ['GET', $this->layouts(), null],
+            ['POST', $this->saves($this->eventId), ['name' => 'Ballroom']],
+            ['POST', $this->plan($other) . '/from-layout', ['layoutId' => $layout]],
+            ['PATCH', $this->layout($layout), ['name' => 'Ballroom']],
+            ['DELETE', $this->layout($layout), null],
+        ] as [$method, $path, $body]) {
+            $refusal = $this->as($caterer, $method, $path, $body);
+            self::assertSame(403, $this->statusCode(), $method . ' ' . $path);
+            self::assertSame(ErrorCode::PermissionRequired->type(), $refusal['type'] ?? null, $method . ' ' . $path);
+        }
+
+        self::assertSame(['Garden room'], Vec\map($this->listed(), static fn (array $one): mixed => $one['name']));
+        self::assertNull($this->as($this->owner, 'GET', $this->plan($other))['seating']['plan'] ?? null);
+    }
+
+    #[Test]
     public function anotherOrganisationsLayoutIsNotFound(): void
     {
         $stranger = $this->account('stranger@else.where');
@@ -406,8 +436,8 @@ final class SeatingLayoutsTest extends ApiTestCase
         $body = $this->as($by, 'POST', '/api/orgs/' . $organisation->getId()->toRfc4122() . '/events', [
             'name' => 'Owambe',
             'type' => 'wedding',
-            'startsAt' => '2026-11-14T16:00',
-            'endsAt' => '2026-11-15T02:00',
+            'startsAt' => '2030-11-14T16:00',
+            'endsAt' => '2030-11-15T02:00',
         ]);
         self::assertSame(201, $this->statusCode());
 
