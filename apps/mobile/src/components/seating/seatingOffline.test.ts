@@ -7,6 +7,7 @@ const screen = readFileSync(join('src', 'components', 'EventScreen.tsx'), 'utf8'
 const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
 const panel = readFileSync(join('src', 'components', 'seating', 'SeatingArrangePanel.tsx'), 'utf8');
 const tablet = readFileSync(join('src', 'components', 'seating', 'SeatingTablet.tsx'), 'utf8');
+const sheets = readFileSync(join('src', 'components', 'seating', 'SeatingSheets.tsx'), 'utf8');
 
 describe('Seating offline (sc-5034, qa6’s #149554)', () => {
   it('draws only its own notice: the app-wide band does not show over it', () => {
@@ -35,5 +36,13 @@ describe('Seating offline (sc-5034, qa6’s #149554)', () => {
     expect(tablet).toContain('{adds && (');
     expect(tablet).toContain('<AddTools arrange={arrange} system={system} off={!builds} />');
     expect(tablet).toContain('onPress={off ? undefined : onPress}');
+  });
+
+  it('says why a table’s sheet is off under its title, in place of the pick line (ux’s #159651)', () => {
+    expect(seating).toMatch(/readOnly=\{!editable\}\s+offline=\{offline\}/u);
+    expect(sheets).toMatch(
+      /<SheetTitle words=\{name\} onClose=\{onClose\} \/>\s+\{offline && <OfflineNote \/>\}/u,
+    );
+    expect(sheets).toContain('{party != null && !offline && (');
   });
 });

@@ -52,6 +52,7 @@ export function PlaceSheet({
   chair,
   refused,
   readOnly,
+  offline,
   onChair,
   onAct,
   onClose,
@@ -64,6 +65,7 @@ export function PlaceSheet({
   /** Under the chosen chair: why Mark unusable was refused. */
   refused: string | null;
   readOnly: boolean;
+  offline: boolean;
   onChair: (seat: number | null) => void;
   onAct: (act: ChairAct, seat: number) => void;
   onClose: () => void;
@@ -74,6 +76,7 @@ export function PlaceSheet({
   return (
     <SheetScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle words={name} onClose={onClose} />
+      {offline && <OfflineNote />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {t('seating.tableLine', {
           shape: kindWords(t, row),
@@ -82,7 +85,7 @@ export function PlaceSheet({
           seats: row.seats,
         })}
       </Text>
-      {party != null && (
+      {party != null && !offline && (
         <NoteLine
           words={
             party.companions.length === 0
