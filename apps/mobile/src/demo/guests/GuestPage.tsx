@@ -40,7 +40,7 @@ import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
 import { MarkSlot } from '../../components/ReplyMark.tsx';
 import { type WhatsAppRow, whatsAppRowOf } from './WhatsAppConsent.ts';
-import { ReceiptRows } from './ReplyReceiptRows.tsx';
+import { receiptItems } from './ReplyReceiptRows.tsx';
 import { receiptShown, receiptWaitingLine } from './ReplyReceipt.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 
@@ -221,15 +221,23 @@ export function GuestPage({
       {replied && (
         <View>
           <BlockHead title={W.reply} />
-          <Row
-            title={word}
-            line={detail ?? undefined}
-            lead={<MarkSlot kind={kind} />}
-            testID="guest.reply"
+          <RowList
+            items={[
+              {
+                key: 'reply',
+                inset: 40,
+                row: (
+                  <Row
+                    title={word}
+                    line={detail ?? undefined}
+                    lead={<MarkSlot kind={kind} />}
+                    testID="guest.reply"
+                  />
+                ),
+              },
+              ...(receipt.receipts != null ? receiptItems(receipt.receipts, g.receiptLang) : []),
+            ]}
           />
-          {receipt.receipts != null && (
-            <ReceiptRows receipts={receipt.receipts} lang={g.receiptLang} />
-          )}
           {receipt.due != null && (
             <DemoOnly title={receiptWaitingLine(receipt.due)}>{null}</DemoOnly>
           )}
