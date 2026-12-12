@@ -17,6 +17,7 @@ use App\Domain\Guest\GuestRules;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
+use App\Domain\Guest\Nigeria\CountOnLargeAdd;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -63,6 +64,7 @@ final readonly class GuestImporter
         private AfterResponse $afterResponse,
         private GuestImports $guestImports,
         private BulkInserter $bulkInserter,
+        private CountOnLargeAdd $countOnLargeAdd,
     ) {
     }
 
@@ -75,7 +77,8 @@ final readonly class GuestImporter
      */
     public function import(Event $event, array $rows, array $counts, User $by, IdempotencyKey $sent): array
     {
-        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent): array {
+        $nigerianMobiles = 0;
+        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent, &$nigerianMobiles): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
             $listed = $this->guestRepository->findContactsOnList($event);
@@ -168,6 +171,9 @@ final readonly class GuestImporter
                 )) + Math\sum(Vec\values($companionsAdded)),
             );
 
+            $nigerianMobiles =
+                Iter\count(Vec\filter($creating, static fn (ImportedRow $row): bool => CountOnLargeAdd::isNigerian($row->guest->mobile)))
+                + Iter\count(Vec\filter($updates, static fn (array $update): bool => null === $update[1]->getMobile() && CountOnLargeAdd::isNigerian($update[0]->guest->mobile)));
             $updated = Iter\count(Vec\filter($updates, fn (array $update): bool => $this->update(
                 $update[1],
                 $update[0]->guest,
@@ -219,6 +225,7 @@ final readonly class GuestImporter
         });
 
         $this->afterResponse->defer(fn () => $this->publish($event->getId()));
+        $this->countOnLargeAdd->added($nigerianMobiles);
 
         return $done;
     }
