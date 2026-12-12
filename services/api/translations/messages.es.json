@@ -786,6 +786,7 @@
     "their_data.contact_required": "Introduzca su correo electrónico o su número de móvil.",
     "their_data.contact_invalid": "Introduzca un correo electrónico, o un número de móvil con su prefijo de país.",
     "their_data.covered_records_changed": "Los registros que abarca han cambiado. Revíselos y vuelva a pedirlo.",
+    "terms.not_accepted": "No se ha creado nada. Al crear su organización acepta las Condiciones de Soirely; revíselas y vuelva a intentarlo.",
     "their_data.guest_erased": "Los datos de este invitado se han borrado, así que ya no se puede cambiar nada.",
     "their_data.export_used": "Esta descarga ya se ha usado o ha caducado.",
     "guest.erased_name": "Invitado borrado",

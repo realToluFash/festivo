@@ -1243,7 +1243,8 @@
   "termsAtFounding": {
     "named": "Ao criar <name>{{organisation}}</name>, aceita os <terms>Termos</terms> da Soirely para esta organização, incluindo o respetivo acordo de tratamento de dados.",
     "yours": "Ao criar a sua organização, aceita os <terms>Termos</terms> da Soirely para ela, incluindo o respetivo acordo de tratamento de dados.",
-    "newTab": "(abre num novo separador)"
+    "newTab": "(abre num novo separador)",
+    "refused": "Nada foi criado. Ao criar a sua organização, aceita os Termos da Soirely; reveja-os e volte a tentar."
   },
   "roles": {
     "owner": "Proprietário",

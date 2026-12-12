@@ -712,6 +712,55 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
       expect(JSON.parse(String(sent?.body))).toMatchObject({ termsAccepted: '2027-01-15' });
     });
 
+    it('founds nothing on a press for older Terms, then shows the line and founds on the next press for the Terms the refusal named (sc-158263)', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
+      let presses = 0;
+      const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+
+        if (path === '/api/terms') return json({}, 500);
+        if (init?.method === 'POST' && path === '/api/orgs')
+          return ++presses === 1
+            ? json(
+                {
+                  type: 'https://soirely.com/errors/terms_not_accepted',
+                  title: 'The Terms in force were not accepted.',
+                  status: 409,
+                  termsInForce: '2027-01-15',
+                },
+                409,
+              )
+            : json({ organisation: membership({ id: 'org_9', name: 'Lagos Supper Club' }) }, 201);
+
+        return path === '/api/join-offers'
+          ? json({ domain: null, offers: [], request: null, managed: null }, 200)
+          : json({ invitations: [] }, 200);
+      });
+      inOne();
+      await openCreate();
+      toReady('Lagos Supper Club');
+      expect(within(walk()).queryByText(/you accept Soirely’s/)).toBeNull();
+      fireEvent.click(within(walk()).getByRole('button', { name: 'Create organisation' }));
+
+      const told = await within(walk()).findByText(
+        'Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again.',
+      );
+      const line = within(walk()).getByText(/you accept Soirely’s/);
+      expect(told.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const create = within(walk()).getByRole('button', { name: 'Create organisation' });
+      expect(line.nextElementSibling?.contains(create)).toBe(true);
+      expect(within(walk()).queryByText(/did not work/)).toBeNull();
+
+      fireEvent.click(create);
+
+      expect(await screen.findByText('Now working in Lagos Supper Club.')).toBeDefined();
+      const posts = fetch.mock.calls.filter(([, made]) => made?.method === 'POST');
+      expect(posts.map(([, made]) => JSON.parse(String(made?.body)).termsAccepted)).toEqual([
+        null,
+        '2027-01-15',
+      ]);
+    });
+
     it('shows the line on Ready alone', async () => {
       published(() => json({}, 500));
       inOne();

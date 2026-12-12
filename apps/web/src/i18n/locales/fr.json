@@ -1243,7 +1243,8 @@
   "termsAtFounding": {
     "named": "En créant <name>{{organisation}}</name>, vous acceptez les <terms>Conditions</terms> de Soirely pour cette organisation, y compris l’accord de traitement des données.",
     "yours": "En créant votre organisation, vous acceptez les <terms>Conditions</terms> de Soirely pour elle, y compris l’accord de traitement des données.",
-    "newTab": "(s’ouvre dans un nouvel onglet)"
+    "newTab": "(s’ouvre dans un nouvel onglet)",
+    "refused": "Rien n’a été créé. Créer votre organisation vaut acceptation des Conditions de Soirely : relisez-les, puis réessayez."
   },
   "roles": {
     "owner": "Propriétaire",

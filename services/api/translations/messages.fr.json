@@ -786,6 +786,7 @@
     "their_data.contact_required": "Saisissez son adresse e-mail ou son numéro de portable.",
     "their_data.contact_invalid": "Saisissez une adresse e-mail, ou un numéro de portable avec son indicatif pays.",
     "their_data.covered_records_changed": "Les fiches concernées ont changé. Vérifiez-les, puis refaites votre demande.",
+    "terms.not_accepted": "Rien n’a été créé. Créer votre organisation vaut acceptation des Conditions de Soirely : relisez-les, puis réessayez.",
     "their_data.guest_erased": "Les données de cet invité ont été effacées : plus rien ne peut y être modifié.",
     "their_data.export_used": "Ce téléchargement a déjà servi ou a expiré.",
     "guest.erased_name": "Invité effacé",

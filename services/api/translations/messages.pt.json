@@ -786,6 +786,7 @@
     "their_data.contact_required": "Introduza o endereço de e-mail ou o número de telemóvel.",
     "their_data.contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país.",
     "their_data.covered_records_changed": "Os registos abrangidos mudaram. Verifique-os e volte a pedir.",
+    "terms.not_accepted": "Nada foi criado. Ao criar a sua organização, aceita os Termos da Soirely; reveja-os e volte a tentar.",
     "their_data.guest_erased": "Os dados deste convidado foram apagados, por isso já nada pode ser alterado.",
     "their_data.export_used": "Esta transferência já foi usada ou expirou.",
     "guest.erased_name": "Convidado apagado",

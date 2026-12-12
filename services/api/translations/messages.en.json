@@ -789,6 +789,7 @@
     "their_data.contact_required": "Enter their email address or mobile number.",
     "their_data.contact_invalid": "Enter an email address, or a mobile number with its country code.",
     "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
+    "terms.not_accepted": "Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again.",
     "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
     "their_data.export_used": "This download has been used or has expired.",
     "guest.erased_name": "Erased guest",
