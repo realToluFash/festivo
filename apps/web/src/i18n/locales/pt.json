@@ -6858,6 +6858,8 @@
       "same": "por isso o total não muda",
       "up": "por isso o valor confirmado subiu {{amount}}",
       "down": "por isso o valor confirmado desceu {{amount}}",
+      "upperUp": "so the settled total is the same and the upper figure went up by {{amount}}",
+      "upperDown": "so the settled total is the same and the upper figure went down by {{amount}}",
       "added": "Custo {{name}} adicionado noutro separador, {{change}}.",
       "addedNoPrice": "Custo {{name}} adicionado sem preço noutro separador, {{change}}.",
       "putBack": "Custo {{name}} reposto noutro separador, {{change}}.",

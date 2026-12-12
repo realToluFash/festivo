@@ -146,6 +146,20 @@ describe('the live line (sc-93, Decided 7 Dec 2026): the web’s sentence, namin
     );
   });
 
+  it('names the upper figure when only it moved, up and down, and never by £0 (sc-160227)', () => {
+    const invited = budget({ potential: '9736.00' });
+
+    expect(liveWords(t, budget(), invited, 'en-GB')).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went up by £80.',
+    );
+    expect(liveWords(t, invited, budget(), 'en-GB')).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went down by £80.',
+    );
+    expect(liveWords(t, budget(), budget({ potential: '9656.40' }), 'en-GB')).toBe(
+      'The guest counts changed, so the total is the same.',
+    );
+  });
+
   it('says nothing for a payment marked paid elsewhere, which only washes', () => {
     const was = figures();
     const now = figures({ paid: '840.00', due: [] });
