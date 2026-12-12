@@ -13,6 +13,7 @@ from soirely_queue import sessions, store, terminals
 from tests.test_runner import FakePlatform
 
 NOW = 1_000_000
+READ_SECONDS = 60
 SESSION = "ab12cd34-0000-4000-8000-000000000000"
 
 
@@ -27,16 +28,20 @@ class Pty(unittest.TestCase):
         return terminal
 
     def read_until(self, terminal, text, after=0):
-        seen, end = "", time.monotonic() + 10
-        while text not in seen and time.monotonic() < end:
+        seen, ended, end = "", False, time.monotonic() + READ_SECONDS
+        while text not in seen:
+            if ended or time.monotonic() >= end:
+                why = "the command ended" if ended else f"{READ_SECONDS} seconds passed"
+                self.fail(f"{why} without {text!r}: read up to byte {after}, "
+                          f"the last of it {seen[-80:]!r}")
             answer = terminal.read(after, hold=1)
-            seen, after = seen + said(answer), answer["next"]
+            seen, after, ended = seen + said(answer), answer["next"], answer["ended"]
         return seen, after
 
     def test_what_is_typed_reaches_the_command_and_what_it_writes_is_read_once(self):
         terminal = self.open("sh", "-c", "read line; echo got:$line; sleep 30")
         terminal.write("hello\r")
-        seen, after = self.read_until(terminal, "got:hello")
+        seen, after = self.read_until(terminal, "got:hello\r\n")
         self.assertIn("got:hello", seen)
         again = terminal.read(after, hold=0)
         self.assertEqual((said(again), again["ended"]), ("", False))
@@ -50,13 +55,12 @@ class Pty(unittest.TestCase):
 
     def test_a_command_that_ends_says_so_and_closing_hangs_up_one_that_has_not(self):
         done = self.open("sh", "-c", "echo bye")
-        seen, after = self.read_until(done, "bye")
+        seen, after = self.read_until(done, "bye\r\n")
         self.assertTrue(done.read(after, hold=5)["ended"])
         waiting = self.open("sleep", "60")
         waiting.close()
         self.assertTrue(waiting.ended)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(waiting.pid, 0)
+        self.assertLess(waiting.process.wait(READ_SECONDS), 0, "ended by a signal")
 
     def test_only_the_last_of_a_long_output_is_kept_and_a_late_read_starts_there(self):
         terminal = self.open("sh", "-c", "head -c 700000 /dev/zero | tr '\\0' x; echo; echo end")
