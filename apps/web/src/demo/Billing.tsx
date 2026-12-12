@@ -44,6 +44,8 @@ import {
   ledgerLines,
 } from './credits.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { MessageRates } from './MessageRates.tsx';
+import { ORG_COUNTRY, RATES_WORDS, TODAY } from './messageRates.ts';
 import { OfflineBox } from './DemoOffline.tsx';
 import { aStateOf } from './planBillingA.ts';
 import { planChangeOf, startsOnEnterprise } from './planChange.ts';
@@ -74,6 +76,7 @@ interface Start {
   method: Method;
   refused: boolean;
   offline: boolean;
+  rates: boolean;
 }
 
 const FIRST: Pack = PACKS[0] as Pack;
@@ -111,11 +114,14 @@ function startOf(state: BillingState, now: number): Start {
     method: methodFor(state),
     refused: false,
     offline: false,
+    rates: false,
   };
 
   switch (state) {
     case 'packs':
       return { ...base, packsOpen: true };
+    case 'packs_rates':
+      return { ...base, packsOpen: true, rates: true };
     case 'checkout_open':
       return { ...base, packsOpen: true, hosted: { kind: 'pack', pack: FIRST } };
     case 'buying':
@@ -238,6 +244,8 @@ function BillingPage({
   const [said, setSaid] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [dropped, setDropped] = useState<string | null>(null);
+  const [rates, setRates] = useState(start.rates);
+  const ratesButton = useRef<HTMLButtonElement>(null);
   const nextId = useRef(3);
   const live = useRef({ waits, balance });
   const addCredits = useRef<HTMLButtonElement>(null);
@@ -495,7 +503,19 @@ function BillingPage({
                             </li>
                           ))}
                         </ul>
-                        <p className="bl-note">{W.packsNote}</p>
+                        <div className="mr-on-card">
+                          <p className="bl-note mr-note">
+                            {W.packsNote} {RATES_WORDS.en.packsCountry}
+                          </p>
+                          <button
+                            ref={ratesButton}
+                            type="button"
+                            className="desk-text"
+                            onClick={() => setRates(true)}
+                          >
+                            {RATES_WORDS.en.open}
+                          </button>
+                        </div>
                       </div>
                     </>
                   )}
@@ -533,6 +553,24 @@ function BillingPage({
           </div>
         )}
       </div>
+
+      {rates && (
+        <MessageRates
+          start={{
+            world: TODAY,
+            country: ORG_COUNTRY,
+            load: 'loaded',
+            typed: null,
+            focus: 'picker',
+          }}
+          lang={lang}
+          locale={locale}
+          onClose={() => {
+            setRates(false);
+            focusLater(() => ratesButton.current);
+          }}
+        />
+      )}
 
       {hosted != null && (
         <Dialog

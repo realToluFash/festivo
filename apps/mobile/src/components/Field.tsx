@@ -50,25 +50,20 @@ import {
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
+import { fieldChecked, fieldTyped, useFocusedFieldWatch } from './focusedField.ts';
 import { blurOnPurpose, raiseKeysOn } from './keyboardWatch.ts';
 import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
-import {
-  arrivedFocusStep,
-  holdsMountFocus,
-  mountedKeys,
-  openedFocus,
-  WindowArriving,
-} from './openedFocus.ts';
+import { NEW_FIELD_BOUND_MS } from './openedFocus.ts';
 import { bothRefs, useFocusOnAnswer } from './Screen.tsx';
-import { moveScreenReaderFocus, useScreenReader } from './screenReaderFocus.ts';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
 import { drawnScale, grownIn } from './grownField.ts';
 import { FIELD_BOX, FIELD_BOX_LIT } from './fieldBox.ts';
+import { useOpenedFocus } from './useOpenedFocus.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -396,9 +391,6 @@ export function focusBeside(field: RefObject<TextInputInstance | null>): void {
   input.focus();
 }
 
-/** Android binds the keyboard to a field only after the field's first layout, and shows no keys for a field focused before that. */
-const NEW_FIELD_BOUND_MS = 150;
-
 /** To a field drawn in this commit, with the keyboard and the screen reader on it. Returns what cancels the moves still to come. */
 export function focusNewField(input: TextInputInstance | null): () => void {
   if (input == null) return () => {};
@@ -412,69 +404,6 @@ export function focusNewField(input: TextInputInstance | null): () => void {
   }, NEW_FIELD_BOUND_MS);
 
   return () => clearTimeout(bound);
-}
-
-/** A field that opens focused in a sliding Android window takes its focus once the window has arrived, not at mount, and held there for a few seconds, sent again whenever Android says the field does not have it (sc-91027). One that opens focused in an Android window that does not slide in, as on a tablet, is focused with its keys once, shortly after mount (sc-92467). Spread `autoFocus` and `onPressIn` after the field's own props; `focused` is the field's own focus, from its focus and blur events. */
-export function useOpenedFocus(
-  autoFocus: boolean | undefined,
-  focused: boolean,
-): {
-  input: RefObject<TextInputInstance | null>;
-  autoFocus: boolean | undefined;
-  onPressIn: () => void;
-} {
-  const input = useRef<TextInputInstance>(null);
-  const arrival = useContext(WindowArriving);
-  const [opened] = useState(() => openedFocus(autoFocus, arrival));
-  const [ticks, setTicks] = useState(0);
-  const readerOn = useScreenReader();
-
-  useEffect(() => {
-    const field = input.current;
-    const step = arrivedFocusStep({
-      opened,
-      arrival,
-      focused,
-      heldElsewhere: !focused && focusedField() != null,
-      readerOn,
-      ticks,
-    });
-    if (step === 'wait' || step === 'done' || field == null) return undefined;
-    // TextInput's focus() skips a field JS already counts as focused, which a lost focus leaves it doing.
-    if (step === 'focus') raiseKeysOn(field);
-    const next = setTimeout(() => setTicks((count) => count + 1), NEW_FIELD_BOUND_MS);
-
-    return () => clearTimeout(next);
-  }, [opened, arrival, focused, readerOn, ticks]);
-
-  const [held] = useState(() => holdsMountFocus(Platform.OS, opened, autoFocus, readerOn));
-  const [keysStep] = useState(() => mountedKeys(held));
-  const [keyTicks, setKeyTicks] = useState(0);
-  const touched = useRef(false);
-
-  useEffect(() => {
-    const field = input.current;
-    if (field == null) return undefined;
-    const step = keysStep({
-      heldElsewhere: !focused && focusedField() != null,
-      readerOn,
-      touched: touched.current,
-      ticks: keyTicks,
-    });
-    if (step === 'raise') raiseKeysOn(field);
-    if (step === 'wait' || step === 'done') return undefined;
-    const next = setTimeout(() => setKeyTicks((count) => count + 1), NEW_FIELD_BOUND_MS);
-
-    return () => clearTimeout(next);
-  }, [keysStep, focused, readerOn, keyTicks]);
-
-  return {
-    input,
-    autoFocus: opened === 'arrived' || held ? false : autoFocus,
-    onPressIn: () => {
-      touched.current = true;
-    },
-  };
 }
 
 /** At a submit the client checks passed: keys hidden over a focused field stay hidden while it runs and after it. */
