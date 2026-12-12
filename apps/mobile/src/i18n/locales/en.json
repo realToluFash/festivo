@@ -851,6 +851,7 @@
     "promoteConfirm": "Make it primary",
     "promoteKeep": "Keep {{old}}",
     "promoting": "Making it primary…",
+    "adding": "Adding…",
     "removeTitle": "Remove this address?",
     "removeTitlePhone": "Remove this number?",
     "removeBody": "Soirely stops sending anything to it. You can add it again later, with a new code.",

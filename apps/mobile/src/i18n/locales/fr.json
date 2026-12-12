@@ -875,6 +875,7 @@
     "promoteConfirm": "La définir comme principale",
     "promoteKeep": "Garder {{old}}",
     "promoting": "Changement en cours…",
+    "adding": "Adding…",
     "removeTitle": "Retirer cette adresse ?",
     "removeTitlePhone": "Retirer ce numéro ?",
     "removeBody": "Soirely ne lui enverra plus rien. Vous pourrez l’ajouter plus tard, avec un nouveau code.",
