@@ -3701,7 +3701,7 @@ const NOT_CANCELLED_KEY = {
   went: 'eventMessages.notCancelledWent',
 } as const;
 
-/** A Cancel that did not stop it (sc-134174), under the countdown and above who it reached. Its words are set after it shows, so each change and each failed Cancel is said once. */
+/** A Cancel that did not stop it (sc-134174), under the countdown and above who it reached. Its words are set after it shows, so each change and each failed Cancel is said once; where its place differs once the message is sent, its key keeps it one live region (sc-151896). */
 function NotCancelledLine({ missed }: { missed: Missed | null }) {
   const { t } = useTranslation();
   const words = missed == null ? '' : t(NOT_CANCELLED_KEY[missed.line]);
@@ -3793,7 +3793,7 @@ function Said({
           <span className="mg-bit">{whenWords(message.sentAt, held.timeZone)}</span>
         </p>
         {countdown}
-        <NotCancelledLine missed={missed} />
+        <NotCancelledLine key="notCancelled" missed={missed} />
       </li>
     );
 
@@ -3822,7 +3822,7 @@ function Said({
           </p>
         )}
         {message.sending && <SendingReceipt message={message} onWho={onWho} />}
-        <NotCancelledLine missed={missed} />
+        <NotCancelledLine key="notCancelled" missed={missed} />
         {!message.sending && (
           <div className="mg-receipt">
             <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
