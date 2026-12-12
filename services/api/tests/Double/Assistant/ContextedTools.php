@@ -22,7 +22,7 @@ final readonly class ContextedTools
     }
 
     /** @return array<string, string> */
-    #[ToolContext(AssistantContext::Organiser)]
+    #[ToolContext(AssistantContext::Seating)]
     #[AssistantTool(name: 'test_in_own_context', description: 'Reads nothing, in its own context and its class’s.', access: ToolAccess::Read, permission: Permission::EventsRead)]
     public function inOwnContext(): array
     {

@@ -422,10 +422,12 @@ permit = [
 # change goes to the audit trail and out on the plan's topic. A duplicated event
 # copies its plan through this scope (EventDuplicator). Share by adds its milestone to
 # the event's timeline (sc-4022). It reads the headcount's Coming for the room in
-# numbers (sc-103); Budget reads those numbers.
+# numbers (sc-103); Budget reads those numbers. Its assistant resources and its seat
+# proposal are declared and loaded through the assistant's (sc-3993).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Seating\\"
 permit = [
+    "@layer:ai",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
