@@ -182,7 +182,6 @@ export function moveRequest(
   };
 }
 
-/** Where the item stands among the items on its track that start with it, counted from 0: what Undo after a delete sends, so it comes back there. */
 export function placeAmongTies(items: readonly ScheduleItem[], id: string): number {
   const track = moveTrack(items, id);
   const start = wallOfZoned(track.find((one) => one.id === id)?.startsAt ?? '');
