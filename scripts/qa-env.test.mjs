@@ -36,6 +36,8 @@ import {
   answers,
   emulatorJournalArgs,
   emulatorUnitGone,
+  waitForEmulatorStop,
+  clearEmulatorUnit,
   waitForBoot,
   bootTries,
   maestroDriverEnv,
@@ -6674,5 +6676,63 @@ describe('staleLogs', () => {
     expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
       'build-0123456789ab.log',
     ]);
+  });
+});
+
+describe('an emulator unit that will not stop (sc-69546)', () => {
+  it('stops the unit once the emulator is still up after 15 seconds', async () => {
+    const stopUnit = vi.fn();
+    let seconds = 0;
+    const stopped = await waitForEmulatorStop({
+      online: () => seconds <= 15,
+      stopping: () => false,
+      stopUnit,
+      wait: async () => {
+        seconds++;
+      },
+    });
+    expect(stopped).toBe(true);
+    expect(stopUnit).toHaveBeenCalledTimes(1);
+    expect(seconds).toBe(16);
+  });
+
+  it('leaves the unit alone when the emulator stops on its own', async () => {
+    const stopUnit = vi.fn();
+    const stopped = await waitForEmulatorStop({
+      online: () => false,
+      stopping: () => false,
+      stopUnit,
+      wait: async () => {},
+    });
+    expect(stopped).toBe(true);
+    expect(stopUnit).not.toHaveBeenCalled();
+  });
+
+  it('gives up after a minute', async () => {
+    expect(
+      await waitForEmulatorStop({
+        online: () => true,
+        stopping: () => false,
+        stopUnit: () => {},
+        wait: async () => {},
+      }),
+    ).toBe(false);
+  });
+
+  it('stops a leftover unit before systemd-run, and resets it when failed', () => {
+    const stop = vi.fn();
+    const reset = vi.fn();
+    clearEmulatorUnit('u', { state: () => 'active', stop, reset });
+    expect(stop).toHaveBeenCalledWith('u');
+    expect(reset).not.toHaveBeenCalled();
+    clearEmulatorUnit('u', { state: () => 'failed', stop, reset });
+    expect(reset).toHaveBeenCalledWith('u');
+  });
+
+  it('does nothing when no unit is left', () => {
+    const stop = vi.fn();
+    clearEmulatorUnit('u', { state: () => 'inactive', stop, reset: stop });
+    clearEmulatorUnit('u', { state: () => '', stop, reset: stop });
+    expect(stop).not.toHaveBeenCalled();
   });
 });
