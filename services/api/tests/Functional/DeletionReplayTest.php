@@ -16,6 +16,7 @@ use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\KitchenCopy;
 use App\Entity\MealAnswer;
 use App\Entity\MenuCourse;
 use App\Entity\Organisation;
@@ -268,6 +269,31 @@ final class DeletionReplayTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCompanionGoneAgainLeavesTheRestoredKitchenCopiesToo(): void
+    {
+        $guest = $this->guest('Adaeze', ['Obi', 'Nneka']);
+        [$obi, $nneka] = $this->companionsOf($guest);
+        $person = static fn (string $id, string $name): array => ['id' => $id, 'name' => $name, 'allergens' => ['sesame']];
+        $line = static fn (?string $id, ?string $name): array => ['kind' => 'allergyNew', 'code' => 'sesame', 'guest' => $id, 'who' => $name, 'count' => 1];
+        $given = ['coming' => 3, 'allergic' => [$person($guest, 'Adaeze'), $person($obi, 'Obi'), $person($nneka, 'Nneka')], 'changes' => ['since' => self::AT, 'lines' => [$line($obi, 'Obi'), $line($nneka, 'Nneka')]]];
+        $copy = new KitchenCopy(self::em()->find(Event::class, $this->event) ?? self::fail('no event'), new DateTimeImmutable(self::AT), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user'), true, $given);
+        self::em()->persist($copy);
+        self::em()->flush();
+        $backup = $this->backUp($obi);
+        $left = [...$given, 'allergic' => [$person($guest, 'Adaeze'), $person($nneka, 'Nneka')], 'changes' => ['since' => self::AT, 'lines' => [$line(null, null), $line($nneka, 'Nneka')]]];
+
+        $this->edit($guest, [['id' => $nneka, 'fullName' => 'Nneka']]);
+        self::assertEquals($left, $this->sheetOf($copy));
+        $this->bringPersonBack($backup);
+        $this->db()->executeStatement('UPDATE kitchen_copies SET sheet = :sheet WHERE id = :id', ['sheet' => Json\encode($given), 'id' => $copy->getId()->toRfc4122()]);
+
+        $this->replay();
+
+        self::assertSame(0, $this->rows('guests', $obi));
+        self::assertEquals($left, $this->sheetOf($copy));
+    }
+
+    #[Test]
     public function aCompanionRemovedBeforeTheirGuestWasTakenOffTheListIsStillGoneAgain(): void
     {
         $guest = $this->guest('Adaeze', ['Obi', 'Nneka']);
@@ -429,6 +455,11 @@ final class DeletionReplayTest extends ApiTestCase
     private function removed(string $at): int
     {
         return Type\int()->coerce($this->db()->fetchOne('SELECT COUNT(*) FROM guests WHERE event_id = :id AND removed_at = :at', ['id' => $this->event, 'at' => $at]));
+    }
+
+    private function sheetOf(KitchenCopy $copy): mixed
+    {
+        return Json\decode(Type\string()->coerce($this->db()->fetchOne('SELECT sheet::text FROM kitchen_copies WHERE id = :id', ['id' => $copy->getId()->toRfc4122()])));
     }
 
     /** @param list<string> $companions */

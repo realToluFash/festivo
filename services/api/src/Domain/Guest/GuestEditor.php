@@ -20,6 +20,7 @@ use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
 use App\Locale\NameNormaliser;
 use App\Repository\GuestRepository;
+use App\Repository\KitchenCopyRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
@@ -44,6 +45,7 @@ final readonly class GuestEditor
         private GuestGroupEditor $guestGroupEditor,
         private HardLimitsInterface $hardLimits,
         private DeletionRecorder $deletionRecorder,
+        private KitchenCopyRepository $kitchenCopyRepository,
         private ClockInterface $clock,
     ) {
     }
@@ -101,6 +103,7 @@ final readonly class GuestEditor
 
             if ([] !== $removed) {
                 $this->deletionRecorder->deleted(RecordedDeletionKind::Companion, Vec\map($removed, static fn (Guest $companion): Uuid => $companion->getId()), $this->clock->now(), $by->getId());
+                $this->kitchenCopyRepository->forget($event, Vec\map($removed, static fn (Guest $companion): string => $companion->getId()->toRfc4122()));
             }
 
             if (null !== $new->needs) {
