@@ -4,7 +4,7 @@ import {
   type GuestMessageCheck,
   type GuestMessagePreview,
 } from '@soirely/api-client';
-import { invitationLine, numberFormat } from '@soirely/domain';
+import { invitationLine, invitationWords, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,12 +14,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
-import {
-  INVITE_CHANNELS,
-  type InviteStep,
-  type Unreachable,
-  invitationWords,
-} from './messagesInvite.ts';
+import { INVITE_CHANNELS, type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
