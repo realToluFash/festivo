@@ -6167,6 +6167,8 @@
       "same": "por isso o total não muda",
       "up": "por isso o valor confirmado subiu {{amount}}",
       "down": "por isso o valor confirmado desceu {{amount}}",
+      "upperUp": "por isso o valor confirmado não muda e o segundo valor subiu {{amount}}",
+      "upperDown": "por isso o valor confirmado não muda e o segundo valor desceu {{amount}}",
       "added": "Custo {{name}} adicionado, {{change}}.",
       "addedNoPrice": "Custo {{name}} adicionado sem preço, {{change}}.",
       "putBack": "Custo {{name}} reposto, {{change}}.",

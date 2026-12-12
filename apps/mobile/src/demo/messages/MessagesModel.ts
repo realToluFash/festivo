@@ -2225,6 +2225,15 @@ export function rowDay(date: string, time: string, locale = 'en-US'): string {
     : wallDate(date, locale, { month: 'short', day: 'numeric' });
 }
 
+/** sc-160355: a New message's row has no time while it is still being written; the countdown is the first step with one. */
+export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string {
+  if (draft?.outcome === 'nobody' && draft.at != null) return rowDay(draft.at.date, '', locale);
+  if (draft?.caught === true) return rowDay(STOP_AT.date, '', locale);
+  if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
+    return '';
+  return draft.time || NOW;
+}
+
 export function justNow(locale = 'en-US'): string {
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(0, 'second');
 }

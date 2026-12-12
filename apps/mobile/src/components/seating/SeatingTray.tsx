@@ -21,7 +21,7 @@ import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { CountBadge } from './SeatingMarks.tsx';
 import { Text } from '../Text.tsx';
 
-/** Without a seat on a phone: shut, one row naming its parties; open, the switch, search, group chips and a row per party (sc-4016). */
+/** Without a seat (sc-4016): on a phone shut, one row naming its parties; open, the switch while anyone undecided is without a seat, search, group chips and a row per party. Empty, it says why, and the no-match line shows only when a search or group hides everyone (sc-5033, 12 Dec 2026). */
 export function SeatingTray({
   plan,
   open,
@@ -55,19 +55,47 @@ export function SeatingTray({
         });
   const listed = parties.filter((party) => filter.unsure || party.lead.reply === 'coming');
   const shown = shownParties(parties, filter);
-  const nothing = count === 0 && undecided === 0;
+  const empty = count === 0 && !(filter.unsure && undecided > 0);
+  const unsureSwitch = undecided > 0 && (
+    <View style={styles.switchRow}>
+      <Text size={14.5} weight="semibold" style={styles.grow}>
+        {t('seating.showUnsure')}
+      </Text>
+      <OnOffSwitch
+        on={filter.unsure}
+        words={{ on: t('seating.on'), off: t('seating.off') }}
+        label={t('seating.showUnsure')}
+        onChange={(unsure) => onFilter({ ...filter, unsure })}
+        testID="seating.unsure"
+      />
+    </View>
+  );
+  const head = (n: number) =>
+    fixed ? (
+      <View style={styles.head} testID="seating.trayHead">
+        <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
+          {t('seating.withoutSeat')}
+        </Text>
+        <Text size={18} weight="bold" style={styles.figures}>
+          {String(n)}
+        </Text>
+      </View>
+    ) : (
+      <Text size={17} weight="bold" accessibilityRole="header" style={styles.figures}>
+        {t('seating.listTab', { word: t('seating.withoutSeat'), n })}
+      </Text>
+    );
 
-  if (nothing)
+  if (empty)
     return (
       <View style={styles.gap} testID="seating.tray">
-        <Text size={17} weight="bold" accessibilityRole="header">
-          {t('seating.listTab', { word: t('seating.withoutSeat'), n: 0 })}
-        </Text>
-        <Text size={15} weight="medium" style={styles.secondary}>
+        {unsureSwitch}
+        {head(0)}
+        <Text size={13} weight="medium" style={[styles.secondary, styles.small]}>
           {t(
-            plan.guests.every((guest) => guest.seat == null)
-              ? 'seating.nobodyComing'
-              : 'seating.everyoneSeated',
+            plan.guests.some((guest) => guest.reply === 'coming')
+              ? 'seating.everyoneSeated'
+              : 'seating.nobodyComing',
           )}
         </Text>
       </View>
@@ -75,7 +103,7 @@ export function SeatingTray({
 
   const heading = `${t('seating.withoutSeat')}, ${t('seating.trayCount', { n: count })}`;
 
-  if (!open)
+  if (!open && count > 0)
     return (
       <View style={styles.gap} testID="seating.tray">
         <Row
@@ -93,26 +121,13 @@ export function SeatingTray({
 
   return (
     <View style={styles.gap} testID="seating.tray">
-      <View style={styles.switchRow}>
-        <Text size={14.5} weight="semibold" style={styles.grow}>
-          {t('seating.showUnsure')}
-        </Text>
-        <OnOffSwitch
-          on={filter.unsure}
-          words={{ on: t('seating.on'), off: t('seating.off') }}
-          label={t('seating.showUnsure')}
-          onChange={(unsure) => onFilter({ ...filter, unsure })}
-          testID="seating.unsure"
-        />
-      </View>
-      {fixed ? (
-        <Text size={17} weight="bold" accessibilityRole="header" style={styles.figures}>
-          {t('seating.listTab', { word: t('seating.withoutSeat'), n: count })}
-        </Text>
+      {unsureSwitch}
+      {fixed || count === 0 ? (
+        head(count)
       ) : (
         <Pressable
           onPress={() => onOpen(false)}
-          style={styles.head}
+          style={styles.foldHead}
           accessibilityRole="button"
           accessibilityLabel={heading}
           accessibilityState={{ expanded: true }}
@@ -238,7 +253,14 @@ const styles = StyleSheet.create({
   gap: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
+  small: { lineHeight: 13 * 1.4 },
   head: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
+  foldHead: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
     alignItems: 'center',
