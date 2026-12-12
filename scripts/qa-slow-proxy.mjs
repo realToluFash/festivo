@@ -19,7 +19,8 @@ export function drops(method, url, pattern) {
 export function holdMode(text) {
   if (text === 'off') return { off: true };
   const status = /^status:(\d{3})$/.exec(text);
-  if (status) return { status: Number(status[1]) };
+  if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
+    return { status: Number(status[1]) };
   const delay = /^delay:(\d+)$/.exec(text);
   if (delay) return { delay: Number(delay[1]) };
   return undefined;

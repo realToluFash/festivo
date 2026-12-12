@@ -100,6 +100,8 @@ describe('the modes a running proxy accepts', () => {
     expect(holdMode('delay:15000')).toEqual({ delay: 15000 });
     expect(holdMode('delay:soon')).toBeUndefined();
     expect(holdMode('status:5')).toBeUndefined();
+    expect(holdMode('status:099')).toBeUndefined();
+    expect(holdMode('status:600')).toBeUndefined();
   });
 });
 

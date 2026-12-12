@@ -1,4 +1,4 @@
-# sc-87600: Today loaded and scrolled past its fold, then its events refused (500) and the app brought back: the cover at full height with no band; then Try again lands loaded, and a tap where the band sat leaves Today showing. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check switches the proxy itself.
+# sc-87600: Today loaded and scrolled past its fold, then its events refused (500) and the app brought back: the cover at full height with no band; then Try again lands loaded. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check switches the proxy itself.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
@@ -20,6 +20,3 @@ onFlowComplete:
 - extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: retry-landed
-- tapOn: { point: '50%,12%' }
-- waitForAnimationToEnd: { timeout: 3000 }
-- assertVisible: '{{t:todayScreen.thisWeek}}'

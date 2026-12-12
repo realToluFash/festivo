@@ -1,4 +1,4 @@
-# sc-87600: Today failed (the proxy refuses the events with 500): Search, the bell, Events and Today's own tab, Try again failing then succeeding, then a pick in the switcher with the 500 on. Needs ${ORG} and ${OTHER_ORG} (ids of two organisations the signed-in user belongs to, the second not the one Today opens on), Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check switches the proxy itself.
+# sc-87600: Today failed (the proxy refuses the events with 500): Search, the bell, Events and Today's own tab, Try again failing then succeeding, then a pick in the switcher with the 500 on. Needs ${ORG} (id of an organisation the signed-in user belongs to, not the one Today opens on) and ${OTHER_ORG} (id of a different one from ${ORG}, the one Today opens on will do, with an event this week), ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}; the check switches the proxy itself.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
