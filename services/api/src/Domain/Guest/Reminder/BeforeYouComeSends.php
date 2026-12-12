@@ -6,10 +6,13 @@ namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Entity\Event;
+use App\Enum\DeliveryNotSentReason;
+use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
@@ -65,8 +68,24 @@ final readonly class BeforeYouComeSends
             'channels' => Vec\sort(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['channel'])))),
             'sentAt' => new DateTimeImmutable(Type\string()->coerce($sentAt))->format(DateTimeInterface::ATOM),
             'reached' => GuestMessageSerialiser::reached($deliveries),
+            'noEmail' => self::noEmail($deliveries),
             'deliveries' => $deliveries,
             'sending' => GuestMessageSerialiser::sending($deliveries),
         ];
+    }
+
+    /**
+     * The guests it reached by nothing because they have no email address and no text went to them: its summary's "{count} with no email address".
+     *
+     * @param list<array<string, mixed>> $deliveries
+     */
+    private static function noEmail(array $deliveries): int
+    {
+        $byGuest = Dict\group_by($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']));
+
+        return Iter\count(Vec\filter(Vec\values($byGuest), static fn (array $theirs): bool => Iter\all(
+            $theirs,
+            static fn (array $delivery): bool => NotificationChannel::Email->value === $delivery['channel'] && DeliveryNotSentReason::NoAddress->value === $delivery['reason'],
+        )));
     }
 }

@@ -155,6 +155,8 @@ export interface AutomaticSendRow {
 
 export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries'> {
   deliveries: GuestMessageDelivery[];
+  /** Before you come's guests it reached by nothing for want of an email address (sc-4329). */
+  noEmail?: number;
 }
 
 /** All messages: the host's own, and each day's automatic send beside them. */

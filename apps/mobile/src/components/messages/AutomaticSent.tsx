@@ -130,7 +130,10 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
-  const sum = t('eventMessages.reached', { count: send.reached, total: of });
+  const sum = [
+    t('eventMessages.reached', { count: send.reached, total: of }),
+    ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
+  ].join(' · ');
   const count = numberFormat(currentLocale());
 
   return (

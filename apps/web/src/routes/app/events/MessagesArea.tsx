@@ -4453,7 +4453,10 @@ function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone:
   return (
     <>
       <h3 className="mg-reached-sum">
-        {t('eventMessages.reached', { count: send.reached, total: of })}
+        {[
+          t('eventMessages.reached', { count: send.reached, total: of }),
+          ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
+        ].join(' · ')}
       </h3>
       <ReachBar
         parts={legendOrder(groups).map(({ group, guests }) => ({

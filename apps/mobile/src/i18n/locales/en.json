@@ -5338,6 +5338,8 @@
     "toAudience": "To {{audience}}",
     "sending": "Sending…",
     "reached": "Reached {{count, number}} of {{total, number}}",
+    "withNoEmail_one": "{{count, number}} with no email address",
+    "withNoEmail_other": "{{count, number}} with no email address",
     "queued_one": "Message queued. Sending to {{count, number}} person now.",
     "queued_other": "Message queued. Sending to {{count, number}} people now.",
     "to": "To",
