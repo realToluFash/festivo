@@ -279,7 +279,8 @@ The record of deletions and erasures is kept in the private bucket, outside the 
 holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
 does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
 covers, and `app:prune-deletion-records` discards it then, every night. One under
-`guest-erasures/` is kept 36 days, and goes when a restore next replays the record. It covers:
+`guest-erasures/` is kept 40 days too, and `app:prune-erasure-records` discards it, every
+night. It covers:
 
 | What                                                               | Under             | Step 4 replays it with      |
 | ------------------------------------------------------------------ | ----------------- | --------------------------- |
