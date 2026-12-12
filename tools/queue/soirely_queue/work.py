@@ -448,8 +448,9 @@ def review_items(stories, prs):
         for pr in open_prs:
             design = design_pr(pr)
             # A story is In Review from the moment its pull request opens. The lead reads
-            # only a green head; red checks wake the builder.
-            if pr["checks"] != "green":
+            # only a green head that merges; red checks and a conflict wake the builder,
+            # and a conflict keeps the checks of the head it had before main moved.
+            if pr["checks"] != "green" or pr.get("mergeable") == "conflicting":
                 continue
             verdict = latest_verdict(pr)
             sha = pr["head_sha"]
