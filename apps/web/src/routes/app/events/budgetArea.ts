@@ -27,6 +27,20 @@ export function budgetWords(t: TFunction): Translate {
   return (key: string, values: Record<string, string | number> = {}) => t(`budget.${key}`, values);
 }
 
+/** The card's figure and the sentence under it, both from the figures as printed: one figure says replies do not change it, two say which end is which (sc-149071). */
+export function cardFigure(
+  t: TFunction,
+  budget: Pick<EventBudget, 'confirmed' | 'potential' | 'currency'>,
+  locale: string,
+): { figure: string; line: string } {
+  const low = wholeMoney(budget.confirmed, budget.currency, locale);
+  const high = wholeMoney(budget.potential, budget.currency, locale);
+
+  return low === high
+    ? { figure: low, line: t('payers.fixedShare') }
+    : { figure: t('budget.range', { low, high }), line: t('budget.rangeLine') };
+}
+
 export function currencySign(currency: string, locale: string): string {
   return (
     numberFormat(locale, { style: 'currency', currency })
