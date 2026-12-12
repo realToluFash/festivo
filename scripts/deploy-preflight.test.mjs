@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -283,8 +284,8 @@ describe('the pre-flight', () => {
     ];
     const live = {
       PADDLE_API_BASE: 'https://api.paddle.com',
-      PADDLE_API_KEY: 'live-key',
-      PADDLE_WEBHOOK_SECRET: 'live-secret',
+      PADDLE_API_KEY: randomUUID(),
+      PADDLE_WEBHOOK_SECRET: randomUUID(),
       PADDLE_CLIENT_TOKEN: 'live_token',
     };
     const env = (values) =>
@@ -334,7 +335,10 @@ describe('the pre-flight', () => {
 
     it('refuses one set key with the other three empty', () => {
       const lines = preflight(
-        env({ ...Object.fromEntries(paddleKeys.map((key) => [key, ''])), PADDLE_API_KEY: 'k' }),
+        env({
+          ...Object.fromEntries(paddleKeys.map((key) => [key, ''])),
+          PADDLE_API_KEY: randomUUID(),
+        }),
       );
       expect(fails(lines)).toEqual([expect.stringContaining('billing is half set')]);
     });
