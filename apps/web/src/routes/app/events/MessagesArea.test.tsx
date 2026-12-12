@@ -2161,6 +2161,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
   const QUEUED_1 = 'Message queued. Sending to 1 person now.';
   const QUEUED_3 = 'Message queued. Sending to 3 people now.';
   const QUEUED = /^Message queued\./u;
+  const REACHED = /^Reached /u;
 
   /** Every line the page's status region says from here on, in order. */
   function hearing(): string[] {
@@ -2234,8 +2235,101 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
     await waitFor(() => expect(queuedLine()).toBeNull(), { timeout: 4_000 });
     expect(screen.getByText('Reached 1 of 1')).toBeTruthy();
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([QUEUED_1]);
+    await waitFor(
+      () => expect(heard.filter((words) => REACHED.test(words))).toEqual(['Reached 1 of 1']),
+      {
+        timeout: 4_000,
+      },
+    );
+    expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([
+      QUEUED_1,
+      'Reached 1 of 1',
+    ]);
   });
+
+  it('keeps the conversation’s stream from announcing what is added to it or changed in it', async () => {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const stream = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+
+    expect(stream.getAttribute('aria-live')).toBe('off');
+    expect(
+      stream.querySelector(
+        '[aria-live]:not([aria-live="off"]), [role="status"]:not(.mg-not-cancelled), [role="alert"]',
+      ),
+    ).toBeNull();
+  });
+
+  it('says who it reached once when a message that went on sending reads as sent, and no count so far', async () => {
+    const heard = hearing();
+    const sendsAt = new Date(Date.now() + 1_500).toISOString();
+    const at = Date.parse(sendsAt);
+    const delivered = (count: number) =>
+      SENT.deliveries.slice(0, count).map((one) => ({ ...one, state: 'delivered' }));
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      follows: 'm_1',
+      people: 1,
+      sendsAt,
+      countdownShownAt: new Date(at - 10_000).toISOString(),
+    };
+    let posted = false;
+    const now = () =>
+      Date.now() < at
+        ? { ...FOLLOW, state: 'countdown', reached: 0, deliveries: [] }
+        : Date.now() < at + 1_500
+          ? { ...FOLLOW, state: 'sent', sending: true, reached: 0, deliveries: [] }
+          : { ...FOLLOW, state: 'sent', sending: false, reached: 1, deliveries: delivered(1) };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: posted ? now() : null }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () => {
+        posted = true;
+
+        return json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202);
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 1 person',
+      }),
+    );
+
+    await waitFor(() => expect(heard.filter((words) => QUEUED.test(words))).toEqual([QUEUED_1]), {
+      timeout: 4_000,
+    });
+    expect(heard.filter((words) => REACHED.test(words))).toEqual([]);
+    await waitFor(
+      () => expect(heard.filter((words) => REACHED.test(words))).toEqual(['Reached 1 of 1']),
+      {
+        timeout: 6_000,
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(heard.filter((words) => REACHED.test(words))).toEqual(['Reached 1 of 1']);
+    expect(heard.filter((words) => /so far/u.test(words))).toEqual([]);
+  }, 15_000);
 
   it('says it once for a follow-up under a sent message, counting the people it goes to', async () => {
     const heard = hearing();
@@ -2340,7 +2434,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
       await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
       await new Promise((resolve) => setTimeout(resolve, 400));
-      expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+      expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([]);
       expect(queuedLine()).toBeNull();
     },
   );
@@ -2379,7 +2473,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
     await screen.findByRole('button', { name: 'Send now' });
     await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+    expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([]);
     expect(queuedLine()).toBeNull();
   });
 
@@ -2395,7 +2489,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
     await screen.findByRole('button', { name: /Who it reached/ });
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+    expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([]);
     expect(queuedLine()).toBeNull();
   });
 
@@ -2430,7 +2524,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     await waitFor(() => expect(document.querySelector('.mg-sending')?.textContent).toBe(stream));
     expect(queuedLine()?.textContent).toBe(QUEUED_1);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+    expect(heard.filter((words) => QUEUED.test(words) || /so far/u.test(words))).toEqual([]);
   });
 });
 
