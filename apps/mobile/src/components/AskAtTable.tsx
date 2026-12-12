@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
     backgroundColor: tokens.colorBrokenTint,
   },
-  choices: { gap: tokens.spaceSm },
+  choices: { alignSelf: 'stretch', gap: tokens.spaceSm },
   choice: {
     flexDirection: 'row',
     alignItems: 'center',

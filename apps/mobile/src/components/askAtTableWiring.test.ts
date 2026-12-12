@@ -31,3 +31,10 @@ describe('a guest’s choices to a screen reader (sc-59426)', () => {
     );
   });
 });
+
+describe('a guest’s choices fill their seat (sc-59426)', () => {
+  it('stretches the group, whatever the block around it aligns its children to', () => {
+    expect(block(ask, 'AskChoices')).toContain('style={styles.choices}');
+    expect(ask).toMatch(/\n {2}choices: \{[^}]*alignSelf: 'stretch'/u);
+  });
+});
