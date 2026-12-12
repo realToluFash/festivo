@@ -82,7 +82,7 @@
   border-top: 1px solid var(--stEdge);
 }
 
-.lay-row > .st-row-words {
+.lay-row > .lay-row-words {
   flex: 1 1 140px;
 }
 
@@ -168,7 +168,7 @@
   font: 500 15px/1.45 var(--fontFamily);
 }
 
-.st-no-plan .desk-step + .desk-step {
+.lay-no-plan .desk-step + .desk-step {
   margin-top: var(--spaceSm);
 }
 

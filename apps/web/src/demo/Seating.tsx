@@ -2220,7 +2220,7 @@ function Seating({
   else if (room == null && ui.panel?.kind !== 'start' && ui.panel?.kind !== 'fromLayout')
     main = (
       <div className="st-main is-none">
-        <div className="st-no-plan">
+        <div className="st-no-plan lay-no-plan">
           <section className="desk-card st-plan-card">
             <span className={`st-card-mesh today-cover is-${event.mesh}`} aria-hidden="true" />
             <span className="st-card-scrim" aria-hidden="true" />

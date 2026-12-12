@@ -98,7 +98,7 @@ export function LayoutPicture({
 
 function Words({ layout, units, id }: { layout: Layout; units: Units; id?: string }) {
   return (
-    <span className="st-row-words">
+    <span className="st-row-words lay-row-words">
       <span className="st-row-name" id={id == null ? undefined : `${id}-name`}>
         {layout.name}
       </span>
