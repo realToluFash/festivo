@@ -13,6 +13,7 @@ import {
 import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
+import { STOPPED_GROUP, STOPPED_SEND_STATES, isStoppedState } from './sendingStopped.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
 import {
   AUTO_STATE_WHAT,
@@ -299,6 +300,7 @@ export const MESSAGE_STATES = [
   ...SLOW_ANSWER_STATES,
   ...NOT_CANCELLED_STATES,
   ...BEFORE_SENT_STATES,
+  ...STOPPED_SEND_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -349,7 +351,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isBellState(one.key) &&
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
-        !isNotCancelledState(one.key),
+        !isNotCancelledState(one.key) &&
+        !isStoppedState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -437,6 +440,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Before you come, sent: who it reached (sc-4329)',
     states: BEFORE_SENT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: STOPPED_GROUP,
+    states: STOPPED_SEND_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3371,6 +3381,8 @@ export function seedOf(state: MessagesState | null): Inbox {
       return { ...base, balance: 2, heldTooLong: true, pane: open('lucia') };
     case 'to':
     case 'write':
+    case 'messagesStopped':
+    case 'stoppedAtSend':
       return compose(base, COMING, 'write');
     case 'preview':
       return compose(base, COMING, 'preview');
@@ -3606,7 +3618,7 @@ export function seedOf(state: MessagesState | null): Inbox {
 
       if (tap != null) return tapSeed(base, tap);
 
-      const invite = inviteSeedOf(state);
+      const invite = inviteSeedOf(state === 'inviteStopped' ? 'inviteWrite' : state);
 
       if (invite?.kind === 'draft') {
         const seeded: Inbox = {

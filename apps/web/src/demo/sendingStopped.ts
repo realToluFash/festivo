@@ -21,48 +21,27 @@ const { filled } = demoWords(HW);
 
 export const STOPPED_GROUP = 'Messages stopped by Soirely (sc-156159)';
 
-export const STOPPED_STATES = [
+export const STOPPED_SEND_STATES = [
   { key: 'messagesStopped', name: 'A message to guests: the notice, and Send refused' },
   { key: 'stoppedAtSend', name: 'Stopped while the check was open: refused at Send to' },
+  { key: 'inviteStopped', name: 'Invitations: the notice, and Send refused' },
+] as const;
+
+export const STOPPED_REACHED_STATES = [
   {
     key: 'stoppedCaught',
     name: 'Who it reached: texts the stop cancelled, and the row of a scheduled message it caught',
   },
   { key: 'stoppedWhole', name: 'A scheduled message the stop cancelled, opened' },
-  { key: 'inviteStopped', name: 'Invitations: the notice, and Send refused' },
 ] as const;
+
+export const STOPPED_STATES = [...STOPPED_SEND_STATES, ...STOPPED_REACHED_STATES] as const;
 
 export type StoppedState = (typeof STOPPED_STATES)[number]['key'];
 
 export function isStoppedState(state: string | null): state is StoppedState {
   return STOPPED_STATES.some((one) => one.key === state);
 }
-
-const EVENT_AT = '/demo/events/evt-wed-4';
-
-export const ROSTER_STOPPED = [
-  { key: 'linkStopped', name: 'A staff link by text: the notice, and Text the link refused' },
-  { key: 'briefingStopped', name: 'The staff briefing: the notice, and Send the briefing refused' },
-] as const;
-
-export const STOPPED_PAGES: readonly {
-  name: string;
-  states: readonly { to: string; name: string }[];
-}[] = [
-  {
-    name: STOPPED_GROUP,
-    states: [
-      ...STOPPED_STATES.map((one) => ({
-        to: `${EVENT_AT}/messages?state=${one.key}`,
-        name: one.name,
-      })),
-      ...ROSTER_STOPPED.map((one) => ({
-        to: `${EVENT_AT}/staff/roster?state=${one.key}`,
-        name: one.name,
-      })),
-    ],
-  },
-];
 
 export type Surface = 'composer' | 'invitations' | 'staffLink' | 'briefing';
 

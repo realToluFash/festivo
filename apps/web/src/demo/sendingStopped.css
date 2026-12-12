@@ -28,3 +28,12 @@
   flex: none;
   margin-top: 3px;
 }
+
+.hs-slot {
+  align-self: flex-end;
+  max-width: 560px;
+  padding: var(--spaceSm) var(--spaceMd);
+  border-radius: 14px;
+  border: 1px solid var(--colorBorder);
+  background: var(--colorCard);
+}
