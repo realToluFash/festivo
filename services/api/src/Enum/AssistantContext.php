@@ -12,6 +12,7 @@ use Psl\Vec;
 enum AssistantContext: string
 {
     case Organiser = 'organiser';
+    case EnquiryEvent = 'enquiry_event';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
 
@@ -48,6 +49,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => ['soirely://events/{eventId}', 'soirely://events/{eventId}/guests'],
+            self::EnquiryEvent => ['soirely://enquiries/{enquiryId}'],
         };
     }
 
@@ -56,6 +58,16 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => true,
+            self::EnquiryEvent => false,
+        };
+    }
+
+    /** A context whose every turn is a draft: with no draft left to pay for, its chat is refused before anything is sent, rather than answered without its propose tools (sc-31233). */
+    public function onlyDrafts(): bool
+    {
+        return match ($this) {
+            self::Organiser => false,
+            self::EnquiryEvent => true,
         };
     }
 
@@ -69,6 +81,8 @@ enum AssistantContext: string
         return match ($this) {
             // sc-141594's report: #153143, recomputed in #154324 (sc-3987, "Decided, 12 Dec").
             self::Organiser => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            // The organiser's row until sc-31233's evaluation report measures this one; two attempts fit the 30 seconds a draft may take.
+            self::EnquiryEvent => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 15],
         };
     }
 
@@ -82,6 +96,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => 'assistant.organiser',
+            self::EnquiryEvent => 'assistant.enquiry_event',
         };
     }
 }

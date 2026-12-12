@@ -12,6 +12,7 @@ use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
 use App\AI\Model\ToolCall;
+use App\Enum\AssistantContext;
 use Psl\Async;
 use Psl\DateTime\Duration;
 use Psl\Str;
@@ -46,6 +47,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!slow-primary' === $directive => $this->slow($ask, $setting, $onPrimary, $message),
             '!fail' === $directive => throw new AssistantFailed('A scripted failure.'),
             '!tool' === $directive => $this->toolCall($ask, $argument),
+            AssistantContext::EnquiryEvent === $ask->context => ScriptedEnquiryDraft::answer($ask),
             default => Answer::text($this->reply($ask, $setting, $message)),
         };
     }

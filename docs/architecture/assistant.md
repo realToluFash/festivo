@@ -75,6 +75,10 @@ permissions, and everything passes through it:
   tool outside that context is refused 400 `assistant.tool_unknown`, worded exactly as for
   a tool that does not exist, recorded as refused, and nothing runs, is held or charged.
 
+A context whose every turn is a draft (`AssistantContext::onlyDrafts()`, `enquiry_event`)
+is refused 403 `drafting_off` at the chat, before anything is sent to the model, while no
+draft can be paid for, rather than answered without its propose tools.
+
 A context may hold no tools: its list is empty, the model is offered none, and every call
 in it is refused `assistant.tool_unknown`. `AssistantToolsTest` asserts that, for every
 context and several sets of permissions, what is listed is exactly what may be called.
@@ -145,9 +149,10 @@ descriptions stay on each tool's `#[AssistantTool]`, and its contexts on its
 the server resolves for each context with every permission held, and
 `AssistantToolContextsTest` fails when they differ.
 
-| Context     | Prompt file                                           | Sections it sends                          | Model                                                                        | Resources                                                         | Tools       | May propose |
-| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------- | ----------- |
-| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests` | `get_event` | nothing     |
+| Context         | Prompt file                                               | Sections it sends                          | Model                                                                                                     | Resources                                                         | Tools       | May propose     |
+| --------------- | --------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------- | --------------- |
+| `organiser`     | `services/api/src/Enum/AssistantContext/organiser.md`     | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s                              | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests` | `get_event` | nothing         |
+| `enquiry_event` | `services/api/src/Enum/AssistantContext/enquiry_event.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 15 s, until its evaluation report | `soirely://enquiries/{enquiryId}`                                 | `get_event` | `propose_event` |
 
 **Models.** Each context names its own model and effort, a fallback on another tier, and a
 timeout per attempt, in `AssistantContext::models()` (sc-3987); no environment variable and no

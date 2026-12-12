@@ -46,11 +46,45 @@ final class AssistantToolContextsTest extends ApiTestCase
         self::assertTrue($tool->isIn(AssistantContext::Organiser));
     }
 
-    /** Only one context exists, so the method's context and its class's are the same one: both are read, the class's first. */
     #[Test]
     public function aMethodsContextsAddToItsClasssRatherThanReplacingThem(): void
     {
-        self::assertSame([AssistantContext::Organiser, AssistantContext::Organiser], $this->tool('test_in_own_context')->contexts);
+        $tool = $this->tool('test_in_own_context');
+
+        self::assertSame([AssistantContext::Organiser, AssistantContext::EnquiryEvent], $tool->contexts);
+        self::assertTrue($tool->isIn(AssistantContext::Organiser));
+        self::assertTrue($tool->isIn(AssistantContext::EnquiryEvent));
+    }
+
+    /** Aimed at the context filter in ToolRunner::available: a method naming the second context beside its class's is listed in both, and its class's other tool in its class's alone (sc-77). */
+    #[Test]
+    public function eachContextListsItsOwnToolsAndAMethodsContextAddsTheSecond(): void
+    {
+        $runner = self::service(ToolRunner::class);
+        $scope = $this->ownersScope();
+
+        self::assertArrayHasKey('test_in_own_context', $runner->available($scope, AssistantContext::Organiser));
+        self::assertArrayHasKey('test_in_own_context', $runner->available($scope, AssistantContext::EnquiryEvent));
+        self::assertArrayHasKey('test_in_class_context', $runner->available($scope, AssistantContext::Organiser));
+        self::assertArrayNotHasKey('test_in_class_context', $runner->available($scope, AssistantContext::EnquiryEvent));
+    }
+
+    /** A tool declared in one context is not run in the other: its call there is refused as a tool that does not exist (sc-77). */
+    #[Test]
+    public function aToolInOneContextIsRefusedInTheOtherAsAnUnknownOne(): void
+    {
+        $runner = self::service(ToolRunner::class);
+        $scope = $this->ownersScope();
+
+        self::assertArrayNotHasKey('propose_event', $runner->available($scope, AssistantContext::Organiser));
+
+        try {
+            $runner->run($scope, AssistantContext::EnquiryEvent, 'test_in_class_context', [], 'en');
+            self::fail('a tool ran in a context it does not name');
+        } catch (ApiException $e) {
+            self::assertSame('assistant.tool_unknown', $e->getMessage());
+            self::assertSame(['{tool}' => 'test_in_class_context'], $e->parameters);
+        }
     }
 
     #[Test]

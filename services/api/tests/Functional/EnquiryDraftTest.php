@@ -1,0 +1,414 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\AI\Interfaces\AssistantInterface;
+use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Event\EventCreator;
+use App\Domain\Organisation\Members\MembershipMachine;
+use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\User\UserRegistrar;
+use App\Entity\AuditEntry;
+use App\Entity\Membership;
+use App\Entity\Organisation;
+use App\Entity\Role;
+use App\Entity\User;
+use App\Enum\ErrorCode;
+use App\Enum\MembershipChannel;
+use App\Enum\MembershipStatus;
+use App\Enum\Plan;
+use App\Enum\SeededRole;
+use App\Enum\UsageKind;
+use App\Repository\MembershipRepository;
+use App\Tests\ApiTestCase;
+use App\Tests\Double\Assistant\RecordingAssistant;
+use App\Tests\Traits\OnboardsAccounts;
+use DateTimeImmutable;
+use Doctrine\ORM\EntityManagerInterface;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
+use Psl\Json;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Uid\Uuid;
+
+/** sc-31233: the assistant reads an enquiry and its newest notes, never the client's phone or email, and proposes New event's fields, each checked against New event's rules and the note it quotes. */
+final class EnquiryDraftTest extends ApiTestCase
+{
+    use ClockSensitiveTrait;
+    use OnboardsAccounts;
+
+    /** @mago-expect lint:no-literal-password */
+    private const string PASSWORD = 'a decent passphrase';
+
+    private const string SESSION = 'session-31233';
+
+    private User $owner;
+
+    private Organisation $organisation;
+
+    private int $minute = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->client->disableReboot();
+        self::mockTime(new DateTimeImmutable('2027-01-10T09:00:00Z'));
+        $this->owner = $this->registered('folake@ire.events', 'Folake Ade');
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
+        self::service(EntityManagerInterface::class)->flush();
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $this->organisation->getId()) ?? self::fail('gone');
+        self::service(PlanChanger::class)->change($organisation, Plan::Enterprise, 'Ada at Soirely', 'A test needs it.');
+        $entityManager->flush();
+        $this->signIn($this->owner);
+    }
+
+    #[Test]
+    public function theModelReadsTheEnquiryAndItsNotesWithEveryPhoneAndEmailReplaced(): void
+    {
+        $enquiry = $this->enquiry();
+        $this->note($enquiry, 'Her mum wants the Civic Centre. Call Kemi on +234 803 555 0101 or kemi.ojo@example.com.');
+        $this->note($enquiry, "They've moved it to the 19th. Folake's number is 0803 999 1234, the deposit is 2027-02-01.");
+        $assistant = new RecordingAssistant();
+        self::getContainer()->set(AssistantInterface::class, $assistant);
+
+        $this->chat($enquiry);
+        self::assertResponseIsSuccessful();
+
+        $sent = $assistant->asked?->resourceContext ?? self::fail('nothing was sent');
+        foreach (['8031234567', '0803 123 4567', 'bisi@example.com', '+234 803 555 0101', 'kemi.ojo@example.com', '0803 999 1234'] as $contact) {
+            self::assertStringNotContainsString($contact, $sent);
+        }
+        self::assertStringContainsString('Call Kemi on [phone] or [email].', $sent);
+        self::assertStringContainsString("Folake's number is [phone], the deposit is 2027-02-01.", $sent);
+        self::assertStringContainsString('Bisi Adeyemi', $sent);
+        self::assertLessThan(Str\search($sent, 'Civic Centre') ?? 0, Str\search($sent, 'moved it to the 19th') ?? \PHP_INT_MAX, 'the newest note goes first');
+        self::assertSame(['the enquiry and its notes'], $this->decode()['data']['lookedAt'] ?? null);
+    }
+
+    #[Test]
+    public function theNewestNotesGoWholeUpToTwentyFourThousandCharactersAndTheRestAreCounted(): void
+    {
+        $five = $this->enquiry();
+        foreach (['a', 'b', 'c', 'd', 'e'] as $letter) {
+            $this->note($five, Str\repeat($letter, 5_000));
+        }
+
+        $drafted = $this->draft($five, []);
+        self::assertSame([4, 1], [$drafted['about']['notesRead'], $drafted['about']['notesNotRead']]);
+
+        $exactly = $this->enquiry(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com']);
+        foreach ([5_000, 5_000, 5_000, 5_000, 4_000] as $length) {
+            $this->note($exactly, Str\repeat('x', $length));
+        }
+
+        self::assertSame(5, $this->draft($exactly, [])['about']['notesRead']);
+        self::assertSame(0, $this->draft($exactly, [])['about']['notesNotRead']);
+    }
+
+    #[Test]
+    public function anEnquiryWithNoNotesIsDraftedFromItsFields(): void
+    {
+        $enquiry = $this->enquiry();
+        $drafted = $this->draft($enquiry, [['field' => 'timeZone', 'value' => 'Africa/Lagos', 'noteId' => '', 'quote' => '']]);
+
+        self::assertSame([['field' => 'timeZone', 'value' => 'Africa/Lagos', 'noteId' => '', 'writtenAt' => '', 'quote' => '']], $drafted['parts']);
+        self::assertSame(0, $drafted['about']['notesRead']);
+        self::assertSame(0, $drafted['about']['notesNotRead']);
+    }
+
+    #[Test]
+    public function whatNewEventWouldRefuseIsLeftOutAndTooLongIsCutAtAWholeCharacter(): void
+    {
+        $enquiry = $this->enquiry();
+        $noteId = $this->note($enquiry, "They've moved it to the 19th, at 14:00. Venue is the Civic Centre.");
+        $from = static fn (string $field, string $value): array => ['field' => $field, 'value' => $value, 'noteId' => '', 'quote' => ''];
+
+        $drafted = $this->draft($enquiry, [
+            $from('type', 'housewarming'),
+            $from('timeZone', 'Mars/Olympus'),
+            $from('startsAt', '2027-02-30T14:00'),
+            $from('endsAt', '2027-06-13'),
+            $from('name', Str\repeat('a', 119) . '👩‍👩‍👧'),
+            $from('venueName', Str\repeat('e', 119) . "e\u{301}" . 'z'),
+            $from('host', Str\repeat('h', 61)),
+            $from('budget', '5,000,000'),
+            ['field' => 'startsAt', 'value' => '2027-06-19T14:00', 'noteId' => $noteId, 'quote' => "They've moved it  to the\n19th, at 14:00."],
+        ]);
+
+        self::assertSame([
+            ['name', Str\repeat('a', 119) . '👩‍👩‍👧'],
+            ['venueName', Str\repeat('e', 119) . "e\u{301}"],
+            ['host', Str\repeat('h', 60)],
+            ['startsAt', '2027-06-19T14:00'],
+        ], Vec\map($drafted['parts'], static fn (array $part): array => [$part['field'], $part['value']]));
+        self::assertCount(5, $drafted['leftOut']);
+        self::assertSame(['it was incomplete'], Vec\unique(Vec\map($drafted['leftOut'], static fn (array $out): string => $out['reason'])));
+    }
+
+    #[Test]
+    public function anEndBeforeTheEnquirysDayIsLeftOut(): void
+    {
+        $drafted = $this->draft($this->enquiry(), [['field' => 'endsAt', 'value' => '2027-06-13', 'noteId' => '', 'quote' => '']]);
+
+        self::assertSame([], $drafted['parts']);
+        self::assertCount(1, $drafted['leftOut']);
+    }
+
+    #[Test]
+    public function aQuoteNotInASentNoteIsLeftOutWithItsProposal(): void
+    {
+        $enquiry = $this->enquiry();
+        $old = $this->note($enquiry, 'Venue: the Civic Centre. ' . Str\repeat('o', 4_960));
+        foreach (['a', 'b', 'c', 'd'] as $letter) {
+            $this->note($enquiry, Str\repeat($letter, 5_000));
+        }
+        $newest = $this->note($enquiry, 'Moved it to the 19th.');
+
+        $drafted = $this->draft($enquiry, [
+            ['field' => 'venueName', 'value' => 'Civic Centre', 'noteId' => $old, 'quote' => 'Venue: the Civic Centre.'],
+            ['field' => 'startsAt', 'value' => '2027-06-19', 'noteId' => $newest, 'quote' => 'Moved it to the 20th.'],
+            ['field' => 'endsAt', 'value' => '2027-06-19', 'noteId' => $newest, 'quote' => Str\repeat('Moved it to the 19th. ', 10)],
+            ['field' => 'name', 'value' => 'Ada', 'noteId' => Uuid::v7()->toRfc4122(), 'quote' => 'Moved it'],
+            ['field' => 'host', 'value' => 'Ada', 'noteId' => $newest, 'quote' => 'Moved it to the 19th.'],
+        ]);
+
+        self::assertSame([['field' => 'host', 'value' => 'Ada', 'noteId' => $newest, 'writtenAt' => $drafted['parts'][0]['writtenAt'] ?? '', 'quote' => 'Moved it to the 19th.']], $drafted['parts']);
+        self::assertCount(4, $drafted['leftOut']);
+    }
+
+    #[Test]
+    public function aDraftThatProposesNothingIsChargedAndOneWithEveryPartLeftOutIsNot(): void
+    {
+        $enquiry = $this->enquiry();
+        $before = $this->charged();
+
+        $this->draft($enquiry, [['field' => 'type', 'value' => 'housewarming', 'noteId' => '', 'quote' => '']]);
+        self::assertSame($before, $this->charged());
+
+        $this->draft($enquiry, []);
+        self::assertSame($before + 1, $this->charged());
+    }
+
+    #[Test]
+    public function aMembersDraftIsRefusedWithNothingSentOrCharged(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry(['assignedTo' => $this->membershipOf($member)->getId()->toRfc4122()]);
+        $assistant = new RecordingAssistant();
+        self::getContainer()->set(AssistantInterface::class, $assistant);
+        $before = $this->charged();
+
+        $this->signIn($member);
+        $this->chat($enquiry);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(0, $assistant->sent);
+        self::assertSame($before, $this->charged());
+    }
+
+    #[Test]
+    public function withNoDraftLeftToPayForTheChatIsRefusedBeforeAnythingIsSent(): void
+    {
+        $enquiry = $this->enquiry();
+        $assistant = new RecordingAssistant();
+        self::getContainer()->set(AssistantInterface::class, $assistant);
+        self::service(EntityManagerInterface::class)->getConnection()->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = 12 WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        );
+        $this->useEveryIncludedDraft();
+
+        $this->chat($enquiry);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::DraftingOff->type(), $this->decode()['type'] ?? null);
+        self::assertSame(0, $assistant->sent);
+    }
+
+    #[Test]
+    public function anEventMadeWithTheDraftsCallIsAuditedAsTheAssistantsProposalAndOneWithoutAsByHand(): void
+    {
+        $proposed = $this->enquiry();
+        $callId = $this->chat($proposed);
+        $this->send('POST', $this->toolsPath() . '/call', ['sessionId' => self::SESSION, 'callId' => $callId, 'name' => 'propose_event', 'args' => ['enquiryId' => $proposed, 'fields' => [['field' => 'name', 'value' => 'Bisi’s wedding', 'noteId' => '', 'quote' => '']]]]);
+        self::assertResponseIsSuccessful();
+
+        $assisted = $this->make($proposed, ['HTTP_ASSISTANT_CALL_ID' => $callId]);
+        $byHand = $this->make($this->enquiry(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com']), []);
+
+        $interaction = $this->audited($assisted)->getAssistantProposedIn() ?? self::fail('the assisted create names no interaction');
+        self::assertTrue($interaction->equals(Uuid::fromString(Type\string()->coerce(self::service(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT id FROM assistant_interactions ORDER BY occurred_at DESC LIMIT 1')))));
+        self::assertNull($this->audited($byHand)->getAssistantProposedIn());
+    }
+
+    /**
+     * @param list<array<string, string>> $fields
+     *
+     * @return array{parts: list<array<string, string>>, leftOut: list<array{part: mixed, reason: string}>, about: array<string, mixed>}
+     */
+    private function draft(string $enquiryId, array $fields): array
+    {
+        $callId = $this->chat($enquiryId);
+        $called = $this->send('POST', $this->toolsPath() . '/call', [
+            'sessionId' => self::SESSION,
+            'callId' => $callId,
+            'name' => 'propose_event',
+            'args' => ['enquiryId' => $enquiryId, 'fields' => $fields, 'stillToSettle' => ['the start time']],
+        ]);
+        self::assertResponseIsSuccessful(Json\encode($called));
+
+        return Type\shape([
+            'parts' => Type\vec(Type\dict(Type\string(), Type\string())),
+            'leftOut' => Type\vec(Type\shape(['part' => Type\mixed(), 'reason' => Type\string()])),
+            'about' => Type\dict(Type\string(), Type\mixed()),
+        ])->coerce(Type\shape(['data' => Type\shape(['result' => Type\mixed()], true)], true)->coerce($called)['data']['result']);
+    }
+
+    /** @return string the propose call the stand-in answered with */
+    private function chat(string $enquiryId): string
+    {
+        $answer = $this->send('POST', Str\format('/api/assistant/organisations/%s/chat', $this->organisation->getId()->toRfc4122()), [
+            'context' => 'enquiry_event',
+            'sessionId' => self::SESSION,
+            'resources' => ['soirely://enquiries/' . $enquiryId],
+            'messages' => [['role' => 'user', 'content' => 'Draft the event from this enquiry.']],
+        ]);
+
+        return Type\string()->coerce($answer['data']['toolCall']['callId'] ?? '');
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function enquiry(array $fields = []): string
+    {
+        $body = $this->send('POST', $this->enquiriesPath(), [
+            'clientName' => 'Bisi Adeyemi',
+            'phoneNumber' => '0803 123 4567',
+            'phoneCountryCode' => 'NG',
+            'email' => 'bisi@example.com',
+            'eventType' => 'wedding',
+            'date' => '2027-06-14',
+            ...$fields,
+        ]);
+        self::assertResponseStatusCodeSame(201, Json\encode($body));
+
+        return Type\string()->coerce($body['id']);
+    }
+
+    /** @return string the note's id, written a minute after the last */
+    private function note(string $enquiryId, string $text): string
+    {
+        ++$this->minute;
+        self::mockTime(new DateTimeImmutable('2027-01-10T09:00:00Z')->modify("+{$this->minute} minutes"));
+        $page = $this->send('POST', $this->enquiriesPath() . '/' . $enquiryId . '/notes', ['text' => $text]);
+        self::assertResponseStatusCodeSame(201, Json\encode($page));
+
+        return Type\shape(['notes' => Type\vec(Type\shape(['id' => Type\string()], true))], true)->coerce($page)['notes'][0]['id'];
+    }
+
+    /** @param array<string, string> $server */
+    private function make(string $enquiryId, array $server): string
+    {
+        $this->client->request('POST', $this->enquiriesPath() . '/' . $enquiryId . '/event', server: ['CONTENT_TYPE' => 'application/json', ...$server], content: Json\encode([
+            'name' => 'Bisi’s wedding',
+            'type' => 'wedding',
+            'startsAt' => '2027-06-14T14:00',
+            'endsAt' => '2027-06-14T23:00',
+        ]));
+        self::assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
+
+        return Type\string()->coerce($this->decode()['event']['id'] ?? null);
+    }
+
+    private function audited(string $eventId): AuditEntry
+    {
+        return Type\instance_of(AuditEntry::class)->coerce(
+            self::service(EntityManagerInterface::class)->getRepository(AuditEntry::class)->findOneBy(['action' => EventCreator::CREATED, 'subjectType' => 'Event', 'subjectId' => $eventId]),
+        );
+    }
+
+    private function charged(): int
+    {
+        return Type\int()->coerce(self::service(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT COUNT(*) FROM assistant_interactions WHERE usage_record_id IS NOT NULL'));
+    }
+
+    private function useEveryIncludedDraft(): void
+    {
+        $this->client->request('GET', $this->toolsPath() . '?context=enquiry_event');
+        $left = Type\int()->coerce($this->decode()['data']['drafting']['includedLeft'] ?? 0);
+        $meter = self::service(UsageMeter::class);
+
+        for ($n = 0; $n < $left; ++$n) {
+            $hold = $meter->reserve($this->organisation->getId(), new MeteredUse(UsageKind::AiRequest));
+            $meter->settle($hold->reservationId, 'earlier-draft-' . Uuid::v7()->toRfc4122(), new MeteredUse(UsageKind::AiRequest));
+        }
+    }
+
+    private function toolsPath(): string
+    {
+        return Str\format('/api/assistant/organisations/%s/tools', $this->organisation->getId()->toRfc4122());
+    }
+
+    private function enquiriesPath(): string
+    {
+        return Str\format('/api/orgs/%s/enquiries', $this->organisation->getId()->toRfc4122());
+    }
+
+    private function registered(string $address, string $name): User
+    {
+        $user = self::service(UserRegistrar::class)->register($address, $name, self::PASSWORD)->user;
+        self::onboard($user, withOrganisation: false);
+
+        return $user;
+    }
+
+    private function joined(string $address, string $name, SeededRole $as): User
+    {
+        $user = $this->registered($address, $name);
+        $entityManager = self::service(EntityManagerInterface::class);
+        $organisation = $entityManager->find(Organisation::class, $this->organisation->getId()) ?? self::fail('gone');
+        $role = Type\instance_of(Role::class)->coerce($entityManager->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => $as]));
+        self::service(MembershipMachine::class)->join($organisation, $user, $role, MembershipStatus::Active, MembershipChannel::Invitation, $user);
+        $entityManager->flush();
+
+        return $user;
+    }
+
+    private function membershipOf(User $user): Membership
+    {
+        return self::service(MembershipRepository::class)->findActive($user, $this->organisation->getId()) ?? self::fail('not a member');
+    }
+
+    private function signIn(User $user): void
+    {
+        self::service(EntityManagerInterface::class)->flush();
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($user));
+    }
+
+    /** @return array<string, mixed> */
+    private function decode(): array
+    {
+        $content = (string) $this->client->getResponse()->getContent();
+
+        return '' === $content ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($content));
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function send(string $method, string $uri, array $body): array
+    {
+        $this->client->request($method, $uri, server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode($body));
+
+        return $this->decode();
+    }
+}
