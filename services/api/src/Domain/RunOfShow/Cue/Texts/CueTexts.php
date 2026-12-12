@@ -34,6 +34,7 @@ use App\Repository\CueTextNumberRepository;
 use App\Repository\CueTextRepository;
 use App\Repository\VerificationChallengeRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -296,7 +297,7 @@ final readonly class CueTexts
             <<<'SQL'
                 WITH queued AS (
                     SELECT id, usage_reservation_id FROM notification_deliveries
-                    WHERE type = :type AND recipient_id = :number AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
+                    WHERE type IN (:types) AND recipient_id = :number AND status = :pending AND (claimed_until IS NULL OR claimed_until < :now)
                     FOR UPDATE
                 )
                 UPDATE notification_deliveries d
@@ -308,11 +309,11 @@ final readonly class CueTexts
             [
                 'cancelled' => NotificationDeliveryStatus::Cancelled->value,
                 'now' => $this->clock->now(),
-                'type' => CueTextNotice::NAME,
+                'types' => [CueTextNotice::NAME, CueCorrectionNotice::NAME],
                 'number' => $number->getId()->toRfc4122(),
                 'pending' => NotificationDeliveryStatus::Pending->value,
             ],
-            ['now' => Types::DATETIME_IMMUTABLE],
+            ['now' => Types::DATETIME_IMMUTABLE, 'types' => ArrayParameterType::STRING],
         );
 
         foreach ($queued as $row) {
