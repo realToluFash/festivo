@@ -47,6 +47,7 @@ import { chipWords } from './messagesTo.ts';
 import { OnEscape, TickChip } from './MessagesCompose.tsx';
 import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { useFooterWords } from './useFooterWords.ts';
+import { WholeWords } from './WholeWords.tsx';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
 import { FILL_MS, PreviewAs, PreviewBones } from './MessagesPreview.tsx';
@@ -392,7 +393,7 @@ function NoteBox({
             {words.preview}
           </button>
           <span id={hintId} className="mg-goes-page">
-            {invite.wa == null ? words.noteHint : MW.noteHint}
+            <WholeWords text={invite.wa == null ? words.noteHint : MW.noteHint} />
           </span>
           <button
             type="submit"

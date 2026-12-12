@@ -53,6 +53,7 @@ import {
 import { LaterDialog } from './MessagesDialogs.tsx';
 import { InsertMenu } from './MessagesInsert.tsx';
 import { useFooterWords } from './useFooterWords.ts';
+import { WholeWords } from './WholeWords.tsx';
 import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
@@ -635,7 +636,9 @@ export function Composer({
           </button>
           {editing == null ? (
             <>
-              <span className="mg-goes-page">{words.goesOnTheirPage}</span>
+              <span className="mg-goes-page">
+                <WholeWords text={words.goesOnTheirPage} />
+              </span>
               <button
                 type="submit"
                 className="mg-send"
