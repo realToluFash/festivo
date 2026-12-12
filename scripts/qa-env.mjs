@@ -3346,11 +3346,18 @@ export const TALKBACK_HOLD_MS = 700;
 const TALKBACK_TAP_GAP_MS = 80;
 const TALKBACK_SWIPE_STEPS = 6;
 
-const finger = (x, y, down) => ({
+const fingerAt = (x, y, down) => ({
   emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
 });
 
-export function talkbackSteps(command, { x, y, width = 1080, height = 2400 } = {}) {
+// A landscape-native tablet held upright takes its console points in the panel's own landscape
+// frame: the point x,y of an upright screen `height` tall is sent as height-y, x (sc-141232).
+export function talkbackSteps(
+  command,
+  { x, y, width = 1080, height = 2400, consoleTurned = false } = {},
+) {
+  const finger = (px, py, down) =>
+    consoleTurned ? fingerAt(height - py, px, down) : fingerAt(px, py, down);
   const middle = [Math.round(width / 2), Math.round(height / 2)];
   const swipe = (from, to) => {
     const row = Math.round(height / 2);
@@ -3402,9 +3409,11 @@ function talkback(args) {
   }
   const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
   const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
+  const consoleTurned = Boolean(size) && size.width > size.height && turned;
   const steps = talkbackSteps(command, {
     x: rest[0] === undefined ? undefined : Number(rest[0]),
     y: rest[1] === undefined ? undefined : Number(rest[1]),
+    consoleTurned,
     ...(size
       ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
       : {}),

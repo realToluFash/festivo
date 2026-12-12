@@ -6337,6 +6337,18 @@ describe('talkback', () => {
     ]);
   });
 
+  it('sends an upright tablet touch in the console landscape frame (sc-141232)', () => {
+    expect(
+      talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleTurned: true }),
+    ).toEqual([emu(2360, 100, true), { wait: TALKBACK_HOLD_MS }, emu(2360, 100, false)]);
+  });
+
+  it('swipes next down the console frame on an upright tablet', () => {
+    const next = talkbackSteps('next', { width: 1600, height: 2560, consoleTurned: true });
+    expect(next[0]).toEqual(emu(2560 - 1280, 320, true));
+    expect(next.at(-1)).toEqual(emu(2560 - 1280, 1280, false));
+  });
+
   it('asks for the point a touch needs', () => {
     expect(() => talkbackSteps('touch', {})).toThrow(/talkback touch <x> <y>/);
   });
