@@ -65,14 +65,16 @@ describe('Pricing (sc-131639)', () => {
     );
   });
 
-  it('shows the United States before sales tax, with no tax line', async () => {
+  it('shows the United States before sales tax, with no tax line, and the founding offer (sc-158800)', async () => {
     await open('/demo/pricing?state=us');
 
-    expect(lines('Enterprise').slice(0, 4)).toEqual([
+    expect(lines('Enterprise').slice(0, 6)).toEqual([
       '$249 plus sales tax a month',
       'or $2,490 plus sales tax a year',
       'Sold by contract',
-      'support@soirely.com',
+      'Founding offer: 40% off',
+      '$149.40 plus sales tax a month',
+      'or $1,494 plus sales tax a year',
     ]);
     expect(plan('Enterprise').getByText('$249').className).toBe('pr-amount');
   });
@@ -134,14 +136,14 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
-  it('opens on the United States for es-419, in Spanish, with no tax line and no offer', async () => {
+  it('opens on the United States for es-419, in Spanish, with no tax line and the offer', async () => {
     await open('/demo/pricing?state=es-419', 'Precios');
 
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'País' }).value).toBe(
       'Estados Unidos',
     );
     expect(screen.queryByText(/incluyen/)).toBeNull();
-    expect(screen.queryByText(/Oferta fundacional/)).toBeNull();
+    expect(screen.getByText(/Oferta fundacional/)).toBeDefined();
     expect(
       lines('Enterprise')
         .slice(0, 2)
@@ -152,7 +154,7 @@ describe('Pricing (sc-131639)', () => {
     ]);
     expect(
       plan('Enterprise').getByRole('link', { name: 'Hablar con nosotros' }).getAttribute('href'),
-    ).toBe(`${SUBJECT}Soirely%20Enterprise%2C%20Estados%20Unidos`);
+    ).toBe(`${SUBJECT}Soirely%20Enterprise%2C%20oferta%20fundacional%2C%20Estados%20Unidos`);
   });
 
   it('says a country is not sold to in place of both plans’ prices and buttons, and keeps the rows', async () => {
@@ -199,6 +201,12 @@ describe('Pricing (sc-131639)', () => {
     fireEvent.change(field, { target: { value: 'France' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(plan('Enterprise').getByText('€274.80')).toBeDefined();
+    expect(screen.getByText(/Founding offer/)).toBeDefined();
+
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'Cuba' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(plan('Enterprise').getByText('Soirely’s plans are not sold in Cuba.')).toBeDefined();
     expect(screen.queryByText(/Founding offer/)).toBeNull();
   });
 
@@ -276,7 +284,7 @@ describe('Pricing (sc-131639)', () => {
 
     const us = document.querySelectorAll('.pr-plan-loading')[1];
     expect(us?.querySelector('.pr-tax')).toBeNull();
-    expect(us?.querySelector('.pr-offer')).toBeNull();
+    expect(us?.querySelector('.pr-offer')).not.toBeNull();
   });
 
   it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {

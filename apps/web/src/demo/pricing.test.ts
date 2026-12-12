@@ -104,12 +104,10 @@ describe('The country’s row decides the currency, never the language', () => {
 });
 
 describe('The founding offer (sc-127912)', () => {
-  it('shows for GB and NG only', () => {
+  it('shows in every country plans are sold in, and in none they are not (sc-158800)', () => {
     const now = Date.UTC(2026, 11, 6);
-    expect(offerShows('GB', now)).toBe(true);
-    expect(offerShows('NG', now)).toBe(true);
-    expect(offerShows('US', now)).toBe(false);
-    expect(offerShows('FR', now)).toBe(false);
+    for (const sold of ['GB', 'IE', 'NG', 'US', 'KE']) expect(offerShows(sold, now)).toBe(true);
+    expect(offerShows('CU', now)).toBe(false);
   });
 
   it('shows through 31 Mar 2027 (UTC) and from 1 Apr for no country', () => {
