@@ -107,6 +107,7 @@ import {
   checkOrientation,
   readyReport,
   accountKind,
+  inviteAndAccept,
   secondOwner,
   REBUILD,
   rerunHints,
@@ -5392,6 +5393,7 @@ describe('the account flags', () => {
       kind: 'no-organisation',
       passed: ['--lang', 'fr'],
       secondOwner: false,
+      secondRole: null,
     });
   });
 
@@ -5411,6 +5413,7 @@ describe('the account flags', () => {
       kind: 'two-factor',
       passed: [],
       secondOwner: false,
+      secondRole: null,
     });
   });
 
@@ -5419,11 +5422,70 @@ describe('the account flags', () => {
       kind: 'ready',
       passed: [],
       secondOwner: true,
+      secondRole: 'owner',
     });
     expect(accountKind(['--two-factor', '--second-owner']).kind).toBe('two-factor');
     expect(() => accountKind(['--no-organisation', '--second-owner'])).toThrow(
       '--no-organisation cannot go with --second-owner',
     );
+  });
+});
+
+describe('account --role', () => {
+  it('takes the role and keeps its value out of the registration arguments', () => {
+    expect(accountKind(['--role', 'member', '--lang', 'fr'])).toEqual({
+      kind: 'ready',
+      passed: ['--lang', 'fr'],
+      secondOwner: false,
+      secondRole: 'member',
+    });
+    expect(accountKind(['--role', 'owner']).secondOwner).toBe(true);
+  });
+
+  it('refuses a missing role, --second-owner beside it, and --no-organisation', () => {
+    expect(() => accountKind(['--role', 'admin'])).toThrow('owner, administrator, member');
+    expect(() => accountKind(['--role'])).toThrow('--role needs a role');
+    expect(() => accountKind(['--role', '--ready'])).toThrow('--role needs a role');
+    expect(() => accountKind(['--role', 'member', '--second-owner'])).toThrow('--second-owner');
+    expect(() => accountKind(['--no-organisation', '--role', 'member'])).toThrow(
+      '--no-organisation cannot go with --role',
+    );
+  });
+
+  it('invites a Member without the password proof', async () => {
+    const calls = [];
+    const api = async (path, options = {}) => {
+      calls.push({ path, ...options });
+      if (path === '/api/orgs')
+        return { organisations: [{ id: 'org-1', name: 'QA Organisation' }] };
+      if (path.endsWith('/roles')) return { roles: [{ id: 'role-member', seededAs: 'member' }] };
+      return { invitation: { id: 'inv-1' } };
+    };
+    const made = await secondOwner({
+      role: 'member',
+      owner: api,
+      password: 'pw',
+      second: async () => ({ email: 'b@qa.test', password: 'pw2', session: async () => {} }),
+    });
+
+    expect(calls.some((c) => c.path === '/api/auth/proof')).toBe(false);
+    expect(calls.find((c) => c.path.endsWith('/invite')).body).toEqual({
+      email: 'b@qa.test',
+      roleId: 'role-member',
+    });
+    expect(made.role).toBe('member');
+  });
+
+  it('names an unknown role and the seeded ones', async () => {
+    await expect(
+      inviteAndAccept({
+        inviter: async () => ({ roles: [{ id: 'r', seededAs: 'owner' }] }),
+        org: 'o',
+        seededAs: 'wizard',
+        email: 'x',
+        session: async () => {},
+      }),
+    ).rejects.toThrow('no role seeded as wizard: owner');
   });
 });
 
@@ -5466,7 +5528,7 @@ describe('account --second-owner', () => {
       proof: 'PROOF',
     });
     expect(accepted).toEqual(['/api/invitations/inv-1/accept']);
-    expect(made).toEqual({ email: 'b@qa.test', password: 'pw2' });
+    expect(made).toEqual({ email: 'b@qa.test', password: 'pw2', role: 'owner' });
   });
 
   it('refuses before registering anyone when the account owns no QA Organisation', async () => {
@@ -5495,6 +5557,21 @@ describe('account --second-owner', () => {
 
     expect(report).toContain('owning QA Organisation with a second owner');
     expect(report).toContain('2nd owner    b@qa.test / pw2');
+  });
+
+  it('names a member as a member, not an owner', () => {
+    const report = readyReport({
+      email: 'a@qa.test',
+      password: 'pw',
+      accessToken: 'tok',
+      sessionId: 'sess',
+      secret: null,
+      second: { email: 'b@qa.test', password: 'pw2', role: 'member' },
+    });
+
+    expect(report).toContain('with a second member');
+    expect(report).toContain('2nd member   b@qa.test / pw2');
+    expect(report).not.toContain('2nd owner');
   });
 });
 
