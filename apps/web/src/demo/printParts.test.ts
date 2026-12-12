@@ -184,15 +184,15 @@ describe('a table on the cut between two parts (sc-149337)', () => {
     expect(pageOf('D').grey.map((item) => item.id)).toContain('q202');
   });
 
-  it('keeps every reference inside its own part, beside a table on a cut and lined to it', () => {
+  it('keeps every reference 1 pt inside its own part at a match line, beside a table on a cut and lined to it', () => {
     for (const page of parts.pages) {
       const { part, frame } = page;
 
       for (const ref of page.refs) {
-        if (frame.x0 < part.x0) expect(ref.box.x0).toBeGreaterThanOrEqual(part.x0);
-        if (frame.y0 < part.y0) expect(ref.box.y0).toBeGreaterThanOrEqual(part.y0);
-        if (frame.x1 > part.x1) expect(ref.box.x1).toBeLessThanOrEqual(part.x1);
-        if (frame.y1 > part.y1) expect(ref.box.y1).toBeLessThanOrEqual(part.y1);
+        if (frame.x0 < part.x0) expect(ref.box.x0).toBeGreaterThanOrEqual(part.x0 + 1);
+        if (frame.y0 < part.y0) expect(ref.box.y0).toBeGreaterThanOrEqual(part.y0 + 1);
+        if (frame.x1 > part.x1) expect(ref.box.x1).toBeLessThanOrEqual(part.x1 - 1);
+        if (frame.y1 > part.y1) expect(ref.box.y1).toBeLessThanOrEqual(part.y1 - 1);
       }
     }
     for (const [letter, id] of [
@@ -204,6 +204,17 @@ describe('a table on the cut between two parts (sc-149337)', () => {
       expect(ref.inside).toBe(false);
       expect(ref.leader).not.toBeNull();
     }
+  });
+
+  it('keeps 1 pt between a reference and its match line, on an upright cut and a level one (sc-155551)', () => {
+    const c = pageOf('C');
+    const a = pageOf('A');
+    const t171 = c.refs.find((one) => one.id === 'q171')!;
+    const t5 = a.refs.find((one) => one.id === 'q5')!;
+
+    expect(c.part.x1 - t171.box.x1).toBeGreaterThanOrEqual(1);
+    expect(a.part.y1 - t5.box.y1).toBeGreaterThanOrEqual(1);
+    expect(parts.pages).toHaveLength(4);
   });
 
   it('never lays a match line’s name over a reference or a reference’s line', () => {
