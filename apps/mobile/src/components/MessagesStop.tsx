@@ -1,7 +1,7 @@
 import { readerZoneOf } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Keyboard, StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { dateLocale } from '../i18n/index.ts';
 import {
@@ -16,6 +16,7 @@ import { tokens } from '../theme/tokens.ts';
 import { DeliveryMark } from './MessageMarks.tsx';
 import { Notice } from './Notice.tsx';
 import { readOut } from './ReadOut.tsx';
+import { putKeysAway } from './keyboardWatch.ts';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 
@@ -86,7 +87,7 @@ export function StopRefusalLine({
 
   useEffect(() => {
     if (press === 0) return undefined;
-    Keyboard.dismiss();
+    putKeysAway();
     readOut(refusal.words, { interrupts: true });
     const later = setTimeout(() => moveScreenReaderFocus(said.current), 500);
 
