@@ -205,8 +205,7 @@ export function qaConfig(
     if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
-  // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
-  overrides.COMPOSE_PROFILES = 'scheduler';
+  // No scheduler profile: `qa-env scheduler on` starts it for a story that needs a timed job.
   // Ten jobs start each minute, and stacks on one machine must not start theirs together.
   overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
@@ -6677,7 +6676,23 @@ function googleLeaks() {
   if (found.length) process.exitCode = 1;
 }
 
+// The crontab's jobs, on this stack, for a story that needs a timed job to run (sc-145329).
+function scheduler([state = 'status']) {
+  const root = qaWorktree();
+  const scheduler = ['--profile', 'scheduler'];
+  if (state === 'on') {
+    run('docker', ['compose', ...scheduler, 'up', '-d', 'scheduler'], { cwd: root });
+  } else if (state === 'off') {
+    run('docker', ['compose', ...scheduler, 'rm', '-sf', 'scheduler'], { cwd: root });
+  } else if (state === 'status') {
+    run('docker', ['compose', ...scheduler, 'ps', '-a', 'scheduler'], { cwd: root });
+  } else {
+    throw new Error(`scheduler ${state}: one of on, off, status`);
+  }
+}
+
 const COMMANDS = {
+  scheduler,
   setup,
   'browser-host': browserHost,
   checkout,
