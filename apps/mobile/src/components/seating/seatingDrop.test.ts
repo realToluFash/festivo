@@ -657,11 +657,7 @@ describe('the Seat tab with nobody picked (qa3’s #160119)', () => {
   };
 
   it('keeps the add bar on the Floor plan, and an added row moves the panel to Arrange', async () => {
-    const row = { id: 'r1', label: 'A', seats: 6, xCm: 0, yCm: 0, rotation: 0, version: 1 };
-    seen.addRow.mockResolvedValue({
-      seating: seatingOf({ ...plan, rows: [row] } as unknown as SeatingPlan),
-      rowId: 'r1',
-    });
+    seen.addRow.mockResolvedValue({ seating: seatingOf(plan), rowId: 't2' });
     await onSeat(plan);
     expect(drawn.get('seating.tab')?.on).toBe('seat');
     expect(drawn.get('seating.addTable')?.disabled).toBe(false);
