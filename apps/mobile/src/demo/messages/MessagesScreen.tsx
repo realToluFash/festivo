@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { phoneOnItsSide } from '../../kit/keyboard.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
@@ -236,6 +237,7 @@ export function MessagesScreen({
   const sheetSettled = useSheetSettles(phone);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
+  const toHeadRef = useRef<(() => void) | null>(null);
   const liveRef = (key: string): RefObject<ViewInstance | null> => ({
     get current() {
       return refs.current[key] ?? null;
@@ -604,6 +606,7 @@ export function MessagesScreen({
     onSend: () => {
       if (draft == null) return;
       if (matchesNobody(draft)) {
+        toHeadRef.current?.();
         readOut(W.nobodyMatches);
         moveScreenReaderFocus(refs.current.to ?? null);
         return;
@@ -611,8 +614,10 @@ export function MessagesScreen({
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
       if (toRefused != null) {
         dispatch({ type: 'send' });
-        if (toRefused.at === 'to')
+        if (toRefused.at === 'to') {
+          toHeadRef.current?.();
           setTimeout(() => moveScreenReaderFocus(refs.current.to ?? null), 350);
+        }
         return;
       }
       const over = overOf(draft);
@@ -827,6 +832,7 @@ export function MessagesScreen({
         onBook={(book) => dispatch({ type: 'book', book })}
         onRefuse={(refusal) => {
           dispatch({ type: 'refuseTo', refusal });
+          toHeadRef.current?.();
           setTimeout(() => moveScreenReaderFocus(refs.current.to ?? null), 350);
         }}
         onClose={() => dispatch({ type: 'picking', open: false })}
@@ -1008,6 +1014,7 @@ export function MessagesScreen({
                     open={m.open}
                     band={band}
                     headRef={headRef}
+                    toHeadRef={toHeadRef}
                     onBack={() => dispatch({ type: 'back' })}
                   />
                 )}
@@ -1233,6 +1240,7 @@ function PhoneConversation({
   open,
   band,
   headRef,
+  toHeadRef,
   onBack,
 }: {
   talk: Talk;
@@ -1240,11 +1248,14 @@ function PhoneConversation({
   /** Under the one bar, across the screen, as the product's New message has it. */
   band: ReactNode;
   headRef: RefObject<TextHandle | null>;
+  toHeadRef: RefObject<(() => void) | null>;
   onBack: () => void;
 }) {
   const parts = partsOf(talk, open);
   const insets = useSafeAreaInsets();
   const keysUp = useKeysUp();
+  const reduced = useReducedMotion();
+  const { width, height } = useWindowDimensions();
   const stream = useRef<ScrollViewInstance>(null);
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
   const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
@@ -1257,17 +1268,28 @@ function PhoneConversation({
       {parts.right}
     </View>
   );
-  const view = useRef<{ content: number; height: number; held: number | null }>({
+  const view = useRef<{
+    content: number;
+    height: number;
+    held: number | null;
+    head: number;
+    kept: boolean;
+  }>({
     content: 0,
     height: 0,
     held: null,
+    head: 0,
+    kept: false,
   });
   const toEnd = parts.align === 'end';
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370).
   const headFixed = parts.head != null && !keysUp;
+  // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with it (sc-31556, #153893).
+  const sideways = parts.head != null && keysUp && phoneOnItsSide({ phone: true, width, height });
   const settle = useCallback(() => {
-    const { content, height, held } = view.current;
+    const { content, height, held, kept } = view.current;
+    if (kept) return;
     if (held == null || height === 0) stream.current?.scrollToEnd({ animated: false });
     else
       stream.current?.scrollTo({
@@ -1282,6 +1304,19 @@ function PhoneConversation({
     },
     [settle, toEnd],
   );
+
+  useEffect(() => {
+    view.current.kept = false;
+    if (!sideways) return;
+    toHeadRef.current = () => {
+      view.current.kept = true;
+      stream.current?.scrollTo({ y: view.current.head, animated: !reduced });
+    };
+
+    return () => {
+      toHeadRef.current = null;
+    };
+  }, [sideways, reduced, toHeadRef]);
 
   return (
     <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
@@ -1343,24 +1378,46 @@ function PhoneConversation({
       <ScrollView
         ref={stream}
         style={styles.fill}
-        contentContainerStyle={[
-          styles.streamBody,
-          parts.align === 'end' ? styles.toFoot : styles.toTop,
-        ]}
+        contentContainerStyle={
+          sideways
+            ? styles.page
+            : [styles.streamBody, parts.align === 'end' ? styles.toFoot : styles.toTop]
+        }
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => {
+          if (sideways) view.current.kept = true;
+        }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
-          if (toEnd) settle();
+          if (toEnd || sideways) settle();
         }}
         onContentSizeChange={(_, height) => {
           view.current.content = height;
-          if (toEnd) settle();
+          if (toEnd || sideways) settle();
         }}
       >
-        <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
-        {parts.head != null && !headFixed && parts.head}
+        {sideways ? (
+          <>
+            <View style={[styles.streamBody, parts.align === 'end' ? styles.toFoot : styles.toTop]}>
+              <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+              <View
+                onLayout={(event) => {
+                  view.current.head = event.nativeEvent.layout.y;
+                }}
+              >
+                {parts.head}
+              </View>
+            </View>
+            {parts.foot != null && <View style={styles.footBar}>{parts.foot}</View>}
+          </>
+        ) : (
+          <>
+            <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+            {parts.head != null && !headFixed && parts.head}
+          </>
+        )}
       </ScrollView>
-      {parts.foot != null && (
+      {parts.foot != null && !sideways && (
         <View
           style={
             keysUp
@@ -1519,6 +1576,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
   },
   toFoot: { justifyContent: 'flex-end' },
+  page: { flexGrow: 1 },
   toTop: { justifyContent: 'flex-start' },
   footBar: {
     paddingVertical: tokens.spaceMd,
