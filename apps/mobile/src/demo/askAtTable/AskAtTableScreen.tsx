@@ -208,10 +208,10 @@ function Flags({ g }: { g: Guest }) {
   );
 }
 
-const TRAY_CHIP = {
-  inHand: { word: 'In hand', paths: PATHS.tray, tone: 'accent' },
-  given: { word: 'Given to you', paths: PATHS.given, tone: 'accent' },
-  nextTray: { word: 'Next tray', paths: PATHS.given, tone: 'plain' },
+const TRAY_KICKER = {
+  inHand: 'Tray in hand',
+  given: 'Given to you',
+  nextTray: 'Next tray',
 } as const;
 
 function Next({ p }: { p: P }) {
@@ -281,7 +281,9 @@ function NextCard({ it, p }: { it: NextItem; p: P }) {
     );
   return (
     <View style={shared.card} testID={`ask.${it.kind}`}>
-      <Chip {...TRAY_CHIP[it.kind]} />
+      <Text size={13} weight="bold" style={shared.secondary}>
+        {TRAY_KICKER[it.kind]}
+      </Text>
       <Text size={it.kind === 'inHand' ? 26 : 20} weight="bold">
         {`Table ${it.tray.table} · ${it.tray.plates} plates`}
       </Text>

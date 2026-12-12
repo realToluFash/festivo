@@ -531,15 +531,17 @@ function NextView({ d, card }: { d: Demo; card: (r: GuestRequest) => ReactNode }
               {card(it.request)}
             </View>
           );
-        const chip =
+        const kicker =
           it.kind === 'inHand'
-            ? { word: 'In hand', paths: PATHS.tray, tone: 'accent' as const }
+            ? 'Tray in hand'
             : it.kind === 'given'
-              ? { word: 'Given to you', paths: PATHS.given, tone: 'accent' as const }
-              : { word: 'Next tray', paths: PATHS.given, tone: 'plain' as const };
+              ? 'Given to you'
+              : 'Next tray';
         return (
           <View key={it.kind} style={shared.card} testID={`next.${it.kind}`}>
-            <Chip {...chip} />
+            <Text size={13} weight="bold" style={shared.secondary}>
+              {kicker}
+            </Text>
             <Text size={it.kind === 'inHand' ? 26 : 20} weight="bold">
               {`${it.tray.table} · ${plates(it.tray.plates)}`}
             </Text>
