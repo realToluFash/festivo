@@ -48,7 +48,7 @@ final class SmsToAnUnlistedCountryTest extends FunctionalTestCase
         $owner = self::service(UserRegistrar::class)->register('folake@ire.events', 'Folake Adeyemi', self::PASSWORD)->user;
         $this->organisation = self::service(OrganisationFounder::class)->found($owner, 'Ire Events', 'NG', 'Africa/Lagos')->getId();
         self::em()->flush();
-        self::service(Connection::class)->executeStatement('UPDATE billing_accounts SET credit_balance = 1000');
+        self::service(Connection::class)->executeStatement('UPDATE billing_accounts SET credit_balance = 1000 WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->toRfc4122()]);
     }
 
     #[Test]
@@ -220,7 +220,7 @@ final class SmsToAnUnlistedCountryTest extends FunctionalTestCase
 
     private function held(): int
     {
-        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts'));
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)', [$this->organisation->toRfc4122()]));
     }
 
     private function at(string $moment): void
