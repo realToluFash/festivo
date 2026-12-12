@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { writeSwitchOf } from '../events/GuestsCanWrite.ts';
+import { editsIn } from '../events/Reader.ts';
+import { readsAt } from '../station/wayInShown.ts';
+
 import {
   WENT_HREF,
   WENT_ROW_BOARDS,
@@ -25,6 +29,19 @@ describe('How service went on Overview', () => {
       expect(wentOverviewOf(state).page).toBe('organiser');
     expect(wentOverviewOf('viewOutside').page).toBe('rows');
     expect(wentLinkOf('viewOutside')).toBeNull();
+  });
+
+  it('draws the member’s Overview at a read level with no Manage, no edits and Guests can write read only, and the Lead’s with them', () => {
+    for (const state of ['view', 'checkIn'] as const) {
+      const reader = readsAt(wentOverviewOf(state));
+      expect(reader).toBe(true);
+      expect(editsIn(null, reader)).toBe(false);
+      expect(writeSwitchOf(null, reader).canChange).toBe(false);
+    }
+    const lead = readsAt(wentOverviewOf('ended'));
+    expect(lead).toBe(false);
+    expect(editsIn(null, lead)).toBe(true);
+    expect(writeSwitchOf(null, lead).canChange).toBe(true);
   });
 
   it('says the time on the night and the day afterwards', () => {
