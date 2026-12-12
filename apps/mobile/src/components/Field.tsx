@@ -585,7 +585,7 @@ export function CodeField({
 
   return (
     <TextInput
-      {...codeProps(Platform.OS, takesRecoveryCode)}
+      {...codeProps(Platform.OS, takesRecoveryCode, Platform.OS === 'ios' && Platform.isPad)}
       autoComplete="sms-otp"
       {...rest}
       autoFocus={opened.autoFocus}

@@ -559,6 +559,11 @@ describe('a code field offers the keyboard its code needs', () => {
     expect(codeProps('ios', false).keyboardType).toBe('number-pad');
   });
 
+  it("the docked keyboard's figures on an iPad, whose number pad floats and loses the tap beside it (sc-149434)", () => {
+    expect(codeProps('ios', false, true).keyboardType).toBe('numbers-and-punctuation');
+    expect(codeProps('ios', true, true).keyboardType).toBe('default');
+  });
+
   it('letters and the hyphen, for a field that also takes a recovery code', () => {
     expect(codeProps('ios', true).keyboardType).toBe('default');
     expect(codeProps('ios', true).autoCapitalize).toBe('none');
