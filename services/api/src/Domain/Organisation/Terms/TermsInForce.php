@@ -9,7 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-/** The effective date the owner gave the Terms in force (sc-28982's "Last updated"); null while they are not published (sc-150305). Malformed refuses to start. */
+/** The effective date the owner gave the Terms in force (sc-28982's "Last updated"); null while they are not published (sc-150305). Malformed throws, which bin/docker-entrypoint's app:terms-in-force:check turns into the API not starting. */
 final readonly class TermsInForce
 {
     public ?DateTimeImmutable $effectiveOn;
@@ -20,11 +20,6 @@ final readonly class TermsInForce
         ?string $effectiveDate,
     ) {
         $this->effectiveOn = self::date($effectiveDate);
-    }
-
-    public function isPublished(): bool
-    {
-        return null !== $this->effectiveOn;
     }
 
     /** @throws TermsEffectiveDateMalformed */

@@ -21,6 +21,8 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Type;
 use stdClass;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Uid\Uuid;
 
 final class TermsAtFoundingTest extends ApiTestCase
@@ -31,6 +33,15 @@ final class TermsAtFoundingTest extends ApiTestCase
     private const string PASSWORD = 'a decent passphrase';
 
     private const string EFFECTIVE_ON = '2027-01-15';
+
+    #[Test]
+    public function theEntrypointsCheckPassesUnpublishedTerms(): void
+    {
+        $check = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('app:terms-in-force:check'));
+
+        self::assertSame(0, $check->execute([]));
+        self::assertStringContainsString('Terms in force: not published.', $check->getDisplay());
+    }
 
     #[Test]
     public function unpublishedTermsHaveNoEffectiveDate(): void

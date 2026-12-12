@@ -15,8 +15,8 @@ final class TermsInForceTest extends TestCase
     #[Test]
     public function emptyOrUnsetIsNotPublished(): void
     {
-        self::assertFalse(new TermsInForce(null)->isPublished());
-        self::assertFalse(new TermsInForce('')->isPublished());
+        self::assertNull(new TermsInForce(null)->effectiveOn);
+        self::assertNull(new TermsInForce('')->effectiveOn);
     }
 
     #[Test]
@@ -24,13 +24,12 @@ final class TermsInForceTest extends TestCase
     {
         $terms = new TermsInForce('2027-01-15');
 
-        self::assertTrue($terms->isPublished());
         self::assertSame('2027-01-15', $terms->effectiveOn?->format('Y-m-d'));
     }
 
     #[Test]
     #[DataProvider('notADate')]
-    public function anythingElseRefusesToStart(string $value): void
+    public function anythingElseThrows(string $value): void
     {
         $this->expectException(TermsEffectiveDateMalformed::class);
 
