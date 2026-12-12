@@ -31,6 +31,35 @@ describe('the Budget follows the connection (sc-1300)', () => {
     expect(lost).toHaveBeenCalledOnce();
   });
 
+  it('reads again on the first answer after a request falls silent, the device still online', async () => {
+    vi.useFakeTimers();
+    try {
+      const connection = createConnection();
+      const lost = vi.fn();
+      const back = vi.fn();
+      followConnection(connection, { lost, back });
+
+      connection.observe(new Promise(() => undefined));
+      vi.advanceTimersByTime(20_000);
+      expect(lost).toHaveBeenCalledOnce();
+      expect(back).not.toHaveBeenCalled();
+
+      const answer = Promise.resolve();
+      connection.observe(answer);
+      await answer;
+      await Promise.resolve();
+      expect(back).toHaveBeenCalledOnce();
+
+      const another = Promise.resolve();
+      connection.observe(another);
+      await another;
+      await Promise.resolve();
+      expect(back).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('hears nothing once it stops following', () => {
     const connection = createConnection();
     const lost = vi.fn();
