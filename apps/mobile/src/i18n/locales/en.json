@@ -5813,6 +5813,8 @@
       "same": "so the total is the same",
       "up": "so the settled total went up by {{amount}}",
       "down": "so the settled total went down by {{amount}}",
+      "upperUp": "so the settled total is the same and the upper figure went up by {{amount}}",
+      "upperDown": "so the settled total is the same and the upper figure went down by {{amount}}",
       "added": "{{name}} was added, {{change}}.",
       "addedNoPrice": "{{name}} was added with no price yet, {{change}}.",
       "putBack": "{{name}} was put back, {{change}}.",
