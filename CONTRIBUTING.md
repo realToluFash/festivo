@@ -183,7 +183,7 @@ pictures, not the exit code: a chord that exits 0 can still leave focus where it
 Harness notes from qa6's run (#157514): a release build; Simulator.app need not be open; focus a
 field first, since a simulator with nothing focused shows no movement; a `tab` after `shift+tab`
 left the ring on the same element, so read the hierarchy or send an arrow next before relying on it.
-On the iPad, `hideKeyboard` presses Return, so a flow that dismisses the keyboard there also submits. Sign-up and
+On the iPad, `hideKeyboard` presses Return, so a flow that dismisses the keyboard there also submits. Tap the keyboard's dismiss key instead. Sign-up and
 reset have limits that a retest runs into, and a fresh account per run is what hits them: about six sign-ups an hour on one
 stack ("Too many sign-ups from this network") and about three resets per address. Reuse one signed-in account across the run.
 The driver uses private Apple frameworks: rebuild and recheck it on every Xcode update.
