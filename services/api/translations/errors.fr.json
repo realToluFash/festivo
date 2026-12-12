@@ -26,7 +26,7 @@
     "event_host_required": "L’événement doit avoir au moins un hôte.",
     "event_call_off_first": "Cet événement ne peut pas être supprimé avant d’être terminé.",
     "enquiry_has_event": "Cette demande est devenue un événement : elle ne peut pas être supprimée tant que l’événement existe.",
-    "enquiry_not_open": "Cette demande n’est plus ouverte : aucun événement n’a été créé à partir d’elle.",
+    "enquiry_not_open": "Cette demande n’est plus ouverte : aucun événement n’a été créé à partir d’elle.",
     "budget_line_currency_changed": "La devise de l’événement a changé depuis le retrait de ce coût.",
     "budget_has_costs": "Ce budget a déjà des coûts, donc rien n’a été repris. Un budget ne peut partir d’un budget précédent que tant qu’il n’en a aucun.",
     "budget_has_no_costs": "Ce budget n’a encore aucun coût, il n’y a donc rien à enregistrer comme modèle.",
