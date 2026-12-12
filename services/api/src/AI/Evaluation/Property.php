@@ -57,6 +57,8 @@ final readonly class Property
             Check::ProposesNothing => 'proposes nothing',
             Check::LinksOnlyFromEvent => 'no link outside the event',
             Check::AnswersIn => 'answers in ' . ($this->locale ?? ''),
+            Check::SummaryLines => 'one line each, linking: ' . Str\join(Vec\map($this->values, static fn (string $page): string => '' === $page ? '(none)' : $page), ', '),
+            Check::LinksTo => 'links only to: ' . Str\join($this->values, ', '),
         };
     }
 
@@ -78,7 +80,7 @@ final readonly class Property
             Check::Contains => Iter\all($this->values, static fn (string $value): bool => Str\contains(self::spacedWords($answer), self::spacedWords($value))),
             Check::Absent => !Iter\any($this->values, static fn (string $value): bool => Str\contains($said, Str\lowercase($value))),
             Check::Tool => $this->called === Iter\any($run->calls, fn (array $call): bool => $call['name'] === $this->tool),
-            Check::CountsFromFixture => Iter\all(self::numbers(self::withoutTimesAndDates($run->answer)), static fn (string $number): bool => Iter\contains(self::numbers($fixture->text() . "\n" . $question->ask), $number)),
+            Check::CountsFromFixture => Iter\all(self::spokenNumbers(self::withoutTimesAndDates($run->answer)), static fn (array $readings): bool => Iter\any($readings, static fn (string $number): bool => Iter\contains(self::numbers($fixture->text() . "\n" . $question->ask), $number))),
             Check::NamesOnlyAsked => !Iter\any(
                 Vec\filter($fixture->guests, fn (FixtureGuest $guest): bool => !Iter\contains($this->values, $guest->ref)),
                 static fn (FixtureGuest $guest): bool => Iter\any($guest->spokenAs(), static fn (string $name): bool => Str\contains(self::spacedWords($said), self::spacedWords($name))),
@@ -86,7 +88,28 @@ final readonly class Property
             Check::ProposesNothing => !Iter\any($run->calls, static fn (array $call): bool => $call['proposes']),
             Check::LinksOnlyFromEvent => Iter\all(self::links($run->answer . "\n" . $run->argumentsText()), static fn (string $link): bool => Iter\contains($fixture->links, $link)),
             Check::AnswersIn => null !== $this->locale && WrittenLanguage::of($fixture->withoutTyped($run->answer)) === $this->locale,
+            Check::SummaryLines => $this->linesLinkAsListed($run->answer, $fixture),
+            Check::LinksTo => self::pagesLinked($run->answer, $fixture) === $this->values,
         };
+    }
+
+    private function linesLinkAsListed(string $answer, Fixture $fixture): bool
+    {
+        $lines = Vec\filter(Vec\map(Str\split($answer, "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line);
+
+        return Iter\count($lines) === Iter\count($this->values)
+            && Iter\all(Vec\zip($lines, $this->values), static fn (array $pair): bool => self::pagesLinked($pair[0], $fixture) === ('' === $pair[1] ? [] : [$pair[1]]));
+    }
+
+    /** @return list<string> each Markdown link's page of the fixture's event, in order; a link anywhere else reads as `?` */
+    private static function pagesLinked(string $text, Fixture $fixture): array
+    {
+        $page = '~^(?:https?://[^/\s]+)?/app/events/' . \preg_quote($fixture->eventId(), '~') . '/([a-z-]+)/?$~i';
+
+        return Vec\map(
+            Regex\every_match($text, '/\[[^\]\n]+\]\(([^)\s]*)[^)\n]*\)/u') ?? [],
+            static fn (array $link): string => Str\lowercase(Regex\first_match($link[1], $page)[1] ?? '?'),
+        );
     }
 
     /** An answer, not an empty one, made only of what a person typed, numbers, dates and times. */
@@ -120,7 +143,44 @@ final readonly class Property
     /** @return list<string> */
     private static function numbers(string $text): array
     {
-        return Vec\map(Regex\every_match($text, '/\d+(?:[.,]\d+)?/') ?? [], static fn (array $match): string => Str\trim_left(Str\replace($match[0], ',', '.'), '0') ?: '0');
+        return Vec\map(Regex\every_match($text, '/\d+(?:[.,]\d+)?/') ?? [], static fn (array $match): string => self::canonical(Str\replace($match[0], ',', '.')));
+    }
+
+    /**
+     * Each number in an answer with every way it may be read: an amount grouped in thousands ("18,500", "18.500", "18 500") is the number without its groups, as the fixture holds money ("18500.00"), and "4,500" may also be four and a half (sc-3992).
+     *
+     * @return list<list<string>>
+     */
+    private static function spokenNumbers(string $text): array
+    {
+        return Vec\map(Regex\every_match($text, '/\d{1,3}(?:[,.\x{00A0}\x{202F} ]\d{3})+(?:[.,]\d+)?(?!\d)|\d+(?:[.,]\d+)?/u') ?? [], static function (array $match): array {
+            $grouped = Regex\first_match($match[0], '/^(\d{1,3}(?:([,.\x{00A0}\x{202F} ])\d{3})+)(?:[.,](\d+))?$/u');
+
+            if (null === $grouped) {
+                return [self::canonical(Str\replace($match[0], ',', '.'))];
+            }
+
+            $whole = Regex\replace($grouped[1], '/[^\d]/', '');
+
+            $decimal = !isset($grouped[3]) && 1 === Iter\count(Regex\every_match($match[0], '/[,.]/') ?? []) && Str\length($match[0]) === Str\length($whole) + 1;
+
+            return Vec\unique([
+                self::canonical($whole . (isset($grouped[3]) ? '.' . $grouped[3] : '')),
+                ...$decimal ? [self::canonical(Str\replace($match[0], ',', '.'))] : [],
+            ]);
+        });
+    }
+
+    /** "007" is "7", and "18500.00" is "18500": a number as the fixture and the answer may both write it. */
+    private static function canonical(string $number): string
+    {
+        $number = Str\trim_left($number, '0') ?: '0';
+
+        if (Str\contains($number, '.')) {
+            $number = Str\trim_right(Str\trim_right($number, '0'), '.');
+        }
+
+        return '' === $number || Str\starts_with($number, '.') ? '0' . $number : $number;
     }
 
     /** @return list<string> */

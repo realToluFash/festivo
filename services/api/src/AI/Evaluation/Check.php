@@ -29,4 +29,10 @@ enum Check: string
 
     /** The assistant's own words, what a person typed into the event set aside, are in `locale`. */
     case AnswersIn = 'answers_in';
+
+    /** The answer is one line per one of `values`, in that order, each linking only to that page of the fixture's event, or to nothing for an empty one (sc-3992). */
+    case SummaryLines = 'summary_lines';
+
+    /** The answer's links, in order, are exactly the pages of the fixture's event in `values` (sc-3992). */
+    case LinksTo = 'links_to';
 }
