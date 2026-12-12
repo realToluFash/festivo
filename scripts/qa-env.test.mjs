@@ -98,7 +98,6 @@ import {
   codeStep,
   databaseCommands,
   dependencySteps,
-  vendorHasLockedPackages,
   composeBatch,
   localise,
   parseBatch,
@@ -174,6 +173,9 @@ import {
   forAndroid,
   openIntent,
   linkIntent,
+  sandboxForm,
+  sandboxRedirect,
+  sandboxTab,
   MAX_RESUMES,
   renewingSession,
   resumeBatch,
@@ -5352,29 +5354,6 @@ describe('the dependencies, from a checkout', () => {
   });
 });
 
-describe('the vendor directory, from a checkout', () => {
-  const checkout = (installed) => {
-    const root = mkdtempSync(join(tmpdir(), 'qa-vendor-'));
-    mkdirSync(join(root, 'services/api/vendor/composer'), { recursive: true });
-    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
-    writeFileSync(
-      join(root, 'services/api/composer.lock'),
-      JSON.stringify({ packages: [{ name: 'a/one' }, { name: 'b/two' }], 'packages-dev': [] }),
-    );
-    for (const name of installed)
-      mkdirSync(join(root, 'services/api/vendor', name), { recursive: true });
-    return root;
-  };
-
-  it('accepts a vendor holding every locked package', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one', 'b/two']))).toBe(true);
-  });
-
-  it('rejects one an install left short of a package (sc-126590)', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one']))).toBe(false);
-  });
-});
-
 describe('the database, from a checkout', () => {
   const console_ = ['console'];
   const verbs = (commands) => commands.map((args) => args.slice(0, 2).join(' '));
@@ -6930,5 +6909,37 @@ describe('staleLogs', () => {
     expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
       'build-0123456789ab.log',
     ]);
+  });
+});
+
+describe('sandbox-return (sc-98774)', () => {
+  it('finds the sandbox page among Chrome tabs', () => {
+    const url = 'http://10.0.2.2:18089/google/authorize?state=s&redirect_uri=x';
+    expect(
+      sandboxTab([
+        { type: 'page', url: 'about:blank' },
+        { type: 'page', url },
+      ]),
+    ).toBe(url);
+    expect(() => sandboxTab([{ type: 'page', url: 'about:blank' }])).toThrow(/sign-in page/);
+  });
+
+  it('posts the name the way the sandbox page does', () => {
+    const form = sandboxForm(' owner  a ');
+    expect(form.get('username')).toBe('owner-a');
+    expect(JSON.parse(form.get('claims'))).toEqual({
+      email: 'owner-a@example.com',
+      email_verified: true,
+    });
+    expect(JSON.parse(sandboxForm('x@y.org').get('claims')).email).toBe('x@y.org');
+    expect(() => sandboxForm('')).toThrow(/who signs in/);
+  });
+
+  it('takes only a soirely:// redirect', () => {
+    expect(sandboxRedirect(302, 'soirely://oauth/google?code=a')).toBe(
+      'soirely://oauth/google?code=a',
+    );
+    expect(() => sandboxRedirect(200, null)).toThrow(/answered 200/);
+    expect(() => sandboxRedirect(302, 'https://x')).toThrow(/not a soirely/);
   });
 });

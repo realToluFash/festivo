@@ -6554,6 +6554,8 @@
       "same": "so the total is the same",
       "up": "so the settled total went up by {{amount}}",
       "down": "so the settled total went down by {{amount}}",
+      "upperUp": "so the settled total is the same and the upper figure went up by {{amount}}",
+      "upperDown": "so the settled total is the same and the upper figure went down by {{amount}}",
       "added": "{{name}} was added in another tab, {{change}}.",
       "addedNoPrice": "{{name}} was added in another tab with no price yet, {{change}}.",
       "putBack": "{{name}} was put back in another tab, {{change}}.",
@@ -10658,7 +10660,7 @@
       "sentBack": "No course was fired.",
       "kitchen": "No item was preparing.",
       "ranOut": "Nothing ran out.",
-      "flags": "No guest had a flag.",
+      "flags": "No flagged guest was due an order.",
       "sections": "This event had no tables.",
       "nobodyOnSection": "Nobody worked this section.",
       "requests": "No requests were raised.",
@@ -10722,6 +10724,19 @@
       "other": "Other",
       "plate": "Change a plate"
     }
+  },
+  "messagesStopped": {
+    "title": "Messages are stopped",
+    "body": "Soirely stopped messages from {{organisation}} to guests, staff and clients on {{when}}. Nothing goes by email, text or WhatsApp until Soirely lets them go again. Soirely support tells your owners why.",
+    "when": "{{day}} at {{time}}",
+    "refusedMessage": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Your message is still here.",
+    "refusedInvitations": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Your guests stay not yet invited.",
+    "refusedLink": "Not sent. Soirely stopped messages from {{organisation}}, so nothing was queued and no credits were used. Copy link still works.",
+    "rowStatus": "Not sent · Messages stopped",
+    "cancelled": "Cancelled by Soirely at {{time}}, when messages from {{organisation}} were stopped. It will not go later.",
+    "cancelledAt": "{{time}} on {{day}}",
+    "creditsBack": "The credits set aside for it are back in your balance.",
+    "caughtLine": "Text waited until {{time}}, their time, and was cancelled when messages were stopped."
   },
   "assistant": {
     "title": "Assistant",
