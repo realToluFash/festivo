@@ -8598,12 +8598,12 @@
         "runOut": "{{item}} está agora «Esgotado»."
       },
       "replaced": {
-        "notOn": "{{item}} Not on, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent.",
-        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent."
+        "notOn": "Não posto {{item}}, {{who}}: o chefe de sala serviu {{instead}} em vez disso, por isso não foi enviado.",
+        "bringAfter": "Levar depois {{item}}, {{who}}: o chefe de sala serviu {{instead}} em vez disso, por isso não foi enviado."
       },
       "replacedWithout": {
-        "notOn": "{{item}} Not on, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent.",
-        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent."
+        "notOn": "Não posto {{item}}, {{who}}: o chefe de sala serviu sem {{item}}, por isso não foi enviado.",
+        "bringAfter": "Levar depois {{item}}, {{who}}: o chefe de sala serviu sem {{item}}, por isso não foi enviado."
       },
       "trayNotYours": "Este tabuleiro é agora de {{name}}.",
       "undoExpired_one": "Já não é possível anular: passou {{count, number}} minuto.",
