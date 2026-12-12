@@ -26,8 +26,14 @@ import { useLayout } from '../layout/useLayout.ts';
 import { CreateWalkWindow, type WalkOpening, deviceNow } from '../components/CreateWalkWindow.tsx';
 import { TermsReadyWindow } from './termsAtFounding/TermsReadyWindow.tsx';
 import type { TermsMode } from './termsAtFounding/terms.ts';
+import { NotAvailableWindow } from './countryNotAvailable/NotAvailableWindow.tsx';
+import {
+  type NotAvailableOpening,
+  type NotAvailableState,
+  openingOf,
+} from './countryNotAvailable/rules.ts';
 import { inModal } from '../kit/anchoredMenu.ts';
-import { type Walk, type WalkAnswer, freshWalk } from '../kit/createWalk.ts';
+import { type Walk, type WalkAnswer, back as walkBack, freshWalk } from '../kit/createWalk.ts';
 import {
   type CreateState,
   SAMPLE_CURRENCIES,
@@ -125,6 +131,7 @@ export function OrgSwitcherProvider({
   state,
   create = null,
   terms = null,
+  notAvailable = null,
   none = false,
   invited = false,
   place = null,
@@ -139,6 +146,8 @@ export function OrgSwitcherProvider({
   create?: CreateState | null;
   /** ?terms=: step 3 is sc-150522's, with the Terms line or with none while the Terms are unpublished, `name` its name. */
   terms?: { mode: TermsMode; name: string } | null;
+  /** ?create=country-not-available…: step 2 with Nigeria chosen, sc-150613's, drawn alone. */
+  notAvailable?: NotAvailableState | null;
   /** ?orgs=none: Folake in no organisation. */
   none?: boolean;
   /** With none, ?state=invitations: her two invitations waiting. */
@@ -307,6 +316,14 @@ export function OrgSwitcherProvider({
     };
   }, []);
   const onCancelWalk = useCallback(() => setWalkOpen(false), []);
+  const [refusing, setRefusing] = useState<NotAvailableOpening | null>(null);
+
+  useEffect(() => {
+    if (notAvailable == null) return undefined;
+    const wait = setTimeout(() => setRefusing(openingOf(notAvailable)), OPEN_AFTER_MS);
+
+    return () => clearTimeout(wait);
+  }, [notAvailable]);
   const onCreated = useCallback(
     (walk: Walk) => {
       const place = foundedPlace(walk);
@@ -417,6 +434,23 @@ export function OrgSwitcherProvider({
           onAnswer={(invite, yes) => answerInvite(invite.id, yes)}
           onAsk={() => setSession(ask(store.session))}
           onNotNow={() => setSession(notNow(store.session))}
+        />
+      )}
+      {refusing != null && (
+        <NotAvailableWindow
+          opening={refusing}
+          email={VIEWER.email}
+          currencies={SAMPLE_CURRENCIES}
+          statusBar={statusBar}
+          onBack={(walk) => {
+            setRefusing(null);
+            openWalk(null, walkBack(walk), 'back-name');
+          }}
+          onOnward={(walk) => {
+            setRefusing(null);
+            openWalk(null, { ...walk, step: 3, refusal: null }, 'ready');
+          }}
+          onClose={() => setRefusing(null)}
         />
       )}
       {walking != null &&
