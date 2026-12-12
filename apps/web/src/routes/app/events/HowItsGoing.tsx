@@ -252,6 +252,14 @@ export function HowItsGoing({
             closeGive();
             focusTo.current = `[data-give="${giving.id}"]`;
           }}
+          onTeam={
+            onTeam == null
+              ? undefined
+              : (section) => {
+                  closeGive();
+                  onTeam(section);
+                }
+          }
           onGiven={(said) => {
             closeGive();
             setSay(said);
@@ -687,6 +695,7 @@ function GiveDialog({
   refused,
   onRefused,
   onClose,
+  onTeam,
   onGiven,
 }: {
   eventId: string;
@@ -698,6 +707,7 @@ function GiveDialog({
   refused: string;
   onRefused: (line: string) => void;
   onClose: () => void;
+  onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
@@ -761,6 +771,15 @@ function GiveDialog({
                 section: section?.name ?? t('service.room.noSection'),
               })}
             </p>
+            {section != null && onTeam != null && (
+              <button
+                className="button hg-alert-button"
+                type="button"
+                onClick={() => onTeam(section.id)}
+              >
+                {t('service.team.title')}
+              </button>
+            )}
           </div>
         ) : (
           <ul className="hg-rows hg-candidates">
