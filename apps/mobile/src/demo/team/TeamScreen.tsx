@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewInstance,
@@ -17,17 +18,14 @@ import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from '../../components/Sh
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
+import { serviceTabsFor } from '../../kit/serviceTabs.ts';
 import { useLayout } from '../../layout/useLayout.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { FitTabBar } from '../undoDock/UndoDock.tsx';
-import {
-  type ServiceTab,
-  type TabLanguage,
-  tabLanguageOf,
-  undoScale,
-} from '../undoDock/undoDockRules.ts';
+import { type TabLanguage, tabLanguageOf, undoScale } from '../undoDock/undoDockRules.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
   CHOOSE_LINE,
@@ -93,6 +91,9 @@ function Team({
   const [said, setSaid] = useState(0);
   const movers = useRef(new Map<string, ViewInstance>());
   const opener = useRef<ViewInstance | null>(null);
+  const page = useRef<ScrollViewInstance | null>(null);
+  const listTop = useRef(0);
+  const still = useReducedMotion();
   const phone = kind === 'phone';
   const docked = kind === 'tabletLandscape';
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
@@ -117,6 +118,12 @@ function Team({
     };
   }, [said, s.say, s.focus]);
 
+  const notice = s.notice;
+  useEffect(() => {
+    if (notice?.kind !== 'conflict') return;
+    page.current?.scrollTo({ y: Math.max(0, listTop.current - tokens.spaceLg), animated: !still });
+  }, [notice, still]);
+
   const panel =
     s.sheet == null ? null : (
       <MovePanel s={s} apply={apply} side={side} phone={phone} card={docked} />
@@ -124,7 +131,7 @@ function Team({
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={[styles.body, phone && styles.bodyPhone]}>
+      <ScrollView ref={page} contentContainerStyle={[styles.body, phone && styles.bodyPhone]}>
         <Pressable
           onPress={goBack}
           accessibilityRole="button"
@@ -135,13 +142,20 @@ function Team({
             Back
           </Text>
         </Pressable>
-        <Header s={s} />
+        <Header s={s} phone={phone} />
         {!s.manage ? (
           <Text size={15} style={styles.secondary}>
-            Without service.manage there is no Team tab: Next, Floor and Service only.
+            {phone
+              ? 'Without service.manage there is no Team tab: Next and Floor only on a phone.'
+              : 'Without service.manage there is no Team tab: Next, Floor and Service.'}
           </Text>
         ) : (
-          <View style={docked ? styles.side : undefined}>
+          <View
+            style={docked ? styles.side : undefined}
+            onLayout={(e) => {
+              listTop.current = e.nativeEvent.layout.y;
+            }}
+          >
             <View style={docked ? styles.sideList : styles.list}>
               {s.notice?.kind === 'conflict' && (
                 <View accessibilityRole="alert" style={styles.alert} testID="team.conflict">
@@ -216,8 +230,8 @@ function Team({
       </ScrollView>
       <View onLayout={(e) => setBar(e.nativeEvent.layout.height)}>
         <FitTabBar
-          tabs={tabsOf(s.manage)}
-          current={s.manage ? 'team' : 'service'}
+          tabs={serviceTabsFor({ phone, manage: s.manage })}
+          current={s.manage ? 'team' : phone ? 'floor' : 'service'}
           onPick={() => {}}
           bottom={Math.max(insets.bottom, tokens.spaceSm)}
           scale={undoScale('device', fontScale)}
@@ -252,36 +266,30 @@ function Team({
   );
 }
 
-function Header({ s }: { s: TeamState }) {
+/** The freshness line is Floor's strip, which Next, Floor, Service and Team share: ink words, the live dot or the offline shape. */
+function Header({ s, phone }: { s: TeamState; phone: boolean }) {
   const offline = !s.online;
 
   return (
     <View style={styles.header}>
       <Text size={30} weight="bold" accessibilityRole="header">
-        {s.manage ? 'Team' : 'Service'}
+        {s.manage ? 'Team' : phone ? 'Floor' : 'Service'}
       </Text>
       <Text size={15} weight="medium" style={styles.secondary}>
         {s.manage ? `${PLACES.length} places · ${peopleCount(s)} people on them` : 'Mains'}
       </Text>
       <View style={styles.status}>
         {offline ? (
-          <Glyph paths={OFFLINE_GLYPH} ink={tokens.colorInkSecondary} side={15} />
+          <Glyph paths={OFFLINE_GLYPH} ink={tokens.colorInk} side={16} />
         ) : (
           <View style={styles.dot} />
         )}
-        <Text size={14} weight="medium" style={styles.secondary}>
+        <Text size={14} weight={offline ? 'semibold' : 'medium'}>
           {offline ? `No connection · as of ${NOW}` : `Connected · up to date at ${NOW}`}
         </Text>
       </View>
     </View>
   );
-}
-
-const SERVICE_TABS: readonly ServiceTab[] = ['next', 'floor', 'service', 'team'];
-
-/** Without service.manage there is no Team tab. */
-function tabsOf(manage: boolean): readonly ServiceTab[] {
-  return manage ? SERVICE_TABS : SERVICE_TABS.filter((t) => t !== 'team');
 }
 
 function PlaceRow({
