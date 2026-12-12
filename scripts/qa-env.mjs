@@ -153,6 +153,8 @@ export function stackConfig(
   const app = {
     EXPO_PUBLIC_API_URL: urls.api,
     EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    // The app's Terms link opens the stack's own web client (sc-150522).
+    EXPO_PUBLIC_WEB_URL: `${HOST}:${ports.WEB_PORT}`,
     EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
     EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
     EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
@@ -610,6 +612,7 @@ export function reversedPorts(ports, env = process.env) {
     'MERCURE_PORT',
     'STORAGE_PORT',
     'MAILPIT_UI_PORT',
+    'WEB_PORT',
   ];
   return [...reached.map((key) => ports[key]), ...proxyPort(env.QA_API_URL)];
 }
@@ -1543,6 +1546,9 @@ function setup() {
     return;
   }
 
+  step('Maestro');
+  checkMaestro();
+
   step('The simulators');
   if (capture('xcrun', ['--version']) === null) {
     console.log('  no Xcode here');
@@ -2105,40 +2111,48 @@ function withSoftwareKeyboard(udids) {
 // Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
 // keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
 // CoreSimulator ignores a connect while it already counts the keyboard connected, even after iOS
-// has shown the on-screen keys again, so keys off disconnects first and connects after.
-export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, states, developer]) {
+// has shown the on-screen keys again, so keys off disconnects first and connects after. Sent in
+// one call, back to back, iOS misses the disconnect and the keys stay (qa7, sc-100501 #145973).
+export const KEYBOARD_SETTLE_MS = 1000;
+
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, state, developer]) {
   ObjC.import('Foundation');
   $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
   const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
   const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
   if (device.isNil()) throw new Error('no simulator ' + udid);
-  for (const state of states.split(','))
-    if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  if (!device.setHardwareKeyboardEnabledKeyboardTypeError(state === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
   return 'ok';
 }`;
 
-export const hardwareKeyboardCommand = (udid, connected, developer) => [
+export const hardwareKeyboardCommand = (udid, state, developer) => [
   'osascript',
-  [
-    '-l',
-    'JavaScript',
-    '-e',
-    HARDWARE_KEYBOARD_SCRIPT,
-    udid,
-    connected ? 'off,on' : 'off',
-    developer,
-  ],
+  ['-l', 'JavaScript', '-e', HARDWARE_KEYBOARD_SCRIPT, udid, state, developer],
 ];
+
+export const hardwareKeyboardCalls = (udid, connected, developer) =>
+  (connected ? ['off', 'on'] : ['off']).map((state) =>
+    hardwareKeyboardCommand(udid, state, developer),
+  );
 
 export const usesDeviceHub = (xcodeVersion) =>
   Number(/Xcode (\d+)/.exec(xcodeVersion ?? '')?.[1]) >= 27;
 
 const xcodeVersion = () => capture('xcodebuild', ['-version']);
 
-function connectHardwareKeyboard(udid, connected) {
-  const developer = capture('xcode-select', ['-p']);
-  const [command, args] = hardwareKeyboardCommand(udid, connected, developer);
-  return capture(command, args) === 'ok';
+export function connectHardwareKeyboard(
+  udid,
+  connected,
+  {
+    run = capture,
+    sleep = (ms) => sleepSync(ms),
+    developer = capture('xcode-select', ['-p']),
+  } = {},
+) {
+  return hardwareKeyboardCalls(udid, connected, developer).every((command, i) => {
+    if (i > 0) sleep(KEYBOARD_SETTLE_MS);
+    return run(...command) === 'ok';
+  });
 }
 
 export function onScreenKeysSteps(xcodeVersion, own, developer) {
@@ -2146,7 +2160,7 @@ export function onScreenKeysSteps(xcodeVersion, own, developer) {
     return [{ simulatorPreferences: own.map((device) => device.udid) }];
   return own
     .filter((device) => device.state === 'Booted')
-    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, false, developer) }));
+    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, 'off', developer) }));
 }
 
 function withOnScreenKeys() {
@@ -2994,6 +3008,44 @@ async function ensureAndroidExpoGo(tools, root) {
   return true;
 }
 
+// 2.8.0's iOS driver never started under Xcode 26.6 and iOS 26.5, where 2.11.0's does (sc-30091).
+export const MAESTRO_MINIMUM = '2.11.0';
+const MAESTRO_INSTALL = 'curl -fsSL "https://get.maestro.mobile.dev" | bash';
+
+export function maestroVersion(output) {
+  const found = [...String(output ?? '').matchAll(/\b(\d+)\.(\d+)\.(\d+)\b/g)].at(-1);
+  return found ? found.slice(1, 4).map(Number) : null;
+}
+
+export function maestroTooOld(output, minimum = MAESTRO_MINIMUM) {
+  const have = maestroVersion(output);
+  const need = maestroVersion(minimum);
+  if (!have) return true;
+  const differ = have.findIndex((part, i) => part !== need[i]);
+  return differ !== -1 && have[differ] < need[differ];
+}
+
+function checkMaestro() {
+  const binary = maestroBin();
+  if (binary === null) {
+    throw new Error(
+      `Maestro is not installed, and ${MAESTRO_MINIMUM} or later is needed. Install with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  const output = capture(binary, ['--version']);
+  if (maestroVersion(output) === null) {
+    throw new Error(
+      `Maestro printed no version, so it did not run. It needs Java; check \`java -version\`. ${MAESTRO_MINIMUM} or later is needed. Upgrade with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  if (maestroTooOld(output)) {
+    throw new Error(
+      `Maestro ${output.trim()} is older than ${MAESTRO_MINIMUM}. Upgrade with: ${MAESTRO_INSTALL}`,
+    );
+  }
+  console.log(`  ${output.trim()}`);
+}
+
 function maestroBin() {
   if (capture('sh', ['-c', 'command -v maestro']) !== null) return 'maestro';
   const local = join(homedir(), '.maestro/bin/maestro');
@@ -3294,11 +3346,29 @@ export const TALKBACK_HOLD_MS = 700;
 const TALKBACK_TAP_GAP_MS = 80;
 const TALKBACK_SWIPE_STEPS = 6;
 
-const finger = (x, y, down) => ({
+const fingerAt = (x, y, down) => ({
   emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
 });
 
-export function talkbackSteps(command, { x, y, width = 1080, height = 2400 } = {}) {
+// A landscape-native tablet held upright takes its console points in the panel's own landscape
+// frame (sc-141232). Which way it was turned is the surface rotation: 1 or 3, else 0 for none.
+export function talkbackConsoleRotation(wmSize, rotation) {
+  const size = physicalSize(wmSize);
+  if (!size || size.width <= size.height) return 0;
+  return rotation === 1 || rotation === 3 ? rotation : 0;
+}
+
+// At rotation 1 the point x,y of an upright screen `height` tall is sent as height-y, x; at 3,
+// the other way round, as y, width-x.
+export function talkbackSteps(
+  command,
+  { x, y, width = 1080, height = 2400, consoleRotation = 0 } = {},
+) {
+  const finger = (px, py, down) => {
+    if (consoleRotation === 1) return fingerAt(height - py, px, down);
+    if (consoleRotation === 3) return fingerAt(py, width - px, down);
+    return fingerAt(px, py, down);
+  };
   const middle = [Math.round(width / 2), Math.round(height / 2)];
   const swipe = (from, to) => {
     const row = Math.round(height / 2);
@@ -3348,11 +3418,15 @@ function talkback(args) {
     console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
     return;
   }
-  const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
-  const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
+  const wmSize = adbOut(tools, ['shell', 'wm', 'size']);
+  const size = physicalSize(wmSize);
+  const rotation = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input']));
+  const turned = rotation % 2 === 1;
+  const consoleRotation = talkbackConsoleRotation(wmSize, rotation);
   const steps = talkbackSteps(command, {
     x: rest[0] === undefined ? undefined : Number(rest[0]),
     y: rest[1] === undefined ? undefined : Number(rest[1]),
+    consoleRotation,
     ...(size
       ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
       : {}),
@@ -5046,6 +5120,7 @@ export function startHelper({
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
+  keyboard = connectHardwareKeyboard,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
   out,
   port = CONFIG.helperPort,
@@ -5113,6 +5188,16 @@ export function startHelper({
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });
+      }
+      // Expo Go's launch brings an iPhone's on-screen keys back after `keys off`, so a check that
+      // types without them asks here once the app is open (sc-145284).
+      if (url.pathname === '/keys') {
+        const to = url.searchParams.get('to');
+        if (!['off', 'on'].includes(to)) throw new Error(`keys how? /keys?to=off|on gave ${to}`);
+        if (onAndroid) return reply(200, { keys: null });
+        if (!keyboard(device, to === 'off'))
+          throw new Error(`the on-screen keys did not switch ${to} on ${device}`);
+        return reply(200, { keys: to });
       }
       if (url.pathname === '/shot') {
         const name = url.searchParams.get('name') ?? '';

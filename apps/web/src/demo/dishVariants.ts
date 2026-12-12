@@ -598,7 +598,7 @@ export function libraryMoiMoi(): Variant[] {
       'everyone',
       ['eggs'],
       ['vegetarian', ...halal()],
-      priced(150000, 'NGN'),
+      priced(400, 'GBP'),
     ),
   ];
 }

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -8,9 +9,19 @@ import { DW } from './dietaryNeeds.ts';
 import { resetSample } from './events.ts';
 import { CW, type CoursesStateName, coursesAt } from './menuCourses.ts';
 
+const t = i18next.getFixedT('en');
+const NO_GLUTEN = t('dietaryNeeds.allergyWarning', {
+  course: 'Dessert',
+  count: 3,
+  allergen: 'gluten',
+});
+
 const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
+const FAILED =
+  'Dietary needs did not load. The courses are not checked against them until they do.';
+const STALE = 'Not up to date. These figures are from 19:42.';
 
 async function menu(state: CoursesStateName) {
   cleanup();
@@ -19,7 +30,7 @@ async function menu(state: CoursesStateName) {
   await screen.findByRole('heading', { level: 1, name: CW.title }, WAIT);
 }
 
-const section = (): HTMLElement => screen.getByRole('region', { name: DW.title });
+const section = (): HTMLElement => screen.getByRole('region', { name: 'Dietary needs' });
 const card = (name: string): HTMLElement => screen.getByRole('listitem', { name });
 
 beforeEach(() => {
@@ -45,9 +56,7 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
         '1 kosher',
       ]);
       expect(screen.getByText('2 courses have nothing for someone.')).toBeTruthy();
-      expect(
-        within(card('Dessert')).getByText('Dessert has nothing for 3 guests who can’t eat gluten.'),
-      ).toBeTruthy();
+      expect(within(card('Dessert')).getByText(NO_GLUTEN)).toBeTruthy();
       expect(within(card('Main')).getByText('Main has nothing kosher for 1 guest.')).toBeTruthy();
       expect(within(section()).getAllByText('Catfish pepper soup does not suit').length).toBe(3);
     },
@@ -57,8 +66,8 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     await menu('dietaryOneCourse');
 
     expect(screen.getByText('1 course has nothing for someone.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: DW.see }));
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: DW.title }));
+    fireEvent.click(screen.getByRole('button', { name: 'See dietary needs' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dietary needs' }));
   });
 
   it('shows and hides names with guests.manage', SLOW, async () => {
@@ -76,7 +85,9 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     await menu('dietaryCountsOnly');
 
     expect(within(section()).queryByRole('button', { name: /^Show names/u })).toBeNull();
-    expect(within(section()).getByText(DW.countsOnly)).toBeTruthy();
+    expect(
+      within(section()).getByText('Counts only. Names are shown to people who can manage guests.'),
+    ).toBeTruthy();
     expect(within(section()).getByText('3 other needs')).toBeTruthy();
     expect(within(section()).queryByText('Ngozi Eze')).toBeNull();
   });
@@ -84,24 +95,24 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
   it('lists Other last with each person’s words', SLOW, async () => {
     await menu('dietaryOther');
 
-    expect(within(section()).getByText(DW.notChecked)).toBeTruthy();
+    expect(within(section()).getByText('Not checked against the menu.')).toBeTruthy();
     expect(within(section()).getByText('Kiwi; No mushrooms')).toBeTruthy();
   });
 
   it('has no top line when all suit, and says when nothing is recorded', SLOW, async () => {
     await menu('dietaryAllSuit');
-    expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
 
     await menu('dietaryNone');
-    expect(within(section()).getByText(DW.none)).toBeTruthy();
+    expect(within(section()).getByText('No dietary needs recorded')).toBeTruthy();
   });
 
   it('waits to warn until the section has loaded', SLOW, async () => {
     await menu('dietaryLoading');
 
-    expect(within(section()).getByRole('heading', { name: DW.title })).toBeTruthy();
-    expect(within(section()).getByText(DW.loading)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
+    expect(within(section()).getByRole('heading', { name: 'Dietary needs' })).toBeTruthy();
+    expect(within(section()).getByText('Loading dietary needs…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
     expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
   });
 
@@ -111,16 +122,16 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     async () => {
       await menu('dietaryFailed');
 
-      expect(within(section()).getByRole('alert').textContent).toBe(DW.failed);
-      expect(within(section()).queryByText(DW.sub(48))).toBeNull();
-      expect(screen.queryByRole('button', { name: DW.see })).toBeNull();
+      expect(within(section()).getByRole('alert').textContent).toBe(FAILED);
+      expect(section().querySelector('.dn-sub')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'See dietary needs' })).toBeNull();
       expect(within(card('Dessert')).queryByText(/has nothing for/u)).toBeNull();
-      fireEvent.click(within(section()).getByRole('button', { name: DW.retry }));
-      expect(document.activeElement).toBe(screen.getByRole('heading', { name: DW.title }));
-      expect(within(section()).getByText(DW.loading)).toBeTruthy();
+      fireEvent.click(within(section()).getByRole('button', { name: 'Try again' }));
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dietary needs' }));
+      expect(within(section()).getByText('Loading dietary needs…')).toBeTruthy();
       expect(await within(section()).findByText('3 gluten (coeliac)', {}, WAIT)).toBeTruthy();
-      expect(screen.getByRole('button', { name: DW.see })).toBeTruthy();
-      expect(within(section()).queryByText(DW.failed)).toBeNull();
+      expect(screen.getByRole('button', { name: 'See dietary needs' })).toBeTruthy();
+      expect(within(section()).queryByText(FAILED)).toBeNull();
     },
   );
 
@@ -130,17 +141,14 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     async () => {
       await menu('dietaryStale');
 
-      expect(within(section()).getByText(DW.stale('19:42'))).toBeTruthy();
+      expect(within(section()).getByText(STALE)).toBeTruthy();
       expect(within(section()).getByText('3 gluten (coeliac)')).toBeTruthy();
       expect(screen.getByText('2 courses have nothing for someone.')).toBeTruthy();
-      const retry = within(section()).getByRole('button', { name: DW.retry });
+      const retry = within(section()).getByRole('button', { name: 'Try again' });
       fireEvent.click(retry);
       expect(retry.getAttribute('aria-busy')).toBe('true');
       expect(retry.querySelector('.dn-spin')).not.toBeNull();
-      await waitFor(
-        () => expect(within(section()).queryByText(DW.stale('19:42'))).toBeNull(),
-        WAIT,
-      );
+      await waitFor(() => expect(within(section()).queryByText(STALE)).toBeNull(), WAIT);
       expect(within(section()).getByText('3 gluten (coeliac)')).toBeTruthy();
     },
   );
@@ -150,7 +158,7 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: DW.replyComes }));
     expect(within(section()).getByText('3 vegan')).toBeTruthy();
-    expect(within(section()).queryByText(DW.stale('19:42'))).toBeNull();
+    expect(within(section()).queryByText(STALE)).toBeNull();
   });
 
   it('counts a reply that comes in without reloading', SLOW, async () => {

@@ -39,6 +39,7 @@ import {
   useFocusOnAnswer,
 } from '../src/components/Screen.tsx';
 import type { ScreenReaderTarget } from '../src/components/screenReaderFocus.ts';
+import { TermsLine } from '../src/components/TermsLine.tsx';
 import { Text } from '../src/components/Text.tsx';
 import { dateLocale } from '../src/i18n/index.ts';
 import { type WaitingInvitations, useInvitationsOnOpen } from '../src/invitations.ts';
@@ -48,6 +49,7 @@ import { rememberOrganisation, signOutHere } from '../src/signedIn.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
+import { useTermsInForce } from '../src/termsInForce.ts';
 import { tokens } from '../src/theme/tokens.ts';
 
 type Errors = Partial<
@@ -242,6 +244,7 @@ function FoundOrganisation() {
   const [failed, setFailed] = useState<object | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
+  const terms = useTermsInForce();
 
   async function found(): Promise<void> {
     if (saving) return;
@@ -266,6 +269,7 @@ function FoundOrganisation() {
         name: name.trim(),
         countryCode,
         timezone: getCalendars()[0]?.timeZone ?? 'UTC',
+        termsAccepted: terms,
       });
       router.replace('/');
     } catch (error) {
@@ -338,12 +342,15 @@ function FoundOrganisation() {
           />
         </Field>
       </View>
-      <PrimaryButton
-        label={saving ? t('completeProfile.saving') : t('completeProfile.save')}
-        onPress={() => void found()}
-        busy={saving}
-        testID="completeProfile.save"
-      />
+      <View style={styles.foot}>
+        {terms != null && <TermsLine name={null} testID="completeProfile.terms" />}
+        <PrimaryButton
+          label={saving ? t('completeProfile.saving') : t('completeProfile.save')}
+          onPress={() => void found()}
+          busy={saving}
+          testID="completeProfile.save"
+        />
+      </View>
     </View>
   );
 }
@@ -427,6 +434,7 @@ function Details({
     };
   }, [account.needsOrganisation]);
 
+  const terms = useTermsInForce();
   const offers = offered?.offers ?? [];
   const managed = offered?.managed ?? null;
   const managedBanner = managed != null && (
@@ -517,6 +525,7 @@ function Details({
               organisationName: organisationName.trim(),
               countryCode,
               timezone: getCalendars()[0]?.timeZone ?? 'UTC',
+              termsAccepted: terms,
             }
           : {}),
       });
@@ -554,7 +563,7 @@ function Details({
     />
   );
 
-  let foot: ReactNode = (
+  const continueButton = (
     <PrimaryButton
       label={saving ? t('completeProfile.saving') : t('steps.continue')}
       onPress={() => void save()}
@@ -563,6 +572,15 @@ function Details({
       testID="completeProfile.save"
     />
   );
+  let foot: ReactNode =
+    asksForOrganisation && terms != null ? (
+      <View style={styles.foot}>
+        <TermsLine name={null} testID="completeProfile.terms" />
+        {continueButton}
+      </View>
+    ) : (
+      continueButton
+    );
   if (invited && single != null) {
     foot = (
       <>
@@ -871,6 +889,7 @@ function SingleInvitation({
 
 const styles = StyleSheet.create({
   form: { gap: tokens.space3xl },
+  foot: { gap: tokens.spaceXs },
   details: { marginTop: tokens.space3xl },
   fields: { gap: tokens.spaceXl },
   offerAndBanner: { gap: tokens.spaceXl },

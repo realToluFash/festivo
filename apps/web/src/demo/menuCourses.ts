@@ -64,7 +64,6 @@ import {
   noNeedsPeople,
   oneCoursePeople,
   otherPeople,
-  rowKey,
 } from './dietarySample.ts';
 
 /** sc-3902's event Menu at a desk and in a narrow web window (board Menu, page e32): courses in order, and the dishes on each. */
@@ -168,7 +167,7 @@ export const CW = {
   suggested: ['Starter', 'Main', 'Dessert'] as const,
   servedAt: 'Served at',
   optional: 'Optional',
-  servedHelp: '24-hour, in the event’s time zone (Lagos), like 20:30.',
+  servedHelp: '24-hour, in the event’s time zone (London), like 20:30.',
   goesLast: 'A new course goes last. Move it up or down once it is added.',
   courseBlank: 'Enter the course’s name.',
   courseLong: 'Shorten the name to 60 characters or fewer.',
@@ -926,7 +925,7 @@ const fired = (over: Partial<CoursesStart> & { name: string; note: string }): Co
 const AFTER_DATE: PicksDates = { ...SAMPLE_PICKS, today: '2026-10-17', own: STARTER_OWN };
 
 const SIDEBAR_NOTE =
-  ' The sidebar keeps sc-3902’s sample event; the close dates are the picks sample’s, an event starting Saturday, Nov 14 at 16:00, Lagos time.';
+  ' The sidebar keeps sc-3902’s sample event; the close dates are the picks sample’s, an event starting Saturday, Nov 14 at 16:00, London time.';
 
 const STATES = {
   menuPicks: () =>
@@ -2520,7 +2519,7 @@ const STATES = {
       name: 'Dietary needs, names shown (sc-3916)',
       note: 'With guests.manage: Show names opened on 3 gluten (coeliac).',
       courses: dietaryCourses(),
-      dietary: dietaryStart({ open: [rowKey({ kind: 'allergy', code: 'gluten' })] }),
+      dietary: dietaryStart({ open: ['allergen-gluten'] }),
     }),
   dietaryCountsOnly: () =>
     start({

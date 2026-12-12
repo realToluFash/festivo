@@ -393,7 +393,7 @@ describe('Messages at a desk (sc-3942)', () => {
       'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
       'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
       'POST /api/events/ev_1/messages/check': () =>
-        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+        json({ people: 3, toldByEmail: 2, cantBeTold: [], rates: 'sealed' }),
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_3', queued: { email: 2 }, notSent: { email: 1 } }, 202),
     });
@@ -438,6 +438,7 @@ describe('Messages at a desk (sc-3942)', () => {
         message: 'Gates open at six',
         follows: 'm_1',
         channels: ['email'],
+        rates: 'sealed',
         goes: 'countdown',
         pressedAt: expect.any(String),
       }),
@@ -1417,6 +1418,44 @@ describe('Messages at a desk (sc-3942)', () => {
 
       expect(shown).not.toContain(OFFLINE);
       expect(screen.queryByText(OFFLINE)).toBeNull();
+    });
+
+    it('keeps It went in one live region as the message turns to sent, so it is said once (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const reads = { state: 'countdown', sendsAt: soon() } as {
+        state: 'countdown' | 'sent';
+        sendsAt: string;
+      };
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        reads,
+      );
+      const cancel = await press();
+      const regions = new Set<Element>();
+      const watch = new MutationObserver(() => {
+        for (const one of document.querySelectorAll('.mg-not-cancelled')) regions.add(one);
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 21_000);
+      refuse?.();
+      await screen.findByText(WENT);
+      reads.state = 'sent';
+
+      await screen.findByRole('button', { name: 'Who it reached' }, { timeout: 4_000 });
+      watch.disconnect();
+      vi.useRealTimers();
+
+      expect(screen.getByText(WENT)).toBeTruthy();
+      expect(regions.size).toBe(1);
     });
 
     it('keeps the connection line and Cancel when a Cancel’s wait ends with seconds left (sc-151896)', async () => {
@@ -3169,7 +3208,8 @@ describe('Past too few credits (sc-114844)', () => {
         json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
       'GET /api/events/ev_1/messages/m_1': () =>
         json({ message: { ...scheduled, deliveries: [], follows: null } }),
-      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/check': () =>
+        json({ ...SHORT, whatsAppHeld: 30, rates: 'sealed' }),
       'POST /api/events/ev_1/messages/m_1/send-now': () =>
         json({ sendsAt: new Date(Date.now() + 10_000).toISOString() }),
     });
@@ -3185,7 +3225,7 @@ describe('Past too few credits (sc-114844)', () => {
     await waitFor(() =>
       expect(
         sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/send-now')?.body,
-      ).toMatchObject({ without: ['whatsapp'] }),
+      ).toMatchObject({ without: ['whatsapp'], rates: 'sealed' }),
     );
   });
 

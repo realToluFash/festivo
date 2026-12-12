@@ -2437,7 +2437,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
   });
 
   it(
-    'opens on A4 for an organisation in Nigeria, and either can still be chosen',
+    'opens on A4 for an organisation in the United Kingdom, and either can still be chosen',
     SLOW,
     async () => {
       await seating('printA4');
@@ -2445,7 +2445,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
       expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
       expect(
-        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+        within(print).getByText('A4 is the usual size where Ire Events is based (United Kingdom).'),
       ).toBeDefined();
       fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
       expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty(
@@ -2453,7 +2453,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
         true,
       );
       expect(
-        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+        within(print).getByText('A4 is the usual size where Ire Events is based (United Kingdom).'),
       ).toBeDefined();
     },
   );

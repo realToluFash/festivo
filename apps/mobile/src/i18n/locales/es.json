@@ -841,7 +841,11 @@
     "discardTitle": "¿Descartar esta organización?",
     "discardBody": "No se crea nada y no se guarda lo que ha introducido.",
     "discard": "Descartar",
-    "noneYet": "Ninguna por ahora"
+    "noneYet": "Ninguna por ahora",
+    "termsLine": "Al crear {{organisation}}, acepta las {{terms}} de Soirely para esta organización, incluido su acuerdo de tratamiento de datos.",
+    "termsLineYours": "Al crear su organización, acepta las {{terms}} de Soirely para ella, incluido su acuerdo de tratamiento de datos.",
+    "termsWord": "Condiciones",
+    "termsHint": "Abre las Condiciones de Soirely."
   },
   "roles": {
     "owner": "Propietario",
@@ -4082,7 +4086,9 @@
       "flaggedTick": "Se necesita conexión: compruébelo en la mesa con {{name}}.",
       "replace": "Se necesita conexión para elegir. No se guarda nada para enviarlo después.",
       "markAvailable": "Se necesita conexión para volver a marcar {{item}} como disponible. No se guarda nada para enviarlo después.",
-      "runOut": "Se necesita conexión para marcar {{item}} como agotado. No se guarda nada para enviarlo después."
+      "runOut": "Se necesita conexión para marcar {{item}} como agotado. No se guarda nada para enviarlo después.",
+      "ask": "Se necesita conexión para preguntar. No se guarda nada para enviarlo después.",
+      "answer": "Se necesita conexión para registrar una respuesta. No se guarda nada para enviarlo después."
     },
     "next": {
       "title": "Siguiente",
@@ -4638,7 +4644,19 @@
         "saidWithout": "{{name}}: sin {{item}}.",
         "saidAvailable": "{{item}} vuelve a estar disponible.",
         "dishing": "El plato de {{name}} ya se está emplatando, así que su elección no cambia.",
-        "noManage": "Solo el responsable de sala elige qué reciben los invitados en su lugar. No ha cambiado nada."
+        "noManage": "Solo el responsable de sala elige qué reciben los invitados en su lugar. No ha cambiado nada.",
+        "askEach": "Preguntar a cada invitado",
+        "askOne": "Preguntar a {{name}}",
+        "asking": "Preguntando en la mesa",
+        "confirmAsk_one": "¿Preguntar a {{count, number}} invitado en su mesa?",
+        "confirmAsk_other": "¿Preguntar a {{count, number}} invitados en sus mesas?",
+        "confirmAskLater": "¿Preguntar en su mesa a los invitados que vengan después?",
+        "stayAsked": "Los invitados ya preguntados en su mesa no cambian",
+        "askCount_one": "{{chosen, number}} de {{count, number}} invitado ha elegido en la mesa",
+        "askCount_other": "{{chosen, number}} de {{count, number}} invitados han elegido en la mesa",
+        "saidAsking": "{{name}}: preguntando en la mesa.",
+        "confirmAsk_many": "¿Preguntar a {{count, number}} de invitados en sus mesas?",
+        "askCount_many": "{{chosen, number}} de {{count, number}} de invitados han elegido en la mesa"
       }
     },
     "queue": {
@@ -4665,6 +4683,9 @@
       "servedOf_one": "{{served, number}} de {{count, number}} servido",
       "servedOf_other": "{{served, number}} de {{count, number}} servidos",
       "servedOf_many": "{{served, number}} de {{count, number}} servidos",
+      "choice_one": "{{count, number}} esperando elección",
+      "choice_other": "{{count, number}} esperando elección",
+      "choice_many": "{{count, number}} esperando elección",
       "toServe_one": "{{count, number}} por servir",
       "toServe_other": "{{count, number}} por servir",
       "toServe_many": "{{count, number}} por servir",
@@ -4787,7 +4808,26 @@
       "owedChoice": "Pendiente. {{name}} recibirá lo que elija el responsable de sala, lo primero en su próxima bandeja.",
       "owedInstead": "Pendiente: {{substitute}} en lugar de {{item}}, lo primero en su próxima bandeja.",
       "now": "Ahora: {{item}}",
-      "without": "Sin {{item}}"
+      "without": "Sin {{item}}",
+      "heldAsking": "{{item}}: agotado · preguntando en la mesa"
+    },
+    "ask": {
+      "kicker": "Preguntar en la mesa",
+      "title_one": "{{table}} · {{item}}: agotado · preguntar a {{count, number}} invitado",
+      "title_many": "{{table}} · {{item}}: agotado · preguntar a {{count, number}} de invitados",
+      "title_other": "{{table}} · {{item}}: agotado · preguntar a {{count, number}} invitados",
+      "openTitle": "Preguntar en {{table}}",
+      "ranOut": "{{item}}: agotado",
+      "intro": "Por orden de asiento. Un toque registra la respuesta del invitado.",
+      "now": "Ahora",
+      "none": "No hay preguntas pendientes.",
+      "available": "{{item}} vuelve a estar disponible",
+      "dishing": "El plato de {{name}} ya se está emplatando y no puede cambiar. No ha cambiado nada.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Cambiar",
+      "changeSaid": "Cambiar la respuesta de {{name}}",
+      "cancel": "Cancelar",
+      "cancelSaid": "Cancelar y mantener la respuesta de {{name}}"
     }
   },
   "myNight": {
@@ -5492,6 +5532,7 @@
       "number_cannot_receive_texts": "el número no admite SMS ({{code}})",
       "phone_off": "teléfono apagado o sin cobertura ({{code}})",
       "blocked_by_network": "bloqueado por su operador ({{code}})",
+      "no_country_price": "no se pueden enviar SMS a este país",
       "no_reason_given": "sin motivo indicado"
     },
     "cost_one": "1 por SMS o WhatsApp, con {{credits, number}} de sus créditos.",
@@ -5725,6 +5766,7 @@
     "waitingUntil": "En espera hasta las {{time}}, hora local de esa persona",
     "stoppedTexts": "Ha dejado de recibir SMS",
     "smsNumberNotInUse": "Número no asignado ({{code}})",
+    "smsNoCountryPrice": "No se pueden enviar SMS a este país",
     "smsNumberCannotReceiveTexts": "El número no admite SMS ({{code}})",
     "smsPhoneOff": "Teléfono apagado o sin cobertura ({{code}})",
     "smsBlockedByNetwork": "Bloqueado por su operador ({{code}})",

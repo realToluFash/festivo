@@ -46,6 +46,8 @@ final readonly class ProfileController
             'phoneNumber' => Type\optional(Type\nullable(Type\string())),
             // An organisation offered through the address's domain (sc-561), asked instead of founding one.
             'askToJoin' => Type\optional(Type\nullable(Type\string())),
+            // The effective date of the Terms the screen showed over its button (sc-150522).
+            'termsAccepted' => Type\optional(Type\nullable(Type\string())),
         ]));
 
         $texted = $this->detailsSaver->save(
@@ -57,6 +59,7 @@ final readonly class ProfileController
             $body['phoneCountryCode'] ?? null,
             $body['phoneNumber'] ?? null,
             $body['askToJoin'] ?? null,
+            $body['termsAccepted'] ?? null,
         );
 
         return new JsonResponse([

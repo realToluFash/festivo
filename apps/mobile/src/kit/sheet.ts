@@ -176,7 +176,7 @@ export function sheetTouchHolds({
   return touches === 1 && !scrolled && sheetStripHas(from);
 }
 
-/** A drag that lands in the strip and moves more down or up than across moves the sheet; `from` is where the finger landed, measured from the sheet's top. */
+/** A drag that lands in the strip and moves more down than across moves the sheet; `from` is where the finger landed, measured from the sheet's top. */
 export function sheetDragStarts({
   from,
   dx,
@@ -186,7 +186,12 @@ export function sheetDragStarts({
   dx: number;
   dy: number;
 }): boolean {
-  return sheetStripHas(from) && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx);
+  return sheetStripHas(from) && dy > 8 && dy > Math.abs(dx);
+}
+
+/** A held finger that moves more up than across can never move the sheet, so it lets the content scroll (sc-138190). */
+export function sheetDragRises({ dx, dy }: { dx: number; dy: number }): boolean {
+  return dy < -8 && -dy > Math.abs(dx);
 }
 
 /** How fast the finger was moving down as it let go, in pt per ms, over its last tenth of a second. */

@@ -86,7 +86,7 @@ const NAMES = {
     event: 'Golden Wedding Thanksgiving',
     date: 'November 14, 2026',
     time: '17:00',
-    venue: 'The Grand Ballroom, Eko Hotel',
+    venue: 'The Lancaster Ballroom, The Savoy',
     link: PAGE_LINK,
   },
   short: {
@@ -94,7 +94,7 @@ const NAMES = {
     event: 'Our wedding',
     date: 'November 14, 2026',
     time: '17:00',
-    venue: 'Eko Hotel',
+    venue: 'The Savoy',
     link: PAGE_LINK,
   },
 } as const;

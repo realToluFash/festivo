@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Animated,
   BackHandler,
@@ -22,12 +22,15 @@ import { useModalOpen } from '../../updateRequired.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { type Areas, AssistantBody, FOCUS_AFTER_MS } from './AssistantParts.tsx';
 import { type Assistant, useAssistantOpener } from './AssistantState.tsx';
+import { useDraftMessage } from './DraftState.tsx';
 import { AA, PANEL_WIDTH } from './assistantModel.ts';
 
 const DRAG_CLOSES = 120;
 const FLICK_CLOSES = 1;
 /** How much of the window the sheet takes while the keys are down: nearly all of a phone, most of an upright tablet. */
 const SHEET_SHARE = { phone: 0.9, portrait: 0.72 } as const;
+/** Over New message (sc-3994), the sheet stops at half height, so the person's words and the draft both show. */
+const OVER_COMPOSER = 0.5;
 
 /** The keys' height while they are up, so the input and Ask sit directly above them in the sheet and in the panel. */
 function useKeysHeight(): number {
@@ -50,9 +53,11 @@ function useKeysHeight(): number {
 
 function useFocusOnOpen(open: boolean) {
   const title = useRef<TextHandle>(null);
+  const lineWaiting = useDraftMessage()?.lineWaiting === true;
+  const lineHolds = useEffectEvent(() => lineWaiting);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || lineHolds()) return undefined;
     const later = setTimeout(() => moveScreenReaderFocus(title.current), FOCUS_AFTER_MS);
     return () => clearTimeout(later);
   }, [open]);
@@ -88,6 +93,7 @@ export function AssistantSheet({
   const focusOpener = useFocusOpener();
   const { open, setOpen } = assistant;
   const shown = useModalOpen(open);
+  const overComposer = useDraftMessage()?.overComposer === true;
 
   useEffect(() => {
     if (!open) return;
@@ -132,7 +138,10 @@ export function AssistantSheet({
   });
 
   const room = windowHeight - keys - insets.top - tokens.spaceSm;
-  const height = Math.min(windowHeight * SHEET_SHARE[layout], room);
+  const height = Math.min(
+    windowHeight * (overComposer ? OVER_COMPOSER : SHEET_SHARE[layout]),
+    room,
+  );
 
   return (
     <Modal

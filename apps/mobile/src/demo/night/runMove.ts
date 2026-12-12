@@ -37,7 +37,9 @@ export type MoveStep =
       /** Move was pressed and the request never reached the API. */
       offline?: boolean;
     }
-  | { kind: 'outside'; place: Place; changes: Change[]; outside: Change[] };
+  | { kind: 'outside'; place: Place; changes: Change[]; outside: Change[] }
+  /** The moved item itself was deleted under an open Move, by a live update or a 412: the line and Leave it only. */
+  | { kind: 'deleted'; title: string };
 
 export const MW = {
   move: 'Move',
@@ -59,6 +61,7 @@ export const MW = {
   placesChanged:
     'Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.',
   noPlaceLeft: 'No place is left for it now.',
+  deleted: (title: string) => `${title} was deleted after Move was opened. Nothing was moved.`,
   noTimes: 'No times change.',
   offline: 'Not moved. Check your connection and try again.',
   outside: (n: number) =>

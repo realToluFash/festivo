@@ -287,8 +287,8 @@ describe('A table card whose name cannot print whole at 72 pt (sc-134110)', () =
   it.each([
     ['paperCardCjk', CARD_CJK_NAME, 'A4', 'sp-card-name is-64'],
     ['paperCardCjkLetter', CARD_CJK_NAME, 'US Letter', 'sp-card-name is-64'],
-    ['paperCardHangul', CARD_HANGUL_NAME, 'A4', 'sp-card-name is-64'],
-    ['paperCardHangulLetter', CARD_HANGUL_NAME, 'US Letter', 'sp-card-name is-64'],
+    ['paperCardHangul', CARD_HANGUL_NAME, 'A4', 'sp-card-name is-long'],
+    ['paperCardHangulLetter', CARD_HANGUL_NAME, 'US Letter', 'sp-card-name is-long'],
     ['paperCardWords', CARD_WORDS_NAME, 'A4', 'sp-card-name is-long'],
     ['paperCardWordsLetter', CARD_WORDS_NAME, 'US Letter', 'sp-card-name is-long'],
     ['paperCardTop', 'Top table', 'A4', 'sp-card-name'],

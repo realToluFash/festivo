@@ -48,6 +48,16 @@ final class InstrumentSansTest extends TestCase
     }
 
     #[Test]
+    public function aLineAt700IsWiderThanSemiBoldExceptInEastAsianLettersWhereHangulIsNarrowerThanAnEm(): void
+    {
+        self::assertEqualsWithDelta(0.571 * 1.04 * 72, InstrumentSans::bold('e', 72.0), 1e-9);
+        self::assertEqualsWithDelta(72.0, InstrumentSans::bold('新', 72.0), 1e-9);
+        self::assertEqualsWithDelta(0.92 * 72, InstrumentSans::bold('신', 72.0), 1e-9);
+        self::assertEqualsWithDelta(72.0, InstrumentSans::bold('㈜', 72.0), 1e-9, 'a bracketed Hangul letter is a whole em');
+        self::assertEqualsWithDelta(1.04 * 72, InstrumentSans::bold('🎉', 72.0), 1e-9);
+    }
+
+    #[Test]
     public function aLineAt400IsMeasuredInRegular(): void
     {
         self::assertEqualsWithDelta(0.2 * 12, InstrumentSans::regular(' ', 12.0), 1e-9, 'wider than its 0.197 at 500');

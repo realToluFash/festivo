@@ -136,6 +136,6 @@ export const SAMPLE_PICKS: PicksDates = {
   replyBy: '2026-10-19',
   start: '2026-11-14',
   startTime: '16:00',
-  zone: 'Lagos',
+  zone: 'London',
   own: {},
 };

@@ -52,6 +52,7 @@ final readonly class DetailsSaver
         ?string $phoneCountryCode = null,
         ?string $phoneNumber = null,
         ?string $askToJoin = null,
+        ?string $termsAccepted = null,
     ): ?PhoneNumber {
         $trimmed = Str\trim($name);
         $violations = $this->accountName->violations($trimmed);
@@ -65,7 +66,7 @@ final readonly class DetailsSaver
 
         if ($needsOrganisation && null === $asking && !$foundsNone) {
             try {
-                $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '');
+                $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '', $termsAccepted, $trimmed);
             } catch (ApiException $e) {
                 // Only the fields this screen has: currency and timezone are derived, so nobody could fix them here.
                 $shown = Vec\filter(Vec\map($e->violations, self::onThisScreen(...)), static fn (array $v): bool => Iter\contains(self::SCREEN_FIELDS, $v['propertyPath']));

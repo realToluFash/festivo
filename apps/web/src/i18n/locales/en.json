@@ -1190,6 +1190,11 @@
     "discard": "Discard",
     "keepEditing": "Keep editing"
   },
+  "termsAtFounding": {
+    "named": "By creating <name>{{organisation}}</name>, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
+    "yours": "By creating your organisation, you accept Soirely’s <terms>Terms</terms> for it, including their Data Processing Agreement.",
+    "newTab": "(opens in a new tab)"
+  },
   "roles": {
     "owner": "Owner",
     "administrator": "Admin",
@@ -4264,6 +4269,16 @@
       "sign_language": "Sign language",
       "wheelchair_space": "Space for a wheelchair at the table",
       "other": "Other"
+    },
+    "dietAfterNothing": {
+      "vegetarian": "vegetarian",
+      "vegan": "vegan",
+      "pescatarian": "pescatarian",
+      "halal": "halal",
+      "kosher": "kosher",
+      "no_pork": "pork-free",
+      "no_beef": "beef-free",
+      "no_alcohol": "alcohol-free"
     }
   },
   "guestGroups": {
@@ -4890,6 +4905,7 @@
       "number_cannot_receive_texts": "number cannot receive texts ({{code}})",
       "phone_off": "phone off or out of signal ({{code}})",
       "blocked_by_network": "blocked by their network ({{code}})",
+      "no_country_price": "texts cannot be sent to this country",
       "no_reason_given": "no reason given"
     },
     "cost_one": "1 by text or WhatsApp, using {{credits, number}} of your credits.",
@@ -7088,6 +7104,77 @@
     "wayIn": "Choose how {{organisation}} can reach you",
     "whatsAppUpdates": "Soirely sends updates on WhatsApp on behalf of {{organisation}}. Reply STOP at any time to end them."
   },
+  "dietaryNeeds": {
+    "title": "Dietary needs",
+    "sub": "Coming guests · {{n, number}} · biggest first",
+    "loading": "Loading dietary needs…",
+    "failed": "Dietary needs did not load. The courses are not checked against them until they do.",
+    "stale": "Not up to date. These figures are from {{time}}.",
+    "retry": "Try again",
+    "none": "No dietary needs recorded",
+    "need": "{{n, number}} {{need}}",
+    "other_one": "{{count, number}} other need",
+    "other_other": "{{count, number}} other needs",
+    "notChecked": "Not checked against the menu.",
+    "suits_one": "{{count, number}} dish suits",
+    "suits_other": "{{count, number}} dishes suit",
+    "sameSuits": "{{dish}} suits",
+    "sameDoesNot": "{{dish}} does not suit",
+    "allergyWarning_one": "{{course}} has nothing for {{count, number}} guest who can’t eat {{allergen}}.",
+    "allergyWarning_other": "{{course}} has nothing for {{count, number}} guests who can’t eat {{allergen}}.",
+    "dietWarning_one": "{{course}} has nothing {{diet}} for {{count, number}} guest.",
+    "dietWarning_other": "{{course}} has nothing {{diet}} for {{count, number}} guests.",
+    "top_one": "{{count, number}} course has nothing for someone.",
+    "top_other": "{{count, number}} courses have nothing for someone.",
+    "see": "See dietary needs",
+    "showNames": "Show names",
+    "hideNames": "Hide names",
+    "showNamesOf": "Show names, {{row}}",
+    "hideNamesOf": "Hide names, {{row}}",
+    "countsOnly": "Counts only. Names are shown to people who can manage guests.",
+    "allergen": {
+      "gluten": "gluten (coeliac)",
+      "crustaceans": "crustaceans",
+      "eggs": "eggs",
+      "fish": "fish",
+      "peanuts": "peanuts",
+      "soybeans": "soya",
+      "milk": "milk",
+      "tree_nuts": "tree nuts",
+      "celery": "celery",
+      "mustard": "mustard",
+      "sesame": "sesame",
+      "sulphites": "sulphites",
+      "lupin": "lupin",
+      "molluscs": "molluscs"
+    },
+    "cannotEat": {
+      "gluten": "gluten",
+      "crustaceans": "crustaceans",
+      "eggs": "eggs",
+      "fish": "fish",
+      "peanuts": "peanuts",
+      "soybeans": "soya",
+      "milk": "milk",
+      "tree_nuts": "tree nuts",
+      "celery": "celery",
+      "mustard": "mustard",
+      "sesame": "sesame",
+      "sulphites": "sulphites",
+      "lupin": "lupin",
+      "molluscs": "molluscs"
+    },
+    "diet": {
+      "vegetarian": "vegetarian",
+      "vegan": "vegan",
+      "pescatarian": "pescatarian",
+      "halal": "halal",
+      "kosher": "kosher",
+      "no_pork": "no pork",
+      "no_beef": "no beef",
+      "no_alcohol": "no alcohol"
+    }
+  },
   "seePicks": {
     "title": "See picks",
     "header": "{{answered, number}} of {{room, number}} picks in · {{percent, number}}% of the room",
@@ -7630,6 +7717,7 @@
     "inboxFull": "The inbox is full",
     "refusedIt": "Their mail service refused it",
     "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNoCountryPrice": "Texts cannot be sent to this country",
     "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
     "smsPhoneOff": "Phone off or out of signal ({{code}})",
     "smsBlockedByNetwork": "Blocked by their network ({{code}})",
@@ -8013,7 +8101,9 @@
       "flaggedTick": "Needs a connection: check {{name}} at the table.",
       "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later.",
       "markAvailable": "Needs a connection to mark {{item}} available again. Nothing is kept to send later.",
-      "replace": "Needs a connection to choose. Nothing is kept to send later."
+      "replace": "Needs a connection to choose. Nothing is kept to send later.",
+      "ask": "Needs a connection to ask. Nothing is kept to send later.",
+      "answer": "Needs a connection to record an answer. Nothing is kept to send later."
     },
     "floor": {
       "title": "Floor",
@@ -8387,7 +8477,19 @@
         "saidBulk_other": "{{choice}}: {{count, number}} guests changed. Applies to guests still to come.",
         "saidNow": "{{name}}: now {{item}}.",
         "saidWithout": "{{name}}: without {{item}}.",
-        "saidAvailable": "{{item}} is available again."
+        "saidAvailable": "{{item}} is available again.",
+        "askEach": "Ask each guest",
+        "askName": "Ask {{name}}",
+        "asking": "Asking at the table",
+        "confirmAsk_one": "Ask {{count, number}} guest at their table?",
+        "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
+        "confirmAskLater": "Ask guests still to come at their tables?",
+        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
+        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "staysAsked": "Guests already asked at their tables stay asked",
+        "saidAsk_one": "Ask each guest: {{count, number}} guest asked. Applies to guests still to come.",
+        "saidAsk_other": "Ask each guest: {{count, number}} guests asked. Applies to guests still to come.",
+        "saidAskOne": "Asking {{name}} at the table."
       }
     },
     "queue": {
@@ -8421,6 +8523,8 @@
       },
       "line": {
         "servedOf": "{{served, number}} of {{due, number}} served",
+        "choice_one": "{{count, number}} waiting for a choice",
+        "choice_other": "{{count, number}} waiting for a choice",
         "toServe_one": "{{count, number}} to serve",
         "toServe_other": "{{count, number}} to serve",
         "onTray_one": "{{count, number}} on a tray",
@@ -9296,6 +9400,7 @@
     "sending": "Sending…",
     "notNow": "Not now",
     "suppressed": "This number stopped texts from {{host}}. Text START to the number they came from to allow them again.",
+    "noCountryPrice": "Texts cannot be sent to this country. Keep this screen open.",
     "today": "Too many codes for this link today.",
     "link": "Too many codes for this link. Ask {{host}} for a new link.",
     "unreachable": "We couldn’t reach {{number}}. Check the number.",

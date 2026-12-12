@@ -606,12 +606,172 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
       name: 'Lagos Supper Club',
       countryCode: 'NG',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      termsAccepted: null,
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(
       screen.getByRole('button', { name: /Organisation: Lagos Supper Club, your role Owner/ }),
     );
     expect(rememberedFor(window.localStorage.getItem('soirely.organisation'), 'u1')).toBe('org_9');
+  });
+
+  describe('the Terms at founding (sc-150522)', () => {
+    function published(created: () => Response) {
+      return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+
+        if (path === '/api/terms') return json({ effectiveOn: '2027-01-15' }, 200);
+        if (init?.method === 'POST' && path === '/api/orgs') return created();
+
+        return path === '/api/join-offers'
+          ? json({ domain: null, offers: [], request: null, managed: null }, 200)
+          : json({ invitations: [] }, 200);
+      });
+    }
+
+    it('says over Create organisation that creating it accepts the Terms, Terms opening /terms in a new tab', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      published(() => json({}, 500));
+      inOne();
+      await openCreate();
+
+      toReady('  Lagos Supper Club ');
+
+      const line = await within(walk()).findByText(/you accept Soirely’s/);
+      expect(line.textContent).toBe(
+        'By creating Lagos Supper Club, you accept Soirely’s Terms (opens in a new tab) for it, including their Data Processing Agreement.',
+      );
+      const terms = within(line).getByRole('link', { name: 'Terms (opens in a new tab)' });
+      expect(terms.getAttribute('href')).toBe('/terms');
+      expect(terms.getAttribute('target')).toBe('_blank');
+      const create = within(walk()).getByRole('button', { name: 'Create organisation' });
+      expect(create.getAttribute('aria-describedby')).toBe(line.id);
+      expect(line.nextElementSibling?.contains(create)).toBe(true);
+    });
+
+    it.each([
+      ['I <3 Parties'],
+      ['Smith <Events> Co'],
+      ['Love <terms>x</terms>'],
+      ['{{organisation}} & Co'],
+    ])('keeps a name that reads as markup as typed: %s', async (name) => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      published(() => json({}, 500));
+      inOne();
+      await openCreate();
+
+      toReady(name);
+
+      const line = await within(walk()).findByText(/you accept Soirely’s/);
+      expect(line.textContent).toBe(
+        `By creating ${name}, you accept Soirely’s Terms (opens in a new tab) for it, including their Data Processing Agreement.`,
+      );
+      expect(within(line).getAllByRole('link')).toHaveLength(1);
+    });
+
+    it('reads the Terms afresh each time the walk opens', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      let effectiveOn: string | null = null;
+      const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+
+        if (path === '/api/terms') return json({ effectiveOn }, 200);
+        if (init?.method === 'POST' && path === '/api/orgs')
+          return json(
+            { organisation: membership({ id: 'org_9', name: 'Lagos Supper Club' }) },
+            201,
+          );
+
+        return path === '/api/join-offers'
+          ? json({ domain: null, offers: [], request: null, managed: null }, 200)
+          : json({ invitations: [] }, 200);
+      });
+      inOne();
+      await openCreate();
+      toReady('Lagos Supper Club');
+      await waitFor(() =>
+        expect(
+          fetch.mock.calls.filter(([input]) => String(input).includes('/api/terms')),
+        ).toHaveLength(1),
+      );
+      expect(within(walk()).queryByText(/you accept Soirely’s/)).toBeNull();
+      fireEvent.click(within(walk()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      effectiveOn = '2027-01-15';
+      fireEvent.click(screen.getByRole('button', { name: /Organisation: Ìrè Events/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create an organisation' }));
+      await screen.findByRole('dialog', { name: 'Create an organisation' });
+      toReady('Lagos Supper Club');
+      await within(walk()).findByText(/you accept Soirely’s/);
+      fireEvent.click(within(walk()).getByRole('button', { name: 'Create organisation' }));
+
+      expect(await screen.findByText('Now working in Lagos Supper Club.')).toBeDefined();
+      const [, sent] = fetch.mock.calls.find(([, made]) => made?.method === 'POST') ?? [];
+      expect(JSON.parse(String(sent?.body))).toMatchObject({ termsAccepted: '2027-01-15' });
+    });
+
+    it('shows the line on Ready alone', async () => {
+      published(() => json({}, 500));
+      inOne();
+      await openCreate();
+      await waitFor(() =>
+        expect(globalThis.fetch).toHaveBeenCalledWith(
+          expect.stringContaining('/api/terms'),
+          expect.anything(),
+        ),
+      );
+
+      expect(within(walk()).queryByText(/you accept Soirely’s/)).toBeNull();
+    });
+
+    it('sends the Terms it showed with the organisation', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      const fetch = published(() =>
+        json({ organisation: membership({ id: 'org_9', name: 'Lagos Supper Club' }) }, 201),
+      );
+      inOne();
+      await openCreate();
+
+      toReady('Lagos Supper Club');
+      await within(walk()).findByText(/you accept Soirely’s/);
+      fireEvent.click(within(walk()).getByRole('button', { name: 'Create organisation' }));
+
+      expect(await screen.findByText('Now working in Lagos Supper Club.')).toBeDefined();
+      const [, init] = fetch.mock.calls.find(([, sent]) => sent?.method === 'POST') ?? [];
+      expect(JSON.parse(String(init?.body))).toMatchObject({ termsAccepted: '2027-01-15' });
+    });
+
+    it('shows no line while the Terms are not published, and accepts none', async () => {
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      const fetch = creating(() =>
+        json({ organisation: membership({ id: 'org_9', name: 'Lagos Supper Club' }) }, 201),
+      );
+      fetch.mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+
+        if (path === '/api/terms') return json({ effectiveOn: null }, 200);
+        if (init?.method === 'POST' && path === '/api/orgs')
+          return json(
+            { organisation: membership({ id: 'org_9', name: 'Lagos Supper Club' }) },
+            201,
+          );
+
+        return json({ invitations: [] }, 200);
+      });
+      inOne();
+      await openCreate();
+
+      toReady('Lagos Supper Club');
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith(
+          expect.stringContaining('/api/terms'),
+          expect.anything(),
+        ),
+      );
+      expect(within(walk()).queryByText(/you accept Soirely’s/)).toBeNull();
+    });
   });
 
   it('keeps Tab and Shift+Tab inside the walk', async () => {

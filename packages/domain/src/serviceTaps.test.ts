@@ -21,7 +21,7 @@ describe('what a tap does now', () => {
   });
 
   it('refuses starting a tray and a flagged guest’s tick with No connection, keeping nothing', () => {
-    for (const kind of ['runOut', 'markAvailable', 'replace'] as const) {
+    for (const kind of ['runOut', 'markAvailable', 'replace', 'ask', 'answer'] as const) {
       expect(tapNow(kind, NO_CONNECTION)).toEqual({ refused: `service.needsConnection.${kind}` });
     }
 

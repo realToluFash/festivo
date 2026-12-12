@@ -7,6 +7,7 @@ namespace App\Domain\Organisation;
 use App\Domain\Billing\SubscriptionStarter;
 use App\Domain\Organisation\EmailDomains\ManagedAccounts;
 use App\Domain\Organisation\Members\MembershipMachine;
+use App\Domain\Organisation\Terms\TermsAcceptanceRecorder;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -19,7 +20,7 @@ use LogicException;
 use Psl\Str;
 use Psl\Vec;
 
-/** The step sc-57's details screen calls: a new organisation, its seeded roles, its founder as Owner and billing contact, and its Free subscription (sc-3927). */
+/** The step sc-57's details screen calls: a new organisation, its seeded roles, its founder as Owner and billing contact, its Free subscription (sc-3927), and the founder's acceptance of the Terms in force for it (sc-150522). */
 final readonly class OrganisationFounder
 {
     public function __construct(
@@ -29,11 +30,17 @@ final readonly class OrganisationFounder
         private AccountLanguage $accountLanguage,
         private EntityManagerInterface $entityManager,
         private SubscriptionStarter $subscriptionStarter,
+        private TermsAcceptanceRecorder $termsAcceptanceRecorder,
     ) {
     }
 
-    /** Currency follows the country, the timezone is the device's, the contact address is the owner's. */
-    public function found(User $owner, string $name, string $countryCode, string $timezone): Organisation
+    /**
+     * Currency follows the country, the timezone is the device's, the contact address is the owner's.
+     *
+     * @param ?string $termsAccepted the effective date of the Terms the screen showed over the button pressed
+     * @param ?string $acceptedAs    the name the same screen is saving, not yet on the account: a refusal here may flush
+     */
+    public function found(User $owner, string $name, string $countryCode, string $timezone, ?string $termsAccepted = null, ?string $acceptedAs = null): Organisation
     {
         $this->managedAccounts->refuseUnlessHome($owner, null, 'create');
 
@@ -60,6 +67,7 @@ final readonly class OrganisationFounder
             $fields['locale'],
         );
         $this->entityManager->persist($organisation);
+        $this->termsAcceptanceRecorder->record($organisation, $owner, $acceptedAs ?? $owner->getName(), $termsAccepted);
         $roles = Vec\map(SeededRole::cases(), static fn (SeededRole $seeded): Role => new Role($organisation, $seeded));
 
         foreach ($roles as $role) {

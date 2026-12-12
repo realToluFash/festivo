@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { rememberedFor } from '@soirely/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +7,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../session.ts';
 import { membership } from '../../test-memberships.ts';
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { breaksAnywhere } from '../../test-wrapping.ts';
 import { routes } from '../index.tsx';
 
@@ -202,7 +205,7 @@ describe('a few details', () => {
     expect(screen.getByText('Add your organisation’s name to carry on.')).toBeDefined();
     expect(screen.getByLabelText('Full name').getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(screen.getByLabelText('Full name'));
-    expect(sent).toEqual([]);
+    expect(sent.filter((request) => request.path !== '/api/terms')).toEqual([]);
   });
 
   it('saves the name and founds the organisation, then opens the product', async () => {
@@ -268,7 +271,7 @@ describe('a few details', () => {
       screen.getByText('That number looks too short for Nigeria. Check it and try again.'),
     ).toBeDefined();
     expect(document.activeElement).toBe(screen.getByLabelText(/Mobile number/));
-    expect(sent).toEqual([]);
+    expect(sent.filter((request) => request.path !== '/api/terms')).toEqual([]);
   });
 
   it('saves a typed mobile and opens Verify phone for it', async () => {
@@ -1018,5 +1021,85 @@ describe('where focus goes on a few details (sc-11369)', () => {
     const answered = (await screen.findByText(said)).closest<HTMLElement>('[tabindex="-1"]');
     await waitFor(() => expect(document.activeElement).toBe(answered));
     expect(answered?.closest('[role="status"]')).toBeNull();
+  });
+});
+
+describe('the Terms at founding (sc-150522)', () => {
+  const LINE =
+    'By creating your organisation, you accept Soirely’s Terms (opens in a new tab) for it, including their Data Processing Agreement.';
+
+  function saving(effectiveOn: string | null) {
+    return answering({
+      'GET /api/terms': () => json({ effectiveOn }),
+      'PATCH /api/auth/complete-profile': () =>
+        json({ account: ACCOUNT, verificationNeeded: false }),
+      'GET /api/orgs': () => json({ organisations: [membership({ name: 'Ìrè Events' })] }),
+    });
+  }
+
+  it('says over Save and continue that founding accepts the Terms, never naming the organisation', async () => {
+    saving('2027-01-15');
+    at('/complete-profile');
+
+    const line = await screen.findByText(/you accept Soirely’s/);
+    expect(line.textContent).toBe(LINE);
+    expect(
+      within(line).getByRole('link', { name: 'Terms (opens in a new tab)' }).getAttribute('href'),
+    ).toBe('/terms');
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    expect(save.getAttribute('aria-describedby')).toBe(line.id);
+    expect(line.nextElementSibling).toBe(save);
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), { target: { value: 'Ìrè Ev' } });
+    expect(line.textContent).toBe(LINE);
+  });
+
+  it('sends the Terms it showed with the organisation it founds', async () => {
+    const sent = saving('2027-01-15');
+    at('/complete-profile');
+    await screen.findByText(/you accept Soirely’s/);
+
+    fireEvent.change(screen.getByLabelText('Organisation name'), {
+      target: { value: 'Ìrè Events' },
+    });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Events' })).toBeDefined());
+    expect(sent.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+      organisationName: 'Ìrè Events',
+      termsAccepted: '2027-01-15',
+    });
+  });
+
+  it('shows no line while the Terms are not published, and accepts none', async () => {
+    const sent = saving(null);
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
+  });
+
+  it('keeps Save and continue full width with no line, in the column that stretches it', async () => {
+    const sent = saving(null);
+    at('/complete-profile');
+    await waitFor(() => expect(sent.some((request) => request.path === '/api/terms')).toBe(true));
+
+    const save = screen.getByRole('button', { name: 'Save and continue' });
+    expect(save.parentElement?.className).toBe('tf-close');
+    expect(
+      cssRule(
+        '.tf-close',
+        stylesheet(join(import.meta.dirname, '../../components'), 'termsLine.css'),
+      ),
+    ).toMatch(/flex-direction: column;/u);
+  });
+
+  it('shows no line for an account that founds nothing', async () => {
+    saving('2027-01-15');
+    at('/complete-profile', { ...FOLAKE, needsOrganisation: false });
+
+    await screen.findByRole('button', { name: 'Save and continue' });
+    expect(screen.queryByText(/you accept Soirely’s/)).toBeNull();
   });
 });

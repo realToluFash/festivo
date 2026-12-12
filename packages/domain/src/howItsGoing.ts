@@ -1,4 +1,4 @@
-import type { RoomAlertRead, ServiceFlags } from './serviceFloor.ts';
+import type { AskCount, RoomAlertRead, ServiceFlags } from './serviceFloor.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type { ItemState, PlateStage } from './serviceStages.ts';
 
@@ -88,16 +88,27 @@ export interface RunOutPanelRead {
     station: { id: string; name: string } | null;
   };
   runOut: { at: string; by: { id: string; name: string } | null };
-  standing: { with: string | null; at: string; by: { id: string; name: string } | null } | null;
-  /** The course's other items not run out, in the menu's order, each with the guests a bulk choice would change now. */
+  /** `ask` is Ask each guest standing (sc-59426), and then `with` is null. */
+  standing: {
+    with: string | null;
+    ask: boolean;
+    at: string;
+    by: { id: string; name: string } | null;
+  } | null;
+  /** The course's other items not run out, in the menu's order, each with the guests a bulk choice would change now, never an asked guest. */
   choices: { key: string; name: string | null; covers: number }[];
   without: { covers: number };
+  /** The guests waiting who aren't asked yet, flagged guests too (sc-59426). */
+  ask: { covers: number };
+  asking: AskCount | null;
   /** Flagged guests first, then by table and seat. */
-  waiting: RunOutGuest[];
+  waiting: (RunOutGuest & { askedAt: string | null })[];
   changed: (RunOutGuest & {
     with: string | null;
     withName: string | null;
     bulk: boolean;
+    /** The guest's own answer at their table (sc-59426). */
+    byGuest: boolean;
     at: string;
     by: { id: string; name: string } | null;
     /** While every plate the choice changed is still at To serve. */

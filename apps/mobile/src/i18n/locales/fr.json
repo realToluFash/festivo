@@ -841,7 +841,11 @@
     "discardTitle": "Abandonner la création ?",
     "discardBody": "Rien n’est créé et ce que vous avez saisi n’est pas conservé.",
     "discard": "Abandonner",
-    "noneYet": "Aucune pour l’instant"
+    "noneYet": "Aucune pour l’instant",
+    "termsLine": "En créant {{organisation}}, vous acceptez les {{terms}} de Soirely pour cette organisation, y compris l’accord de traitement des données.",
+    "termsLineYours": "En créant votre organisation, vous acceptez les {{terms}} de Soirely pour elle, y compris l’accord de traitement des données.",
+    "termsWord": "Conditions",
+    "termsHint": "Ouvre les Conditions de Soirely."
   },
   "roles": {
     "owner": "Propriétaire",
@@ -4082,7 +4086,9 @@
       "flaggedTick": "Connexion requise : vérifiez directement à table avec {{name}}.",
       "replace": "Une connexion est nécessaire pour choisir. Rien n’est gardé pour être envoyé plus tard.",
       "markAvailable": "Une connexion est nécessaire pour remettre {{item}} à disposition. Rien n’est gardé pour être envoyé plus tard.",
-      "runOut": "Une connexion est nécessaire pour marquer {{item}} comme épuisé. Rien n’est gardé pour être envoyé plus tard."
+      "runOut": "Une connexion est nécessaire pour marquer {{item}} comme épuisé. Rien n’est gardé pour être envoyé plus tard.",
+      "ask": "Une connexion est nécessaire pour demander. Rien n’est gardé pour être envoyé plus tard.",
+      "answer": "Une connexion est nécessaire pour enregistrer une réponse. Rien n’est gardé pour être envoyé plus tard."
     },
     "next": {
       "title": "Suivant",
@@ -4638,7 +4644,19 @@
         "saidWithout": "{{name}} : sans {{item}}.",
         "saidAvailable": "{{item}} est de nouveau disponible.",
         "dishing": "{{name}} : l’assiette est déjà en dressage, le choix ne change donc pas.",
-        "noManage": "Seul le maître d’hôtel choisit ce que les invités reçoivent à la place. Rien n’a changé."
+        "noManage": "Seul le maître d’hôtel choisit ce que les invités reçoivent à la place. Rien n’a changé.",
+        "askEach": "Demander à chaque invité",
+        "askOne": "Demander à {{name}}",
+        "asking": "Demande à table",
+        "confirmAsk_one": "Demander à {{count, number}} invité à sa table ?",
+        "confirmAsk_other": "Demander à {{count, number}} invités à leur table ?",
+        "confirmAskLater": "Demander à table aux invités à venir ?",
+        "stayAsked": "Les invités déjà questionnés à table ne changent pas",
+        "askCount_one": "{{chosen, number}} sur {{count, number}} invité a choisi à table",
+        "askCount_other": "{{chosen, number}} sur {{count, number}} invités ont choisi à table",
+        "saidAsking": "{{name}} : demande à table.",
+        "confirmAsk_many": "Demander à {{count, number}} d’invités à leur table ?",
+        "askCount_many": "{{chosen, number}} sur {{count, number}} d’invités ont choisi à table"
       }
     },
     "queue": {
@@ -4665,6 +4683,9 @@
       "servedOf_one": "{{served, number}} sur {{count, number}} servi",
       "servedOf_other": "{{served, number}} sur {{count, number}} servis",
       "servedOf_many": "{{served, number}} sur {{count, number}} servis",
+      "choice_one": "{{count, number}} en attente d’un choix",
+      "choice_other": "{{count, number}} en attente d’un choix",
+      "choice_many": "{{count, number}} en attente d’un choix",
       "toServe_one": "{{count, number}} à servir",
       "toServe_other": "{{count, number}} à servir",
       "toServe_many": "{{count, number}} à servir",
@@ -4787,7 +4808,26 @@
       "owedChoice": "Due. {{name}} recevra ce que choisira le maître d’hôtel, en premier sur votre prochain plateau.",
       "owedInstead": "Due : {{substitute}} remplace {{item}}, en premier sur votre prochain plateau.",
       "now": "Désormais : {{item}}",
-      "without": "Sans {{item}}"
+      "without": "Sans {{item}}",
+      "heldAsking": "{{item}} épuisé · question en cours à table"
+    },
+    "ask": {
+      "kicker": "Demander à table",
+      "title_one": "{{table}} · {{item}} épuisé · demander à {{count, number}} invité",
+      "title_many": "{{table}} · {{item}} épuisé · demander à {{count, number}} d’invités",
+      "title_other": "{{table}} · {{item}} épuisé · demander à {{count, number}} invités",
+      "openTitle": "{{table}} : demander à table",
+      "ranOut": "{{item}} épuisé",
+      "intro": "Dans l’ordre des places. Un appui enregistre la réponse de l’invité.",
+      "now": "Désormais",
+      "none": "Aucune question en cours.",
+      "available": "{{item}} est de nouveau disponible",
+      "dishing": "{{name}} : l’assiette est déjà en dressage, la réponse ne peut plus changer. Rien n’a changé.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Modifier",
+      "changeSaid": "Modifier la réponse de {{name}}",
+      "cancel": "Annuler",
+      "cancelSaid": "Annuler et garder la réponse de {{name}}"
     }
   },
   "myNight": {
@@ -5492,6 +5532,7 @@
       "number_cannot_receive_texts": "numéro incompatible avec les SMS ({{code}})",
       "phone_off": "téléphone éteint ou hors réseau ({{code}})",
       "blocked_by_network": "bloqué par son opérateur ({{code}})",
+      "no_country_price": "impossible d’envoyer des SMS vers ce pays",
       "no_reason_given": "aucun motif indiqué"
     },
     "cost_one": "1 par SMS ou WhatsApp, soit {{credits, number}} de vos crédits.",
@@ -5725,6 +5766,7 @@
     "waitingUntil": "En attente jusqu’à {{time}}, heure locale de la personne",
     "stoppedTexts": "A arrêté les SMS",
     "smsNumberNotInUse": "Numéro non attribué ({{code}})",
+    "smsNoCountryPrice": "Impossible d’envoyer des SMS vers ce pays",
     "smsNumberCannotReceiveTexts": "Numéro incompatible avec les SMS ({{code}})",
     "smsPhoneOff": "Téléphone éteint ou hors réseau ({{code}})",
     "smsBlockedByNetwork": "Bloqué par son opérateur ({{code}})",

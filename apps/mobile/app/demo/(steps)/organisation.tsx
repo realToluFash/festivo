@@ -1,9 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
-import { PrimaryButton } from '../../../src/components/Buttons.tsx';
-import { focusPicker } from '../../../src/components/CountryPicker.tsx';
+import { PrimaryButton, SecondaryButton } from '../../../src/components/Buttons.tsx';
+import { CountryPicker, focusPicker } from '../../../src/components/CountryPicker.tsx';
+import { Field, focusChecked, TextField } from '../../../src/components/Field.tsx';
+import { Notice } from '../../../src/components/Notice.tsx';
 import { OrgTile } from '../../../src/components/OrgTile.tsx';
 import { Text } from '../../../src/components/Text.tsx';
 import { DemoScreen, NavBar, closeFlow } from '../../../src/demo/DemoScreen.tsx';
@@ -16,15 +18,161 @@ import { SelectRow } from '../../../src/demo/SelectRow.tsx';
 import { COUNTRY_BLANK, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 import { TermsLine } from '../../../src/demo/termsAtFounding/TermsLine.tsx';
-import { termsModeOf, termsNameOf } from '../../../src/demo/termsAtFounding/terms.ts';
+import {
+  FOUNDED_LANDING,
+  askedViewOf,
+  termsModeOf,
+  termsNameOf,
+} from '../../../src/demo/termsAtFounding/terms.ts';
+
+const WAIT_MS = 600;
 
 export default function Organisation() {
   const { state, via } = useLocalSearchParams<{ state?: string; via?: string }>();
   const managed = managedStateOf(state);
+  // Start my own organisation instead: the tap the founding fields' heading answers.
+  const [withdrawn, setWithdrawn] = useState<object | undefined>(undefined);
+  const asked = askedViewOf(state, withdrawn);
 
   if (managed != null) return <Managed step={managedStep(managed)} short={via === 'google'} />;
+  if (asked == null) return <OwnOrganisation />;
 
-  return <OwnOrganisation />;
+  return (
+    <DemoScreen
+      nav={
+        <NavBar
+          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
+          step={via === 'google' ? [1, 2] : [3, 4]}
+        />
+      }
+    >
+      {asked === 'waiting' ? (
+        <Heading
+          title={`Waiting for ${SAMPLE.organisation} to approve you`}
+          intro={`We’ll email ${SAMPLE.email} when somebody there answers.`}
+        />
+      ) : (
+        <Heading title="Your organisation" answer={withdrawn} />
+      )}
+      {asked === 'waiting' ? (
+        <WaitingToJoin onWithdrawn={() => setWithdrawn({})} />
+      ) : (
+        <FoundOrganisation />
+      )}
+    </DemoScreen>
+  );
+}
+
+/** Waiting for an organisation the person asked to join; Start my own organisation instead withdraws the request and leaves the founding fields alone, on the same step, as `complete-profile.tsx` does. */
+function WaitingToJoin({ onWithdrawn }: { onWithdrawn: () => void }) {
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(onWithdrawn, WAIT_MS);
+
+    return () => clearTimeout(timer);
+  }, [busy, onWithdrawn]);
+
+  return (
+    <View style={styles.form}>
+      <Notice
+        tone="attention"
+        mark={tokens.marks.progress.glyph}
+        title="Waiting for approval"
+        body="asked 10 Dec at 14:05"
+      />
+      <Text size={tokens.typeBodyPhone.size}>
+        {`Your details are saved. Until somebody at ${SAMPLE.organisation} approves you, there is nothing of theirs to see.`}
+      </Text>
+      <SecondaryButton
+        label="Start my own organisation instead"
+        off={busy}
+        onPress={() => setBusy(true)}
+        testID="demo.organisation.startOwnInstead"
+      />
+    </View>
+  );
+}
+
+/** After withdrawing, laid out as the product's `FoundOrganisation`: labels over the fields, and Save and continue in the content under Country with sc-150522's line over it, naming no organisation (pm, #153042), unless ?terms=unpublished. */
+function FoundOrganisation() {
+  const { region, terms } = useLocalSearchParams<{ region?: string; terms?: string }>();
+  const lined = termsModeOf(terms) !== 'unpublished';
+  const [name, setName] = useState('');
+  const [country, setCountry] = useState(() => startCountry(region)?.code ?? '');
+  const [blank, setBlank] = useState(false);
+  const [noCountry, setNoCountry] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const field = useRef<TextInputInstance>(null);
+  const picker = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    if (!saving) return;
+    const timer = setTimeout(() => router.replace(FOUNDED_LANDING), WAIT_MS);
+
+    return () => clearTimeout(timer);
+  }, [saving]);
+
+  function found(): void {
+    const nameBlank = name.trim() === '';
+    setBlank(nameBlank);
+    setNoCountry(country === '');
+    if (nameBlank) focusChecked(field);
+    else if (country === '') focusPicker(picker);
+    else setSaving(true);
+  }
+
+  return (
+    <View style={styles.form}>
+      <View style={styles.fields}>
+        <Field
+          label="Organisation name"
+          error={blank ? 'Add your organisation’s name to carry on.' : undefined}
+          help="Your events belong to it. You can rename it later."
+        >
+          <TextField
+            ref={field}
+            wrong={blank}
+            submitting={saving}
+            value={name}
+            onChangeText={(text) => {
+              setName(text);
+              setBlank(false);
+            }}
+            autoComplete="organization"
+            textContentType="organizationName"
+            autoCapitalize="words"
+            accessibilityLabel="Organisation name"
+            testID="demo.organisation"
+          />
+        </Field>
+        <Field label="Country" error={noCountry ? COUNTRY_BLANK : undefined}>
+          <CountryPicker
+            label="Country"
+            value={country}
+            onChange={(code) => {
+              setCountry(code);
+              setNoCountry(false);
+            }}
+            disabled={saving}
+            wrong={noCountry}
+            pickerRef={picker}
+            testID="demo.country"
+          />
+        </Field>
+      </View>
+      <View style={styles.foot}>
+        {lined && <TermsLine name="" testID="demo.organisation.terms" />}
+        <PrimaryButton
+          label={saving ? 'Saving…' : 'Save and continue'}
+          onPress={found}
+          busy={saving}
+          testID="demo.organisation.save"
+        />
+      </View>
+    </View>
+  );
 }
 
 /** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished. */
@@ -161,6 +309,8 @@ const styles = StyleSheet.create({
   foot: { gap: tokens.spaceXs },
   first: { marginTop: tokens.space3xl },
   next: { marginTop: tokens.spaceXxl },
+  form: { gap: tokens.space3xl },
+  fields: { gap: tokens.spaceXl },
   managed: { marginTop: tokens.space3xl, gap: tokens.spaceXl },
   panel: {
     flexDirection: 'row',

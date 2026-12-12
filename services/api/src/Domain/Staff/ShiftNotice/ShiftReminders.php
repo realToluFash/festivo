@@ -6,11 +6,13 @@ namespace App\Domain\Staff\ShiftNotice;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UnitPricer;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Staff\ShiftClock;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
@@ -54,6 +56,7 @@ final readonly class ShiftReminders
         private ShiftNoticeReach $shiftNoticeReach,
         private ShiftReminderNotice $shiftReminderNotice,
         private UsageMeter $usageMeter,
+        private UnitPricer $unitPricer,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private StaffRosterPublisher $staffRosterPublisher,
@@ -162,7 +165,9 @@ final readonly class ShiftReminders
         }
 
         $routes = $this->shiftNoticeReach->routes($event, self::people(...$shifts));
-        $reaches = static fn (StaffMember $one): bool => ($routes[$one->getId()->toRfc4122()] ?? ShiftNoticeRoute::None)->reaches();
+        $ahead = self::people(...Vec\filter($shifts, static fn (StaffShift $shift): bool => ShiftClock::instant($shift->getStartsAt(), $event) > $now));
+        $unpriced = $this->unpriced(Vec\values(Vec\filter($ahead, static fn (StaffMember $one): bool => ShiftNoticeRoute::Text === ($routes[$one->getId()->toRfc4122()] ?? null))));
+        $reaches = static fn (StaffMember $one): bool => ($routes[$one->getId()->toRfc4122()] ?? ShiftNoticeRoute::None)->reaches() && !isset($unpriced[$one->getId()->toRfc4122()]);
         $absent = self::marked($this->shiftAbsenceRepository->findOnEvent($event));
         $next = null;
         $texts = null;
@@ -188,7 +193,6 @@ final readonly class ShiftReminders
             }
         }
 
-        $ahead = self::people(...Vec\filter($shifts, static fn (StaffShift $shift): bool => ShiftClock::instant($shift->getStartsAt(), $event) > $now));
         $briefed = Vec\filter($ahead, static fn (StaffMember $one): bool => StaffBriefStatus::None !== $one->getBriefStatus());
 
         return [
@@ -226,8 +230,21 @@ final readonly class ShiftReminders
         return [
             'count' => Iter\count($byText),
             'credits' => $forecast->credits,
-            'short' => Iter\count(Vec\filter($forecast->covered, static fn (bool $covered): bool => !$covered)),
+            'short' => $forecast->short(),
         ];
+    }
+
+    /**
+     * @param list<StaffMember> $byText
+     *
+     * @return array<string, true> those no text can be sent to for want of a price, by id: the card counts them among the people who can't be reached (sc-148721)
+     */
+    private function unpriced(array $byText): array
+    {
+        $priced = Vec\values(Vec\filter($byText, static fn (StaffMember $one): bool => null !== SmsMeteredUse::of($one->getMobile(), 1)));
+        $gaps = $this->unitPricer->gaps(...Vec\filter_nulls(Vec\map($priced, static fn (StaffMember $one): ?MeteredUse => SmsMeteredUse::of($one->getMobile(), 1))));
+
+        return Dict\from_entries(Vec\map(Vec\keys($gaps), static fn (int $place): array => [$priced[$place]->getId()->toRfc4122(), true]));
     }
 
     private function sentOn(Event $event, string $day): int

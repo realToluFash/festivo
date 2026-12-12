@@ -39,6 +39,7 @@ import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
 import {
   ASSISTANT_BOARDS,
   BUDGET_ASSISTANT_BOARDS,
+  DRAFT_BOARDS,
 } from '../../src/demo/assistant/AssistantBoards.ts';
 import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
@@ -192,6 +193,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '38 · AI assistance · The assistant in the app, over Guests (sc-3983)',
     boards: ASSISTANT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · The assistant drafts a message, used in Messages (sc-3994)',
+    boards: DRAFT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: '38 · AI assistance · The assistant costs a question in the app, over Budget (sc-108)',
@@ -843,6 +848,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Your organisation · managed, nothing to join',
         what: 'No fields, no line',
         href: '/demo/organisation?state=managed',
+      },
+      {
+        title: 'Your organisation · waiting to join, then Start my own',
+        what: 'Withdrawing leaves the fields; the line over Save and continue',
+        href: '/demo/organisation?state=waiting',
+      },
+      {
+        title: 'Your organisation · request withdrawn',
+        what: 'By creating your organisation, … over Save and continue',
+        href: '/demo/organisation?state=withdrawn',
+      },
+      {
+        title: 'Your organisation · request withdrawn, Terms not published',
+        what: 'No line over Save and continue',
+        href: '/demo/organisation?state=withdrawn&terms=unpublished',
       },
       {
         title: 'You’re invited · Join Ire Events',

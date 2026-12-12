@@ -158,24 +158,19 @@ export function SeatingArrangePanel({
               })}
         </Text>
       </View>
-      {editable ? (
-        <View style={styles.switchRow}>
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {t('seating.snap')}
-          </Text>
-          <OnOffSwitch
-            on={arrange.snapOn}
-            words={{ on: t('seating.on'), off: t('seating.off') }}
-            label={t('seating.snap')}
-            onChange={arrange.setSnapOn}
-            testID="seating.snap"
-          />
-        </View>
-      ) : (
-        <Text size={14} weight="medium" style={styles.secondary}>
-          {t('seating.readOnly')}
+      <View style={styles.switchRow}>
+        <Text size={15} weight="semibold" style={styles.grow}>
+          {t('seating.snap')}
         </Text>
-      )}
+        <OnOffSwitch
+          on={arrange.snapOn}
+          words={{ on: t('seating.on'), off: t('seating.off') }}
+          label={t('seating.snap')}
+          disabled={!editable}
+          onChange={arrange.setSnapOn}
+          testID="seating.snap"
+        />
+      </View>
       <View style={styles.gapSmall}>
         <View style={styles.head}>
           <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
@@ -446,11 +441,6 @@ function ItemFields({
       {named.map((ring) => (
         <ColleagueNote key={ring.userId} ring={ring} />
       ))}
-      {off && (
-        <Text size={14} weight="medium" style={styles.secondary}>
-          {t('seating.readOnly')}
-        </Text>
-      )}
       {item.kind === 'row' && (
         <RowSeats
           plan={plan}

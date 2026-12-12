@@ -36,7 +36,7 @@ describe("a table's seats at the accessibility sizes (sc-135108)", () => {
     expect(seat).toMatch(/onLayout=\{\(event\) => setRoom\(event\.nativeEvent\.layout\.width\)\}/u);
     expect(seat).toMatch(/<GuestWords\s+guest=\{guest\}\s+room=\{room\}\s+dishSize=\{15\}/u);
     expect(guestWords).toMatch(
-      /<GrownWords size=\{16\} weight="bold" room=\{room\}>\s*\{seatName\(t, guest\)\}/u,
+      /<GrownWords\s+size=\{16\}\s+weight="bold"\s+room=\{room\}[^>]*>\s*\{seatName\(t, guest\)\}/u,
     );
     expect(guestWords).toMatch(
       /<GrownWords size=\{14\} weight="medium" style=\{styles\.secondary\} room=\{room\}>/u,

@@ -28,6 +28,7 @@ import { SignedInAs, StepLine } from '../../components/Onboarding.tsx';
 import { PendingPage } from '../../components/Pending.tsx';
 import { PhoneEntry } from '../../components/PhoneEntry.tsx';
 import { StillSignedIn } from '../../components/StillSignedIn.tsx';
+import { TermsLine } from '../../components/TermsLine.tsx';
 import { Unreachable } from '../../components/Unreachable.tsx';
 import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { useInvitationAnswers } from '../../invitations.ts';
@@ -43,6 +44,7 @@ import {
 } from '../../session.ts';
 import { useFocusOnceShown, useStepFocus } from '../../stepFocus.ts';
 import { useSignOut } from '../../signOut.ts';
+import { useTermsInForce } from '../../termsInForce.ts';
 
 type Field =
   'name' | 'organisationName' | 'countryCode' | 'timezone' | 'phoneCountryCode' | 'phoneNumber';
@@ -291,6 +293,8 @@ function Details({
   const managed = offered?.managed ?? null;
   const showOffers = asksForOrganisation && offers.length > 0 && (!own || managed != null);
   const founding = asksForOrganisation && !showOffers && managed == null;
+  const terms = useTermsInForce();
+  const termsShown = founding && terms != null;
 
   function change(field: Exclude<Field, 'timezone'>, value: string): void {
     setValues((previous) => {
@@ -380,6 +384,7 @@ function Details({
               organisationName: values.organisationName.trim(),
               countryCode: values.countryCode,
               timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              termsAccepted: termsShown ? terms : null,
             }
           : {}),
         phoneCountryCode: values.phoneCountryCode,
@@ -646,14 +651,18 @@ function Details({
       </div>
 
       {!showOffers && (
-        <button
-          className="button button-primary"
-          type="submit"
-          aria-busy={saving}
-          disabled={answering}
-        >
-          {saving ? t('completeProfile.saving') : t('completeProfile.save')}
-        </button>
+        <div className="tf-close">
+          {termsShown && <TermsLine id="terms-line" />}
+          <button
+            className="button button-primary"
+            type="submit"
+            aria-busy={saving}
+            aria-describedby={termsShown ? 'terms-line' : undefined}
+            disabled={answering}
+          >
+            {saving ? t('completeProfile.saving') : t('completeProfile.save')}
+          </button>
+        </div>
       )}
     </form>
   );

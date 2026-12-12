@@ -45,6 +45,7 @@ export function CreateWalk({
       start={start}
       email={SAMPLE.email}
       currencies={SAMPLE_CURRENCIES}
+      terms={null}
       create={sampleSend}
       onClose={onClose}
       onCreated={onCreated}

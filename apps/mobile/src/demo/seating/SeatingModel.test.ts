@@ -89,6 +89,7 @@ import {
   handlesLive,
   itemOf,
   isTable,
+  litNow,
   listed,
   noSectionLine,
   sectionDeleteLine,
@@ -714,6 +715,18 @@ describe('seating a party', () => {
     expect(undone.items).toEqual(pad.items);
     expect(trayCount(undone.tray)).toBe(12);
     expect(undone.bar).toEqual({ kind: 'white', words: 'Undone. Everything is back as it was.' });
+  });
+
+  it('lights every place the party fits at whole while picked, and lets them go on Cancel (sc-145124)', () => {
+    const fits = pad.items.filter((it) => free(it) >= 2).map((it) => it.id);
+    expect(fits.length).toBeGreaterThan(0);
+    expect(fits.length).toBeLessThan(pad.items.length);
+    expect(litNow(kwame)).toEqual(fits);
+    expect(litNow(run(kwame, { type: 'cancelPick' }))).toEqual([]);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('litNow(m).forEach((id) => add(id, { lit: true }));');
+    const views = readFileSync(join(__dirname, 'SeatingViews.tsx'), 'utf8');
+    expect(views).toContain('const lit = litNow(m);');
   });
 
   it('never twice: a full table is refused and nothing changes', () => {

@@ -24,6 +24,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   deliveredReport,
+  talkbackConsoleRotation,
   talkbackSaid,
   talkbackSteps,
   TALKBACK_HOLD_MS,
@@ -38,6 +39,9 @@ import {
   waitForBoot,
   bootTries,
   maestroDriverEnv,
+  maestroTooOld,
+  maestroVersion,
+  MAESTRO_MINIMUM,
   REMOTE_DRIVER_STARTUP_MS,
   maestroBudgetMs,
   IOS_DRIVER_STARTUP_MS,
@@ -177,7 +181,9 @@ import {
   withAvdRam,
   parseTarget,
   hardwareKeyboardOff,
-  HARDWARE_KEYBOARD_SCRIPT,
+  KEYBOARD_SETTLE_MS,
+  connectHardwareKeyboard,
+  hardwareKeyboardCalls,
   hardwareKeyboardCommand,
   keysRequest,
   KEYS_USAGE,
@@ -414,6 +420,7 @@ describe('the QA .env against compose.yaml', () => {
       expect(overrides.OAUTH_APPLE_ISSUERS.split(',')).toContain(`${sandbox}apple`);
       expect(overrides.SSO_SANDBOX_ORIGINS).toBe(`http://oidc:8080=${sandbox.slice(0, -1)}`);
       expect(app.EXPO_PUBLIC_API_URL).toBe(`http://127.0.0.1:${ports.API_PORT}`);
+      expect(app.EXPO_PUBLIC_WEB_URL).toBe(`http://127.0.0.1:${ports.WEB_PORT}`);
       expect(app.EXPO_PUBLIC_MERCURE_URL).toBe(
         `http://127.0.0.1:${ports.MERCURE_PORT}/.well-known/mercure`,
       );
@@ -465,6 +472,7 @@ describe('the stack a person tests on', () => {
     expect(urls.web).toBe(`https://192.168.1.40:${ports.WEB_PORT}`);
     expect(urls.metro).toBe(`exp://192.168.1.40:${ports.METRO_PORT}`);
     expect(app.EXPO_PUBLIC_API_URL).toBe(`https://192.168.1.40:${ports.API_PORT}`);
+    expect(app.EXPO_PUBLIC_WEB_URL).toBe(`https://192.168.1.40:${ports.WEB_PORT}`);
     expect(app.REACT_NATIVE_PACKAGER_HOSTNAME).toBe('192.168.1.40');
     const taken = new Set(TESTERS.flatMap((tester) => Object.values(qaConfig(tester).ports)));
     for (const port of Object.values(ports)) {
@@ -1584,17 +1592,33 @@ describe('a release build', () => {
   });
 
   it('switches the keyboard of one simulator by its UDID, writing no Mac-wide setting', () => {
-    const [command, args] = hardwareKeyboardCommand('A-1', true, '/Xcode/Developer');
+    const [command, args] = hardwareKeyboardCommand('A-1', 'on', '/Xcode/Developer');
     expect(command).toBe('osascript');
-    expect(args.slice(-3)).toEqual(['A-1', 'off,on', '/Xcode/Developer']);
-    expect(hardwareKeyboardCommand('A-1', false, '/d')[1].at(-2)).toBe('off');
+    expect(args.slice(-3)).toEqual(['A-1', 'on', '/Xcode/Developer']);
+    expect(hardwareKeyboardCalls('A-1', false, '/d')).toEqual([
+      hardwareKeyboardCommand('A-1', 'off', '/d'),
+    ]);
     expect(args.join(' ')).not.toMatch(/defaults|com\.apple\.(dt\.Devices|iphonesimulator)/);
   });
 
-  it('disconnects before connecting, so keys off holds after iOS brought the keys back', () => {
-    const [, args] = hardwareKeyboardCommand('A-1', true, '/d');
-    expect(args.at(-2).split(',')).toEqual(['off', 'on']);
-    expect(HARDWARE_KEYBOARD_SCRIPT).toMatch(/states\.split\(','\)/);
+  it('disconnects and connects in separate calls, so keys off holds after iOS brought the keys back', () => {
+    expect(hardwareKeyboardCalls('A-1', true, '/d')).toEqual([
+      hardwareKeyboardCommand('A-1', 'off', '/d'),
+      hardwareKeyboardCommand('A-1', 'on', '/d'),
+    ]);
+    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('waits the settle time between the disconnect and the connect, and not before a lone disconnect', () => {
+    const events = [];
+    const run = (command, args) => (events.push(args.at(-2)), 'ok');
+    const sleep = (ms) => events.push(`sleep ${ms}`);
+    expect(connectHardwareKeyboard('A-1', true, { run, sleep, developer: '/d' })).toBe(true);
+    expect(events).toEqual(['off', `sleep ${KEYBOARD_SETTLE_MS}`, 'on']);
+
+    events.length = 0;
+    expect(connectHardwareKeyboard('A-1', false, { run, sleep, developer: '/d' })).toBe(true);
+    expect(events).toEqual(['off']);
   });
 
   it.each([
@@ -1617,8 +1641,8 @@ describe('on-screen keys after setup and ios', () => {
     const steps = onScreenKeysSteps('Xcode 27.2\nBuild version 27B52', own, '/d');
     expect(steps.map((step) => step.device.udid)).toEqual(['PHONE-1', 'SE-1']);
     expect(steps.map((step) => step.command)).toEqual([
-      hardwareKeyboardCommand('PHONE-1', false, '/d'),
-      hardwareKeyboardCommand('SE-1', false, '/d'),
+      hardwareKeyboardCommand('PHONE-1', 'off', '/d'),
+      hardwareKeyboardCommand('SE-1', 'off', '/d'),
     ]);
     expect(steps.some((step) => 'simulatorPreferences' in step)).toBe(false);
     expect(JSON.stringify(steps)).not.toMatch(/defaults|com\.apple\.iphonesimulator/);
@@ -3705,6 +3729,34 @@ describe('the batch helper', () => {
     }
   });
 
+  it("puts an iPhone's on-screen keys away or back, and leaves Android alone", async () => {
+    const switched = [];
+    const keyboard = (udid, connected) => switched.push(`${udid} ${connected}`) > 0;
+    const ios = await helperFor('running', undefined, { onAndroid: false, device: 'SE', keyboard });
+    const android = await helperFor('running', undefined, { onAndroid: true, keyboard });
+    const stuck = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard: () => false,
+    });
+    try {
+      expect(await ios.ask('/keys?to=off')).toEqual({ keys: 'off' });
+      expect(await ios.ask('/keys?to=on')).toEqual({ keys: 'on' });
+      expect(await ios.ask('/keys?to=away')).toEqual({
+        error: 'keys how? /keys?to=off|on gave away',
+      });
+      expect(await android.ask('/keys?to=off')).toEqual({ keys: null });
+      expect(await stuck.ask('/keys?to=off')).toEqual({
+        error: 'the on-screen keys did not switch off on SE',
+      });
+      expect(switched).toEqual(['SE true', 'SE false']);
+    } finally {
+      ios.server.close();
+      android.server.close();
+      stuck.server.close();
+    }
+  });
+
   it('turns an Android device to landscape, and leaves iOS to Maestro', async () => {
     const turned = [];
     const landscape = () => turned.push('landscape') && 1;
@@ -5764,6 +5816,33 @@ describe('maestroDriverEnv', () => {
   });
 });
 
+describe('maestroTooOld', () => {
+  it('refuses a version below the minimum, by number and not by text', () => {
+    expect(maestroTooOld('2.8.0', '2.11.0')).toBe(true);
+    expect(maestroTooOld('1.40.3', '2.11.0')).toBe(true);
+    expect(maestroTooOld('2.10.9', '2.11.0')).toBe(true);
+  });
+
+  it('takes the minimum and anything above it', () => {
+    expect(maestroTooOld('2.11.0', '2.11.0')).toBe(false);
+    expect(maestroTooOld('2.11.1', '2.11.0')).toBe(false);
+    expect(maestroTooOld('3.0.0', '2.11.0')).toBe(false);
+  });
+
+  it('reads the version past a notice Maestro prints first', () => {
+    expect(maestroVersion('A new version is available\n2.11.0\n')).toEqual([2, 11, 0]);
+  });
+
+  it('refuses an answer with no version in it', () => {
+    expect(maestroTooOld(null)).toBe(true);
+    expect(maestroTooOld('')).toBe(true);
+  });
+
+  it('holds the current minimum', () => {
+    expect(maestroTooOld(MAESTRO_MINIMUM)).toBe(false);
+  });
+});
+
 describe('waitForBoot', () => {
   const pause = async () => {};
 
@@ -6257,6 +6336,35 @@ describe('talkback', () => {
       { wait: TALKBACK_HOLD_MS },
       emu(100, 200, false),
     ]);
+  });
+
+  it('sends an upright tablet touch in the console landscape frame (sc-141232)', () => {
+    expect(
+      talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 1 }),
+    ).toEqual([emu(2360, 100, true), { wait: TALKBACK_HOLD_MS }, emu(2360, 100, false)]);
+  });
+
+  it('sends the touch the other way round when the tablet is upright at rotation 3', () => {
+    expect(
+      talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 3 }),
+    ).toEqual([emu(200, 1500, true), { wait: TALKBACK_HOLD_MS }, emu(200, 1500, false)]);
+  });
+
+  it('decides the console rotation from the panel and the surface rotation', () => {
+    const tablet = 'Physical size: 2560x1600';
+    const phone = 'Physical size: 1080x2400';
+    expect(talkbackConsoleRotation(tablet, 1)).toBe(1);
+    expect(talkbackConsoleRotation(tablet, 3)).toBe(3);
+    expect(talkbackConsoleRotation(tablet, 0)).toBe(0);
+    expect(talkbackConsoleRotation(phone, 0)).toBe(0);
+    expect(talkbackConsoleRotation(phone, 1)).toBe(0);
+    expect(talkbackConsoleRotation(null, 1)).toBe(0);
+  });
+
+  it('swipes next down the console frame on an upright tablet', () => {
+    const next = talkbackSteps('next', { width: 1600, height: 2560, consoleRotation: 1 });
+    expect(next[0]).toEqual(emu(2560 - 1280, 320, true));
+    expect(next.at(-1)).toEqual(emu(2560 - 1280, 1280, false));
   });
 
   it('asks for the point a touch needs', () => {

@@ -33,9 +33,9 @@ final readonly class OrganisationCreator
     }
 
     /** A device timezone nobody recognises gives UTC: the form has no field to put it right in. */
-    public function create(User $by, string $name, string $countryCode, string $timezone): Organisation
+    public function create(User $by, string $name, string $countryCode, string $timezone, ?string $termsAccepted = null): Organisation
     {
-        $created = $this->entityManager->wrapInTransaction(function () use ($by, $name, $countryCode, $timezone): Organisation|ApiException {
+        $created = $this->entityManager->wrapInTransaction(function () use ($by, $name, $countryCode, $timezone, $termsAccepted): Organisation|ApiException {
             // Under the account's lock, so creations sent together are counted one after another.
             $this->entityManager->refresh($by, LockMode::PESSIMISTIC_WRITE);
             $limiter = $this->organisationCreateAccountLimiter->create($by->getId()->toRfc4122());
@@ -46,7 +46,7 @@ final readonly class OrganisationCreator
             }
 
             try {
-                $organisation = $this->organisationFounder->found($by, $name, $countryCode, AccountTimeZone::canonical($timezone) ?? 'UTC');
+                $organisation = $this->organisationFounder->found($by, $name, $countryCode, AccountTimeZone::canonical($timezone) ?? 'UTC', $termsAccepted);
             } catch (ApiException $e) {
                 return self::onTheForm($e);
             }
