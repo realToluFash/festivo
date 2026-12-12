@@ -196,7 +196,7 @@ export function DraftProvider({
           say(DM.opened);
           link.toSubject();
         } else {
-          link.keepFocus();
+          if (!link.shown) link.keepFocus();
           setLineAsked((asked) => asked + 1);
         }
       },
