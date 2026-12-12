@@ -16,6 +16,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { Kicker } from '../nextTray/TrayInHand.tsx';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
 import { LEAD, plates } from './HowItsGoingModel.ts';
 import { Chip, PATHS, Strip, TabBar, type TabId, shared } from './HowItsGoingParts.tsx';
@@ -539,9 +540,7 @@ function NextView({ d, card }: { d: Demo; card: (r: GuestRequest) => ReactNode }
               : 'Next tray';
         return (
           <View key={it.kind} style={shared.card} testID={`next.${it.kind}`}>
-            <Text size={13} weight="bold" style={shared.secondary}>
-              {kicker}
-            </Text>
+            <Kicker>{kicker}</Kicker>
             <Text size={it.kind === 'inHand' ? 26 : 20} weight="bold">
               {`${it.tray.table} · ${plates(it.tray.plates)}`}
             </Text>

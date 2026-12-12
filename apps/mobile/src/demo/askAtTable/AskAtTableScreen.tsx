@@ -11,6 +11,7 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
+import { Kicker } from '../nextTray/TrayInHand.tsx';
 import { Chip, PATHS, Strip, TabBar, type TabId, shared } from '../service/HowItsGoingParts.tsx';
 import {
   ASKING_LINE,
@@ -281,9 +282,7 @@ function NextCard({ it, p }: { it: NextItem; p: P }) {
     );
   return (
     <View style={shared.card} testID={`ask.${it.kind}`}>
-      <Text size={13} weight="bold" style={shared.secondary}>
-        {TRAY_KICKER[it.kind]}
-      </Text>
+      <Kicker>{TRAY_KICKER[it.kind]}</Kicker>
       <Text size={it.kind === 'inHand' ? 26 : 20} weight="bold">
         {`Table ${it.tray.table} · ${it.tray.plates} plates`}
       </Text>

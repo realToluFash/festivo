@@ -9,7 +9,7 @@ import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
-import { PausedSince } from '../nextTray/TrayInHand.tsx';
+import { Kicker, PausedSince } from '../nextTray/TrayInHand.tsx';
 import {
   type NextRow,
   type NextState,
@@ -94,9 +94,7 @@ function WaiterNext({ start }: { start: ReturnType<typeof nextStateOf> }) {
                   testID={`next.row.${r.kind}`}
                 >
                   {label.chip == null ? (
-                    <Text size={13} weight="bold" style={shared.secondary}>
-                      {label.word}
-                    </Text>
+                    <Kicker>{label.word}</Kicker>
                   ) : (
                     <View style={shared.wrap}>
                       <Chip word={label.word} paths={label.chip.paths} tone={label.chip.tone} />
