@@ -7,15 +7,22 @@ namespace App\Tests\Functional\Service;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Service\HowItsGoing;
+use App\Domain\Service\Model\Expected;
+use App\Domain\Service\ServiceSteps;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
 use App\Entity\SeatingSection;
+use App\Entity\ServiceTray;
 use App\Entity\StaffItemStation;
 use App\Entity\StaffStation;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\NeedKind;
+use App\Enum\PlateStage;
 use App\Enum\StationKind;
+use App\Http\Access\Grants;
+use App\Http\Exception\ApiException;
 use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
 use DateTimeImmutable;
@@ -24,6 +31,7 @@ use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-34107: How it's going's figures as the API works them out, the lead's pause and Give to…, and who may read and give. */
 final class HowItsGoingTest extends ServiceTestCase
@@ -180,6 +188,29 @@ final class HowItsGoingTest extends ServiceTestCase
         $this->caller = $bisi;
         $this->post('/trays/' . $id . '/check');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
+    public function aCarryOnThatLosesTheRaceToAGiveIsRefusedNamingWhoHasTheTray(): void
+    {
+        $bisi = $this->waiter('bisi@ire.events', 'Bisi Waiter');
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $id = Type\string()->coerce($this->startTray()['id']);
+        $this->post('/trays/' . $id . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $loaded = self::em()->find(ServiceTray::class, Uuid::fromString($id)) ?? self::fail('no tray');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+
+        $steps = [...$loaded->getSteps(), ['step' => ServiceTray::GIVE, 'at' => '2027-03-06T19:00:00.000+00:00', 'by' => $owner->getId()->toRfc4122(), 'from' => $owner->getId()->toRfc4122(), 'to' => $bisi->getId()->toRfc4122()]];
+        $this->db()->executeStatement('UPDATE service_trays SET waiter_id = :bisi, steps = :steps WHERE id = :id', ['bisi' => $bisi->getId()->toRfc4122(), 'steps' => Json\encode($steps), 'id' => $id]);
+
+        try {
+            self::service(ServiceSteps::class)->pause($loaded, false, new Expected(Type\dict(Type\string(), Type\backed_enum(PlateStage::class))->coerce($this->stagesOnTray($id))), Grants::everything(), $owner);
+            self::fail('the Carry on went through');
+        } catch (ApiException $refused) {
+            self::assertSame(ErrorCode::TrayGiven, $refused->errorCode, 'the give that won is named, not a stage the tray was never at');
+        }
     }
 
     #[Test]
