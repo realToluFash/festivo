@@ -58,6 +58,7 @@ use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
+use App\Entity\ServiceAsk;
 use App\Entity\ServiceFiring;
 use App\Entity\ServiceItem;
 use App\Entity\ServiceQueue;
@@ -175,6 +176,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SeatingSeat::class . '::changedBy' => self::HISTORY,
         SeatingSection::class . '::changedBy' => self::HISTORY,
         SeatingTable::class . '::changedBy' => self::HISTORY,
+        ServiceAsk::class . '::askedBy' => self::HISTORY,
         ServiceFiring::class . '::firedBy' => self::HISTORY,
         ServiceItem::class . '::changedBy' => self::HISTORY,
         ServiceQueue::class . '::changedBy' => self::HISTORY,

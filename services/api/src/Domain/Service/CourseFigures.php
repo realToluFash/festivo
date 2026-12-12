@@ -59,6 +59,7 @@ final readonly class CourseFigures
         private TrayRead $trayRead,
         private RosterNames $rosterNames,
         private UserRepository $userRepository,
+        private RunOuts $runOuts,
     ) {
     }
 
@@ -222,6 +223,7 @@ final readonly class CourseFigures
                     'course' => ['id' => $item->getCourse()->getId()->toRfc4122(), 'name' => $item->getCourse()->getName()],
                     'station' => null === $stop ? null : ['id' => $stop['id'], 'name' => $stop['name']],
                     'waiting' => $waiting,
+                    'asking' => $this->runOuts->asking($item, $waitingOn[$item->getId()->toRfc4122()]),
                     'since' => $raisedAt,
                 ];
             }

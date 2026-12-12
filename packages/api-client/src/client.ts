@@ -5853,6 +5853,36 @@ export class ApiClient {
     return { changed: body.changed ?? 0, service: asServiceRead(body.service) };
   }
 
+  /** Guests asked at their tables (sc-59426): `guest` one guest, or null for each guest waiting, and then it stands. Never kept. */
+  async askRunOut(
+    eventId: string,
+    courseId: string,
+    ask: { item: string; guest: string | null },
+    key: string,
+  ): Promise<{ asked: number; service: ServiceRead | null }> {
+    const body = await this.request<{ asked?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/asks`,
+      { method: 'POST', body: ask, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { asked: body.asked ?? 0, service: asServiceRead(body.service) };
+  }
+
+  /** A guest's answer at their table, or a change to it (sc-59426): `with` null is without. A table write, never kept. */
+  async answerRunOut(
+    eventId: string,
+    courseId: string,
+    answer: { item: string; guest: string; with: string | null },
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/answers`,
+      { method: 'POST', body: answer, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
+  }
+
   /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
   async leadPauseTray(
     eventId: string,

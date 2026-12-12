@@ -42,7 +42,24 @@ export interface ServiceOrderRead extends ServicePlateRead {
     withName: string | null;
     at: string;
     by: string | null;
+    /** The guest's own answer at their table (sc-59426). */
+    byGuest?: boolean;
+    /** The plates the choice changed: it can change while every one is at To serve. */
+    plates?: string[];
   }[];
+}
+
+/** A guest asked at their table about an item run out (sc-59426): open while `ended` is null. */
+export interface ServiceAskRead {
+  guestId: string;
+  at: string;
+  by: string | null;
+  endedAt: string | null;
+  ended: 'answered' | 'leadChose' | 'available' | null;
+  /** What Choose for {name} offers the guest (sc-59384): the items on their plates, the course's items their flags refuse, and whether without would empty their order. */
+  has: string[];
+  refused: Record<string, { why: 'allergen'; flag: string } | { why: 'notStated' }>;
+  emptied: boolean;
 }
 
 /** A guest's flags as service reads them, on the floor, at the kitchen's stations and on Change a plate. */
@@ -117,10 +134,13 @@ export interface ServiceCourseRead {
     station?: { id: string; name: string } | null;
     /** While it is run out (sc-59384). */
     runOut?: { at: string; by: string } | null;
-    /** The bulk choice that stands while it is run out: `with` null is without. */
-    standing?: { with: string | null; at: string; by: string } | null;
+    /** The bulk choice that stands while it is run out: `with` null is without, unless `ask`, Ask each guest (sc-59426). */
+    standing?: { with: string | null; ask?: boolean; at: string; by: string } | null;
     /** The plates of the course waiting for a choice on it. */
     waiting?: number;
+    /** Its guests asked at their tables in its last run out, including once it is available again (sc-59426). */
+    asks?: ServiceAskRead[];
+    asking?: AskCount | null;
   }[];
   tables: ServiceTableRead[];
   trays: ServiceTrayRead[];
@@ -135,6 +155,12 @@ export interface RoomWaitsRead {
   behindAfter: number;
   /** Null without service.manage; newest first. */
   alerts: RoomAlertRead[] | null;
+}
+
+/** Guests asked at their tables about an item run out (sc-59426): those asked since it ran out, less those the floor lead then chose for, and those of them who answered. */
+export interface AskCount {
+  chosen: number;
+  asked: number;
 }
 
 export type RoomAlertRead =
@@ -174,6 +200,8 @@ export type RoomAlertRead =
       course: { id: string; name: string };
       station: { id: string; name: string } | null;
       waiting: number;
+      /** While anyone waiting on it is asked at their table (sc-59426): those asked since it ran out, less those the lead chose for, and those of them who answered. */
+      asking?: AskCount | null;
       since: string;
     }
   | {

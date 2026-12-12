@@ -1,5 +1,6 @@
 import {
   type FloorRead,
+  type ServiceAskRead,
   type ServiceCourseRead,
   type ServiceGuestRead,
   type ServiceOrderRead,
@@ -66,7 +67,22 @@ export interface NextHeld {
   since: string;
   /** The items run out with nothing chosen instead for them yet (sc-59384): held with no time. */
   runOut: (string | null)[];
+  /** For each of `runOut`, whether the guest is asked about it at their table (sc-59426). */
+  asked: boolean[];
 }
+
+/** One table's guests asked about one run-out item who are still to answer (sc-59426), in seat order. */
+export interface NextAsk {
+  table: ServiceTableRead;
+  courseId: string;
+  item: { key: string; name: string | null };
+  since: string;
+  guests: { guest: ServiceGuestRead; ask: ServiceAskRead }[];
+}
+
+export type NextOpen =
+  | { kind: 'request'; request: GuestRequestRead; at: string }
+  | { kind: 'ask'; ask: NextAsk; at: string };
 
 /** A replacement that landed on a plate on the tray in hand once it was started (sc-59384): `with` null is without. */
 export interface NextLanded {
@@ -82,6 +98,9 @@ export interface NextView {
   /** A tray a lead gave them while another is in hand: next after it, ahead of owed plates (sc-34107). */
   given: NextTray | null;
   requests: GuestRequestRead[];
+  asks: NextAsk[];
+  open: NextOpen[];
+  available: { courseId: string; key: string; name: string | null }[];
   offer: NextOffer | null;
   waiting: NextHeld[];
   landed: NextLanded[];
@@ -283,11 +302,148 @@ export function canBringAfter(tray: NextTray, plateId: string, item: string): bo
 
 function owns(read: FloorRead, request: GuestRequestRead): boolean {
   if (request.takenBy != null) return request.takenBy.you;
-  const table = tableIn(read, request.table);
+
+  return ownsTable(read, request.table);
+}
+
+/** Whose a table's work is (sc-4023): the people on its section, or the floor lead while nobody is on it. */
+function ownsTable(read: FloorRead, key: string): boolean {
+  const table = tableIn(read, key);
   if (table == null) return false;
   if (table.section != null && read.yours.some((one) => one.id === table.section?.id)) return true;
 
   return read.leadsFloor === true && table.people.length === 0;
+}
+
+function waitsOn(guest: ServiceGuestRead, item: string): boolean {
+  return (guest.order?.waitingForChoice ?? []).includes(item);
+}
+
+export function askedAbout(
+  course: ServiceCourseRead,
+  guest: ServiceGuestRead,
+  item: string,
+): ServiceAskRead | null {
+  const ask = course.items
+    .find((one) => one.key === item)
+    ?.asks?.find((one) => one.guestId === guest.id && one.ended == null);
+
+  return ask != null && waitsOn(guest, item) ? ask : null;
+}
+
+export function ownAnswer(
+  order: ServiceOrderRead | null,
+  item: string,
+): { with: string | null; plates: string[] } | null {
+  const last = order?.replacements?.find((one) => one.item === item) ?? null;
+
+  return last?.byGuest === true ? { with: last.with, plates: last.plates ?? [] } : null;
+}
+
+/** As the API rules it: every plate the answer changed is still there, at To serve and on no tray. */
+function canChange(order: ServiceOrderRead | null, changed: readonly string[]): boolean {
+  const theirs = order == null ? [] : [order, ...order.owed];
+
+  return (
+    changed.length > 0 &&
+    changed.every((id) =>
+      theirs.some((one) => one.id === id && one.stage === 'toServe' && one.trayId == null),
+    )
+  );
+}
+
+export interface SeatAsk {
+  /** The course it is about, which may not be the one Floor shows, and the guest as that course reads them. */
+  course: ServiceCourseRead;
+  guest: ServiceGuestRead;
+  item: { key: string; name: string | null };
+  ask: ServiceAskRead;
+  answer: { with: string | null; changeable: boolean } | null;
+}
+
+/** What a guest is asked and what they answered, in every course: an owed item is asked about after a later course is fired. An answer in a course Floor doesn't show is listed only while it can change. */
+export function seatAsks(
+  read: FloorRead,
+  table: { key: string; courseId: string | null },
+  guestId: string,
+): SeatAsk[] {
+  return read.courses.flatMap((course) => {
+    const guest = course.tables
+      .find((one) => one.key === table.key)
+      ?.guests.find((one) => one.id === guestId);
+    if (guest == null) return [];
+
+    return course.items.flatMap((item): SeatAsk[] => {
+      const about = { course, guest, item: { key: item.key, name: item.name } };
+      const open = askedAbout(course, guest, item.key);
+      if (open != null) return [{ ...about, ask: open, answer: null }];
+
+      const own = item.state === 'runOut' ? ownAnswer(guest.order, item.key) : null;
+      const ask = item.asks?.find((one) => one.guestId === guestId && one.ended === 'answered');
+      if (own == null || ask == null) return [];
+      const changeable = canChange(guest.order, own.plates);
+      if (course.course.id !== table.courseId && !changeable) return [];
+
+      return [{ ...about, ask, answer: { with: own.with, changeable } }];
+    });
+  });
+}
+
+/** The asks the person owns (sc-59426): one per table and run-out item, with its guests still to answer, oldest first. */
+export function nextAsks(read: FloorRead): NextAsk[] {
+  return read.courses
+    .flatMap((course) =>
+      course.items.flatMap((item) =>
+        course.tables.flatMap((table): NextAsk[] => {
+          if (!ownsTable(read, table.key)) return [];
+          const guests = table.guests.flatMap((guest) => {
+            const ask = askedAbout(course, guest, item.key);
+
+            return ask == null ? [] : [{ guest, ask }];
+          });
+          if (guests.length === 0) return [];
+
+          return [
+            {
+              table: tableIn(read, table.key) ?? table,
+              courseId: course.course.id,
+              item: { key: item.key, name: item.name },
+              since: guests.map((one) => one.ask.at).sort()[0] ?? '',
+              guests,
+            },
+          ];
+        }),
+      ),
+    )
+    .sort((a, b) => a.since.localeCompare(b.since));
+}
+
+export function availableAgain(read: FloorRead): NextView['available'] {
+  return read.courses.flatMap((course) =>
+    course.items
+      .filter(
+        (item) =>
+          item.state !== 'runOut' &&
+          (item.asks ?? []).some((ask) => {
+            const table = course.tables.find((one) =>
+              one.guests.some((guest) => guest.id === ask.guestId),
+            );
+
+            return ask.ended === 'available' && table != null && ownsTable(read, table.key);
+          }),
+      )
+      .map((item) => ({ courseId: course.course.id, key: item.key, name: item.name })),
+  );
+}
+
+export function openWork(
+  requests: readonly GuestRequestRead[],
+  asks: readonly NextAsk[],
+): NextOpen[] {
+  return [
+    ...requests.map((request): NextOpen => ({ kind: 'request', request, at: request.openedAt })),
+    ...asks.map((ask): NextOpen => ({ kind: 'ask', ask, at: ask.since })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /** The open requests the person owns (sc-4023): nobody's yet at their sections, the floor lead's where nobody is on the section, and any they took; never a moment, and service.manage adds nothing. */
@@ -397,6 +553,9 @@ export function heldGuests(read: FloorRead, tables: readonly ServiceTableRead[])
                 runOut: course.items
                   .filter((item) => (order.waitingForChoice ?? []).includes(item.key))
                   .map((item) => item.name),
+                asked: course.items
+                  .filter((item) => (order.waitingForChoice ?? []).includes(item.key))
+                  .map((item) => askedAbout(course, guest, item.key) != null),
               },
             ];
           }),
@@ -434,12 +593,17 @@ export function nextView(read: FloorRead, locale: string): NextView {
   const tray = nextTrayOf(read, held);
   const given = yoursInHand(read).find((one) => one.id !== held?.id && one.given != null) ?? null;
   const perTrip = read.platesPerTrip ?? PLATES_PER_TRIP.first;
+  const requests = nextRequests(read);
+  const asks = nextAsks(read);
 
   return {
     onSection: read.yours.length > 0,
     tray,
     given: nextTrayOf(read, given),
-    requests: nextRequests(read),
+    requests,
+    asks,
+    open: openWork(requests, asks),
+    available: availableAgain(read),
     offer: tray == null ? nextOffer(read, locale, perTrip) : null,
     waiting: heldGuests(read, myTables(read, locale)),
     landed: landedOn(read, tray),

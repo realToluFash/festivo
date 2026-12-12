@@ -8507,7 +8507,9 @@
       "flaggedTick": "Se necesita conexión: compruébelo en la mesa con {{name}}.",
       "runOut": "Se necesita conexión para marcar {{item}} como agotado. No se guarda nada para enviarlo después.",
       "markAvailable": "Se necesita conexión para volver a marcar {{item}} como disponible. No se guarda nada para enviarlo después.",
-      "replace": "Se necesita conexión para elegir. No se guarda nada para enviarlo después."
+      "replace": "Se necesita conexión para elegir. No se guarda nada para enviarlo después.",
+      "ask": "Needs a connection to ask. Nothing is kept to send later.",
+      "answer": "Needs a connection to record an answer. Nothing is kept to send later."
     },
     "floor": {
       "title": "Sala",
@@ -8916,7 +8918,22 @@
         "saidBulk_many": "{{choice}}: cambio para {{count, number}} de invitados. Se aplica a los que vengan después.",
         "saidNow": "{{name}}: ahora {{item}}.",
         "saidWithout": "{{name}}: sin {{item}}.",
-        "saidAvailable": "{{item}} vuelve a estar disponible."
+        "saidAvailable": "{{item}} vuelve a estar disponible.",
+        "askEach": "Ask each guest",
+        "askName": "Ask {{name}}",
+        "asking": "Asking at the table",
+        "confirmAsk_one": "Ask {{count, number}} guest at their table?",
+        "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
+        "confirmAsk_many": "Ask {{count, number}} guests at their tables?",
+        "confirmAskLater": "Ask guests still to come at their tables?",
+        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
+        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "askCount_many": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "staysAsked": "Guests already asked at their tables stay asked",
+        "saidAsk_one": "Ask each guest: {{count, number}} guest asked. Applies to guests still to come.",
+        "saidAsk_other": "Ask each guest: {{count, number}} guests asked. Applies to guests still to come.",
+        "saidAsk_many": "Ask each guest: {{count, number}} guests asked. Applies to guests still to come.",
+        "saidAskOne": "Asking {{name}} at the table."
       }
     },
     "queue": {
