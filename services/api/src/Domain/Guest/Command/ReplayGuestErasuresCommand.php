@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Command;
 
+use App\Deletion\Exception\EntriesUnreadable;
 use App\Domain\Guest\TheirData\GuestErasures;
 use Psl\Str;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -21,7 +22,15 @@ final readonly class ReplayGuestErasuresCommand
 
     public function __invoke(SymfonyStyle $io): int
     {
-        $io->writeln(Str\format('Replayed %d guest erasures.', $this->guestErasures->replayKept()));
+        try {
+            $replayed = $this->guestErasures->replayKept();
+        } catch (EntriesUnreadable $e) {
+            $io->error(Str\format('Nothing was replayed. %s Each must be read and put right by hand before the record of guest erasures can be replayed.', $e->getMessage()));
+
+            return Command::FAILURE;
+        }
+
+        $io->writeln(Str\format('Replayed %d guest erasures.', $replayed));
 
         return Command::SUCCESS;
     }
