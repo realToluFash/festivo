@@ -6030,7 +6030,16 @@
     "notDeletedOffline": "Rien n’a été supprimé. Vérifiez votre connexion et réessayez.",
     "savedNotLoaded": "Vos audiences enregistrées n’ont pas pu être chargées.",
     "guestsNotLoaded": "Les invités n’ont pas pu être chargés.",
-    "checkConnection": "Vérifiez votre connexion et réessayez."
+    "checkConnection": "Vérifiez votre connexion et réessayez.",
+    "invite": {
+      "title": "Invitation",
+      "soirelysOwn": "Les mots de Soirely, dans la langue de chaque invité, avec son propre lien",
+      "sentWhenLive": "Invitation envoyée quand {{name}} a publié l’événement et choisi Les envoyer.",
+      "noteFrom": "Un mot signé {{hosts}}",
+      "nowInvited_one": "{{count, number}} invité est désormais Avec invitation, par le message de Soirely.",
+      "nowInvited_many": "{{count, number}} d’invités sont désormais Avec invitation, par le message de Soirely.",
+      "nowInvited_other": "{{count, number}} invités sont désormais Avec invitation, par le message de Soirely."
+    }
   },
   "eventBudget": {
     "liveMark": "En direct",
@@ -6674,7 +6683,31 @@
     "seatChosenBy": "{{name}}, place {{seat, number}}, choix fait par {{by}}",
     "joinedPlan": "{{name}} a rejoint le plan.",
     "leftPlan": "{{name}} a quitté le plan.",
-    "changesNeedConnection": "Connexion requise pour modifier le plan de table."
+    "changesNeedConnection": "Connexion requise pour modifier le plan de table.",
+    "layouts": {
+      "startFrom": "Partir d’une disposition",
+      "line": "Le plan reprend la salle de la disposition. Personne n’est encore placé.",
+      "legend": "Dispositions de votre organisation",
+      "use": "Utiliser cette disposition",
+      "choose": "Choisissez une disposition.",
+      "none": "Aucune disposition n’est encore enregistrée.",
+      "noneLine": "Une disposition s’enregistre depuis la page Plan de table d’un événement, sur un ordinateur.",
+      "deleted": "Cette disposition a été supprimée. Choisissez-en une autre.",
+      "failed": "Impossible de charger les dispositions de votre organisation.",
+      "notStarted": "Le plan n’a pas été créé. Réessayez.",
+      "conflict": "Cet événement a déjà un plan : une disposition ne peut en créer qu’un vide. Pour recommencer, supprimez le plan dans les Paramètres de la salle.",
+      "chooseToSee": "Choisissez une disposition pour voir sa salle.",
+      "used": "Le plan est prêt, repris de {{name}}. Personne n’est encore placé.",
+      "size": "{{width}} × {{roomLength}}",
+      "tables_one": "1 table",
+      "tables_other": "{{count, number}} tables",
+      "tables_many": "{{count, number}} de tables",
+      "seats_one": "1 place",
+      "seats_other": "{{count, number}} places",
+      "seats_many": "{{count, number}} de places",
+      "counts": "{{tables}} · {{seats}}",
+      "label": "{{name}}, {{width}} sur {{roomLength}}, {{tables}}, {{seats}}"
+    }
   },
   "seatingPrint": {
     "print": "Imprimer",

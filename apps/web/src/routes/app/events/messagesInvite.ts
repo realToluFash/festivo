@@ -24,27 +24,3 @@ export function unreachableOf(error: unknown): Unreachable | null {
 
   return { count: error.problem.count ?? 0, guests: error.problem.guests ?? [] };
 }
-
-/** The invitation's email for one guest, read from its plain-text part: the letter's lines up to the three answers, the answers' labels, and the lines after them. */
-export function invitationWords(text: string): {
-  lines: string[];
-  answers: string[];
-  after: string[];
-  stop: string | null;
-} {
-  const paragraphs = text.split('\n\n');
-  const isAnswer = (one: string) => one.split('\n')[1]?.includes('?answer=') === true;
-  const firstAnswer = paragraphs.findIndex(isAnswer);
-  const answers = paragraphs.filter(isAnswer).map((one) => one.split('\n')[0] ?? '');
-  const lastAnswer = firstAnswer + answers.length;
-  const rest = firstAnswer < 0 ? [] : paragraphs.slice(lastAnswer);
-  const stop = rest.at(-1)?.split('\n')[0] ?? null;
-
-  return {
-    // The event's name and date head the plain-text part; the composer's subject already says them.
-    lines: firstAnswer < 0 ? paragraphs.slice(2) : paragraphs.slice(2, firstAnswer),
-    answers,
-    after: rest.slice(0, -1),
-    stop,
-  };
-}

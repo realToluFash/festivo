@@ -33,6 +33,7 @@ export type PanelShows =
 export interface Said {
   words: string;
   tone: 'done' | 'amber';
+  mark?: 'tick';
 }
 
 /** The iPad's building of the room (sc-5033): one write at a time, in order, each saved or refused and saying why. */

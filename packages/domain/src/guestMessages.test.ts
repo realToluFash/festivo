@@ -9,6 +9,7 @@ import {
   dayLineWords,
   followUpBusy,
   formatReceiptMoment,
+  invitationGuest,
   messageDayAt,
   notSentKey,
   opensDay,
@@ -343,6 +344,33 @@ describe('formatReceiptMoment (sc-4328)', () => {
     expect(formatReceiptMoment('2026-11-03T08:36:00Z', 'Europe/Paris', 'en-US')).toBe(
       'Nov 3, 09:36',
     );
+  });
+});
+
+describe('invitationGuest (sc-152467)', () => {
+  const sent = (guestId: string, state: 'sent' | 'not_sent') => ({ guestId, state });
+
+  it('is the first guest it was sent to', () => {
+    expect(
+      invitationGuest({
+        guestIds: ['g-0'],
+        deliveries: [sent('g-1', 'not_sent'), sent('g-2', 'sent'), sent('g-3', 'sent')],
+      }),
+    ).toBe('g-2');
+  });
+
+  it('is the first in its audience when it was sent to nobody', () => {
+    expect(invitationGuest({ guestIds: ['g-0'], deliveries: [sent('g-1', 'not_sent')] })).toBe(
+      'g-0',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] }, 'g-9')).toBe(
+      'g-9',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] })).toBe('g-1');
+  });
+
+  it('is nobody when it has no guest at all', () => {
+    expect(invitationGuest({ guestIds: [], deliveries: [] })).toBeNull();
   });
 });
 
