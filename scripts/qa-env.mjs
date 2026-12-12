@@ -3833,9 +3833,12 @@ async function maestro(args) {
   const device = maestroDevice(args);
 
   const env = [...Object.entries(flowUrls(CONFIG.urls)).map(([k, v]) => `${k}=${v}`), ...vars];
-  // An Android flow's links are opened by the harness: forAndroid.
-  const helper = onAndroid ? await startHelper({ heard: { at: 0 }, device, onAndroid }) : null;
-  if (helper) env.push(`HELPER_URL=http://127.0.0.1:${CONFIG.helperPort}`);
+  const apiState = composeApi(root, onAndroid);
+  // A run killed while its flow held the API or the database left them held.
+  await apiState.db('up');
+  await apiState.move('up');
+  const helper = await aloneHelper({ apiState, vars: parseVars(vars), device, onAndroid });
+  env.push(`HELPER_URL=http://127.0.0.1:${CONFIG.helperPort}`);
   const out = join(root, '.qa', flow);
   spawnSync('rm', ['-rf', out]);
   mkdirSync(out, { recursive: true });
@@ -3866,7 +3869,7 @@ async function maestro(args) {
       timeoutMs: maestroBudgetMs(1, driverStartupMs(onAndroid, remoteHost(), process.env)),
     },
   );
-  helper?.close();
+  await helper.close();
   spawnSync('sh', ['-c', `find "${out}" -mindepth 2 -name '*.png' -exec cp {} "${out}/" \\;`]);
   trimMaestroLogs(out, { failed: !ok });
   console.log(`\nEvidence in ${out}`);
@@ -4944,6 +4947,84 @@ function runServiceSql(statement) {
   return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
 }
 
+// A flow run alone holds the API and changes the account's language as a batch's checks do, and
+// leaves both as it found them (sc-34119).
+export async function aloneHelper({
+  apiState,
+  vars,
+  device,
+  onAndroid,
+  session = apiSession,
+  port = CONFIG.helperPort,
+}) {
+  const { EMAIL: email, PASSWORD: password, TOTP_SECRET: secret } = vars;
+  const signedIn = email && password ? session(email, password, secret) : null;
+  const locale = signedIn ? localeSetter({ apiState, signedIn }) : null;
+  const server = await startHelper({
+    email,
+    secret,
+    setLocale: locale?.set,
+    apiState,
+    heard: { at: 0 },
+    device,
+    onAndroid,
+    port,
+  });
+  return {
+    server,
+    close: async () => {
+      server.close();
+      await releaseApi(apiState);
+      await locale?.restore();
+    },
+  };
+}
+
+// Changes a signed-in account's language with the API up, and puts back the one it had before
+// the first change. The app follows the account's language when it next opens.
+export function localeSetter({ apiState, signedIn }) {
+  let before = null;
+  const put = async (locale) => {
+    await apiState.move('up');
+    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
+  };
+  return {
+    set: async (locale) => {
+      if (!before) {
+        await apiState.move('up');
+        before = (await signedIn('/api/auth/me', { method: 'GET' })).locale ?? 'en';
+      }
+      await put(locale);
+    },
+    restore: async () => {
+      if (before)
+        await put(before).catch((error) =>
+          console.error(`\nThe account is left in another language: ${error.message}`),
+        );
+    },
+  };
+}
+
+export async function releaseApi(apiState) {
+  await apiState
+    .move('up')
+    .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+}
+
+// What a helper step is handed by the run that started it. A flow run alone has no check list,
+// so a step that needs one answers with its name rather than failing inside the harness.
+const HELPER_NEEDS = {
+  '/two-factor-off': ['apiState', 'turnTwoFactorOff'],
+  '/language': ['apiState', 'setLocale'],
+  '/api': ['apiState'],
+  '/db': ['apiState'],
+  '/service': ['apiState'],
+  '/schedule': ['apiState', 'readSchedule'],
+  '/started': ['apiState', 'begun'],
+  '/shot': ['begun', 'out'],
+  '/passed': ['passed'],
+};
+
 // Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
 // failed while it held the API leaves it held, its last move perhaps still running, so whatever
 // uses the API next queues an 'up' behind it.
@@ -4981,6 +5062,12 @@ export function startHelper({
       response.end(JSON.stringify(body));
     };
     try {
+      const given = { apiState, setLocale, turnTwoFactorOff, readSchedule, begun, out, passed };
+      const missing = (HELPER_NEEDS[url.pathname] ?? []).filter((name) => !given[name]);
+      if (missing.length)
+        throw new Error(
+          `${url.pathname} is not served by this run: it has no ${missing.join(', ')}`,
+        );
       if (url.pathname === '/code') {
         if (!secret) throw new Error('this batch was given no TOTP_SECRET');
         if (codeStep(Date.now(), usedSteps().used[email]).waitMs > 8000) {
@@ -5257,7 +5344,6 @@ async function batch(args) {
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;
-  const before = named ? (await signedIn('/api/auth/me', { method: 'GET' })).locale : null;
   const passed = new Set();
   const begun = [];
   const heard = { at: Date.now() };
@@ -5265,10 +5351,8 @@ async function batch(args) {
   const unstarted = new Map();
   const watchdog = { stopped: false };
   let resumed = {};
-  const setLocale = async (locale) => {
-    await apiState.move('up');
-    await signedIn('/api/auth/locale', { method: 'PUT', body: { locale } });
-  };
+  const locale = named ? localeSetter({ apiState, signedIn }) : null;
+  const setLocale = locale?.set;
   const member = apiSession(email, password, secret);
   const changeMembership = membershipChanges({
     email,
@@ -5405,17 +5489,14 @@ async function batch(args) {
     }
   } finally {
     helper.close();
-    await apiState
-      .move('up')
-      .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+    await releaseApi(apiState);
     await colleague
       .gone()
       .catch((error) => console.error(`\nA colleague is left on a plan: ${error.message}`));
     await changeMembership('clear').catch((error) =>
       console.error(`\nAn organisation this batch joined is left: ${error.message}`),
     );
-    // The app follows the account's language when it next opens, and later flows expect English.
-    if (named) await setLocale(before ?? 'en');
+    await locale?.restore();
   }
   const seconds = Math.round((Date.now() - started) / 1000);
 
