@@ -71,7 +71,7 @@ const CELLS: readonly [string | null, Reply, number, number, number][] = [
   ['work', 'notComing', 4, 3, 1],
   ['work', 'notSure', 2, 2, 0],
   [null, 'coming', 56, 53, 13],
-  [null, 'none', 17, 15, 5],
+  [null, 'none', 13, 12, 3],
   [null, 'notComing', 6, 5, 2],
   [null, 'notSure', 4, 4, 1],
 ];
@@ -96,6 +96,10 @@ function populated(): SampleGuest[] {
     ...['Bisi Adewale', 'Camille Dubois', 'Kemi Bankole', 'Kwame Mensah', 'Lucía Ortega'].map(
       (name) => one(name, 'coming', null, true, true),
     ),
+    one('Dr Emeka Nwosu', 'none', null, true, true),
+    one('Nadia Haddad', 'none', null, true, false),
+    one('Oluwaseun Ajayi', 'none', null, false, true),
+    one('Tomás Ferreira', 'none', null, true, false),
     one('Joaquín Ruiz', 'none', null, false, false, false),
     one('Mei Lin Chen', 'none', null, false, false, false),
     ...made,

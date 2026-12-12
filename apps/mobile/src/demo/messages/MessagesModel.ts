@@ -98,12 +98,14 @@ import {
   TO_STATES,
   baseOf as toBaseOf,
   chipWords,
+  chosenAudience,
   type Reached,
   resolvedOf,
   isToState,
   refusalOf as toRefusalOf,
   toStartOf,
 } from './ToAudience.ts';
+import { idOf } from './ToSample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
@@ -1106,6 +1108,7 @@ export type Action =
   | { type: 'back' }
   | { type: 'loadAgain' }
   | { type: 'newMessage'; leaveOnItsWay?: boolean }
+  | { type: 'remind'; name: string }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
   | { type: 'picking'; open: boolean }
@@ -1385,6 +1388,13 @@ export function reduce(m: Messages, action: Action): Messages {
 
       return { ...next, open: { kind: 'draft' }, picking: false };
     }
+    case 'remind':
+      return readsOnly(m)
+        ? m
+        : reduce(
+            { ...fresh(m, null, 'all'), open: { kind: 'draft' }, picking: false },
+            { type: 'audience', audience: chosenAudience([idOf(action.name)]) },
+          );
     case 'followUp':
       return readsOnly(m) ? m : followedUp(m, action.base);
     case 'openThread': {

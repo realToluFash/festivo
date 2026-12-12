@@ -1,0 +1,80 @@
+import { closedOf } from '@soirely/domain';
+import { describe, expect, it } from 'vitest';
+
+import {
+  type Action,
+  type Messages,
+  blankDraft,
+  draftChip,
+  reduce,
+  startOf,
+} from '../messages/MessagesModel.ts';
+import { PICKABLE } from '../messages/ToSample.ts';
+import { remindOffered } from './SendReminder.ts';
+
+const ENDS = '2026-11-07T15:00:00Z';
+const event = (phase: string) => ({ phase, concludedAt: null, endsAt: ENDS });
+const at = (iso: string) => new Date(iso);
+const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduce, m);
+
+describe('Send reminder on a guest’s details (sc-155983)', () => {
+  it('is offered for a guest with no reply, to a member with messages.manage', () => {
+    expect(remindOffered('noreply', true, null)).toBe(true);
+  });
+
+  it('is not offered for a guest who replied each of the three ways, one not yet invited, a walk-in or a companion held behind their guest', () => {
+    for (const kind of ['coming', 'maybe', 'notcoming', 'notyet', 'walkin', 'held'] as const)
+      expect(remindOffered(kind, true, null)).toBe(false);
+  });
+
+  it('is not offered without messages.manage', () => {
+    expect(remindOffered('noreply', false, null)).toBe(false);
+  });
+
+  it('is not offered on a Draft, nor on an event finished more than 30 days ago', () => {
+    const now = at('2026-11-03T09:41:00Z');
+
+    expect(remindOffered('noreply', true, closedOf(event('draft'), now))).toBe(false);
+    expect(
+      remindOffered('noreply', true, closedOf(event('finished'), at('2026-12-08T09:41:00Z'))),
+    ).toBe(false);
+  });
+
+  it('is offered on a paused event, and on one finished up to 30 days ago', () => {
+    expect(
+      remindOffered('noreply', true, closedOf(event('paused'), at('2026-11-03T09:41:00Z'))),
+    ).toBe(true);
+    expect(
+      remindOffered('noreply', true, closedOf(event('finished'), at('2026-12-06T15:00:00Z'))),
+    ).toBe(true);
+  });
+
+  it('opens New message with that guest alone chosen, To reading Choose guests · 1, Subject and Message blank', () => {
+    const m = run(startOf(null, false), { type: 'remind', name: 'Dr Emeka Nwosu' });
+    const draft = m.draft ?? blankDraft();
+    const emeka = PICKABLE.find((guest) => guest.name === 'Dr Emeka Nwosu');
+
+    expect(m.open).toEqual({ kind: 'draft' });
+    expect(draft.audience).toEqual({
+      kind: 'who',
+      conditions: [],
+      pick: 'chosen',
+      chosen: [emeka?.id],
+    });
+    expect(draftChip(draft)).toBe('Choose guests · 1');
+    expect(draft.subject).toBe('');
+    expect(draft.body).toBe('');
+  });
+
+  it('starts a fresh message rather than writing over one half-written in Messages', () => {
+    const half = run(
+      startOf(null, false),
+      { type: 'newMessage' },
+      { type: 'body', text: 'Parking is on Bell Street' },
+    );
+    const m = run(half, { type: 'remind', name: 'Nadia Haddad' });
+
+    expect(m.draft?.body).toBe('');
+    expect(draftChip(m.draft ?? blankDraft())).toBe('Choose guests · 1');
+  });
+});
