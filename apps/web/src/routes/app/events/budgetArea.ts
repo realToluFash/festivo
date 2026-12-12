@@ -33,12 +33,23 @@ export function cardFigure(
   budget: Pick<EventBudget, 'confirmed' | 'potential' | 'currency'>,
   locale: string,
 ): { figure: string; line: string } {
-  const low = wholeMoney(budget.confirmed, budget.currency, locale);
-  const high = wholeMoney(budget.potential, budget.currency, locale);
+  const figure = wholeRange(t, budget, budget.currency, locale);
+  const one = figure === wholeMoney(budget.confirmed, budget.currency, locale);
 
-  return low === high
-    ? { figure: low, line: t('payers.fixedShare') }
-    : { figure: t('budget.range', { low, high }), line: t('budget.rangeLine') };
+  return { figure, line: t(one ? 'payers.fixedShare' : 'budget.rangeLine') };
+}
+
+/** The card's ranges in whole units (sc-92, "Picked, 7 Nov"): one figure when both ends agree. */
+export function wholeRange(
+  t: TFunction,
+  pair: Pick<EventBudget, 'confirmed' | 'potential'>,
+  currency: string,
+  locale: string,
+): string {
+  const low = wholeMoney(pair.confirmed, currency, locale);
+  const high = wholeMoney(pair.potential, currency, locale);
+
+  return low === high ? low : t('budget.range', { low, high });
 }
 
 export function currencySign(currency: string, locale: string): string {
