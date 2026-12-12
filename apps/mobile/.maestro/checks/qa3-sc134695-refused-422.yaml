@@ -1,0 +1,22 @@
+# sc-134695 (qa3): New's Send refused 422 for nobody matching (MODE=422n) or for its message (MODE=422m) keeps today's answer: no line under the check's buttons, no countdown. Needs ${METRO_URL}, ${EV1}, ${MODE}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get('http://127.0.0.1:38491/set/pass')}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- eraseText: 300
+- inputText: 'Refused here (${MODE}).'
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- swipe: { start: '50%, 45%', end: '50%, 22%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
+- evalScript: ${http.get('http://127.0.0.1:38491/set/' + MODE)}
+- tapOn: { id: messages.check.go }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertNotVisible: { id: messages.check.notSent }
+- assertNotVisible: { id: messages.countdown }
+- takeScreenshot: refused-${MODE}-${LAYOUT}
+- evalScript: ${http.get('http://127.0.0.1:38491/set/pass')}
