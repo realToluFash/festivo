@@ -284,6 +284,7 @@ covers, and `app:prune-deletion-records` discards it then, every night. One unde
 | What                                                               | Under             | Step 4 replays it with      |
 | ------------------------------------------------------------------ | ----------------- | --------------------------- |
 | An organisation deleted in **Settings** > **Organisation** (sc-68) | `deletions/`      | `app:replay-deletions`      |
+| An organisation Soirely closed (sc-156089)                         | `deletions/`      | `app:replay-deletions`      |
 | An event deleted with **Delete event…** (sc-3592)                  | `deletions/`      | `app:replay-deletions`      |
 | An enquiry an Owner or Admin deleted (sc-31235)                    | `deletions/`      | `app:replay-deletions`      |
 | A guest taken off a list (sc-3774)                                 | `deletions/`      | `app:replay-deletions`      |
