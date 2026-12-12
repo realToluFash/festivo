@@ -1,11 +1,10 @@
-import { useState } from 'react';
-
 import { ORGANISATION } from './events.ts';
+import { useInbox } from './messagesContext.ts';
 import { ROSTER_STOPPED_AT } from './rosterStopped.ts';
 import {
-  type Halt,
+  type AfterPress,
   type Surface,
-  haltOf,
+  NOT_STOPPED,
   noticeShows,
   pressConfirm,
   pressSend,
@@ -19,31 +18,34 @@ const ZONE = 'Europe/London';
 
 export interface SendingStopped {
   notice: { organisation: string; when: string } | null;
-  /** How many times Send was refused: the refusal is keyed by it, so each press reads out again. */
+  /** How many times Send was refused here: the refusal is keyed by it, so each press reads out again. */
   refusals: number;
   words: string;
   /** The composer's Send: true when it is refused and nothing goes on to the check. */
   press: () => boolean;
-  /** The check's own Send: true when the server refuses it. */
+  /** A press the server answers (the check's Send, Later's Schedule, an answer's Send): true when it refuses. */
   confirm: () => boolean;
 }
 
-export function useSendingStopped(state: string | null, surface: Surface): SendingStopped {
-  const [halt, setHalt] = useState<Halt>(() => haltOf(state));
-  const [refusals, setRefusals] = useState(0);
+/** `at` names the place Send was pressed, so a refusal shows where it was pressed and nowhere else. */
+export function useSendingStopped(surface: Surface, at: string): SendingStopped {
+  const { inbox, act } = useInbox();
+  const halt = inbox.halt ?? NOT_STOPPED;
 
-  function settle(after: { halt: Halt; then: 'refuse' | 'go' }): boolean {
-    setHalt(after.halt);
-    if (after.then === 'go') return false;
-    setRefusals((was) => was + 1);
-    return true;
+  function settle(after: AfterPress): boolean {
+    const refused = after.then === 'refuse';
+
+    if (refused || after.halt !== halt)
+      act({ kind: 'halted', halt: after.halt, refusedAt: refused ? at : null });
+
+    return refused;
   }
 
   return {
     notice: noticeShows(halt)
       ? { organisation: ORGANISATION, when: stoppedWhen(ROSTER_STOPPED_AT, ZONE) }
       : null,
-    refusals,
+    refusals: inbox.refused?.at === at ? inbox.refused.count : 0,
     words: refusalWords(surface, ORGANISATION),
     press: () => settle(pressSend(halt)),
     confirm: () => settle(pressConfirm(halt)),

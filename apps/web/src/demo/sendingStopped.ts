@@ -107,6 +107,8 @@ export function haltOf(state: string | null): Halt {
   switch (state) {
     case 'messagesStopped':
     case 'inviteStopped':
+    case 'stoppedCaught':
+    case 'stoppedWhole':
       return { stopped: true, known: true };
     case 'stoppedAtSend':
       return { stopped: true, known: false };
@@ -126,7 +128,7 @@ export function pressSend(halt: Halt): AfterPress {
   return noticeShows(halt) ? { halt, then: 'refuse' } : { halt, then: 'go' };
 }
 
-/** The check's own Send: the server refuses it whether or not the page knew, and the page knows from then on. */
+/** The check's own Send, Later's Schedule, an answer's Send: the server refuses each whether or not the page knew, and the page knows from then on. */
 export function pressConfirm(halt: Halt): AfterPress {
   return halt.stopped ? { halt: { ...halt, known: true }, then: 'refuse' } : { halt, then: 'go' };
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +27,10 @@ async function messages(state: string): Promise<void> {
 const check = () => screen.queryByRole('alertdialog', { name: /./ });
 const refusal = () => screen.queryAllByRole('alert').find((one) => one.textContent?.includes(LEAD));
 const notice = () => screen.queryAllByRole('note').find((one) => one.textContent?.includes(TITLE));
+
+function row(name: RegExp): HTMLElement {
+  return within(screen.getByRole('region', { name: 'Messages' })).getByRole('link', { name });
+}
 
 async function focusedOn(words: string): Promise<void> {
   await vi.waitFor(() => expect(document.activeElement?.textContent).toContain(words));
@@ -112,4 +116,124 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     ).toBeDefined();
     expect(screen.getAllByText('Not sent · Messages stopped').length).toBeGreaterThan(0);
   });
+  it('refuses an answer to a guest: nothing is told and no credits go', SLOW, async () => {
+    await messages('messagesStopped');
+    fireEvent.click(row(/^Lucía Ortega/));
+    await screen.findByRole('heading', { level: 2, name: 'Lucía Ortega' }, WAIT);
+    expect(notice()).toBeDefined();
+
+    const answer = screen.getByRole('textbox', { name: 'Your answer' });
+
+    fireEvent.change(answer, { target: { value: 'Yes, there is parking.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(refusal()?.textContent).toBe(`${LEAD} Your message is still here.`);
+    expect((answer as HTMLTextAreaElement).value).toBe('Yes, there is parking.');
+    expect(screen.queryByText(/Told by WhatsApp/u)).toBeNull();
+    await focusedOn(LEAD);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(
+      screen.getAllByRole('alert').filter((one) => one.textContent?.includes(LEAD)),
+    ).toHaveLength(1);
+  });
+
+  it('refuses an answer the page sent before it knew, and knows from then on', SLOW, async () => {
+    await messages('stoppedAtSend');
+    fireEvent.click(row(/^Lucía Ortega/));
+    await screen.findByRole('heading', { level: 2, name: 'Lucía Ortega' }, WAIT);
+    expect(notice()).toBeUndefined();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), {
+      target: { value: 'Yes, there is parking.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(refusal()).toBeDefined();
+    expect(notice()).toBeDefined();
+    expect(screen.queryByText(/Told by WhatsApp/u)).toBeNull();
+  });
+
+  it('has already cancelled the scheduled message when the page knows', SLOW, async () => {
+    for (const state of ['messagesStopped', 'inviteStopped']) {
+      resetInbox();
+      await messages(state);
+
+      expect(row(/^On the day: where to find us/).textContent, state).toContain(
+        'Not sent · Messages stopped',
+      );
+      cleanup();
+    }
+  });
+
+  it(
+    'refuses a scheduled message’s Send now when the stop ran after the page loaded',
+    SLOW,
+    async () => {
+      await messages('stoppedAtSend');
+      fireEvent.click(row(/^On the day: where to find us/));
+      fireEvent.click(await screen.findByRole('button', { name: 'Send now' }, WAIT));
+      fireEvent.click(screen.getByRole('button', { name: /^Send to / }));
+
+      expect(screen.queryByText(/^Sending in /u)).toBeNull();
+      expect(refusal()).toBeDefined();
+      expect(notice()).toBeDefined();
+      expect(
+        screen.getByText(/^Cancelled by Soirely at 09:20 on Tue, Nov 3/u, { exact: false }),
+      ).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    },
+  );
+
+  it('refuses the check’s Later… too: nothing is scheduled', SLOW, async () => {
+    await messages('stoppedAtSend');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Later…' }, WAIT));
+    const when = await screen.findByRole('dialog', { name: 'When it goes' }, WAIT);
+
+    fireEvent.click(within(when).getByRole('button', { name: 'Schedule' }));
+
+    expect(screen.queryByText(/^Goes Thu, Nov 5/u)).toBeNull();
+    expect(refusal()?.textContent).toBe(`${LEAD} Your message is still here.`);
+    expect(notice()).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBeDefined();
+  });
+
+  it('keeps the stop when another conversation opens and New is pressed again', SLOW, async () => {
+    await messages('stoppedAtSend');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Send to / }, WAIT));
+    expect(notice()).toBeDefined();
+
+    fireEvent.click(row(/^Lucía Ortega/));
+    await screen.findByRole('heading', { level: 2, name: 'Lucía Ortega' }, WAIT);
+    expect(notice()).toBeDefined();
+    expect(refusal()).toBeUndefined();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), {
+      target: { value: 'Yes, there is parking.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(refusal()).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    await screen.findByRole('textbox', { name: 'Message' }, WAIT);
+    expect(notice()).toBeDefined();
+    expect(refusal()).toBeUndefined();
+  });
+
+  it(
+    'knows the stop on Who it reached and on the caught message, so New shows the notice',
+    SLOW,
+    async () => {
+      for (const state of ['stoppedCaught', 'stoppedWhole']) {
+        resetInbox();
+        await messages(state);
+        fireEvent.click(screen.getByRole('button', { name: 'New' }));
+        await screen.findByRole('textbox', { name: 'Message' }, WAIT);
+
+        expect(notice(), state).toBeDefined();
+        cleanup();
+      }
+    },
+  );
 });

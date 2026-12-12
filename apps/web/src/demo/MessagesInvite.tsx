@@ -88,7 +88,7 @@ export function InviteCompose() {
   const draft = inbox.draft;
   const [toOpen, setToOpen] = useState(draft?.openTo === true);
   const [refused, setRefused] = useState<string | null>(null);
-  const stop = useSendingStopped(event.state, 'invitations');
+  const stop = useSendingStopped('invitations', 'invite');
   const chip = useRef<HTMLButtonElement>(null);
   const byId = useId();
   const { viewed } = event;

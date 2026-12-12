@@ -13,7 +13,15 @@ import {
 import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
-import { HW, STOPPED_GROUP, STOPPED_STATES, caughtLine, isStoppedState } from './sendingStopped.ts';
+import {
+  type Halt,
+  HW,
+  STOPPED_GROUP,
+  STOPPED_STATES,
+  caughtLine,
+  haltOf,
+  isStoppedState,
+} from './sendingStopped.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
 import {
   AUTO_STATE_WHAT,
@@ -2926,6 +2934,10 @@ export interface Inbox {
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
   autoBefore?: BeforeSentKey;
+  /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
+  halt?: Halt;
+  /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
+  refused?: { at: string; count: number } | undefined;
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -2954,13 +2966,10 @@ export const SCHEDULED: Sched = {
   cancelledAt: null,
 };
 
-/** sc-156159: the scheduled reminder Soirely cancelled whole when it stopped Ire Events' messages. */
-export const STOPPED_SCHED: Sched = {
-  ...SCHEDULED,
-  cancelledAt: '09:20',
-  cancelledBy: 'Soirely',
-  stopped: true,
-};
+/** sc-156159: a waiting message Soirely cancelled whole when it stopped Ire Events' messages. */
+export const STOPPED_CAUGHT = { cancelledAt: '09:20', cancelledBy: 'Soirely', stopped: true };
+
+export const STOPPED_SCHED: Sched = { ...SCHEDULED, ...STOPPED_CAUGHT };
 
 /** sc-3963's waits and endings, as Messaging-B-Phone-More-2 draws them: paused before its time and after it, cancelled when the event finished, and too late 48 hours on. */
 export function schedOf(
@@ -3257,7 +3266,24 @@ function refusedSeed(base: Inbox, state: Parameters<typeof refusalSeedOf>[0]): I
   };
 }
 
+/** sc-156159: a stop the page knows has cancelled the scheduled message already. */
 export function seedOf(state: MessagesState | null): Inbox {
+  const seeded = stateSeedOf(state);
+
+  if (!isStoppedState(state)) return seeded;
+
+  const halt = haltOf(state);
+
+  return {
+    ...seeded,
+    halt,
+    scheds: halt.known
+      ? seeded.scheds.map((one) => (one.id === SCHEDULED.id ? STOPPED_SCHED : one))
+      : seeded.scheds,
+  };
+}
+
+function stateSeedOf(state: MessagesState | null): Inbox {
   const base: Inbox = {
     loading: false,
     present: ALL,
@@ -4264,7 +4290,8 @@ export type Change =
   | { kind: 'resched'; id: ConvoId; sched: Partial<Sched> }
   | { kind: 'sendNow'; id: ConvoId }
   | { kind: 'stop'; id: GuestId; stop: Stop }
-  | { kind: 'letWrite'; id: GuestId };
+  | { kind: 'letWrite'; id: GuestId }
+  | { kind: 'halted'; halt: Halt; refusedAt: string | null };
 
 function lastAt(outs: readonly Out[], stage: Stage): number {
   for (let at = outs.length - 1; at >= 0; at -= 1) if (outs[at]?.stage === stage) return at;
@@ -4390,6 +4417,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         pane: { kind: 'convo', id: change.id },
         cancelled: false,
+        refused: undefined,
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };
     case 'idle':
@@ -4446,7 +4474,23 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         },
       };
     case 'compose':
-      return { ...inbox, pane: { kind: 'compose' }, draft: change.draft, cancelled: false };
+      return {
+        ...inbox,
+        pane: { kind: 'compose' },
+        draft: change.draft,
+        cancelled: false,
+        refused: undefined,
+      };
+    case 'halted': {
+      const at = change.refusedAt;
+      const was = inbox.refused?.at === at ? inbox.refused.count : 0;
+
+      return {
+        ...inbox,
+        halt: change.halt,
+        refused: at == null ? inbox.refused : { at, count: was + 1 },
+      };
+    }
     case 'draft':
       return inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, ...change.draft } };
     case 'go': {

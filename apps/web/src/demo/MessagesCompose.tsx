@@ -85,7 +85,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     draft != null && isRefusalState(event.state) ? refusalsOfDraft(draft) : {},
   );
   const { viewed } = event;
-  const stop = useSendingStopped(event.state, 'composer');
+  const stop = useSendingStopped('composer', 'compose');
   const chip = useRef<HTMLButtonElement>(null);
   const byId = useId();
   const whoId = useId();
@@ -343,6 +343,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           }}
           onSchedule={(day, time) => {
             setLater(false);
+            if (stop.confirm()) {
+              act({ kind: 'draft', draft: { step: 'write' } });
+              focus(STOPPED_FOCUS);
+              return;
+            }
             act({ kind: 'schedule', day, time });
             say(filled(MW.scheduledSaid, { date: dayWords(day), time }));
             focus('heading');

@@ -290,4 +290,23 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(toast()?.textContent).toContain('✓ Live');
     },
   );
+
+  it(
+    'refuses Send them while Soirely has stopped the messages, the offer kept open (sc-156159)',
+    SLOW,
+    async () => {
+      open('makeLiveOfferStopped');
+      const box = await alert(OFFER);
+
+      expect(within(box).getByText('Messages are stopped')).toBeDefined();
+      fireEvent.click(within(box).getByRole('button', { name: 'Send them' }));
+
+      expect(within(box).getByRole('alert').textContent).toBe(
+        'Not sent. Soirely stopped messages from Ire Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+      );
+      expect(within(box).queryByRole('button', { name: 'Sending…' })).toBeNull();
+      expect(screen.getByRole('alertdialog', { name: OFFER })).toBe(box);
+      expect(toast()).toBeNull();
+    },
+  );
 });
