@@ -241,48 +241,54 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $address = $event->getVenueAddress();
         $seat = $this->sharedSeats->of($guest)['seat'] ?? null;
         $programme = $this->guestProgramme->of($event, GuestPagePhase::Live);
-        $lines = [
-            $this->trans('guest_message.notice.dear', ['greeting' => $guest->greeting()], $locale),
-            '',
-            $this->trans('before_you_come.email.opening', $words, $locale),
-            '',
+        $blocks = [
+            BeforeYouComeBlock::line(BeforeYouComeRow::text($this->trans('guest_message.notice.dear', ['greeting' => $guest->greeting()], $locale))),
+            BeforeYouComeBlock::line(BeforeYouComeRow::text($this->trans('before_you_come.email.opening', $words, $locale))),
             ...$this->stillNeeded($event, $guest, $reminders, $link, $locale),
-            $this->trans('before_you_come.email.when', [], $locale),
-            $this->trans('before_you_come.email.when_value', $words, $locale),
-            '',
-            $this->trans('before_you_come.email.where', [], $locale),
-            ...Vec\filter([$event->getVenueName() ?? '', $address ?? ''], static fn (string $line): bool => '' !== $line),
-            ...null === $address || '' === $address ? [] : [$this->link('before_you_come.email.maps', 'https://www.google.com/maps/search/?api=1&query=' . \rawurlencode($address), $locale)],
-            ...null === $seat ? [] : ['', $this->trans('before_you_come.email.table', [], $locale), Type\string()->coerce($seat['name'] ?? '')],
+            BeforeYouComeBlock::of([
+                BeforeYouComeRow::heading($this->trans('before_you_come.email.when', [], $locale)),
+                BeforeYouComeRow::text($this->trans('before_you_come.email.when_value', $words, $locale)),
+            ]),
+            BeforeYouComeBlock::of([
+                BeforeYouComeRow::heading($this->trans('before_you_come.email.where', [], $locale)),
+                ...Vec\map(Vec\filter([$event->getVenueName() ?? '', $address ?? ''], static fn (string $line): bool => '' !== $line), BeforeYouComeRow::text(...)),
+                ...null === $address || '' === $address ? [] : [BeforeYouComeRow::link($this->trans('before_you_come.email.maps', [], $locale), 'https://www.google.com/maps/search/?api=1&query=' . \rawurlencode($address))],
+            ]),
+            ...null === $seat ? [] : [BeforeYouComeBlock::of([BeforeYouComeRow::heading($this->trans('before_you_come.email.table', [], $locale)), BeforeYouComeRow::text(Type\string()->coerce($seat['name'] ?? ''))])],
             ...$this->comingWithYou($guest, $locale),
-            '',
-            $this->trans('before_you_come.email.code', [], $locale),
-            $this->trans('before_you_come.email.code_line', [], $locale),
-            $this->link('before_you_come.email.show_code', $link, $locale),
-            ...[] === $programme ? [] : ['', $this->trans(Iter\count(Vec\unique(Vec\map($programme, static fn (array $item): string => $item['day']))) > 1 ? 'guest.programme' : 'guest.the_day', [], $locale), ...Vec\map($programme, static fn (array $item): string => $item['title']), $this->link('before_you_come.email.programme_link', $link, $locale)],
-            '',
-            $this->link('before_you_come.email.my_page', $link, $locale),
-            $this->trans('before_you_come.email.my_page_line', [], $locale),
-            '',
-            $this->trans('before_you_come.email.forward', [], $locale),
-            '',
-            $this->trans('guest_message.notice.footer', ['hosts' => $this->hosts($event, $locale)], $locale),
-            '',
-            $this->labelled($this->trans('guest_message.notice.unsubscribe_label', ['organisation' => $event->getOrganisation()->getName()], $locale), $this->guestEmailUnsubscribe->url($guest), $locale),
+            BeforeYouComeBlock::of([
+                BeforeYouComeRow::heading($this->trans('before_you_come.email.code', [], $locale)),
+                BeforeYouComeRow::text($this->trans('before_you_come.email.code_line', [], $locale)),
+                BeforeYouComeRow::button($this->trans('before_you_come.email.show_code', [], $locale), $link),
+            ]),
+            ...[] === $programme ? [] : [BeforeYouComeBlock::of([
+                BeforeYouComeRow::heading($this->trans(Iter\count(Vec\unique(Vec\map($programme, static fn (array $item): string => $item['day']))) > 1 ? 'guest.programme' : 'guest.the_day', [], $locale)),
+                ...Vec\map($programme, static fn (array $item): BeforeYouComeRow => BeforeYouComeRow::text($item['title'])),
+                BeforeYouComeRow::link($this->trans('before_you_come.email.programme_link', [], $locale), $link),
+            ])],
+            BeforeYouComeBlock::of([
+                BeforeYouComeRow::strongButton($this->trans('before_you_come.email.my_page', [], $locale), $link),
+                BeforeYouComeRow::quiet($this->trans('before_you_come.email.my_page_line', [], $locale)),
+            ]),
+            BeforeYouComeBlock::line(BeforeYouComeRow::text($this->trans('before_you_come.email.forward', [], $locale))),
+            BeforeYouComeBlock::foot(BeforeYouComeRow::text($this->trans('guest_message.notice.footer', ['hosts' => $this->hosts($event, $locale)], $locale))),
+            BeforeYouComeBlock::foot(BeforeYouComeRow::link($this->trans('guest_message.notice.unsubscribe_label', ['organisation' => $event->getOrganisation()->getName()], $locale), $this->guestEmailUnsubscribe->url($guest))),
         ];
+        $subject = $this->trans('before_you_come.email.subject', $words, $locale);
 
         return new RenderedNotification(
-            $this->trans('before_you_come.email.subject', $words, $locale),
-            Str\join($lines, "\n"),
+            $subject,
+            Str\join(Vec\map($blocks, fn (BeforeYouComeBlock $block): string => Str\join(Vec\map($block->rows, fn (BeforeYouComeRow $row): string => $this->plain($row, $locale)), "\n")), "\n\n"),
             unsubscribe: $this->guestEmailUnsubscribe->url($guest),
             senderName: $this->trans('guest_message.notice.from', ['organisation' => $event->getOrganisation()->getName()], $locale),
+            html: BeforeYouComeHtml::of($subject, $this->trans('before_you_come.email.preview', [], $locale), $blocks, $locale),
         );
     }
 
     /**
      * @param list<array<string, mixed>> $reminders
      *
-     * @return list<string>
+     * @return list<BeforeYouComeBlock>
      */
     private function stillNeeded(Event $event, Guest $guest, array $reminders, string $link, string $locale): array
     {
@@ -299,15 +305,23 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $picksClose = $this->answersOwed->mealsBy($event, $now)[$guest->getId()->toRfc4122()] ?? null;
         $words = ['picksClose' => null === $picksClose ? '' : $this->day($event, $locale, 'EEEEdMMMMy', $picksClose)];
 
-        return [
-            $this->trans('before_you_come.email.still_need', [], $locale),
-            ...Vec\map($owed, fn (AnswerDue $due): string => '- ' . $this->trans('answer_reminder.many.' . (AnswerDue::Names === $due ? 'names' : 'meals'), $words, $locale)),
-            ...Vec\map(AnswerReminder::buttons($owed), fn (array $button): string => $this->link($button[0], $link . $button[1], $locale)),
-            '',
-        ];
+        return [BeforeYouComeBlock::owes([
+            BeforeYouComeRow::heading($this->trans('before_you_come.email.still_need', [], $locale)),
+            ...Vec\map($owed, fn (AnswerDue $due): BeforeYouComeRow => BeforeYouComeRow::item($this->trans('answer_reminder.many.' . (AnswerDue::Names === $due ? 'names' : 'meals'), $words, $locale))),
+            ...Vec\map(AnswerReminder::buttons($owed), fn (array $button): BeforeYouComeRow => BeforeYouComeRow::link($this->trans($button[0], [], $locale), $link . $button[1])),
+        ])];
     }
 
-    /** @return list<string> */
+    private function plain(BeforeYouComeRow $row, string $locale): string
+    {
+        return match (true) {
+            'item' === $row->kind => '- ' . $row->text,
+            null !== $row->url => $this->labelled($row->text, $row->url, $locale),
+            default => $row->text,
+        };
+    }
+
+    /** @return list<BeforeYouComeBlock> */
     private function comingWithYou(Guest $guest, string $locale): array
     {
         $coming = Vec\filter(
@@ -322,12 +336,11 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $named = Vec\filter_nulls(Vec\map($coming, static fn (Guest $companion): ?string => '' === ($companion->getFullName() ?? '') ? null : $companion->getFullName()));
         $unnamed = Iter\count($coming) - Iter\count($named);
 
-        return [
-            '',
-            $this->trans('before_you_come.email.coming_with_you', [], $locale),
-            ...$named,
-            ...0 === $unnamed ? [] : [$this->trans('before_you_come.email.not_yet_named', ['count' => $unnamed], $locale)],
-        ];
+        return [BeforeYouComeBlock::of([
+            BeforeYouComeRow::heading($this->trans('before_you_come.email.coming_with_you', [], $locale)),
+            ...Vec\map($named, BeforeYouComeRow::text(...)),
+            ...0 === $unnamed ? [] : [BeforeYouComeRow::text($this->trans('before_you_come.email.not_yet_named', ['count' => $unnamed], $locale))],
+        ])];
     }
 
     /** Its date carries no weekday, every name goes with plain punctuation, and it never says "tomorrow", since a late Coming gets it the same day. */
@@ -426,11 +439,6 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::SHORT, new DateTimeZone($event->getTimeZone()));
 
         return $formatter?->format($event->getStartsAt()) ?: $event->getStartsAt()->format('H:i');
-    }
-
-    private function link(string $label, string $url, string $locale): string
-    {
-        return $this->labelled($this->trans($label, [], $locale), $url, $locale);
     }
 
     private function labelled(string $label, string $url, string $locale): string

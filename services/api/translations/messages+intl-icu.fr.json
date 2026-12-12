@@ -1106,6 +1106,7 @@
     "how_service_went.diet.no_alcohol": "Sans alcool",
     "how_service_went.diet.other": "Autre régime",
     "before_you_come.email.subject": "{event} on {date}: before you come",
+    "before_you_come.email.preview": "The time, the venue and your check-in code.",
     "before_you_come.email.opening": "{event} is on {date}. Here is everything you need on the day.",
     "before_you_come.email.still_need": "Il manque encore :",
     "before_you_come.email.when": "When",
