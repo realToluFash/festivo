@@ -29,7 +29,6 @@ export const MAKE_LIVE_STATES = [
   'makeLiveOfferSent',
   'makeLiveOfferNotYet',
   'makeLiveOfferNotSent',
-  'makeLiveOfferMessagesStopped',
   'makeLiveOfferNobody',
   'makeLiveOfferRefused',
   'makeLiveOfferForbidden',
@@ -38,6 +37,7 @@ export const MAKE_LIVE_STATES = [
   'makeLivePlanLimit',
   'makeLiveNoOffer',
   'madeLive',
+  'makeLiveOfferMessagesStopped',
 ] as const;
 export type MakeLiveState = (typeof MAKE_LIVE_STATES)[number];
 
