@@ -100,6 +100,8 @@ def stack_build(path):
     except (OSError, ValueError):
         return None
 
+INSTALL_TIMEOUT = 600
+
 
 def install_packages(path, role):
     """Brings a role stack's PHP packages up to the lock a move to main gained, or returns what
@@ -108,12 +110,17 @@ def install_packages(path, role):
     from . import agents
     if not script.exists() or role not in agents.role_stacks():
         return None
-    done = subprocess.run(["node", "scripts/php-packages.mjs"], cwd=path, capture_output=True,
-                          text=True)
+    failed = ("The PHP packages could not be installed after the checkout moved, so the stack's "
+              "API may be crash-looping. `node scripts/php-packages.mjs` {}")
+    try:
+        done = subprocess.run(["node", "scripts/php-packages.mjs"], cwd=path,
+                              capture_output=True, text=True, timeout=INSTALL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return failed.format(f"did not finish in {INSTALL_TIMEOUT} seconds.")
+    except OSError as error:
+        return failed.format(f"could not run: {error}")
     if done.returncode:
-        return ("The PHP packages could not be installed after the checkout moved, so the stack's "
-                f"API may be crash-looping. `node scripts/php-packages.mjs` said: "
-                f"{(done.stderr or done.stdout).strip()[-400:]}")
+        return failed.format(f"said: {(done.stderr or done.stdout).strip()[-400:]}")
     return None
 
 

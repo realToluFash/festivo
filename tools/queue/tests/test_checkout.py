@@ -162,6 +162,14 @@ class Prepare(unittest.TestCase):
             self.assertIsNone(checkout.install_packages(self.role, "lead"))
         run.assert_called_once()
 
+    def test_an_install_that_cannot_run_or_hangs_is_a_note_not_a_crash(self):
+        script = self.role / "scripts"
+        script.mkdir()
+        (script / "php-packages.mjs").write_text("")
+        for error in (FileNotFoundError("node"), subprocess.TimeoutExpired("node", 1)):
+            with mock.patch.object(checkout.subprocess, "run", side_effect=error):
+                self.assertIn("could not be installed", checkout.install_packages(self.role, "lead"))
+
     def test_a_further_worker_gets_a_worktree_of_the_role_s_checkout_once(self):
         second = self.role.with_name("role-2")
         checkout.ensure(self.role, second)
