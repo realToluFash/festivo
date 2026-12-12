@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
-import { cssRule } from '../../../test-styles.ts';
+import { cssRule, mediaBlock } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 
 vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
@@ -764,4 +764,14 @@ describe('Service room, each request action from the panel', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     },
   );
+});
+
+describe('Service room, the Show switch in a narrow desk window (sc-159873)', () => {
+  it('from 641 px goes onto more lines between buttons, never shrinking one below its words', () => {
+    const own = mediaBlock('(width > 40rem)', ROOM_CSS.slice(ROOM_CSS.indexOf('(sc-159873)')));
+    expect(cssRule('.rk-views', own)).toContain('flex-wrap: wrap');
+    expect(cssRule('.rk-view', own)).toContain('flex: none');
+    expect(cssRule('.rk-view', own)).toContain('max-width: 100%');
+    expect(cssRule('.rk-view', own)).toContain('overflow-wrap: normal');
+  });
 });
