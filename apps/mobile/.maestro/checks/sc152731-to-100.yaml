@@ -1,0 +1,7 @@
+# sc-152731: from the opening fit (65%), three steps in reach 100% (67, 75, 100).
+appId: host.exp.Exponent
+---
+- tapOn: { id: seating.zoomIn }
+- tapOn: { id: seating.zoomIn }
+- tapOn: { id: seating.zoomIn }
+- waitForAnimationToEnd: { timeout: 2000 }
