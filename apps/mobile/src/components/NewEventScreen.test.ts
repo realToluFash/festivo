@@ -48,7 +48,7 @@ describe("the app's New event refuses on its fields (sc-48607)", () => {
 
   it('says Created once its cover is settled, and opens the event after the line has been up', () => {
     expect(send).toMatch(
-      /const created = await api\.createEvent\([\s\S]*await coverAfterCreate\([\s\S]*setStatus\('created'\);\s*setOpening\(created\.id\);/u,
+      /const created = await createFrom\([\s\S]*await coverAfterCreate\([\s\S]*setStatus\('created'\);\s*setOpening\(created\.id\);/u,
     );
     expect(send).not.toContain('onCreated(');
     expect(screen).toContain('const OPENING_MS = 1600;');
