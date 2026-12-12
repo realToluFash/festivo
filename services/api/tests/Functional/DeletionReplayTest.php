@@ -15,9 +15,15 @@ use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
+use App\Entity\Guest;
+use App\Entity\MealAnswer;
+use App\Entity\MenuCourse;
 use App\Entity\Organisation;
+use App\Entity\SeatAssignment;
+use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\DeletedKind;
+use App\Enum\MealAnswerKind;
 use App\Enum\Plan;
 use App\Enum\RecordedDeletionKind;
 use App\Http\AfterResponse;
@@ -29,6 +35,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -234,6 +241,71 @@ final class DeletionReplayTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCompanionRemovedByEditingTheirGuestIsGoneAgainWithTheirSeatAndMealAndNobodyElseIs(): void
+    {
+        $guest = $this->guest('Adaeze', ['Obi', 'Nneka']);
+        [$obi, $nneka] = $this->companionsOf($guest);
+        $this->seatAndFeed([$guest, $obi, $nneka]);
+        $this->db()->executeStatement('UPDATE guests SET arrived_at = :at, arrived_by_id = :by WHERE id = :id', ['at' => self::AT, 'by' => $this->owner->getId()->toRfc4122(), 'id' => $obi]);
+        $backup = $this->backUp($obi);
+        $this->db()->executeStatement('UPDATE guests SET arrived_at = NULL, arrived_by_id = NULL WHERE id = :id', ['id' => $obi]);
+
+        $this->edit($guest, [['id' => $nneka, 'fullName' => 'Nneka']]);
+        self::assertSame(0, $this->rows('guests', $obi));
+        $this->bringPersonBack($backup);
+        self::assertSame([3, 3, 3], $this->peopleSeatsAndMeals());
+        $this->db()->executeStatement("DELETE FROM audit_entries WHERE action = 'guest.updated'");
+        self::mockTime(new DateTimeImmutable('2027-01-20 09:00:00'));
+
+        $this->replay();
+
+        self::assertSame([$nneka], $this->companionsOf($guest));
+        self::assertSame([2, 2, 2], $this->peopleSeatsAndMeals());
+        self::assertSame(['people' => 2, 'guests' => 1, 'companions' => 1], $this->send('GET', $this->guests(''))['counts'] ?? null);
+        $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => 'guest.updated', 'subjectId' => Uuid::fromString($guest)]) ?? self::fail('no entry');
+        self::assertSame(['Folake', self::AT, ['companions' => [null, null]]], [$entry->getActorLabel(), $entry->getOccurredAt()->format('Y-m-d H:i:s'), $entry->getChanges()]);
+        self::assertSame(0, $this->replayed($guest), 'a second replay finds nobody to delete');
+    }
+
+    #[Test]
+    public function aCompanionRemovedBeforeTheirGuestWasTakenOffTheListIsStillGoneAgain(): void
+    {
+        $guest = $this->guest('Adaeze', ['Obi', 'Nneka']);
+        [$obi, $nneka] = $this->companionsOf($guest);
+        $backup = $this->backUp($obi);
+        $this->edit($guest, [['id' => $nneka, 'fullName' => 'Nneka']]);
+        $this->send('DELETE', $this->guests('/' . $guest));
+        self::assertResponseIsSuccessful();
+        $this->bringPersonBack($backup);
+        $this->db()->executeStatement('UPDATE guests SET removed_at = NULL, removed_by_id = NULL WHERE event_id = :id', ['id' => $this->event]);
+
+        $this->replay();
+
+        self::assertSame(0, $this->rows('guests', $obi));
+        self::assertSame(2, $this->removed(self::AT));
+    }
+
+    #[Test]
+    public function anEditRecordsTheIdsOfTheCompanionsItRemovedAndNothingWhenItRemovedNone(): void
+    {
+        $guest = $this->guest('Adaeze', ['Obi', 'Nneka']);
+        $companions = $this->companionsOf($guest);
+        $this->edit($guest, [['id' => $companions[0], 'fullName' => 'Obinna'], ['id' => $companions[1], 'fullName' => 'Nneka']]);
+        self::assertSame([], $this->companionEntries($companions));
+
+        $this->edit($guest, []);
+
+        self::assertSame([[
+            'kind' => 'companion',
+            'ids' => $companions,
+            'at' => '2027-01-17T13:20:00Z',
+            'putBack' => false,
+            'by' => $this->owner->getId()->toRfc4122(),
+            'removal' => null,
+        ]], $this->companionEntries($companions));
+    }
+
+    #[Test]
     public function anEnquiryIsGoneAgain(): void
     {
         $created = $this->send('POST', $this->path('/enquiries'), ['clientName' => 'Ada', 'phoneNumber' => '0803 123 4567', 'phoneCountryCode' => 'NG']);
@@ -365,6 +437,83 @@ final class DeletionReplayTest extends ApiTestCase
         return $this->idIn($this->send('POST', $this->guests(''), ['fullName' => $name, 'companions' => Vec\map($companions, static fn (string $companion): array => ['fullName' => $companion])]), 'guest');
     }
 
+    /** @return list<string> their ids, in their places */
+    private function companionsOf(string $guest): array
+    {
+        return Type\vec(Type\string())->coerce($this->db()->fetchFirstColumn('SELECT id FROM guests WHERE host_id = :id ORDER BY position', ['id' => $guest]));
+    }
+
+    /** @param list<array{id: string, fullName: string}> $companions */
+    private function edit(string $guest, array $companions): void
+    {
+        $this->send('GET', $this->guests('/' . $guest));
+        $etag = (string) $this->client->getResponse()->headers->get('ETag');
+        $answer = $this->send('PUT', $this->guests('/' . $guest), ['fullName' => 'Adaeze', 'companions' => $companions], $etag);
+        self::assertResponseIsSuccessful(Json\encode($answer));
+    }
+
+    /** @param non-empty-list<string> $people */
+    private function seatAndFeed(array $people): void
+    {
+        $plan = '/api/events/' . $this->event . '/seating-plan';
+        $this->send('POST', $plan, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        $tableId = Type\string()->coerce($this->send('POST', $plan . '/tables', ['shape' => 'round'])['tableId'] ?? null);
+        $table = self::em()->find(SeatingTable::class, $tableId) ?? self::fail('no table');
+        $course = new MenuCourse(self::em()->find(Event::class, $this->event) ?? self::fail('no event'), 'Main', null, 0);
+        self::em()->persist($course);
+
+        foreach ($people as $index => $id) {
+            $person = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+            self::em()->persist(new SeatAssignment($person, $table, $index + 1));
+            self::em()->persist(new MealAnswer($person, $course, MealAnswerKind::ChefsChoice, null, null, [], []));
+        }
+        self::em()->flush();
+    }
+
+    /** @return array<string, list<array<string, mixed>>> the person's rows by table, as a backup taken now holds them */
+    private function backUp(string $person): array
+    {
+        return [
+            'guests' => $this->db()->fetchAllAssociative('SELECT to_jsonb(g) AS held FROM guests g WHERE id = :id', ['id' => $person]),
+            'seat_assignments' => $this->db()->fetchAllAssociative('SELECT to_jsonb(s) AS held FROM seat_assignments s WHERE guest_id = :id', ['id' => $person]),
+            'meal_answers' => $this->db()->fetchAllAssociative('SELECT to_jsonb(m) AS held FROM meal_answers m WHERE guest_id = :id', ['id' => $person]),
+        ];
+    }
+
+    /** @param array<string, list<array<string, mixed>>> $backup */
+    private function bringPersonBack(array $backup): void
+    {
+        foreach ($backup as $table => $rows) {
+            foreach ($rows as $row) {
+                $this->db()->executeStatement(Str\format('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, CAST(:held AS jsonb))', $table), ['held' => $row['held']]);
+            }
+        }
+    }
+
+    /** @return list<int> at the event */
+    private function peopleSeatsAndMeals(): array
+    {
+        return Vec\map(
+            ['SELECT COUNT(*) FROM guests WHERE event_id = :id', 'SELECT COUNT(*) FROM seat_assignments WHERE event_id = :id', 'SELECT COUNT(*) FROM meal_answers m JOIN guests g ON g.id = m.guest_id WHERE g.event_id = :id'],
+            fn (string $sql): int => Type\int()->coerce($this->db()->fetchOne($sql, ['id' => $this->event])),
+        );
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return list<mixed> the entries kept that name any of them
+     */
+    private function companionEntries(array $ids): array
+    {
+        $store = self::service(ObjectStore::class);
+
+        return Vec\filter(
+            Vec\map($store->keptUnder(DeletionRecords::PREFIX), static fn (string $key): mixed => Json\decode($store->readKept($key))),
+            static fn (mixed $entry): bool => \is_array($entry) && \is_array($entry['ids']) && [] !== Dict\intersect($ids, Type\vec(Type\string())->coerce($entry['ids'])),
+        );
+    }
+
     private function guests(string $rest): string
     {
         return '/api/events/' . $this->event . '/guests' . $rest;
@@ -393,12 +542,13 @@ final class DeletionReplayTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function send(string $method, string $path, ?array $body = null): array
+    private function send(string $method, string $path, ?array $body = null, ?string $ifMatch = null): array
     {
         $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            ...(null === $ifMatch ? [] : ['HTTP_IF_MATCH' => $ifMatch]),
         ], content: null === $body ? null : Json\encode($body));
         $raw = (string) $this->client->getResponse()->getContent();
 
