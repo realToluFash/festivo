@@ -86,7 +86,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(tabs).toMatch(/ref=\{at === 0 \? startRef : undefined\}/u);
     expect(tabs).toMatch(/barRef=\{chosen === 'service' \? barStart : undefined\}/u);
     expect(tab).toMatch(
-      /topRefs=\{\[\s*backRef,\s*startRef,\s*fireRef,\s*nextRef,\s*endRef,\s*thresholdsRef,\s*\.\.\.stepRefs\.values\(\),\s*promptLaterRef,\s*promptGoRef,\s*suggestLaterRef,\s*suggestGoRef,\s*\]\}/u,
+      /topRefs=\{\[\s*backRef,\s*\.\.\.\(online \? \[startRef, fireRef, nextRef, endRef\] : \[\]\),\s*thresholdsRef,\s*\.\.\.stepRefs\.values\(\),\s*promptLaterRef,\s*promptGoRef,\s*suggestLaterRef,\s*suggestGoRef,\s*\]\}/u,
     );
     expect(tab).toMatch(/ref=\{stepRefs\.get\(`\$\{one\.id\}\.down`\)\}/u);
     expect(tab).toMatch(/ref=\{stepRefs\.get\(`\$\{one\.id\}\.up`\)\}/u);
