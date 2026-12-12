@@ -385,7 +385,8 @@ function Night({
     schedule,
     onSchedule,
     onSaid,
-    landAfter: (_, refused) => (refused ? document.getElementById('nt-not-undone') : cards.current),
+    landAfter: (id, refused) =>
+      refused ? document.getElementById('nt-not-undone') : (rows.get(id) ?? cards.current),
   });
   const moveOpen = move.step != null && move.moving?.id === chosen;
   const [refocus, setRefocus] = useState<{ row: string | null } | null>(null);

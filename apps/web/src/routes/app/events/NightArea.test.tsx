@@ -694,6 +694,22 @@ describe('Move on the night (sc-3894)', () => {
     );
   });
 
+  it('lands focus on the moved item’s row under Later after an Undo that goes through', async () => {
+    await cakeAfterSpeeches({
+      [MOVES]: movedAnswer,
+      [UNDOES]: () => json({ schedule: schedule(GAP) }),
+    });
+    await act(async () => {
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Move' }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    });
+
+    const row = await screen.findByRole('button', { name: /Cake cutting/ });
+    await waitFor(() => expect(document.activeElement).toBe(row));
+  });
+
   it('says Undo restored nothing once an item changed after the move', async () => {
     await cakeAfterSpeeches({
       [MOVES]: movedAnswer,
