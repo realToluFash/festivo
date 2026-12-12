@@ -377,7 +377,7 @@ final class ServiceQueueTest extends ServiceTestCase
         self::em()->clear();
 
         return Vec\values(Vec\filter(
-            self::em()->getRepository(AuditEntry::class)->findBy([], ['occurredAt' => 'ASC']),
+            self::em()->getRepository(AuditEntry::class)->findBy([], ['occurredAt' => 'ASC', 'id' => 'ASC']),
             static fn (AuditEntry $one): bool => Iter\contains([ServiceQueues::MOVED, ServiceQueues::BUILT], $one->getAction()),
         ));
     }
