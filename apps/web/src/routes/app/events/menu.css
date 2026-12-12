@@ -253,6 +253,10 @@
   font-weight: 600;
 }
 
+.mc-picks-head svg {
+  flex: none;
+}
+
 .mc-close {
   display: flex;
   flex-wrap: wrap;
@@ -630,6 +634,10 @@
 
   .mc-top {
     flex-wrap: wrap;
+  }
+
+  .mc-top > .mn-head {
+    flex-basis: 100%;
   }
 
   .mc-add-wrap,
