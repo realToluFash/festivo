@@ -1090,5 +1090,13 @@
     "how_service_went.allergy.lupin": "Alergia al altramuz",
     "how_service_went.allergy.molluscs": "Alergia a moluscos",
     "how_service_went.allergy.other": "Otra alergia",
-    "how_service_went.other_diet": "Otra dieta"
+    "how_service_went.diet.vegetarian": "Menú vegetariano",
+    "how_service_went.diet.vegan": "Menú vegano",
+    "how_service_went.diet.pescatarian": "Menú pescetariano",
+    "how_service_went.diet.halal": "Menú halal",
+    "how_service_went.diet.kosher": "Menú kosher",
+    "how_service_went.diet.no_pork": "Sin cerdo",
+    "how_service_went.diet.no_beef": "Sin vacuno",
+    "how_service_went.diet.no_alcohol": "Sin alcohol",
+    "how_service_went.diet.other": "Otra dieta"
 }

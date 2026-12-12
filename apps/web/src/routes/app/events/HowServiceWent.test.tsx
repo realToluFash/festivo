@@ -233,7 +233,7 @@ describe('How service went (sc-4029)', () => {
     expect(rowsOf('Flagged guests').slice(1)).toEqual([
       ['Peanut allergy', '4', '4', '0'],
       ['Other allergy', '1', '1', 'None'],
-      ['Halal', '9', '9', 'None'],
+      ['Halal meal', '9', '9', 'None'],
     ]);
   });
 

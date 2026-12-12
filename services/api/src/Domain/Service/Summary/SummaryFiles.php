@@ -122,11 +122,10 @@ final readonly class SummaryFiles
             ],
             'flagged-guests.csv' => [
                 $head('flag', 'guests', 'served', 'ruled_out'),
-                ...Vec\map($summary['flags'], fn (array $one): array => [
+                ...Vec\map($summary['flags'], static fn (array $one): array => [
                     match (true) {
                         NeedKind::Allergen->value === $one['kind'] => $say('allergy.' . $one['code']),
-                        NeedKind::OTHER === $one['code'] => $say('other_diet'),
-                        default => $this->translator->trans('guest_export.diet.' . $one['code'], [], 'messages', $locale),
+                        default => $say('diet.' . $one['code']),
                     },
                     (string) $one['guests'],
                     (string) $one['served'],

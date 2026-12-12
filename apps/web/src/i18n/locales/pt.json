@@ -4507,6 +4507,17 @@
       "lupin": "Alergia ao tremoço",
       "molluscs": "Alergia a moluscos",
       "other": "Outra alergia"
+    },
+    "dietMeal": {
+      "vegetarian": "Refeição vegetariana",
+      "vegan": "Refeição vegana",
+      "pescatarian": "Refeição pescetariana",
+      "halal": "Refeição halal",
+      "kosher": "Refeição kosher",
+      "no_pork": "Sem porco",
+      "no_beef": "Sem carne de vaca",
+      "no_alcohol": "Sem álcool",
+      "other": "Outra dieta"
     }
   },
   "guestGroups": {

@@ -4507,6 +4507,17 @@
       "lupin": "Allergie au lupin",
       "molluscs": "Allergie aux mollusques",
       "other": "Autre allergie"
+    },
+    "dietMeal": {
+      "vegetarian": "Repas végétarien",
+      "vegan": "Repas végan",
+      "pescatarian": "Repas pescétarien",
+      "halal": "Repas halal",
+      "kosher": "Repas casher",
+      "no_pork": "Sans porc",
+      "no_beef": "Sans bœuf",
+      "no_alcohol": "Sans alcool",
+      "other": "Autre régime"
     }
   },
   "guestGroups": {

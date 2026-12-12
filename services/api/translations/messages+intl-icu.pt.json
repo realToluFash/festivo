@@ -1090,5 +1090,13 @@
     "how_service_went.allergy.lupin": "Alergia ao tremoço",
     "how_service_went.allergy.molluscs": "Alergia a moluscos",
     "how_service_went.allergy.other": "Outra alergia",
-    "how_service_went.other_diet": "Outra dieta"
+    "how_service_went.diet.vegetarian": "Refeição vegetariana",
+    "how_service_went.diet.vegan": "Refeição vegana",
+    "how_service_went.diet.pescatarian": "Refeição pescetariana",
+    "how_service_went.diet.halal": "Refeição halal",
+    "how_service_went.diet.kosher": "Refeição kosher",
+    "how_service_went.diet.no_pork": "Sem porco",
+    "how_service_went.diet.no_beef": "Sem carne de vaca",
+    "how_service_went.diet.no_alcohol": "Sem álcool",
+    "how_service_went.diet.other": "Outra dieta"
 }

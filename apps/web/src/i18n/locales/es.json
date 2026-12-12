@@ -4507,6 +4507,17 @@
       "lupin": "Alergia al altramuz",
       "molluscs": "Alergia a moluscos",
       "other": "Otra alergia"
+    },
+    "dietMeal": {
+      "vegetarian": "Menú vegetariano",
+      "vegan": "Menú vegano",
+      "pescatarian": "Menú pescetariano",
+      "halal": "Menú halal",
+      "kosher": "Menú kosher",
+      "no_pork": "Sin cerdo",
+      "no_beef": "Sin vacuno",
+      "no_alcohol": "Sin alcohol",
+      "other": "Otra dieta"
     }
   },
   "guestGroups": {

@@ -1090,5 +1090,13 @@
     "how_service_went.allergy.lupin": "Lupin allergy",
     "how_service_went.allergy.molluscs": "Mollusc allergy",
     "how_service_went.allergy.other": "Other allergy",
-    "how_service_went.other_diet": "Other diet"
+    "how_service_went.diet.vegetarian": "Vegetarian meal",
+    "how_service_went.diet.vegan": "Vegan meal",
+    "how_service_went.diet.pescatarian": "Pescatarian meal",
+    "how_service_went.diet.halal": "Halal meal",
+    "how_service_went.diet.kosher": "Kosher meal",
+    "how_service_went.diet.no_pork": "No pork",
+    "how_service_went.diet.no_beef": "No beef",
+    "how_service_went.diet.no_alcohol": "No alcohol",
+    "how_service_went.diet.other": "Other diet"
 }

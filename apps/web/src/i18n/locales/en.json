@@ -4296,6 +4296,17 @@
       "lupin": "Lupin allergy",
       "molluscs": "Mollusc allergy",
       "other": "Other allergy"
+    },
+    "dietMeal": {
+      "vegetarian": "Vegetarian meal",
+      "vegan": "Vegan meal",
+      "pescatarian": "Pescatarian meal",
+      "halal": "Halal meal",
+      "kosher": "Kosher meal",
+      "no_pork": "No pork",
+      "no_beef": "No beef",
+      "no_alcohol": "No alcohol",
+      "other": "Other diet"
     }
   },
   "guestGroups": {
