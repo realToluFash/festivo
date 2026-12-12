@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { countryOptions } from './pricing.ts';
 import {
   IN_FORCE,
+  PROVIDER_PAGES,
   RATES_PAGES,
   RATES_STATES,
   RATES_WORDS,
@@ -280,5 +281,12 @@ describe('Message rates: the picker and the words', () => {
     const states = linked.map((to) => new URL(to, 'https://demo').searchParams.get('state'));
 
     for (const state of RATES_STATES) expect(states).toContain(state);
+  });
+
+  it('links the two price lists the Terms’ clause 6.4(c) names', () => {
+    expect(PROVIDER_PAGES).toEqual({
+      twilio: 'https://www.twilio.com/en-us/sms/pricing/us',
+      meta: 'https://developers.facebook.com/docs/whatsapp/pricing',
+    });
   });
 });
