@@ -18,7 +18,7 @@ appId: host.exp.Exponent
       - takeScreenshot: ${N}-sheet-product
       - tapOn: { id: team.put }
       - waitForAnimationToEnd: { timeout: 2000 }
-      - extendedWaitUntil: { visible: { id: team.put }, timeout: 10000 }
+      - extendedWaitUntil: { visible: '{{t:service.team.chooseWho}}', timeout: 10000 }
       - takeScreenshot: ${N}-blank-product
 - runFlow:
     when: { true: "${typeof WHO !== 'undefined' && WHO}" }
@@ -26,7 +26,7 @@ appId: host.exp.Exponent
       - scrollUntilVisible: { element: { id: 'team.who.${WHO}' }, timeout: 10000 }
       - tapOn: { id: 'team.who.${WHO}' }
       - waitForAnimationToEnd: { timeout: 2000 }
-      - extendedWaitUntil: { visible: { id: team.put }, timeout: 10000 }
+      - extendedWaitUntil: { visible: { id: 'team.mode.(asWell|instead)' }, timeout: 10000 }
       - takeScreenshot: ${N}-chosen-product
 - runFlow:
     when: { true: "${typeof MODE !== 'undefined' && MODE}" }
@@ -42,5 +42,6 @@ appId: host.exp.Exponent
       - scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
       - tapOn: { id: team.put }
       - waitForAnimationToEnd: { timeout: 3000 }
+      - extendedWaitUntil: { notVisible: { id: team.put }, timeout: 10000 }
       - extendedWaitUntil: { visible: { id: service.tab.team }, timeout: 10000 }
       - takeScreenshot: ${N}-put-product

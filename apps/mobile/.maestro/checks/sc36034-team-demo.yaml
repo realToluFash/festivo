@@ -4,47 +4,29 @@ appId: host.exp.Exponent
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
 - waitForAnimationToEnd: { timeout: 3000 }
 - openLink: ${METRO_URL}/--/demo/team?state=populated
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { id: team.move.C }, timeout: 15000 }
 - takeScreenshot: team-${L}-populated-demo
-- openLink: ${METRO_URL}/--/demo/team?state=sheetSection
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
-- takeScreenshot: team-${L}-sheetSection-demo
-- openLink: ${METRO_URL}/--/demo/team?state=sheetChosen
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
-- takeScreenshot: team-${L}-sheetChosen-demo
-- openLink: ${METRO_URL}/--/demo/team?state=sheetInstead
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
-- takeScreenshot: team-${L}-sheetInstead-demo
-- openLink: ${METRO_URL}/--/demo/team?state=sheetKitchen
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
-- takeScreenshot: team-${L}-sheetKitchen-demo
-- openLink: ${METRO_URL}/--/demo/team?state=sheetTwo
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
-- takeScreenshot: team-${L}-sheetTwo-demo
-- openLink: ${METRO_URL}/--/demo/team?state=sheetBlank
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
-- takeScreenshot: team-${L}-sheetBlank-demo
 - openLink: ${METRO_URL}/--/demo/team?state=offline
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 15000 }
 - takeScreenshot: team-${L}-offline-demo
 - openLink: ${METRO_URL}/--/demo/team?state=offlineTried
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { id: team.need.C }, timeout: 15000 }
 - takeScreenshot: team-${L}-offlineTried-demo
 - openLink: ${METRO_URL}/--/demo/team?state=conflict
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { id: team.conflict }, timeout: 15000 }
 - takeScreenshot: team-${L}-conflict-demo
 - openLink: ${METRO_URL}/--/demo/team?state=fromAlert
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Nobody on Section A' }, timeout: 15000 }
 - takeScreenshot: team-${L}-fromAlert-demo
 - openLink: ${METRO_URL}/--/demo/team?state=noManage
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { text: 'Without service.manage.*' }, timeout: 15000 }
 - takeScreenshot: team-${L}-noManage-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - takeScreenshot: team-${L}-movedAsWell-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedInstead
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
 - takeScreenshot: team-${L}-movedInstead-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedKitchen
-- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { id: moved.line }, timeout: 15000 }
 - takeScreenshot: team-${L}-movedKitchen-demo
