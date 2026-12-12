@@ -504,7 +504,7 @@ function BillingPage({
                           ))}
                         </ul>
                         <div className="mr-on-card">
-                          <p className="bl-note">
+                          <p className="bl-note mr-note">
                             {W.packsNote} {RATES_WORDS.en.packsCountry}
                           </p>
                           <button

@@ -305,6 +305,6 @@
   margin-inline: calc(-1 * var(--spaceSm));
 }
 
-.mr-on-card > .bl-note {
+.mr-on-card > .mr-note {
   flex: 1 1 100%;
 }
