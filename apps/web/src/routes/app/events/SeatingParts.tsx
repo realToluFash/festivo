@@ -22,7 +22,9 @@ import { type Placement, type Placing } from './seatingItems.ts';
 
 export type Panel =
   | { kind: 'start' }
+  | { kind: 'fromLayout' }
   | { kind: 'room' }
+  | { kind: 'layouts' }
   | { kind: 'sectionAdd' }
   | { kind: 'sectionEdit'; id: string }
   | { kind: 'table'; id: string; said?: string }
@@ -58,6 +60,8 @@ export interface PlanApi {
   system: MeasurementSystem;
   plan: SeatingPlan | null;
   readOnly: boolean;
+  /** The organisation's layouts: seating.manage, and not from outside it (sc-4718). */
+  layouts: boolean;
   /** Sends one change once the ones before it have answered; a 412 reloads the plan and says who changed it first. Returns the field's refusal, if any. */
   send: (
     change: () => Promise<Seating | Placed>,
@@ -97,7 +101,7 @@ export function Line({
   tone = 'quiet',
 }: {
   children: ReactNode;
-  tone?: 'quiet' | 'big';
+  tone?: 'quiet' | 'ink' | 'big';
 }) {
   return <p className={tone === 'quiet' ? 'st-line' : `st-line is-${tone}`}>{children}</p>;
 }
