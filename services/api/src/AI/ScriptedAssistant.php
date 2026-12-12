@@ -121,9 +121,11 @@ final readonly class ScriptedAssistant implements AssistantInterface
         $eventId = '';
 
         foreach ($read as $uri => $data) {
-            if (null !== Regex\first_match($uri, '#^soirely://events/([^/]+)/seating-plan$#')) {
+            $onPlan = Regex\first_match($uri, '#^soirely://events/(?<event>[^/]+)/seating-plan$#', Regex\capture_groups(['event']));
+
+            if (null !== $onPlan) {
                 $plan = Type\shape(['tables' => Type\vec(Type\shape(['id' => Type\string(), 'freeChairs' => Type\int(), 'freeWheelchairSpaces' => Type\int(), 'nearExit' => Type\bool()], true))], true)->coerce($data);
-                $eventId = Str\split($uri, '/')[3] ?? '';
+                $eventId = $onPlan['event'];
             } elseif (Str\ends_with($uri, '/seating-plan/without-seat')) {
                 $without = Type\shape(['guests' => Type\vec(Type\shape(['ref' => Type\string(), 'companions' => Type\vec(Type\string()), 'access' => Type\optional(Type\vec(Type\string()))], true))], true)->coerce($data);
             }
