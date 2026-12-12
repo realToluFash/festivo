@@ -67,7 +67,8 @@ final class TermsAcceptanceRecordTest extends ApiTestCase
         new PhoneNumber($caller, '+2348031234567', true, 'NG');
         $organisation = new Organisation('By Phone', 'NG', 'NGN', 'Africa/Lagos', 'office@example.com', 'en');
 
-        self::service(TermsAcceptanceRecorder::class)->record($organisation, $caller, $caller->getName(), self::EFFECTIVE_ON);
+        $recorder = self::service(TermsAcceptanceRecorder::class);
+        $recorder->record($organisation, $caller, $caller->getName(), $recorder->accepted(self::EFFECTIVE_ON) ?? self::fail('no Terms in force'));
         self::em()->flush();
 
         $record = $this->recordWhere('phone_number', '+2348031234567');

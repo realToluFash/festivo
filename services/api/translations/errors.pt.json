@@ -232,5 +232,6 @@
     "contact_required": "Introduza o endereço de e-mail ou o número de telemóvel.",
     "contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país.",
     "team_moved": "{lead} acabou de passar {name} para {station}.",
-    "station_not_worked": "O acesso de {name} não inclui {station}."
+    "station_not_worked": "O acesso de {name} não inclui {station}.",
+    "terms_not_accepted": "The Terms in force were not accepted."
 }

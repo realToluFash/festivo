@@ -232,5 +232,6 @@
     "contact_required": "Enter their email address or mobile number.",
     "contact_invalid": "Enter an email address, or a mobile number with its country code.",
     "team_moved": "{lead} has just put {name} on {station}.",
-    "station_not_worked": "{name}'s access does not work {station}."
+    "station_not_worked": "{name}'s access does not work {station}.",
+    "terms_not_accepted": "The Terms in force were not accepted."
 }

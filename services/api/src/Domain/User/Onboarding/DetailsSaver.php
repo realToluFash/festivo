@@ -57,6 +57,7 @@ final readonly class DetailsSaver
         $trimmed = Str\trim($name);
         $violations = $this->accountName->violations($trimmed);
         $phone = null;
+        $termsRefusal = null;
 
         $needsOrganisation = $this->accountCompleteness->needsOrganisation($user);
         $asking = $needsOrganisation ? $askToJoin : null;
@@ -68,10 +69,13 @@ final readonly class DetailsSaver
             try {
                 $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '', $termsAccepted, $trimmed);
             } catch (ApiException $e) {
+                // Kept until the fields are checked, this screen's own included: they come first (sc-158263).
+                $termsRefusal = ErrorCode::TermsNotAccepted === $e->errorCode ? $e : null;
+
                 // Only the fields this screen has: currency and timezone are derived, so nobody could fix them here.
                 $shown = Vec\filter(Vec\map($e->violations, self::onThisScreen(...)), static fn (array $v): bool => Iter\contains(self::SCREEN_FIELDS, $v['propertyPath']));
 
-                $violations = [] === $shown ? throw $e : [...$violations, ...$shown];
+                $violations = [] === $shown && null === $termsRefusal ? throw $e : [...$violations, ...$shown];
             }
         }
 
@@ -85,6 +89,10 @@ final readonly class DetailsSaver
 
         if ([] !== $violations) {
             throw ApiException::validation($violations);
+        }
+
+        if (null !== $termsRefusal) {
+            throw $termsRefusal;
         }
 
         // Asking runs the same checks as Save, and is refused before anything is written.
