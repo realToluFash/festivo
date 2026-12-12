@@ -42,7 +42,7 @@ export function sizeWords(t: TFunction, layout: SeatingLayout, system: Measureme
 
   return {
     width: lengthWords(t, locale, layout.room.widthCm, system),
-    length: lengthWords(t, locale, layout.room.lengthCm, system),
+    roomLength: lengthWords(t, locale, layout.room.lengthCm, system),
   };
 }
 
