@@ -8653,6 +8653,14 @@
         "preparing": "{{item}} : désormais « En préparation ».",
         "runOut": "{{item}} : désormais « Épuisé »."
       },
+      "replaced": {
+        "notOn": "Pas posé : {{item}}, {{who}} : le maître d’hôtel a servi {{instead}} à la place, donc rien n’a été envoyé.",
+        "bringAfter": "À apporter ensuite : {{item}}, {{who}} : le maître d’hôtel a servi {{instead}} à la place, donc rien n’a été envoyé."
+      },
+      "replacedWithout": {
+        "notOn": "Pas posé : {{item}}, {{who}} : le maître d’hôtel l’a servi sans {{item}}, donc rien n’a été envoyé.",
+        "bringAfter": "À apporter ensuite : {{item}}, {{who}} : le maître d’hôtel l’a servi sans {{item}}, donc rien n’a été envoyé."
+      },
       "trayNotYours": "{{name}} a repris ce plateau.",
       "undoExpired_one": "Trop tard pour annuler : {{count, number}} minute s’était écoulée.",
       "undoExpired_other": "Trop tard pour annuler : {{count, number}} minutes s’étaient écoulées.",

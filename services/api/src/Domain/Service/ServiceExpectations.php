@@ -9,9 +9,11 @@ use App\Domain\Staff\RosterNames;
 use App\Entity\Event;
 use App\Entity\ServiceItem;
 use App\Entity\ServicePlate;
+use App\Entity\ServiceReplacement;
 use App\Entity\ServiceTray;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\ItemMark;
 use App\Enum\ItemState;
 use App\Http\Exception\ApiException;
 use App\Repository\ServicePlateRepository;
@@ -84,9 +86,20 @@ final readonly class ServiceExpectations
         }
     }
 
-    /** A kept step on an item a replacement has since taken the place of (sc-59384) is refused as the item run out. */
-    public function replaced(ServiceItem $item): never
+    /** A kept Not on or Bring after on an item a replacement has since taken the place of (sc-59384) names the plate and what the floor lead served instead; any other mark is refused as the item run out. */
+    public function replaced(ServicePlate $plate, ServiceItem $item, ServiceReplacement $replacement, ?ItemMark $mark): never
     {
+        if (ItemMark::NotOn === $mark || ItemMark::BringAfter === $mark) {
+            throw self::changed([[
+                'plateId' => $plate->getId()->toRfc4122(),
+                'guestId' => $plate->getGuest()->getId()->toRfc4122(),
+                'table' => $plate->getTableKey(),
+                'item' => $item->getItemKey(),
+                'mark' => $mark->value,
+                'instead' => null === $replacement->getWithKey() ? null : ['key' => $replacement->getWithKey(), 'name' => $replacement->getWithName()],
+            ]]);
+        }
+
         $by = ItemState::RunOut === $item->getState() ? $item->getChangedBy() : null;
 
         throw self::changed([['item' => $item->getItemKey(), 'state' => ItemState::RunOut->value, 'by' => null === $by ? null : $this->rosterNames->of($item->getCourse()->getEvent())($by)]]);
