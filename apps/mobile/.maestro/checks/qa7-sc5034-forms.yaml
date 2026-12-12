@@ -1,0 +1,116 @@
+# sc-5034 qa7: iPad on ${ORIENT}, after PR #6259: Room online (Snap to grid switches), then offline: Room keeps Snap to grid off with no read-only line, Room settings and Add a section not drawn offline, a chosen table and Add a section open at the drop; then a plan-less event online and offline. Not driven: Room settings open at the drop, the Delete question open at the drop. The offline pill wait is optional until the pill is built (#154700); make it required when it lands. Holds the API offline through batch/helper.js and brings it back up when it ends. Vars: METRO_URL, EV, EV2, ORIENT, T1.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.snap' }, timeout: 40000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: room-online
+- tapOn: { id: 'seating\.snap' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.snap' }
+- takeScreenshot: room-online-snap-tapped
+- tapOn: { id: 'seating\.snap' }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: { id: 'seating\.offline' }, timeout: 150000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.snap', enabled: false }
+- takeScreenshot: room-offline
+- tapOn: { id: 'seating\.snap' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.snap', enabled: false }
+- takeScreenshot: room-offline-snap-tapped
+- assertNotVisible: { id: 'seating\.roomSettings' }
+- assertNotVisible: { id: 'seating\.addSection' }
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: room-settings-offline
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.open' }, timeout: 20000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.offline' }, timeout: 90000 }
+- tapOn: { id: 'seating\.item\.${T1}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.sheet\.close' }, timeout: 10000 }
+- takeScreenshot: table-sheet-offline
+- tapOn: { id: 'seating\.sheet\.close' }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.open' }, timeout: 20000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.addSection' }, timeout: 150000 }
+- tapOn: { id: 'seating\.item\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.select\.section' }, timeout: 10000 }
+- takeScreenshot: table-chosen-online
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: { id: 'seating\.offline' }, timeout: 150000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: table-chosen-offline
+- tapOn: { id: 'seating\.select\.section' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: table-chosen-offline-section-tapped
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { notVisible: { id: 'seating\.print\.open' }, timeout: 20000 }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.addSection' }, timeout: 150000 }
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.section' }, timeout: 10000 }
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: Window si
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: section-add-online
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: { id: 'seating\.offline' }, timeout: 150000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: section-add-offline
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: d
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: section-add-offline-typed
+- tapOn: { id: 'seating\.section\.add' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.print\.open' }
+- takeScreenshot: section-add-offline-add-tapped
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- openLink: ${METRO_URL}/--/events/${EV2}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.noPlan' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: noplan-online
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- openLink: ${METRO_URL}/--/events/${EV2}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=seating
+- extendedWaitUntil: { visible: 'Offline · as of.*', timeout: 90000, optional: true }
+- extendedWaitUntil: { visible: { id: 'seating\.noPlan' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: noplan-offline
