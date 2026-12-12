@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Enquiry\Consultation\ConsultationEditor;
 use App\Domain\Enquiry\Model\EnquiryFields;
 use App\Domain\Enquiry\Model\EnquiryViewer;
@@ -17,6 +18,7 @@ use App\Enum\EnquiryLostReason;
 use App\Enum\EnquiryStatus;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Exception\ApiException;
 use App\Locale\Money;
 use App\Repository\EnquiryNoteRepository;
@@ -51,6 +53,7 @@ final readonly class EnquiryEditor
         private Auditor $auditor,
         private ClockInterface $clock,
         private ConsultationEditor $consultationEditor,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -224,7 +227,9 @@ final readonly class EnquiryEditor
             throw new ApiException(ErrorCode::EnquiryHasEvent, 'enquiries.has_event');
         }
 
-        $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $this->clock->now());
+        $now = $this->clock->now();
+        $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $now);
+        $this->deletionRecorder->deleted(RecordedDeletionKind::Enquiry, [$enquiry->getId()], $now, $viewer->user->getId());
         $this->consultationEditor->deleteWith($enquiry);
         $this->entityManager->remove($enquiry);
         $this->entityManager->flush();
