@@ -140,3 +140,18 @@
     overflow: hidden;
   }
 }
+
+/* sc-160238: People's stand-in pill takes the switcher's place on the bar. */
+@media (width <= 40rem) {
+  .dp-bar .today-side > .today-org {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dp-bar .today-side > .today-org > .today-grow {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

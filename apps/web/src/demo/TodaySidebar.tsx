@@ -5,7 +5,10 @@ import { DeskEvents } from '../components/DeskEvents.tsx';
 import { DeskPersonFace, type DeskPerson, DeskSidebar } from '../components/DeskSidebar.tsx';
 import { sampleEvents, TODAY_IDS } from './events.ts';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { DemoBell } from './DemoBell.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
+import { BarMenu } from './PhoneBar.tsx';
+import { usePhoneBar } from './phoneBar.ts';
 import { SearchRow } from './Search.tsx';
 import { usePaused, useWhere } from './switcher.ts';
 import { SAMPLE } from './rules.ts';
@@ -30,6 +33,14 @@ const WITH_ENQUIRIES: readonly (readonly [string, GlyphName])[] = [
 ];
 
 /** Two-factor overdue grants nothing, so only the places that need no permission stay, as the product's sidebar has it (sc-609, sc-93443). */
+const PLACE_PATHS: Readonly<Record<string, string>> = {
+  Today: '/demo/today',
+  Events: '/demo/events',
+  Enquiries: '/demo/enquiries',
+  Calendar: '/demo/calendar',
+  'Menu library': '/demo/menu-library',
+};
+
 const OPEN_TO_ALL: readonly string[] = ['Today', 'Events', 'Calendar'];
 
 const FOLAKE: DeskPerson = { name: SAMPLE.name, initials: 'FA', role: 'Owner' };
@@ -84,6 +95,18 @@ export function TodaySidebar({
   const { overdue } = useWhere();
   const offered = free || params.get('plan') === 'free' ? PLACES : WITH_ENQUIRIES;
   const places = overdue ? offered.filter(([label]) => OPEN_TO_ALL.includes(label)) : offered;
+  const shownPlaces = places.filter(([label]) => !hideLibrary || label !== 'Menu library');
+  const bar = usePhoneBar();
+  const placeOn = (label: string): boolean =>
+    label === 'Events'
+      ? listing
+      : label === 'Enquiries'
+        ? enquiries
+        : label === 'Calendar'
+          ? calendar
+          : label === 'Menu library'
+            ? library
+            : !(settings || listing || calendar || library || enquiries);
 
   return (
     <DeskSidebar
@@ -111,87 +134,92 @@ export function TodaySidebar({
         </>
       }
     >
-      {phone && (
-        <button
-          type="button"
-          className="dp-menu"
-          onClick={() => tell('Menu has its own design (sc-13413).')}
-        >
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            aria-hidden="true"
-          >
-            <path d="M2 4h12M2 8h12M2 12h12" strokeLinecap="round" />
-          </svg>
-          Menu
-        </button>
+      {(phone || bar) && (
+        <BarMenu person={shown} settingsOn={settings} tell={tell}>
+          {(close) => (
+            <ul className="today-places">
+              {shownPlaces.map(([label, glyph]) => {
+                const on = placeOn(label);
+
+                return (
+                  <li key={label}>
+                    <Link
+                      className={on ? 'today-place is-on' : 'today-place'}
+                      to={PLACE_PATHS[label] ?? '/demo/today'}
+                      aria-current={on ? 'page' : undefined}
+                      onClick={close}
+                    >
+                      <Glyph name={glyph} />
+                      {label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </BarMenu>
       )}
-      {phone && bell}
+      {bar ? <DemoBell tell={tell} /> : phone && bell}
       <SearchRow />
       <ul className="today-places">
-        {places
-          .filter(([label]) => !hideLibrary || label !== 'Menu library')
-          .map(([label, glyph]) => (
-            <li key={label}>
-              {label === 'Events' ? (
-                <Link
-                  className={listing ? 'today-place is-on' : 'today-place'}
-                  to="/demo/events"
-                  aria-current={listing ? 'page' : undefined}
-                >
-                  <Glyph name={glyph} />
-                  {label}
-                </Link>
-              ) : label === 'Enquiries' ? (
-                <Link
-                  className={enquiries ? 'today-place is-on' : 'today-place'}
-                  to="/demo/enquiries"
-                  aria-current={enquiries ? 'page' : undefined}
-                >
-                  <Glyph name={glyph} />
-                  {label}
-                </Link>
-              ) : label === 'Calendar' ? (
-                <Link
-                  className={calendar ? 'today-place is-on' : 'today-place'}
-                  to="/demo/calendar"
-                  aria-current={calendar ? 'page' : undefined}
-                >
-                  <Glyph name={glyph} />
-                  {label}
-                </Link>
-              ) : label === 'Menu library' ? (
-                <Link
-                  className={library ? 'today-place is-on' : 'today-place'}
-                  to="/demo/menu-library"
-                  aria-current={library ? 'page' : undefined}
-                >
-                  <Glyph name={glyph} />
-                  {label}
-                </Link>
-              ) : (settings || listing || calendar || library || enquiries) && label === 'Today' ? (
-                <Link className="today-place" to="/demo/today">
-                  <Glyph name={glyph} />
-                  {label}
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className={label === 'Today' ? 'today-place is-on' : 'today-place'}
-                  aria-current={label === 'Today' ? 'page' : undefined}
-                  onClick={() =>
-                    label === 'Today' ? onToday?.() : tell(`${label} has its own design.`)
-                  }
-                >
-                  <Glyph name={glyph} />
-                  {label}
-                </button>
-              )}
-            </li>
-          ))}
+        {shownPlaces.map(([label, glyph]) => (
+          <li key={label}>
+            {label === 'Events' ? (
+              <Link
+                className={listing ? 'today-place is-on' : 'today-place'}
+                to="/demo/events"
+                aria-current={listing ? 'page' : undefined}
+              >
+                <Glyph name={glyph} />
+                {label}
+              </Link>
+            ) : label === 'Enquiries' ? (
+              <Link
+                className={enquiries ? 'today-place is-on' : 'today-place'}
+                to="/demo/enquiries"
+                aria-current={enquiries ? 'page' : undefined}
+              >
+                <Glyph name={glyph} />
+                {label}
+              </Link>
+            ) : label === 'Calendar' ? (
+              <Link
+                className={calendar ? 'today-place is-on' : 'today-place'}
+                to="/demo/calendar"
+                aria-current={calendar ? 'page' : undefined}
+              >
+                <Glyph name={glyph} />
+                {label}
+              </Link>
+            ) : label === 'Menu library' ? (
+              <Link
+                className={library ? 'today-place is-on' : 'today-place'}
+                to="/demo/menu-library"
+                aria-current={library ? 'page' : undefined}
+              >
+                <Glyph name={glyph} />
+                {label}
+              </Link>
+            ) : (settings || listing || calendar || library || enquiries) && label === 'Today' ? (
+              <Link className="today-place" to="/demo/today">
+                <Glyph name={glyph} />
+                {label}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={label === 'Today' ? 'today-place is-on' : 'today-place'}
+                aria-current={label === 'Today' ? 'page' : undefined}
+                onClick={() =>
+                  label === 'Today' ? onToday?.() : tell(`${label} has its own design.`)
+                }
+              >
+                <Glyph name={glyph} />
+                {label}
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
       <DeskEvents heading="Your events" events={listed} to={(id) => `/demo/events/${id}`} />
     </DeskSidebar>
