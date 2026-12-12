@@ -40,6 +40,9 @@ import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
 import { MarkSlot } from '../../components/ReplyMark.tsx';
 import { type WhatsAppRow, whatsAppRowOf } from './WhatsAppConsent.ts';
+import { ReceiptRows } from './ReplyReceiptRows.tsx';
+import { receiptWaitingLine } from './ReplyReceipt.ts';
+import { DemoOnly } from '../../steps/Lines.tsx';
 
 const REOPENED_ON = '2026-11-05';
 const TRIANGLE = [
@@ -223,6 +226,12 @@ export function GuestPage({
             lead={<MarkSlot kind={kind} />}
             testID="guest.reply"
           />
+          {owner && g.receipts != null && (
+            <ReceiptRows receipts={g.receipts} lang={g.receiptLang} />
+          )}
+          {owner && g.receiptDue != null && (
+            <DemoOnly title={receiptWaitingLine(g.receiptDue)}>{null}</DemoOnly>
+          )}
           {owner && (
             <TextAction
               ref={refFor('record')}

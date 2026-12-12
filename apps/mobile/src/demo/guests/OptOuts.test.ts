@@ -183,7 +183,8 @@ describe('the opt-out states (sc-3969)', () => {
       expect(areaStart(state).overlay).toBeNull();
     }
     for (const state of GUESTS_STATES) {
-      if ((OPT_OUT_STATES as readonly string[]).includes(state)) continue;
+      if ((OPT_OUT_STATES as readonly string[]).includes(state) || state === 'receiptOptedOut')
+        continue;
       for (const g of guestsAt(state))
         expect(g.optOuts ?? NO_OPT_OUTS, `${state} ${g.key}`).toEqual(NO_OPT_OUTS);
     }
