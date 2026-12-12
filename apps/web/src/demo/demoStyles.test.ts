@@ -235,6 +235,11 @@ const SHARED: readonly Family[] = [
     part: 'the initials of the Queue, which Team reuses',
   },
   {
+    prefix: 'queue',
+    sheets: ['howItsGoing.css', 'queue.css'],
+    part: 'the Queue (QueueBody), which How it’s going shows beside its own Sections once service has started',
+  },
+  {
     prefix: 'rd',
     sheets: ['redeem.css', 'staffSignIn.css'],
     part: 'the redeem page (Redeem), whose column and fields the staff link reuses',
