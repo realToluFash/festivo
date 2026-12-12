@@ -281,7 +281,7 @@ describe('How service went (sc-4029)', () => {
     for (const line of [
       'No course was fired.',
       'Nothing ran out.',
-      'No guest had a flag.',
+      'No flagged guest was due an order.',
       'This event had no tables.',
       'No requests were raised.',
     ])
