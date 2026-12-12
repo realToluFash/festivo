@@ -148,8 +148,10 @@ export function useBudget({
       },
     });
     const offline = followConnection(connection, {
-      lost: () =>
-        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was)),
+      lost: () => {
+        lost.current = true;
+        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was));
+      },
       back: () => read(),
     });
     const away = AppState.addEventListener('change', (next) => {
