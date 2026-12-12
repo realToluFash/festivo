@@ -167,9 +167,8 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const view = track == null ? null : trackView(night, track, locale);
   const chosenRow = view?.later.find((row) => row.item.id === chosen) ?? null;
   const gone = chosenRow == null ? (moving?.gone ?? null) : null;
-  const sheetShown = useModalOpen(
-    kind !== 'tabletLandscape' && (chosenRow != null || gone != null),
-  );
+  const sheetWanted = kind !== 'tabletLandscape' && (chosenRow != null || gone != null);
+  const sheetShown = useModalOpen(sheetWanted);
   const rows = useRef(new Map<string, ViewInstance>());
   const [back, setBack] = useState<{ id: string } | null>(null);
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
