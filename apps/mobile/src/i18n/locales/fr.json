@@ -7070,7 +7070,7 @@
       "kitchen": "Par poste de cuisine, dans l’ordre du parcours, puis dans celui du menu.",
       "ranOut": "Chaque fois qu’un élément a été marqué épuisé, dans l’ordre des marquages.",
       "flags": "Décomptes uniquement. Un régime n’exclut rien.",
-      "sections": "Les chiffres d’une personne ne s’additionnent pas à ceux de sa zone : deux personnes peuvent servir une table, et un invité servi par les deux compte pour chacune.",
+      "sections": "Les chiffres d’une personne ne s’additionnent pas à ceux de sa zone : deux personnes peuvent servir une table, et un invité servi par les deux compte pour chacune.",
       "requests": "Ouvertes signifie ni faites ni refusées pour l’instant."
     },
     "column": {
