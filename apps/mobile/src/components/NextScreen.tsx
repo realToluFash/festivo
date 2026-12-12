@@ -31,7 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { askTitle } from '../kit/askWords.ts';
+import { type AskNews, askNews, askTitle } from '../kit/askWords.ts';
 import { blockName } from '../kit/blockName.ts';
 import { itemName } from '../kit/goingWords.ts';
 import { heldRunOutLine, heldRunOutResult, landedLine, runOutChoices } from '../kit/runOutWords.ts';
@@ -185,22 +185,27 @@ export function NextScreen({
     if (unsaid.length > 0) setHeard(unsaid.join(' '));
   }, [landedKey]);
 
-  const asksSaid = useRef<Set<string> | null>(null);
-  const askLines = (view?.asks ?? []).map(
-    (one) => `${askKey(one)}\t${askTitle(t, one, blockName(t, one.table))}`,
-  );
-  const availableLines = (view?.available ?? []).map((one) =>
-    t('service.ask.available', { item: itemName(t, one.name) }),
-  );
-  const askedKey = [...askLines, ...availableLines.map((line) => `available\t${line}`)].join('\n');
+  const asksSaid = useRef<ReadonlySet<string> | null>(null);
+  const newsNow: AskNews[] | null =
+    view == null
+      ? null
+      : [
+          ...view.asks.map((one) => ({
+            key: askKey(one),
+            line: askTitle(t, one, blockName(t, one.table)),
+          })),
+          ...view.available.map((one) => ({
+            key: `available ${one.courseId} ${one.key}`,
+            line: t('service.ask.available', { item: itemName(t, one.name) }),
+          })),
+        ];
+  const newsKey = newsNow == null ? null : JSON.stringify(newsNow);
   useEffect(() => {
-    const now = askedKey === '' ? [] : askedKey.split('\n');
-    const was = asksSaid.current;
-    asksSaid.current = new Set(now);
-    if (was == null) return;
-    const fresh = now.filter((one) => !was.has(one)).map((one) => one.split('\t')[1] ?? '');
-    if (fresh.length > 0) setHeard(fresh.join(' '));
-  }, [askedKey]);
+    if (newsKey == null) return;
+    const news = askNews(asksSaid.current, JSON.parse(newsKey) as AskNews[]);
+    asksSaid.current = news.said;
+    if (news.line != null) setHeard(news.line);
+  }, [newsKey]);
 
   useEffect(() => {
     if (undo == null) return;

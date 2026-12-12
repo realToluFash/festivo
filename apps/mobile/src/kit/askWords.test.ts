@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
 
-import { answerRefusal, askOptions, askTitle, seatShowsChoices } from './askWords.ts';
+import { answerRefusal, askNews, askOptions, askTitle, seatShowsChoices } from './askWords.ts';
 
 beforeAll(() =>
   init({
@@ -183,5 +183,40 @@ describe('what an asked guest may have (sc-59426)', () => {
     expect(t('service.needsConnection.answer')).toBe(
       'Needs a connection to record an answer. Nothing is kept to send later.',
     );
+  });
+});
+
+describe('what Next says of its asks (sc-59426)', () => {
+  const ask = (key: string, guests: number) => ({ key, line: `${key}: ask ${String(guests)}` });
+
+  it('says nothing on the first read, whatever is open already', () => {
+    const first = askNews(null, [ask('14|chicken', 3)]);
+
+    expect(first.line).toBeNull();
+    expect(askNews(first.said, [ask('14|chicken', 3)]).line).toBeNull();
+  });
+
+  it('says nothing as guests answer and the count goes down', () => {
+    const { said } = askNews(null, [ask('14|chicken', 3)]);
+    const second = askNews(said, [ask('14|chicken', 2)]);
+
+    expect(second.line).toBeNull();
+    expect(askNews(second.said, [ask('14|chicken', 1)]).line).toBeNull();
+  });
+
+  it('says a new table or item once', () => {
+    const { said } = askNews(null, []);
+    const now = [ask('14|chicken', 2), ask('14|fish', 1)];
+    const second = askNews(said, now);
+
+    expect(second.line).toBe('14|chicken: ask 2 14|fish: ask 1');
+    expect(askNews(second.said, now).line).toBeNull();
+    expect(askNews(second.said, [...now, ask('9|chicken', 1)]).line).toBe('9|chicken: ask 1');
+  });
+
+  it('says an ask again once it has left and come back', () => {
+    const { said } = askNews(askNews(null, [ask('14|chicken', 2)]).said, []);
+
+    expect(askNews(said, [ask('14|chicken', 1)]).line).toBe('14|chicken: ask 1');
   });
 });

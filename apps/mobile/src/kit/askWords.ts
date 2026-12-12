@@ -114,6 +114,24 @@ export function askTitle(t: TFunction, ask: NextAsk, table: string): string {
   });
 }
 
+export interface AskNews {
+  key: string;
+  line: string;
+}
+
+/** What Next says of its asks: each key once, when it is new, whatever its words become; the first read is where it starts and says nothing. */
+export function askNews(
+  said: ReadonlySet<string> | null,
+  now: readonly AskNews[],
+): { said: ReadonlySet<string>; line: string | null } {
+  const fresh = said == null ? [] : now.filter((one) => !said.has(one.key));
+
+  return {
+    said: new Set(now.map((one) => one.key)),
+    line: fresh.length === 0 ? null : fresh.map((one) => one.line).join(' '),
+  };
+}
+
 /** What a refused answer says: the plate started from Dishing on, the item back, or a try again. */
 export function answerRefusal(
   t: TFunction,
