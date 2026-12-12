@@ -42,6 +42,10 @@
   max-width: 100%;
 }
 
+.enq-made-foot {
+  display: flex;
+}
+
 .enq-create,
 .enq-close {
   flex: none;
@@ -61,8 +65,7 @@
   margin-top: 1px;
 }
 
-.enq-made.is-phone .enq-create,
-.enq-made.is-phone .enq-close {
+.enq-made.is-phone .enq-create {
   box-sizing: border-box;
   width: 100%;
 }

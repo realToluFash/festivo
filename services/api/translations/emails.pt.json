@@ -154,6 +154,7 @@
     "signInRules.changed.footer": "Está a receber esta mensagem porque é membro de {organisation}.",
     "organisationDeleted.subject": "A organização {organisation} foi eliminada",
     "organisationDeleted.body": "{name} eliminou {organisation} a {when}. Desde então, ninguém pode aceder à organização, aos seus eventos nem a nada do que contêm.",
+    "organisationDeleted.closed": "A Soirely encerrou {organisation} a {when}, como permite a cláusula 7.4 dos Termos da Soirely. Desde então, ninguém pode aceder à organização, aos seus eventos nem a nada do que contêm.",
     "organisationDeleted.restore": "O apoio ao cliente da Soirely pode restaurá-la até {deadline}; depois disso, desaparece de vez.",
     "organisationDeleted.footer": "Está a receber esta mensagem porque era membro de {organisation}.",
     "organisationExport.subject": "A sua exportação está pronta: {organisation}",

@@ -17,6 +17,7 @@ import { EventMesh } from './EventMesh.tsx';
 import { CardSays, OnCard, Row, RowList, SummaryCard, TextAction } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { useFloorRowItem } from './FloorWayIn.tsx';
+import { useHowServiceWentItem } from './HowServiceWentWayIn.tsx';
 import { useStationRowItem } from './StationWayIn.tsx';
 import { useYourNightItem } from './YourNight.tsx';
 
@@ -51,10 +52,12 @@ export function OutsideOverview({
   const night = useYourNightItem(event.id);
   const station = useStationRowItem(event);
   const floor = useFloorRowItem(event);
+  const went = useHowServiceWentItem(event);
   const rows = [
     ...(night == null ? [] : [night]),
     ...(station == null ? [] : [station]),
     ...(floor == null ? [] : [floor]),
+    ...(went == null ? [] : [went]),
     ...(reads
       ? [
           {

@@ -1,3 +1,5 @@
+import type { RoomSortKey } from '@soirely/domain';
+
 import type { RoomView } from './serviceUpright.ts';
 
 export function roomViews(manage: boolean): readonly RoomView[] {
@@ -10,15 +12,57 @@ export function viewStop(view: RoomView): string {
 
 export const PAGE_TOP = 'page.top';
 export const PANEL_CLOSE = 'panel.close';
+/** The service tab bar's first tab, under the page: the plan's way out, so nothing names Back and Shift-Tab from Back reaches the tab bar (qa6, #156518). */
+export const TAB_BAR = 'tab.bar';
 
-/** Ends on a stop it names: React Native's ScrollView trades a Tab bound outside it for a view inside it. */
+/** Back, then the bar's buttons, in the page's order. Android sorts a stop no chain names out of place among chained ones, so on Plan these name their next too. */
+export function topStops(count: number): string[] {
+  return Array.from({ length: count }, (_, at) => (at === 0 ? PAGE_TOP : `page.${at}`));
+}
+
+export type ListColumn =
+  | { key: RoomSortKey; flex: number; sorts: true }
+  | { key: 'covers' | 'state' | 'onIt'; flex: number; sorts: false };
+
+/** List's columns as they stand, so its headings and its Tab chain read one order (sc-157423). */
+export const LIST_COLUMNS: readonly ListColumn[] = [
+  { key: 'table', flex: 1, sorts: true },
+  { key: 'section', flex: 1.1, sorts: true },
+  { key: 'covers', flex: 0.7, sorts: false },
+  { key: 'state', flex: 2, sorts: false },
+  { key: 'wait', flex: 1.1, sorts: true },
+  { key: 'onIt', flex: 1.6, sorts: false },
+];
+
+export const LIST_SORTS: readonly RoomSortKey[] = LIST_COLUMNS.flatMap((column) =>
+  column.sorts ? [column.key] : [],
+);
+
+export function sortStop(key: RoomSortKey): string {
+  return `sort.${key}`;
+}
+
+/** List's run in Plan's place: the headings that sort, then each row in the sort shown (sc-157423). */
+export function listOrder(rows: readonly string[]): string[] {
+  return [...LIST_SORTS.map(sortStop), ...rows];
+}
+
+/** The stops above the plan, ending on the plan's first so the bar's last button names a next of its own. */
+export function intoPlan(top: readonly string[], stops: readonly string[]): string[] {
+  return top.length > 0 && stops.length > 0 ? [...top, stops[0]!] : [];
+}
+
+/** A stop at the end of the page's ScrollView, between the plan and its way out. React Native's ScrollView trades a Tab bound outside it for whatever view inside it lies further on, so the plan's last stop names this one, which hands focus on itself. */
+export const PLAN_END = 'plan.end';
+
+/** The plan's run, ending on the way out through `PLAN_END`. */
 export function planStops(
   views: readonly RoomView[],
   order: readonly string[],
   after: readonly string[],
   exit: string,
 ): string[] {
-  return [...views.map(viewStop), ...order, ...after, exit];
+  return [...views.map(viewStop), ...order, ...after, PLAN_END, exit];
 }
 
 /** Each drawn stop's next drawn one, by its native tag; a stop not drawn is passed over. */
@@ -36,15 +80,18 @@ export function focusChain(
   return next;
 }
 
-/** Focus that came straight from the stop before the exit to any other stop but the one before it was sent back into the plan by the ScrollView. */
-export function strayed(stops: readonly string[], from: string | null, to: string): boolean {
-  const exit = stops.length - 1;
+/** Whether `PLAN_END` takes focus while `focused` holds it: only beside the plan's last stop, so an arrow key from any other stop, or from the tab bar, passes it by (lead, PR #6339). */
+export function planEndOpen(drawn: readonly string[], focused: string | null): boolean {
+  const end = drawn.indexOf(PLAN_END);
 
-  return (
-    exit >= 1 &&
-    from === stops[exit - 1] &&
-    to !== from &&
-    to !== stops[exit - 2] &&
-    to !== stops[exit]
-  );
+  return end >= 1 && drawn[end - 1] === focused;
+}
+
+/** Where `PLAN_END` hands focus on: out, when it came from the stop before it, and otherwise back to that stop, as Shift-Tab from the way out arrives there. */
+export function pastPlanEnd(drawn: readonly string[], from: string | null): string | null {
+  const end = drawn.indexOf(PLAN_END);
+  if (end < 1) return null;
+  const before = drawn[end - 1]!;
+
+  return from === before ? (drawn[end + 1] ?? null) : before;
 }

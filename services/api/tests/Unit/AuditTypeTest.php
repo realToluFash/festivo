@@ -26,7 +26,7 @@ final class AuditTypeTest extends TestCase
     private const array PERSONAL = ['name', 'email', 'phone', 'provider', 'sessions', 'two_factor_recovery'];
 
     /** Areas about Soirely itself rather than an organisation. */
-    private const array NOT_AN_ORGANISATION = ['catalogue', 'support'];
+    private const array NOT_AN_ORGANISATION = ['catalogue', 'support', 'whatsapp_rate_card'];
 
     /** Codes and areas the scan finds that name something other than an audited action. */
     private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',

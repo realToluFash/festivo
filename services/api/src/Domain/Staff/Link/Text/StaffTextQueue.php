@@ -22,7 +22,9 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
 use App\Enum\NotificationPriority;
+use App\Enum\PriceGap;
 use App\Enum\ScheduledNotificationStatus;
+use App\Enum\StaffLinkTextState;
 use App\Http\Exception\ApiException;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -54,18 +56,26 @@ final readonly class StaffTextQueue
     /**
      * The caller holds the entry's lock and flushes.
      *
-     * @return array{0: 'sending'|'held'|'waits', 1: ?string} how it started, and the time of day it waits until, their time
+     * @param array<string, int> $rates credits per segment the check showed, by country, which it is held at (sc-148721)
+     * @param ?PriceGap          $gap   why it has no price to send at: recorded as not delivered at once, and never handed to the worker
+     *
+     * @return array{0: 'sending'|'held'|'waits'|'unpriced', 1: ?string} how it started, and the time of day it waits until, their time
      */
-    public function queue(StaffMember $entry, User $by, bool $covered, bool $briefing = false): array
+    public function queue(StaffMember $entry, User $by, bool $covered, bool $briefing = false, array $rates = [], ?PriceGap $gap = null): array
     {
         $now = $this->clock->now();
         $event = $entry->getEvent();
         $number = $entry->getMobile() ?? throw new ApiException(ErrorCode::Conflict, $this->translator->trans('staff.link_needs_mobile'));
         $text = new StaffLinkText($entry, $by, $now, $briefing);
+
+        if (null !== $gap) {
+            $text->settled(StaffLinkTextState::NotDelivered, $now);
+        }
+
         $this->entityManager->persist($text);
         $this->entityManager->flush();
 
-        $release = $covered ? $this->staffTextNight->releaseAt($entry, $number, $now) : null;
+        $release = $covered && null === $gap ? $this->staffTextNight->releaseAt($entry, $number, $now) : null;
         $connection = $this->entityManager->getConnection();
         $scheduled = Uuid::v7()->toRfc4122();
         $source = $text->getId()->toRfc4122();
@@ -81,7 +91,7 @@ final readonly class StaffTextQueue
             'trigger' => Json\encode(Trigger::at($now)->toArray()),
             'due_at' => $now,
             'audience' => Json\encode(Audience::person($entry->getId(), $number, $event->getOrganisation()->getLocale())->toArray()),
-            'payload' => Json\encode(['textId' => $source]),
+            'payload' => Json\encode(['textId' => $source, ...SmsMeteredUse::payload($rates)]),
             'priority' => NotificationPriority::Normal->value,
             'status' => ScheduledNotificationStatus::FannedOut->value,
             'created_at' => $now,
@@ -98,7 +108,8 @@ final readonly class StaffTextQueue
             'recipient_id' => $entry->getId()->toRfc4122(),
             'channel' => NotificationChannel::Sms->value,
             'priority' => NotificationPriority::Normal->value,
-            'status' => NotificationDeliveryStatus::Pending->value,
+            'status' => (null === $gap ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
+            'not_sent_reason' => $gap?->notSent()->value,
             'held' => $covered ? null : NotificationHold::Credits->value,
             'address' => $number,
             'due_at' => $now,
@@ -106,16 +117,19 @@ final readonly class StaffTextQueue
             'send_by' => $this->staffLinks->window($entry)->until,
             'attempts' => 0,
             'created_at' => $now,
+            'finished_at' => null === $gap ? null : $now,
         ], $times);
 
         return match (true) {
+            null !== $gap => ['unpriced', null],
             !$covered => ['held', null],
             null !== $release => ['waits', StaffTextNight::theirTime($release, $number, $event->getTimeZone())],
             default => ['sending', null],
         };
     }
 
-    public function use(StaffMember $entry, bool $briefing = false): ?MeteredUse
+    /** @param array<string, int> $rates credits per segment a check showed, by country */
+    public function use(StaffMember $entry, bool $briefing = false, array $rates = []): ?MeteredUse
     {
         $number = $entry->getMobile();
 
@@ -129,7 +143,7 @@ final readonly class StaffTextQueue
         $link = $this->webOrigin . StaffLinkIssuer::PATH . Str\repeat('x', self::TOKEN_LENGTH);
         $text = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $link, $number, $organisation->getLocale(), $first, StaffStopLinks::standIn($this->webOrigin), $briefing);
 
-        return SmsMeteredUse::of($number, SmsSegmentCounter::count($text)->parts);
+        return SmsMeteredUse::of($number, SmsSegmentCounter::count($text)->parts, checkedRates: $rates);
     }
 
     /**
@@ -148,5 +162,27 @@ final readonly class StaffTextQueue
         }
 
         return $covered;
+    }
+
+    /**
+     * @param list<?MeteredUse>    $uses
+     * @param array<int, PriceGap> $forecast the meter's answer for the uses that are not null, by their place among them
+     *
+     * @return array<int, PriceGap> the uses with no price to send at, by their place in the list
+     */
+    public static function unpriced(array $uses, array $forecast): array
+    {
+        $unpriced = [];
+        $next = 0;
+
+        foreach ($uses as $place => $use) {
+            $gap = null === $use ? null : $forecast[$next++] ?? null;
+
+            if (null !== $gap) {
+                $unpriced[$place] = $gap;
+            }
+        }
+
+        return $unpriced;
     }
 }

@@ -138,7 +138,8 @@ function useRoutedEvent(): InsideEvent | null {
   const name = part?.params.part ?? '';
 
   if (eventId == null) return null;
-  if (name === 'edit' || name === 'dates') return { eventId, area: 'overview', onPage: false };
+  if (name === 'edit' || name === 'dates' || name === 'how-service-went')
+    return { eventId, area: 'overview', onPage: false };
   if (name === 'run') return { eventId, area: 'schedule', onPage: false };
   if (
     name === 'guests' ||

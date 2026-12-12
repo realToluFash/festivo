@@ -34,6 +34,7 @@ const LINE_GLYPH: Record<Line['kind'], GlyphName> = {
   moved: 'tick',
   removed: 'tick',
   undone: 'tick',
+  nobody: 'info',
   failed: 'alert',
 };
 
@@ -44,6 +45,7 @@ const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   moved: 'done',
   removed: 'done',
   undone: 'done',
+  nobody: 'quiet',
   failed: 'held',
 };
 
@@ -52,6 +54,7 @@ export function SelectBar({
   count,
   companions,
   onMark,
+  onRemind,
   onAdd,
   onAssign,
   onRemove,
@@ -60,6 +63,8 @@ export function SelectBar({
   count: number;
   companions: number;
   onMark: (() => void) | null;
+  /** Send reminder (sc-3981), or null without messages.manage or while the event cannot send. */
+  onRemind: (() => void) | null;
   onAdd: () => void;
   /** Assign table (sc-4025), or null without seating.manage or anywhere to sit. */
   onAssign: (() => void) | null;
@@ -88,6 +93,16 @@ export function SelectBar({
             onClick={onMark}
           >
             {t('guestSelect.markAsInvited')}
+          </button>
+        )}
+        {onRemind != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="many-remind"
+            onClick={onRemind}
+          >
+            {t('guestSelect.sendReminder')}
           </button>
         )}
         <button

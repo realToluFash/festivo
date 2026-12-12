@@ -341,6 +341,10 @@ def take_over(c, story):
 def label(c, a):
     guard(c, "label")
     story_id = story_number(a.story)
+    if R.MANUAL_QA in (a.add or ()) and not R.MANUAL_TESTING:
+        raise Refused(f"no story is labelled {R.MANUAL_QA} while Soirely has no manual "
+                      f"tester: run what the stack can, and list the rest as owed (a tester "
+                      f"labels a pass with a bullet owed to a real device {R.DEVICE_OWED})")
     taking = c.role == "ops" and R.OPS_LABEL in (a.add or ())
     if c.role == "ops":
         story = c.story(story_id)
@@ -513,7 +517,7 @@ def unhold(c, a):
         raise Refused(f"sc-{sid} is {story['state']}: unhold takes a story in Ready For QA "
                       "or In QA")
     people = machine.manual_testers()
-    if not R.kept_for_person(story, people):
+    if not R.held_for_person(story, people):
         raise Refused(f"sc-{sid} is not kept for a person: nothing changed")
     why = (a.text or "").strip()
     if not why:
@@ -1031,9 +1035,10 @@ def permission_ask(c, a):
     record; only the owner, merging permissions.json and applying it, grants anything."""
     guard(c, "permission-ask")
     rule = a.rule.strip()
-    from .permissions import RULE
-    if not RULE.match(rule):
-        raise Refused(f"{rule!r} is not a permission rule such as Bash(xcrun simctl boot:*)")
+    from .permissions import valid
+    if not valid(rule):
+        raise Refused(f"{rule!r} is not a permission rule such as Bash(xcrun simctl boot:*) "
+                      "or mcp__playwright")
     story = c.story(PERMISSIONS_STORY)
     for thread in W.threads(story):
         if re.search(rf"^Rule: {re.escape(rule)}$", thread[0]["text"], re.M):

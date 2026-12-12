@@ -195,7 +195,7 @@ Load the ones the story touches. They carry the conventions; this file does not 
 | ----------------------------------- | ---------------------------------------------------------------- |
 | Anything across more than one layer | **cross-stack-change** — the order to build in, and one PR       |
 | `services/api` PHP                  | **writing-php**, **code-structure**, **symfony-api**             |
-| A Doctrine entity or a migration    | **writing-migrations**, and the API suite after it               |
+| A Doctrine entity or a migration    | **writing-migrations**                                           |
 | API tests                           | **writing-tests**                                                |
 | A screen on either client           | **screen-from-design**: the story's demo, then its artboards     |
 | `apps/mobile`                       | **react-native-best-practices**                                  |
@@ -208,9 +208,18 @@ Load the ones the story touches. They carry the conventions; this file does not 
 
 ## 6. The checks, before you hand anything over
 
-Run what your change touches, and **read every exit code**. The whole suite runs in CI, and
-CI green on the pushed head is what proves the change; the local pass only catches your own
-mistakes sooner. Do not run all thirteen checks one after another before every handover:
+**Push, and let CI run the suites.** CI green on the pushed head is what proves the change,
+and when it is red sq wakes you with the failed check and its log (`checks-red`). Nothing
+has to pass locally before a push.
+
+**Never run a whole suite locally**: not `test:api`, `test:api:parallel`, `test:packages`,
+`test:queue` or `test:scripts`, not `npm test` or `just test-api` without a path or a class,
+not `just check`. Whatever you changed, a migration and the security config included, the
+whole suite is CI's. A full run takes minutes, holds the stack's database, and on a
+machine running several roles takes the memory the others need.
+
+When you want an answer sooner than CI gives one, run only the tests for what you changed,
+and **read every exit code**:
 
 | You changed                                                | Run locally                                                     |
 | ---------------------------------------------------------- | --------------------------------------------------------------- |
@@ -220,7 +229,7 @@ mistakes sooner. Do not run all thirteen checks one after another before every h
 | An API test, or the class it covers                        | that class: `just test-api <Class>`                             |
 | TypeScript                                                 | `typecheck`                                                     |
 | `services/api` PHP                                         | `lint:php`, `analyse:api`, `guard:api`                          |
-| A migration, a listener, a subscriber, the security config | the whole API suite, `test:api`                                 |
+| A migration, a listener, a subscriber, the security config | the classes that test it: `just test-api <Class>`               |
 | A comment                                                  | `lint:comments`                                                 |
 
 A web or app test's path is inside its app (`src/…`), and `-w apps/mobile` runs one the same
@@ -276,14 +285,13 @@ because QA tests what is on the remote and never your working tree; and never `c
 a QA worktree or another developer's checkout, or run `docker compose -p` against any
 project but your own.
 
-Then **CI, on the real head**, and green before the handover: `sq dev checks <n>` reads the
-checks live, says how many failed and how many are still pending, and prints each failed
-log's last lines. Nothing pending and nothing failed is green. To wait for CI, run
-`sq dev checks <n> --wait --head <sha>` as a background command, `<sha>` the commit you
-pushed: it returns once nothing is pending on that head, exits non-zero unless every check
-passed, after a few minutes with no checks at all (a head that conflicts with `main`), or
-after `--timeout` minutes (20), and never needs a polling loop.
-Never write one: a loop that does not end holds the run until its time limit.
+Then **CI, on the real head, and do not wait for it.** Hand the story over (section 7) as
+soon as the pull request is open, and take your next work. The lead is handed a pull
+request only once its checks are green, and sq wakes you with the failing checks if they
+go red, so a run that sits watching CI holds a story nobody else could have used.
+`sq dev checks <n>` reads the checks live when a red item brings you back: how many failed,
+how many are still pending, and each failed log's last lines. Never write a loop that
+polls them: one that does not end holds the run until its time limit.
 
 ## 7. Hand it over
 
@@ -295,8 +303,9 @@ Never write one: a loop that does not end holds the run until its time limit.
    and the commit, or why you did not: `sq dev pr-reply <n> <comment id>` on the pull
    request, `sq dev comment sc-N --reply-to <comment id>` on the story. **Do not resolve
    the lead's threads.** The lead resolves each one after checking the fix (section 9).
-4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) once the pull
-   request is open and its checks are green. That is the handover to `/soirely-tech-lead`, who
+4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) as soon as the pull
+   request is open, without waiting for its checks. That is the handover to `/soirely-tech-lead`, who
+   is handed it once the checks are green and
    either passes it, moving it to `Passed Code Review` for you to merge and move on
    (section 9), or moves it to `Failed Code Review` with `[dev]` findings on the pull
    request. See **create-pr**. A pull request on a story labelled **translation** goes to

@@ -27,7 +27,13 @@ import {
 } from '../../kit/seatingActs.ts';
 import { barOnSave } from '../../kit/seatingArrange.ts';
 import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
-import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
+import {
+  type SeatingOpens,
+  type SeatingPick,
+  afterPick,
+  seatingOpening,
+  tapOutcome,
+} from '../../kit/seatingTap.ts';
 import {
   type ListRow,
   type ListTab,
@@ -45,6 +51,7 @@ import {
 } from '../../kit/seatingWords.ts';
 import { useAccessibilitySizes, useLayout } from '../../layout/useLayout.ts';
 import { type PlanHeard, withHeard } from '../../kit/seatingLive.ts';
+import { afterFailedRead, keepPlan, rekeepPlan } from '../../kit/seatingKept.ts';
 import { seatingSend } from '../../kit/seatingSend.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
@@ -144,7 +151,11 @@ export function EventSeating({
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [start] = useState(() => seatingOpening(opens, manages));
-  const [picked, setPicked] = useState<string | null>(start.picked);
+  const [{ picked, panel }, setPick] = useState<SeatingPick>({
+    picked: start.picked,
+    panel: start.panel,
+  });
+  const setPicked = (id: string | null) => setPick((was) => afterPick(was, id));
   const [open, setOpen] = useState<Open | null>(start.sheet);
   const [chair, setChair] = useState<number | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -161,7 +172,7 @@ export function EventSeating({
   const organisation = useSignedIn().organisation;
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  const { watch, freshen, stale, refreshing } = useOffline({
+  const { watch, freshen, keep, stale, refreshing } = useOffline({
     loaded: load.kind === 'loaded',
     reload,
     focusTitle: () => undefined,
@@ -189,14 +200,35 @@ export function EventSeating({
     watch(
       Promise.all([api.seating(event.id), api.seatingNumbers(event.id).catch(() => null)]),
     ).then(
-      ([seating, numbers]) => live && setLoad({ kind: 'loaded', seating, numbers }),
-      () => live && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+      ([seating, numbers]) => {
+        if (!live) return;
+        keepPlan(event.id, { seating, numbers });
+        setLoad({ kind: 'loaded', seating, numbers });
+      },
+      (error: unknown) => {
+        if (!live) return;
+        const kept = afterFailedRead(error, event.id);
+
+        if (kept != null) keep(kept.at);
+        setLoad((was) =>
+          was.kind === 'loaded'
+            ? was
+            : kept != null
+              ? { kind: 'loaded', seating: kept.seating, numbers: kept.numbers }
+              : { kind: 'failed' },
+        );
+      },
     );
 
     return () => {
       live = false;
     };
-  }, [event.id, attempt, watch]);
+  }, [event.id, attempt, watch, keep]);
+
+  useEffect(() => {
+    if (load.kind === 'loaded')
+      rekeepPlan(event.id, { seating: load.seating, numbers: load.numbers });
+  }, [event.id, load]);
 
   /** The write's own plan shows at once; the summary's figures are the API's, read again. */
   const adopt = (seating: Seating) => {
@@ -555,19 +587,7 @@ export function EventSeating({
 
   const summary = (
     <>
-      {asOf != null && (
-        <View style={styles.band} testID="seating.offline">
-          <View style={styles.bandHead}>
-            <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
-            <Text size={15} weight="semibold" style={styles.grow}>
-              {asOf}
-            </Text>
-          </View>
-          <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
-            {t('seating.changesNeedConnection')}
-          </Text>
-        </View>
-      )}
+      {asOf != null && <OfflineBand words={asOf} changes />}
       <View style={styles.summaryRow}>
         {numbers != null && (
           <Text size={15} weight="semibold" style={styles.grow} testID="seating.summary">
@@ -679,6 +699,7 @@ export function EventSeating({
     if (plan == null)
       return (
         <View style={styles.noPlan} testID="seating.noPlan">
+          {asOf != null && <OfflineBand words={asOf} changes={false} />}
           <GlyphTile name="laptop" large />
           <Text size={NO_PLAN_SIZE} weight="semibold" style={styles.noPlanText}>
             {t('seating.noPlanPhone')}
@@ -812,7 +833,8 @@ export function EventSeating({
           party={party}
           chair={chair}
           refused={refused}
-          readOnly={!editable}
+          readOnly={!manages}
+          offline={offline}
           onChair={(seat) => {
             setRefused(null);
             setChair(seat);
@@ -827,6 +849,7 @@ export function EventSeating({
           rows={rows}
           from={open.id}
           who={there.fullName ?? ''}
+          offline={offline}
           onMove={(to) => moveOne(open.id, open.seat, to)}
           onClose={closeSheet}
         />
@@ -839,6 +862,7 @@ export function EventSeating({
             party: open.party,
           })}
           go={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
+          offline={offline ? 'off' : null}
           onGo={() => {
             close();
             seatAt(sheetRow, open.seat, true);
@@ -858,6 +882,7 @@ export function EventSeating({
             name: there.fullName ?? '',
           })}
           go={t('seating.swapWith', { name: there.fullName ?? '' })}
+          offline={offline ? 'gone' : null}
           onGo={() => swap(open.id, open.seat)}
           onCancel={close}
         />
@@ -893,6 +918,8 @@ export function EventSeating({
           rows={rows}
           lit={lit}
           party={party}
+          tab={panel}
+          onTab={(next) => setPick((was) => ({ ...was, panel: next }))}
           editable={editable}
           manages={manages}
           filter={filter}
@@ -983,6 +1010,27 @@ export function EventSeating({
       )}
       {sheetsWith(NO_ROOM_RINGS)}
       {printSheet}
+    </View>
+  );
+}
+
+/** The phone's offline band; with no plan there is nothing to change, so it only says how old what it shows is (#154700). */
+function OfflineBand({ words, changes }: { words: string; changes: boolean }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.band} testID="seating.offline">
+      <View style={styles.bandHead}>
+        <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
+        <Text size={15} weight="semibold" style={styles.grow}>
+          {words}
+        </Text>
+      </View>
+      {changes && (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
+          {t('seating.changesNeedConnection')}
+        </Text>
+      )}
     </View>
   );
 }

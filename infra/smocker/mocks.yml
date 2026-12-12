@@ -688,3 +688,58 @@
       Content-Type: [application/json]
     body: >
       {"data": {"id": "txn_01developmentcard0000000", "status": "ready", "collection_mode": "automatic", "origin": "subscription_payment_method_change"}, "meta": {"request_id": "development"}}
+
+# Twilio's Pricing API, Messaging Countries (sc-148721): any country with no price of its own below has none published.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/v1/Messaging/Countries/[A-Z]{2}$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $iso := index (splitList "/" .Request.Path) 4 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"country": "{{ $iso }}", "iso_country": "{{ $iso }}", "price_unit": "USD", "outbound_sms_prices": [], "inbound_sms_prices": [],
+         "url": "https://pricing.twilio.com/v1/Messaging/Countries/{{ $iso }}"}
+
+# Two carriers, the dearer 0.0600, and a discounted current_price that must not be used: 10 credits a segment.
+- request:
+    method: GET
+    path: /v1/Messaging/Countries/AU
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"country": "Australia", "iso_country": "AU", "price_unit": "USD", "inbound_sms_prices": [], "outbound_sms_prices": [
+        {"carrier": "Telstra", "mcc": "505", "mnc": "01", "prices": [{"number_type": "mobile", "base_price": "0.0515", "current_price": "0.0412"}]},
+        {"carrier": "Optus", "mcc": "505", "mnc": "02", "prices": [{"number_type": "mobile", "base_price": "0.0600", "current_price": "0.0480"}]}],
+       "url": "https://pricing.twilio.com/v1/Messaging/Countries/AU"}
+
+# 12 credits a segment.
+- request:
+    method: GET
+    path: /v1/Messaging/Countries/JP
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"country": "Japan", "iso_country": "JP", "price_unit": "USD", "inbound_sms_prices": [], "outbound_sms_prices": [
+        {"carrier": "NTT DoCoMo", "mcc": "440", "mnc": "10", "prices": [{"number_type": "mobile", "base_price": "0.0750", "current_price": "0.0750"}]}],
+       "url": "https://pricing.twilio.com/v1/Messaging/Countries/JP"}
+
+# Iceland's price is never readable, so a text there has no price yet.
+- request:
+    method: GET
+    path: /v1/Messaging/Countries/IS
+  response:
+    status: 500
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"code": 20500, "message": "Internal server error", "more_info": "https://www.twilio.com/docs/errors/20500", "status": 500}

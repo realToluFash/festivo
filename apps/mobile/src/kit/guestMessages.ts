@@ -25,6 +25,7 @@ import {
   smsFailureLine,
   byGuest,
   conditionKey,
+  eventFormat,
   untoldKeys,
   type Who,
   wallDayNumber,
@@ -370,6 +371,11 @@ export function checkLine(
       )}`;
 }
 
+/** "To Choose guests · 1 · not sent yet", the line under a message still being written in Messages' list, starting with To as a sent row's does. */
+export function draftLine(t: TFunction, chip: string): string {
+  return `${t('eventMessages.toAudience', { audience: chip })} · ${t('eventMessages.notSentYet')}`;
+}
+
 /** A conversation's row line: who its first message went to, then how far its newest has got. */
 export function rowLine(
   t: TFunction,
@@ -394,7 +400,7 @@ export function rowWhen(at: string, now: Date, locale: string, timeZone: string)
         ? { weekday: 'short' }
         : { month: 'short', day: 'numeric' };
 
-  return new Intl.DateTimeFormat(locale, { ...shape, timeZone }).format(new Date(at));
+  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {

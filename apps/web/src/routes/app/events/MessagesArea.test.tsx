@@ -393,7 +393,7 @@ describe('Messages at a desk (sc-3942)', () => {
       'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
       'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
       'POST /api/events/ev_1/messages/check': () =>
-        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+        json({ people: 3, toldByEmail: 2, cantBeTold: [], rates: 'sealed' }),
       'POST /api/events/ev_1/messages': () =>
         json({ id: 'm_3', queued: { email: 2 }, notSent: { email: 1 } }, 202),
     });
@@ -438,6 +438,7 @@ describe('Messages at a desk (sc-3942)', () => {
         message: 'Gates open at six',
         follows: 'm_1',
         channels: ['email'],
+        rates: 'sealed',
         goes: 'countdown',
         pressedAt: expect.any(String),
       }),
@@ -884,6 +885,7 @@ describe('Messages at a desk (sc-3942)', () => {
       state: 'countdown',
       goes: 'countdown',
       sendsAt: new Date(Date.now() - 1_000).toISOString(),
+      countdownShownAt: new Date(Date.now() - 11_000).toISOString(),
       reached: 0,
       deliveries: [],
       follows: 'm_1',
@@ -1083,12 +1085,14 @@ describe('Messages at a desk (sc-3942)', () => {
       };
     }
 
-    function counting(id: string, sendsAt: string) {
+    function counting(id: string, sendsAt: string, countdownShownAt: string | null = null) {
       return {
         'POST /api/events/ev_1/messages': () =>
           json({ id, queued: {}, notSent: {}, goesAt: sendsAt }, 202),
         [`GET /api/events/ev_1/messages/${id}`]: () =>
-          json({ message: { ...SENT, id, deliveries: [], state: 'countdown', sendsAt } }),
+          json({
+            message: { ...SENT, id, deliveries: [], state: 'countdown', sendsAt, countdownShownAt },
+          }),
       };
     }
 
@@ -1111,8 +1115,23 @@ describe('Messages at a desk (sc-3942)', () => {
       );
     });
 
-    it('never counts past the time Soirely has left', async () => {
-      const { press } = sendNew(counting('m_short', new Date(Date.now() + 6_500).toISOString()));
+    it('reads Sending in 10… when Soirely’s time for it is sooner, before any page showed it (Decided, 12 Dec)', async () => {
+      const { press } = sendNew(counting('m_soon', new Date(Date.now() + 6_500).toISOString()));
+
+      await press();
+
+      await screen.findByRole('button', { name: 'Cancel' });
+      expect(reads()).toBe('Sending in 10…');
+    });
+
+    it('never counts past the time Soirely has left once a page showed it', async () => {
+      const { press } = sendNew(
+        counting(
+          'm_short',
+          new Date(Date.now() + 6_500).toISOString(),
+          new Date(Date.now() - 3_500).toISOString(),
+        ),
+      );
 
       await press();
 
@@ -1383,6 +1402,102 @@ describe('Messages at a desk (sc-3942)', () => {
 
       expect(await screen.findByText(WENT)).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+      vi.useRealTimers();
+    });
+
+    it('says It went, never to check the connection, when a Cancel’s wait ends after the countdown (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        { state: 'countdown', sendsAt: soon() },
+      );
+      const cancel = await press();
+      const shown: string[] = [];
+      const watch = new MutationObserver(() => {
+        for (const line of [OFFLINE, WENT]) if (screen.queryByText(line) != null) shown.push(line);
+      });
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 21_000);
+      refuse?.();
+
+      expect(await screen.findByText(WENT)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+      watch.disconnect();
+      vi.useRealTimers();
+
+      expect(shown).not.toContain(OFFLINE);
+      expect(screen.queryByText(OFFLINE)).toBeNull();
+    });
+
+    it('keeps It went in one live region as the message turns to sent, so it is said once (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const reads = { state: 'countdown', sendsAt: soon() } as {
+        state: 'countdown' | 'sent';
+        sendsAt: string;
+      };
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        reads,
+      );
+      const cancel = await press();
+      const regions = new Set<Element>();
+      const watch = new MutationObserver(() => {
+        for (const one of document.querySelectorAll('.mg-not-cancelled')) regions.add(one);
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 21_000);
+      refuse?.();
+      await screen.findByText(WENT);
+      reads.state = 'sent';
+
+      await screen.findByRole('button', { name: 'Who it reached' }, { timeout: 4_000 });
+      watch.disconnect();
+      vi.useRealTimers();
+
+      expect(screen.getByText(WENT)).toBeTruthy();
+      expect(regions.size).toBe(1);
+    });
+
+    it('keeps the connection line and Cancel when a Cancel’s wait ends with seconds left (sc-151896)', async () => {
+      let refuse: (() => void) | undefined;
+      const press = sendNew(
+        [
+          () =>
+            new Promise<Response>((_, reject) => {
+              refuse = () => reject(new TypeError('offline'));
+            }),
+        ],
+        { state: 'countdown', sendsAt: soon() },
+      );
+      const cancel = await press();
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(cancel);
+      await waitFor(() => expect(refuse).toBeDefined());
+      vi.setSystemTime(Date.now() + 5_000);
+      refuse?.();
+
+      expect(await screen.findByText(OFFLINE)).toBeTruthy();
+      expect(screen.queryByText(WENT)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
       vi.useRealTimers();
     });
 
@@ -2046,6 +2161,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
   const QUEUED_1 = 'Message queued. Sending to 1 person now.';
   const QUEUED_3 = 'Message queued. Sending to 3 people now.';
   const QUEUED = /^Message queued\./u;
+  const REACHED = /^Reached /u;
 
   /** Every line the page's status region says from here on, in order. */
   function hearing(): string[] {
@@ -2069,7 +2185,15 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
     return () =>
       Date.now() < at
-        ? { ...message, people, deliveries: [], reached: 0, state: 'countdown', sendsAt }
+        ? {
+            ...message,
+            people,
+            deliveries: [],
+            reached: 0,
+            state: 'countdown',
+            sendsAt,
+            countdownShownAt: new Date(at - 10_000).toISOString(),
+          }
         : { ...message, people, state: 'sent', sendsAt, sending: false };
   }
 
@@ -2111,8 +2235,101 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
     await waitFor(() => expect(queuedLine()).toBeNull(), { timeout: 4_000 });
     expect(screen.getByText('Reached 1 of 1')).toBeTruthy();
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([QUEUED_1]);
+    await waitFor(
+      () => expect(heard.filter((words) => REACHED.test(words))).toEqual(['Reached 1 of 1']),
+      {
+        timeout: 4_000,
+      },
+    );
+    expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([
+      QUEUED_1,
+      'Reached 1 of 1',
+    ]);
   });
+
+  it('keeps the conversation’s stream from announcing what is added to it or changed in it', async () => {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const stream = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+
+    expect(stream.getAttribute('aria-live')).toBe('off');
+    expect(
+      stream.querySelector(
+        '[aria-live]:not([aria-live="off"]), [role="status"]:not(.mg-not-cancelled), [role="alert"]',
+      ),
+    ).toBeNull();
+  });
+
+  it('says who it reached once when a message that went on sending reads as sent, and no count so far', async () => {
+    const heard = hearing();
+    const sendsAt = new Date(Date.now() + 1_500).toISOString();
+    const at = Date.parse(sendsAt);
+    const delivered = (count: number) =>
+      SENT.deliveries.slice(0, count).map((one) => ({ ...one, state: 'delivered' }));
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      follows: 'm_1',
+      people: 1,
+      sendsAt,
+      countdownShownAt: new Date(at - 10_000).toISOString(),
+    };
+    let posted = false;
+    const now = () =>
+      Date.now() < at
+        ? { ...FOLLOW, state: 'countdown', reached: 0, deliveries: [] }
+        : Date.now() < at + 1_500
+          ? { ...FOLLOW, state: 'sent', sending: true, reached: 0, deliveries: [] }
+          : { ...FOLLOW, state: 'sent', sending: false, reached: 1, deliveries: delivered(1) };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: posted ? now() : null }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () => {
+        posted = true;
+
+        return json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202);
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 1 person',
+      }),
+    );
+
+    await waitFor(() => expect(heard.filter((words) => QUEUED.test(words))).toEqual([QUEUED_1]), {
+      timeout: 4_000,
+    });
+    expect(heard.filter((words) => REACHED.test(words))).toEqual([]);
+    await waitFor(
+      () => expect(heard.filter((words) => REACHED.test(words))).toEqual(['Reached 1 of 1']),
+      {
+        timeout: 6_000,
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(heard.filter((words) => REACHED.test(words))).toEqual(['Reached 1 of 1']);
+    expect(heard.filter((words) => /so far/u.test(words))).toEqual([]);
+  }, 15_000);
 
   it('says it once for a follow-up under a sent message, counting the people it goes to', async () => {
     const heard = hearing();
@@ -2217,7 +2434,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
       await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
       await new Promise((resolve) => setTimeout(resolve, 400));
-      expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+      expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([]);
       expect(queuedLine()).toBeNull();
     },
   );
@@ -2256,7 +2473,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
 
     await screen.findByRole('button', { name: 'Send now' });
     await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+    expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([]);
     expect(queuedLine()).toBeNull();
   });
 
@@ -2272,7 +2489,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
     await screen.findByRole('button', { name: /Who it reached/ });
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+    expect(heard.filter((words) => QUEUED.test(words) || REACHED.test(words))).toEqual([]);
     expect(queuedLine()).toBeNull();
   });
 
@@ -2307,7 +2524,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     await waitFor(() => expect(document.querySelector('.mg-sending')?.textContent).toBe(stream));
     expect(queuedLine()?.textContent).toBe(QUEUED_1);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+    expect(heard.filter((words) => QUEUED.test(words) || /so far/u.test(words))).toEqual([]);
   });
 });
 
@@ -3111,7 +3328,8 @@ describe('Past too few credits (sc-114844)', () => {
         json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
       'GET /api/events/ev_1/messages/m_1': () =>
         json({ message: { ...scheduled, deliveries: [], follows: null } }),
-      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/check': () =>
+        json({ ...SHORT, whatsAppHeld: 30, rates: 'sealed' }),
       'POST /api/events/ev_1/messages/m_1/send-now': () =>
         json({ sendsAt: new Date(Date.now() + 10_000).toISOString() }),
     });
@@ -3127,7 +3345,7 @@ describe('Past too few credits (sc-114844)', () => {
     await waitFor(() =>
       expect(
         sent.find(({ line }) => line === 'POST /api/events/ev_1/messages/m_1/send-now')?.body,
-      ).toMatchObject({ without: ['whatsapp'] }),
+      ).toMatchObject({ without: ['whatsapp'], rates: 'sealed' }),
     );
   });
 
@@ -5410,5 +5628,85 @@ describe('A long conversation opens at its newest message, and brings what the h
 
     expect(stream().querySelector('.mg-countdown')).toBeNull();
     expect(stream().scrollTop).toBe(0);
+  });
+});
+
+describe('New message opened by Send reminder (sc-3981)', () => {
+  function leftOut(): string {
+    return document.querySelector('.mgc-left')?.textContent ?? '';
+  }
+
+  async function opened(left: unknown, ids = ['g_kwame', 'g_ada']) {
+    onMessages({}, {}, { write: 'chosen', ids, leftOut: left });
+    await screen.findByRole('list', { name: 'Chosen guests' });
+  }
+
+  it('opens on the chosen guests with Subject and Message blank', async () => {
+    await opened({ replied: 0, notInvited: 0 });
+
+    const chips = within(screen.getByRole('list', { name: 'Chosen guests' }));
+    expect(chips.getByText('Kwame Mensah')).toBeTruthy();
+    expect(chips.getByText('Ada Obi')).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('');
+  });
+
+  it('shows no line with nobody left out, the status region already in the page', async () => {
+    await opened({ replied: 0, notInvited: 0 });
+
+    expect(document.querySelector('.mgc-left')?.getAttribute('role')).toBe('status');
+    expect(leftOut()).toBe('');
+  });
+
+  it.each([
+    [{ replied: 1, notInvited: 0 }, '1 guest who has replied was left out.'],
+    [{ replied: 3, notInvited: 0 }, '3 guests who have replied were left out.'],
+    [{ replied: 0, notInvited: 1 }, '1 guest who was never sent an invitation was left out.'],
+    [{ replied: 0, notInvited: 2 }, '2 guests who were never sent an invitation were left out.'],
+    [
+      { replied: 3, notInvited: 1 },
+      '3 guests who have replied were left out. 1 guest who was never sent an invitation was left out.',
+    ],
+  ])('says who it left out for %o, with Change', async (left, words) => {
+    await opened(left);
+
+    await waitFor(() => expect(leftOut()).toBe(`${words}Change`));
+    expect(document.querySelector('.mgc-left')?.contains(document.activeElement)).toBe(false);
+  });
+
+  it('opens the picker on Change with the chosen guests ticked, and adds back a guest it left out', async () => {
+    await opened({ replied: 1, notInvited: 0 }, ['g_kwame']);
+    await waitFor(() => expect(leftOut()).toContain('1 guest who has replied was left out.'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+
+    const ticked = (name: string) =>
+      (screen.getByRole('checkbox', { name }) as HTMLInputElement).checked;
+    await screen.findByRole('checkbox', { name: 'Ada Obi' });
+    expect(ticked('Kwame Mensah')).toBe(true);
+    expect(ticked('Ada Obi')).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ada Obi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('list', { name: 'Chosen guests' })).getByText('Ada Obi'),
+      ).toBeTruthy(),
+    );
+    await waitFor(() => expect(leftOut()).toBe(''));
+  });
+
+  it('drops the line once To no longer holds the guests it chose', async () => {
+    await opened({ replied: 2, notInvited: 0 });
+    await waitFor(() => expect(leftOut()).toContain('2 guests who have replied were left out.'));
+
+    fireEvent.click(
+      within(screen.getByRole('list', { name: 'Chosen guests' })).getByRole('button', {
+        name: 'Remove Ada Obi',
+      }),
+    );
+
+    await waitFor(() => expect(leftOut()).toBe(''));
   });
 });

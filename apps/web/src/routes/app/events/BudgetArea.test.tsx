@@ -192,6 +192,24 @@ describe('reading an event’s Budget (sc-85)', () => {
     expect(within(card).getByText('1 cost not priced yet')).toBeTruthy();
   });
 
+  it('reads one figure once, saying replies do not change it', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () =>
+        json(budget({ confirmed: '2300.00', potential: '2300.00' })),
+    });
+
+    const card = await screen.findByRole('region', { name: 'Budget' });
+    expect(within(card).getByText('£2,300')).toBeTruthy();
+    expect(within(card).queryByText('£2,300 to £2,300')).toBeNull();
+    expect(within(card).getByText('Replies do not change this.')).toBeTruthy();
+    expect(
+      within(card).queryByText(
+        'The lower figure is settled; the upper is if everybody still to answer says yes.',
+      ),
+    ).toBeNull();
+  });
+
   it('shows no per-head figure with nobody to divide by, never £0', async () => {
     signedIn();
     serve({

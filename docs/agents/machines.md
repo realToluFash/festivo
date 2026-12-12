@@ -63,7 +63,7 @@ repository because it describes the machine, not the project. The repository shi
 | `sliceMemoryMax`                          | what every worker on the machine may use between them, the cap on systemd's `soirely.slice`; `16G` by default. Raise it before adding roles, since each worker's own `memoryMax` counts against it                                                                                                                                                                                                                                                                                                                   |
 | `emulatorHost`                            | per tester role: the computer its Android emulator runs on, `"me@laptop"` or `{"ssh": "me@192.168.1.9", "name": "my-laptop", "gpu": "host", "sdk": "%LOCALAPPDATA%\\Android\\Sdk"}`. Unset, the emulator starts on this machine as always. A malformed value refuses only that role. See [An emulator on another computer](#an-emulator-on-another-computer)                                                                                                                                                         |
 | `chromeProfiles`                          | the Chrome profile folder of an account whose Chrome profile is not signed in to Google with that address, for a login from `sq web`: `{"qa@example.com": "Profile 3"}`. See [Claude accounts](#claude-accounts)                                                                                                                                                                                                                                                                                                     |
-| `manualTesters`                           | people who test, by Shortcut mention name: `{"@name": {"machine": "<the machine their stack runs on>", "member": "<Shortcut member id>"}}`. Kept out of the repository, which is public. A malformed entry is a warning in `sq status`, and stops no role                                                                                                                                                                                                                                                            |
+| `manualTesters`                           | people who test, by Shortcut mention name: `{"@name": {"machine": "<the machine their stack runs on>", "member": "<Shortcut member id>"}}`. Kept out of the repository, which is public. A malformed entry is a warning in `sq status`, and stops no role. Lists no one while manual testing is off (sc-146500): emptying it is the owner's step on each machine                                                                                                                                                     |
 
 - **Changes take effect within a minute.** `sq run` reads the file every minute. A removed
   role's running worker finishes its item and takes no more.
@@ -563,6 +563,50 @@ hand, since a mistake there stops the machine.
 - Without the token, Settings shows the values and offers no Save or Undo. Each save and
   undo is kept in `runs/controls.jsonl` with each field's old and new value.
 
+**Queue, on each role, shows everything that waits for it**, in the order it is claimed,
+under what its workers hold now, read from the machine that counts the role. Settings and
+Queue each open over the page and close with Close, Esc or a click outside.
+
+- **An item is moved by dragging it or with its arrows.** What the owner places is claimed
+  first, in that order, and stays there through every sync; everything down to the moved
+  item is placed with it, since an item's place holds only while what stands above it does.
+  Work sq derives later joins behind what was placed, in sq's own order, whatever its
+  priority. **Back to sq's order** forgets every place.
+- **The order is one role's.** An item offered to several roles, as a story is to every
+  developer, keeps sq's place in the others' queues.
+- **Add to queue gives the role work in the owner's own words**, about a story sq has
+  synced or about none. It is a work item of kind `owner`, first in sq's order, that no sync
+  retires; the role is shown the words, with the story when one is named, and finishes it
+  with `done` like any other. **Remove** takes it back while it still waits.
+- Without the token the queue is shown and nothing in it can be changed. Each change is
+  kept in `runs/controls.jsonl`.
+
+**Open terminal, on a live background session's page, opens the session there**, as
+`claude attach` does at the machine: the developers', the lead's and the testers' sessions,
+and the manager's drawing. What is typed goes to the session, so the owner can talk to it
+while it works, or answer what it is held on.
+
+- **It runs `claude attach` on the machine the session runs on**, in a pseudo-terminal under
+  the session's account, and the page reads its screen and writes its keys through that
+  machine's own page. The terminal is drawn by xterm.js, kept in `soirely_queue/static/`,
+  so nothing is fetched from outside.
+- **A terminal is a window on the session, about 100 MB of one, and closing it leaves the
+  session running.** It closes on **Detach**, on leaving the session's page, and when the
+  tab is hidden, and opens again when the tab is back. One the page stops reading for 20
+  seconds is closed by the machine, so a closed laptop leaves none behind. A machine keeps
+  at most four open, one for each session.
+- **Only a session that still runs is opened.** Once its worker has ended it, the page
+  offers the command that continues it in a terminal, as before. sq goes on watching an
+  open session as it does any other: it is stopped when its turn ends, at its limits, and
+  after three minutes held on a prompt nobody answers.
+- **Opening one asks for the token**, as every control does, and each is kept in
+  `runs/controls.jsonl` with the address it came from. Whoever holds the token can type
+  into a session that runs as the owner, so the token is worth what a login to the machine
+  is.
+- **The drawing is shown as a worker's session is.** Once Claude lists the drawing's
+  session, sq records it as `ux-draw`'s run, **To draw** links to its page with its steps
+  and its terminal, and its line in the run log carries the session.
+
 ## An emulator on another computer
 
 A tester's stack, bundler and worker stay on this machine; with `emulatorHost` set on its role,
@@ -632,6 +676,33 @@ exec-out screencap -p > prompt.png` shows the prompt, and the same with
 
 After `adb kill-server` the next harness command announces the emulator to the new server
 itself (`host:emulator:<port>`), since adb only scans for emulators as it starts.
+
+## An authenticator on the Android emulators
+
+A story that asks for a TOTP code needs an authenticator that takes an `otpauth://` link. Aegis
+3.4.3 (F-Droid build, versionCode 82) is installed on the QA2 phone and tablet on tolu-linux
+and on the QA4 tablet on the owner's Windows laptop (`emulator-5578` here). The Mac's `Soirely_QA_Phone` and `Soirely_QA_Tablet` do **not** have it
+yet: nobody with a shell on the Mac has installed it (sc-41420). Until they do, a TOTP story
+on the Mac has no authenticator there, so install it with the steps below first.
+
+To install it, on a fresh or wiped emulator:
+
+```sh
+curl -fLO https://f-droid.org/repo/com.beemdevelopment.aegis_82.apk
+echo '0eecec45de0da3ff1358004b51e2960d9178551643a6ed44f6496ea9ec999c19  com.beemdevelopment.aegis_82.apk' | sha256sum -c -
+adb -s <serial> install -r com.beemdevelopment.aegis_82.apk
+```
+
+`sha256sum -c` prints `OK`; install only then. On the Mac use `shasum -a 256 -c`, on Windows
+`certutil -hashfile com.beemdevelopment.aegis_82.apk SHA256` and compare by eye. Confirm Aegis
+takes the link, which lists `com.beemdevelopment.aegis`:
+
+```sh
+adb -s <serial> shell pm query-activities -a android.intent.action.VIEW -d 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP'
+```
+
+Then add the account from the story's link with `adb -s <serial> shell am start -a
+android.intent.action.VIEW -d '<otpauth link>'`.
 
 ## A simulator that answers Maestro with "failed to bless service hub"
 
@@ -705,6 +776,10 @@ holding one. `WebFetch` must name a host: `apply` refuses `domain:*` and a whole
 domain such as `domain:*.com`. It has no list of public suffixes, so `domain:*.co.uk`
 gets through; whoever reviews `permissions.json` catches that one.
 
+An MCP rule is the exception to "bare means the whole tool": `mcp__<server>` names a server
+and grants every tool on it, so read one as broadly as `Bash(*)`. `mcp__<server>__<tool>` is
+the narrower form and should be preferred. Wildcards in either are refused.
+
 **No Claude settings file is written by anyone.** Each worker is started with its role's
 applied rules as `--allowedTools`, and with `--disallowedTools` for what no worker may do
 whatever it was granted: the owner's `sq` commands, `just agents`, `systemctl --user`, and
@@ -738,6 +813,7 @@ runs, so it costs no tokens.
 | No branch of its own (lead, product manager, designer, business manager, creative, ops, testers) | `git fetch`, then the checkout moves to the newest `origin/main`                                                                                        |
 | Developer building (In Progress, Failed QA, Failed Code Review)                                  | `git fetch`, then `origin/main` is merged into the branch. No rebase, no force-push. A conflicting merge is undone and the worker is told to resolve it |
 | Developer in review (In Review, Passed Code Review)                                              | `git fetch` only: merging `main` would void the lead's pass                                                                                             |
+| A tester whose story is In QA                                                                    | `git fetch` only: the build under test must not move mid-pass                                                                                           |
 | Changes nobody committed (untracked files do not count)                                          | nothing is touched, and the worker is told. _(Later: `sq status` shows it too.)_                                                                        |
 
 - Each worker's prompt starts with the `main` commit it was prepared against, so its report

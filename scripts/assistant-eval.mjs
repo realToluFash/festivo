@@ -63,6 +63,7 @@ function main() {
       context,
       '--commit',
       commit,
+      ...process.argv.slice(3),
     ],
     { cwd: root, input: key, stdio: ['pipe', 'inherit', 'inherit'] },
   );

@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { NOT_OFFLINE, type ScreenOffline, type Stale, useOffline } from '../offline.ts';
+import { type RemindedFrom, returnsTo, stillFrom } from '../kit/guestReminder.ts';
 import { failedReadKeepsPage } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import { forgetFigures } from '../kit/budgetStore.ts';
@@ -346,6 +347,23 @@ export function EventScreen({
     setSeatingOpens(opens);
     chooseArea('seating');
   };
+  const [reminding, setReminding] = useState<string | null>(null);
+  const reminderOpened = useCallback(() => setReminding(null), []);
+  const [remindedFrom, setRemindedFrom] = useState<RemindedFrom | null>(null);
+  const guestShown = useCallback(
+    (open: string | null) => setRemindedFrom((was) => stillFrom(was, open)),
+    [],
+  );
+  const reminded = returnsTo(remindedFrom, changedSince);
+  const remind = (guestId: string) => {
+    setReminding(guestId);
+    setRemindedFrom({ guestId, since: changedSince });
+    navigation.setParams({ [EVENT_AREA]: 'messages' });
+  };
+  const toGuests = (choice?: Choice) => {
+    setRemindedFrom(null);
+    chooseArea('guests', choice);
+  };
   const eventLeave = useLeaveEvent(eventId, { searched, copiedFrom });
   const { behind } = eventLeave;
   const leave = eventLeave.onPress;
@@ -418,7 +436,7 @@ export function EventScreen({
             held={outside}
             you={kind === 'tabletLandscape' ? null : { name: account?.name ?? '' }}
             nameRef={cardNamed ? cardName : undefined}
-            onGuests={() => chooseArea('guests')}
+            onGuests={() => toGuests()}
             onPeople={() => chooseArea('people')}
             onCheckIn={
               outside.role === 'can_check_in' && kind !== 'tabletLandscape'
@@ -432,7 +450,7 @@ export function EventScreen({
           <EventPage
             kind={kind}
             event={event}
-            onGuests={(choice) => chooseArea('guests', choice)}
+            onGuests={toGuests}
             onPeople={() => chooseArea('people')}
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
@@ -669,8 +687,8 @@ export function EventScreen({
           event={event}
           filter={filter}
           changedSince={changedSince}
-          opens={opensGuest}
-          leave={fromSearch ? leave : undefined}
+          opens={reminded ?? opensGuest}
+          leave={fromSearch && (reminded ?? opensGuest) === opensGuest ? leave : undefined}
           phase={phase}
           now={now}
           onEventChange={change}
@@ -683,6 +701,8 @@ export function EventScreen({
           }
           withdrawAction={withdrawToastAction}
           onSeating={seatInDetails(event.permissions) ? toSeating : undefined}
+          onRemind={remind}
+          onShown={guestShown}
           onTop={setGuestsTop}
           heading={
             <>
@@ -710,7 +730,7 @@ export function EventScreen({
           event={event}
           kind={kind}
           titleRef={title}
-          onGuests={() => chooseArea('guests')}
+          onGuests={() => toGuests()}
           switched={switched}
         />
       ) : budget && event != null ? (
@@ -741,6 +761,9 @@ export function EventScreen({
           key={`${event.id}.${opensMessage ?? ''}`}
           event={event}
           opens={opensMessage}
+          remind={reminding}
+          onReminded={reminderOpened}
+          onLeaveReminder={() => navigation.setParams({ [EVENT_AREA]: 'guests' })}
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}

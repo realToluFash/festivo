@@ -163,6 +163,9 @@
     "seating_no_proposal": "Rien n’est proposé ici. Relancez le placement par groupes.",
     "schedule_item_limit": "Ce programme compte {max} éléments, le maximum pour un événement. Supprimez-en un pour en ajouter un autre.",
     "item_started": "Cet élément a déjà commencé.",
+    "place_not_offered": "Cet élément ne peut pas être déplacé à cet endroit.",
+    "move_outside": "Ce déplacement placerait un élément en dehors des horaires de l’événement.",
+    "move_undo_stale": "Un élément a changé après le déplacement, qui est donc maintenu.",
     "item_not_started": "Cet élément n’a pas encore commencé, il ne peut donc pas être terminé.",
     "item_finished": "Cet élément est déjà terminé.",
     "track_busy": "Un autre élément est en cours dans cet espace. Terminez-le d’abord.",
@@ -204,6 +207,7 @@
     "event_not_happening": "Le service ne peut être lancé que pendant que l’événement est en cours ou en pause.",
     "service_not_started": "Le service n’est pas encore lancé. Lancez-le d’abord.",
     "service_ended": "Le service est terminé : plus rien ne peut être envoyé.",
+    "service_not_ended": "Le service n’est pas encore terminé, il n’y a donc rien à montrer sur son déroulement.",
     "service_no_menu": "Cet événement n’a pas encore de menu. Ajoutez-en un pour lancer le service.",
     "service_last_course": "Il n’y a plus de suite à envoyer. Terminez le service.",
     "course_fired": "Ce service est déjà envoyé : il ne peut plus être modifié.",
@@ -228,5 +232,6 @@
     "contact_required": "Saisissez son adresse e-mail ou son numéro de portable.",
     "contact_invalid": "Saisissez une adresse e-mail, ou un numéro de portable avec son indicatif pays.",
     "team_moved": "{lead} vient d’affecter {name} à {station}.",
-    "station_not_worked": "L’accès de {name} ne couvre pas {station}."
+    "station_not_worked": "L’accès de {name} ne couvre pas {station}.",
+    "terms_not_accepted": "Les Conditions en vigueur n’ont pas été acceptées."
 }

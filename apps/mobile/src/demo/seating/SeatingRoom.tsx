@@ -57,6 +57,7 @@ import {
   platedNames,
   plateLabels,
   tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   type Choice,
@@ -69,6 +70,7 @@ import {
   hexOf,
   itemOf,
   length,
+  litNow,
   ofWords,
   ringsOf,
   roomLine,
@@ -846,7 +848,7 @@ export function looksOf(
 ): Record<string, Look> {
   const looks: Record<string, Look> = {};
   const add = (id: string, look: Look) => (looks[id] = { ...looks[id], ...look });
-  m.lit.forEach((id) => add(id, { lit: true }));
+  litNow(m).forEach((id) => add(id, { lit: true }));
   if (hover != null) add(hover, { lit: true });
   if (m.chosen != null)
     add(m.chosen, {
@@ -1025,7 +1027,10 @@ function roomGestures(dispatch: (action: Action) => void, show: (live: Live | nu
     const across = round ? next.d : next.w;
     setLive({
       item: next,
-      tip: { words: say.widthTip(sizeOf(mm, across)), at: { x: it.x + across / 2, y: it.y } },
+      tip: {
+        words: (round ? say.diameterTip : say.widthTip)(sizeOf(mm, across)),
+        at: { x: it.x + across / 2, y: it.y },
+      },
     });
   };
   const end = (_: GestureResponderEvent, g: PanResponderGestureState) => {
@@ -1087,6 +1092,7 @@ export function RoomSurface({
   viewsEnd = 0,
   printStart = 0,
   bar = null,
+  foot = null,
   caption: drawCaption = true,
 }: {
   m: Seating;
@@ -1096,6 +1102,8 @@ export function RoomSurface({
   viewsEnd?: number;
   printStart?: number;
   bar?: BarBox | null;
+  /** The top of the controls at the room's foot, the label's lowest edge (sc-150266). */
+  foot?: number | null;
   caption?: boolean;
 }) {
   const box = useRef<ViewInstance>(null);
@@ -1212,12 +1220,7 @@ export function RoomSurface({
           <DragTip
             words={tip.words}
             at={{ x: v.ox + tip.at.x * v.s, y: v.oy + tip.at.y * v.s }}
-            area={{
-              x: 0,
-              y: bar == null ? 0 : bar.bottom,
-              w: width,
-              h: height - (bar?.bottom ?? 0),
-            }}
+            area={tipArea(width, height, bar, foot)}
           />
         )}
       </RoomDrawing>

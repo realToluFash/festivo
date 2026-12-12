@@ -223,12 +223,18 @@
     text-align: start;
   }
 
-  .shell-content:has(.kitchen.desk-page) {
+  .shell-content.is-card:has(.kitchen.desk-page) {
     padding-inline: var(--spaceSm);
   }
 
   .kitchen.desk-page {
     padding: var(--spaceLg) var(--spaceSm) var(--space3xl);
+  }
+}
+
+@media (width <= 40rem) {
+  .shell-content:has(.kitchen.desk-page) {
+    --shellInline: var(--spaceSm);
   }
 }
 

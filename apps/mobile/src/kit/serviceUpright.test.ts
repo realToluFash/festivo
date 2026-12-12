@@ -3,7 +3,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { classifyLayout } from '../layout/classify.ts';
-import { columnFloor, columnOrder, offlineLines, roomShape, viewsA11y } from './serviceUpright.ts';
+import {
+  alertsWidth,
+  columnFloor,
+  columnOrder,
+  offlineLines,
+  roomShape,
+  viewsA11y,
+} from './serviceUpright.ts';
 
 const room = readFileSync(new URL('../components/ServiceWholeRoom.tsx', import.meta.url), 'utf8');
 const tab = readFileSync(new URL('../components/ServiceTab.tsx', import.meta.url), 'utf8');
@@ -28,6 +35,25 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(columnOrder('going', shown)).toEqual(['views', 'going']);
     expect(columnOrder('plan', shown)).toEqual(['views', 'sections', 'plan', 'alerts']);
     expect(columnOrder('list', shown)).toEqual(['views', 'sections', 'list', 'alerts']);
+  });
+
+  it('spans Alerts across the column upright, under the plan and under the list, and keeps it 320 on its side (sc-149977)', () => {
+    const shown = { offline: false, hasPlan: true, manage: true };
+    const widthAt = (width: number, height: number) => {
+      const shape = shapeAt(width, height);
+      if (shape === 'phone') throw new Error('a phone has no whole room');
+
+      return alertsWidth(shape);
+    };
+
+    expect(columnOrder('plan', shown).at(-1)).toBe('alerts');
+    expect(columnOrder('list', shown).at(-1)).toBe('alerts');
+    expect(widthAt(744, 1133)).toBeUndefined();
+    expect(widthAt(834, 1194)).toBeUndefined();
+    expect(widthAt(1133, 744)).toBe(320);
+    expect(widthAt(1194, 834)).toBe(320);
+    expect(room).toMatch(/width=\{alertsWidth\(shape\)\}/u);
+    expect(room).toMatch(/<View style=\{\[styles\.card, \{ width \}\]\} testID="room\.alerts">/u);
   });
 
   it('puts the offline line under the header, above the views', () => {
@@ -92,7 +118,8 @@ describe('Service on a tablet upright (sc-114849)', () => {
   });
 
   it('hands focus back to what opened the card: the tile, the List row or Go to table', () => {
-    expect(room).toMatch(/cardBack\.current = tiles\.current\.get\(openedBy\.current \?\? key/u);
+    expect(room).toMatch(/cardBack\.current = tiles\.current\.get\(closed\.keys \?\? ''\)/u);
+    expect(room).toMatch(/setPanel\(openedPanel\(key, top, from\)\);/u);
     expect(room).toMatch(/onOpen=\{\(key\) => openPanel\(key\)\}/u);
     expect(room).toMatch(/ref=\{tileRef\(`go\.\$\{alert\.id\}`\)\}/u);
     expect(room).toMatch(/openPanel\([^;]*`go\.\$\{alert\.id\}`\)/u);
@@ -101,9 +128,9 @@ describe('Service on a tablet upright (sc-114849)', () => {
   it('keeps the view, the sort and the open table over a turn, and focus in the panel', () => {
     expect(tab).toMatch(/\{shape !== 'phone' \? \(\s*<ServiceWholeRoom[^>]*shape=\{shape\}/u);
     expect(tab).not.toMatch(/<ServiceWholeRoom[^>]*\skey=/u);
-    expect(room).toMatch(/if \(shape !== 'column' && !turned\) return;/u);
+    expect(room).toMatch(/if \(openKey != null && shape !== 'column' && !turned\) return;/u);
     expect(room).toMatch(
-      /setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
+      /if \(to === 'panel'\) moveScreenReaderFocus\(heading\.current\);[\s\S]*?\}, SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
     );
   });
 

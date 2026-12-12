@@ -110,6 +110,7 @@ services:
       MAIL_WEBHOOK_ALLOWED_RANGES: ${MAIL_WEBHOOK_ALLOWED_RANGES:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       DNS_TXT_ENDPOINT: ${DNS_TXT_ENDPOINT:-http://smocker:8080/dns-query}
       SMS_API_BASE: ${SMS_API_BASE:-http://smocker:8080}
+      SMS_PRICING_API_BASE: ${SMS_PRICING_API_BASE:-http://smocker:8080}
       SMS_CODES_ACCOUNT_SID: ${SMS_CODES_ACCOUNT_SID:-ACcodes000000000000000000000000000}
       SMS_CODES_API_KEY_SID: ${SMS_CODES_API_KEY_SID:-SKcodes000000000000000000000000000}
       SMS_CODES_API_KEY_SECRET: ${SMS_CODES_API_KEY_SECRET:-development-codes-secret}
@@ -123,6 +124,7 @@ services:
       SMS_ALPHANUMERIC_SENDERS: ${SMS_ALPHANUMERIC_SENDERS-234=Soirely}
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-1}
       PHONE_CODES_SMS_ONLY_COUNTRIES: ${PHONE_CODES_SMS_ONLY_COUNTRIES:-US}
+      SOIRELY_OWN_ORGANISATIONS: ${SOIRELY_OWN_ORGANISATIONS-}
       WHATSAPP_API_BASE: ${WHATSAPP_API_BASE:-http://smocker:8080/whatsapp/v21.0}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-development}
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-development-token}
@@ -171,6 +173,7 @@ services:
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}
       MINIMUM_APP_VERSION_ANDROID: ${MINIMUM_APP_VERSION_ANDROID:-}
+      TERMS_EFFECTIVE_DATE: ${TERMS_EFFECTIVE_DATE:-}
       CORS_EXPO_WEB_ORIGIN: ${CORS_EXPO_WEB_ORIGIN:-http://localhost:8081}
       REDIS_HOST: redis
       REDIS_PORT_INTERNAL: 6379
@@ -185,8 +188,6 @@ services:
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-scripted}
       ASSISTANT_API_KEY: ${ASSISTANT_API_KEY:-}
-      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
-      ASSISTANT_EFFORT: ${ASSISTANT_EFFORT:-medium}
       ASSISTANT_MAX_TOKENS: ${ASSISTANT_MAX_TOKENS:-16000}
       # FrankenPHP serves plain HTTP here; TLS terminates upstream in deployment.
       SERVER_NAME: ':80'
@@ -225,7 +226,8 @@ services:
 
   # Sends the notifications that are due (sc-104). It waits for the schema
   # rather than crash-looping on a database not yet migrated, so the stack
-  # scripts wait on it only after migrating, by its label.
+  # scripts wait on it only after migrating, by its label. It first puts the
+  # stand-in WhatsApp rate card in force (sc-149052).
   notification-worker:
     build: *api-build
     image: *api-image
@@ -238,6 +240,7 @@ services:
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
         until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        php bin/console app:dev:whatsapp-rates;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'

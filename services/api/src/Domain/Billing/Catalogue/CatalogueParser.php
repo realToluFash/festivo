@@ -73,6 +73,11 @@ final readonly class CatalogueParser
         };
     }
 
+    public static function isAssignedCountry(string $code): bool
+    {
+        return Regions::isCountry($code) && !Iter\contains(self::NOT_ASSIGNED, $code);
+    }
+
     /** @return array<string, PlanTerms> */
     private static function planTerms(mixed $terms): array
     {
@@ -257,7 +262,7 @@ final readonly class CatalogueParser
     private static function countries(array $codes): void
     {
         foreach ($codes as $code) {
-            if (!Regions::isCountry((string) $code) || Iter\contains(self::NOT_ASSIGNED, (string) $code)) {
+            if (!self::isAssignedCountry((string) $code)) {
                 throw new CatalogueRefused(Str\format('"%s" is not an assigned ISO 3166-1 alpha-2 country code.', (string) $code));
             }
         }

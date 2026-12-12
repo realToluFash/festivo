@@ -15,7 +15,7 @@ import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'rea
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
-import { addRefusal, codeOf, rowRefusal } from '../../../accountPage.ts';
+import { KIND_KEYS, addRefusal, codeOf, rowRefusal } from '../../../accountPage.ts';
 import { api } from '../../../api.ts';
 import { dropProviderReturn, heldProviderReturn } from '../../../providerSignIn.ts';
 import { heldProof } from '../../../recentProof.ts';
@@ -191,7 +191,13 @@ function ContactsWaiting() {
               {kind === 'email' ? t('contacts.emailsTitle') : t('contacts.phonesTitle')}
             </h2>
           </div>
-          <Skeleton words={t('pending.loading')} shape="rows" rowHeight={56} rows={2} inCard />
+          <Skeleton
+            words={t(KIND_KEYS[kind].loading)}
+            shape="rows"
+            rowHeight={56}
+            rows={2}
+            inCard
+          />
         </section>
       ))}
     </>
@@ -696,7 +702,7 @@ function AddEmail({
         }
         confirm={
           <button className="button button-primary" type="submit" aria-busy={sending}>
-            {t('contacts.addEmailConfirm')}
+            {sending ? t('contacts.adding') : t('contacts.addEmailConfirm')}
           </button>
         }
       />
@@ -780,7 +786,7 @@ function AddPhone({
         }
         confirm={
           <button className="button button-primary" type="submit" aria-busy={sending}>
-            {t('contacts.addPhoneConfirm')}
+            {sending ? t('contacts.adding') : t('contacts.addPhoneConfirm')}
           </button>
         }
       />

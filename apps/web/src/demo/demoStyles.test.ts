@@ -72,6 +72,7 @@ const SHARED: readonly Family[] = [
       'menu.css',
       'menuCourses.css',
       'menuLibrary.css',
+      'messageRates.css',
       'messages.css',
       'messagesChoose.css',
       'messagesStop.css',
@@ -185,6 +186,7 @@ const SHARED: readonly Family[] = [
     prefix: 'mg',
     sheets: [
       REFLOW,
+      'deliveryMark.css',
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
@@ -199,6 +201,11 @@ const SHARED: readonly Family[] = [
       'messagesWaits.css',
     ],
     part: 'Messages (MessagesParts), and its waits on Make live (EventMakeLive)',
+  },
+  {
+    prefix: 'mgc',
+    sheets: [REFLOW, 'messagesChoose.css'],
+    part: 'who Send reminder left out (LeftOutLine), which steps down at 320 px',
   },
   {
     prefix: 'mgt',
@@ -232,6 +239,11 @@ const SHARED: readonly Family[] = [
     prefix: 'queue-initials',
     sheets: ['queue.css', 'team.css'],
     part: 'the initials of the Queue, which Team reuses',
+  },
+  {
+    prefix: 'queue',
+    sheets: ['howItsGoing.css', 'queue.css'],
+    part: 'the Queue (QueueBody), which How it’s going shows beside its own Sections once service has started',
   },
   {
     prefix: 'rd',

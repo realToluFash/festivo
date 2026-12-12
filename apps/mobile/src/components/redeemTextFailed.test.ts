@@ -25,7 +25,7 @@ describe('a failed Text it to me instead on the staff link’s code step (sc-146
 
   it('keeps the note until the next tap, through a Send a new code', () => {
     expect(textInstead()).toMatch(
-      /^async function textInstead\(\): Promise<void> \{\s+setTextFailed\(false\);/,
+      /^async function textInstead\(\): Promise<void> \{\s+keysStayDown\(\);\s+setTextFailed\(false\);/,
     );
     const resend = redeemPhone.slice(
       redeemPhone.indexOf('async function sendNew('),
@@ -37,7 +37,7 @@ describe('a failed Text it to me instead on the staff link’s code step (sc-146
 
   it('reads the note out under the quiet buttons', () => {
     const ways = codeStep.slice(codeStep.indexOf('<View style={[styles.ways'));
-    expect(ways.indexOf('{note != null && <Says words={note} />}')).toBeGreaterThan(
+    expect(ways.indexOf('<Says words={note} />')).toBeGreaterThan(
       ways.indexOf('testID={`${testID}.resend`}'),
     );
   });

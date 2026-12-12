@@ -123,6 +123,29 @@ class View(unittest.TestCase):
         self.assertEqual(shown["transcript"], str(path))
         self.assertIsNone(shown["ended"])
 
+    def test_only_a_live_background_session_is_offered_a_terminal(self):
+        sessions.begin(self.db, "qa", self.run)
+        self.platform.active.add("qa")
+        self.assertFalse(self.see()["attach"])
+        sessions.begin(self.db, "qa", dict(self.run, bg="ab12cd34"))
+        self.assertTrue(self.see()["attach"])
+        self.platform.active.clear()
+        self.assertFalse(self.see()["attach"])
+
+    def test_the_managers_drawing_is_live_while_it_draws_though_no_worker_runs_it(self):
+        sessions.begin(self.db, "ux-draw", dict(self.run, role="ux", worker="ux-draw",
+                                                item=None, bg="ab12cd34"))
+        self.assertFalse(self.see()["live"])
+        store.set_meta(self.db, "drawing", {"story_id": 5, "session": "ab12cd34",
+                                            "session_id": SESSION, "at": NOW})
+        shown = self.see()
+        self.assertEqual((shown["live"], shown["attach"], shown["worker"]),
+                         (True, True, "ux-draw"))
+        runlog.append(self.home, "ux", dict(self.run, role="ux", worker="ux-draw", exit=0,
+                                            report="drew sc-5"))
+        self.assertEqual((self.see()["live"], self.see()["ended"]["report"]),
+                         (False, "drew sc-5"))
+
     def test_an_ended_run_is_found_in_the_run_log_with_its_cost_and_report(self):
         runlog.append(self.home, "qa", dict(self.run, cost_usd=1.5, exit=0,
                                             duration_ms=61000, report="Passed."))

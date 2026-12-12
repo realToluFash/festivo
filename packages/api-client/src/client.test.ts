@@ -3618,13 +3618,14 @@ describe('events (sc-1486)', () => {
       goes: 'later',
       at: '2026-11-15T09:00:00Z',
     });
-    await api.sendGuestMessageNow('e1', 'm1');
+    await api.sendGuestMessageNow('e1', 'm1', [], 'sealed');
 
     expect(bodies.map((body) => (body as { pressedAt?: string }).pressedAt)).toEqual([
       '2026-11-14T15:00:00.000Z',
       undefined,
       '2026-11-14T15:00:00.000Z',
     ]);
+    expect(bodies[2]).toMatchObject({ rates: 'sealed' });
   });
 
   test.each([
@@ -4016,6 +4017,33 @@ describe('a published arrival (sc-21785)', () => {
 
   test('is nothing without a count', () => {
     expect(asNotificationArrival({ ...published, unreadCount: undefined })).toBeNull();
+  });
+});
+
+describe('termsInForce', () => {
+  function answering(response: Response): ApiClient {
+    return new ApiClient({ baseUrl: () => 'http://api.test', fetch: async () => response });
+  }
+
+  test('gives the effective date, or null while the Terms are not published', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: '2027-01-15' })).termsInForce(),
+    ).resolves.toEqual({ effectiveOn: '2027-01-15' });
+    await expect(answering(Response.json({ effectiveOn: null })).termsInForce()).resolves.toEqual({
+      effectiveOn: null,
+    });
+  });
+
+  test('throws on a shape it does not know', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: 20270115 })).termsInForce(),
+    ).rejects.toThrow('/api/terms');
+  });
+
+  test('throws on a failed answer', async () => {
+    await expect(answering(problem(500, 'internal_error')).termsInForce()).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 });
 

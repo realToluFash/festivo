@@ -73,6 +73,7 @@ import {
   editable,
   hexOf,
   isPickedChair,
+  litNow,
   listed,
   seatedWords,
   ofWords,
@@ -81,6 +82,7 @@ import {
   partySize,
   partyWho,
   seatOfPick,
+  seatable,
   sectionName,
   sectionOf,
   shapeWord,
@@ -108,6 +110,7 @@ function sectionOrder(m: Seating, it: Item): number {
 
 /** The Tables view (sc-4013): a card per table by section then name, each its chairs in order, not to scale; a tap chooses or seats. */
 export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) {
+  const lit = litNow(m);
   const its = m.items
     .filter((it) => m.tableFilter == null || it.sec === m.tableFilter)
     .sort(
@@ -139,7 +142,7 @@ export function TablesView({ m, go, top }: { m: Seating; go: Go; top: number }) 
             key={it.id}
             m={m}
             it={it}
-            lit={m.lit.includes(it.id) || m.chosen === it.id}
+            lit={lit.includes(it.id) || m.chosen === it.id}
             onPress={() => go({ type: 'tapItem', id: it.id })}
             onChair={(chair) => go({ type: 'tapChair', id: it.id, chair })}
           />
@@ -479,7 +482,6 @@ function Revealed({
 /** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. */
 export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const party = partyOf(m, m.picked);
-  const manage = editable(m);
   const shown = listed(m.items, m.listTab);
   const targets = useRef<Record<string, ViewInstance | null>>({});
   const shortRow = useRef<ViewInstance>(null);
@@ -627,9 +629,10 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                     {seatedWords(it)}
                   </Text>
                 </Pressable>
-                {party != null && manage && (
+                {party != null && seatable(m) && (
                   <Pill
                     label={W.seatHere}
+                    kind={m.offline ? 'off' : 'primary'}
                     full={false}
                     height={tokens.sizeHit}
                     accessibilityLabel={`${W.seatHere}, ${it.name}`}
@@ -680,6 +683,7 @@ function ShortChoice({
         />
         <Pill
           label={say.seatJust(lead)}
+          kind={m.offline ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           onPress={() => go({ type: 'seatJust' })}
@@ -758,9 +762,10 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
             {W.beingMoved}
           </Text>
         )}
-        {party != null && manage && !own && chair.state === 'empty' && (
+        {party != null && seatable(m) && !own && chair.state === 'empty' && (
           <Pill
             label={W.seatHere}
+            kind={m.offline ? 'off' : 'primary'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={`${W.seatHere}, ${named}`}
@@ -768,10 +773,10 @@ function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: 
             testID={`seating.chair.seatHere.${index}`}
           />
         )}
-        {party != null && manage && !own && chair.state === 'taken' && (
+        {party != null && seatable(m) && !own && chair.state === 'taken' && (
           <Pill
             label={W.swap}
-            kind="secondary"
+            kind={m.offline ? 'off' : 'secondary'}
             full={false}
             height={tokens.sizeHit}
             accessibilityLabel={`${W.swap}, ${named}`}

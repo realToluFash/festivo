@@ -40,6 +40,9 @@ import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
 import { MarkSlot } from '../../components/ReplyMark.tsx';
 import { type WhatsAppRow, whatsAppRowOf } from './WhatsAppConsent.ts';
+import { receiptItems } from './ReplyReceiptRows.tsx';
+import { receiptShown, receiptWaitingLine } from './ReplyReceipt.ts';
+import { DemoOnly } from '../../steps/Lines.tsx';
 
 const REOPENED_ON = '2026-11-05';
 const TRIANGLE = [
@@ -60,6 +63,8 @@ export interface GuestActions {
   onAgree: () => void;
   onLetChange: () => void;
   onConversation: () => void;
+  /** sc-155983: Send reminder, opening New message with this guest chosen. */
+  onRemind: () => void;
   onBack: () => void;
 }
 
@@ -120,6 +125,7 @@ export function GuestPage({
   refFor,
   actions,
   seat,
+  remind = false,
 }: {
   event: Shown;
   guest: SampleGuest | null;
@@ -145,12 +151,15 @@ export function GuestPage({
   actions: GuestActions;
   /** sc-145124: the Seat card (sc-4027), where the product's details put it, before Reply. */
   seat?: ReactNode;
+  /** sc-155983: the guest has no reply, the reader holds messages.manage and the event can send. */
+  remind?: boolean;
 }) {
   const shows = guestPageShows(phase, g != null);
   if (shows === 'notFound') return <NotFound onBack={actions.onBack} />;
   if (shows === 'loading' || g == null) return <GuestLoading />;
 
   const owner = role === 'owner';
+  const receipt = receiptShown(g, owner);
   const invites = eventAllows(event.phase, 'invite');
   const draft = event.phase === 'draft';
   const card = cardOf(g, role, replies, locale, actions, invites, replyBy, draft);
@@ -186,6 +195,11 @@ export function GuestPage({
         name={g.name}
         line={card.line}
         step={card.step}
+        also={
+          remind
+            ? { label: W.sendReminder, onPress: actions.onRemind, testID: 'guest.card.remind' }
+            : null
+        }
         layout={layout}
         nameRef={nameRef}
       />
@@ -207,12 +221,26 @@ export function GuestPage({
       {replied && (
         <View>
           <BlockHead title={W.reply} />
-          <Row
-            title={word}
-            line={detail ?? undefined}
-            lead={<MarkSlot kind={kind} />}
-            testID="guest.reply"
+          <RowList
+            items={[
+              {
+                key: 'reply',
+                inset: 40,
+                row: (
+                  <Row
+                    title={word}
+                    line={detail ?? undefined}
+                    lead={<MarkSlot kind={kind} />}
+                    testID="guest.reply"
+                  />
+                ),
+              },
+              ...(receipt.receipts != null ? receiptItems(receipt.receipts, g.receiptLang) : []),
+            ]}
           />
+          {receipt.due != null && (
+            <DemoOnly title={receiptWaitingLine(receipt.due)}>{null}</DemoOnly>
+          )}
           {owner && (
             <TextAction
               ref={refFor('record')}

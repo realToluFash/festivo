@@ -303,6 +303,38 @@ final class RunOutTest extends ServiceTestCase
     }
 
     #[Test]
+    public function runOutAgainListsOnlyTheGuestsChangedSinceAndAnEarlierReplacementIsFinal(): void
+    {
+        $this->arrive('Adaeze Obi', 'Bola Ade', 'Chidi Eze');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', 'beef', 'Adaeze Obi');
+        $this->replace('chicken', 'beef', 'Bola Ade');
+        self::assertSame(['Adaeze Obi', 'Bola Ade'], $this->changed('chicken'));
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:05:00Z'));
+        $this->post('/course/' . $this->courseId() . '/items/available', ['item' => 'chicken', 'expected' => null]);
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:10:00Z'));
+        $this->itemState('chicken', 'runOut');
+        self::assertSame([], $this->changed('chicken'), 'nobody is changed yet in this run-out');
+
+        foreach (['grilled fish', null] as $with) {
+            $this->replace('chicken', $with, 'Adaeze Obi');
+            self::assertSame(422, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        self::assertSame(['beef', 'jollof rice', 'plantain'], self::itemKeys($this->orderOf('Adaeze Obi')), 'nothing changed');
+
+        $this->replace('chicken', 'grilled fish');
+        self::assertSame(1, $this->last()['changed'], 'a bulk choice reaches only the guest waiting now');
+        self::assertSame(['Chidi Eze'], $this->changed('chicken'));
+        self::assertSame(['beef', 'jollof rice', 'plantain'], self::itemKeys($this->orderOf('Bola Ade')), 'guests changed earlier keep theirs');
+
+        $this->replace('chicken', 'beef', 'Chidi Eze');
+        self::assertSame(200, $this->statusCode(), 'a choice of this run-out is made again ' . Json\encode($this->last()));
+    }
+
+    #[Test]
     public function bringAfterOnARunOutItemPassesTheCheckAndOwesWhateverIsChosen(): void
     {
         $this->arrive('Adaeze Obi');
@@ -690,6 +722,12 @@ final class RunOutTest extends ServiceTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($body));
 
         return $body;
+    }
+
+    /** @return list<mixed> */
+    private function changed(string $item): array
+    {
+        return Vec\map(Type\vec(Type\mixed_dict())->coerce($this->panel($item)['changed']), static fn (array $one): mixed => $one['name']);
     }
 
     /** @return array<array-key, mixed> */

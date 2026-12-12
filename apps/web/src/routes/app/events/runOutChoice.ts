@@ -12,7 +12,7 @@ export interface RunOutTarget {
 }
 
 export interface BulkRow {
-  kind: 'serve' | 'without';
+  kind: 'serve' | 'without' | 'ask';
   with: string | null;
   name: string | null;
   covers: number;
@@ -26,11 +26,13 @@ export interface ChooseOption {
   refused: Refusal | null;
 }
 
-export const bulkKey = (row: Pick<BulkRow, 'with'>): string => row.with ?? '';
+export const bulkKey = (row: Pick<BulkRow, 'kind' | 'with'>): string =>
+  row.kind === 'ask' ? 'ask' : (row.with ?? '');
 
-/** Each course item as Serve…, then Serve without; the one standing reads as a line, never a button. */
+/** Each course item as Serve…, then Serve without, then Ask each guest (sc-59426); the one standing reads as a line, never a button. */
 export function bulkRows(panel: RunOutPanelRead): BulkRow[] {
-  const stands = (key: string | null) => panel.standing != null && panel.standing.with === key;
+  const standing = panel.standing;
+  const stands = (key: string | null) => standing != null && !standing.ask && standing.with === key;
 
   return [
     ...panel.choices.map((one): BulkRow => ({
@@ -47,7 +49,19 @@ export function bulkRows(panel: RunOutPanelRead): BulkRow[] {
       covers: panel.without.covers,
       stands: stands(null),
     },
+    {
+      kind: 'ask',
+      with: null,
+      name: null,
+      covers: panel.ask.covers,
+      stands: standing?.ask === true,
+    },
   ];
+}
+
+/** While anyone waiting is asked at their table, a Serve confirmation says they stay asked (sc-59426). */
+export function staysAsked(panel: RunOutPanelRead, row: Pick<BulkRow, 'kind'>): boolean {
+  return row.kind !== 'ask' && panel.waiting.some((one) => one.askedAt != null);
 }
 
 function isChanged(guest: RunOutGuest | ChangedGuest): guest is ChangedGuest {

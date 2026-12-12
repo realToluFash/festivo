@@ -38,6 +38,7 @@ const LIVE_BEHIND: readonly MakeLiveState[] = [
   'makeLiveOfferSent',
   'makeLiveOfferNotYet',
   'makeLiveOfferNotSent',
+  'makeLiveOfferStopped',
   'makeLiveOfferNobody',
   'makeLiveOfferRefused',
   'makeLiveOfferForbidden',
@@ -100,6 +101,8 @@ export function phaseOf(state: MakeLiveState | null): Phase | null {
       return { at: 'offer', failed: false };
     case 'makeLiveOfferNotSent':
       return { at: 'offer', failed: true };
+    case 'makeLiveOfferStopped':
+      return { at: 'offer', failed: false };
     case 'makeLiveOfferSending':
       return { at: 'sending' };
     case 'makeLiveOfferNobody':

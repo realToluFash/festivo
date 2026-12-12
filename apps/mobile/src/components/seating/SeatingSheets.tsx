@@ -52,6 +52,7 @@ export function PlaceSheet({
   chair,
   refused,
   readOnly,
+  offline,
   onChair,
   onAct,
   onClose,
@@ -63,7 +64,9 @@ export function PlaceSheet({
   chair: number | null;
   /** Under the chosen chair: why Mark unusable was refused. */
   refused: string | null;
+  /** Without seating.manage: offline alone draws the actions off, in place (sc-5034). */
   readOnly: boolean;
+  offline: boolean;
   onChair: (seat: number | null) => void;
   onAct: (act: ChairAct, seat: number) => void;
   onClose: () => void;
@@ -74,6 +77,7 @@ export function PlaceSheet({
   return (
     <SheetScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle words={name} onClose={onClose} />
+      {offline && <OfflineNote />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {t('seating.tableLine', {
           shape: kindWords(t, row),
@@ -82,7 +86,7 @@ export function PlaceSheet({
           seats: row.seats,
         })}
       </Text>
-      {party != null && (
+      {party != null && !offline && (
         <NoteLine
           words={
             party.companions.length === 0
@@ -137,7 +141,7 @@ export function PlaceSheet({
                 pill == null ? undefined : (
                   <Pill
                     label={t(pill === 'seat' ? 'seating.seatHere' : 'seating.swap')}
-                    kind={pill === 'seat' ? 'primary' : 'secondary'}
+                    kind={readOnly || offline ? 'off' : pill === 'seat' ? 'primary' : 'secondary'}
                     full={false}
                     height={tokens.sizeHitPhonePrimary}
                     grows
@@ -164,6 +168,7 @@ export function PlaceSheet({
                   <TextAction
                     label={t('seating.unseat')}
                     onPress={() => onAct('unseat', seat)}
+                    off={offline}
                     testID="seating.sheet.unseat"
                   />
                 )}
@@ -171,12 +176,14 @@ export function PlaceSheet({
                   <TextAction
                     label={t('seating.moveTo')}
                     onPress={() => onAct('move', seat)}
+                    off={offline}
                     testID="seating.sheet.moveTo"
                   />
                 )}
                 <TextAction
                   label={t(state === 'unusable' ? 'seating.markUsable' : 'seating.markUnusable')}
                   onPress={() => onAct('mark', seat)}
+                  off={offline}
                   testID="seating.sheet.mark"
                 />
               </View>
@@ -194,6 +201,7 @@ export function MoveSheet({
   rows,
   from,
   who,
+  offline,
   onMove,
   onClose,
 }: {
@@ -201,6 +209,7 @@ export function MoveSheet({
   rows: readonly ListRow[];
   from: string;
   who: string;
+  offline: boolean;
   onMove: (to: ListRow) => void;
   onClose: () => void;
 }) {
@@ -210,25 +219,46 @@ export function MoveSheet({
   return (
     <SheetScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle words={t('seating.moveWho', { name: who })} onClose={onClose} />
+      {offline && <OfflineNote />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {targets.length === 0 ? t('seating.roomForNone', { count: 1 }) : t('seating.moveToLine')}
       </Text>
       <RowList
-        items={targets.map((row) => ({
-          key: row.id,
-          inset: TILE_SIDE + tokens.spaceLg,
-          row: (
-            <Row
-              title={placeName(t, row)}
-              line={freeWords(t, plan, row)}
-              lead={<ShapeTile plan={plan} item={row.item} />}
-              opens
-              pad={8}
-              onPress={() => onMove(row)}
-              testID={`seating.move.${row.id}`}
-            />
-          ),
-        }))}
+        items={targets.map((row) => {
+          const name = placeName(t, row);
+          const free = freeWords(t, plan, row);
+
+          return {
+            key: row.id,
+            inset: TILE_SIDE + tokens.spaceLg,
+            row: (
+              <Row
+                title={name}
+                line={offline ? undefined : free}
+                below={
+                  offline ? (
+                    <Text
+                      size={14}
+                      weight="medium"
+                      wholeLines={1.4}
+                      accessible={false}
+                      style={styles.offInk}
+                    >
+                      {free}
+                    </Text>
+                  ) : undefined
+                }
+                lead={<ShapeTile plan={plan} item={row.item} />}
+                opens={!offline}
+                off={offline}
+                pad={8}
+                onPress={() => onMove(row)}
+                accessibilityLabel={`${name}. ${free}`}
+                testID={`seating.move.${row.id}`}
+              />
+            ),
+          };
+        })}
       />
     </SheetScrollView>
   );
@@ -247,17 +277,27 @@ function NoteLine({ words }: { words: string }) {
   );
 }
 
+/** Why what is open over the room is off, under its title or its line (sc-5034). */
+export function OfflineNote() {
+  const { t } = useTranslation();
+
+  return <NoteLine words={t('seating.changesNeedConnection')} />;
+}
+
 /** A choice asked before anything is sent: Seat just them when the party doesn't fit, or Swap with whoever sits there. */
 export function ChoiceSheet({
   title,
   line,
   go,
+  offline = null,
   onGo,
   onCancel,
 }: {
   title: string;
   line: string | null;
   go: string;
+  /** Offline, Seat just stays as an off button; Swap goes, with the reason in its place. */
+  offline?: 'off' | 'gone' | null;
   onGo: () => void;
   onCancel: () => void;
 }) {
@@ -273,7 +313,17 @@ export function ChoiceSheet({
           </Text>
         </ReadOut>
       )}
-      <Pill label={go} onPress={onGo} grows testID="seating.choice.go" />
+      {offline === 'gone' ? (
+        <OfflineNote />
+      ) : (
+        <Pill
+          label={go}
+          kind={offline === 'off' ? 'off' : 'primary'}
+          onPress={onGo}
+          grows
+          testID="seating.choice.go"
+        />
+      )}
       <Pill
         label={t('seating.cancel')}
         kind="secondary"
@@ -289,6 +339,7 @@ const styles = StyleSheet.create({
   whos: { flexDirection: 'row', gap: 4 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  offInk: { color: tokens.colorInkTertiary },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   noteMark: { paddingTop: 2 },
   noteText: { lineHeight: 13.5 * 1.4, color: tokens.colorInk },

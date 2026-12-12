@@ -50,15 +50,18 @@ copies of it.
 a board is not done until it works in the app's design demo (`apps/mobile/src/demo/`,
 `apps/mobile/app/demo/`). That means every phone and tablet frame, its states and its
 interactions, on sample data, sending nothing to the API, built from the app's own
-components and tokens, and passing the app's guard tests. You open its pull request on
+components and tokens, and passing the app's guard tests in CI. You open its pull request on
 `ux/sc-N-<slug>` with `sq ux pr-create`, and merge it with `sq ux merge` once the lead has
-passed it.
+passed it. Do not wait for its checks after opening it: the lead is handed it once they are
+green, sq wakes you if they go red, and you take your next board meanwhile.
 
 **And from 4 Nov (sc-29077)**, in the same step: a desktop web board is not done until it
 works in the web's design demo (`apps/web/src/demo/`). That means every 1280 × 800 frame,
 its states (`?state=`) and its interactions, on sample data, sending nothing to the API,
 built from the web's own components and tokens, and passing the web's guards: 24 px
-targets, no inline `style`, typecheck, tests and the i18n lint. It goes in the same kind of
+targets, no inline `style`, typecheck, tests and the i18n lint. CI runs those suites on the
+pushed head and sq wakes you when one is red: locally, run only the test files you wrote,
+never a whole suite. It goes in the same kind of
 `ux/` pull request, which may change both demos and nothing else. sc-29061 to sc-29064 were
 filed for developers before this and stay theirs; from now on no demo story is filed for a
 desktop web board.

@@ -22,12 +22,12 @@ vi.mock('react-native', () => ({
   findNodeHandle: () => 7,
 }));
 
-const { focusField, moveFocusBack, moveScreenReaderFocus, screenReaderHolds } =
+const { focusField, moveFocusBack, moveKeysBack, moveScreenReaderFocus, screenReaderHolds } =
   await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
-const view = (isConnected: boolean, focus = vi.fn()) =>
-  ({ isConnected, focus }) as unknown as Target;
+const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
+  ({ isConnected, focus, setNativeProps }) as unknown as Target;
 
 describe('a focus move on a view that has gone does nothing (sc-87242)', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -65,6 +65,24 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     moveFocusBack(target);
     expect(native.sendAccessibilityEvent).toHaveBeenCalledExactlyOnceWith(target, 'viewHoverEnter');
     expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it('on android, a view is given preferred focus, since its focus() moves no keys there, and the flag is lifted after (sc-146603)', () => {
+    vi.useFakeTimers();
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveKeysBack(view(true, vi.fn(), setNativeProps));
+    expect(setNativeProps).toHaveBeenCalledExactlyOnceWith({ hasTVPreferredFocus: true });
+    vi.runAllTimers();
+    expect(setNativeProps).toHaveBeenLastCalledWith({ hasTVPreferredFocus: false });
+    vi.useRealTimers();
+  });
+
+  it('on android, a sheet’s opener is not given preferred focus, which would leave it focusable in touch mode', () => {
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveFocusBack(view(true, vi.fn(), setNativeProps));
+    expect(setNativeProps).not.toHaveBeenCalled();
   });
 
   it('on ios, only VoiceOver’s focus moves', () => {

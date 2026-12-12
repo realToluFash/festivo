@@ -148,6 +148,13 @@ function inkWidth(text: string, px: number): number {
   return textWidth(text, px) - BEARINGS * px;
 }
 
+/** sc-158577: two references whose heights overlap keep half the reference size apart, so "1" beside "3" never reads as "13"; one wholly above or below another keeps 1 pt. */
+export function tooNear(box: Box, other: Box, px: number): boolean {
+  const share = box.y0 < other.y1 && other.y0 < box.y1;
+
+  return share && Math.max(other.x0 - box.x1, box.x0 - other.x1) < px / 2;
+}
+
 function refBox(x: number, y: number, text: string, px: number): Box {
   const w = textWidth(text, px) / 2;
   const h = (px * CAP) / 2;
@@ -212,13 +219,33 @@ function outsideIn(plan: Plan, fit: Fit, parts: readonly Part[], inside: readonl
     .map(({ item }) => item);
 }
 
-function onTops(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>, px: number): Ref[] {
+/** sc-149337: on a part's page, a reference on its table's top counts only when it sits wholly inside `within`; a table on a cut is labelled beside it instead. */
+function onTops(
+  plan: Plan,
+  fit: Fit,
+  refs: ReadonlyMap<string, string>,
+  px: number,
+  within: Box | null,
+): Ref[] {
+  const tops: Box[] = [];
+
   return markOrder(plan).flatMap((item) => {
     const text = refs.get(item.id) ?? '';
     const cx = fit.ox + item.x * fit.s;
     const cy = fit.oy + item.y * fit.s;
+    const box = refBox(cx, cy, text, px);
+    const kept =
+      (within == null ||
+        (box.x0 >= within.x0 &&
+          box.x1 <= within.x1 &&
+          box.y0 >= within.y0 &&
+          box.y1 <= within.y1)) &&
+      tops.every((other) => !tooNear(box, other, px));
 
-    return isTable(item) && topHolds(item, fit, text, px)
+    const on = isTable(item) && kept && topHolds(item, fit, text, px);
+
+    if (on) tops.push(box);
+    return on
       ? [
           {
             id: item.id,
@@ -226,7 +253,7 @@ function onTops(plan: Plan, fit: Fit, refs: ReadonlyMap<string, string>, px: num
             x: cx,
             y: cy,
             px,
-            box: refBox(cx, cy, text, px),
+            box,
             inside: true,
             fits: true,
             leader: null,
@@ -254,7 +281,7 @@ export function placeRefs(
     scope == null ? plan : { ...plan, items: plan.items.filter((item) => scope.own.has(item.id)) };
   const px = refSize(mine, fit, refs);
   const room = plan.room!;
-  const inside = onTops(mine, fit, refs, px);
+  const inside = onTops(mine, fit, refs, px, scope?.within ?? null);
   const placed: Ref[] = [];
   const parts = partsOf(plan, fit);
   const taken = new Spatial<Box>();
@@ -270,8 +297,13 @@ export function placeRefs(
     for (const segment of segmentsOf(leader)) lines.add(boxOfSegment(segment, 0), segment);
   };
 
+  const refBoxes = new Spatial<Box>();
+
   for (const solid of furnitureOf(plan, fit)) furniture.add(solidBox(solid), solid);
-  for (const one of inside) taken.add(one.box, one.box);
+  for (const one of inside) {
+    taken.add(one.box, one.box);
+    refBoxes.add(one.box, one.box);
+  }
   for (const one of chips) {
     const box = grown(chipBox(one.x, one.y, one.w, one.h), 1);
 
@@ -293,6 +325,7 @@ export function placeRefs(
       box.y1 <= foot &&
       [...furniture.near(wide)].every((solid) => !hits(wide, solid)) &&
       [...taken.near(wide)].every((one) => !crosses(wide, one)) &&
+      [...refBoxes.near(grown(box, px / 2))].every((one) => !tooNear(box, one, px)) &&
       [...lines.near(wide)].every((segment) => !cuts(segment, wide))
     );
   };
@@ -318,6 +351,7 @@ export function placeRefs(
     if (firstMiss && route == null) break;
     lineRoom.placed.push({ box: one.box, leader: one.leader });
     taken.add(one.box, one.box);
+    refBoxes.add(one.box, one.box);
     addLines(one.leader);
   }
   return [...inside, ...placed];
@@ -537,7 +571,7 @@ export function keyedFit(plan: Plan, size: readonly [number, number], key: Key):
 }
 
 function keptClear(plan: Plan, fit: Fit, marks: ReadonlyMap<string, string>): Box[] {
-  const inside = onTops(plan, fit, marks, refSize(plan, fit, marks));
+  const inside = onTops(plan, fit, marks, refSize(plan, fit, marks), null);
 
   return [
     ...inside.map((ref) => ref.box),

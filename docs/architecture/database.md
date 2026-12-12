@@ -63,17 +63,21 @@ flag, and that is the only query sign-in may use.
 
 **"Is this address already taken" is a different question** and spans every address:
 `EmailAddressRepository::findOneByAddress()`. Registration asks that one, so registering
-with an address that is already somebody else's alternative is refused with the same clean
+with an address that is somebody else's verified alternative is refused with the same clean
 409 rather than reaching the unique constraint. Collapsing the two queries is what would
 turn an alternative into credentials.
 
-**Taken means taken by an account that proved itself.** An address held only by an account
-that never verified any address is released: the new registration deletes that account and
-takes it. Such an account owns nothing, and refusing would let a typo keep somebody else's
-address hostage. Only an account with at least one verified address gets the 409 — for any
-of its addresses, verified or not. Accounts that stay unverified are deleted a week after
-registering by `bin/console app:prune-unverified-accounts` (`--dry-run` counts them), which
-runs daily with the other prunes (see "Pruning spent sessions" in `sessions.md`).
+**Taken means verified by the account that holds it.** An address nobody proved is released
+to whoever registers with it and proves it: refusing would let a typo keep somebody else's
+address hostage. Its holder loses that address alone when it has a verified mobile number or
+another verified email address, and is deleted when it has neither (sc-154617).
+
+**An account nobody can sign in to is deleted a week after it is made**, by `bin/console
+app:prune-unverified-accounts` (`--dry-run` counts them), which runs daily with the other
+prunes (see "Pruning spent sessions" in `sessions.md`). That is an account with no verified
+email address and no verified mobile number. An old door-code account (sc-72), which has
+neither an address nor a number, is kept while one of its sessions is live and goes at the
+next run after.
 
 ### What is enforced, and where
 
@@ -129,7 +133,40 @@ Anything a user can destroy is soft-deleted and recoverable for a defined period
 cannot help with a hard delete — "it's gone" is the entire conversation — and the people
 who need help most are the ones who deleted something an hour before an event.
 
+**Soirely closes an organisation** (Terms 7.4) with `app:close-organisation <id> --agent
+"<name>" --reason "<text>"` on the API server's console (sc-156089). It is the owner's
+deletion from there on, through `OrganisationDeleter`: the same window, restore, purge and
+replay. Only who did it and the email's first line differ. An event Happening now refuses it
+without `--during-event`.
+
 Hard deletion happens on a schedule after the window, or on an explicit erasure request.
+
+A purge takes rows by the foreign keys' cascade, and the files the cascade cannot reach
+through a `PurgedFileRemoverInterface`: the events' cover photos, and the organisation's
+export files (`PurgedExportRemover`). Anything new kept in the object store for an
+organisation or an event needs one.
+
+### What outlives a purge
+
+**Who accepted Soirely's Terms for an organisation** (sc-154600), in `terms_acceptances`:
+the account's id, its name and its primary email address, or its primary phone number in
+E.164 when it has no email address, as they were when taken (`taken_at`); when it accepted,
+and which Terms. It holds ids and no foreign key, so it outlives the account. The purge of
+the organisation writes the organisation's name and the date on it, through
+`PurgedRecordKeeperInterface`, and the first purge six years after that removes it
+(Limitation Act 1980 s. 5). An organisation still in use keeps its record.
+
+No endpoint returns the contact. To answer a person's access request, look for it as it
+was taken: `SELECT * FROM terms_acceptances WHERE email_address = '…'`, or `phone_number`.
+
+### What outlives a restore
+
+A restore from a backup would bring back whatever a host deleted after it was taken. So each
+deleter calls `DeletionRecorder::deleted()`, and each way back calls `putBack()`, before its
+own flush (sc-156088). The row it writes to `unsent_deletions` commits with the change and
+goes once the private bucket holds the entry. `deploy/restore.sh` replays the entries through
+`app:replay-deletions`, one `DeletionReplayerInterface` per kind. `deploy/README.md`,
+**Restoring**, lists what the record covers.
 
 ## Audit
 

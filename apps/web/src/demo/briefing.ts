@@ -1,6 +1,14 @@
 import { type Entry, LONG, type RosterStart, emekaShared, rosterWith, sample } from './roster.ts';
-import { type Change, type Concluded, type Notice, NO_CREDITS, NW } from './notices.ts';
+import {
+  type Change,
+  type Concluded,
+  type Notice,
+  NO_COUNTRY_PRICE,
+  NO_CREDITS,
+  NW,
+} from './notices.ts';
 import type { DemoLink } from './settings.ts';
+import { textCredits } from './smsCredits.ts';
 import { type Delivered, type Trail, NOW_AT, YOU, afterCopy } from './staffLink.ts';
 import { QUIET_ENDS, TW, texting } from './staffText.ts';
 import { STATIONS_EVENT } from './stations.ts';
@@ -26,7 +34,8 @@ export interface Person extends Entry {
 
 export const RULES_MAX = 2000;
 export const RULES_COUNT_FROM = 1800;
-export const SMS_CREDITS = 62;
+/** One text to the staff's UK mobiles, priced as the Roster prices it. */
+export const SMS_CREDITS = textCredits({ parts: 1, country: 'GB' });
 export const WHATSAPP_CREDITS = 31;
 export const BALANCE = 1500;
 
@@ -417,6 +426,8 @@ export interface BriefingStart {
   open: string | null;
   /** Contact details removed after the event: every Link cell says so (sc-75033). */
   erased: boolean;
+  /** sc-156159: Soirely stopped the organisation's messages, so every send here is refused. */
+  messagesStopped: boolean;
 }
 
 /** The reminder card and the S2 lines (sc-4333), on its own states only. */
@@ -465,6 +476,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>)
     notices: null,
     open: null,
     erased: false,
+    messagesStopped: false,
     ...o,
   };
 }
@@ -478,7 +490,7 @@ const HELD = ['amina', 'emeka'];
 const afterShortSend = () => {
   const list = people();
   const due = dueAll(list);
-  const sent = sendTo(list, due, checkOf(due, noMobileFor(list, 'all'), 70));
+  const sent = sendTo(list, due, checkOf(due, noMobileFor(list, 'all'), 15));
 
   return sent.people;
 };
@@ -503,6 +515,7 @@ const REFUSED = 'the carrier refused the number';
 
 function onTheShift(
   id: string,
+  line: number,
   name: string,
   job: string,
   station: string,
@@ -516,7 +529,7 @@ function onTheShift(
     station,
     shift,
     more: [],
-    mobile: `+447946000${String(name.length).padStart(3, '0')}`,
+    mobile: `+447700900${line}`,
     email: null,
     link: 'sent',
     trail: null,
@@ -535,12 +548,12 @@ function onTheShift(
 /** ShiftNotices' sample, one day on Saturday, Oct 17: Kelechi goes by WhatsApp, Yusuf by text, the others briefed by push. */
 export function noticePeople(): Person[] {
   return [
-    onTheShift('dayo', 'Dayo Adeyemi', 'Floor lead', 'Floor', '14:00 to 23:00', {
+    onTheShift('dayo', 801, 'Dayo Adeyemi', 'Floor lead', 'Floor', '14:00 to 23:00', {
       brief: 'read',
       link: 'opened',
       app: true,
     }),
-    onTheShift('grace', 'Grace Okafor', 'Waiter', 'Section A', '15:00 to 23:00', {
+    onTheShift('grace', 802, 'Grace Okafor', 'Waiter', 'Section A', '15:00 to 23:00', {
       brief: 'changed',
       app: true,
       notice: {
@@ -549,24 +562,24 @@ export function noticePeople(): Person[] {
         changes: [{ field: 'start', now: '15:00', was: '17:00' }],
       },
     }),
-    onTheShift('kelechi', 'Kelechi Eze', 'Runner', 'Pass', '16:00 to 23:00', {
+    onTheShift('kelechi', 803, 'Kelechi Eze', 'Runner', 'Pass', '16:00 to 23:00', {
       brief: 'changed',
       channel: 'whatsApp',
       notice: { kind: 'quiet', day: 'Friday', at: '09:00' },
     }),
-    onTheShift('tope', 'Tope Balogun', 'Waiter', 'Section B', '17:00 to 23:00', {
+    onTheShift('tope', 804, 'Tope Balogun', 'Waiter', 'Section B', '17:00 to 23:00', {
       app: true,
       notice: { kind: 'told', on: THU, at: '15:42', by: 'push' },
     }),
-    onTheShift('chidi', 'Chidi Nwankwo', 'Waiter', 'Section B', '17:00 to 23:00', {
+    onTheShift('chidi', 805, 'Chidi Nwankwo', 'Waiter', 'Section B', '17:00 to 23:00', {
       brief: 'none',
       link: 'none',
     }),
-    onTheShift('yusuf', 'Yusuf Bello', 'Bar', 'Bar', '18:00 to 00:00', {
+    onTheShift('yusuf', 806, 'Yusuf Bello', 'Bar', 'Bar', '18:00 to 00:00', {
       brief: 'changed',
       notice: { kind: 'failed', reason: REFUSED },
     }),
-    onTheShift('amina', 'Amina Lawal', 'Waiter', 'Section A', '18:00 to 00:00', {
+    onTheShift('amina', 807, 'Amina Lawal', 'Waiter', 'Section A', '18:00 to 00:00', {
       brief: 'none',
       link: 'none',
       mobile: null,
@@ -937,24 +950,24 @@ const STATES = {
   checkSmsShort: () =>
     start({
       name: 'The check, SMS short, with Add credits',
-      note: 'billing.manage on the web. 70 credits, everyone by SMS: one goes, 2 SMS messages will wait.',
+      note: 'billing.manage on the web. 15 credits, everyone by SMS: one goes, 2 SMS messages will wait.',
       check: 'all',
-      balance: 70,
+      balance: 15,
       people: people().map((one) => (one.id === 'emeka' ? { ...one, channel: 'sms' } : one)),
     }),
   checkWhatsAppShort: () =>
     start({
       name: 'The check, SMS and WhatsApp short, with Add credits',
-      note: '70 credits: one SMS goes; 1 SMS message and 1 WhatsApp message will wait.',
+      note: '15 credits: one SMS goes; 1 SMS message and 1 WhatsApp message will wait.',
       check: 'all',
-      balance: 70,
+      balance: 15,
     }),
   checkShortAsk: () =>
     start({
       name: 'The check, short, with Ask an owner',
       note: 'Without billing.manage.',
       check: 'all',
-      balance: 70,
+      balance: 15,
       billing: false,
     }),
   checkFailed: () =>
@@ -1033,6 +1046,12 @@ const STATES = {
       quiet: true,
       result: { lines: resultLines(0, 1, 0, 1, 2), held: [] },
     }),
+  stopped: () =>
+    start({
+      name: 'The staff briefing: the notice, and Send the briefing refused',
+      note: 'Soirely stopped Ire Events’ messages at 09:20. Press Send the briefing to 3, Send to 2 changed or a row’s Send again: no check, nothing queued, no credits move, and the refusal on the card. Copy link still copies.',
+      messagesStopped: true,
+    }),
   sendFailed: () =>
     start({
       name: 'The send failed outright',
@@ -1106,7 +1125,7 @@ const STATES = {
   noticesCostCredits: () =>
     noticed({
       name: 'Cost: using credits',
-      note: 'Kelechi’s WhatsApp (31 credits) and Yusuf’s text (62). Credits only: texts have nothing included.',
+      note: 'Kelechi’s WhatsApp (31 credits) and Yusuf’s text (9). Credits only: texts have nothing included.',
     }),
   noticesNoCredits: () =>
     noticed({
@@ -1114,18 +1133,24 @@ const STATES = {
       note: 'Yusuf’s row, with Copy link, and Send again as on any changed row.',
       people: reshaped({ yusuf: { notice: { kind: 'failed', reason: NO_CREDITS } } })(),
     }),
+  noticesNoCountryPrice: () =>
+    noticed({
+      name: 'Not delivered: texts cannot be sent to this country',
+      note: 'Yusuf’s number is in a country with no SMS price. His row, with Copy link, and Send again as on any changed row. Nothing was held, so the credits do not move.',
+      people: reshaped({ yusuf: { notice: { kind: 'failed', reason: NO_COUNTRY_PRICE } } })(),
+    }),
   noticesCostShort: () =>
     noticed({
       name: 'Credits short, with Add credits',
-      note: 'billing.manage. 40 credits cover Kelechi’s WhatsApp, not Yusuf’s text. Add credits opens Plan and billing.',
-      balance: 40,
+      note: 'billing.manage. 35 credits cover Kelechi’s WhatsApp, not Yusuf’s text. Add credits opens Plan and billing.',
+      balance: 35,
     }),
   noticesCostShortReadOnly: () =>
     noticed({
       name: 'Credits short, with Ask an owner',
-      note: 'staff.read, 20 credits: neither is covered. Press Ask an owner.',
+      note: 'staff.read, 5 credits: neither is covered. Press Ask an owner.',
       access: 'read',
-      balance: 20,
+      balance: 5,
       billing: false,
     }),
   noticesCostShortAsked: () =>
@@ -1134,7 +1159,7 @@ const STATES = {
         name: 'Ask an owner: sent to the owners',
         note: 'The owners have been sent the link to Plan and billing.',
         access: 'read',
-        balance: 20,
+        balance: 5,
         billing: false,
       },
       { ask: 'sent' },
@@ -1145,7 +1170,7 @@ const STATES = {
         name: 'Ask an owner: sent to the one owner',
         note: 'The owner has been sent the link to Plan and billing.',
         access: 'read',
-        balance: 20,
+        balance: 5,
         billing: false,
       },
       { ask: 'sent', owners: 1 },
@@ -1156,7 +1181,7 @@ const STATES = {
         name: 'Ask an owner: not sent',
         note: 'Not sent. Try again in a moment. Press Ask an owner again.',
         access: 'read',
-        balance: 20,
+        balance: 5,
         billing: false,
       },
       { ask: 'failed' },
@@ -1259,6 +1284,7 @@ export function briefingRosterStart(raw: string | null): RosterStart | null {
         })
       : null,
     briefing: b,
+    messagesStopped: b.messagesStopped,
   });
 }
 
@@ -1362,6 +1388,7 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'resultHeld',
         'resultHeldRefused',
         'sendFailed',
+        'stopped',
       ] as const
     ).map(link),
   },
@@ -1398,7 +1425,13 @@ export const NOTICE_PAGES: readonly { name: string; states: readonly DemoLink[] 
   {
     name: 'The lines under Briefing, and removing someone',
     states: (
-      ['noticesList', 'noticesSeveralShifts', 'noticesNoCredits', 'noticesRemoved'] as const
+      [
+        'noticesList',
+        'noticesSeveralShifts',
+        'noticesNoCredits',
+        'noticesNoCountryPrice',
+        'noticesRemoved',
+      ] as const
     ).map(link),
   },
   {

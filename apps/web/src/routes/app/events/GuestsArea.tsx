@@ -70,6 +70,7 @@ import {
   readerZoneOf,
   GREET_AS_MAXIMUM,
   GROUPS,
+  closedOf,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -113,7 +114,12 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { useMakeLive } from './MakeLive.tsx';
 import { inPlace } from './openInPlace.ts';
-import { sendingInvitations, writingToNotReplied } from './messagesArea.ts';
+import {
+  type LeftOut,
+  remindingGuests,
+  sendingInvitations,
+  writingToNotReplied,
+} from './messagesArea.ts';
 import { ExportDialog } from './GuestExport.tsx';
 import { GroupChips, GroupField, GroupTag, GroupsColumn } from './GuestGroups.tsx';
 import {
@@ -145,6 +151,7 @@ import {
   markQuestion,
   onlyCompanions,
   nothingRemoved,
+  reminderOf,
   removeQuestion,
   shownGuests,
 } from './guestSelect.ts';
@@ -1179,6 +1186,25 @@ export function GuestsArea({
   const sendsInvitations =
     sendsMessages && invites && guests.some((guest) => shownReply(guest) === 'notYetInvited');
 
+  // sc-3981: a reminder is an ordinary message, offered only while New message can send (sc-3942).
+  const reminds = sendsMessages && closedOf({ ...event, phase }, now) == null;
+
+  function remind(ids: readonly string[], left: LeftOut = { replied: 0, notInvited: 0 }): void {
+    const write = remindingGuests(event.id, ids, left);
+    void navigate(write.to, { state: write.state });
+  }
+
+  function pressRemind(): void {
+    if (picked.size > GUESTS_TOGETHER_MOST) return;
+    const reminder = reminderOf(guests, picked);
+
+    if (reminder.chosen.length === 0) {
+      ended({ kind: 'nobody', replied: reminder.replied, notInvited: reminder.notInvited });
+      return;
+    }
+    remind(reminder.chosen, reminder);
+  }
+
   function sendInvitations(guestId: string | null): void {
     const send = sendingInvitations(event.id, guestId);
     void navigate(send.to, { state: send.state });
@@ -1440,6 +1466,7 @@ export function GuestsArea({
                                 count={picked.size}
                                 companions={companionsPicked}
                                 onMark={invites && notLiveAt !== tag ? pressMark : null}
+                                onRemind={reminds ? pressRemind : null}
                                 onAdd={pressAdd}
                                 onAssign={seats && seatPlan != null ? pressAssign : null}
                                 onRemove={pressRemove}
@@ -1589,6 +1616,7 @@ export function GuestsArea({
                                 }
                           }
                           onSendInvitation={sendsMessages ? () => sendInvitations(open) : null}
+                          onSendReminder={reminds ? () => remind([open]) : null}
                           onCopy={() => api.guestLink(event.id, open).catch(phaseRefused)}
                           onLink={() => api.guestLink(event.id, open)}
                           onMark={(how) => api.markInvited(event.id, open, how).catch(phaseRefused)}

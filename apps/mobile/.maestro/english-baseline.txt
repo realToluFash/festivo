@@ -126,9 +126,6 @@ sc32803-needs-app
 sc32803-needs-app-upright
 sc34107-going-demo-phone
 sc34107-going-phone
-sc36347-cancel
-sc36347-save-berry
-sc36347-save-garden
 sc37693-b-approve
 sc37693-b-owner
 sc37693-b-remove

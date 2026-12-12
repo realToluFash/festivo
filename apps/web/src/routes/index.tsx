@@ -25,6 +25,7 @@ import {
   EventStations,
   EventHoursWorked,
   EventService,
+  EventHowServiceWent,
   EventKitchenSheet,
   EventMessages,
   EventMenuPicks,
@@ -75,6 +76,7 @@ import { CompleteProfile } from './public/CompleteProfile.tsx';
 import { ForgotPassword } from './public/ForgotPassword.tsx';
 import { Home } from './public/Home.tsx';
 import { Join } from './public/Join.tsx';
+import { Legal } from './public/Legal.tsx';
 import { LostTwoFactor } from './public/LostTwoFactor.tsx';
 import { NotFound } from './public/NotFound.tsx';
 import { OAuthCallback } from './public/OAuthCallback.tsx';
@@ -112,6 +114,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/messages', element: <EventMessages /> },
   { path: 'events/:eventId/messages/automatic', element: <EventMessages /> },
   { path: 'events/:eventId/service', element: <EventService /> },
+  { path: 'events/:eventId/how-service-went', element: <EventHowServiceWent /> },
   { path: 'events/:eventId/budget/*', element: <EventBudget /> },
   { path: 'events/:eventId/:area', element: <EventAreaPage /> },
   { path: 'due/:reminderId', element: <DueNowPage /> },
@@ -193,6 +196,8 @@ export const routes = [
       { path: '/complete-profile', element: <CompleteProfile /> },
       { path: '/status', element: <Status /> },
       { path: '/pricing', element: <Pricing /> },
+      { path: '/terms', element: <Legal doc="terms" /> },
+      { path: '/privacy', element: <Legal doc="privacy" /> },
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },

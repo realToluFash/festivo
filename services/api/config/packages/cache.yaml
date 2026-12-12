@@ -48,6 +48,12 @@ framework:
                 adapter: cache.adapter.redis
                 provider: Redis
                 default_lifetime: 3600
+            # When Twilio's price list last failed for a country, so the requests
+            # and the worker all pause before reading it again (sc-148721).
+            cache.sms_price_failures:
+                adapter: cache.adapter.redis
+                provider: Redis
+                default_lifetime: 60
 
 when@test:
     framework:
@@ -83,4 +89,7 @@ when@test:
                 # test's requests, as it does in Redis between containers.
                 cache.tax_previews:
                     adapter: cache.adapter.filesystem
+                    provider: ~
+                cache.sms_price_failures:
+                    adapter: cache.adapter.array
                     provider: ~

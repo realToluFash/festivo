@@ -1,4 +1,4 @@
-import { eventDayOf, wallOfZoned } from './runOfShow.ts';
+import { eventDayOf, trackKeyOf, wallOfZoned } from './runOfShow.ts';
 
 /** One schedule item as the run view reads it: every time RFC 3339 in the event zone's offset, as the API writes it, so a length is added to real time across a change of clocks. */
 export interface RunTimesItem {
@@ -176,7 +176,7 @@ export function runTracks<I extends RunTimesItem & { place: string | null }>(
 
   for (const item of inPlannedOrder(items)) {
     const day = eventDayOf(wallOfZoned(item.planned));
-    const key = `${day}\u0000${item.place ?? ''}`;
+    const key = trackKeyOf(wallOfZoned(item.planned), item.place);
     const track = tracks.get(key) ?? { day, place: item.place, items: [] };
 
     track.items.push(item);

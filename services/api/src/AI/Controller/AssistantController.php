@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AI\Controller;
 
 use App\AI\Availability;
+use App\AI\ContextAssistant;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantSwitchedOff;
@@ -15,6 +16,7 @@ use App\AI\Interfaces\AssistantSwitchInterface;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Attempted;
 use App\AI\Model\Tokens;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
@@ -58,12 +60,16 @@ final class AssistantController
     /** @var list<string> */
     private const FORBIDDEN = ['system', 'systemPrompt', 'system_prompt', 'instructions'];
 
+    /** Room past a turn's worst case for reading its resources and recording it, so PHP's limit never ends a turn the fallback is answering (sc-3987). */
+    private const int TIME_LIMIT_MARGIN = 20;
+
     /** An area names what is on its screen: an event and, from sc-3984, its guests, tables, messages or budget. Twenty is several times that, and each resource here is a fixed set of fields (sc-78). */
     private const MAX_RESOURCES = 20;
     private const MAX_MESSAGES = 200;
 
     public function __construct(
         private readonly AssistantInterface $assistant,
+        private readonly ContextAssistant $contextAssistant,
         private readonly Availability $availability,
         private readonly SystemPrompt $systemPrompt,
         private readonly InteractionRecorder $interactions,
@@ -121,13 +127,16 @@ final class AssistantController
         }
 
         [$ask, $lookedAt, $references, $readable] = $this->ask($request, $organisationId, $eventId);
+        $this->allowWorstCase($ask);
         $prompt = $this->systemPrompt->build($ask);
+        $attempted = $this->contextAssistant->answer($ask);
 
         try {
-            $answer = $this->assistant->chat($ask);
+            $answer = $attempted->answer();
         } catch (AssistantSwitchedOff $e) {
             throw $this->recordAndRethrow(
                 $ask,
+                $attempted,
                 $prompt,
                 InteractionRecorder::UNAVAILABLE,
                 new ApiException(ErrorCode::AssistantUnavailable, 'The assistant is not available.', [], $e),
@@ -135,13 +144,15 @@ final class AssistantController
         } catch (AssistantUnavailable $e) {
             throw $this->recordAndRethrow(
                 $ask,
+                $attempted,
                 $prompt,
                 InteractionRecorder::UNAVAILABLE,
-                new ApiException(ErrorCode::AssistantBusy, 'The assistant is busy. Please try again.', [], $e),
+                new ApiException(ErrorCode::AssistantBusy, 'The assistant is busy. Please try again.', [], $e, null === $e->retryAfter ? [] : ['Retry-After' => $e->retryAfter]),
             );
         } catch (AssistantRefused $e) {
             throw $this->recordAndRethrow(
                 $ask,
+                $attempted,
                 $prompt,
                 InteractionRecorder::REFUSED,
                 new ApiException(ErrorCode::AssistantRefused, 'assistant.refused', [], $e),
@@ -152,6 +163,7 @@ final class AssistantController
 
             throw $this->recordAndRethrow(
                 $ask,
+                $attempted,
                 $prompt,
                 InteractionRecorder::FAILED,
                 new ApiException(ErrorCode::InternalError, 'The assistant could not answer.', [], $e),
@@ -159,7 +171,7 @@ final class AssistantController
             );
         }
 
-        $interaction = $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
+        $interaction = $this->interactions->record($ask, $this->user(), $this->assistant, $attempted, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
         $this->entityManager->flush();
 
         return new JsonResponse([
@@ -255,6 +267,7 @@ final class AssistantController
             'tools' => Type\optional(Type\mixed()),
             'resources' => Type\optional(Type\vec(Type\string())),
             'resourceContext' => Type\optional(Type\mixed()),
+            'model' => Type\optional(Type\mixed()),
             'sessionId' => Type\optional(Type\nullable(Type\string())),
         ], allowUnknownFields: true));
 
@@ -262,6 +275,10 @@ final class AssistantController
             if (\array_key_exists($key, $body)) {
                 throw new ApiException(ErrorCode::BadRequest, 'assistant.system_prompt_forbidden', parameters: ['{field}' => $key]);
             }
+        }
+
+        if (\array_key_exists('model', $body)) {
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.model_forbidden');
         }
 
         if (\array_key_exists('resourceContext', $body)) {
@@ -383,12 +400,23 @@ final class AssistantController
     /**
      * @param array{cacheable: list<string>, perRequest: list<string>} $prompt
      */
-    private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e, Tokens $spent = new Tokens()): ApiException
+    private function recordAndRethrow(Ask $ask, Attempted $attempted, array $prompt, string $outcome, ApiException $e, Tokens $spent = new Tokens()): ApiException
     {
-        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome, spent: $spent);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $attempted, $prompt, $outcome, spent: $spent);
         $this->entityManager->flush();
 
         return $e;
+    }
+
+    /** Only this request's limit rises: every other request keeps PHP's 30 s, and an unlimited one (the console, the suite) stays unlimited. */
+    private function allowWorstCase(Ask $ask): void
+    {
+        $limit = (int) \ini_get('max_execution_time');
+        $needed = $ask->context->worstCaseSeconds() + self::TIME_LIMIT_MARGIN;
+
+        if (0 !== $limit && $limit < $needed) {
+            \set_time_limit($needed);
+        }
     }
 
     private function user(): User

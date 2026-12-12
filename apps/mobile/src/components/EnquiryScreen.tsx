@@ -22,7 +22,15 @@ import {
   readerZoneOf,
 } from '@soirely/domain';
 import { type Href, Redirect, router } from 'expo-router';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -69,6 +77,7 @@ import { Fact, PagePart, StatusLine, StatusShape } from './EnquiryParts.tsx';
 import { EnquiryFormScreen } from './EnquiryFormScreen.tsx';
 import { EventsFailed } from './Events.tsx';
 import { Choices, NoteBox, SelectBox } from './EventEdits.tsx';
+import { EventNotice } from './EventNotice.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { OverFrame } from './FrameOverlay.tsx';
 import { SheetBody, SheetLayer } from './FormLayers.tsx';
@@ -76,6 +85,7 @@ import { Glyph } from './Glyph.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
 import { LIST_EDGES, LIST_GAP } from './listFrame.ts';
 import { Notice } from './Notice.tsx';
+import { SETTLED_MS, ScreenScroll } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Pair, Pill } from './SettingsParts.tsx';
 import { LoadingBlock, PageToast, TextAction } from './Summary.tsx';
@@ -187,7 +197,7 @@ export function EnquiryScreen({
         <LoadingBlock words={t('pending.loading')} />
       );
 
-    const alone = kind === 'phone' && (load.kind === 'failed' || load.kind === 'notFound');
+    const alone = load.kind === 'failed' || load.kind === 'notFound';
 
     return (
       <AppFrame
@@ -235,6 +245,20 @@ export function EnquiryScreen({
       kind={kind}
     />
   );
+}
+
+function NotOpenNotice({ titleRef }: { titleRef: RefObject<TextHandle | null> }) {
+  const { t } = useTranslation();
+  const scroll = useContext(ScreenScroll);
+
+  useEffect(() => {
+    scroll?.ref.current?.scrollTo({ y: 0, animated: true });
+    const focus = setTimeout(() => moveScreenReaderFocus(titleRef.current), SETTLED_MS);
+
+    return () => clearTimeout(focus);
+  }, [scroll, titleRef]);
+
+  return <EventNotice tone="broken" words={t('enquiries.consultations.notOpen')} />;
 }
 
 function EnquiryLoaded({
@@ -492,14 +516,7 @@ function EnquiryLoaded({
           </Text>
         </View>
       )}
-      {notOpen && (
-        <Notice
-          tone="broken"
-          mark={tokens.marks.broken.glyph}
-          body={t('enquiries.consultations.notOpen')}
-          announce
-        />
-      )}
+      {notOpen && <NotOpenNotice titleRef={titleRef} />}
       {enquiry.readsAsLeader && <LeaderReadsNotice enquiry={enquiry} />}
       {enquiry.erasesOn != null && (
         <WarningNote
@@ -615,6 +632,7 @@ function EnquiryLoaded({
       </PagePart>
 
       <ConsultationsPart
+        wide={wide}
         enquiry={enquiry}
         arrived={arrived?.id ?? null}
         onBook={() => {

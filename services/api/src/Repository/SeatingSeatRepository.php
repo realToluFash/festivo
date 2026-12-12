@@ -42,4 +42,16 @@ final class SeatingSeatRepository extends ServiceEntityRepository implements Eve
     {
         return $this->findBy(['plan' => $plan], ['id' => 'ASC']);
     }
+
+    /** @return list<SeatingSeat> those in a section, in the order they were added */
+    public function findInSections(SeatingPlan $plan): array
+    {
+        return $this->createQueryBuilder('s')
+            ->andWhere('s.plan = :plan')
+            ->andWhere('s.section IS NOT NULL')
+            ->setParameter('plan', $plan)
+            ->orderBy('s.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
 }

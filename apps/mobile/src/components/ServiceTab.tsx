@@ -19,7 +19,16 @@ import {
   stillToFire,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  createRef,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -39,7 +48,7 @@ import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 import { BodyTitle } from './Title.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -108,6 +117,7 @@ export function ServiceTab({
   back,
   onGoToTable,
   onTeam,
+  barRef,
 }: {
   eventId: string;
   event: string;
@@ -117,6 +127,8 @@ export function ServiceTab({
   /** An alert's Go to table on the phone, which opens that table on Floor (sc-34107). */
   onGoToTable: (table: string) => void;
   onTeam?: ((place: string) => void) | undefined;
+  /** The service tab bar's first tab, where Tab leaves Plan for (sc-146603). */
+  barRef?: RefObject<ViewInstance | null> | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, freshness, happening, answered, retry } = useServiceRoom(eventId);
@@ -152,6 +164,7 @@ export function ServiceTab({
       reread={retry}
       onGoToTable={onGoToTable}
       onTeam={onTeam}
+      barRef={barRef}
     />
   );
 }
@@ -192,6 +205,7 @@ function Room({
   reread,
   onGoToTable,
   onTeam,
+  barRef,
 }: {
   eventId: string;
   event: string;
@@ -204,6 +218,7 @@ function Room({
   reread: () => void;
   onGoToTable: (table: string) => void;
   onTeam?: ((place: string) => void) | undefined;
+  barRef: RefObject<ViewInstance | null> | undefined;
 }) {
   const { t, word, language } = useWords();
   const kind = useLayout().kind;
@@ -225,6 +240,11 @@ function Room({
   const nextRef = useRef<ViewInstance | null>(null);
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
+  const thresholdsRef = useRef<ViewInstance | null>(null);
+  const promptLaterRef = useRef<ViewInstance | null>(null);
+  const promptGoRef = useRef<ViewInstance | null>(null);
+  const suggestLaterRef = useRef<ViewInstance | null>(null);
+  const suggestGoRef = useRef<ViewInstance | null>(null);
   const titleRef = useRef<ViewInstance | null>(null);
   const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
@@ -232,6 +252,22 @@ function Room({
   const controls = roomControls(room, manage, happening);
   const cues = shownCues(room, { manage, online, now });
   const stepsShown = thresholdsOpen && controls.fire && steppableCourses(room).length > 0;
+  const stepIds = steppableCourses(room)
+    .map((one) => one.id)
+    .join(' ');
+  const stepRefs = useMemo(
+    () =>
+      new Map(
+        stepIds
+          .split(' ')
+          .filter((id) => id !== '')
+          .flatMap((id) => [
+            [`${id}.down`, createRef<ViewInstance>()] as const,
+            [`${id}.up`, createRef<ViewInstance>()] as const,
+          ]),
+      ),
+    [stepIds],
+  );
 
   useReadOut(say?.words ?? null, { answer: say?.n ?? 0 });
 
@@ -395,6 +431,8 @@ function Room({
           nextRef={nextRef}
           endRef={endRef}
           startRef={startRef}
+          thresholdsRef={thresholdsRef}
+          stepRefs={stepRefs}
           wide={wide}
           onThresholds={() => setThresholdsOpen((open) => !open)}
           onStart={() => {
@@ -459,6 +497,8 @@ function Room({
             );
           }}
           onGo={() => openFire(cues.prompt?.course.id)}
+          laterRef={promptLaterRef}
+          goRef={promptGoRef}
           id="prompt"
         />
       )}
@@ -489,6 +529,8 @@ function Room({
             );
           }}
           onGo={() => openFire(cues.suggestion?.course.id)}
+          laterRef={suggestLaterRef}
+          goRef={suggestGoRef}
           id="suggest"
         />
       )}
@@ -515,7 +557,20 @@ function Room({
           phase={room.phase}
           shape={shape}
           top={top}
-          backRef={backRef}
+          topRefs={[
+            backRef,
+            startRef,
+            fireRef,
+            nextRef,
+            endRef,
+            thresholdsRef,
+            ...stepRefs.values(),
+            promptLaterRef,
+            promptGoRef,
+            suggestLaterRef,
+            suggestGoRef,
+          ]}
+          barRef={barRef}
           contentStyle={contentStyle}
           onTeam={onTeam}
         />
@@ -641,6 +696,8 @@ function Bar({
   nextRef,
   endRef,
   startRef,
+  thresholdsRef,
+  stepRefs,
   wide,
   onThresholds,
   onStart,
@@ -659,6 +716,8 @@ function Bar({
   nextRef: RefObject<ViewInstance | null>;
   endRef: RefObject<ViewInstance | null>;
   startRef: RefObject<ViewInstance | null>;
+  thresholdsRef: RefObject<ViewInstance | null>;
+  stepRefs: ReadonlyMap<string, RefObject<ViewInstance | null>>;
   wide: boolean;
   onThresholds: () => void;
   onStart: () => void;
@@ -758,6 +817,7 @@ function Bar({
         <View style={styles.thresholds}>
           <View style={styles.start}>
             <QuietButton
+              ref={thresholdsRef}
               label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
               accessibilityLabel={t('service.run.thresholds')}
               onPress={onThresholds}
@@ -784,6 +844,7 @@ function Bar({
                     </Text>
                   </View>
                   <Pressable
+                    ref={stepRefs.get(`${one.id}.down`)}
                     onPress={() => v > SUGGEST_AT_MIN && onStep(one.id, steppedSuggestAt(v, -1))}
                     accessibilityRole="button"
                     accessibilityLabel={t('service.run.thresholdLower', { course: word(one.name) })}
@@ -804,6 +865,7 @@ function Bar({
                     {value}
                   </Text>
                   <Pressable
+                    ref={stepRefs.get(`${one.id}.up`)}
                     onPress={() => v < SUGGEST_AT_MAX && onStep(one.id, steppedSuggestAt(v, 1))}
                     accessibilityRole="button"
                     accessibilityLabel={t('service.run.thresholdRaise', { course: word(one.name) })}
@@ -842,6 +904,8 @@ function Cue({
   go,
   onLater,
   onGo,
+  laterRef,
+  goRef,
   id,
 }: {
   title: string;
@@ -850,6 +914,8 @@ function Cue({
   go: string;
   onLater: () => void;
   onGo: () => void;
+  laterRef: RefObject<ViewInstance | null>;
+  goRef: RefObject<ViewInstance | null>;
   id: string;
 }) {
   return (
@@ -864,8 +930,14 @@ function Cue({
         {why}
       </Text>
       <View style={styles.cueActions}>
-        <SecondaryButton label={later} link onPress={onLater} testID={`service.${id}.later`} />
-        <PrimaryButton label={go} onPress={onGo} testID={`service.${id}.go`} />
+        <SecondaryButton
+          ref={laterRef}
+          label={later}
+          link
+          onPress={onLater}
+          testID={`service.${id}.later`}
+        />
+        <PrimaryButton ref={goRef} label={go} onPress={onGo} testID={`service.${id}.go`} />
       </View>
     </View>
   );
@@ -957,6 +1029,7 @@ function FireChoice({
   t: TFunction;
   word: (name: string) => string;
 }) {
+  const phone = useLayout().kind === 'phone';
   const name = courseOf(room, firing.course)?.name ?? '';
   const current = room.course?.name ?? '';
   const relation = courseRelation(room, firing.course);
@@ -1020,7 +1093,7 @@ function FireChoice({
     <SheetScrollView
       holdsHeading
       style={styles.sheetScroll}
-      contentContainerStyle={styles.sheet}
+      contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
       bounces={false}
       testID="service.sheet.scroll"
     >
@@ -1318,7 +1391,8 @@ const styles = StyleSheet.create({
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   sheetScroll: { flexShrink: 1 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',

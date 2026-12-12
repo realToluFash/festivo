@@ -382,6 +382,7 @@ final readonly class FloorPlanPaper
             if (null === $one) {
                 $acrossOf = static fn (float $w): float => $w * self::PT_MM - 2 * self::SIDE_PT * self::PT_MM;
                 $heads = $widest();
+                $partNameIn = fn (string $language): Closure => fn (string $letter): string => $this->word('part_name', $language, ['letter' => $letter]);
                 $wordings = [];
                 $topsAt = [];
                 $undersAt = [];
@@ -394,7 +395,7 @@ final readonly class FloorPlanPaper
                     $itemsThere = $language === $locale ? $inOrder : $inOrderIn($language);
                     $wordRefs = $language === $locale ? $refs : ItemReferences::of($itemsThere, $language);
                     $namedThere = $namedIn($language);
-                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $marksOf($namedThere)(1.0));
+                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $partNameIn($language), $marksOf($namedThere)(1.0));
                     $scaleWides[] = 6 + InstrumentSans::width($this->word('scale', $language), self::LEGEND_TYPE_PT) * PlanKey::BOLD;
                     $partHeads = Vec\map(Vec\range(0, 8), fn (int $at): string => $this->word('part_head', $language, ['document' => $head->title, 'part' => $this->word('part_name', $language, ['letter' => PartedSheet::letter($at)])]));
                     $topsAt[] = static fn (float $w): float => Math\maxva(0.0, ...Vec\map($partHeads, static fn (string $heading): float => self::headTop($heading, $head->line, $head->made, $acrossOf($w))));
@@ -415,7 +416,6 @@ final readonly class FloorPlanPaper
                     $plan->getLengthCm(),
                     self::most(...$topsAt),
                     self::most(...$undersAt),
-                    fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                     Dict\from_entries(Vec\map($tables, static fn (SeatingTable $table): array => [$table->getId()->toRfc4122(), self::spacesOf($table)])),
                     static fn (float $s): float => self::SCALE_CM * $s + Math\maxva(0.0, ...$scaleWides),
                     $deadline,
@@ -571,8 +571,11 @@ final readonly class FloorPlanPaper
         $fadedMarks = [] === $faded ? '' : self::featureMarks($faded, $roomW * $fit->s, $roomL * $fit->s);
         $walled = '<div class="room" style="left: ' . self::mm(($fit->ox - $edge->x0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; top: ' . self::mm(($fit->oy - $edge->y0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; ' . $size . '">' . $marks . '<div class="grey">' . $fadedMarks . $grey . '</div></div>';
         $clip = '<div class="clip" style="left: ' . self::pt($edge->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($edge->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($edge->x1 - $edge->x0) . 'pt; height: ' . self::pt($edge->y1 - $edge->y0) . 'pt;">' . $walled . '</div>';
-        $own = Str\join(Vec\map($page->own, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), '');
-        $bare = '<div class="room bare" style="left: ' . self::mm(($fit->ox - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - self::HEAD_PT) / self::PT) . 'mm; ' . $size . '">' . $own . self::refLines($page->refs, $fit) . self::refs($page->refs, $fit) . '</div>';
+        $reach = $page->reach;
+        $own = '<div class="clip" style="left: ' . self::pt($reach->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($reach->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($reach->x1 - $reach->x0) . 'pt; height: ' . self::pt($reach->y1 - $reach->y0) . 'pt;">'
+            . '<div class="room bare" style="left: ' . self::mm(($fit->ox - $reach->x0) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - $reach->y0) / self::PT) . 'mm; ' . $size . '">'
+            . Str\join(Vec\map($page->own, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), '') . '</div></div>';
+        $bare = '<div class="room bare" style="left: ' . self::mm(($fit->ox - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - self::HEAD_PT) / self::PT) . 'mm; ' . $size . '">' . self::refLines($page->refs, $fit) . self::refs($page->refs, $fit) . '</div>';
 
         $shapes = '';
         foreach ($page->matches as $match) {
@@ -597,7 +600,7 @@ final readonly class FloorPlanPaper
             . self::drawnChips($page->chips);
         $bar = '<p class="scale" style="left: ' . self::mm(($page->frame->x0 - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($page->frame->y1 - self::HEAD_PT) / self::PT + 14 * self::PT_MM) . 'mm;"><i style="width: ' . self::mm(self::SCALE_CM * $mm) . 'mm"></i>' . self::text($this->word('scale', $locale)) . '</p>';
 
-        return $clip . $bare . self::pageLayer($page->w, $page->h - 20, $shapes) . $bar;
+        return $clip . $own . $bare . self::pageLayer($page->w, $page->h - 20, $shapes) . $bar;
     }
 
     /**
@@ -1199,9 +1202,9 @@ final readonly class FloorPlanPaper
     /** A neighbour's items, as the demo's aria-hidden grey: each svg drawn as a background, which the render service draws as an artifact. An svg it tags as a Figure inside the grey's opacity group never reaches the structure tree, and fails PDF/UA. */
     private static function unread(string $html): string
     {
-        $svgs = Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%;"></span>');
+        $svgs = Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%; background-repeat: no-repeat;"></span>');
 
-        return Regex\replace_with($svgs, '~<img class="outline" alt="[^"]*" style="([^"]*)" src="data:image/svg\+xml,([^"]*)">~', static fn (array $img): string => '<span class="outline" style="' . $img[1] . " background-image: url('data:image/svg+xml," . $img[2] . "'); background-size: 100% 100%;\"></span>");
+        return Regex\replace_with($svgs, '~<img class="outline" alt="[^"]*" style="([^"]*)" src="data:image/svg\+xml,([^"]*)">~', static fn (array $img): string => '<span class="outline" style="' . $img[1] . " background-image: url('data:image/svg+xml," . $img[2] . "'); background-size: 100% 100%; background-repeat: no-repeat;\"></span>");
     }
 
     private static function drawn(string ...$svgs): string

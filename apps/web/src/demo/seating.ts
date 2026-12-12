@@ -5,6 +5,7 @@ import type { DemoLink } from './settings.ts';
 import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
 import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
+import { LAYOUT_GROUP, LAYOUT_KEYS, LAYOUT_STATES } from './seatingLayoutStates.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
 export { countryName } from './taxInvoices.ts';
@@ -2082,7 +2083,11 @@ export const SEATING_STATES = [
   },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
-  { key: 'printA4', name: 'Print, an organisation in Nigeria: A4', group: 'Print and paper' },
+  {
+    key: 'printA4',
+    name: 'Print, an organisation in the United Kingdom: A4',
+    group: 'Print and paper',
+  },
   {
     key: 'printLetter',
     name: 'Print, an organisation in the United States: US Letter',
@@ -2258,6 +2263,11 @@ export const SEATING_STATES = [
     group: PRINT_PARTS,
   },
   {
+    key: 'partsOnCut',
+    name: 'The 200 tables with Table 201 on the A|B cut and Table 202 on the B|D cut: references inside their part, items cut off at the strip (sc-149337)',
+    group: PRINT_PARTS,
+  },
+  {
     key: 'partsRefused',
     name: 'Tables 1.6 m apart: refused even on 9 parts',
     group: PRINT_PARTS,
@@ -2390,12 +2400,12 @@ export const SEATING_STATES = [
   },
   {
     key: 'paperCardHangul',
-    name: 'Paper: a table card, 30 Korean characters, A4, shrunk to 64 pt (sc-134110)',
+    name: 'Paper: a table card, 30 Korean characters, A4, whole at 72 pt (sc-134110)',
     group: 'Print and paper',
   },
   {
     key: 'paperCardHangulLetter',
-    name: 'Paper: a table card, 30 Korean characters, US Letter, shrunk to 64 pt (sc-134110)',
+    name: 'Paper: a table card, 30 Korean characters, US Letter, whole at 72 pt (sc-134110)',
     group: 'Print and paper',
   },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
@@ -2424,6 +2434,7 @@ export const SEATING_STATES = [
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
   ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
+  ...LAYOUT_KEYS.map((key) => ({ key, name: LAYOUT_STATES[key], group: LAYOUT_GROUP })),
   { key: 'shareNotShared', name: SHARE_STATES.shareNotShared.name, group: SHARE_GROUP },
   { key: 'shareAllSeated', name: SHARE_STATES.shareAllSeated.name, group: SHARE_GROUP },
   { key: 'shareBySet', name: SHARE_STATES.shareBySet.name, group: SHARE_GROUP },

@@ -50,12 +50,12 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     const number = within(card()).getByLabelText('Mobile number');
     await focused(() => number);
 
-    type('Mobile number', '0803 555 0142');
+    type('Mobile number', '07700 900142');
     fireEvent.click(button('Send code'));
     const code = await within(card()).findByLabelText('Code from WhatsApp', {}, ANSWERED);
     await focused(() => code);
     expect(
-      within(card()).getAllByText('We sent a code by WhatsApp to +234 •••• 0142.'),
+      within(card()).getAllByText('We sent a code by WhatsApp to +44 •••• 0142.'),
     ).not.toHaveLength(0);
 
     type('Code from WhatsApp', SAMPLE.code);
@@ -75,10 +75,12 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     fireEvent.click(button('Send code'));
     expect(within(card()).getByText('Enter your mobile number.')).toBeDefined();
 
-    type('Mobile number', '0803 555');
+    type('Mobile number', '07700 9');
     fireEvent.click(button('Send code'));
     expect(
-      within(card()).getByText('That number looks too short for Nigeria. Check it and try again.'),
+      within(card()).getByText(
+        'That number looks too short for United Kingdom. Check it and try again.',
+      ),
     ).toBeDefined();
     expect(card().querySelector('.demo-field-wrong')).toBeNull();
     expect(within(card()).getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe(
@@ -104,21 +106,55 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     await open('change', 'Change number');
 
     answer('credits');
-    type('Mobile number', '0809 123 0677');
+    type('Mobile number', '07700 900677');
     fireEvent.click(button('Send code'));
     await within(card()).findByText(
-      'Your texts can’t move to this number. They stay on +234 •••• 0142.',
+      'Your texts can’t move to this number. They stay on +44 •••• 0142.',
       { selector: '.tm-refusal p' },
       ANSWERED,
     );
-    const keep = button('Keep +234\u00a0••••\u00a00142');
+    const keep = button('Keep +44\u00a0••••\u00a00142');
     await focused(() => keep);
 
     fireEvent.click(keep);
     expect(within(card()).getByRole('heading', { name: 'Texts on' })).toBeDefined();
     expect(
-      within(card()).getByText('We’ll text +234 •••• 0142 about 10 minutes before each cue.'),
+      within(card()).getByText('We’ll text +44 •••• 0142 about 10 minutes before each cue.'),
     ).toBeDefined();
+  });
+
+  it('4e: a number in a country with no SMS price is refused in its own words, never the credits ones', async () => {
+    await open('entering', 'Text me 10 minutes before I’m on');
+
+    answer('country');
+    type('Mobile number', '07700 900142');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByText(
+      'Texts cannot be sent to this country. Keep this screen open.',
+      {},
+      ANSWERED,
+    );
+    expect(
+      within(card()).queryByText('Texts can’t be sent tonight. Keep this screen open.'),
+    ).toBeNull();
+    expect(within(card()).queryByLabelText('Code from WhatsApp')).toBeNull();
+    await focused(() => within(card()).getByLabelText('Mobile number'));
+  });
+
+  it('7d: a change to a country with no SMS price says so, never that the texts cannot move', async () => {
+    await open('change', 'Change number');
+
+    answer('country');
+    type('Mobile number', '07700 900677');
+    fireEvent.click(button('Send code'));
+    await within(card()).findByText(
+      'Texts cannot be sent to this country. Keep this screen open.',
+      {},
+      ANSWERED,
+    );
+    expect(within(card()).queryByText(/can’t move to this number/)).toBeNull();
+    expect(button('Keep +44 •••• 0142')).toBeDefined();
+    await focused(() => within(card()).getByLabelText('Mobile number'));
   });
 
   it('takes the no-answer line off the code step once anything is typed', async () => {

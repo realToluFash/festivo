@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View, type ViewProps } from 'react-native';
 
 import { PICK_FOCUS_STALE_MS, pickFocusBackMs } from '../kit/focusBack.ts';
@@ -249,6 +249,14 @@ export function useReadOut(
   }, [aloud, words, afterTyping, typing, interrupts, answer, afterKeysDown, last]);
 
   useEffect(() => () => unsaid.current?.(), []);
+}
+
+/** Says each line it is given, even one in the same words as the last. */
+export function useAnnounce(): (words: string) => void {
+  const [said, setSaid] = useState<{ words: string } | null>(null);
+  useReadOut(said?.words ?? null, { answer: said });
+
+  return useCallback((words: string) => setSaid({ words }), []);
 }
 
 /** A message read out as it appears; `words` are what it says, without its mark or its actions. With nothing to show it takes no room, not even a gap in its column (sc-21232). */

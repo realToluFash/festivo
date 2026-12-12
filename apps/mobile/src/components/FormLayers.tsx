@@ -1,12 +1,24 @@
-import { type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DIALOG_WIDTH, LAYER_WIDTH, layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
 import { Glyph } from './Glyph.tsx';
+import { useKeysCover } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
+import { useWindowOrigin } from './Screen.tsx';
 import { useShellLayout } from './settingsShell.ts';
+import { useSystemBack } from './useSystemBack.ts';
 import { TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
@@ -26,7 +38,7 @@ export function Legend({ text, line }: { text: string; line?: string | null }) {
   );
 }
 
-/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. With `scrolls` false the child gets the bounded box and scrolls its own lines, so a heading and a way back stay put. */
+/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. Android's Back closes it as `onClose` does, before the screen hears it (sc-151339). With `scrolls` false the child gets the bounded box and scrolls its own lines, so a heading and a way back stay put. */
 export function SheetLayer({
   onClose,
   label,
@@ -47,9 +59,25 @@ export function SheetLayer({
 }) {
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
+  const origin = useWindowOrigin();
+  const originNow = useRef(origin);
+  const layer = useRef<ViewInstance>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const { cover, measure } = useKeysCover(layer, origin);
+  const { resized } = useFocusedFieldInSight(scroll, offset, originNow);
+  useSystemBack(true, onClose);
+
+  useLayoutEffect(() => {
+    originNow.current = origin;
+  }, [origin]);
 
   return (
-    <View style={[StyleSheet.absoluteFill, !phone && styles.centred]}>
+    <View
+      ref={layer}
+      onLayout={measure}
+      style={[StyleSheet.absoluteFill, !phone && [styles.centred, { paddingBottom: cover }]]}
+    >
       <Pressable
         style={[StyleSheet.absoluteFill, !phone && dialog ? styles.scrimDialog : styles.scrim]}
         onPress={onClose}
@@ -59,7 +87,7 @@ export function SheetLayer({
       <View
         style={
           phone
-            ? [styles.layerPhone, { left: insets.left, right: insets.right }]
+            ? [styles.layerPhone, { left: insets.left, right: insets.right, paddingBottom: cover }]
             : dialog
               ? styles.layerDialog
               : styles.layerWide
@@ -70,7 +98,16 @@ export function SheetLayer({
         accessibilityRole={alert ? 'alert' : undefined}
       >
         {scrolls ? (
-          <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            ref={scroll}
+            bounces={false}
+            keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16}
+            onLayout={resized}
+            onScroll={(event) => {
+              offset.current = event.nativeEvent.contentOffset.y;
+            }}
+          >
             {children}
           </ScrollView>
         ) : (

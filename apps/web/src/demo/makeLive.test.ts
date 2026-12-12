@@ -64,6 +64,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       'makeLiveOfferSent',
       'makeLiveOfferNotYet',
       'makeLiveOfferNotSent',
+      'makeLiveOfferStopped',
       'makeLiveOfferNobody',
       'makeLiveOfferRefused',
       'makeLiveOfferForbidden',
@@ -81,7 +82,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
         key,
       ).toHaveLength(1);
     }
-    expect(MAKE_LIVE_STATES).toHaveLength(25);
+    expect(MAKE_LIVE_STATES).toHaveLength(26);
     expect(isMakeLive('makeLiveOfferRefused')).toBe(true);
     expect(isMakeLive('draft')).toBe(false);
   });

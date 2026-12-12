@@ -196,6 +196,7 @@ class Writes(Base):
         self.assertEqual(self.fake.comments, [(1, "QA claim: qa2")])
         self.assertIn("qa2", self.labels(1))
 
+    @mock.patch.object(actions.R, "MANUAL_TESTING", True)
     def test_a_tester_never_claims_a_story_a_person_owns(self):
         self.fake.add(1, "Ready For QA")
         self.fake.raw[1]["owner_ids"] = ["member-1"]
@@ -204,6 +205,27 @@ class Writes(Base):
             actions.claim(self.as_("qa2"), args(story="sc-1"))
         self.assertEqual(self.state(1), "Ready For QA")
         self.assertEqual(self.fake.comments, [])
+
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
+    def test_a_tester_claims_a_manual_qa_story_while_manual_testing_is_off(self):
+        self.fake.add(1, "Ready For QA", ["manual qa"])
+        self.fake.raw[1]["owner_ids"] = ["member-1"]
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            actions.claim(self.as_("qa2"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "In QA")
+
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
+    def test_no_role_adds_manual_qa_while_manual_testing_is_off(self):
+        self.fake.add(1, "In QA")
+        for role in ("qa2", "pm"):
+            with self.assertRaisesRegex(actions.Refused, "no manual tester"):
+                actions.label(self.as_(role), args(story="sc-1", add=["manual qa"], remove=None))
+        self.assertNotIn("manual qa", self.labels(1))
+
+    def test_a_tester_adds_device_owed(self):
+        self.fake.add(1, "In QA")
+        actions.label(self.as_("qa2"), args(story="sc-1", add=["device owed"], remove=None))
+        self.assertIn("device owed", self.labels(1))
 
     def test_a_tester_without_xcode_never_claims_a_story_that_needs_ios(self):
         self.fake.add(1, "Ready For QA", ["needs ios"])
@@ -2333,6 +2355,11 @@ class PermissionAsks(Base):
     def test_a_rule_must_be_a_rule(self):
         with self.assertRaisesRegex(actions.Refused, "not a permission rule"):
             self.ask(rule="sudo everything")
+
+    def test_an_mcp_server_rule_is_asked_for(self):
+        self.ask(rule="mcp__playwright")
+        self.assertEqual(self.fake.comments[-1][0], 4992)
+        self.assertIn("Rule: mcp__playwright", self.fake.comments[-1][1])
 
     def test_nobody_merges_a_change_to_the_granted_rules(self):
         self.fake.add(1, "In Review", ["ops"])

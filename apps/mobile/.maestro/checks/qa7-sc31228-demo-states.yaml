@@ -1,0 +1,54 @@
+# sc-31228 (qa7): the app demo /demo/consultations at ownerBooking, cancelConfirm, closeLostCount, notifications and feed, one screen each (the calendarEventsAndMilestones month is qa7-sc31228-demo-month).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/consultations?state=ownerBooking
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: consultations.form.go
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: consultations.form.go
+- assertVisible:
+    id: consultations.form.go
+- takeScreenshot: demo-ownerBooking
+- openLink: ${METRO_URL}/--/demo/consultations?state=cancelConfirm
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: consultations.cancelAsk
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: consultations.cancelAsk
+- takeScreenshot: demo-cancelConfirm
+- openLink: ${METRO_URL}/--/demo/consultations?state=closeLostCount
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: consultations.lostAsk
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: consultations.lostAsk
+- takeScreenshot: demo-closeLostCount
+- openLink: ${METRO_URL}/--/demo/consultations?state=notifications
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: consultations.push
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: consultations.push
+- takeScreenshot: demo-notifications
+- openLink: ${METRO_URL}/--/demo/consultations?state=feed
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '{{t:any:calendarFeed.outClients}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible: '{{t:any:calendarFeed.outClients}}'
+- takeScreenshot: demo-feed

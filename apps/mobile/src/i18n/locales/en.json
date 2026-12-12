@@ -46,6 +46,10 @@
     "withEmail": "Sign in with email",
     "doorCode": "Enter a door code"
   },
+  "legal": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
   "layouts": {
     "title": "Layouts",
     "intro": "This screen exists to prove the three branches render. It is removable in one commit.",
@@ -216,6 +220,7 @@
     "emailBlank": "Enter your email address.",
     "emailShape": "That does not look like an email address. Check it has an @ and a domain.",
     "countryBlank": "Choose a country.",
+    "countryNotReleased": "Soirely isn’t available in this country.",
     "invalid": "Invalid"
   },
   "oauth": {
@@ -819,7 +824,12 @@
     "discardTitle": "Discard this organisation?",
     "discardBody": "Nothing is created, and what you entered is not kept.",
     "discard": "Discard",
-    "noneYet": "None yet"
+    "noneYet": "None yet",
+    "termsLine": "By creating {{organisation}}, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
+    "termsLineYours": "By creating your organisation, you accept Soirely’s {{terms}} for it, including their Data Processing Agreement.",
+    "termsWord": "Terms",
+    "termsHint": "Opens Soirely’s Terms.",
+    "termsRefused": "Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again."
   },
   "roles": {
     "owner": "Owner",
@@ -846,6 +856,7 @@
     "promoteConfirm": "Make it primary",
     "promoteKeep": "Keep {{old}}",
     "promoting": "Making it primary…",
+    "adding": "Adding…",
     "removeTitle": "Remove this address?",
     "removeTitlePhone": "Remove this number?",
     "removeBody": "Soirely stops sending anything to it. You can add it again later, with a new code.",
@@ -2519,6 +2530,7 @@
     "repliedFromEmailLink": "{{reply}} · replied {{date}} · from the email link",
     "replyHeading": "Reply",
     "recordReply": "Record a reply",
+    "sendReminder": "Send reminder",
     "recordFor": "For {{name}}. It counts as their reply, marked as recorded by you.",
     "theirReply": "Their reply",
     "howTold": "How did they tell you?",
@@ -3162,7 +3174,32 @@
     "doneSaid": "{{title}} done.",
     "doneNext": "{{title}} done. Next: {{next}}.",
     "sent": "Connected. Presses sent.",
-    "courseTag": "Course · {{name}}"
+    "courseTag": "Course · {{name}}",
+    "moveLead": "Move ‘{{title}}’. Everything after it shifts with it. Nothing starts on its own.",
+    "movePlaces": "Where it goes",
+    "moveAfter": "After {{title}}",
+    "moveToStart": "To the start",
+    "moveToEnd": "To the end",
+    "moves_one": "Moves {{count, number}} item:",
+    "moves_other": "Moves {{count, number}} items:",
+    "moveChangeSaid": "{{title}}, {{from}} to {{to}}",
+    "moveCancel": "Cancel",
+    "moveStale": "Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.",
+    "movePlacesChanged": "Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.",
+    "moveNoPlaceLeft": "No place is left for it now.",
+    "moveDeleted": "{{title}} was deleted after Move was opened. Nothing was moved.",
+    "moveNoTimes": "No times change.",
+    "moveOffline": "Not moved. Check your connection and try again.",
+    "moveUndoDeleted": "Not undone. {{title}} was deleted after the move, so the move stands.",
+    "moveUndoOffline": "Not undone. Check your connection and try again.",
+    "moveUndoRefusedAny": "Not undone. An item changed after the move, so the move stands.",
+    "moveOutside_one": "Not moved. {{count, number}} item would start outside the event’s times:",
+    "moveOutside_other": "Not moved. {{count, number}} items would start outside the event’s times:",
+    "moveOutsideWhy": "A day’s items start before 05:00 the next morning. Nothing was moved.",
+    "moved_one": "{{count, number}} item moved.",
+    "moved_other": "{{count, number}} items moved.",
+    "moveUndone": "Move undone. Every time is back as it was.",
+    "moveUndoRefused": "Not undone. {{title}} changed after the move, so the move stands."
   },
   "runOfShowCard": {
     "title": "{{event}} · {{place}}",
@@ -3875,7 +3912,9 @@
       "flaggedTick": "Needs a connection: check {{name}} at the table.",
       "replace": "Needs a connection to choose. Nothing is kept to send later.",
       "markAvailable": "Needs a connection to mark {{item}} available again. Nothing is kept to send later.",
-      "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later."
+      "runOut": "Needs a connection to mark {{item}} run out. Nothing is kept to send later.",
+      "ask": "Needs a connection to ask. Nothing is kept to send later.",
+      "answer": "Needs a connection to record an answer. Nothing is kept to send later."
     },
     "next": {
       "title": "Next",
@@ -4390,7 +4429,17 @@
         "saidWithout": "{{name}}: without {{item}}.",
         "saidAvailable": "{{item}} is available again.",
         "dishing": "{{name}}’s plate is already being dished, so their choice stays as it is.",
-        "noManage": "Only the floor lead chooses what guests get instead. Nothing changed."
+        "noManage": "Only the floor lead chooses what guests get instead. Nothing changed.",
+        "askEach": "Ask each guest",
+        "askOne": "Ask {{name}}",
+        "asking": "Asking at the table",
+        "confirmAsk_one": "Ask {{count, number}} guest at their table?",
+        "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
+        "confirmAskLater": "Ask guests still to come at their tables?",
+        "stayAsked": "Guests already asked at their tables stay asked",
+        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
+        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "saidAsking": "{{name}}: asking at the table."
       }
     },
     "queue": {
@@ -4414,6 +4463,8 @@
       "placeOf": "{{at, number}} of {{count, number}}",
       "servedOf_one": "{{served, number}} of {{count, number}} served",
       "servedOf_other": "{{served, number}} of {{count, number}} served",
+      "choice_one": "{{count, number}} waiting for a choice",
+      "choice_other": "{{count, number}} waiting for a choice",
       "toServe_one": "{{count, number}} to serve",
       "toServe_other": "{{count, number}} to serve",
       "onTray_one": "{{count, number}} on a tray",
@@ -4527,7 +4578,26 @@
       "owedChoice": "Owed. {{name}} gets whatever the floor lead chooses, first on your next tray.",
       "owedInstead": "Owed: {{substitute}} instead of {{item}}, first on your next tray.",
       "now": "Now {{item}}",
-      "without": "Without {{item}}"
+      "without": "Without {{item}}",
+      "heldAsking": "{{item}} has run out · asking at the table"
+    },
+    "ask": {
+      "kicker": "Ask at the table",
+      "open": "Open",
+      "title_one": "{{table}} · {{item}} has run out · ask {{count, number}} guest",
+      "title_other": "{{table}} · {{item}} has run out · ask {{count, number}} guests",
+      "openTitle": "Ask at {{table}}",
+      "ranOut": "{{item}} has run out",
+      "intro": "Seat order. One tap records the guest’s answer.",
+      "now": "Now",
+      "none": "No asks open.",
+      "available": "{{item}} is available again",
+      "dishing": "{{name}}’s plate is Dishing now, so it can’t change. Nothing changed.",
+      "said": "{{name}}: {{choice}}",
+      "change": "Change",
+      "changeSaid": "Change {{name}}’s answer",
+      "cancel": "Cancel",
+      "cancelSaid": "Cancel, keep {{name}}’s answer"
     }
   },
   "myNight": {
@@ -5170,6 +5240,7 @@
       "number_cannot_receive_texts": "number cannot receive texts ({{code}})",
       "phone_off": "phone off or out of signal ({{code}})",
       "blocked_by_network": "blocked by their network ({{code}})",
+      "no_country_price": "texts cannot be sent to this country",
       "no_reason_given": "no reason given"
     },
     "cost_one": "1 by text or WhatsApp, using {{credits, number}} of your credits.",
@@ -5380,6 +5451,7 @@
     "waitingUntil": "Waiting until {{time}}, their time",
     "stoppedTexts": "Stopped texts",
     "smsNumberNotInUse": "Number not in use ({{code}})",
+    "smsNoCountryPrice": "Texts cannot be sent to this country",
     "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
     "smsPhoneOff": "Phone off or out of signal ({{code}})",
     "smsBlockedByNetwork": "Blocked by their network ({{code}})",
@@ -6556,5 +6628,109 @@
         "cancelled": "Consultation cancelled, {{day}}"
       }
     }
+  },
+  "howServiceWent": {
+    "title": "How service went",
+    "back": "Overview",
+    "loading": "Working out how service went…",
+    "failed": "How service went did not load.",
+    "tryAgain": "Try again",
+    "eventLine": "{{event}} · {{day}}",
+    "header_one": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} course fired",
+    "header_other": "Started {{start}} · ended {{end}} · {{fired}} of {{count, number}} courses fired",
+    "endedAt_one": "Service ended at {{time}} · {{fired}} of {{count, number}} course fired",
+    "endedAt_other": "Service ended at {{time}} · {{fired}} of {{count, number}} courses fired",
+    "endedOn_one": "Service ended {{day}} · {{fired}} of {{count, number}} course fired",
+    "endedOn_other": "Service ended {{day}} · {{fired}} of {{count, number}} courses fired",
+    "none": "None",
+    "notFired": "Not fired",
+    "notAgain": "Not again",
+    "minutes": "{{minutes, number}} min",
+    "servedOf": "{{served, number}} of {{due, number}}",
+    "mark": "{{time}} · {{name}}",
+    "insteadItem": "{{item}} · {{guests, number}}",
+    "withoutItem": "Without {{item}} · {{guests, number}}",
+    "quoted": "“{{reason}}”",
+    "noSection": "No section",
+    "allRequests": "All requests",
+    "card": {
+      "courses": "Courses",
+      "sentBack": "Sent back and owed",
+      "kitchen": "The kitchen",
+      "ranOut": "What ran out",
+      "flags": "Flagged guests",
+      "sections": "Sections and waiters",
+      "requests": "Requests",
+      "declined": "Why requests were declined"
+    },
+    "empty": {
+      "sentBack": "No course was fired.",
+      "kitchen": "No item was preparing.",
+      "ranOut": "Nothing ran out.",
+      "flags": "No guest had a flag.",
+      "sections": "This event had no tables.",
+      "nobodyOnSection": "Nobody worked this section.",
+      "requests": "No requests were raised.",
+      "declined": "No request was declined."
+    },
+    "note": {
+      "courses": "A wait runs from the order being made to Served, time held on the kitchen included. A table is behind after 20 minutes.",
+      "sentBack": "A plate counts once each time it is owed.",
+      "kitchen": "By station in walking order, then in the menu’s order.",
+      "ranOut": "Each time an item was marked run out, in the order marked.",
+      "flags": "Counts only. A diet rules nothing out.",
+      "sections": "A person’s figures do not add up to their section’s: two people can serve one table, and a guest served by both counts for each.",
+      "requests": "Still open means not done or declined yet."
+    },
+    "column": {
+      "course": "Course",
+      "firedAt": "Fired at",
+      "firstServed": "First served",
+      "lastServed": "Last served",
+      "guestsServed": "Guests served",
+      "medianWait": "Median wait",
+      "longestWait": "Longest wait",
+      "tablesBehind": "Tables behind",
+      "bringAfter": "Bring after",
+      "toFollow": "To follow",
+      "wrongDish": "Wrong dish",
+      "notRight": "Not right",
+      "dropped": "Dropped",
+      "allergyConcern": "Allergy concern",
+      "item": "Item",
+      "station": "Station",
+      "timesPreparing": "Times preparing",
+      "longestPreparing": "Longest preparing",
+      "guestsHeld": "Guests held",
+      "runOutAt": "Run out at",
+      "availableAt": "Available again at",
+      "gotInstead": "Got instead",
+      "chosen": "Chosen at the table",
+      "flag": "Flag",
+      "guests": "Guests",
+      "served": "Served",
+      "ruledOut": "Served an item their allergy rules out",
+      "section": "Section",
+      "tables": "Tables",
+      "trays": "Trays",
+      "requestsDone": "Requests done",
+      "requestsDeclined": "Requests declined",
+      "kind": "Kind",
+      "done": "Done",
+      "declined": "Declined",
+      "stillOpen": "Still open",
+      "all": "All",
+      "reason": "Reason",
+      "table": "Table",
+      "declinedAt": "Declined at",
+      "declinedBy": "Declined by"
+    },
+    "kind": {
+      "table": "Something for the table",
+      "moment": "A moment",
+      "other": "Other",
+      "plate": "Change a plate"
+    },
+    "said": "{{title}}, {{line}}"
   }
 }

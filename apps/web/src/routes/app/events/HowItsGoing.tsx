@@ -20,6 +20,7 @@ import { FlagLine } from './FlagLine.tsx';
 import { servingTableName } from './servingTableName.ts';
 import { alertWords, givenLine, itemName, useHowItsGoing } from './howItsGoingRead.ts';
 import { type RunOutTarget, runOutOpener } from './runOutChoice.ts';
+import { AskCountLine } from './RunOutPanel.tsx';
 import './going.css';
 
 /** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it, and the queue sits beside the card. */
@@ -251,6 +252,14 @@ export function HowItsGoing({
             closeGive();
             focusTo.current = `[data-give="${giving.id}"]`;
           }}
+          onTeam={
+            onTeam == null
+              ? undefined
+              : (section) => {
+                  closeGive();
+                  onTeam(section);
+                }
+          }
           onGiven={(said) => {
             closeGive();
             setSay(said);
@@ -622,6 +631,7 @@ function AlertRow({
       <div className="hg-alert-words">
         <strong>{words.title}</strong>
         <span className="hg-meta">{words.line}</span>
+        {alert.kind === 'runOut' && <AskCountLine asking={alert.asking} />}
         {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
       </div>
       {alert.kind === 'runOut' ? (
@@ -685,6 +695,7 @@ function GiveDialog({
   refused,
   onRefused,
   onClose,
+  onTeam,
   onGiven,
 }: {
   eventId: string;
@@ -696,6 +707,7 @@ function GiveDialog({
   refused: string;
   onRefused: (line: string) => void;
   onClose: () => void;
+  onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
@@ -759,6 +771,15 @@ function GiveDialog({
                 section: section?.name ?? t('service.room.noSection'),
               })}
             </p>
+            {section != null && onTeam != null && (
+              <button
+                className="button hg-alert-button"
+                type="button"
+                onClick={() => onTeam(section.id)}
+              >
+                {t('service.team.title')}
+              </button>
+            )}
           </div>
         ) : (
           <ul className="hg-rows hg-candidates">

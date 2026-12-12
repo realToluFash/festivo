@@ -85,11 +85,11 @@ export function passwordProps(os: string, revealed: boolean) {
   } as const;
 }
 
-/** A one-time code, never corrected. A recovery code has letters and a hyphen, so a field that takes one gets the full keyboard. */
-export function codeProps(os: string, takesRecoveryCode: boolean) {
+/** A one-time code, never corrected. A recovery code has letters and a hyphen, so a field that takes one gets the full keyboard. On an iPad the number pad floats, and iPadOS spends a tap beside it closing it, so the code takes the docked keyboard's figures instead (sc-149434). */
+export function codeProps(os: string, takesRecoveryCode: boolean, pad: boolean) {
   return {
     ...fieldDefaults(os),
-    keyboardType: takesRecoveryCode ? 'default' : 'number-pad',
+    keyboardType: takesRecoveryCode ? 'default' : pad ? 'numbers-and-punctuation' : 'number-pad',
     textContentType: 'oneTimeCode',
     autoCapitalize: 'none',
   } as const;
@@ -164,13 +164,21 @@ export function fieldText(field: FieldText): { value?: string; defaultValue?: st
   return defaultValue === undefined ? {} : { defaultValue };
 }
 
-/** A field drawn from its children already shows its text: handed a value or a default as well, iOS shows it twice, held or after (sc-134695). */
+/** A field drawn from its children already shows its text: handed a value or a default as well, iOS shows it twice, held or after (sc-134695). So a key landing in the hold is told to `onStray`, for `drawnAgain` to undo. */
 export function drawnHolding<H extends { onChangeText?: ((text: string) => void) | undefined }>(
   holding: H,
   drawn: boolean,
   held: boolean,
+  onStray: () => void,
 ): H | { onChangeText: H['onChangeText'] } {
   if (!drawn) return holding;
 
-  return { onChangeText: held ? undefined : holding.onChangeText };
+  return { onChangeText: held ? onStray : holding.onChangeText };
+}
+
+/** React Native writes a field's children over a typed key only when their words or style differ from the last it drew, so each key undone needs a style it has not had: the colour of an underline the field never draws. */
+export function drawnAgain(strays: number): { textDecorationColor: string } | undefined {
+  if (strays === 0) return undefined;
+
+  return { textDecorationColor: `#${(strays % 0x1000000).toString(16).padStart(6, '0')}` };
 }

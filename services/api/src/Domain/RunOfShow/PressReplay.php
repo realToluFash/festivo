@@ -29,7 +29,7 @@ final readonly class PressReplay
         foreach ($items as $item) {
             $id = $item->getId()->toRfc4122();
             $runs[$id] = new ItemRun();
-            $trackOf[$id] = self::track($item);
+            $trackOf[$id] = EventDay::track($item);
         }
 
         $now = [];
@@ -78,13 +78,13 @@ final readonly class PressReplay
         $without = self::of($items, Vec\filter($presses, static fn (SchedulePress $other): bool => $other !== $press));
         $with = self::of($items, $presses);
         $own = $press->getItem();
-        $track = self::track($own);
+        $track = EventDay::track($own);
         $changed = [];
 
         foreach ($items as $item) {
             $id = $item->getId()->toRfc4122();
 
-            if ($item !== $own && self::track($item) === $track && !self::sameRun($without->runs[$id], $with->runs[$id])) {
+            if ($item !== $own && EventDay::track($item) === $track && !self::sameRun($without->runs[$id], $with->runs[$id])) {
                 $changed[$id] = true;
             }
         }
@@ -102,11 +102,6 @@ final readonly class PressReplay
         }
 
         return new PressLoss(ErrorCode::TrackBusy, null);
-    }
-
-    private static function track(ScheduleItem $item): string
-    {
-        return EventDay::of($item->getStartsAt()) . "\0" . ($item->getPlace() ?? '');
     }
 
     private static function sameRun(ItemRun $a, ItemRun $b): bool

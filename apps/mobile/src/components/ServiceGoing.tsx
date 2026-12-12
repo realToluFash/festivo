@@ -20,7 +20,7 @@ import { api } from '../api.ts';
 import { blockName } from '../kit/blockName.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { alertWords, givenLine, itemName } from '../kit/goingWords.ts';
-import { type CountKey, shownCounts } from '../kit/runOutWords.ts';
+import { type CountKey, askCountLine, shownCounts } from '../kit/runOutWords.ts';
 import { useHowItsGoing } from '../kit/useHowItsGoing.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
@@ -319,6 +319,16 @@ export function ServiceGoing({
         online={online}
         opener={opener}
         onClose={closeGive}
+        onTeam={
+          onTeam == null
+            ? undefined
+            : (section) => {
+                // Team takes the screen reader's focus, so the sheet has no opener to hand it back to.
+                opener.current = null;
+                closeGive();
+                onTeam(section);
+              }
+        }
         onGiven={(said) => {
           closeGive();
           announce(said);
@@ -758,6 +768,7 @@ export function AlertRow({
   const teamPlace = alertTeamPlace(alert, '');
   const words = alertWords(t, alert, nameOf);
   const flags = alert.kind === 'leftBehind' ? flagWords(t, alert.guest.flags, 'meal') : [];
+  const asking = alert.kind === 'runOut' ? askCountLine(t, alert.asking) : '';
 
   return (
     <View style={[styles.alert, !first && styles.sep]} testID={`going.alert.${alert.id}`}>
@@ -772,6 +783,11 @@ export function AlertRow({
           <Text size={14} style={styles.secondary}>
             {words.line}
           </Text>
+          {asking !== '' && (
+            <Text size={14} weight="semibold" testID={`going.alert.${alert.id}.asking`}>
+              {asking}
+            </Text>
+          )}
           {flags.map((word) => (
             <View key={word} style={styles.flag}>
               <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
@@ -827,6 +843,7 @@ function GiveSheet({
   online,
   opener,
   onClose,
+  onTeam,
   onGiven,
 }: {
   eventId: string;
@@ -836,6 +853,7 @@ function GiveSheet({
   online: boolean;
   opener: React.RefObject<ViewInstance | null>;
   onClose: () => void;
+  onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
@@ -900,9 +918,21 @@ function GiveSheet({
             </View>
           )}
           {candidates.length === 0 ? (
-            <Text size={16} weight="semibold" testID="going.give.nobody">
-              {t('service.going.nobodyElse', { section: sectionWord })}
-            </Text>
+            <View style={styles.nobody}>
+              <Text size={16} weight="semibold" testID="going.give.nobody">
+                {t('service.going.nobodyElse', { section: sectionWord })}
+              </Text>
+              {section != null && onTeam != null && (
+                <SecondaryButton
+                  label={t('service.team.title')}
+                  onPress={() => {
+                    setRefused('');
+                    onTeam(section.id);
+                  }}
+                  testID="going.give.team"
+                />
+              )}
+            </View>
           ) : (
             candidates.map((one, at) => {
               const inHand =
@@ -1069,7 +1099,8 @@ const styles = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   flagText: { color: tokens.colorBrokenText },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  nobody: { gap: tokens.spaceSm, paddingVertical: tokens.spaceSm },
   candidate: {
     flexDirection: 'row',
     alignItems: 'center',

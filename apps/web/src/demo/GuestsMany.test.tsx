@@ -48,7 +48,13 @@ describe('select many guests (sc-3776)', () => {
       .getAllByRole('button')
       .map((one) => one.textContent);
 
-    expect(names).toEqual(['Mark as invited', 'Add to group', 'Remove from the list', 'Clear']);
+    expect(names).toEqual([
+      'Mark as invited',
+      'Send reminder',
+      'Add to group',
+      'Remove from the list',
+      'Clear',
+    ]);
     expect(bar().textContent).toContain('4 selected');
     expect(bar().textContent).toContain('and 1 companion with them');
   });

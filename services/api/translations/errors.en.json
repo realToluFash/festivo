@@ -163,6 +163,9 @@
     "seating_no_proposal": "There is nothing proposed here. Run Auto-seat again.",
     "schedule_item_limit": "This schedule has {max} items, the most an event can hold. Delete one to add another.",
     "item_started": "This item has already started.",
+    "place_not_offered": "This item can’t be moved there.",
+    "move_outside": "This move would put an item outside the event’s times.",
+    "move_undo_stale": "An item changed after the move, so the move stands.",
     "item_not_started": "This item has not started yet, so it cannot be done.",
     "item_finished": "This item is already done.",
     "track_busy": "Another item on this track is on. Finish it first.",
@@ -204,6 +207,7 @@
     "event_not_happening": "Service can start only while the event is happening now or paused.",
     "service_not_started": "Service has not started yet. Start service first.",
     "service_ended": "Service has ended, so no more courses can be fired.",
+    "service_not_ended": "Service has not ended yet, so there is nothing to show of how it went.",
     "service_no_menu": "This event has no menu yet. Add one to start service.",
     "service_last_course": "This is the last course. End service instead.",
     "course_fired": "This course has been fired, so it can no longer be changed.",
@@ -228,5 +232,6 @@
     "contact_required": "Enter their email address or mobile number.",
     "contact_invalid": "Enter an email address, or a mobile number with its country code.",
     "team_moved": "{lead} has just put {name} on {station}.",
-    "station_not_worked": "{name}'s access does not work {station}."
+    "station_not_worked": "{name}'s access does not work {station}.",
+    "terms_not_accepted": "The Terms in force were not accepted."
 }

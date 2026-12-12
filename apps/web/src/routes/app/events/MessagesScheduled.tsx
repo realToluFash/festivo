@@ -416,7 +416,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
     waiting.current = true;
     setGoing(true);
     setNotSent(null);
-    api.sendGuestMessageNow(eventId, message.id, without).then(
+    api.sendGuestMessageNow(eventId, message.id, without, check?.rates).then(
       () => {
         onKeep();
         changed();

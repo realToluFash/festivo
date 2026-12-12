@@ -6,11 +6,22 @@ import {
   formatDay,
   formatTimeOfDay,
   meetsPasswordLength,
+  phoneFields,
   phoneLengthProblem,
 } from '@soirely/domain';
 import i18next from 'i18next';
 
 import { codeChoice as productCodeChoice, phoneProblemMessage } from '../phoneProblem.ts';
+
+const DRAMA = /^\+447700900\d{3}$/u;
+
+/** The samples' own people are in Ofcom's drama range, +44 7700 900000 to 900999, which the library places in no country: read it as the United Kingdom, as the samples mean it. */
+export function sampleFields(e164: string): { country: string; number: string } | null {
+  return (
+    phoneFields(e164) ??
+    (DRAMA.test(e164) ? { country: 'GB', number: `0${e164.slice(3, 7)} ${e164.slice(7)}` } : null)
+  );
+}
 
 /** What the demo is filled with and answers to. Nothing here reaches the API. */
 export const SAMPLE = {
@@ -21,7 +32,7 @@ export const SAMPLE = {
   /** The right code from the email and from the phone. */
   code: '482913',
   country: 'GB',
-  number: '7400 123456',
+  number: '7700 900142',
   /** The authenticator's code, and the recovery codes: one unused, one used already. */
   authenticator: '714302',
   recovery: 'vtxp-rh7y',
@@ -176,6 +187,18 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
     states: [
       { name: 'A few details', to: at('details') },
       { name: 'Refused', to: at('details', 'refused') },
+      {
+        name: 'A Spanish (Cuba) browser: Cuba, not available',
+        to: at('details', 'country-not-available'),
+      },
+      {
+        name: 'Cuba, Save and continue pressed: nothing saved',
+        to: at('details', 'country-not-available-saved'),
+      },
+      {
+        name: 'Blank organisation name, Cuba and a short number: three lines at once',
+        to: at('details', 'country-not-available-three'),
+      },
     ],
   },
   {

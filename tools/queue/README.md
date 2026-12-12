@@ -59,6 +59,7 @@ Every read goes through a ledger of what the role has already been shown.
 | `main`                         | ops                                            | main's last runs and the failed log                                                                                                                            |
 | `close`                        | the builder                                    | a pull request open on an archived story, once, and the `pr-close` to run                                                                                      |
 | `stranded`                     | ops                                            | each open PR with no story, or untouched for 24 hours: its age, its story's state and whose step it waits on; at most once a day                               |
+| `owner`                        | the role it was added for                      | what the owner wrote in **Add to queue** on `sq web`, with the story when one is named                                                                         |
 | `pick`, `sweep`                | the role                                       | the role's digest (below)                                                                                                                                      |
 
 The digests: queue order for developers and testers; To Do and Waiting On Owner for the PM, Needs Design for the designer, QA outstanding items,
@@ -141,6 +142,14 @@ story or pull request, read fresh rather than from the last sync, and says why i
 - **Nothing is stranded.** An open pull request with no story, or untouched for 24 hours,
   is listed in ops' `stranded` item, at most once a day, with the step it waits on. Ops
   tags that role on the story, or closes the pull request with the reason.
+- **Manual testing is off for now** (owner, 10 Dec 2026, sc-146500). While
+  `MANUAL_TESTING` in `roles.py` is `False`, no `plan` item is made, a story labelled
+  `manual qa`, owned by a listed tester or under a person's claim is offered to the agent
+  testers, and `label` refuses to add `manual qa`. A tester labels `device owed` a story
+  that passed with a bullet only a real device can show. Turning manual testing back on is
+  that one switch set to `True`, with `manualTesters` listing the people again; what a
+  person then owes is every story labelled `device owed`. The rest of this bullet is how
+  it works when on.
 - **A person tests too.** Each entry in `manualTesters` (agents.json) is a person on the QA
   team. A header may name one, `[qa] (from @name)` or `[@name] (from qa3)`, and a comment
   their account writes with no header is theirs, for `[qa]`. Their `[qa]` goes to the tester

@@ -13,7 +13,7 @@ ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 # Keys left empty on purpose: empty means off, no limit, or a documented fallback.
-optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID "
+optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID TERMS_EFFECTIVE_DATE SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN OAUTH_GOOGLE_APP_CLIENT_ID "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
@@ -43,6 +43,14 @@ keys_of_channel() {
 }
 
 keys_of() { sed -nE 's/^([A-Z0-9_]+)=.*/\1/p' "$1"; }
+
+# Compose reads `KEY=   # note` as the value "# note", where value_of reads it as empty.
+comments_as_values() {
+  local key
+  for key in $(sed -nE 's/^([A-Z0-9_]+)=[[:space:]]+#.*/\1/p' "$1"); do
+    fail "$key holds only a comment, which compose reads as its value: move the comment to its own line in $2"
+  done
+}
 
 value_of() {
   local line
@@ -98,6 +106,7 @@ for key in $(keys_of "$here/env.example"); do
   fi
 done
 [ "$missing" = 0 ] && ok "every variable in env.example is set"
+comments_as_values "$env_file" deploy/.env
 
 if [ "$qa" = 1 ]; then
   for key in INBOX_HOST INBOX_PASSWORD; do
@@ -275,6 +284,7 @@ else
     fi
   done
   [ "$missing" = 0 ] && ok "every variable in backup.env.example is set"
+  comments_as_values "$env_file" deploy/backup.env
   for key in $(keys_of "$env_file"); do
     grep -qE "^$key=" "$here/backup.env.example" || fail "$key is not in backup.env.example: nothing reads it, so remove it"
   done
