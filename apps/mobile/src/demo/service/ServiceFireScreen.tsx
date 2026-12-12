@@ -601,6 +601,7 @@ function FireSheet({
   wide: boolean;
 }) {
   const f = s.fire;
+  const phone = useLayout().kind === 'phone';
   const firstRef = useRef<ViewInstance | null>(null);
   const [focusFirst, setFocusFirst] = useState(0);
   const scopes: Scope[] = ['all', ...SECTIONS, 'choose'];
@@ -620,7 +621,7 @@ function FireSheet({
       testID="fire.sheet"
     >
       {f != null && (
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, phone && styles.sheetUnderGrabber]}>
           <Text size={22} weight="bold" accessibilityRole="header">
             {`Fire ${courseWord(f.course)}`}
           </Text>
@@ -928,6 +929,7 @@ const styles = StyleSheet.create({
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  sheetUnderGrabber: { paddingTop: 27 },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',
