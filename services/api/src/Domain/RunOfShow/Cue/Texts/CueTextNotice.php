@@ -110,6 +110,11 @@ final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksF
         return null;
     }
 
+    public function speaksForOrganisation(): bool
+    {
+        return true;
+    }
+
     public function carriesCode(): bool
     {
         return false;

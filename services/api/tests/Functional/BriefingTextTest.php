@@ -8,6 +8,7 @@ use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
+use App\Domain\Organisation\MessagesStop\MessagesStopper;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\Text\StaffLinkTextWording;
@@ -557,6 +558,22 @@ final class BriefingTextTest extends ApiTestCase
         self::assertLessThan($nothingQueued, $this->creditsUsed(), 'once one has gone, the line is not counted');
     }
 
+    #[Test]
+    public function whileSoirelyStopsTheOrganisationsMessagesNoBriefingTextGoesAndNothingIsHeld(): void
+    {
+        $this->stopMessages();
+
+        foreach (['briefing/texts/check', 'briefing/texts'] as $path) {
+            $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/' . $path, ['scope' => 'unsent']);
+            $this->assertStoppedAndNothingQueued($path);
+        }
+
+        foreach (['/briefing/text/check', '/briefing/text'] as $path) {
+            $this->as($this->owner, 'POST', $this->path($this->ada . $path));
+            $this->assertStoppedAndNothingQueued($path);
+        }
+    }
+
     /** @return list<string> the bodies of the texts to the number of a person on the first event, in the order they went */
     private function sentTo(string $staffId): array
     {
@@ -837,5 +854,23 @@ final class BriefingTextTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function stopMessages(): void
+    {
+        self::service(MessagesStopper::class)->stop($this->organisation->getId()->toRfc4122(), 'Adaeze from support', 'WhatsApp messages its guests never agreed to', false);
+        self::em()->clear();
+    }
+
+    private function assertStoppedAndNothingQueued(string $path): void
+    {
+        $refused = $this->last();
+        self::assertSame(409, $this->statusCode(), $path . ' ' . Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null, $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE channel = 'sms'")), $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        )), $path);
     }
 }

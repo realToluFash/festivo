@@ -9,6 +9,7 @@ use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
+use App\Domain\Organisation\MessagesStop\MessagesStopper;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\RunOfShow\Cue\Texts\CueCodeCharges;
 use App\Domain\RunOfShow\Cue\Texts\CueTextNotice;
@@ -139,6 +140,20 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(self::NIGERIAN, $sent[0]['to']);
         self::assertSame(['soirely_cue_soon_place', ['Ìrè Events', 'Tunde', 'Welcome', 'Garden', '14:00']], [$sent[0]['message']->name, $sent[0]['message']->body]);
         self::assertSame(['sent', 'held', 'held'], Vec\map($this->texts($token)['cues'], static fn (array $cue): mixed => $cue['text']));
+    }
+
+    #[Test]
+    public function whileSoirelyStopsTheOrganisationsMessagesNoCueTextGoesToItsStaff(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        self::service(MessagesStopper::class)->stop($this->organisation->getId()->toRfc4122(), 'Adaeze from support', 'Texts its staff never agreed to', true);
+
+        $this->runAt('2027-03-06T12:50:00Z');
+        $this->runAt('2027-03-06T14:20:00Z');
+
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame(['messages_stopped', 'messages_stopped', 'messages_stopped'], self::service(Connection::class)->fetchFirstColumn("SELECT not_sent_reason FROM notification_deliveries WHERE type = 'run_of_show.cue_soon'"), 'one for each of his three cues');
     }
 
     #[Test]

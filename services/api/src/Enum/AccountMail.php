@@ -59,6 +59,12 @@ enum AccountMail: string
         };
     }
 
+    /** Written to someone who is not yet a member, so a stop of the organisation's messages holds it back (sc-156159). */
+    public function speaksForOrganisation(): bool
+    {
+        return self::Invitation === $this;
+    }
+
     /** Gives way to a newer one for the same address: a code, and the sign-up's answer to a taken address, which writes what a code does (sc-4332). */
     public function supersedesEarlier(): bool
     {

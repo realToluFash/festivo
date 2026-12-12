@@ -10,6 +10,7 @@ use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\StaffStopLinks;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
+use App\Domain\Organisation\MessagesStop\MessagesStopper;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\Text\StaffLinkTextWording;
@@ -508,6 +509,17 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM staff_stop_links')));
     }
 
+    #[Test]
+    public function whileSoirelyStopsTheOrganisationsMessagesNeitherTextTheLinkNorTextLinksGoesAndNothingIsHeld(): void
+    {
+        $this->stopMessages();
+
+        foreach ([$this->linkPath($this->ada) . '/text/check', $this->linkPath($this->ada) . '/text', $this->path('link-texts/check'), $this->path('link-texts')] as $path) {
+            $this->as($this->owner, 'POST', $path);
+            $this->assertStoppedAndNothingQueued($path);
+        }
+    }
+
     /**
      * @param array<string, mixed> $body
      *
@@ -794,5 +806,23 @@ final class StaffLinkTextTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function stopMessages(): void
+    {
+        self::service(MessagesStopper::class)->stop($this->organisation->getId()->toRfc4122(), 'Adaeze from support', 'WhatsApp messages its guests never agreed to', false);
+        self::em()->clear();
+    }
+
+    private function assertStoppedAndNothingQueued(string $path): void
+    {
+        $refused = $this->last();
+        self::assertSame(409, $this->statusCode(), $path . ' ' . Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null, $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE channel = 'sms'")), $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        )), $path);
     }
 }

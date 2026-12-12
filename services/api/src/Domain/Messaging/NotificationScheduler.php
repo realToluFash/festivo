@@ -95,7 +95,7 @@ final readonly class NotificationScheduler
      *
      * @return bool false when the same send was already queued
      */
-    public function scheduleForPerson(string $type, string $sourceId, Audience $audience, array $payload, ?DateTimeImmutable $sendBy = null): bool
+    public function scheduleForPerson(string $type, string $sourceId, Audience $audience, array $payload, ?DateTimeImmutable $sendBy = null, ?Uuid $organisationId = null): bool
     {
         $definition = $this->notificationRegistry->type($type);
         $recipient = $audience->only[0] ?? null;
@@ -112,7 +112,7 @@ final readonly class NotificationScheduler
         $id = Uuid::v7();
         $types = ['due' => Types::DATETIME_IMMUTABLE, 'sendBy' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE];
 
-        return $this->connection->transactional(function () use ($id, $type, $sourceId, $audience, $payload, $sendBy, $definition, $recipient, $now, $types): bool {
+        return $this->connection->transactional(function () use ($id, $type, $sourceId, $audience, $payload, $sendBy, $organisationId, $definition, $recipient, $now, $types): bool {
             if ($definition->supersedesEarlier()) {
                 $this->connection->executeStatement(
                     <<<'SQL'
@@ -145,9 +145,9 @@ final readonly class NotificationScheduler
             $this->connection->executeStatement(
                 <<<'SQL'
                     INSERT INTO scheduled_notifications (
-                        id, type, cancellation_key, source_id, trigger, due_at, send_by, audience, payload, priority, status, created_at, finished_at
+                        id, type, cancellation_key, source_id, organisation_id, trigger, due_at, send_by, audience, payload, priority, status, created_at, finished_at
                     ) VALUES (
-                        :id, :type, :key, :source, :trigger, :due, :sendBy, :audience, :payload, :priority, :fannedOut, :now, :now
+                        :id, :type, :key, :source, :organisation, :trigger, :due, :sendBy, :audience, :payload, :priority, :fannedOut, :now, :now
                     )
                     SQL,
                 [
@@ -155,6 +155,7 @@ final readonly class NotificationScheduler
                     'type' => $type,
                     'key' => 'person:' . $id->toRfc4122(),
                     'source' => $sourceId,
+                    'organisation' => $organisationId?->toRfc4122(),
                     'trigger' => Json\encode(Trigger::at($now)->toArray()),
                     'due' => $now,
                     'sendBy' => $sendBy,

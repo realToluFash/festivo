@@ -12,8 +12,11 @@ use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\AuditEntry;
 use App\Entity\Guest;
 use App\Entity\Organisation;
+use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\AccountMail;
 use App\Enum\Actor;
+use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -233,6 +236,58 @@ final class MessagesStopTest extends ApiTestCase
         self::assertSame('Only for a risk that cannot wait, never for non-payment (Terms 7.4).', $definition->getOption('during-event')->getDescription());
     }
 
+    #[Test]
+    public function aScheduledMessagesSendNowWhileStoppedIsRefusedAndNothingIsQueuedOrHeld(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'goes' => 'later', 'at' => self::LATER]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $this->stop();
+
+        $refused = $this->as($this->owner, 'POST', $this->messages() . '/' . Type\string()->coerce($sent['id']) . '/send-now');
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null);
+        self::assertSame(0, $this->rowsOf("SELECT COUNT(*) FROM notification_deliveries WHERE recipient_kind = 'guest'"));
+        self::assertSame(100000, $this->creditsFree());
+    }
+
+    #[Test]
+    public function anInvitationToJoinWhileStoppedIsRefusedAndNoneIsQueued(): void
+    {
+        $this->stop();
+
+        $refused = $this->invite('kemi@example.test');
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null);
+        self::assertSame(0, $this->rowsOf('SELECT COUNT(*) FROM invitations'));
+        self::assertSame(0, $this->rowsOf("SELECT COUNT(*) FROM notification_deliveries WHERE type = 'mail.invitation'"));
+    }
+
+    #[Test]
+    public function anInvitationToJoinQueuedBeforeTheStopIsNotSentAfterIt(): void
+    {
+        $this->invite('kemi@example.test');
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        $this->stop();
+        $this->work();
+
+        self::assertSame([['cancelled', 'messages_stopped']], $this->outcomesOf('mail.invitation'));
+        self::assertSame([], Vec\filter(self::getMailerMessages(), static fn (object $message): bool => $message instanceof Email && 'kemi@example.test' === $message->getTo()[0]->getAddress()));
+    }
+
+    #[Test]
+    public function aMembersOwnMailQueuedWhileStoppedStillGoes(): void
+    {
+        $this->stop();
+        self::em()->wrapInTransaction(static fn () => self::service(UserMailer::class)->send(AccountMail::PasswordChanged, 'owner@ire.events', 'en', 'password.changed.subject', ['Your password was changed.']));
+        $this->work();
+
+        self::assertSame([['sent', null]], $this->outcomesOf(AccountMail::PasswordChanged->typeName()));
+    }
+
     private function assertRefused(string $line, CommandTester $command): void
     {
         self::assertNotSame(0, $command->getStatusCode());
@@ -411,5 +466,22 @@ final class MessagesStopTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    /** @return array<string, mixed> */
+    private function invite(string $email): array
+    {
+        $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation->getId(), 'seededAs' => SeededRole::Member]) ?? self::fail('no role');
+
+        return $this->as($this->owner, 'POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/members/invite', ['email' => $email, 'roleId' => $role->getId()->toRfc4122()]);
+    }
+
+    /** @return list<array{0: mixed, 1: mixed}> */
+    private function outcomesOf(string $type): array
+    {
+        return Vec\map(
+            self::service(Connection::class)->fetchAllAssociative('SELECT status, not_sent_reason FROM notification_deliveries WHERE type = :type', ['type' => $type]),
+            static fn (array $row): array => [$row['status'], $row['not_sent_reason']],
+        );
     }
 }

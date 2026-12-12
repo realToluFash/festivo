@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\AccountMail;
 
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\SpeaksForOrganisationInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\MailAttachment;
 use App\Domain\Messaging\Model\Recipient;
@@ -27,7 +28,7 @@ use Symfony\Component\Uid\Uuid;
 
 /** Written in the person's language when it is queued, so the worker sends the words the request chose (UserMailer::localeFor). */
 #[Exclude]
-final readonly class AccountMailType implements NotificationTypeInterface
+final readonly class AccountMailType implements NotificationTypeInterface, SpeaksForOrganisationInterface
 {
     public function __construct(
         private AccountMail $mail,
@@ -74,6 +75,11 @@ final readonly class AccountMailType implements NotificationTypeInterface
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
         return null;
+    }
+
+    public function speaksForOrganisation(): bool
+    {
+        return $this->mail->speaksForOrganisation();
     }
 
     public function carriesCode(): bool

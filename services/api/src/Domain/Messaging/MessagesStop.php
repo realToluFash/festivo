@@ -43,7 +43,7 @@ final readonly class MessagesStop
 
     public static function speaksFor(NotificationTypeInterface $type): bool
     {
-        return $type instanceof SpeaksForOrganisationInterface
+        return ($type instanceof SpeaksForOrganisationInterface && $type->speaksForOrganisation())
             || NotificationAudienceKind::Guest === $type->audienceKind()
             || NotificationAudienceKind::Staff === $type->audienceKind();
     }

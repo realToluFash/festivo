@@ -69,7 +69,7 @@ final readonly class MessagesStopper
 
         $at = RestoreWindow::toTheSecond($this->clock->now());
         $events = $this->entityManager->wrapInTransaction(function () use ($organisation, $agent, $reason, $duringEvent, $at): array {
-            $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($organisation, LockMode::PESSIMISTIC_WRITE);
 
             $already = $organisation->getMessagesStoppedAt();
 
@@ -108,7 +108,7 @@ final readonly class MessagesStopper
 
         $at = RestoreWindow::toTheSecond($this->clock->now());
         $this->entityManager->wrapInTransaction(function () use ($organisation, $agent, $reason, $at): void {
-            $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+            $this->entityManager->refresh($organisation, LockMode::PESSIMISTIC_WRITE);
             $stoppedAt = $organisation->getMessagesStoppedAt() ?? throw new RuntimeException('Its messages are not stopped.');
             $organisation->resumeMessages();
             $this->auditor->record(self::RESUMED, 'Organisation', $organisation->getId(), Actor::Agent, null, $agent, [

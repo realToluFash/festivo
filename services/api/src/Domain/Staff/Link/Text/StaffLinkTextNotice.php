@@ -97,6 +97,11 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         return null;
     }
 
+    public function speaksForOrganisation(): bool
+    {
+        return true;
+    }
+
     public function carriesCode(): bool
     {
         return false;
