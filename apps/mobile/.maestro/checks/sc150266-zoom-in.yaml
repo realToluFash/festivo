@@ -1,10 +1,11 @@
-# sc-150266: on a Floor plan open in Arrange, zoom in ${TIMES} steps with the zoom pill's plus, then a screenshot. Vars: TIMES.
+# sc-150266: on a Floor plan open in Arrange, zoom in ${TIMES} steps with the zoom pill's plus, then check the pill reads ${PERCENT}% before the shot. From Fit the steps read 67, 75, 100, 150, 200. Vars: TIMES, PERCENT.
 appId: host.exp.Exponent
 ---
 - repeat:
     times: ${TIMES}
     commands:
-      - tapOn: { point: '913,740' }
+      - tapOn: { id: 'seating\.zoomIn' }
       - waitForAnimationToEnd: { timeout: 2000 }
-- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 10000 }
-- takeScreenshot: zoomed
+- assertVisible: 'Zoom (?:al |à |a )?${PERCENT}.?%'
+- waitForAnimationToEnd
+- takeScreenshot: zoomed-${PERCENT}

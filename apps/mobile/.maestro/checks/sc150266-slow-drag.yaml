@@ -1,6 +1,7 @@
-# sc-150266: on a Floor plan already open in Arrange, one slow drag (written per run by the tester), recorded while it is held.
+# sc-150266 helper, not a check: run alone on a Floor plan already open in Arrange, on the Soirely QA iPad on its side (LANDSCAPE_LEFT), whose points these are; on another tablet or turned, read new ones. One slow drag, recorded while it is held.
 appId: host.exp.Exponent
 ---
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.arrange' }, timeout: 5000 }
 - swipe:
     start: 870, 332
     end: 935, 520
