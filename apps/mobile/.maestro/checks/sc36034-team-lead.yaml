@@ -1,0 +1,70 @@
+# sc-36034: the lead's Team on ${EVENT_ID}, each state shot as team-${L}-<state>-product: populated, the Move panel blank, chosen, Instead, on two, its own station (undo, put), beaten by another lead, offline, and from an alert. ${SIDE} sets who is where.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- evalScript: "${http.get(SIDE + '?w1=A&w2=B&w3=B&run=P&cook=P&cook2=P&cook3=GF').body}"
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil: { visible: { id: service.tab.team }, timeout: 40000 }
+- tapOn: { id: service.tab.team }
+- extendedWaitUntil: { visible: { id: 'team.move.${C}' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: team-${L}-populated-product
+- tapOn: { id: 'team.move.${C}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'team.who.${KUNLE}' }, timeout: 10000 }
+- takeScreenshot: team-${L}-sheetSection-product
+- scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
+- tapOn: { id: team.put }
+- extendedWaitUntil: { visible: '{{t:service.team.chooseWho}}', timeout: 10000 }
+- takeScreenshot: team-${L}-sheetBlank-product
+- scrollUntilVisible: { element: { id: 'team.who.${KUNLE}' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'team.who.${KUNLE}' }
+- scrollUntilVisible: { element: { id: team.mode.instead }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: team.mode.instead }, timeout: 10000 }
+- takeScreenshot: team-${L}-sheetChosen-product
+- scrollUntilVisible: { element: { id: team.mode.instead }, timeout: 10000 }
+- tapOn: { id: team.mode.instead }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: team.mode.instead }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: team.mode.instead }, timeout: 10000 }
+- takeScreenshot: team-${L}-sheetInstead-product
+- scrollUntilVisible: { element: { id: team.cancel }, timeout: 10000 }
+- tapOn: { id: team.cancel }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible:
+    { element: { id: 'team.move.${PASS}' }, direction: UP, timeout: 7000, optional: true }
+- scrollUntilVisible: { element: { id: 'team.move.${PASS}' }, direction: DOWN, timeout: 12000 }
+- tapOn: { id: 'team.move.${PASS}' }
+- scrollUntilVisible:
+    { element: { id: 'team.who.${SEGUN}' }, direction: UP, timeout: 7000, optional: true }
+- scrollUntilVisible: { element: { id: 'team.who.${SEGUN}' }, direction: DOWN, timeout: 12000 }
+- extendedWaitUntil: { visible: { id: 'team.who.${SEGUN}' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn: { id: 'team.who.${SEGUN}' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: team.mode.instead }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: team.mode.instead }, timeout: 10000 }
+- takeScreenshot: team-${L}-sheetTwo-product
+- scrollUntilVisible: { element: { id: team.cancel }, timeout: 10000 }
+- tapOn: { id: team.cancel }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible:
+    { element: { id: 'team.move.${GRILL}' }, direction: UP, timeout: 7000, optional: true }
+- scrollUntilVisible: { element: { id: 'team.move.${GRILL}' }, direction: DOWN, timeout: 12000 }
+- tapOn: { id: 'team.move.${GRILL}' }
+- scrollUntilVisible:
+    { element: { id: 'team.who.${SEGUN}' }, direction: UP, timeout: 7000, optional: true }
+- scrollUntilVisible: { element: { id: 'team.who.${SEGUN}' }, direction: DOWN, timeout: 12000 }
+- extendedWaitUntil: { visible: { id: 'team.who.${SEGUN}' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: team-${L}-sheetKitchen-product
+- tapOn: { id: 'team.who.${SEGUN}' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: team.mode.instead }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: team.mode.instead }, timeout: 10000 }
+- takeScreenshot: team-${L}-undoOwn-product
+- scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
+- tapOn: { id: team.put }
+- extendedWaitUntil: { notVisible: { id: team.put }, timeout: 10000 }
+- takeScreenshot: team-${L}-undoDone-product
+- waitForAnimationToEnd: { timeout: 3000 }

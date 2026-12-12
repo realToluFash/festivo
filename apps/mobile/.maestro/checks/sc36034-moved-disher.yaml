@@ -1,0 +1,17 @@
+# sc-36034: a disher's station on ${EVENT_ID} while the lead moves them from the Grill to the Grill and the Fryer, then the Pass picked from the chooser, titled alone. ${SIDE} makes the moves; shots are team-${L}-<state>-product.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- evalScript: "${http.get(SIDE + '?cook3=G').body}"
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/station
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 40000 }
+- takeScreenshot: station-${L}-one-product
+- evalScript: "${http.get(SIDE + '?cook3=GF').body}"
+- extendedWaitUntil: { visible: { id: station.moved }, timeout: 10000 }
+- takeScreenshot: team-${L}-movedKitchen-product
+- tapOn: { id: station.title }
+- extendedWaitUntil: { visible: { id: 'station.pick.${PASS}' }, timeout: 10000 }
+- takeScreenshot: station-${L}-chooser-product
+- tapOn: { id: 'station.pick.${PASS}' }
+- extendedWaitUntil: { visible: { text: 'Kitchen station · Pass' }, timeout: 10000 }
+- takeScreenshot: station-${L}-third-product

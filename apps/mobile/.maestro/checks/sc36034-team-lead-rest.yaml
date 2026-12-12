@@ -1,0 +1,33 @@
+# sc-36034: the rest of the lead's Team on ${EVENT_ID}: beaten by another lead (the hub held, so the view is behind), and offline, each shot as team-${L}-<state>-product.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- evalScript: "${http.get(SIDE + '?mend=1&w1=A&w2=B&w3=B&run=P&cook=P&cook2=P&cook3=G').body}"
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- extendedWaitUntil: { visible: { id: service.tab.team }, timeout: 40000 }
+- tapOn: { id: service.tab.team }
+- extendedWaitUntil: { visible: { id: 'team.move.${C}' }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'team.move.${C}' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'team.move.${C}' }
+- extendedWaitUntil: { visible: { id: 'team.who.${TOMI}' }, timeout: 10000 }
+- tapOn: { id: 'team.who.${TOMI}' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scrollUntilVisible: { element: { id: team.put }, timeout: 10000 }
+- evalScript: "${http.get(SIDE + '?w3=A&by=run&cut=1').body}"
+- tapOn: { id: team.put }
+- scrollUntilVisible: { element: { id: team.conflict }, direction: UP, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: team.conflict }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: team-${L}-conflict-product
+- evalScript: "${http.get(SIDE + '?mend=1').body}"
+- tapOn: { id: team.gotIt }
+- evalScript: "${http.get(HELPER_URL + '/api?to=offline').body}"
+- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 120000 }
+- takeScreenshot: team-${L}-offline-product
+- scrollUntilVisible: { element: { id: 'team.move.${C}' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'team.move.${C}' }
+- extendedWaitUntil: { visible: { id: 'team.need.${C}' }, timeout: 5000, optional: true }
+- extendedWaitUntil: { visible: { text: 'No connection.*' }, timeout: 5000 }
+- takeScreenshot: team-${L}-offlineTried-product
+- evalScript: "${http.get(HELPER_URL + '/api?to=up').body}"
+- extendedWaitUntil: { visible: { text: 'Connected.*' }, timeout: 120000 }
