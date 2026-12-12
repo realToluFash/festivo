@@ -695,6 +695,11 @@ export function editable(m: Seating): boolean {
   return !m.readOnly && !m.offline && m.load === 'ready';
 }
 
+/** Seat here and Swap stay in place offline, as the kit's off pill (sc-5034). */
+export function seatable(m: Seating): boolean {
+  return !m.readOnly && m.load === 'ready';
+}
+
 export function arrangeable(m: Seating): boolean {
   return editable(m) && m.view === 'Floor plan' && m.picked == null;
 }
