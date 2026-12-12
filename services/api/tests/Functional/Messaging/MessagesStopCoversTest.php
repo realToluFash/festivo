@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Messaging\MessagesStop;
 use App\Domain\Messaging\NotificationRegistry;
+use App\Domain\RunOfShow\Cue\Texts\CueCorrectionNotice;
 use App\Domain\RunOfShow\Cue\Texts\CueTextNotice;
 use App\Domain\Staff\Link\Text\StaffLinkTextNotice;
 use App\Domain\Staff\ShiftNotice\ShiftReminderNotice;
@@ -38,12 +39,21 @@ final class MessagesStopCoversTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function theStopHoldsBackTheTextsToOnePersonItsStaffAndAnInvitationToJoinIt(): void
+    public function theStopHoldsBackEveryMessageToOnePersonOtherThanAMembersOwnMailByEmailTextOrWhatsApp(): void
     {
         $registry = self::service(NotificationRegistry::class);
+        $ownMail = Vec\map(Vec\filter(AccountMail::cases(), static fn (AccountMail $mail): bool => AccountMail::Invitation !== $mail), static fn (AccountMail $mail): string => $mail->typeName());
+        $toOnePerson = Vec\filter($registry->types(), static fn ($type): bool => NotificationAudienceKind::Person === $type->audienceKind() && !Iter\contains($ownMail, $type->name()));
+        $names = Vec\map($toOnePerson, static fn ($type): string => $type->name());
 
-        foreach ([CueTextNotice::NAME => NotificationChannel::WhatsApp, StaffLinkTextNotice::NAME => NotificationChannel::Sms, AccountMail::Invitation->typeName() => NotificationChannel::Email] as $name => $channel) {
-            self::assertTrue(MessagesStop::covers($registry->type($name), $channel), $name);
+        foreach ([CueTextNotice::NAME, CueCorrectionNotice::NAME, StaffLinkTextNotice::NAME, AccountMail::Invitation->typeName()] as $name) {
+            self::assertContains($name, $names);
+        }
+
+        foreach ($toOnePerson as $type) {
+            foreach ($type->channels() as $channel) {
+                self::assertSame(Iter\contains(self::SPEAKING, $channel), MessagesStop::covers($type, $channel), "{$type->name()} by {$channel->value}");
+            }
         }
     }
 
