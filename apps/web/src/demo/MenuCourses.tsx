@@ -211,6 +211,7 @@ export function CoursesAt({
   return (
     <KeptArea eventId={event.id} area="menu" at={clockWords(clockOfKitchen(), event.timeZone)}>
       <EventsShell
+        ownNav
         renderSide={(tell, covered) => (
           <div className={navOpen ? 'mc-nav is-open' : 'mc-nav'} id="mc-nav">
             {first.outside === true ? (

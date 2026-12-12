@@ -14,12 +14,10 @@ import { SAMPLE } from '../../../src/demo/samples.ts';
 import { managedStateOf, managedStep } from '../../../src/demo/signUpEnd.ts';
 import { InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
-import { SelectRow } from '../../../src/demo/SelectRow.tsx';
 import { COUNTRY_BLANK, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 import { TermsLine } from '../../../src/demo/termsAtFounding/TermsLine.tsx';
 import { TermsRefused } from '../../../src/demo/termsAtFounding/TermsRefused.tsx';
-import { COUNTRIES, type Country } from '../../../src/demo/countries.ts';
 import { NotAvailableLine } from '../../../src/demo/countryNotAvailable/NotAvailableLine.tsx';
 import {
   detailsFocus,
@@ -240,14 +238,10 @@ function OwnOrganisation() {
   const [ask, setAsk] = useState(() => termsAskOf(termsModeOf(terms)));
   const [told, setTold] = useState<object | undefined>(undefined);
   const [refusing, setRefusing] = useState<TermsAsk | null>(null);
-  const [country, setCountry] = useState<Country | null>(() =>
-    opening.code == null
-      ? startCountry(region)
-      : (COUNTRIES.find((one) => one.code === opening.code) ?? null),
-  );
+  const [country, setCountry] = useState(() => opening.code ?? startCountry(region)?.code ?? '');
   const [announce, setAnnounce] = useState(opening.announce);
   const [answer, setAnswer] = useState<object | undefined>(undefined);
-  const refused = notAvailableLine(country?.code);
+  const refused = notAvailableLine(country);
   const [blank, setBlank] = useState(false);
   const [noCountry, setNoCountry] = useState(false);
   const field = useRef<TextInputInstance>(null);
@@ -267,9 +261,9 @@ function OwnOrganisation() {
   function next(): void {
     setAsk(termsPressed(ask));
     const nameBlank = name.trim() === '';
-    const first = detailsFocus({ nameBlank, country: country?.code ?? null });
+    const first = detailsFocus({ nameBlank, country: country === '' ? null : country });
     setBlank(nameBlank);
-    setNoCountry(country == null);
+    setNoCountry(country === '');
     if (refused != null) {
       setAnnounce(true);
       setAnswer({});
@@ -333,21 +327,23 @@ function OwnOrganisation() {
       </View>
       <Plain>Your events belong to it. You can rename it later.</Plain>
       <View style={styles.next}>
-        <SelectRow
-          label="Country"
-          country={country}
-          onChange={(chosen) => {
-            setCountry(chosen);
-            setNoCountry(false);
-            setAnnounce(true);
-            setAnswer({});
-          }}
-          wrong={noCountry || refused != null}
-          pickerRef={picker}
-          line={refused}
-          testID="demo.country"
-        />
-        {noCountry && <Says words={COUNTRY_BLANK} />}
+        <Field label="Country" error={noCountry ? COUNTRY_BLANK : undefined}>
+          <CountryPicker
+            label="Country"
+            value={country}
+            onChange={(code) => {
+              setCountry(code);
+              setNoCountry(false);
+              setAnnounce(true);
+              setAnswer({});
+            }}
+            disabled={refusing != null}
+            wrong={noCountry || refused != null}
+            pickerRef={picker}
+            line={refused}
+            testID="demo.country"
+          />
+        </Field>
         {refused != null && (
           <View style={styles.line}>
             <NotAvailableLine

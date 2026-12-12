@@ -11,6 +11,7 @@ import {
   servicesToWait,
   stackConfig,
 } from './qa-env.mjs';
+import { ensurePhpPackages } from './php-packages.mjs';
 
 // Developer 1 is the main checkout on the development ports. QA holds +10000 to +30000.
 // Only five whole steps fit under 65536, so the rest take half steps: no two development
@@ -148,6 +149,7 @@ function setup(config) {
 }
 
 export function startStack(root, env = {}) {
+  ensurePhpPackages(root);
   run('docker', ['compose', 'up', '-d', '--build'], root, env);
   run(
     'docker',
