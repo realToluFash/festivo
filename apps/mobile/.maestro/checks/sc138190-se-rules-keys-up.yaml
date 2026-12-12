@@ -1,5 +1,7 @@
-# sc-138190: on an iPhone SE with the keys up in Edit the rules (rules past 1,800 characters), the sheet (not the box) is scrolled to reach the count and Save changes, keys still up after the drag (Save changes and the q key, either case, both visible). Run `keys on --se` first.
+# sc-138190 needs EVENT (an event whose house rules run past 1,800 characters) and ORIENT (PORTRAIT, or LANDSCAPE_LEFT for the side run). With the keys up in Edit the rules on an iPhone SE, the q key (either case), the count and Save changes are all there, and a tap on Save changes saves. Run `keys on --se` first.
 appId: host.exp.Exponent
+onFlowComplete:
+  - setOrientation: PORTRAIT
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
@@ -47,30 +49,16 @@ appId: host.exp.Exponent
       id: 'briefing\.rules\.editing'
     timeout: 5000
 - takeScreenshot: se-rules-keys-up
-- runFlow:
-    when:
-      true: ${ORIENT == 'PORTRAIT'}
-    commands:
-      - swipe:
-          start: 30%, 61%
-          end: 30%, 50%
-          duration: 2500
-- runFlow:
-    when:
-      true: ${ORIENT != 'PORTRAIT'}
-    commands:
-      - swipe:
-          start: 30%, 55%
-          end: 30%, 12%
-          duration: 2500
-- extendedWaitUntil:
-    visible:
-      id: 'briefing\.rules\.editing'
-    timeout: 5000
-- takeScreenshot: se-rules-sheet-dragged
-- extendedWaitUntil:
-    visible:
-      id: 'briefing\.rules\.save'
-    timeout: 5000
 - assertVisible:
     text: '[qQ]'
+- assertVisible:
+    id: 'briefing\.rules\.count'
+- assertVisible:
+    id: 'briefing\.rules\.save'
+- takeScreenshot: se-rules-keys-up-reach
+- tapOn:
+    id: 'briefing\.rules\.save'
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.rules\.saved'
+    timeout: 10000
