@@ -1,0 +1,456 @@
+import { type AnswerBlock, type AnswerPart, answerBlocks } from '@soirely/domain';
+import { type ReactNode, type Ref, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  type TextInputInstance,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+
+import { dateLocale } from '../../i18n/index.ts';
+import {
+  type AssistantTurn,
+  areaActions,
+  durationWords,
+  lookedAtLabels,
+  noticeKey,
+  offersTryAgain,
+  partsWords,
+  showsStartAgain,
+  showsWorking,
+} from '../../kit/assistantTalk.ts';
+import type { EventPlace } from '../../kit/eventNav.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { TextField } from '../Field.tsx';
+import { Glyph } from '../Glyph.tsx';
+import { Pill } from '../SettingsParts.tsx';
+import { TextAction } from '../SummaryRows.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import {
+  type EventAssistantShared,
+  useAssistantOpener,
+  useEventAssistant,
+} from './EventAssistant.tsx';
+
+const BODY = 16;
+const LINE = Math.ceil(BODY * 1.45);
+/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
+const HEAD_SCROLLS_FROM = 1.35;
+export const FOCUS_AFTER_MS = 250;
+
+/** The sparkle with the word Assistant, never the icon alone, before the bell in every area's header; disabled while Unavailable, gone while Off. */
+export function AssistantButton() {
+  const { t } = useTranslation();
+  const assistant = useEventAssistant();
+  const opener = useAssistantOpener();
+  if (assistant == null || assistant.off) return null;
+
+  return (
+    <Pill
+      ref={opener}
+      label={t('assistant.title')}
+      glyph="sparkle"
+      kind={assistant.unavailable ? 'off' : 'secondary'}
+      full={false}
+      height={tokens.sizeHit}
+      onPress={() => assistant.setOpen(!assistant.open)}
+      accessibilityLabel={
+        assistant.unavailable
+          ? `${t('assistant.title')}. ${t('assistant.unavailable')}`
+          : t('assistant.title')
+      }
+      testID="assistant.button"
+    />
+  );
+}
+
+/** Unavailable: the button disabled, with its line in a slim row under the header. */
+export function AssistantUnavailableLine() {
+  const { t } = useTranslation();
+  const assistant = useEventAssistant();
+  if (assistant == null || assistant.off || !assistant.unavailable) return null;
+
+  return (
+    <View style={styles.unavailable} testID="assistant.unavailable">
+      <Glyph name="info" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
+      <Text size={14} weight="medium" style={[styles.secondary, styles.grow]}>
+        {t('assistant.unavailable')}
+      </Text>
+    </View>
+  );
+}
+
+/** Plain text (OWASP LLM05) in one Text; an area link follows its paragraph as its own 44 pt action, labelled as the navigation names the area. */
+function Prose({
+  parts,
+  names,
+  assistant,
+}: {
+  parts: readonly AnswerPart<EventPlace>[];
+  names: Readonly<Record<string, string>>;
+  assistant: EventAssistantShared;
+}) {
+  const { t } = useTranslation();
+  const links = areaActions(parts);
+
+  return (
+    <View style={styles.prose}>
+      <Text size={BODY} style={[styles.line, styles.ink]}>
+        {partsWords(parts, names, t('assistant.unseen'))}
+      </Text>
+      {links.length > 0 && (
+        <View style={styles.links}>
+          {links.map((area) => (
+            <TextAction
+              key={area}
+              label={t(`eventNav.${area}`)}
+              after="arrow"
+              accessibilityLabel={t(`eventNav.${area}`)}
+              onPress={() => assistant.onArea(area)}
+              testID={`assistant.link.${area}`}
+            />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function BlockView({
+  block,
+  names,
+  assistant,
+}: {
+  block: AnswerBlock<EventPlace>;
+  names: Readonly<Record<string, string>>;
+  assistant: EventAssistantShared;
+}) {
+  if (block.kind === 'para')
+    return <Prose parts={block.parts} names={names} assistant={assistant} />;
+
+  return (
+    <View style={styles.list}>
+      {block.items.map((item, at) => (
+        <View key={at} style={styles.item}>
+          <Text size={BODY} weight="semibold" style={[styles.line, styles.secondary]}>
+            •
+          </Text>
+          <View style={styles.grow}>
+            <Prose parts={item} names={names} assistant={assistant} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Question({ text }: { text: string }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.question} accessible accessibilityLabel={`${t('assistant.you')}: ${text}`}>
+      <Text size={BODY} weight="medium" style={[styles.line, styles.ink]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+function TurnView({ turn, assistant }: { turn: AssistantTurn; assistant: EventAssistantShared }) {
+  const { t } = useTranslation();
+  const blocks = answerBlocks(turn.answer, assistant.scope);
+  const looked = lookedAtLabels(turn.lookedAt, t('assistant.lookedAtNothing'));
+
+  return (
+    <View style={styles.turn} testID="assistant.turn">
+      <Question text={turn.question} />
+      <View style={styles.answer}>
+        {blocks.map((block, at) => (
+          <BlockView key={at} block={block} names={turn.names} assistant={assistant} />
+        ))}
+        <View style={styles.looked} testID="assistant.lookedAt">
+          <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
+            {`${t('assistant.lookedAt')} ${looked.join(' · ')}`}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Notice({ assistant, words }: { assistant: EventAssistantShared; words: string }) {
+  const { t } = useTranslation();
+  const { talk } = assistant;
+  const again = talk.online && offersTryAgain(talk.notice);
+
+  return (
+    <View style={styles.notice} testID="assistant.notice">
+      <View style={styles.noticeLine}>
+        <Glyph
+          name={talk.online ? 'alert' : 'wifiOff'}
+          size={18}
+          ink={talk.online ? tokens.colorBroken : tokens.colorInkSecondary}
+          weight={2.2}
+        />
+        <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+          {words}
+        </Text>
+      </View>
+      {again && (
+        <Pill
+          label={t('assistant.tryAgain')}
+          kind={talk.canRetry ? 'secondary' : 'off'}
+          full={false}
+          height={tokens.sizeHit}
+          onPress={talk.retry}
+          testID="assistant.tryAgain"
+        />
+      )}
+    </View>
+  );
+}
+
+export function AssistantBody({
+  assistant,
+  onClose,
+  title,
+  grabber = null,
+}: {
+  assistant: EventAssistantShared;
+  onClose: () => void;
+  title: Ref<TextHandle>;
+  grabber?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const input = useRef<TextInputInstance>(null);
+  const { talk } = assistant;
+  const { turns } = talk.conversation;
+  const notice = noticeKey(talk.notice, talk.online);
+
+  useEffect(() => {
+    scroll.current?.scrollToEnd({ animated: true });
+  }, [turns.length, talk.pending, notice]);
+
+  const restart = () => {
+    talk.restart();
+    setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
+  };
+
+  const head = (
+    <View style={styles.head}>
+      {grabber}
+      <View style={styles.headRow}>
+        <View style={styles.mark}>
+          <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
+        </View>
+        <View style={styles.titles}>
+          <Text
+            ref={title}
+            size={18}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.title, styles.ink]}
+          >
+            {t('assistant.title')}
+          </Text>
+          <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
+            {t('assistant.knows', {
+              event: assistant.eventName,
+              area: t(`eventNav.${assistant.area}`),
+            })}
+          </Text>
+        </View>
+        {showsStartAgain(turns, talk.pending) && (
+          <TextAction
+            label={t('assistant.startAgain')}
+            onPress={restart}
+            testID="assistant.startAgain"
+          />
+        )}
+        <Pressable
+          onPress={onClose}
+          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('assistant.close')}
+          testID="assistant.close"
+        >
+          <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
+        </Pressable>
+      </View>
+    </View>
+  );
+  const headScrolls = fontScale >= HEAD_SCROLLS_FROM;
+
+  return (
+    <View style={styles.body}>
+      {!headScrolls && head}
+      <ScrollView
+        ref={scroll}
+        style={styles.grow}
+        contentContainerStyle={styles.talk}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {headScrolls && head}
+        <View style={styles.ai} testID="assistant.aiLine">
+          <Glyph name="info" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+          <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+            {t('assistant.aiLine')}
+          </Text>
+        </View>
+        <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
+          {t('assistant.explainsOnly')}
+        </Text>
+        {turns.map((turn, at) => (
+          <TurnView key={at} turn={turn} assistant={assistant} />
+        ))}
+        {talk.pending != null && (
+          <View style={styles.turn}>
+            <Question text={talk.pending} />
+            {showsWorking(talk.elapsed) && (
+              <Text
+                size={14.5}
+                weight="semibold"
+                style={[styles.small, styles.secondary]}
+                testID="assistant.working"
+              >
+                {t('assistant.working', { duration: durationWords(talk.elapsed, dateLocale()) })}
+              </Text>
+            )}
+          </View>
+        )}
+      </ScrollView>
+      <View style={styles.foot}>
+        {talk.full ? (
+          <View style={styles.notice} testID="assistant.full">
+            <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
+              {t('assistant.full')}
+            </Text>
+            <Pill
+              label={t('assistant.startAgain')}
+              kind="secondary"
+              full={false}
+              height={tokens.sizeHit}
+              onPress={restart}
+              testID="assistant.full.startAgain"
+            />
+          </View>
+        ) : (
+          <>
+            {notice != null && <Notice assistant={assistant} words={t(notice)} />}
+            <View style={styles.form}>
+              <TextField
+                ref={input}
+                value={talk.typed}
+                onChangeText={talk.type}
+                placeholder={t('assistant.input')}
+                accessibilityLabel={t('assistant.input')}
+                grows={4}
+                style={styles.input}
+                testID="assistant.input"
+              />
+              <Pill
+                label={t('assistant.ask')}
+                kind={talk.canSend ? 'primary' : 'off'}
+                full={false}
+                height={tokens.sizeHitPhonePrimary}
+                onPress={talk.send}
+                testID="assistant.ask"
+              />
+            </View>
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  body: { flex: 1, minHeight: 0 },
+  ink: { color: tokens.colorInk },
+  secondary: { color: tokens.colorInkSecondary },
+  line: { lineHeight: LINE },
+  small: { lineHeight: 14.5 * 1.4 },
+  pressed: { opacity: tokens.opacityPressed },
+  head: {
+    paddingHorizontal: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  mark: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorAccentTint,
+  },
+  titles: { flex: 1, minWidth: 0, gap: tokens.spaceHair },
+  title: { lineHeight: 18 * 1.25 },
+  close: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    borderRadius: tokens.sizeHit / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorInset,
+  },
+  talk: {
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: tokens.spaceXl,
+    paddingBottom: tokens.space3xl,
+    gap: tokens.spaceXl,
+  },
+  ai: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorInset,
+  },
+  turn: { gap: tokens.spaceMd },
+  question: {
+    alignSelf: 'flex-end',
+    maxWidth: '86%',
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  answer: { gap: tokens.spaceMd },
+  prose: { gap: tokens.spaceXxs },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceLg },
+  list: { gap: tokens.spaceXxs },
+  item: { flexDirection: 'row', gap: tokens.spaceSm, paddingLeft: tokens.spaceXxs },
+  looked: { paddingTop: tokens.spaceXxs },
+  foot: {
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: tokens.spaceMd,
+    paddingBottom: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  notice: { gap: tokens.spaceSm, alignItems: 'flex-start' },
+  noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
+  input: { flex: 1, minWidth: 0 },
+  unavailable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingVertical: tokens.spaceXs,
+  },
+});

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { useUnread } from '../notificationsUnread.ts';
+import { AssistantButton } from './assistant/AssistantParts.tsx';
+import { useEventAssistant } from './assistant/EventAssistant.tsx';
 import { useBellOpens } from './BellOpens.tsx';
 import { RoundButton } from './SettingsParts.tsx';
 import { tokens } from '../theme/tokens.ts';
@@ -42,7 +44,24 @@ export function BellButton() {
 
   if (fromNone != null) return null;
 
-  return <OpensBell />;
+  return (
+    <AssistantBeforeBell>
+      <OpensBell />
+    </AssistantBeforeBell>
+  );
+}
+
+/** In an event's area, the header's Assistant comes before the bell (sc-3983). */
+function AssistantBeforeBell({ children }: { children: ReactNode }) {
+  const assistant = useEventAssistant();
+  if (assistant == null || assistant.off) return children;
+
+  return (
+    <View style={styles.ends}>
+      <AssistantButton />
+      {children}
+    </View>
+  );
 }
 
 function OpensBell() {
@@ -79,5 +98,6 @@ export function BellRow({ children = null }: { children?: ReactNode }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   beside: { flex: 1, minWidth: 0, minHeight: tokens.sizeHit, justifyContent: 'center' },
 });
