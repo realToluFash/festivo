@@ -1,0 +1,16 @@
+# sc-129290: on a draft event, Write a follow-up is off and its label carries the event's reason for screen readers. Needs EV and MSG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MSG}
+- extendedWaitUntil:
+    visible: 'Write a follow-up, This event is a draft\. Make it live to write to your guests\.'
+    timeout: 20000
+- assertVisible:
+    text: 'Write a follow-up, This event is a draft.*'
+    enabled: false
+- takeScreenshot: reason-a11y-product

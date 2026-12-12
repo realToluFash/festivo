@@ -1,0 +1,192 @@
+import type { AutomaticSendRow, GuestMessageState } from '@soirely/api-client';
+import { type Who, overLimits } from '@soirely/domain';
+import type { TFunction } from 'i18next';
+
+export const NOT_REPLIED: Who = {
+  kind: 'conditions',
+  conditions: [{ type: 'notReplied' }],
+  pick: 'notReplied',
+};
+
+/** Write to them on the Guests card opens New message to Hasn't replied. */
+export function writingToNotReplied(eventId: string) {
+  return {
+    to: `/app/events/${encodeURIComponent(eventId)}/messages`,
+    state: { write: 'notReplied' },
+  } as const;
+}
+
+export function writesToNotReplied(state: unknown): boolean {
+  return (
+    typeof state === 'object' && state != null && 'write' in state && state.write === 'notReplied'
+  );
+}
+
+/** Invite the new guests after an import (sc-3781) opens New message to exactly the guests it created. */
+export function writingToGuests(eventId: string, ids: readonly string[]) {
+  return {
+    to: `/app/events/${encodeURIComponent(eventId)}/messages`,
+    state: { write: 'chosen', ids: [...ids] },
+  } as const;
+}
+
+/** Who Send reminder left out of the selection, by reason (sc-3981). */
+export interface LeftOut {
+  replied: number;
+  notInvited: number;
+}
+
+/** Send reminder (sc-3981) opens New message to the guests it chose, carrying who it left out for the line under To. */
+export function remindingGuests(eventId: string, ids: readonly string[], left: LeftOut) {
+  const write = writingToGuests(eventId, ids);
+
+  return {
+    to: write.to,
+    state: { ...write.state, leftOut: { replied: left.replied, notInvited: left.notInvited } },
+  } as const;
+}
+
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/** Who Send reminder left out, or null when New message was not opened by it or it left nobody out. */
+export function leftOutOf(state: unknown): LeftOut | null {
+  if (typeof state !== 'object' || state == null || !('leftOut' in state)) return null;
+  const left = state.leftOut;
+
+  if (typeof left !== 'object' || left == null) return null;
+  const replied = count('replied' in left ? left.replied : 0);
+  const notInvited = count('notInvited' in left ? left.notInvited : 0);
+
+  return replied + notInvited === 0 ? null : { replied, notInvited };
+}
+
+/** One sentence per reason that applies, each with its own count, joined by a space. */
+export function leftOutWords(t: TFunction, { replied, notInvited }: LeftOut): string | null {
+  const sentences = [
+    ...(replied > 0 ? [t('eventMessages.leftOutReplied', { count: replied })] : []),
+    ...(notInvited > 0 ? [t('eventMessages.leftOutNotInvited', { count: notInvited })] : []),
+  ];
+
+  return sentences.length === 0 ? null : sentences.join(' ');
+}
+
+export function sameIds(one: readonly string[], other: readonly string[]): boolean {
+  const others = new Set(other);
+
+  return one.length === other.length && one.every((id) => others.has(id));
+}
+
+export function writesToGuests(state: unknown): Who | null {
+  if (typeof state !== 'object' || state == null || !('write' in state) || !('ids' in state))
+    return null;
+  const ids = Array.isArray(state.ids)
+    ? state.ids.filter((id): id is string => typeof id === 'string')
+    : [];
+
+  return state.write === 'chosen' && ids.length > 0 ? { kind: 'chosen', ids } : null;
+}
+
+/** An invitation's To from Send invitations (sc-3971), a quick pick on an invitation only. */
+export const NOT_YET_INVITED: Who = {
+  kind: 'conditions',
+  conditions: [{ type: 'notInvited' }],
+  pick: 'notInvited',
+};
+
+/** Send invitations on Guests opens New message on the invitation to Not yet invited; Send invitation on a guest's details, to that guest. */
+export function sendingInvitations(eventId: string, guestId: string | null = null) {
+  return {
+    to: `/app/events/${encodeURIComponent(eventId)}/messages`,
+    state: { invite: guestId ?? 'notInvited' },
+  } as const;
+}
+
+/** Who an invitation arriving from Guests is to, or null when the composer was not opened on one. */
+export function invitationTo(state: unknown): Who | null {
+  if (typeof state !== 'object' || state == null || !('invite' in state)) return null;
+
+  const invite = state.invite;
+  if (typeof invite !== 'string' || invite === '') return null;
+
+  return invite === 'notInvited' ? NOT_YET_INVITED : { kind: 'chosen', ids: [invite] };
+}
+
+/** An invitation's note: optional, and never over the message's limit, counted as the API counts it. */
+export function noteTooLong(note: string): boolean {
+  return overLimits('', note).message != null;
+}
+
+export type Field = 'who' | 'subject' | 'message';
+
+/** The form's order, which focus follows to the first refusal (sc-3942). */
+export const FIELDS: readonly Field[] = ['who', 'subject', 'message'];
+
+export type Refusal = 'chooseOne' | 'subjectTooLong' | 'enterMessage' | 'messageTooLong';
+
+export type Refusals = Partial<Record<Field, Refusal>>;
+
+/** What Send refuses before asking the API, counted as the API counts, with the ends trimmed; text past a limit stays in the field. */
+export function refusalsOf(who: Who, subject: string, message: string): Refusals {
+  const refusals: Refusals = overLimits(subject, message);
+
+  if (who.kind === 'chosen' && who.ids.length === 0) refusals.who = 'chooseOne';
+  if (message.trim() === '') refusals.message = 'enterMessage';
+
+  return refusals;
+}
+
+export function firstRefused(refusals: Refusals): Field | null {
+  return FIELDS.find((field) => refusals[field] != null) ?? null;
+}
+
+/** The API's 422 names `guestIds` for an empty choice, and `audience` for an event with no guests at all; `conditions` is said beside Send instead. */
+export function fieldOfPath(path: string): Field | null {
+  if (path === 'guestIds' || path === 'audience') return 'who';
+  if (path === 'subject' || path === 'message') return path;
+
+  return null;
+}
+
+export type ListItem<C> =
+  | { kind: 'conversation'; at: string; conversation: C }
+  | { kind: 'automatic'; at: string; row: AutomaticSendRow };
+
+/** A section's rows: each conversation at its latest message, and each day's automatic send among them, newest first (sc-3974). */
+export function newestFirst<C extends { messages: readonly { sentAt: string }[] }>(
+  conversations: readonly C[],
+  automatic: readonly AutomaticSendRow[],
+): ListItem<C>[] {
+  const items: ListItem<C>[] = [
+    ...conversations.map((conversation) => ({
+      kind: 'conversation' as const,
+      at: conversation.messages[conversation.messages.length - 1]?.sentAt ?? '',
+      conversation,
+    })),
+    ...automatic.map((row) => ({ kind: 'automatic' as const, at: row.sentAt, row })),
+  ];
+
+  return items.sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
+}
+
+/** A message that has not gone and will not go as it stands: Scheduled, or ended without going (sc-3963). */
+export function unsent(state: GuestMessageState): boolean {
+  return (
+    state === 'scheduled' ||
+    state === 'cancelled' ||
+    state === 'too_late' ||
+    state === 'nobody_matched'
+  );
+}
+
+/** Where a conversation sits in the list, by its latest message (sc-3963): in its ten seconds or still going out, Scheduled, or Done. */
+export function listSection(
+  message: { state: GuestMessageState; sending: boolean } | undefined,
+): 'sending' | 'scheduled' | 'done' {
+  if (message == null) return 'done';
+  if (message.state === 'scheduled') return 'scheduled';
+  if (message.state === 'countdown' || message.sending) return 'sending';
+
+  return 'done';
+}

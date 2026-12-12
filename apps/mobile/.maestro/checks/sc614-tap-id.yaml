@@ -1,0 +1,14 @@
+# sc-614: tap the element ID, wait for T, photograph as N. A step inside an open Ask.
+#
+#   node .qa/bin/qa-env.mjs maestro checks/sc614-tap-id ID=<testID> T='<pattern>' N=<shot> [--android]
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: ${ID}
+- extendedWaitUntil:
+    visible:
+      text: ${T}
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${N}

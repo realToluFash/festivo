@@ -1,0 +1,15 @@
+# Settings › Notifications on a device not yet asked: the not-asked line and Turn on push (sc-113227).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.step
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- assertVisible:
+    id: notifications.step
+- takeScreenshot: settings-not-asked
+- assertVisible: 'Push is not on for this device yet, so pushes will not reach you here.'
+- assertVisible: 'Turn on push'

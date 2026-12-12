@@ -1,0 +1,24 @@
+# sc-125896: on a tablet, opens a message by its title and screenshots the pane. Needs ${METRO_URL}, ${ORIENT}, ${EV}, ${TITLE} the message's title, ${BODY} a regex for text only the opened conversation shows.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      text: '${TITLE}'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    text: '${TITLE}'
+- takeScreenshot: list
+- tapOn:
+    text: '${TITLE}'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: '${BODY}'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    text: '${BODY}'
+- takeScreenshot: opened

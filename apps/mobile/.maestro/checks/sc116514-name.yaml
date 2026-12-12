@@ -1,0 +1,21 @@
+# sc-116514: Event name at the top, tapped with the keys down, then typed in: the form does not move.
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=before
+- tapOn: { id: 'eventForm.name' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=t0
+- inputText: 'Summer party on the roof'
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=typed
+- assertVisible: { id: 'eventForm.name', text: 'Summer party on the roof' }

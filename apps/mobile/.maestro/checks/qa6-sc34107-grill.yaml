@@ -1,0 +1,37 @@
+# sc-34107 (qa6): ${EVENT_ID}'s kitchen station ${STATION} (a station id), screenshotted top and three scrolls as ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${STATION}, ${L}.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: kitchen-station-open.yaml
+    env:
+      SHOT: station-${L}-pre
+- tapOn: { id: station.title }
+- extendedWaitUntil: { visible: { id: 'station.pick.${STATION}' }, timeout: 10000 }
+- tapOn: { id: 'station.pick.${STATION}' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: station.title }, timeout: 10000 }
+- takeScreenshot: station-${L}-0
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      visible: 'Kitchen station.*|As you face it.*|Heading here.*|Left to dish.*|Table.*',
+      timeout: 5000,
+    }
+- takeScreenshot: station-${L}-1
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      visible: 'Kitchen station.*|As you face it.*|Heading here.*|Left to dish.*|Table.*',
+      timeout: 5000,
+    }
+- takeScreenshot: station-${L}-2
+- scroll
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    {
+      visible: 'Kitchen station.*|As you face it.*|Heading here.*|Left to dish.*|Table.*',
+      timeout: 5000,
+    }
+- takeScreenshot: station-${L}-3

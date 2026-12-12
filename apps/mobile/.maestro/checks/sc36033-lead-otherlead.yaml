@@ -1,0 +1,21 @@
+# Needs ${METRO_URL}, ${EV}, ${SEC}, ${K2}, ${L}, ${LEAD_EMAIL}, ${LEAD_PASSWORD} (another service.manage lead); the harness supplies ${API_URL}. As a service.manage member on a phone, with Table 2 second in SEC's queue.
+# sc-36033: another lead's Move up of Table 2 through the API redraws this lead's Queue with Table 2 first; the ms in the screenshot's name runs from the API's 200 to Maestro seeing Move up gone, an upper bound.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: service.tab.service }, timeout: 30000 }
+- tapOn: { id: service.tab.service }
+- extendedWaitUntil: { visible: { id: going.sections }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'going.select.${SEC}' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'going.select.${SEC}' }
+- extendedWaitUntil: { visible: { id: queue.panel }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'queue.up.${K2}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: 'queue.up.${K2}' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: lead-${L}-otherlead-before
+- runScript: { file: ../scripts/sc36033-act.js, env: { TABLE: 'Table 2', MOVE: up } }
+- extendedWaitUntil: { notVisible: { id: 'queue.up.${K2}' }, timeout: 20000 }
+- runScript: { file: ../scripts/sc36033-since.js }
+- assertVisible: { id: 'queue.down.${K2}' }
+- takeScreenshot: lead-${L}-otherlead-after-${output.ms}ms
