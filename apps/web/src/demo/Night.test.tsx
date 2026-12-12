@@ -99,6 +99,27 @@ describe('Move on the night at a desk (sc-3894)', () => {
     );
   });
 
+  it('refuses Undo once the moved item is skipped, when no time changed', SLOW, async () => {
+    await open('move_no_times');
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    const lights = screen
+      .getAllByRole('button', { name: /Lights down/ })
+      .find((one) => one.classList.contains('nt-later-row'));
+    fireEvent.click(lights as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip: Lights down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Not undone. Lights down changed after the move, so the move stands.',
+    );
+  });
+
+  it('takes Undo away once it is refused', SLOW, async () => {
+    await open('move_undo_deleted');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toContain('so the move stands.');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('goes back to the places under the amber line after a 409', SLOW, async () => {
     await open('move_gone_next');
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));

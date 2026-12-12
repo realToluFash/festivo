@@ -187,6 +187,27 @@ export function movedCount(changes: readonly Change[], id: string): number {
   return changes.length + (changes.some((one) => one.id === id) ? 0 : 1);
 }
 
+/** The move a toast offers to undo: the item moved, by the title it had then, and its count among this visit's moves. */
+export interface MoveMade {
+  id: string;
+  title: string;
+  changes: Change[];
+  no: number;
+}
+
+/** The title Undo names once `id` changes after `move`: the moved item counts even when it kept its time. */
+export function touchedBy(move: MoveMade | null, id: string): string | null {
+  if (move == null) return null;
+  if (move.id === id) return move.title;
+
+  return move.changes.find((one) => one.id === id)?.title ?? null;
+}
+
+/** A toast per move, so a second move restarts the count even when no time changed. */
+export function moveKey(move: MoveMade): string {
+  return `${move.id}|${move.no}`;
+}
+
 /** What stops an Undo: an item the move changed was edited, started, skipped or marked done since, or deleted, named from the move's own list; or the request never reached the API. */
 export type NotUndone = { title: string; deleted: boolean } | 'offline';
 

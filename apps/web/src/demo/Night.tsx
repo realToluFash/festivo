@@ -6,16 +6,18 @@ import { TextAction } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { MoveSteps } from './RunMove.tsx';
 import {
-  type Change,
+  type MoveMade,
   type MoveStep,
   type NotUndone,
   type Place,
   MW,
   choose,
+  moveKey,
   movedCount,
   notUndoneWords,
   placesFor,
   samePlace,
+  touchedBy,
   useEscape,
 } from './runMove.ts';
 import { EventNotLoaded } from './KeptOffline.tsx';
@@ -183,8 +185,22 @@ function NightBody({
   const [staleNext, setStaleNext] = useState(first.staleNext);
   const [goneNext, setGoneNext] = useState(first.goneNext);
   const [offlineNext, setOfflineNext] = useState(first.offlineNext);
-  const [moved, setMoved] = useState<MovedHere | null>(
-    first.moved == null ? null : { trackId: 'hall', id: 'cake', changes: first.moved, order: null },
+  const [moved, setMoved] = useState<MovedHere | null>(() =>
+    first.moved == null
+      ? null
+      : {
+          trackId: 'hall',
+          id: 'cake',
+          title:
+            first.night.tracks
+              .find((one) => one.id === 'hall')
+              ?.items.find((one) => one.id === 'cake')?.title ??
+            first.moved.find((one) => one.id === 'cake')?.title ??
+            '',
+          changes: first.moved,
+          order: null,
+          no: 0,
+        },
   );
   const [changedSince, setChangedSince] = useState(first.changedSince);
   const [undoOffline, setUndoOffline] = useState(first.undoOffline);
@@ -246,8 +262,10 @@ function NightBody({
     setMoved({
       trackId: id,
       id: chosen,
+      title: chosenRow?.item.title ?? '',
       changes: moveStep.changes,
       order: track == null ? null : slotsOf(track).map((one) => one.id),
+      no: (moved?.no ?? 0) + 1,
     });
     setNotUndone(null);
     setChangedSince(null);
@@ -264,14 +282,15 @@ function NightBody({
     if (changedSince != null) {
       setNotUndone(changedSince);
       setChangedSince(null);
+      setMoved(null);
       return;
     }
     setNotUndone(null);
     setNight(pressUndoMove(night, moved.trackId, moved.changes, moved.order));
   };
   const touch = (item: string) => {
-    const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
-    if (change != null) setChangedSince((was) => was ?? { title: change.title, deleted: false });
+    const title = moved?.trackId === id ? touchedBy(moved, item) : null;
+    if (title != null) setChangedSince((was) => was ?? { title, deleted: false });
   };
   const acts: Acts = {
     done: (item) => {
@@ -440,7 +459,7 @@ function NightBody({
         </div>
         {moved != null && (
           <Toast
-            key={moved.changes.map((one) => `${one.id}${one.to}`).join()}
+            key={moveKey(moved)}
             words={MW.moved(movedCount(moved.changes, moved.id))}
             counted={{ said: MW.undoOpen }}
             onUndo={undoMove}
@@ -928,10 +947,8 @@ function CourseTag({ item }: { item: NightItem }) {
 }
 
 /** The move Undo would take back: its times, its item and the track's order before it. */
-interface MovedHere {
+interface MovedHere extends MoveMade {
   trackId: string;
-  id: string;
-  changes: Change[];
   order: string[] | null;
 }
 

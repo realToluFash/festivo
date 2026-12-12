@@ -614,16 +614,26 @@ export function courseLine(
   );
 }
 
-/** Saving an item with a course takes that course from whichever item held it. */
+/** Saving an item with a course takes that course from whichever item held it. A saved item keeps its place in the order unless its start or Place changed, which puts it after the items already starting then (pm, 12 Dec). */
 export function withCourseKept(items: readonly Item[], saved: Item): Item[] {
-  return [
-    ...items
-      .filter((one) => one.id !== saved.id)
-      .map((one) =>
-        saved.course != null && one.course === saved.course ? { ...one, course: null } : one,
-      ),
-    saved,
-  ];
+  const was = items.find((one) => one.id === saved.id);
+  const stays = was != null && was.starts === saved.starts && placeOf(was) === placeOf(saved);
+  const rest = items.map((one) =>
+    one.id !== saved.id && saved.course != null && one.course === saved.course
+      ? { ...one, course: null }
+      : one,
+  );
+
+  return stays
+    ? rest.map((one) => (one.id === saved.id ? saved : one))
+    : [...rest.filter((one) => one.id !== saved.id), saved];
+}
+
+/** A deleted item's Undo puts it back where it was in the order, or last when that is unknown. */
+export function restoredAt(items: readonly Item[], back: Item, at: number): Item[] {
+  return at < 0 || at > items.length
+    ? [...items, back]
+    : [...items.slice(0, at), back, ...items.slice(at)];
 }
 
 export function windowLine(reader: Reader): string {

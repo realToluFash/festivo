@@ -16,15 +16,17 @@ import { useModalOpen } from '../../updateRequired.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { MoveSheet } from './MoveSheet.tsx';
 import {
-  type Change,
+  type MoveMade,
   type MoveStep,
   type NotUndone,
   type Place,
   MW,
   choose,
+  moveKey,
   movedCount,
   notUndoneWords,
   placesFor,
+  touchedBy,
 } from './runMove.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
@@ -132,16 +134,25 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [goneNext, setGoneNext] = useState(first.goneNext);
   const [offlineNext, setOfflineNext] = useState(first.offlineNext);
   const [undoOffline, setUndoOffline] = useState(first.undoOffline);
-  const [moved, setMoved] = useState<{
-    trackId: string;
-    id: string;
-    changes: Change[];
-    order: string[];
-    tries: number;
-  } | null>(
+  const [moved, setMoved] = useState<
+    (MoveMade & { trackId: string; order: string[]; tries: number }) | null
+  >(() =>
     first.moved == null
       ? null
-      : { trackId: 'hall', id: 'cake', changes: first.moved, order: first.movedOrder, tries: 0 },
+      : {
+          trackId: 'hall',
+          id: 'cake',
+          title:
+            first.night.tracks
+              .find((one) => one.id === 'hall')
+              ?.items.find((one) => one.id === 'cake')?.title ??
+            first.moved.find((one) => one.id === 'cake')?.title ??
+            '',
+          changes: first.moved,
+          order: first.movedOrder,
+          tries: 0,
+          no: 0,
+        },
   );
   const [changedSince, setChangedSince] = useState(first.changedSince);
   const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
@@ -214,9 +225,11 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     setMoved({
       trackId: id,
       id: chosen,
+      title: chosenRow?.item.title ?? '',
       changes: moveStep.changes,
       order: orderOf(night, id),
       tries: 0,
+      no: (moved?.no ?? 0) + 1,
     });
     setNotUndone(null);
     setChangedSince(null);
@@ -250,8 +263,8 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     onLeave: leaveMove,
   };
   const touch = (item: string) => {
-    const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
-    if (change != null) setChangedSince((was) => was ?? { title: change.title, deleted: false });
+    const title = moved?.trackId === id ? touchedBy(moved, item) : null;
+    if (title != null) setChangedSince((was) => was ?? { title, deleted: false });
   };
   const acts: Acts = {
     done: (item) => {
@@ -506,7 +519,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
       )}
       {moved != null && (
         <Toast
-          key={`${moved.changes.map((one) => `${one.id}${one.to}`).join()}-${moved.tries}`}
+          key={`${moveKey(moved)}-${moved.tries}`}
           words={MW.moved(movedCount(moved.changes, moved.id))}
           onUndo={undoMove}
           onClose={() => {

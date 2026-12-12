@@ -7,12 +7,14 @@ import {
   changesFor,
   choose,
   collisionsOf,
+  moveKey,
   movedCount,
   notUndoneWords,
   placeWords,
   placesFor,
   reorder,
   restoreOrder,
+  touchedBy,
   undone,
 } from './runMove.ts';
 
@@ -257,5 +259,34 @@ describe('Undo’s refusals', () => {
       'Not undone. Speeches was deleted after the move, so the move stands.',
     );
     expect(notUndoneWords('offline')).toBe('Not undone. Check your connection and try again.');
+  });
+});
+
+describe('what an Undo after a move counts as changed since (sc-3894)', () => {
+  const speeches = { id: 'speeches', title: 'Speeches', from: 1155, to: 1065 };
+
+  it('counts the moved item when no time changed', () => {
+    expect(touchedBy({ id: 'lights', title: 'Lights down', changes: [], no: 1 }, 'lights')).toBe(
+      'Lights down',
+    );
+  });
+
+  it('counts the moved item when it kept its start and only others changed', () => {
+    const move = { id: 'dinner', title: 'Dinner', changes: [speeches], no: 1 };
+    expect(touchedBy(move, 'dinner')).toBe('Dinner');
+    expect(touchedBy(move, 'speeches')).toBe('Speeches');
+  });
+
+  it('counts nothing else, and nothing once the toast has closed', () => {
+    expect(touchedBy({ id: 'dinner', title: 'Dinner', changes: [speeches], no: 1 }, 'dance')).toBe(
+      null,
+    );
+    expect(touchedBy(null, 'dinner')).toBe(null);
+  });
+
+  it('gives each move its own toast, even when no time changed', () => {
+    const first = { id: 'lights', title: 'Lights down', changes: [], no: 1 };
+    expect(moveKey(first)).not.toBe(moveKey({ ...first, no: 2 }));
+    expect(moveKey(first)).not.toBe(moveKey({ ...first, id: 'sparklers' }));
   });
 });

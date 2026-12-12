@@ -717,3 +717,78 @@ describe('Move on a row (sc-3894)', () => {
     expect(screen.queryAllByRole('button', { name: /^Move / })).toHaveLength(0);
   });
 });
+
+describe('Undo after a move that kept times, and the order held (sc-3894)', () => {
+  const rows = (place: string) =>
+    within(screen.getByRole('table', { name: place }))
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent ?? '');
+  const titles = (place: string, names: readonly string[]) =>
+    rows(place).flatMap((row) => names.filter((name) => row.includes(name)));
+
+  it('refuses Undo once the moved item is edited, when no time changed', SLOW, async () => {
+    await open('moveNoTimes');
+    const move = screen.getByRole('dialog', { name: 'Move Lights down' });
+    fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lights down' }));
+    fireEvent.change(screen.getByLabelText(/^Owner/), { target: { value: 'Tunde Bakare' } });
+    fireEvent.click(button('Save item') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Lights down changed after the move, so the move stands.',
+    );
+    expect(titles('Ballroom', ['Lights down', 'Sparklers out'])).toEqual([
+      'Sparklers out',
+      'Lights down',
+    ]);
+  });
+
+  it('takes Undo away once it is refused, so the move stands', SLOW, async () => {
+    await open('moveUndoDeleted');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toContain('so the move stands.');
+    expect(button('Undo')).toBeNull();
+  });
+
+  it('names a moved item deleted by hand as deleted', SLOW, async () => {
+    await open('moveChanges');
+    const move = screen.getByRole('dialog', { name: 'Move Dinner' });
+    fireEvent.click(within(move).getByRole('button', { name: 'Move' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speeches' }));
+    fireEvent.click(button('Delete item…') as HTMLElement);
+    fireEvent.click(button('Delete item') as HTMLElement);
+    fireEvent.click(button('Undo') as HTMLElement);
+    fireEvent.click(button('Undo') as HTMLElement);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not undone. Speeches was deleted after the move, so the move stands.',
+    );
+  });
+
+  it(
+    'keeps an item’s place in the order when neither its start nor Place changed',
+    SLOW,
+    async () => {
+      await open('populated');
+      fireEvent.click(screen.getByRole('button', { name: 'Drinks reception' }));
+      fireEvent.change(screen.getByLabelText(/^Owner/), { target: { value: 'Tunde Bakare' } });
+      fireEvent.click(button('Save item') as HTMLElement);
+      expect(titles('Garden', ['Drinks reception', 'Photos'])).toEqual([
+        'Drinks reception',
+        'Photos',
+      ]);
+    },
+  );
+
+  it('puts a deleted item back where it was in the order', SLOW, async () => {
+    await open('populated');
+    fireEvent.click(screen.getByRole('button', { name: 'Drinks reception' }));
+    fireEvent.click(button('Delete item…') as HTMLElement);
+    fireEvent.click(button('Delete item') as HTMLElement);
+    fireEvent.click(button('Undo') as HTMLElement);
+    expect(titles('Garden', ['Drinks reception', 'Photos'])).toEqual([
+      'Drinks reception',
+      'Photos',
+    ]);
+  });
+});
