@@ -424,3 +424,68 @@ describe('suggestions arriving under the focused field (sc-123666)', () => {
     expect(listedIn).not.toHaveBeenCalled();
   });
 });
+
+describe('a swipe down the list once it has come to rest, on an iPhone SE (sc-155560)', () => {
+  const box = { name: 'address box' } as unknown as ViewInstance;
+  const first = { name: 'first suggestion' } as unknown as ViewInstance;
+  let sight: ReturnType<typeof useFocusedFieldInSight>;
+
+  const swipe = () => {
+    sight.touched(true);
+    sight.dragged(true);
+    sight.scrolled();
+    sight.dragged(false);
+    sight.touched(false);
+    sight.glided(true);
+    sight.scrolled();
+    sight.glided(false);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    keys.top = 600;
+    sight = useFocusedFieldInSight({ current: null }, { current: 0 });
+    fieldFocused(field);
+    fieldListed(box, first, true);
+    vi.advanceTimersByTime(500);
+    sight.scrolled();
+    vi.advanceTimersByTime(1000);
+    brought.mockClear();
+    listedIn.mockClear();
+  });
+
+  afterEach(() => {
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    fieldFocused(null);
+    vi.useRealTimers();
+  });
+
+  it('stays where the finger left it for 3 s, as the keys and the field report in', () => {
+    swipe();
+    keyboard.get('keyboardDidShow')?.();
+    fieldReshaped(field);
+    vi.advanceTimersByTime(3000);
+
+    expect(listedIn).not.toHaveBeenCalled();
+    expect(brought).not.toHaveBeenCalled();
+  });
+
+  it('picks the last suggestion tapped after it, and a swipe that starts on a suggestion holds no picks either', () => {
+    swipe();
+    vi.advanceTimersByTime(1000);
+    expect(picksHeld()).toBe(false);
+
+    swipe();
+    expect(picksHeld()).toBe(false);
+  });
+
+  it('comes back to the rest only with the next set, after one more letter', () => {
+    swipe();
+    fieldTyped();
+    expect(listedIn).not.toHaveBeenCalled();
+
+    fieldListed(box, first, false);
+    expect(listedIn).toHaveBeenCalledOnce();
+    expect(listedIn.mock.calls[0]?.slice(1)).toEqual([field, box, first, false]);
+  });
+});
