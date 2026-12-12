@@ -96,13 +96,45 @@ export function LayoutPicture({
   );
 }
 
-function Words({ layout, units }: { layout: Layout; units: Units }) {
+function Words({ layout, units, id }: { layout: Layout; units: Units; id?: string }) {
   return (
     <span className="st-row-words">
-      <span className="st-row-name">{layout.name}</span>
-      <span className="st-row-line">{sizeLine(layout.room, units)}</span>
-      <span className="st-row-line">{countsLine(layout)}</span>
+      <span className="st-row-name" id={id == null ? undefined : `${id}-name`}>
+        {layout.name}
+      </span>
+      <span className="st-row-line" id={id == null ? undefined : `${id}-size`}>
+        {sizeLine(layout.room, units)}
+      </span>
+      <span className="st-row-line" id={id == null ? undefined : `${id}-counts`}>
+        {countsLine(layout)}
+      </span>
     </span>
+  );
+}
+
+function Choice({ layout, first }: { layout: Layout; first: boolean }) {
+  const { ui, set } = useSeating();
+  const id = useId();
+  const on = ui.lay.chosen === layout.id;
+
+  return (
+    <label className={on ? 'lay-choice is-on' : 'lay-choice'}>
+      <input
+        type="radio"
+        name="layout"
+        value={layout.id}
+        data-focus={first ? 'layoutChoice' : undefined}
+        checked={on}
+        disabled={ui.lay.conflict}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-size ${id}-counts`}
+        onChange={() =>
+          set((now) => ({ ...now, lay: { ...now.lay, chosen: layout.id, chooseError: false } }))
+        }
+      />
+      <LayoutPicture layout={layout} units={ui.units} />
+      <Words layout={layout} units={ui.units} id={id} />
+    </label>
   );
 }
 
@@ -434,27 +466,7 @@ export function FromLayoutPanel() {
           {LW.chooseLegend}
         </legend>
         {saved.map((layout, index) => (
-          <label
-            key={layout.id}
-            className={lay.chosen === layout.id ? 'lay-choice is-on' : 'lay-choice'}
-          >
-            <input
-              type="radio"
-              name="layout"
-              value={layout.id}
-              data-focus={index === 0 ? 'layoutChoice' : undefined}
-              checked={lay.chosen === layout.id}
-              disabled={lay.conflict}
-              onChange={() =>
-                set((now) => ({
-                  ...now,
-                  lay: { ...now.lay, chosen: layout.id, chooseError: false },
-                }))
-              }
-            />
-            <LayoutPicture layout={layout} units={ui.units} />
-            <Words layout={layout} units={ui.units} />
-          </label>
+          <Choice key={layout.id} layout={layout} first={index === 0} />
         ))}
       </fieldset>
       {lay.chooseError && <Refusal>{LW.choose}</Refusal>}
