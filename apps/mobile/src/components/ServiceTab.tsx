@@ -962,6 +962,7 @@ function FireChoice({
   t: TFunction;
   word: (name: string) => string;
 }) {
+  const phone = useLayout().kind === 'phone';
   const name = courseOf(room, firing.course)?.name ?? '';
   const current = room.course?.name ?? '';
   const relation = courseRelation(room, firing.course);
@@ -1025,7 +1026,7 @@ function FireChoice({
     <SheetScrollView
       holdsHeading
       style={styles.sheetScroll}
-      contentContainerStyle={styles.sheet}
+      contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
       bounces={false}
       testID="service.sheet.scroll"
     >
@@ -1323,7 +1324,8 @@ const styles = StyleSheet.create({
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   sheetScroll: { flexShrink: 1 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  sheetUnderGrabber: { paddingTop: 0 },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',
