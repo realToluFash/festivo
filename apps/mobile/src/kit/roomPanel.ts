@@ -1,0 +1,30 @@
+/** A table's panel in Service's room on a tablet: the table it shows, the request it opens on, and the stop that opened it. */
+export interface RoomPanel {
+  open: { key: string; top: string | null } | null;
+  /** Where keyboard focus is kept: what opened the open panel, or where the last close put it. */
+  keys: string | null;
+}
+
+export const NO_PANEL: RoomPanel = { open: null, keys: null };
+
+/** `from` is the plan's table, its row in List, or an alert's Go to table. */
+export function openedPanel(key: string, top: string | null, from: string): RoomPanel {
+  return { open: { key, top }, keys: from };
+}
+
+/** Closing ends the panel: nothing stays chosen for a later turn to open again (sc-157591, Decided 12 Dec). Focus goes back to what opened the card upright, and to the table on its side (sc-146603). */
+export function closedPanel(panel: RoomPanel, upright: boolean): RoomPanel {
+  const table = panel.open?.key ?? null;
+
+  return { open: null, keys: upright ? (panel.keys ?? table) : (table ?? panel.keys) };
+}
+
+/** A stop taking keyboard focus on the page, so a turn puts focus back there rather than where the last close did. */
+export function keysOn(panel: RoomPanel, stop: string): RoomPanel {
+  return panel.open != null || panel.keys === stop ? panel : { ...panel, keys: stop };
+}
+
+/** Where focus goes once the tablet turns: into the panel that went with it, or to the stop it was kept on (sc-114849, sc-157591). */
+export function focusAfterTurn(panel: RoomPanel): 'panel' | string | null {
+  return panel.open != null ? 'panel' : panel.keys;
+}

@@ -75,6 +75,14 @@ import {
   offlineLines,
   viewsA11y,
 } from '../kit/serviceUpright.ts';
+import {
+  NO_PANEL,
+  type RoomPanel,
+  closedPanel,
+  focusAfterTurn,
+  keysOn,
+  openedPanel,
+} from '../kit/roomPanel.ts';
 import { wordsIn } from '../layout/textSize.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -346,11 +354,6 @@ function Page({ top, contentStyle, body, docked }: PageProps) {
 
 type Floor = ReturnType<typeof useFloor>;
 
-interface Opened {
-  key: string;
-  top: string | null;
-}
-
 function Room({
   eventId,
   read,
@@ -379,7 +382,8 @@ function Room({
   const hasPlan = tables.length > 0;
   const [view, choose] = useChosenView(hasPlan, read.manage);
   const [giveFirst, setGiveFirst] = useState<string | null>(null);
-  const [open, setOpen] = useState<Opened | null>(null);
+  const [tablePanel, setPanel] = useState<RoomPanel>(NO_PANEL);
+  const open = tablePanel.open;
   const [sort, setSort] = useState<RoomSort>({ key: 'table', reversed: false });
   const [lines, setLines] = useState<Record<string, RequestLine>>({});
   const [offline, setOffline] = useState(false);
@@ -390,7 +394,7 @@ function Room({
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<'panel' | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
-  const openedBy = useRef<string | null>(null);
+  const kept = useRef(tablePanel);
   const cardBack = useRef<ViewInstance | null>(null);
   const column = shape === 'column';
   const started = phase !== 'notStarted';
@@ -425,16 +429,25 @@ function Room({
     else moveKeysBack(tiles.current.get(to) ?? null);
   });
 
+  useEffect(() => {
+    kept.current = tablePanel;
+  });
+
   const openKey = open?.key ?? null;
   const shapeBefore = useRef(shape);
   // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
   useEffect(() => {
     const turned = shapeBefore.current !== shape;
     shapeBefore.current = shape;
-    if (openKey == null) return;
-    cardBack.current = null;
-    if (shape !== 'column' && !turned) return;
-    const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
+    if (openKey != null) cardBack.current = null;
+    if (openKey != null && shape !== 'column' && !turned) return;
+    if (openKey == null && !turned) return;
+    // A turn draws the room anew and Android hands the keys to the page's first view, so they go back to the stop they were on.
+    const to = focusAfterTurn(kept.current);
+    const focus = setTimeout(() => {
+      if (to === 'panel') moveScreenReaderFocus(heading.current);
+      else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
+    }, SETTLED_MS);
 
     return () => clearTimeout(focus);
   }, [shape, openKey]);
@@ -457,22 +470,25 @@ function Room({
   }
 
   function openPanel(key: string, top: string | null = null, from: string = key): void {
-    setOpen({ key, top });
+    setPanel(openedPanel(key, top, from));
     setRefusedInCard(false);
-    openedBy.current = from;
     focusTo.current = 'panel';
   }
 
   function closePanel(): void {
-    const key = open?.key ?? null;
-    setOpen(null);
+    const closed = closedPanel(tablePanel, column);
+    setPanel(closed);
     setRefusedInCard(false);
     if (!column) {
-      focusTo.current = key;
+      focusTo.current = closed.keys;
       return;
     }
     // The sheet hands focus back to what opened the card once it has gone.
-    cardBack.current = tiles.current.get(openedBy.current ?? key ?? '') ?? null;
+    cardBack.current = tiles.current.get(closed.keys ?? '') ?? null;
+  }
+
+  function keysAt(stop: string): void {
+    setPanel((now) => keysOn(now, stop));
   }
 
   function refusedOffline(): void {
@@ -524,6 +540,7 @@ function Room({
   function tileFocused(key: string): void {
     clearTimeout(endClosing.current ?? undefined);
     setFocusedStop(key);
+    keysAt(key);
   }
 
   function tileBlurred(key: string): void {
@@ -637,6 +654,7 @@ function Room({
       tileRef={tileRef}
       onSort={(key) => setSort(pressSort(sort, key))}
       onOpen={(key) => openPanel(key)}
+      onFocus={keysAt}
     />
   ) : (
     <View style={styles.card} testID="room.noPlanList">
@@ -1065,6 +1083,7 @@ function List({
   tileRef,
   onSort,
   onOpen,
+  onFocus,
 }: {
   read: FloorRead;
   tables: readonly FloorTable[];
@@ -1073,6 +1092,8 @@ function List({
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   onSort: (key: RoomSortKey) => void;
   onOpen: (key: string) => void;
+  /** Heard so that a turn of the tablet puts the keys back on the row (sc-157591). */
+  onFocus: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
@@ -1170,6 +1191,7 @@ function List({
             key={table.key}
             ref={tileRef(table.key)}
             onPress={() => onOpen(table.key)}
+            onFocus={() => onFocus(table.key)}
             accessibilityRole="button"
             accessibilityLabel={tableSaid(t, table, request)}
             accessibilityState={{ expanded: open === table.key }}
