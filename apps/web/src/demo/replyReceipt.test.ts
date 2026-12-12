@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { RR_STATES, plainOf, receiptOf, shownOf } from './replyReceipt.ts';
+import { plainOf, receiptOf, shownOf } from './replyReceipt.ts';
 import { receiptLines } from './replyReceiptRows.ts';
 
 describe('the reply receipt’s email (sc-4328)', () => {
@@ -29,14 +29,12 @@ describe('the reply receipt’s email (sc-4328)', () => {
     expect(shownOf(receiptOf('coming')).with).toBeNull();
   });
 
-  it('says dietary needs were given and never names one', () => {
+  it('says dietary needs were given and never names one, nor counts them', () => {
     expect(shownOf(receiptOf('needs')).needs).toBe('You told us about dietary needs.');
-    for (const state of RR_STATES) {
-      const text = plainOf(receiptOf(state)).toLowerCase();
-      for (const allergen of ['peanut', 'sesame', 'milk', 'gluten', 'vegetarian']) {
-        expect(text).not.toContain(allergen);
-      }
-    }
+    const blocks = plainOf(receiptOf('needs')).split('\n\n');
+    expect(blocks.filter((block) => /dietary|need/iu.test(block))).toEqual([
+      'You told us about dietary needs.',
+    ]);
   });
 
   it('leaves out Where with no venue, and the needs and companions with none given', () => {

@@ -31,13 +31,31 @@ async function email(state?: string): Promise<void> {
 }
 
 const mail = () => screen.getByRole('region', { name: 'The email in a desktop mail client' });
+const opened = (frame: HTMLElement) =>
+  frame.querySelector<HTMLElement>('.rr-opened') as HTMLElement;
 
 describe('/demo/reply-receipt (sc-4328)', () => {
   it('opens on Coming: the subject, the answer, when and where, Change my answer and Stop emails', async () => {
     await email();
     const one = mail();
-    expect(within(one).getByText('Adaeze and Tobi’s wedding: you’re coming')).toBeTruthy();
-    expect(within(one).getByText('What you told us, and your link back.')).toBeTruthy();
+    expect(within(one).getByRole('navigation', { name: 'Folders' }).textContent).toContain('Inbox');
+    const inbox = within(one).getByRole('list', { name: 'Inbox' });
+    expect(within(inbox).getByText('Ire Events via Soirely')).toBeTruthy();
+    expect(within(inbox).getByText('09:36')).toBeTruthy();
+    expect(within(inbox).getByText('Adaeze and Tobi’s wedding: you’re coming')).toBeTruthy();
+    expect(within(inbox).getByText('What you told us, and your link back.')).toBeTruthy();
+    expect(within(one).getAllByText('What you told us, and your link back.')).toHaveLength(1);
+    for (const frame of [
+      one,
+      screen.getByRole('region', { name: 'The email in a window 480 wide' }),
+      screen.getByRole('region', { name: 'The email on a phone 402 wide' }),
+    ]) {
+      const head = within(opened(frame));
+      expect(head.getByText('Adaeze and Tobi’s wedding: you’re coming')).toBeTruthy();
+      expect(head.getByText('Ire Events via Soirely')).toBeTruthy();
+      expect(head.getByText('To Kwame Mensah · 09:36')).toBeTruthy();
+      expect(head.queryByText('What you told us, and your link back.')).toBeNull();
+    }
     expect(within(one).getByText('Dear Kwame,')).toBeTruthy();
     expect(within(one).getByText('You are coming.')).toBeTruthy();
     expect(within(one).getByText('Saturday, Dec 19 at 16:00')).toBeTruthy();
@@ -55,7 +73,9 @@ describe('/demo/reply-receipt (sc-4328)', () => {
   it('says a host recorded it, keeping the answer’s subject', async () => {
     await email('recorded');
     expect(within(mail()).getByText('Adaeze and Tobi recorded your answer.')).toBeTruthy();
-    expect(within(mail()).getByText('Adaeze and Tobi’s wedding: you’re coming')).toBeTruthy();
+    expect(
+      within(opened(mail())).getByText('Adaeze and Tobi’s wedding: you’re coming'),
+    ).toBeTruthy();
   });
 
   it('lists the companions with their states', async () => {
@@ -77,7 +97,9 @@ describe('/demo/reply-receipt (sc-4328)', () => {
 
   it('draws French at length', SLOW, async () => {
     await email('longFr');
-    expect(within(mail()).getByText('Golden Wedding Thanksgiving : vous venez')).toBeTruthy();
+    expect(
+      within(opened(mail())).getByText('Golden Wedding Thanksgiving : vous venez'),
+    ).toBeTruthy();
     expect(within(mail()).getByRole('link', { name: 'Modifier ma réponse' })).toBeTruthy();
   });
 });
@@ -125,6 +147,16 @@ describe('Reply received in a guest’s Reply block (sc-4328)', () => {
     const reply = within(column).getByRole('region', { name: 'Reply' });
     expect(within(reply).getAllByText(/^Delivered · /u)).toHaveLength(1);
     expect(within(reply).getByText(/^Demo only: the receipt goes at 09:44/u)).toBeTruthy();
+  });
+
+  it('shows no Reply received to somebody who can only view guests', SLOW, async () => {
+    const column = await guests('viewer');
+    const reply = within(column).getByRole('region', { name: 'Reply' });
+    expect(within(reply).getAllByRole('listitem')[0]?.textContent).toContain('Coming');
+    expect(within(reply).queryByText('Reply received')).toBeNull();
+    expect(
+      within(reply).queryByText(/^(Delivered|Not sent|Bounced|Failed|Sending) · /u),
+    ).toBeNull();
   });
 
   it('says Not sent with No email address for a guest without one', SLOW, async () => {

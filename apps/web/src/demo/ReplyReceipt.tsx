@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router';
 import { NotBuilt } from './EventParts.tsx';
 import {
   RR_AT,
+  RR_FOLDERS,
+  RR_SENT_AT,
   RR_STATES,
   RR_STATE_WHAT,
   type ReceiptEmail,
@@ -12,6 +14,7 @@ import {
   receiptOf,
   rrStateOf,
   shownOf,
+  toLineOf,
 } from './replyReceipt.ts';
 import { RECEIPT_NOT_BUILT } from './ReplyReceiptRows.tsx';
 import './replyReceipt.css';
@@ -21,7 +24,7 @@ export function ReplyReceipt() {
   const [params] = useSearchParams();
   const state = rrStateOf(params.get('state'));
   const email = receiptOf(state);
-  const subject = shownOf(email).subject;
+  const { subject, preview } = shownOf(email);
 
   return (
     <main id="content" className="rr">
@@ -53,22 +56,39 @@ export function ReplyReceipt() {
         </nav>
       </header>
       <section className="rr-mail" aria-label="The email in a desktop mail client">
-        <div className="rr-mail-top">
-          <p className="rr-mail-subject">{subject}</p>
-          <p className="rr-mail-from">{SENDER}</p>
-          <p className="rr-mail-preview">{shownOf(email).preview}</p>
-        </div>
-        <div className="rr-mail-column">
-          <Card email={email} />
+        <nav className="rr-mail-folders" aria-label="Folders">
+          <ul>
+            {RR_FOLDERS.map((folder, index) => (
+              <li key={folder} aria-current={index === 0 ? 'page' : undefined}>
+                {folder}
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <ul className="rr-mail-list" aria-label="Inbox">
+          <li className="rr-mail-item" aria-current="true">
+            <p className="rr-mail-item-top">
+              <span className="rr-mail-item-from">{SENDER}</span>
+              <span>{RR_SENT_AT}</span>
+            </p>
+            <p className="rr-mail-item-subject">{subject}</p>
+            <p className="rr-mail-item-preview">{preview}</p>
+          </li>
+        </ul>
+        <div className="rr-mail-open">
+          <Opened email={email} subject={subject} />
+          <div className="rr-mail-column">
+            <Card email={email} />
+          </div>
         </div>
       </section>
       <div className="rr-row">
         <section className="rr-frame is-window" aria-label="The email in a window 480 wide">
-          <p className="rr-frame-subject">{subject}</p>
+          <Opened email={email} subject={subject} />
           <Card email={email} />
         </section>
         <section className="rr-frame is-phone" aria-label="The email on a phone 402 wide">
-          <p className="rr-frame-subject">{subject}</p>
+          <Opened email={email} subject={subject} />
           <Card email={email} />
         </section>
       </div>
@@ -85,6 +105,17 @@ export function ReplyReceipt() {
         <pre>{plainOf(email)}</pre>
       </section>
     </main>
+  );
+}
+
+/** An opened email's head: the subject, who sent it, and to whom at what time. The preview shows only in the inbox row. */
+function Opened({ email, subject }: { email: ReceiptEmail; subject: string }) {
+  return (
+    <div className="rr-opened">
+      <p className="rr-opened-subject">{subject}</p>
+      <p className="rr-opened-from">{SENDER}</p>
+      <p className="rr-opened-to">{toLineOf(email)}</p>
+    </div>
   );
 }
 

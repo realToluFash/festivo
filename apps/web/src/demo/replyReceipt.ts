@@ -287,6 +287,11 @@ export function shownOf(email: ReceiptEmail): ReceiptShown {
 }
 
 export const SENDER = `${ORGANISATION} via Soirely`;
+/** The demo's clock is Nov 3, 09:41; the receipt went 5 minutes after the last change. */
+export const RR_SENT_AT = '09:36';
+export const RR_FOLDERS = ['Inbox', 'Starred', 'Sent', 'Archive'] as const;
+
+export const toLineOf = (email: ReceiptEmail): string => `To ${email.to} · ${RR_SENT_AT}`;
 export const STOP_LINK = 'https://soirely.com/stop/Vb3nQ8rT1yKw6LpZ';
 
 export function plainOf(email: ReceiptEmail): string {
