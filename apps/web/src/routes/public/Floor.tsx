@@ -22,6 +22,7 @@ import {
   showsStrip,
   orderWaits,
   owesSentBack,
+  notSentNames,
   refusalKey,
   roomCourse,
   sectionsMoved,
@@ -445,35 +446,34 @@ function NotSent({
 }) {
   const { t } = useTranslation();
   if (refusals.length === 0) return null;
-  const guests = read.courses.flatMap((c) => c.tables.flatMap((table) => table.guests));
-  const who = (id: string) => {
-    const guest = guests.find((one) => one.id === id);
+  const line = (refusal: TapRefusal) => {
+    const key = refusalKey(refusal);
+    if (key == null) return refusal.kind === 'other' ? refusal.title : '';
+    const names = notSentNames(refusal, read);
+    const guest = names.guest;
+    const who =
+      guest == null
+        ? ''
+        : refusal.kind === 'replaced' && guest.name != null
+          ? t('service.room.seatNamed', { seat: guest.seat, name: guest.name })
+          : seatName(t, guest);
 
-    return guest == null ? '' : seatName(t, guest);
+    return t(key, {
+      who,
+      by: 'by' in refusal ? refusal.by : '',
+      item: names.item ?? t('service.floor.chefsChoiceInSentence'),
+      instead: names.instead ?? t('service.floor.chefsChoiceInSentence'),
+      name: 'name' in refusal ? refusal.name : '',
+      count: UNDO_MINUTES,
+    });
   };
 
   return (
     <div className="flr-card flr-notsent" role="alert">
       <p className="flr-strong">{t('service.notSent.heading')}</p>
-      {refusals.map((refusal, i) => {
-        const key = refusalKey(refusal);
-
-        return (
-          <p key={i}>
-            {key == null
-              ? refusal.kind === 'other'
-                ? refusal.title
-                : ''
-              : t(key, {
-                  who: 'guestId' in refusal ? who(refusal.guestId) : '',
-                  by: 'by' in refusal ? refusal.by : '',
-                  item: 'item' in refusal ? refusal.item : '',
-                  name: 'name' in refusal ? refusal.name : '',
-                  count: UNDO_MINUTES,
-                })}
-          </p>
-        );
-      })}
+      {refusals.map((refusal, i) => (
+        <p key={i}>{line(refusal)}</p>
+      ))}
       <button type="button" className="flr-button" onClick={onDismiss}>
         {t('service.floor.dismiss')}
       </button>

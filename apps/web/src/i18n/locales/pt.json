@@ -8585,6 +8585,14 @@
         "preparing": "{{item}} está agora «Em preparação».",
         "runOut": "{{item}} está agora «Esgotado»."
       },
+      "replaced": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent."
+      },
+      "replacedWithout": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent."
+      },
       "trayNotYours": "Este tabuleiro é agora de {{name}}.",
       "undoExpired_one": "Já não é possível anular: passou {{count, number}} minuto.",
       "undoExpired_other": "Já não é possível anular: passaram {{count, number}} minutos.",

@@ -8585,6 +8585,14 @@
         "preparing": "{{item}} : désormais « En préparation ».",
         "runOut": "{{item}} : désormais « Épuisé »."
       },
+      "replaced": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent."
+      },
+      "replacedWithout": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent."
+      },
       "trayNotYours": "{{name}} a repris ce plateau.",
       "undoExpired_one": "Trop tard pour annuler : {{count, number}} minute s’était écoulée.",
       "undoExpired_other": "Trop tard pour annuler : {{count, number}} minutes s’étaient écoulées.",

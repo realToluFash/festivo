@@ -3896,6 +3896,14 @@
         "preparing": "{{item}} is now Preparing.",
         "runOut": "{{item}} has run out."
       },
+      "replaced": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent."
+      },
+      "replacedWithout": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent."
+      },
       "trayNotYours": "{{name}} has this tray now.",
       "undoExpired_one": "Too late to undo: {{count, number}} minute had passed.",
       "undoExpired_other": "Too late to undo: {{count, number}} minutes had passed."

@@ -8585,6 +8585,14 @@
         "preparing": "{{item}} está ahora «En preparación».",
         "runOut": "{{item}} está ahora «Agotado»."
       },
+      "replaced": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served {{instead}} instead, so it wasn’t sent."
+      },
+      "replacedWithout": {
+        "notOn": "{{item}} Not on, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent.",
+        "bringAfter": "Bring after {{item}}, {{who}}: the floor lead served it without {{item}}, so it wasn’t sent."
+      },
       "trayNotYours": "Ahora esta bandeja es de {{name}}.",
       "undoExpired_one": "Ya no se puede deshacer: ha pasado {{count, number}} minuto.",
       "undoExpired_other": "Ya no se puede deshacer: han pasado {{count, number}} minutos.",

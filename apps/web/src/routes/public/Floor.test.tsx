@@ -679,6 +679,36 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByRole('heading', { name: 'Table 2' })).toBeTruthy();
   });
 
+  it('names the menu’s item, the seat and guest, and what the floor lead served instead (sc-59384)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
+    press('Wait for all');
+    await screen.findAllByText('Waiting to send');
+    refusal = {
+      type: 'https://soirely.com/errors/service_changed',
+      title: 'Changed',
+      status: 409,
+      changed: [
+        {
+          plateId: 'plate-k',
+          guestId: 'k',
+          table: 'Table 2',
+          item: 'curry',
+          mark: 'bringAfter',
+          instead: { key: 'beef', name: 'Beef' },
+        },
+      ],
+    };
+    act(() => hub.gap());
+
+    expect(
+      await screen.findByText(
+        'Bring after Goat curry, Seat 1 · Kemi Oke: the floor lead served Beef instead, so it wasn’t sent.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('offers no Undo for a kept step the server refused', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
