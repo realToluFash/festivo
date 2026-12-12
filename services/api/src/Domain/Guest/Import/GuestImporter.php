@@ -18,6 +18,7 @@ use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
 use App\Domain\Guest\Nigeria\CountOnLargeAdd;
+use App\Domain\Guest\Nigeria\PeopleInNigeria;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -172,8 +173,8 @@ final readonly class GuestImporter
             );
 
             $nigerianMobiles =
-                Iter\count(Vec\filter($creating, static fn (ImportedRow $row): bool => CountOnLargeAdd::isNigerian($row->guest->mobile)))
-                + Iter\count(Vec\filter($updates, static fn (array $update): bool => null === $update[1]->getMobile() && CountOnLargeAdd::isNigerian($update[0]->guest->mobile)));
+                Iter\count(Vec\filter($creating, static fn (ImportedRow $row): bool => PeopleInNigeria::isNigerian($row->guest->mobile)))
+                + Iter\count(Vec\filter($updates, static fn (array $update): bool => null === $update[1]->getMobile() && PeopleInNigeria::isNigerian($update[0]->guest->mobile)));
             $updated = Iter\count(Vec\filter($updates, fn (array $update): bool => $this->update(
                 $update[1],
                 $update[0]->guest,

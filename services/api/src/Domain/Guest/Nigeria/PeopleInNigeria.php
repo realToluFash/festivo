@@ -15,6 +15,8 @@ final readonly class PeopleInNigeria
 {
     public const int ALERT_AT = 150;
 
+    public const string PREFIX = '+234';
+
     /** @var list<string> */
     private array $ownOrganisations;
 
@@ -30,6 +32,11 @@ final readonly class PeopleInNigeria
         );
     }
 
+    public static function isNigerian(?string $mobile): bool
+    {
+        return null !== $mobile && Str\starts_with($mobile, self::PREFIX);
+    }
+
     public function count(): int
     {
         $count = Type\int()->coerce($this->connection->fetchOne(
@@ -37,11 +44,11 @@ final readonly class PeopleInNigeria
                 SELECT COUNT(DISTINCT g.mobile)
                 FROM guests g
                 JOIN events e ON e.id = g.event_id
-                WHERE g.mobile LIKE '+234%'
+                WHERE g.mobile LIKE :prefix
                   AND g.erased_at IS NULL
                   AND NOT (e.organisation_id = ANY (CAST(:own AS uuid[])))
                 SQL,
-            ['own' => '{' . Str\join($this->ownOrganisations, ',') . '}'],
+            ['prefix' => self::PREFIX . '%', 'own' => '{' . Str\join($this->ownOrganisations, ',') . '}'],
         ));
 
         if ($count >= self::ALERT_AT) {

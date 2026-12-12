@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Nigeria;
 
 use App\Http\AfterResponse;
-use Psl\Str;
 
 /** sc-150600's count between Mondays, once one request has added enough Nigerian numbers that the owner cannot wait for the next one (sc-158862). Guests added one at a time are left to the Monday run. */
 final readonly class CountOnLargeAdd
@@ -16,11 +15,6 @@ final readonly class CountOnLargeAdd
         private PeopleInNigeria $peopleInNigeria,
         private AfterResponse $afterResponse,
     ) {
-    }
-
-    public static function isNigerian(?string $mobile): bool
-    {
-        return null !== $mobile && Str\starts_with($mobile, '+234');
     }
 
     /** @param int $nigerianMobiles the guests the request added with a `+234` number, told once what added them is committed */

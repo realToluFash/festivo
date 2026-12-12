@@ -6,7 +6,7 @@ namespace App\Domain\Guest;
 
 use App\Audit\Auditor;
 use App\Domain\Guest\Link\InvitationLinks;
-use App\Domain\Guest\Nigeria\CountOnLargeAdd;
+use App\Domain\Guest\Nigeria\PeopleInNigeria;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestGroup;
@@ -47,7 +47,7 @@ final readonly class GuestListCopier
                 $copiedHosts[$guest->getId()->toRfc4122()] = $copiedGuest;
                 $this->added($copiedGuest, $by);
                 ++$copied;
-                $nigerianMobiles += CountOnLargeAdd::isNigerian($guest->getMobile()) ? 1 : 0;
+                $nigerianMobiles += PeopleInNigeria::isNigerian($guest->getMobile()) ? 1 : 0;
             }
 
             foreach ($page['companions'] as $guest) {
