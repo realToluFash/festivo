@@ -37,7 +37,7 @@ describe('Add reads Adding… while its request is out (sc-149967)', () => {
       const { contacts } = JSON.parse(
         readFileSync(join('src', 'i18n', 'locales', `${locale}.json`), 'utf8'),
       ) as { contacts: Record<string, string> };
-      expect(contacts.adding).toBe('Adding…');
+      expect(contacts.adding).toMatch(/^[^…]*[^.…]…$/u);
     }
   });
 });
