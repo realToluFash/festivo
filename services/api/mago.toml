@@ -459,6 +459,7 @@ permit = [
     "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
     "App\\Domain\\Organisation\\Export\\PreparedFiles",
     "App\\Domain\\Organisation\\Export\\DownloadedArchive",
+    "App\\Domain\\Organisation\\OwnOrganisations",
     "App\\AI\\InteractionEraser",
     "App\\Storage\\ObjectStore",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
