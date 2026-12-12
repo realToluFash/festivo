@@ -1,0 +1,145 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  NO_PANEL,
+  type RoomPanel,
+  closedPanel,
+  focusAfterTurn,
+  keysLeft,
+  keysOn,
+  openedPanel,
+} from './roomPanel.ts';
+
+const room = readFileSync(new URL('../components/ServiceWholeRoom.tsx', import.meta.url), 'utf8');
+const sheet = readFileSync(new URL('../components/Sheet.tsx', import.meta.url), 'utf8');
+const list = room.slice(room.indexOf('function List('), room.indexOf('function alertStop('));
+
+const OPENERS = [
+  { by: 'a table on Plan', key: 'Table 22', top: null, from: 'Table 22' },
+  { by: 'a row in List', key: 'Table 22', top: null, from: 'Table 22' },
+  { by: 'Go to table in Alerts', key: 'Table 22', top: 'request-1', from: 'go.alert-1' },
+] as const;
+const SHAPES = [
+  { upright: true, turn: 'on its side' },
+  { upright: false, turn: 'upright' },
+] as const;
+
+/** Close, the dimmed page, Back and Escape all call `closePanel`, as the source test below shows, so one close stands for the four. */
+const close = (panel: RoomPanel, upright: boolean) => closedPanel(panel, upright);
+
+describe('a table’s panel closed before a turn stays closed after it (sc-157591)', () => {
+  for (const opener of OPENERS)
+    for (const { upright, turn } of SHAPES)
+      it(`opened from ${opener.by}, closed ${upright ? 'upright' : 'on its side'}, then turned ${turn}: no panel, focus where the close put it`, () => {
+        const opened = openedPanel(opener.key, opener.top, opener.from);
+        const closed = close(opened, upright);
+        const back = upright ? opener.from : opener.key;
+
+        expect(closed.open).toBeNull();
+        expect(focusAfterTurn(closed)).toBe(back);
+        expect(focusAfterTurn(closed)).not.toBe('panel');
+      });
+
+  it('keeps nothing chosen once closed, so a second close or a turn opens nothing', () => {
+    const closed = close(openedPanel('Table 22', null, 'Table 22'), true);
+
+    expect(close(closed, false)).toEqual(closed);
+    expect(close(closed, true).open).toBeNull();
+  });
+
+  it('keeps the keys on a stop Tab reached after the close, rather than where the close put them', () => {
+    const closed = close(openedPanel('Table 22', null, 'Table 22'), true);
+
+    expect(focusAfterTurn(keysOn(closed, 'Table 3'))).toBe('Table 3');
+    expect(keysOn(closed, 'Table 22')).toBe(closed);
+  });
+
+  it('lets go of the keys once they leave for a stop the room does not hear, such as the List tab', () => {
+    const closed = close(openedPanel('Table 22', null, 'Table 22'), false);
+
+    expect(focusAfterTurn(keysLeft(closed, 'Table 22'))).toBeNull();
+    expect(keysLeft(closed, 'Table 3')).toBe(closed);
+    expect(keysLeft(keysOn(keysLeft(closed, 'Table 22'), 'Table 3'), 'Table 22').keys).toBe(
+      'Table 3',
+    );
+  });
+
+  it('keeps the open panel’s opener when focus leaves it for the panel', () => {
+    const opened = openedPanel('Table 22', null, 'go.alert-1');
+
+    expect(keysLeft(opened, 'go.alert-1')).toBe(opened);
+  });
+
+  it('has nowhere to put the keys before anything was opened or focused', () => {
+    expect(focusAfterTurn(NO_PANEL)).toBeNull();
+  });
+});
+
+describe('a panel open at the turn still goes with it (sc-114849)', () => {
+  for (const opener of OPENERS)
+    it(`opened from ${opener.by}: the panel stays, focus in it`, () => {
+      const opened = openedPanel(opener.key, opener.top, opener.from);
+
+      expect(opened.open).toEqual({ key: opener.key, top: opener.top });
+      expect(focusAfterTurn(opened)).toBe('panel');
+    });
+
+  it('leaves the open panel’s opener alone while the panel takes focus', () => {
+    const opened = openedPanel('Table 22', null, 'go.alert-1');
+
+    expect(keysOn(opened, 'Table 3')).toBe(opened);
+  });
+
+  it('opens a table again after a turn, as before', () => {
+    const closed = close(openedPanel('Table 22', null, 'Table 22'), false);
+
+    expect(openedPanel('Table 22', null, 'Table 22').open).toEqual({ key: 'Table 22', top: null });
+    expect(closed.open).toBeNull();
+  });
+});
+
+describe('the room holds the panel in one place (sc-157591)', () => {
+  it('keeps the open table only in the panel state, opened and closed through it', () => {
+    expect(room).toMatch(/const \[tablePanel, setPanel\] = useState<RoomPanel>\(NO_PANEL\);/u);
+    expect(room).toMatch(/setPanel\(openedPanel\(key, top, from\)\);/u);
+    expect(room).toMatch(
+      /const closed = closedPanel\(tablePanel, column\);\s*setPanel\(closed\);/u,
+    );
+    expect(room).not.toMatch(/openedBy|setOpen\(/u);
+  });
+
+  it('closes the card through `closePanel` for Close, the dimmed page, Back and Escape', () => {
+    expect(room).toMatch(/onClose=\{closePanel\}\s*scrimLabel=\{t\('service\.room\.close'\)\}/u);
+    expect(room).toMatch(/onClose=\{closePanel\}\s*onTake=/u);
+    expect(sheet).toMatch(/onRequestClose=\{back\}/u);
+    expect(sheet).toMatch(/onPress=\{close\}/u);
+    expect(sheet).toMatch(/<EscapeAsBack \/>/u);
+  });
+
+  it('puts the keys back on their stop once a turn has drawn the room anew', () => {
+    expect(room).toMatch(/const to = focusAfterTurn\(kept\.current\);/u);
+    expect(room).toMatch(
+      /else if \(to != null\) moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u,
+    );
+    expect(room).toMatch(/if \(openKey == null && !turned\) return;/u);
+  });
+
+  it('lets go of the keys after a blur unless a turn dropped them, which it puts back', () => {
+    expect(room).toMatch(/if \(turned\) turnedAt\.current = Date\.now\(\);/u);
+    expect(room).toMatch(
+      /if \(turnedAt\.current <= at - SETTLED_MS\) setPanel\(\(now\) => keysLeft\(now, key\)\);/u,
+    );
+    expect(room).toMatch(
+      /function tileFocused\(key: string\): void \{\s*clearTimeout\(keysGoing\.current \?\? undefined\);/u,
+    );
+  });
+
+  it('hears focus on List’s rows as on Plan’s tables and Alerts’ buttons', () => {
+    expect(list).toMatch(/onFocus=\{\(\) => onFocus\(table\.key\)\}/u);
+    expect(room).not.toMatch(/onFocus=\{keysAt\}/u);
+    expect(room.match(/onFocus=\{tileFocused\}/gu)).toHaveLength(3);
+    expect(room).toMatch(/setFocusedStop\(key\);\s*keysAt\(key\);/u);
+  });
+});

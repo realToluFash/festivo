@@ -1,0 +1,5 @@
+# sc-145612: settle, then a screenshot of what is on screen. Vars: SHOT.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- takeScreenshot: ${SHOT}

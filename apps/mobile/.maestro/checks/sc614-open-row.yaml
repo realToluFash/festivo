@@ -1,0 +1,17 @@
+# sc-614: open Members and the member whose membership id is ID, photograph as N.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- scrollUntilVisible:
+    element:
+      id: 'members.row.${ID}'
+    timeout: 20000
+- tapOn:
+    id: 'members.row.${ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'members.remove'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${N}

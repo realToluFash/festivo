@@ -1,0 +1,345 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { FEATURE_ORDER, LIMIT_ORDER } from './comparePlans.ts';
+import { routes } from '../routes/index.tsx';
+
+const tested = config();
+
+beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+afterEach(() => __setConfig(tested));
+
+async function open(path: string, title = 'Pricing') {
+  render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
+  await screen.findByRole('heading', { level: 1, name: title });
+}
+
+function plan(name: string) {
+  return within(screen.getByRole('region', { name }));
+}
+
+/** The paragraphs of a plan, as read: an amount and its words sit in separate spans. */
+function lines(name: string): string[] {
+  return [...screen.getByRole('region', { name }).querySelectorAll('p')].map(
+    (one) => one.textContent ?? '',
+  );
+}
+
+/** A row's value as read: the other word, held only for its width, is hidden. */
+function valueOf(name: HTMLElement): string {
+  const value = name.nextElementSibling?.cloneNode(true) as HTMLElement;
+  for (const room of value.querySelectorAll('[aria-hidden="true"]')) room.remove();
+  return value.textContent ?? '';
+}
+
+const SUBJECT = 'mailto:support@soirely.com?subject=';
+
+describe('Pricing (sc-131639)', () => {
+  it('opens on the United Kingdom for en-GB: £ with VAT, and the founding offer under Enterprise', async () => {
+    await open('/demo/pricing?state=gb');
+
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' }).value).toBe(
+      'United Kingdom',
+    );
+    const names = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
+    expect(names).toEqual(['Free', 'Enterprise']);
+
+    expect(lines('Free').slice(0, 1)).toEqual(['£0 a month']);
+    expect(plan('Free').getByRole('link', { name: 'Get started' })).toBeDefined();
+    expect(lines('Enterprise')).toEqual([
+      '£238.80 a month',
+      'or £2,388 a year',
+      'Sold by contract',
+      'Prices include VAT.',
+      'Founding offer: 40% off',
+      '£143.28 a month',
+      'or £1,432.80 a year',
+      'For a contract of up to 12 months that starts on or before 31 March 2027.',
+      'support@soirely.com',
+    ]);
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      `${SUBJECT}Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20Kingdom`,
+    );
+  });
+
+  it('shows the United States before sales tax, with no tax line, and the founding offer (sc-158800)', async () => {
+    await open('/demo/pricing?state=us');
+
+    expect(lines('Enterprise').slice(0, 6)).toEqual([
+      '$249 plus sales tax a month',
+      'or $2,490 plus sales tax a year',
+      'Sold by contract',
+      'Founding offer: 40% off',
+      '$149.40 plus sales tax a month',
+      'or $1,494 plus sales tax a year',
+    ]);
+    expect(plan('Enterprise').getByText('$249').className).toBe('pr-amount');
+  });
+
+  it('shows a price before tax, plus VAT and no tax line, where the provider cannot say the tax', async () => {
+    await open('/demo/pricing?state=no-rate');
+
+    expect(lines('Enterprise').slice(0, 6)).toEqual([
+      '£199 plus VAT a month',
+      'or £1,990 plus VAT a year',
+      'Sold by contract',
+      'Founding offer: 40% off',
+      '£119.40 plus VAT a month',
+      'or £1,194 plus VAT a year',
+    ]);
+    expect(screen.queryByText(/Prices include/)).toBeNull();
+  });
+
+  it('shows the offer with no amounts and no tax line where the list price is not published', async () => {
+    await open('/demo/pricing?state=unpublished');
+
+    expect(lines('Enterprise')).toEqual([
+      'Sold by contract',
+      'Founding offer: 40% off',
+      'For a contract of up to 12 months that starts on or before 31 March 2027.',
+      'support@soirely.com',
+    ]);
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      `${SUBJECT}Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20Kingdom`,
+    );
+  });
+
+  it('shows the rows Compare plans names, Unlimited where there is no limit', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const free = plan('Free');
+    expect(free.getByText('Live events').nextSibling?.textContent).toBe('2');
+    expect(free.getByText('Storage').nextSibling?.textContent).toBe('2 GB');
+    expect(valueOf(free.getByText('Audit log'))).toBe('Not included');
+    const enterprise = plan('Enterprise');
+    expect(enterprise.getByText('Live events').nextSibling?.textContent).toBe('Unlimited');
+    expect(enterprise.getByText('Credits each month').nextSibling?.textContent).toBe('3,000');
+    expect(valueOf(enterprise.getByText('Audit log'))).toBe('Included');
+    expect(valueOf(free.getByText('Enquiries'))).toBe('Not included');
+    expect(valueOf(enterprise.getByText('Enquiries'))).toBe('Included');
+  });
+
+  it('holds each feature value at the wider of its two words, loading and loaded (dev4 #140913)', async () => {
+    for (const path of ['/demo/pricing?state=fr', '/demo/pricing?state=loading&browser=fr-FR']) {
+      await open(path, 'Tarifs');
+      const cells = [...document.querySelectorAll('.pr-feature')].map((cell) =>
+        [...cell.querySelectorAll('.pr-mark')].map((mark) => mark.textContent),
+      );
+      expect(cells).toHaveLength(2 * FEATURE_ORDER.length);
+      for (const words of cells) {
+        expect(words).toEqual(expect.arrayContaining(['Inclus', 'Non inclus']));
+      }
+      cleanup();
+    }
+  });
+
+  it('opens on the United States for es-419, in Spanish, with no tax line and the offer', async () => {
+    await open('/demo/pricing?state=es-419', 'Precios');
+
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'País' }).value).toBe(
+      'Estados Unidos',
+    );
+    expect(screen.queryByText(/incluyen/)).toBeNull();
+    expect(screen.getByText(/Oferta fundacional/)).toBeDefined();
+    expect(
+      lines('Enterprise')
+        .slice(0, 2)
+        .map((one) => one.replace(/\s/g, ' ')),
+    ).toEqual([
+      '249 US$ más impuesto sobre las ventas al mes',
+      'o 2490 US$ más impuesto sobre las ventas al año',
+    ]);
+    expect(
+      plan('Enterprise').getByRole('link', { name: 'Hablar con nosotros' }).getAttribute('href'),
+    ).toBe(`${SUBJECT}Soirely%20Enterprise%2C%20oferta%20fundacional%2C%20Estados%20Unidos`);
+  });
+
+  it('says a country is not sold to in place of both plans’ prices and buttons, and keeps the rows', async () => {
+    await open('/demo/pricing?state=not-sold');
+
+    for (const name of ['Free', 'Enterprise']) {
+      expect(plan(name).getByText('Soirely’s plans are not sold in Russia.')).toBeDefined();
+      expect(plan(name).queryByRole('link')).toBeNull();
+      expect(plan(name).getByText('Live events')).toBeDefined();
+    }
+  });
+
+  it('resolves an en-IQ browser to Iraq, on Paddle’s list, and shows it neither prices nor the offer', async () => {
+    await open('/demo/pricing?state=not-sold-iq');
+
+    expect(screen.queryByText(/Founding offer/)).toBeNull();
+    for (const name of ['Free', 'Enterprise']) {
+      expect(plan(name).getByText('Soirely’s plans are not sold in Iraq.')).toBeDefined();
+      expect(plan(name).queryByRole('link')).toBeNull();
+    }
+  });
+
+  it('drops the offer from 1 Apr 2027, with nothing in its place', async () => {
+    await open('/demo/pricing?state=after-offer');
+
+    expect(screen.queryByText(/Founding offer/)).toBeNull();
+    expect(plan('Enterprise').getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
+      `${SUBJECT}Soirely%20Enterprise%2C%20United%20Kingdom`,
+    );
+  });
+
+  it('changes every price when another country is chosen, with no reload', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'nige' } });
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(options.map((one) => one.textContent)).toEqual(['Niger', 'Nigeria']);
+    fireEvent.click(options[1]!);
+
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(lines('Enterprise').slice(0, 7)).toEqual([
+      '$267.68 a month',
+      'or $2,676.75 a year',
+      'Sold by contract',
+      'Prices include VAT.',
+      'Founding offer: 40% off',
+      '$160.61 a month',
+      'or $1,606.05 a year',
+    ]);
+
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'France' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(plan('Enterprise').getByText('€274.80')).toBeDefined();
+    expect(screen.getByText(/Founding offer/)).toBeDefined();
+
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'Cuba' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(plan('Enterprise').getByText('Soirely’s plans are not sold in Cuba.')).toBeDefined();
+    expect(screen.queryByText(/Founding offer/)).toBeNull();
+  });
+
+  it('chooses a country by keyboard, and Escape puts the chosen one back', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'nige' } });
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    const nigeria = screen.getByRole('option', { name: 'Nigeria' });
+    expect(field.getAttribute('aria-activedescendant')).toBe(nigeria.id);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('Nigeria');
+    expect(screen.queryByRole('listbox')).toBeNull();
+
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'fra' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field.value).toBe('Nigeria');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('says no country matches what was typed, and points at no option', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'qqq' } });
+
+    const list = within(screen.getByRole('listbox'));
+    expect(list.queryAllByRole('option')).toEqual([]);
+    expect(list.getByText('No country matches “qqq”.')).toBeDefined();
+    expect(field.getAttribute('aria-activedescendant')).toBeNull();
+  });
+
+  it('writes French amounts in the French pattern, with the tax line in French', async () => {
+    await open('/demo/pricing?state=fr', 'Tarifs');
+
+    expect(plan('Enterprise').getByText(/^274,80\s€$/)).toBeDefined();
+    expect(plan('Enterprise').getByText('Les prix incluent la TVA.')).toBeDefined();
+  });
+
+  it('holds the plans’ shape while loading, with the Country picker usable', async () => {
+    await open('/demo/pricing?state=loading');
+
+    expect(screen.getByRole('status').textContent).toBe('Loading the plans…');
+    expect(screen.queryByText('£238.80')).toBeNull();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Country' }));
+    expect(screen.getByRole('listbox')).toBeDefined();
+  });
+
+  it('draws each loading plan with the lines the chosen country will show', async () => {
+    await open('/demo/pricing?state=loading');
+
+    const [free, enterprise] = document.querySelectorAll('.pr-plan-loading');
+    expect(free?.querySelector('.pr-year')).toBeNull();
+    expect(enterprise?.querySelector('.pr-tax')).not.toBeNull();
+    expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
+    const terms = (plan: Element | undefined) =>
+      [...(plan?.querySelectorAll('.pr-row dt') ?? [])].map((dt) => dt.textContent);
+    const loading = [terms(free), terms(enterprise)];
+
+    cleanup();
+    await open('/demo/pricing?state=gb');
+
+    const loaded = [...document.querySelectorAll('.pr-plan')].map(terms);
+    for (const [i, rows] of loading.entries()) {
+      expect(rows).toHaveLength(LIMIT_ORDER.length + FEATURE_ORDER.length);
+      expect(rows).toEqual(loaded[i]);
+    }
+
+    cleanup();
+    await open('/demo/pricing?state=loading&browser=en-US');
+
+    const us = document.querySelectorAll('.pr-plan-loading')[1];
+    expect(us?.querySelector('.pr-tax')).toBeNull();
+    expect(us?.querySelector('.pr-offer')).not.toBeNull();
+  });
+
+  it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {
+    for (const path of [
+      '/demo/pricing?state=es-419',
+      '/demo/pricing?state=loading&browser=es-419',
+    ]) {
+      await open(path, 'Precios');
+      const words = [...document.querySelectorAll('.pr-month .pr-month-words')].map((one) =>
+        one.textContent?.replace(/\s/g, ' '),
+      );
+      expect(words).toEqual([' más impuesto sobre las ventas al mes']);
+      cleanup();
+    }
+
+    await open('/demo/pricing?state=loading');
+    expect(document.querySelector('.pr-month-words')).toBeNull();
+  });
+
+  it('says the plans did not load, and shows no price of its own', async () => {
+    await open('/demo/pricing?state=failed');
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The plans did not load. Reload the page to try again.',
+    );
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
+});
+
+describe('The front page’s header with Pricing (sc-131639)', () => {
+  it('puts Pricing beside Sign in, and changes nothing else', async () => {
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: ['/demo/front-pricing'] })}
+      />,
+    );
+    const header = within(await screen.findByRole('banner'));
+
+    const pricing = header.getByRole('link', { name: 'Pricing' });
+    const signIn = header.getByRole('link', { name: 'Sign in' });
+    expect(pricing.getAttribute('href')).toBe('/demo/pricing');
+    expect(pricing.nextElementSibling).toBe(signIn);
+    expect(header.getByRole('combobox', { name: 'Language' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Get started' }).getAttribute('href')).toBe(
+      '/demo/create-account',
+    );
+  });
+});

@@ -1,0 +1,10 @@
+# sc-66580: close Notification Center if it is over the app: Home, then back into Expo Go.
+appId: host.exp.Exponent
+---
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: { id: 'night\.now' }
+    timeout: 20000
+- takeScreenshot: ${SHOT}

@@ -1,0 +1,25 @@
+# sc-71986: a live guest's entry in any language, for the On label.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.menu.type.guests'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*Emeka C. Obi.*'
+    direction: DOWN
+    timeout: 60000
+- tapOn: '.*Emeka C. Obi.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: entry

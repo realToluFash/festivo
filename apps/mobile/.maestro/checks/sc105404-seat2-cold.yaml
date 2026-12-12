@@ -1,0 +1,29 @@
+# sc-105404: on Floor for ${EV}, ${TBL}'s Change a plate: seat ${SB}'s dishes with no seat chosen before, then seat ${SA} (which refuses ${DISH}), then seat ${SB} again, to see whether the refused border stays on seat ${SB}. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- scrollUntilVisible: { element: { id: 'floor.requests.who.${SB}' }, timeout: 10000 }
+- tapOn: { id: 'floor.requests.who.${SB}' }
+- scrollUntilVisible: { element: { id: '${DISH}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: '${DISH}' }
+- takeScreenshot: seatBfirst-${L}
+- scrollUntilVisible: { element: { id: 'floor.requests.who.${SA}' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'floor.requests.who.${SA}' }
+- scrollUntilVisible: { element: { id: '${DISH}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: '${DISH}' }
+- takeScreenshot: seatA-${L}
+- scrollUntilVisible: { element: { id: 'floor.requests.who.${SB}' }, direction: UP, timeout: 10000 }
+- tapOn: { id: 'floor.requests.who.${SB}' }
+- scrollUntilVisible: { element: { id: '${DISH}' }, timeout: 15000, centerElement: true }
+- assertVisible: { id: '${DISH}' }
+- takeScreenshot: seatBafter-${L}
