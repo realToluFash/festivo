@@ -12,6 +12,8 @@ export function viewStop(view: RoomView): string {
 
 export const PAGE_TOP = 'page.top';
 export const PANEL_CLOSE = 'panel.close';
+/** A stop in the docked panel that names its Close as next, so Shift-Tab from Close finds it inside the panel's ScrollView, which would otherwise trade the last table for the panel's heading (qa, #160561). */
+export const PANEL_BACK = 'panel.back';
 /** The service tab bar's first tab, under the page: the plan's way out, so nothing names Back and Shift-Tab from Back reaches the tab bar (qa6, #156518). */
 export const TAB_BAR = 'tab.bar';
 
@@ -80,18 +82,22 @@ export function focusChain(
   return next;
 }
 
-/** Whether `PLAN_END` takes focus while `focused` holds it: only beside the plan's last stop, so an arrow key from any other stop, or from the tab bar, passes it by (lead, PR #6339). */
-export function planEndOpen(drawn: readonly string[], focused: string | null): boolean {
+/** The plan's last drawn stop, the one before `PLAN_END`. */
+export function lastPlanStop(drawn: readonly string[]): string | null {
   const end = drawn.indexOf(PLAN_END);
 
-  return end >= 1 && drawn[end - 1] === focused;
+  return end >= 1 ? drawn[end - 1]! : null;
+}
+
+/** Whether `PLAN_END` takes focus while `focused` holds it: only beside the plan's last stop, so an arrow key from any other stop, or from the tab bar, passes it by (lead, PR #6339). */
+export function planEndOpen(drawn: readonly string[], focused: string | null): boolean {
+  return focused != null && lastPlanStop(drawn) === focused;
 }
 
 /** Where `PLAN_END` hands focus on: out, when it came from the stop before it, and otherwise back to that stop, as Shift-Tab from the way out arrives there. */
 export function pastPlanEnd(drawn: readonly string[], from: string | null): string | null {
-  const end = drawn.indexOf(PLAN_END);
-  if (end < 1) return null;
-  const before = drawn[end - 1]!;
+  const before = lastPlanStop(drawn);
+  if (before == null) return null;
 
-  return from === before ? (drawn[end + 1] ?? null) : before;
+  return from === before ? (drawn[drawn.indexOf(PLAN_END) + 1] ?? null) : before;
 }

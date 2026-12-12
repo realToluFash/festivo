@@ -41,7 +41,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(
       /view === 'plan'\s*\? order\s*: listOrder\(rows\.map\(\(table\) => table\.key\)\)/u,
     );
-    expect(source).toMatch(/useFocusChain\(\[stops, intoPlan\(pageTop, stops\)\], stopNode\);/u);
+    expect(source).toMatch(/useFocusChain\(\s*\[stops, intoPlan\(pageTop, stops\),/u);
     expect(chain).toMatch(/focusChain\(run, tags\)/u);
     expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
     expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);
@@ -96,15 +96,17 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /const to = pastPlanEnd\(drawnStops\(\), from\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
     );
     expect(source).toMatch(
-      /ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}\s*onBlur=\{\(\) => setFocusedStop\(null\)\}\s*focusable=\{endOpen\}\s*accessible=\{endOpen\}/u,
+      /ref=\{tileRef\(PLAN_END\)\}\s*onFocus=\{planEndFocused\}\s*onBlur=\{\(\) => gate\(PLAN_END, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}/u,
     );
-    expect(source).toMatch(/const endOpen = planEndOpen\(stops, focusedStop\);/u);
+    expect(source).toMatch(/node\.setNativeProps\(\{ focusable: open, accessible: open \}\)/u);
     expect(source).toMatch(
-      /clearTimeout\(endClosing\.current \?\? undefined\);\s*setFocusedStop\(key\);/u,
+      /gate\(PLAN_END, planEndOpen\(drawnStops\(\), key\)\);\s*keysAt\(key\);/u,
     );
     expect(source).toMatch(
-      /endClosing\.current = setTimeout\(\(\) => setFocusedStop\(null\), STRAY_MS\);/u,
+      /left\.current = \{ stop: key, at: Date\.now\(\) \};\s*shutSoon\(PLAN_END\);/u,
     );
+    expect(source).toMatch(/setTimeout\(\(\) => gate\(stop, false\), STRAY_MS\)/u);
+    expect(source).not.toMatch(/focusable=\{endOpen\}|setFocusedStop/u);
     expect(source).toMatch(/planEnd: \{ height: 1, marginTop: -\(tokens\.spaceMd \+ 1\) \}/u);
     expect(source).toMatch(/room: \{ gap: tokens\.spaceMd \}/u);
     expect(source.match(/\{planEnd\}\n {4}<\/View>/gu)).toHaveLength(2);
@@ -127,6 +129,29 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
     expect(source).toMatch(
       /onPress=\{\(\) => onOpen\(table\.key\)\}\s*onFocus=\{\(\) => onFocus\(table\.key\)\}\s*onBlur=\{\(\) => onBlur\(table\.key\)\}/u,
+    );
+  });
+
+  it('on its side, takes Shift-Tab from the docked panel’s Close back to the plan’s last table, through a stop inside the panel that names Close as its next (qa, #160561)', () => {
+    const panel = source.slice(source.indexOf('function Panel('));
+
+    expect(source).toMatch(
+      /useFocusChain\(\s*\[stops, intoPlan\(pageTop, stops\), docked \? \[PANEL_BACK, PANEL_CLOSE\] : \[\]\],/u,
+    );
+    expect(source).toMatch(
+      /const panelBack = Platform\.OS === 'android' && docked && \(\s*<Pressable\s*ref=\{tileRef\(PANEL_BACK\)\}\s*onFocus=\{panelBackFocused\}\s*onBlur=\{\(\) => gate\(PANEL_BACK, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}\s*importantForAccessibility="no-hide-descendants"/u,
+    );
+    expect(source).toMatch(
+      /const to = lastPlanStop\(drawnStops\(\)\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
+    );
+    expect(source).toMatch(
+      /beforeClose=\{panelBack\}\s*closeHeard=\{\{\s*onFocus: \(\) => gate\(PANEL_BACK, true\),\s*onBlur: \(\) => shutSoon\(PANEL_BACK\),\s*\}\}/u,
+    );
+    expect(panel).toMatch(
+      /\{beforeClose\}\s*<SecondaryButton\s*ref=\{closeRef\}[\s\S]*?\{\.\.\.closeHeard\}/u,
+    );
+    expect(source).toMatch(
+      /panelBack: \{ position: 'absolute', top: 0, right: 0, width: 1, height: 1 \}/u,
     );
   });
 

@@ -53,11 +53,13 @@ import {
 import { KEY_FLAGGED, KEY_REQUEST, keyLine, keyWords } from '../kit/roomKey.ts';
 import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
+  PANEL_BACK,
   PANEL_CLOSE,
   PLAN_END,
   TAB_BAR,
   focusChain,
   intoPlan,
+  lastPlanStop,
   LIST_COLUMNS,
   listOrder,
   type ListColumn,
@@ -543,32 +545,46 @@ function Room({
 
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
   };
-  useFocusChain([stops, intoPlan(pageTop, stops)], stopNode);
+  useFocusChain(
+    [stops, intoPlan(pageTop, stops), docked ? [PANEL_BACK, PANEL_CLOSE] : []],
+    stopNode,
+  );
   const left = useRef<{ stop: string; at: number } | null>(null);
-  const [focusedStop, setFocusedStop] = useState<string | null>(null);
-  const endOpen = planEndOpen(stops, focusedStop);
-  const endClosing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shutting = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const keysGoing = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
-      clearTimeout(endClosing.current ?? undefined);
+      for (const timer of shutting.current.values()) clearTimeout(timer);
       clearTimeout(keysGoing.current ?? undefined);
     },
     [],
   );
   const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
 
+  // Set on the view itself rather than through a render, which two quick Tabs outrun (qa, #160561).
+  function gate(stop: string, open: boolean): void {
+    clearTimeout(shutting.current.get(stop));
+    const node = tiles.current.get(stop);
+    if (node?.isConnected === true) node.setNativeProps({ focusable: open, accessible: open });
+  }
+
+  function shutSoon(stop: string): void {
+    clearTimeout(shutting.current.get(stop));
+    shutting.current.set(
+      stop,
+      setTimeout(() => gate(stop, false), STRAY_MS),
+    );
+  }
+
   function tileFocused(key: string): void {
     clearTimeout(keysGoing.current ?? undefined);
-    clearTimeout(endClosing.current ?? undefined);
-    setFocusedStop(key);
+    gate(PLAN_END, planEndOpen(drawnStops(), key));
     keysAt(key);
   }
 
   function tileBlurred(key: string): void {
     left.current = { stop: key, at: Date.now() };
-    clearTimeout(endClosing.current ?? undefined);
-    endClosing.current = setTimeout(() => setFocusedStop(null), STRAY_MS);
+    shutSoon(PLAN_END);
     // A turn drops the keys too, and those it puts back; a stop the room does not hear keeps them.
     const at = Date.now();
     clearTimeout(keysGoing.current ?? undefined);
@@ -578,7 +594,7 @@ function Room({
   }
 
   function planEndFocused(): void {
-    clearTimeout(endClosing.current ?? undefined);
+    clearTimeout(shutting.current.get(PLAN_END));
     const from =
       left.current != null && Date.now() - left.current.at < STRAY_MS ? left.current.stop : null;
     left.current = null;
@@ -589,12 +605,30 @@ function Room({
     <Pressable
       ref={tileRef(PLAN_END)}
       onFocus={planEndFocused}
-      onBlur={() => setFocusedStop(null)}
-      focusable={endOpen}
-      accessible={endOpen}
+      onBlur={() => gate(PLAN_END, false)}
+      focusable={false}
+      accessible={false}
       importantForAccessibility="no-hide-descendants"
       style={styles.planEnd}
       testID="room.plan.end"
+    />
+  );
+
+  function panelBackFocused(): void {
+    clearTimeout(shutting.current.get(PANEL_BACK));
+    const to = lastPlanStop(drawnStops());
+    if (to != null) moveKeysBack(stopNode(to));
+  }
+  const panelBack = Platform.OS === 'android' && docked && (
+    <Pressable
+      ref={tileRef(PANEL_BACK)}
+      onFocus={panelBackFocused}
+      onBlur={() => gate(PANEL_BACK, false)}
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={styles.panelBack}
+      testID="room.panel.back"
     />
   );
 
@@ -767,6 +801,11 @@ function Room({
       read={read}
       inCard={column}
       closeRef={tileRef(PANEL_CLOSE)}
+      beforeClose={panelBack}
+      closeHeard={{
+        onFocus: () => gate(PANEL_BACK, true),
+        onBlur: () => shutSoon(PANEL_BACK),
+      }}
       cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
       table={openTable}
       top={open?.top ?? null}
@@ -1445,6 +1484,8 @@ function Panel({
   read,
   inCard,
   closeRef,
+  beforeClose,
+  closeHeard,
   cardLine,
   table,
   top,
@@ -1461,6 +1502,8 @@ function Panel({
   /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
   inCard: boolean;
   closeRef: (node: ViewInstance | null) => void;
+  beforeClose: ReactNode;
+  closeHeard: { onFocus: () => void; onBlur: () => void };
   cardLine: ReactNode;
   table: FloorTable;
   top: string | null;
@@ -1502,10 +1545,12 @@ function Panel({
           {headerWords(t, table)}
         </Text>
       </View>
+      {beforeClose}
       <SecondaryButton
         ref={closeRef}
         label={t('service.room.close')}
         onPress={onClose}
+        {...closeHeard}
         testID="room.close"
       />
     </View>
@@ -1735,6 +1780,8 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   /** One point tall, and its margin takes back the room's gap above it, so the page ends where List's does (lead, PR #6339). */
   planEnd: { height: 1, marginTop: -(tokens.spaceMd + 1) },
+  /** At the head's top right, where no arrow key from Close can reach it. */
+  panelBack: { position: 'absolute', top: 0, right: 0, width: 1, height: 1 },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },
