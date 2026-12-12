@@ -1,4 +1,4 @@
-# sc-149977: Service on ${EV} upright, Plan then List, each from its top to the end of Alerts; then on its side and upright again. Vars: METRO_URL, HELPER_URL, EV.
+# sc-149977, Android tablet only (the harness's /portrait and /landscape turn nothing on iOS). Fixture: an event in service, with a plan, signed in with service.manage, since Alerts shows to nobody else. Service on ${EV} upright, Plan then List, each from its top to the end of Alerts; then on its side and upright again. Vars: METRO_URL, HELPER_URL, EV.
 appId: host.exp.Exponent
 ---
 - runScript: { file: ../batch/helper.js, env: { ASK: '/portrait' } }
@@ -28,11 +28,14 @@ appId: host.exp.Exponent
 - runScript: { file: ../batch/helper.js, env: { ASK: '/landscape' } }
 - waitForAnimationToEnd: { timeout: 5000 }
 - scrollUntilVisible: { element: { id: 'room.sort.wait' }, direction: UP }
-- extendedWaitUntil: { visible: { id: 'room.alerts' }, timeout: 10000 }
+- extendedWaitUntil:
+    { visible: { id: 'room.alerts', rightOf: { id: 'room.list' } }, timeout: 15000 }
 - takeScreenshot: side-list
 - runScript: { file: ../batch/helper.js, env: { ASK: '/portrait' } }
 - waitForAnimationToEnd: { timeout: 5000 }
 - extendedWaitUntil: { visible: { id: 'room.list' }, timeout: 10000 }
 - scrollUntilVisible: { element: { id: 'room.sort.wait' }, direction: UP }
 - extendedWaitUntil: { visible: { id: 'room.list' }, timeout: 10000 }
+- extendedWaitUntil:
+    { notVisible: { id: 'room.alerts', rightOf: { id: 'room.list' } }, timeout: 15000 }
 - takeScreenshot: up-again-list
