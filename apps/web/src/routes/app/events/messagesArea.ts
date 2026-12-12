@@ -40,7 +40,10 @@ export interface LeftOut {
 export function remindingGuests(eventId: string, ids: readonly string[], left: LeftOut) {
   const write = writingToGuests(eventId, ids);
 
-  return { to: write.to, state: { ...write.state, leftOut: { ...left } } } as const;
+  return {
+    to: write.to,
+    state: { ...write.state, leftOut: { replied: left.replied, notInvited: left.notInvited } },
+  } as const;
 }
 
 function count(value: unknown): number {
