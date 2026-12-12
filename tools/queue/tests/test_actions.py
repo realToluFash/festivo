@@ -206,6 +206,7 @@ class Writes(Base):
         self.assertEqual(self.state(1), "Ready For QA")
         self.assertEqual(self.fake.comments, [])
 
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
     def test_a_tester_claims_a_manual_qa_story_while_manual_testing_is_off(self):
         self.fake.add(1, "Ready For QA", ["manual qa"])
         self.fake.raw[1]["owner_ids"] = ["member-1"]
@@ -213,6 +214,7 @@ class Writes(Base):
             actions.claim(self.as_("qa2"), args(story="sc-1"))
         self.assertEqual(self.state(1), "In QA")
 
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
     def test_no_role_adds_manual_qa_while_manual_testing_is_off(self):
         self.fake.add(1, "In QA")
         for role in ("qa2", "pm"):

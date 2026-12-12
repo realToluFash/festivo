@@ -1611,6 +1611,7 @@ class People(unittest.TestCase):
         self.assertFalse(roles.kept_for_person(s, TESTERS))
 
 
+@mock.patch.object(roles, "MANUAL_TESTING", False)
 class NoManualTester(unittest.TestCase):
     def test_nothing_is_planned_or_kept_for_a_person_while_manual_testing_is_off(self):
         labelled = story(1, "Ready For QA", labels=["manual qa"])
@@ -1618,7 +1619,6 @@ class NoManualTester(unittest.TestCase):
         claimed = story(3, "Ready For QA", comments=[
             comment(1, f"[{PERSON}] (from qa)\nsteps\n\nQA claim: {PERSON}")])
         free = story(4, "Ready For QA")
-        self.assertFalse(roles.MANUAL_TESTING)
         self.assertEqual(work.plan_items([labelled, owned, claimed], TESTERS, "stack-mac"), [])
         items = work.queue_items([labelled, owned, claimed, free], testers=TESTERS)
         self.assertEqual({i["story_id"] for i in items if i["kind"] == "story"}, {1, 2, 3, 4})
