@@ -941,7 +941,7 @@
     "staff.cant_make_it.marked": "{name} ne pourra pas assurer son service ({job}, {start} à {end}).",
     "staff.cant_make_it.unmarked": "{name} pourra finalement assurer son service ({job}, {start} à {end}).",
     "billing.read_only": "{organisation} est en lecture seule jusqu’au paiement.",
-    "organisation.messages_stopped": "Non envoyé. Soirely a suspendu les messages de {organisation} : rien n’a été mis en file d’attente et aucun crédit n’a été utilisé.",
+    "organisation.messages_stopped": "Non envoyé. Soirely a suspendu les messages de {organisation} : rien n’a été mis en file d’attente et aucun crédit n’a été utilisé.",
     "billing_status.failed": "Votre dernier paiement a échoué.",
     "billing_status.retry": "Nous réessaierons le {retryDate}.",
     "billing_status.read_only_from": "Après le {readOnlyDate}, {organisation} passera en lecture seule.",

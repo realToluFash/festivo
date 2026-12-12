@@ -161,7 +161,7 @@
     "messagesStopped.body": "Soirely a suspendu tous les messages de {organisation} destinés aux invités, au personnel et aux clients le {when}, comme le permet la clause 7.4 des Conditions de Soirely. Vos événements, vos invités et votre équipe ne sont pas touchés, et rien ne part par e-mail, SMS ou WhatsApp tant que Soirely n’a pas rétabli les messages.",
     "messagesStopped.footer": "Vous recevez ce message parce que vous êtes propriétaire de {organisation}.",
     "messagesResumed.subject": "Les messages de {organisation} peuvent repartir",
-    "messagesResumed.body": "Soirely a rétabli les messages de {organisation} le {when}. Les messages qui devaient partir pendant la suspension n’ont pas été envoyés : renvoyez ceux qui sont encore nécessaires.",
+    "messagesResumed.body": "Soirely a rétabli les messages de {organisation} le {when}. Les messages qui devaient partir pendant la suspension n’ont pas été envoyés : renvoyez ceux qui sont encore nécessaires.",
     "messagesResumed.footer": "Vous recevez ce message parce que vous êtes propriétaire de {organisation}.",
     "organisationExport.subject": "Votre exportation est prête : {organisation}",
     "organisationExport.body": "L’archive de tout ce que détient {organisation}, que vous avez demandée le {when}, est prête. Elle se télécharge une seule fois, jusqu’au {deadline}, et uniquement par vous, depuis votre session.",
