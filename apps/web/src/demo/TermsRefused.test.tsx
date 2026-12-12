@@ -54,6 +54,9 @@ describe('Ready to create it? refuses, shows the line and asks again (sc-158263)
     expect(message?.nextElementSibling).toBe(line());
     expect(within(dialog).queryByText(FAILED)).toBeNull();
     expect(within(dialog).getByRole('heading', { name: 'Ready to create it?' })).toBeDefined();
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: 'Create organisation' }),
+    );
   });
 
   it(

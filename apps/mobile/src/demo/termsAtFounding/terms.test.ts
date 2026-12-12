@@ -101,7 +101,7 @@ describe('the Terms line at founding (sc-150522)', () => {
     const step = read('app', 'demo', '(steps)', 'organisation.tsx');
 
     expect(step).toMatch(
-      /\{ask\.line && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label="Continue"/u,
+      /\{ask\.line && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label=\{refusing != null \? 'Saving…' : 'Continue'\}/u,
     );
     expect(step.match(/useState\(\(\) => termsAskOf\(termsModeOf\(terms\)\)\)/gu)).toHaveLength(2);
   });
@@ -177,6 +177,19 @@ describe('a press that did not accept the Terms in force (sc-158263)', () => {
   it('keeps the words until the next press', () => {
     expect(termsPressed(termsAskOf('refused'))).toEqual(plain);
     expect(termsPressed(termsAskOf('missing'))).toEqual(termsAskOf('missing'));
+  });
+
+  it('takes the words away on every press of both Your organisation forms, before the fields are checked', () => {
+    const step = read('app', 'demo', '(steps)', 'organisation.tsx');
+
+    for (const handler of ['found', 'next']) {
+      const body = step.match(
+        new RegExp(`function ${handler}\\(\\): void \\{([\\s\\S]*?)\\n  \\}`, 'u'),
+      )?.[1];
+
+      expect(body?.trimStart().startsWith('setAsk(termsPressed(ask));')).toBe(true);
+      expect(body?.match(/termsPressed/gu)).toHaveLength(1);
+    }
   });
 
   it('says nothing was created and asks to check the Terms, never as the failure says it', () => {

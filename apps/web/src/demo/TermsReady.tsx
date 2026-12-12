@@ -155,11 +155,12 @@ function Panel({
   }
 
   const opened = useRef(start);
+  const toldAtOpening = useRef(ask === 'refused');
 
   useLayoutEffect(() => {
     live.current = true;
     if (opened.current.creating) send.current(opened.current);
-    else if (opened.current.answer != null) create.current?.focus();
+    else if (opened.current.answer != null || toldAtOpening.current) create.current?.focus();
     else question.current?.focus();
 
     return () => {

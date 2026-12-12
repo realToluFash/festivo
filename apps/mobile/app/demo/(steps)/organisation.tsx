@@ -145,6 +145,7 @@ function FoundOrganisation() {
   }, [press]);
 
   function found(): void {
+    setAsk(termsPressed(ask));
     const nameBlank = name.trim() === '';
     const first = detailsFocus({ nameBlank, country: country === '' ? null : country });
     setBlank(nameBlank);
@@ -155,10 +156,7 @@ function FoundOrganisation() {
     }
     if (first === 'name') focusChecked(field);
     else if (first === 'country') focusPicker(picker);
-    else {
-      setAsk(termsPressed(ask));
-      setPress({ refusal: termsRefusal(ask) });
-    }
+    else setPress({ refusal: termsRefusal(ask) });
   }
 
   return (
@@ -267,6 +265,7 @@ function OwnOrganisation() {
   }, [refusing]);
 
   function next(): void {
+    setAsk(termsPressed(ask));
     const nameBlank = name.trim() === '';
     const first = detailsFocus({ nameBlank, country: country?.code ?? null });
     setBlank(nameBlank);
@@ -284,7 +283,6 @@ function OwnOrganisation() {
       return;
     }
     const refusal = termsRefusal(ask);
-    setAsk(termsPressed(ask));
     if (refusal != null) {
       setRefusing(refusal);
       return;
@@ -305,7 +303,7 @@ function OwnOrganisation() {
           {ask.told && <TermsRefused answer={told} />}
           {ask.line && <TermsLine name="" testID="demo.organisation.terms" />}
           <PrimaryButton
-            label="Continue"
+            label={refusing != null ? 'Saving…' : 'Continue'}
             onPress={next}
             busy={refusing != null}
             testID="demo.continue"
