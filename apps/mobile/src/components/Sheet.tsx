@@ -35,6 +35,7 @@ import {
   LAYER_WIDTH,
   sheetDragCloses,
   sheetDragSpeed,
+  sheetDragRises,
   sheetDragStarts,
   sheetTouchHolds,
   sheetKeysCover,
@@ -431,6 +432,11 @@ function sheetDrag(first: SheetDragNow) {
         if (touch == null) return;
         const { pageX, pageY, timestamp } = nativeEvent;
         const dy = pageY - touch.y0;
+        if (!touch.dragging && sheetDragRises({ dx: pageX - touch.x0, dy })) {
+          touch = null;
+          now.holdStrip(false);
+          return;
+        }
         touch.dragging ||= sheetDragStarts({ from: touch.from, dx: pageX - touch.x0, dy });
         if (!touch.dragging) return;
         touch.samples = [...touch.samples, { y: pageY, t: timestamp }];
@@ -567,8 +573,13 @@ const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined)
 /** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
 export function SheetScrollView({
   holdsHeading = false,
+  reveal = null,
   ...props
-}: ScrollViewProps & { holdsHeading?: boolean }) {
+}: ScrollViewProps & {
+  holdsHeading?: boolean;
+  /** An offset to scroll to, once per new object; `jump` goes there at once, for content that has just been replaced. */
+  reveal?: { y: number; jump?: boolean } | null;
+}) {
   const drags = useContext(Drags);
   const held = useContext(StripHeld);
   const scrolledAway = useContext(ScrolledAway);
@@ -581,6 +592,11 @@ export function SheetScrollView({
 
     return () => scrolledAway(false);
   }, [holdsHeading, scrolledAway]);
+
+  useEffect(() => {
+    if (reveal != null)
+      scrollRef.current?.scrollTo({ y: reveal.y, animated: reveal.jump !== true });
+  }, [reveal]);
 
   const scroll = (
     <ScrollView

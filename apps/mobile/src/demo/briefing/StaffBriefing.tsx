@@ -20,7 +20,7 @@ import { ShapeMark } from '../../components/StatusMark.tsx';
 import { PageToast } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useKeyboardTopAhead } from '../../components/keyboardWatch.ts';
-import { sheetRoomAboveKeys } from '../../kit/noteBox.ts';
+import { sheetRoomAboveKeys, sidewaysRulesBox } from '../../kit/noteBox.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
@@ -52,7 +52,6 @@ import {
   QUIET_ENDS,
   resultLines,
   sendTo,
-  sidewaysRulesBox,
   stoppedFor,
 } from './briefingModel.ts';
 
