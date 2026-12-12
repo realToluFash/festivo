@@ -1,4 +1,4 @@
-# sc-138459: on ${EV}'s tablet List (landscape), with ${PICKED} picked from their Guests details, their own chair on the open row ${TABLE} says Being moved where other Taken chairs offer Swap. ${PICKED} sits in ${TABLE}'s chair 1 and another guest in chair 2. ORIENT=LANDSCAPE_LEFT (PORTRAIT on a landscape-natural tablet). Vars: METRO_URL, EV, ORIENT, PICKED, TABLE.
+# sc-138459: on ${EV}'s tablet List (landscape), with ${PICKED} picked from their Guests details, their own chair on the open row ${TABLE} says Being moved where other Taken chairs offer Swap. ${PICKED} sits in ${TABLE}'s chair 1 and another guest in chair 2. The Seat card sits in the details pane on the right, so the swipe starts at 80% of the width, clear of the guest list. ORIENT=LANDSCAPE_LEFT (PORTRAIT on a landscape-natural tablet). Vars: METRO_URL, EV, ORIENT, PICKED, TABLE.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -9,11 +9,20 @@ appId: host.exp.Exponent
     timeout: 40000
 - tapOn:
     id: 'guests\.row\.${PICKED}'
-- scrollUntilVisible:
-    element:
-      id: 'guest\.seat\.change'
-    direction: DOWN
-    centerElement: true
+- repeat:
+    times: 12
+    commands:
+      - runFlow:
+          when:
+            notVisible:
+              id: 'guest\.seat\.change'
+          commands:
+            - swipe:
+                start: '80%, 75%'
+                end: '80%, 35%'
+                duration: 400
+- assertVisible:
+    id: 'guest\.seat\.change'
 - tapOn:
     id: 'guest\.seat\.change'
 - extendedWaitUntil:
