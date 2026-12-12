@@ -1,7 +1,10 @@
-// Writes state.json beside it and prints it.
+// Writes team-product.state.json beside it, apart from the state.json side.mjs reads, and prints it.
 import { spawnSync } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
-import { DIR, ROOT, login, ok } from './lib.mjs';
+import { login, ok } from '../sc105404/lib.mjs';
+
+const DIR = new URL('.', import.meta.url).pathname;
+const ROOT = new URL('../../../../../', import.meta.url).pathname;
 
 const run = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', ...opts });
@@ -154,5 +157,5 @@ const st = {
     })),
   },
 };
-writeFileSync(DIR + 'state.json', JSON.stringify(st, null, 2));
+writeFileSync(DIR + 'team-product.state.json', JSON.stringify(st, null, 2));
 console.log(JSON.stringify(st, null, 2));
