@@ -72,18 +72,24 @@ final readonly class ScheduleEditor
     ) {
     }
 
-    /** The limit is checked before anything is saved. */
-    public function add(Event $event, ItemDetails $details, ?CourseChoice $course, User $by): ScheduleItem
+    /** The limit is checked before anything is saved. Undo after a delete sends `$amongTies`, the place among the items that start with it that it had. */
+    public function add(Event $event, ItemDetails $details, ?CourseChoice $course, User $by, ?int $amongTies = null): ScheduleItem
     {
         $menuMoved = false;
-        $item = $this->locked($event, function () use ($event, $details, $course, $by, &$menuMoved): ScheduleItem {
+        $item = $this->locked($event, function () use ($event, $details, $course, $by, $amongTies, &$menuMoved): ScheduleItem {
             if ($this->scheduleItemRepository->countOnEvent($event) >= ScheduleItem::PER_EVENT_MAXIMUM) {
                 throw new ApiException(ErrorCode::ScheduleItemLimit, 'run_of_show.item_limit', parameters: ['{max}' => ScheduleItem::PER_EVENT_MAXIMUM]);
             }
 
             $item = new ScheduleItem($event, $details->title, $details->startsAt, $by);
             self::describe($item, $details, $by);
-            $this->lastAmongTies($item);
+
+            if (null === $amongTies) {
+                $this->lastAmongTies($item);
+            } else {
+                $this->backAmongTies($item, $amongTies, $by);
+            }
+
             $this->entityManager->persist($item);
             $menuMoved = $this->linking($item, $course, $by);
             $this->auditor->record(self::ADDED, 'ScheduleItem', $item->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff([], self::recorded($item)));
@@ -393,6 +399,25 @@ final readonly class ScheduleEditor
         }
 
         $item->placeAmongTies($tieOrder);
+    }
+
+    /** The items it goes ahead of keep their order behind it. */
+    private function backAmongTies(ScheduleItem $item, int $at, User $by): void
+    {
+        $track = EventDay::track($item);
+        $start = $item->getStartsAt()->format('Y-m-d H:i');
+        $ties = Vec\filter($this->scheduleItemRepository->findOnEvent($item->getEvent()), static fn (ScheduleItem $one): bool => EventDay::track($one) === $track && $one->getStartsAt()->format('Y-m-d H:i') === $start);
+        $item->placeAmongTies(Math\minva($at, Iter\count($ties)));
+
+        foreach ($ties as $k => $one) {
+            $tieOrder = $k < $item->getTieOrder() ? $k : $k + 1;
+
+            if ($one->getTieOrder() !== $tieOrder) {
+                $this->auditor->record(self::CHANGED, 'ScheduleItem', $one->getId(), Actor::User, $by->getId(), $by->getName(), ['tieOrder' => [$one->getTieOrder(), $tieOrder]]);
+                $one->placeAmongTies($tieOrder);
+                $one->setChangedBy($by);
+            }
+        }
     }
 
     private function fits(Event $event, string $day, DateTimeImmutable $start): bool

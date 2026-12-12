@@ -63,15 +63,16 @@ final readonly class ScheduleController
         return $this->schedule($this->event($eventId));
     }
 
-    /** `startsAt` is the wall-clock time in the event's zone. Refused `validation_failed` on each field at once, and 409 `schedule_item_limit` at 200 items. */
+    /** `startsAt` is the wall-clock time in the event's zone; `amongTies`, which Undo after a delete sends, puts it back at that place among its track's items that start then, counted from 0, and left out it goes after them. Refused `validation_failed` on each field at once, and 409 `schedule_item_limit` at 200 items. */
     #[Route('/api/events/{eventId}/schedule/items', name: 'schedule_items_add', methods: ['POST'])]
     #[InEvent(Permission::RunOfShowManage)]
     public function add(Request $request, string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
-        $body = Input::body($request, self::shape());
+        $body = Input::body($request, self::shape(adding: true));
         $details = $this->scheduleRules->details($event, $body);
-        $item = $this->scheduleEditor->add($event, $details, $this->courseChoice($event, $body), $this->user());
+        $amongTies = Iter\contains_key($body, 'amongTies') ? $this->scheduleRules->undoneTieOrder($body['amongTies'], 'amongTies') : null;
+        $item = $this->scheduleEditor->add($event, $details, $this->courseChoice($event, $body), $this->user(), $amongTies);
 
         return $this->schedule($event, Response::HTTP_CREATED, $item);
     }
@@ -196,10 +197,11 @@ final readonly class ScheduleController
         ]);
     }
 
-    /** @return Type\TypeInterface<array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string}> */
-    private static function shape(): Type\TypeInterface
+    /** @return Type\TypeInterface<array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string, amongTies?: int}> */
+    private static function shape(bool $adding = false): Type\TypeInterface
     {
         return Type\shape([
+            ...($adding ? ['amongTies' => Type\optional(Type\int())] : []),
             'title' => Type\string(),
             'startsAt' => Type\nullable(Type\string()),
             'lengthMinutes' => Type\optional(Type\nullable(Type\int())),
@@ -216,7 +218,7 @@ final readonly class ScheduleController
     /**
      * `courseId` left out is no choice, and keeps the link for everyone; sent, it needs menu.read (403) and names a course on this event's menu (sc-3898).
      *
-     * @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string} $body
+     * @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string, ...} $body
      */
     private function courseChoice(Event $event, array $body): ?CourseChoice
     {

@@ -8,6 +8,7 @@ import {
   moveTrack,
   movedOutside,
   offeredPlace,
+  placeAmongTies,
 } from './runMove.ts';
 
 function item(
@@ -135,6 +136,19 @@ describe('Move on the run of show (sc-3894)', () => {
       'Toast',
       'Speeches',
     ]);
+  });
+
+  it('counts the place of an item among those on its track that start with it, as the API lists them', () => {
+    const tied = [
+      item('Dinner', '19:00', 60),
+      item('Toast', '20:00', 0),
+      item('Garden photos', '20:00', 0, { place: 'Garden' }),
+      item('Speeches', '20:00', 30),
+    ];
+    expect(placeAmongTies(tied, 'Dinner')).toBe(0);
+    expect(placeAmongTies(tied, 'Toast')).toBe(0);
+    expect(placeAmongTies(tied, 'Speeches')).toBe(1);
+    expect(placeAmongTies(tied, 'Garden photos')).toBe(0);
   });
 
   it('changes nothing for an item to follow that is no longer on the track', () => {

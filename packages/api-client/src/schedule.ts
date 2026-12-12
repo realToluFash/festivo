@@ -49,6 +49,8 @@ export interface ScheduleItemDetails {
   showToGuests: boolean;
   /** A course on the event's menu to link, or null to clear it (needs menu.read); left out, the item keeps its link (sc-3898). */
   courseId?: string | null;
+  /** On an add only, sent by Undo after a delete: the place among its track's items that start then, counted from 0; left out, it goes after them. */
+  amongTies?: number;
 }
 
 /** Where Move puts an item on its track (sc-3894). */

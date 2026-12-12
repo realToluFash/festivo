@@ -589,6 +589,33 @@ describe('The event’s Schedule (sc-3893)', () => {
       note: null,
       fixedTime: false,
       showToGuests: true,
+      amongTies: 0,
+    });
+  });
+
+  it('Undo after a delete puts the item back in its place among items that start with it', async () => {
+    const DINNER = { ...DRINKS, id: 'it_dinner', title: 'Dinner', place: null };
+    const ARRIVALS = { ...DRINKS, id: 'it_arrivals', title: 'Arrivals', place: null };
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () =>
+        json({ schedule: schedule([ARRIVALS, DRINKS, DINNER]) }),
+      'DELETE /api/events/ev_1/schedule/items/it_drinks': () =>
+        json({ schedule: schedule([ARRIVALS, DINNER]) }),
+      'POST /api/events/ev_1/schedule/items': () =>
+        json({ schedule: schedule([ARRIVALS, DRINKS, DINNER]), itemId: 'it_drinks' }, 201),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
+    expect(await screen.findByText('Welcome drinks deleted.')).toBeDefined();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    });
+    expect(await screen.findByText('Welcome drinks is back.')).toBeDefined();
+    expect(sent.filter(({ line }) => line.startsWith('POST')).at(-1)?.body).toMatchObject({
+      title: 'Welcome drinks',
+      amongTies: 1,
     });
   });
 

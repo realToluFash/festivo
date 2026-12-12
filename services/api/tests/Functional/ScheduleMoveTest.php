@@ -408,6 +408,39 @@ final class ScheduleMoveTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith([0, ['Drinks', 'Photos', 'Toast']])]
+    #[TestWith([1, ['Photos', 'Drinks', 'Toast']])]
+    #[TestWith([2, ['Photos', 'Toast', 'Drinks']])]
+    #[TestWith([9, ['Photos', 'Toast', 'Drinks']])]
+    public function anItemAddedBackAfterADeleteTakesThePlaceAmongTiesItIsSent(int $amongTies, array $order): void
+    {
+        $this->add('Drinks', '2027-03-06T19:00', null);
+        $this->add('Photos', '2027-03-06T19:00', null);
+        $this->add('Toast', '2027-03-06T19:00', null);
+        $this->as($this->owner, 'DELETE', $this->items($this->idOf('Drinks')));
+
+        $answer = $this->as($this->owner, 'POST', $this->items(), ['title' => 'Drinks', 'startsAt' => '2027-03-06T19:00', 'lengthMinutes' => null, 'amongTies' => $amongTies]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($answer));
+        self::assertSame($order, Vec\keys($this->starts()));
+
+        $this->add('Cue', '2027-03-06T19:00', null);
+        self::assertSame([...$order, 'Cue'], Vec\keys($this->starts()));
+    }
+
+    #[Test]
+    #[TestWith([-1])]
+    #[TestWith([200])]
+    public function anItemIsNotAddedAtAPlaceAmongTiesNoTrackCouldHold(int $amongTies): void
+    {
+        $refused = $this->as($this->owner, 'POST', $this->items(), ['title' => 'Drinks', 'startsAt' => '2027-03-06T19:00', 'lengthMinutes' => null, 'amongTies' => $amongTies]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/validation_failed', $refused['type'] ?? null);
+        self::assertSame([], $this->starts());
+    }
+
+    #[Test]
     #[TestWith(['2027-03-13T20:45'])]
     #[TestWith(['2027-02-31T20:45'])]
     #[TestWith(['not a date'])]

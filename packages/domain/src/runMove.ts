@@ -182,6 +182,17 @@ export function moveRequest(
   };
 }
 
+/** Where the item stands among the items on its track that start with it, counted from 0: what Undo after a delete sends, so it comes back there. */
+export function placeAmongTies(items: readonly ScheduleItem[], id: string): number {
+  const track = moveTrack(items, id);
+  const start = wallOfZoned(track.find((one) => one.id === id)?.startsAt ?? '');
+
+  return Math.max(
+    0,
+    track.filter((one) => wallOfZoned(one.startsAt) === start).findIndex((one) => one.id === id),
+  );
+}
+
 /** The track's versions an open Move was worked out from: a live update that changes them has changed what Move shows. */
 export function moveSeen(items: readonly ScheduleItem[], id: string): string {
   return moveTrack(items, id)

@@ -33,7 +33,7 @@ final readonly class ScheduleRules
     ) {
     }
 
-    /** @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string} $body */
+    /** @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string, ...} $body */
     public function details(Event $event, array $body): ItemDetails
     {
         $violations = [];
@@ -78,9 +78,9 @@ final readonly class ScheduleRules
     }
 
     /** A place among ties Undo sends back: no track holds more items than an event. */
-    public function undoneTieOrder(int $sent): int
+    public function undoneTieOrder(int $sent, string $field = 'tieOrder'): int
     {
-        return $sent >= 0 && $sent < ScheduleItem::PER_EVENT_MAXIMUM ? $sent : throw ApiException::validation([$this->violation('tieOrder', 'validation.invalid_shape')]);
+        return $sent >= 0 && $sent < ScheduleItem::PER_EVENT_MAXIMUM ? $sent : throw ApiException::validation([$this->violation($field, 'validation.invalid_shape')]);
     }
 
     /** The first moment an item may start: set-up, before the event's own start. */

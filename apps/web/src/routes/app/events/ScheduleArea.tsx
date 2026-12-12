@@ -15,6 +15,7 @@ import {
   canMove,
   eventDayOf,
   neverReached,
+  placeAmongTies,
   wallOfZoned,
   visibleLength,
 } from '@soirely/domain';
@@ -259,7 +260,7 @@ function ScheduleView({
   const [limit, setLimit] = useState(false);
   const [conflict, setConflict] = useState<ScheduleItem | null>(null);
   const [asking, setAsking] = useState(false);
-  const [deleted, setDeleted] = useState<ScheduleItem | null>(null);
+  const [deleted, setDeleted] = useState<(ScheduleItem & { amongTies: number }) | null>(null);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [said, setSaid] = useState('');
@@ -509,8 +510,9 @@ function ScheduleView({
     setBusy(true);
     setFailed(null);
     try {
+      const amongTies = placeAmongTies(items, leaving.id);
       onSchedule(await api.deleteScheduleItem(event.id, leaving.id));
-      setDeleted(leaving);
+      setDeleted({ ...leaving, amongTies });
       setSaid('');
       setUnrestored(null);
       close('ro-add');
@@ -529,7 +531,10 @@ function ScheduleView({
     setDeleted(null);
     setUnrestored(null);
     try {
-      const answer = await api.addScheduleItem(event.id, detailsOfItem(back));
+      const answer = await api.addScheduleItem(event.id, {
+        ...detailsOfItem(back),
+        amongTies: back.amongTies,
+      });
       onSchedule(answer.schedule);
       setDay(back.day);
       setSaid(t('schedule.restored', { title: back.title }));
