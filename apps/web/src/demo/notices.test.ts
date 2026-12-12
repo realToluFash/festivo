@@ -38,7 +38,7 @@ describe('the reminder card', () => {
     expect(card()).toEqual({
       kind: 'open',
       top: 'Next on Friday, Oct 16, to 5 people as things stand.',
-      cost: '2 by text or WhatsApp, using 93 of your credits.',
+      cost: '2 by text or WhatsApp, using 40 of your credits.',
       short: 0,
       left: [
         '1 person has not had their briefing, so will not be reminded.',
@@ -102,7 +102,7 @@ describe('what the next reminder costs', () => {
   });
 
   it('counts credits only, and never names included messages', () => {
-    expect(card()).toMatchObject({ cost: '2 by text or WhatsApp, using 93 of your credits.' });
+    expect(card()).toMatchObject({ cost: '2 by text or WhatsApp, using 40 of your credits.' });
     expect(costLine(previewOf([31], 100))).toBe('1 by text or WhatsApp, using 31 of your credits.');
   });
 
@@ -111,9 +111,9 @@ describe('what the next reminder costs', () => {
   });
 
   it('warns in place of the cost line when the credits fall short, counting only those not covered', () => {
-    expect(card({ balance: 40 })).toMatchObject({ cost: null, short: 1 });
-    expect(card({ balance: 20 })).toMatchObject({ cost: null, short: 2 });
-    expect(card({ balance: 93 })).toMatchObject({ short: 0 });
+    expect(card({ balance: 35 })).toMatchObject({ cost: null, short: 1 });
+    expect(card({ balance: 5 })).toMatchObject({ cost: null, short: 2 });
+    expect(card({ balance: 40 })).toMatchObject({ short: 0 });
   });
 });
 
