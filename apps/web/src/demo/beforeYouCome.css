@@ -124,14 +124,14 @@
 }
 
 .byc-owes {
-  padding: var(--spaceMd) var(--spaceLg);
+  padding: var(--spaceXl) var(--spaceXxl);
   border: var(--borderInset);
   border-radius: var(--radiusRow);
 }
 
 .byc-owes h2 {
   color: var(--colorInk);
-  font: var(--typeBodyStrong);
+  font: inherit;
 }
 
 .byc-owes ul {

@@ -89,7 +89,7 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(owes.compareDocumentPosition(when) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('links Add their names when only names are owed, and Choose your meals when only meals are', async () => {
+  it('links Add their names when only names are owed', async () => {
     await open('emailOwesNames');
     expect(
       within(mail())
