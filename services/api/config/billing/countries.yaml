@@ -46,7 +46,7 @@ countries:
     NZ: { currency: USD, tax_name: gst, with_tax: true, tax_id: true, sold: true }
     SG: { currency: USD, tax_name: gst, with_tax: true, tax_id: true, sold: true }
     CA: { currency: USD, tax_name: gst, with_tax: false, tax_id: true, sold: true }
-    NG: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    NG: { currency: USD, tax_name: vat, with_tax: true, tax_id: true, sold: false }
     US: { currency: USD, tax_name: sales_tax, with_tax: false, tax_id: false, sold: true }
     # Not sold to: the countries under comprehensive sanctions. Paddle blocks these and names no
     # list of its own (developer.paddle.com, "Supported countries"); its GET /countries, read

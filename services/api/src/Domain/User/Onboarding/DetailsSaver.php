@@ -7,6 +7,7 @@ namespace App\Domain\User\Onboarding;
 use App\Domain\Organisation\DomainJoining\JoinRequester;
 use App\Domain\Organisation\EmailDomains\ManagedAccounts;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\OrganisationRules;
 use App\Domain\User\AccountName;
 use App\Domain\User\Phone\PhoneNumberParser;
 use App\Domain\User\Phone\PrimaryPhoneSetter;
@@ -39,6 +40,7 @@ final readonly class DetailsSaver
         private TranslatorInterface $translator,
         private AccountName $accountName,
         private ManagedAccounts $managedAccounts,
+        private OrganisationRules $organisationRules,
     ) {
     }
 
@@ -65,7 +67,11 @@ final readonly class DetailsSaver
         // A managed account may found none (sc-563), so it completes with none; a name sent for one is still refused.
         $foundsNone = '' === Str\trim($organisationName ?? '') && null !== $this->managedAccounts->managing($user);
 
-        if ($needsOrganisation && null === $asking && !$foundsNone) {
+        $unreleased = $needsOrganisation && null === $asking && !$foundsNone ? $this->organisationRules->unreleased($countryCode ?? '') : null;
+
+        if (null !== $unreleased) {
+            $violations[] = $unreleased;
+        } elseif ($needsOrganisation && null === $asking && !$foundsNone) {
             try {
                 $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '', $termsAccepted, $trimmed);
             } catch (ApiException $e) {

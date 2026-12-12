@@ -35,6 +35,7 @@ import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { useInvitationAnswers } from '../../invitations.ts';
 import { offButton } from '../../offButton.ts';
 import { focusWhereSent, offField } from '../../offField.ts';
+import { notAvailableLine } from '../../notAvailable.ts';
 import { phoneProblemMessage } from '../../phoneProblem.ts';
 import {
   adoptAccount,
@@ -244,6 +245,8 @@ function Details({
   });
   // The code follows the Country until the person picks one themselves (sc-485).
   const [phonePicked, setPhonePicked] = useState(false);
+  // sc-150613's line is an alert once the person chose the country, and plain text when the page opened on it.
+  const [countryChosen, setCountryChosen] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [askingToJoin, setAskingToJoin] = useState<string | null>(null);
@@ -300,8 +303,11 @@ function Details({
   const [termsRefused, setTermsRefused] = useState(false);
   const terms = termsNamed ?? termsRead;
   const termsShown = founding && terms != null;
+  const notAvailable = founding ? notAvailableLine(values.countryCode, locale, t) : null;
+  const countryError = errors.countryCode ?? notAvailable;
 
   function change(field: Exclude<Field, 'timezone'>, value: string): void {
+    if (field === 'countryCode') setCountryChosen(true);
     setValues((previous) => {
       const next = { ...previous, [field]: value };
 
@@ -361,14 +367,16 @@ function Details({
       if (problem != null) checked.phoneNumber = problem;
     }
 
-    if (Object.keys(checked).length > 0) {
+    // A country Soirely is not available in already shows its line, so nothing is sent while it is chosen.
+    const unavailable = founds && notAvailable != null;
+    if (Object.keys(checked).length > 0 || unavailable) {
       setErrors(checked);
       const first =
         checked.name != null
           ? nameInput
           : checked.organisationName != null
             ? organisationInput
-            : checked.countryCode != null
+            : checked.countryCode != null || unavailable
               ? countryInput
               : phoneInput;
       first.current?.focus();
@@ -616,13 +624,13 @@ function Details({
             <div className="field">
               <label htmlFor="country">{t('completeProfile.country')}</label>
               <select
-                className={errors.countryCode == null ? 'input' : 'input input-wrong'}
+                className={countryError == null ? 'input' : 'input input-wrong'}
                 id="country"
                 ref={countryInput}
                 value={values.countryCode}
                 disabled={saving}
-                aria-invalid={errors.countryCode != null}
-                aria-describedby={errors.countryCode == null ? undefined : 'country-error'}
+                aria-invalid={countryError != null}
+                aria-describedby={countryError == null ? undefined : 'country-error'}
                 onChange={(event) => change('countryCode', event.target.value)}
               >
                 <option value="" disabled hidden />
@@ -632,8 +640,12 @@ function Details({
                   </option>
                 ))}
               </select>
-              {errors.countryCode != null && (
-                <FieldError id="country-error" message={errors.countryCode} />
+              {countryError != null && (
+                <FieldError
+                  id="country-error"
+                  message={countryError}
+                  quiet={errors.countryCode == null && !countryChosen}
+                />
               )}
             </div>
 

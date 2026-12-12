@@ -1173,6 +1173,7 @@
     "creating": "Creating…",
     "whatTitle": "What’s it called?",
     "whereTitle": "Where is it based?",
+    "notAvailable": "Soirely isn’t available in {{country}}.",
     "readyTitle": "Ready to create it?",
     "stepOf": "Step {{step, number}} of {{steps, number}}",
     "search": "Search countries",

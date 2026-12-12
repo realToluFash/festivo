@@ -374,7 +374,7 @@ describe("a paused member's pill (sc-85513)", () => {
   });
 
   it('with nowhere else to go, creating an organisation leaves the paused page for the new one', async () => {
-    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
     const created = membership({ id: 'org_9', name: 'Lagos Supper Club' });
     pausedIn([]);
     creating(() => json({ organisation: created }, 201));
@@ -557,7 +557,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
   });
 
   it('opens the country on the device’s, and on Ready says the defaults with the primary email', async () => {
-    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
     notManaged();
     inOne();
     await openCreate();
@@ -568,7 +568,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
     fireEvent.click(within(walk()).getByRole('button', { name: 'Continue' }));
     expect(
       within(walk())
-        .getAllByRole('option', { name: /^Nigeria/ })[0]
+        .getAllByRole('option', { name: /^United Kingdom/ })[0]
         ?.getAttribute('aria-selected'),
     ).toBe('true');
 
@@ -590,7 +590,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
   });
 
   it('sends the name, country and device timezone, then works in the new one and says so', async () => {
-    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
     const created = membership({ id: 'org_9', name: 'Lagos Supper Club' });
     const fetch = creating(() => json({ organisation: created }, 201));
     inOne();
@@ -604,7 +604,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
     expect(new URL(String(url)).pathname).toBe('/api/orgs');
     expect(JSON.parse(String(init?.body))).toEqual({
       name: 'Lagos Supper Club',
-      countryCode: 'NG',
+      countryCode: 'GB',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       termsAccepted: null,
     });
@@ -630,7 +630,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
     }
 
     it('says over Create organisation that creating it accepts the Terms, Terms opening /terms in a new tab', async () => {
-      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
       published(() => json({}, 500));
       inOne();
       await openCreate();
@@ -655,7 +655,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
       ['Love <terms>x</terms>'],
       ['{{organisation}} & Co'],
     ])('keeps a name that reads as markup as typed: %s', async (name) => {
-      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
       published(() => json({}, 500));
       inOne();
       await openCreate();
@@ -670,7 +670,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
     });
 
     it('reads the Terms afresh each time the walk opens', async () => {
-      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
       let effectiveOn: string | null = null;
       const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
         const path = new URL(String(input)).pathname;
@@ -776,7 +776,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
     });
 
     it('sends the Terms it showed with the organisation', async () => {
-      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
       const fetch = published(() =>
         json({ organisation: membership({ id: 'org_9', name: 'Lagos Supper Club' }) }, 201),
       );
@@ -793,7 +793,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
     });
 
     it('shows no line while the Terms are not published, and accepts none', async () => {
-      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+      vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
       const fetch = creating(() =>
         json({ organisation: membership({ id: 'org_9', name: 'Lagos Supper Club' }) }, 201),
       );

@@ -1222,6 +1222,7 @@
     "creating": "Creando…",
     "whatTitle": "¿Cómo se llama?",
     "whereTitle": "¿Dónde tiene su sede?",
+    "notAvailable": "Soirely no está disponible en {{country}}.",
     "readyTitle": "¿Todo listo para crearla?",
     "stepOf": "Paso {{step, number}} de {{steps, number}}",
     "search": "Buscar países",

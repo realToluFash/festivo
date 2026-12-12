@@ -20,7 +20,8 @@ final class CountryTableTest extends TestCase
         yield 'Cuba' => ['CU', false];
         yield 'Syria' => ['SY', false];
         yield 'Belarus' => ['BY', false];
-        yield 'Nigeria, a row' => ['NG', true];
+        yield 'Nigeria, a row' => ['NG', false];
+        yield 'the United Kingdom, a row' => ['GB', true];
         yield 'Brazil, no row' => ['BR', true];
     }
 

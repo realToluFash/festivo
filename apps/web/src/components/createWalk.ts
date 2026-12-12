@@ -9,6 +9,8 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { notAvailableLine } from '../notAvailable.ts';
+
 export type Step = 1 | 2 | 3;
 export const STEPS = 3;
 export type Answer = 'limited' | 'terms' | 'failed';
@@ -93,10 +95,11 @@ export function shrinks(name: string): boolean {
   return Array.from(name.trim()).length >= NAME_SHRINKS_FROM;
 }
 
-/** Continue checks only its own step; null means it may go on. */
+/** Continue checks only its own step; null means it may go on. A country Soirely is not available in stays on step 2 (sc-150613). */
 export function stepRefused(
   walk: Walk,
   t: TFunction,
+  locale: string,
 ): Pick<Walk, 'nameRefused' | 'countryRefused'> | null {
   if (walk.step === 1) {
     const refused = newOrganisationRefusal('name', walk.name, t);
@@ -104,7 +107,9 @@ export function stepRefused(
     return refused == null ? null : { nameRefused: refused, countryRefused: null };
   }
   if (walk.step === 2) {
-    const refused = newOrganisationRefusal('countryCode', walk.country ?? '', t);
+    const refused =
+      newOrganisationRefusal('countryCode', walk.country ?? '', t) ??
+      notAvailableLine(walk.country, locale, t);
 
     return refused == null ? null : { nameRefused: null, countryRefused: refused };
   }

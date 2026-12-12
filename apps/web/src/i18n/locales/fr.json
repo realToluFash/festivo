@@ -1222,6 +1222,7 @@
     "creating": "Création…",
     "whatTitle": "Quel est son nom ?",
     "whereTitle": "Où se trouve-t-elle ?",
+    "notAvailable": "{{country}} : Soirely n’y est pas disponible.",
     "readyTitle": "Tout est prêt pour la créer ?",
     "stepOf": "Étape {{step, number}} sur {{steps, number}}",
     "search": "Rechercher un pays",
