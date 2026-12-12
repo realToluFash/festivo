@@ -198,6 +198,28 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     },
   );
 
+  it('shows the waiting scheduled message caught once a refusal tells the page', SLOW, async () => {
+    await messages('stoppedAtSend');
+    expect(row(/^On the day: where to find us/).textContent).toContain('Scheduled');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Send to / }, WAIT));
+    expect(refusal()).toBeDefined();
+
+    expect(row(/^On the day: where to find us/).textContent).toContain(
+      'Not sent · Messages stopped',
+    );
+    fireEvent.click(row(/^On the day: where to find us/));
+    expect(
+      await screen.findByText(
+        /^Cancelled by Soirely at 09:20 on Tue, Nov 3/u,
+        { exact: false },
+        WAIT,
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+  });
+
   it('refuses the check’s Later… too: nothing is scheduled', SLOW, async () => {
     await messages('stoppedAtSend');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));

@@ -2971,6 +2971,11 @@ export const STOPPED_CAUGHT = { cancelledAt: '09:20', cancelledBy: 'Soirely', st
 
 export const STOPPED_SCHED: Sched = { ...SCHEDULED, ...STOPPED_CAUGHT };
 
+/** The stop cancels every message still waiting, so the page shows it caught as soon as it learns of the stop. */
+function caughtIfWaiting(one: Sched): Sched {
+  return one.cancelledAt == null && one.outcome == null ? { ...one, ...STOPPED_CAUGHT } : one;
+}
+
 /** sc-3963's waits and endings, as Messaging-B-Phone-More-2 draws them: paused before its time and after it, cancelled when the event finished, and too late 48 hours on. */
 export function schedOf(
   state:
@@ -4489,6 +4494,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         halt: change.halt,
         refused: at == null ? inbox.refused : { at, count: was + 1 },
+        scheds: change.halt.known ? inbox.scheds.map(caughtIfWaiting) : inbox.scheds,
       };
     }
     case 'draft':
