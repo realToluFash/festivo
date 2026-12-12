@@ -5,7 +5,8 @@ import type {
   NotSentReason,
 } from '@soirely/api-client';
 import { wallDay } from './calendar.ts';
-import { formatWallDay } from './datetime.ts';
+import { eventFormat, formatWallDay } from './datetime.ts';
+import { wallDayNumber } from './dayTiles.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -235,6 +236,19 @@ export function dayLineWords(
   if (day === today) return null;
 
   return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
+}
+
+/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it on the app and the web: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
+  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
+  const shape: Intl.DateTimeFormatOptions =
+    days <= 0
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : days < 7
+        ? { weekday: 'short' }
+        : { month: 'short', day: 'numeric' };
+
+  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export interface MessageConversation<R> {

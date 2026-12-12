@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Seating;
 
 use App\Entity\SeatingFeature;
+use App\Entity\SeatingLayout;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -57,6 +58,33 @@ final readonly class SeatingRules
         }
 
         return ['roomName' => '' === $name ? null : $name, 'widthCm' => $widthCm, 'lengthCm' => $lengthCm];
+    }
+
+    /**
+     * @param list<SeatingLayout> $others the organisation's other layouts
+     *
+     * @return array{name: string, nameKey: string}
+     */
+    public function layoutName(string $typed, array $others): array
+    {
+        $name = NameNormaliser::name($typed);
+        $key = NameNormaliser::key($name);
+
+        if ('' === $name) {
+            throw ApiException::validation([$this->violation('name', 'validation.seating_layout_name_blank')]);
+        }
+
+        if (VisibleText::tooLong($name, SeatingLayout::NAME_MAXIMUM) || Str\length($key) > VisibleText::codePoints(SeatingLayout::NAME_MAXIMUM)) {
+            throw ApiException::validation([$this->violation('name', 'validation.seating_layout_name_long')]);
+        }
+
+        foreach ($others as $other) {
+            if ($other->getNameKey() === $key) {
+                throw ApiException::validation([$this->violation('name', 'validation.seating_layout_name_taken', ['{name}' => $other->getName()])]);
+            }
+        }
+
+        return ['name' => $name, 'nameKey' => $key];
     }
 
     /**

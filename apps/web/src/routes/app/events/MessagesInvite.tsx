@@ -14,7 +14,13 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
-import { INVITE_CHANNELS, type InviteStep, type Unreachable } from './messagesInvite.ts';
+import { WholeWords } from './WholeWords.tsx';
+import {
+  INVITE_CHANNELS,
+  type InviteStep,
+  type Unreachable,
+  invitationWords,
+} from './messagesInvite.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
@@ -528,7 +534,7 @@ export function NoteBox({
             {t('eventMessages.preview')}
           </button>
           <span id={hintId} className="mg-goes-page">
-            {t('eventMessages.invite.noteHint')}
+            <WholeWords text={t('eventMessages.invite.noteHint')} />
           </span>
           <button
             type="submit"

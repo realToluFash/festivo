@@ -205,18 +205,23 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
       turn.moved();
     };
     const unwatchKeys = watchKeyboardTop(() => scroll.origin.current, lift);
-    const unwatchFocus = watchFocusedField(lift);
+    // SETTLED_MS must outlast `settledLift`'s second pass.
+    let resting: ReturnType<typeof setTimeout> | undefined;
+    const restSettled = () => {
+      clearTimeout(resting);
+      resting = setTimeout(() => void restFromTop(), SETTLED_MS);
+    };
+    // The keys' own scroll to a tapped field goes unreported, so a Return from an empty Your name measured from the offset last heard left Mobile number under the keys (sc-154140, qa8 #159733).
+    const unwatchFocus = watchFocusedField(() => {
+      lift();
+      restSettled();
+    });
     const unwatchToast = watchLandingToastTop(lift);
     const fromTop = (done: (lift: LiftFromTop) => void) => {
       void measure(scroll, refs, last, 0).then(done);
     };
     again.current = lift;
-    // SETTLED_MS must outlast `settledLift`'s second pass.
-    let typing: ReturnType<typeof setTimeout> | undefined;
-    const unwatchTyped = watchFocusedFieldTyped(() => {
-      clearTimeout(typing);
-      typing = setTimeout(() => void restFromTop(), SETTLED_MS);
-    });
+    const unwatchTyped = watchFocusedFieldTyped(restSettled);
     scroll.resized.add(lift);
     scroll.lifts.add(fromTop);
     scroll.checkedLifts.add(lift);
@@ -229,7 +234,7 @@ function useFieldsAboveSend(refs: EventFieldRefs): () => void {
       unwatchFocus();
       unwatchToast();
       unwatchTyped();
-      clearTimeout(typing);
+      clearTimeout(resting);
       scroll.resized.delete(lift);
       scroll.lifts.delete(fromTop);
       scroll.checkedLifts.delete(lift);
