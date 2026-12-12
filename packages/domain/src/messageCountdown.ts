@@ -2,38 +2,48 @@ import { serverClock } from './serverClock.ts';
 
 export const COUNTDOWN_SECONDS = 10;
 
-/** A message in its ten seconds, as both clients hold it: Soirely's time for it, which moves sooner once its countdown shows (sc-134137). */
-export type Counting = { id: string; sendsAt: string | null };
+/** A message in its ten seconds, as both clients hold it: Soirely's time for it, and when Soirely first heard a page show its countdown, after which that time runs from then (sc-134137). */
+export type Counting = { id: string; sendsAt: string | null; countdownShownAt?: string | null };
 
-/** Each countdown this page has shown: when its ten seconds end, Soirely's time for it when it showed, and the clock's offset then, which it keeps so a later measure of the clock never moves it. */
-const shownHere = new Map<string, { until: number; from: number; offset: number }>();
+type Shown = { until: number; from: number; offset: number; reported: string | null };
 
-/** The second a Cancel on its way holds a countdown at, Soirely's time for it then, and the device time the hold gives up at, by message. */
-const heldHere = new Map<string, { at: number; upTo: number; until: number }>();
+/** Each countdown this page has shown: when its ten seconds end, Soirely's time for it when it showed, the clock's offset then, which it keeps so a later measure of the clock never moves it, and when Soirely first heard of it, once this page knows. */
+const shownHere = new Map<string, Shown>();
 
-/** Soirely's time for it lies between the two noted, or it belongs to another Send now on the same message. */
+/** The second a Cancel on its way holds a countdown at, the countdown it holds, Soirely's time for it then, and the device time the hold gives up at, by message. */
+const heldHere = new Map<
+  string,
+  { at: number; shown: Shown | null; upTo: number; until: number }
+>();
+
+/** The same countdown, or another Send now on the same message: one Soirely heard of at another time, or, before any page reported it, at another time of its own. */
 function shownOf(message: Counting) {
   const shown = shownHere.get(message.id);
-  const sendsAt = message.sendsAt == null ? null : Date.parse(message.sendsAt);
+  const reported = message.countdownShownAt ?? null;
+  if (shown == null || message.sendsAt == null) return null;
+  if (shown.reported != null) return reported === shown.reported ? shown : null;
+  if (reported == null) return Date.parse(message.sendsAt) === shown.from ? shown : null;
+  shown.reported = reported;
 
-  return shown == null || sendsAt == null || sendsAt > shown.from || sendsAt < shown.until
-    ? null
-    : shown;
+  return shown;
 }
 
-/** The countdown is on the screen: its ten seconds start now, unless it showed here already. */
+/** The countdown is on the screen: its ten seconds start now, unless it showed here already. One that another page already showed ends no later than Soirely's time for it. */
 export function countdownShows(message: Counting): void {
   if (message.sendsAt == null || shownOf(message) != null) return;
   const from = Date.parse(message.sendsAt);
+  const reported = message.countdownShownAt ?? null;
+  const tenFromNow = serverClock.now().getTime() + COUNTDOWN_SECONDS * 1000;
 
   shownHere.set(message.id, {
-    until: Math.min(from, serverClock.now().getTime() + COUNTDOWN_SECONDS * 1000),
+    until: reported == null ? tenFromNow : Math.min(from, tenFromNow),
     from,
     offset: serverClock.offset(),
+    reported,
   });
 }
 
-/** When a message in its ten seconds goes, as the host sees it: ten seconds from when its countdown first showed here, never later than Soirely's time. */
+/** When a message in its ten seconds goes, as the host sees it: ten seconds from when its countdown first showed here, never later than Soirely's time for one another page showed first. */
 export function countdownDeadline(message: Counting): string | null {
   const shown = shownOf(message);
 
@@ -43,13 +53,12 @@ export function countdownDeadline(message: Counting): string | null {
 /** The second its countdown holds at while a Cancel is on its way, if one is; a later Send now on the same message is not held. */
 export function countdownHeld(message: Counting): number | undefined {
   const held = heldHere.get(message.id);
+  if (held == null || message.sendsAt == null || serverClock.device() >= held.until)
+    return undefined;
+  const same =
+    held.shown == null ? Date.parse(message.sendsAt) <= held.upTo : shownOf(message) === held.shown;
 
-  return held == null ||
-    message.sendsAt == null ||
-    Date.parse(message.sendsAt) > held.upTo ||
-    serverClock.device() >= held.until
-    ? undefined
-    : held.at;
+  return same ? held.at : undefined;
 }
 
 /** A Cancel is on its way: the countdown holds at `at` until Soirely answers, or for `ms` at most, so a hold never outlasts the Cancel's own wait (sc-138230); null lets it carry on. */
@@ -58,6 +67,7 @@ export function holdCountdown(message: Counting, at: number | null, ms = Infinit
   else
     heldHere.set(message.id, {
       at,
+      shown: shownOf(message),
       upTo: Date.parse(message.sendsAt),
       until: serverClock.device() + ms,
     });
