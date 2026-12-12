@@ -19,13 +19,13 @@ export {
 
 export type UndoSize = FilterSize;
 export type TabLanguage = 'en' | 'fr';
-export type ServiceTab = 'next' | 'floor' | 'service';
+export type ServiceTab = 'next' | 'floor' | 'service' | 'team';
 
 export const UNDO_SIZES = FILTER_SIZES;
 
 export const TAB_WORDS: Readonly<Record<TabLanguage, Readonly<Record<ServiceTab, string>>>> = {
-  en: { next: 'Next', floor: 'Floor', service: 'Service' },
-  fr: { next: 'Suivant', floor: 'Salle', service: 'Service' },
+  en: { next: 'Next', floor: 'Floor', service: 'Service', team: 'Team' },
+  fr: { next: 'Suivant', floor: 'Salle', service: 'Service', team: 'Équipe' },
 };
 
 export function undoSizeOf(raw: string | undefined): UndoSize {

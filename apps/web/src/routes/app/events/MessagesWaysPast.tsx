@@ -81,7 +81,7 @@ export function AskOwner({
   }, [ask.now]);
 
   return (
-    <div className="mg-waits-ask">
+    <div className={pill ? 'sv-ask' : 'mg-waits-ask'}>
       {ask.now !== 'sent' && (
         <button
           type="button"
@@ -97,7 +97,7 @@ export function AskOwner({
       )}
       <div role="status">
         {ask.now === 'sent' && (
-          <p ref={said} tabIndex={-1} className="mg-waits-asked">
+          <p ref={said} tabIndex={-1} className={pill ? 'sv-asked' : 'mg-waits-asked'}>
             <Glyph name="tick" size={15} weight={2.8} />
             {t('eventMessages.ownersSent', { count: ask.owners })}
           </p>
@@ -105,8 +105,8 @@ export function AskOwner({
       </div>
       <div role="alert">
         {ask.now === 'notSent' && (
-          <p className="desk-error">
-            <Glyph name="alert" size={15} weight={2.3} />
+          <p className={pill ? 'rs-missed' : 'desk-error'}>
+            <Glyph name="alert" size={15} weight={pill ? 2.2 : 2.3} />
             {t('eventMessages.askNotSent')}
           </p>
         )}

@@ -505,3 +505,105 @@ describe('waiting on the kitchen', () => {
     expect(waiting[0]?.anyReady).toBe(true);
   });
 });
+
+describe('an item run out, on Next (sc-59384)', () => {
+  const RICE = { key: 'rice', name: 'Jollof rice', state: 'ready' as const };
+  const CHICKEN = { key: 'chicken', name: 'Chicken', state: 'runOut' as const };
+  const BEEF = { key: 'beef', name: 'Beef', state: 'ready' as const };
+  const ranOut = (
+    tables: ServiceTableRead[],
+    trays: ServiceTrayRead[] = [],
+  ): ServiceCourseRead => ({
+    ...course(tables, trays),
+    items: [
+      { ...RICE, readyIn: null, station: { id: 'jollof', name: 'Rice' } },
+      { ...CHICKEN, readyIn: null, station: { id: 'grill', name: 'Grill' } },
+      { ...BEEF, readyIn: null, station: { id: 'grill', name: 'Grill' } },
+    ],
+  });
+  const dishing = [{ stage: 'dishing' as const, at: '2027-03-06T19:20:00Z', by: ME }];
+
+  it('holds a guest waiting for a choice with the item named and no time', () => {
+    const waits = order('w1', 'toServe', {
+      items: [RICE, CHICKEN],
+      held: true,
+      holding: ['chicken'],
+      waitingForChoice: ['chicken'],
+    });
+    const held = nextView(floor([ranOut([table('Table 2', [guest('w', 1, waits)])])]), 'en')
+      .waiting[0];
+
+    expect(held?.runOut).toEqual(['Chicken']);
+    expect(held?.readyIn).toBeNull();
+  });
+
+  it('reads Run out at the stop, and a replacement as instead of the item, with its line', () => {
+    const tray: ServiceTrayRead = {
+      id: 't',
+      courseId: 'main',
+      table: 'Table 2',
+      waiter: { id: ME, name: 'Bisi' },
+      plates: ['a1', 'b1', 'c1'],
+      done: false,
+      paused: null,
+      stops: [
+        {
+          id: 'grill',
+          name: 'Grill',
+          cooks: [],
+          marks: [
+            { plateId: 'a1', item: 'chicken', mark: null },
+            { plateId: 'b1', item: 'beef', mark: null },
+          ],
+        },
+      ],
+    };
+    const replaced = (at: string) => ({
+      item: 'chicken',
+      with: 'beef',
+      withName: 'Beef',
+      at,
+      by: 'u-lead',
+    });
+    const read = floor([
+      ranOut(
+        [
+          table('Table 2', [
+            guest(
+              'a',
+              1,
+              order('a1', 'dishing', { trayId: 't', items: [RICE, CHICKEN], steps: dishing }),
+            ),
+            guest(
+              'b',
+              4,
+              order('b1', 'dishing', {
+                trayId: 't',
+                items: [RICE, BEEF],
+                steps: dishing,
+                replacements: [replaced('2027-03-06T19:22:00Z')],
+              }),
+            ),
+            guest(
+              'c',
+              5,
+              order('c1', 'dishing', {
+                trayId: 't',
+                items: [RICE, BEEF],
+                steps: dishing,
+                replacements: [replaced('2027-03-06T19:10:00Z')],
+              }),
+            ),
+          ]),
+        ],
+        [tray],
+      ),
+    ]);
+    const view = nextView(read, 'en');
+    const rows = view.tray?.stops[0]?.rows ?? [];
+
+    expect(rows[0]?.items[0]).toMatchObject({ key: 'chicken', runOut: true, instead: null });
+    expect(rows[1]?.items[0]).toMatchObject({ key: 'beef', runOut: false, instead: 'Chicken' });
+    expect(view.landed).toEqual([{ plateId: 'b1', seat: 4, item: 'Chicken', with: 'Beef' }]);
+  });
+});

@@ -677,6 +677,8 @@ function ProviderOnlyStep({ flow, go }: { flow: Flow; go: Go }) {
 function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
   const boxes = useRef<CodeBoxesHandle>(null);
   const [texted, setTexted] = useState(flow.texted);
+  const [textFailed, setTextFailed] = useState(flow.textFailed);
+  const [textFailsNext, setTextFailsNext] = useState(flow.textFails && !flow.textFailed);
   const [digits, setDigits] = useState(flow.digits);
   const [status, setStatus] = useState(flow.phone);
   const [done, setDone] = useState(false);
@@ -750,6 +752,12 @@ function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
             <QuietButton
               label={W.textInstead}
               onPress={() => {
+                if (textFailsNext) {
+                  setTextFailsNext(false);
+                  setTextFailed(true);
+                  return;
+                }
+                setTextFailed(false);
                 setTexted(true);
                 sendNew();
               }}
@@ -762,6 +770,7 @@ function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
             onPress={sendNew}
             testID="redeem.code.resend"
           />
+          {textFailed && !texted && <Says words={W.textFailed} />}
         </View>
       )}
     </DemoScreen>

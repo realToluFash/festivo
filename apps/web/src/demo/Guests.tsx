@@ -142,6 +142,7 @@ import {
   putBack,
   removeGuest,
 } from './guestRemove.ts';
+import { removedLine } from './guestRemoveRows.ts';
 import './guests.css';
 
 const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
@@ -1104,12 +1105,9 @@ function GuestsPage({
         />
       )}
       {undo != null && (
-        <UndoMessage
-          key={undo.guest.id}
-          removed={undo}
-          onUndo={undone}
-          onGone={() => setUndo(null)}
-        />
+        <UndoMessage key={undo.guest.id} onUndo={undone} onGone={() => setUndo(null)}>
+          {removedLine(undo.guest)}
+        </UndoMessage>
       )}
       {linkTold != null && (
         <TellDialog

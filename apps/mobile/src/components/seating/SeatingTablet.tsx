@@ -30,7 +30,7 @@ import {
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { fieldText, readField, tableSizeText } from '../../kit/seatingArrange.ts';
+import { fieldText, metricUnit, readField, tableSizeText } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
   type RoomView,
@@ -40,14 +40,14 @@ import {
   zoomStep,
 } from '../../kit/seatingRoom.ts';
 import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
-import { building } from '../../kit/seatingTap.ts';
+import { type PanelTab, building, panelTab } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../BellButton.tsx';
-import { Field, TextField } from '../Field.tsx';
+import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { useKeyboardTop } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
@@ -65,10 +65,9 @@ import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
-import { usePlanPresence } from './usePlanPresence.ts';
+import { PrintButton } from './SeatingPrintSheet.tsx';
+import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
-
-type Tab = 'arrange' | 'seat';
 
 const PANEL_WIDTH = 300;
 const UPRIGHT_ROOM = 560;
@@ -106,12 +105,17 @@ export function SeatingTablet({
   adopt,
   reload,
   tell,
+  onSaving,
   list,
   sheets,
   bar,
   summary,
   titleRef,
   onView,
+  live,
+  offlineAt,
+  onPrint,
+  printOpener,
 }: {
   kind: Exclude<LayoutKind, 'phone'>;
   event: OrganisationEvent;
@@ -133,29 +137,46 @@ export function SeatingTablet({
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
-  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  onSaving: () => void;
+  /** The List owns its scroll, so it can show what a tap opens under a row (sc-138425); `top` is the room the bar and the view switcher take over it. */
+  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>, top: number) => ReactNode;
   sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
   onView: (was: SeatingView, now: SeatingView) => void;
+  /** Colleagues' changes, heard on the presence line (sc-5034). */
+  live: PlanLive;
+  /** "Offline · as of 18:42" in place of who is here and Saved, while the plan shown is the one last read (sc-5034). */
+  offlineAt: string | null;
+  onPrint: () => void;
+  printOpener: RefObject<ViewInstance | null>;
 }) {
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const plan = seating.plan;
   const [view, setView] = useState<SeatingView>('plan');
-  const [chosenTab, setTab] = useState<Tab>(manages ? 'arrange' : 'seat');
-  const tab: Tab = party != null ? 'seat' : chosenTab;
+  const [chosenTab, setTab] = useState<PanelTab>(manages ? 'arrange' : 'seat');
+  const tab = panelTab(chosenTab, party != null);
   const [starting, setStarting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
-  const arrange = useSeatingArrange({ event, seating, rows, adopt, reload, tell });
+  const arrange = useSeatingArrange({
+    event,
+    seating,
+    rows,
+    adopt,
+    reload,
+    tell,
+    onSaving,
+  });
   const keysTop = useKeyboardTop();
   const roomBox = useRef<ViewInstance>(null);
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
+  const [printStart, setPrintStart] = useState(0);
   const [barBox, setBarBox] = useState<RoomCaption['bar']>(null);
   const viewsTop = bar != null || arrange.placing != null ? VIEWS_TOP_UNDER_BAR : VIEWS_TOP;
   const formUp =
@@ -191,7 +212,7 @@ export function SeatingTablet({
     floorPlan: view === 'plan',
     picking: party != null,
   });
-  const presence = usePlanPresence(event.id, manages);
+  const presence = usePlanPresence(event.id, manages, live);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
   const ownChoice = tabletChoiceOf(rows, {
@@ -244,6 +265,7 @@ export function SeatingTablet({
         onTapChair={tapChair}
         system={seating.measurementSystem}
         viewsEnd={viewsEnd}
+        printStart={printStart}
         bar={bar != null || arrange.placing != null ? barBox : null}
         rings={presence.rings}
       />
@@ -254,12 +276,12 @@ export function SeatingTablet({
         lit={lit}
         top={viewsTop}
         rings={presence.rings}
+        held={party?.lead.seat ?? null}
         onTap={onTapPlace}
+        onTapChair={onTapChair}
       />
     ) : (
-      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: viewsTop }]}>
-        {list(presence.rings)}
-      </ScrollView>
+      list(presence.rings, viewsTop)
     );
 
   const roomArea = (style: object) => (
@@ -292,6 +314,14 @@ export function SeatingTablet({
             onPick={pickView}
             testID="seating.view"
           />
+        </View>
+      )}
+      {plan != null && (
+        <View
+          style={styles.topRight}
+          onLayout={(e) => setPrintStart(Math.floor(e.nativeEvent.layout.x))}
+        >
+          <PrintButton raised onPress={onPrint} opener={printOpener} />
         </View>
       )}
       {peopleOpen && plan != null && presence.people.length > 0 && !presence.lost && (
@@ -385,7 +415,8 @@ export function SeatingTablet({
       >
         {t('eventNav.seating')}
       </BodyTitle>
-      {plan != null && (
+      {plan != null && offlineAt != null && <OfflinePill words={offlineAt} />}
+      {plan != null && offlineAt == null && (
         <SeatingPresence
           people={presence.people}
           lost={presence.lost}
@@ -495,6 +526,7 @@ function RoomPlan({
   onTapChair,
   system,
   viewsEnd,
+  printStart,
   bar,
   rings,
 }: {
@@ -508,6 +540,7 @@ function RoomPlan({
   onTapChair: (row: ListRow, seat: number) => void;
   system: MeasurementSystem;
   viewsEnd: number;
+  printStart: number;
   bar: RoomCaption['bar'];
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
@@ -524,6 +557,7 @@ function RoomPlan({
         ? t('seating.roomGroupUnnamed', size)
         : t('seating.roomGroup', { ...size, name: plan.roomName }),
     viewsEnd,
+    printStart,
     bar,
   };
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -574,6 +608,7 @@ function RoomPlan({
           arranging={builds}
           picking={picking}
           snap={arrange.snap}
+          system={system}
           touch={touch}
           caption={caption}
           rings={rings}
@@ -899,6 +934,7 @@ function StartForm({
   const [length, setLength] = useState('');
   const [refused, setRefused] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const mUnit = system === 'us' ? undefined : metricUnit(locale, 'meter');
   const said = (key: 'width' | 'length', typed: string): number | null => {
     const reading = readField('room', typed, system, locale);
     if (reading.kind === 'cm') return reading.cm;
@@ -946,8 +982,9 @@ function StartForm({
       <View style={styles.two}>
         <View style={styles.half}>
           <Field label={t('seating.width')} error={refused.width}>
-            <TextField
+            <UnitField
               value={width}
+              unit={mUnit}
               wrong={refused.width != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 2400, system)}
@@ -959,8 +996,9 @@ function StartForm({
         </View>
         <View style={styles.half}>
           <Field label={t('seating.length')} error={refused.length}>
-            <TextField
+            <UnitField
               value={length}
+              unit={mUnit}
               wrong={refused.length != null}
               keyboardType="numbers-and-punctuation"
               placeholder={fieldText(t, locale, 'room', 1800, system)}
@@ -1028,6 +1066,18 @@ function DeletePlan({
   );
 }
 
+/** Beside the title on a tablet while offline, where who is here and Saved sit online (sc-5034). */
+function OfflinePill({ words }: { words: string }) {
+  return (
+    <View style={styles.offline} testID="seating.offline">
+      <SeatIcon name="cloudoff" size={16} ink={tokens.colorInkSecondary} />
+      <Text size={13.5} weight="semibold">
+        {words}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -1062,8 +1112,17 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXxl,
   },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
-  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
+  topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
+  offline: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 18,
+    backgroundColor: tokens.colorNeutralFill,
+  },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
   bottomLeft: {
     position: 'absolute',

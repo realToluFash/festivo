@@ -82,6 +82,9 @@ services:
     build: &api-build
       context: ./services/api
       target: dev
+    # One tag for every service built from this Dockerfile. Left to compose, each gets a tag of
+    # its own, and a build that misses the cache stores the same 1.8 GB again under each.
+    image: &api-image ${COMPOSE_PROJECT_NAME:-soirely}-api
     # Shared with the notification worker by anchor, so the two cannot drift.
     environment: &api-environment
       APP_ENV: ${APP_ENV:-dev}
@@ -108,9 +111,13 @@ services:
       DNS_TXT_ENDPOINT: ${DNS_TXT_ENDPOINT:-http://smocker:8080/dns-query}
       SMS_API_BASE: ${SMS_API_BASE:-http://smocker:8080}
       SMS_CODES_ACCOUNT_SID: ${SMS_CODES_ACCOUNT_SID:-ACcodes000000000000000000000000000}
+      SMS_CODES_API_KEY_SID: ${SMS_CODES_API_KEY_SID:-SKcodes000000000000000000000000000}
+      SMS_CODES_API_KEY_SECRET: ${SMS_CODES_API_KEY_SECRET:-development-codes-secret}
       SMS_CODES_AUTH_TOKEN: ${SMS_CODES_AUTH_TOKEN:-development-codes-token}
       SMS_CODES_FROM: ${SMS_CODES_FROM:-+447700900998}
       SMS_EVENTS_ACCOUNT_SID: ${SMS_EVENTS_ACCOUNT_SID:-ACevents00000000000000000000000000}
+      SMS_EVENTS_API_KEY_SID: ${SMS_EVENTS_API_KEY_SID:-SKevents00000000000000000000000000}
+      SMS_EVENTS_API_KEY_SECRET: ${SMS_EVENTS_API_KEY_SECRET:-development-events-secret}
       SMS_EVENTS_AUTH_TOKEN: ${SMS_EVENTS_AUTH_TOKEN:-development-events-token}
       SMS_EVENTS_FROM: ${SMS_EVENTS_FROM:-+447700900999}
       SMS_ALPHANUMERIC_SENDERS: ${SMS_ALPHANUMERIC_SENDERS-234=Soirely}
@@ -203,6 +210,8 @@ services:
       - ./guest-language.json:/guest-language.json:ro
       # Whether each row of a guest import is refused, whose cases the web tests against too (sc-3781).
       - ./guest-import-rows.json:/guest-import-rows.json:ro
+      # The assistant's architecture doc, whose table of each context's tools the suite holds to the server (sc-77).
+      - ./docs/architecture/assistant.md:/docs/architecture/assistant.md:ro
     ports:
       - '${API_PORT:-8080}:80'
     depends_on:
@@ -219,6 +228,7 @@ services:
   # scripts wait on it only after migrating, by its label.
   notification-worker:
     build: *api-build
+    image: *api-image
     environment: *api-environment
     volumes: *api-volumes
     command:
@@ -251,6 +261,7 @@ services:
   # Beats on each service topic while service is on (sc-4028), so a station's strip knows it is connected.
   service-heartbeat:
     build: *api-build
+    image: *api-image
     environment: *api-environment
     volumes: *api-volumes
     command:
@@ -268,12 +279,11 @@ services:
       mercure:
         condition: service_healthy
     healthcheck:
-      # Healthy once the worker has replaced the shell that waits for migrations.
+      # The worker touches its heartbeat on every loop, about once a second.
       test:
-        [
-          'CMD-SHELL',
-          "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
-        ]
+        - CMD-SHELL
+        - >-
+          test $$(( $$(date +%s) - $$(stat -c %Y /app/var/service-heartbeat.heartbeat) )) -lt 30
       interval: 60s
       timeout: 3s
       retries: 3
@@ -291,6 +301,7 @@ services:
   # the crontab made as the container starts.
   scheduler:
     build: *api-build
+    image: *api-image
     environment: *api-environment
     volumes: *api-volumes
     profiles: [scheduler]
@@ -328,7 +339,7 @@ services:
   render:
     build:
       context: ./services/render
-    mem_limit: 512m
+    mem_limit: 1g
     cpus: 1
     healthcheck:
       test:
@@ -558,6 +569,9 @@ services:
       # The container reads its config from this variable, not from a file.
       JSON_CONFIG_PATH: /config/${OIDC_CONFIG:-oidc.json}
       PORT: 8080
+      # Unbounded, the JVM sizes itself for the whole Docker VM, and this is the heaviest
+      # container in an idle stack.
+      JAVA_TOOL_OPTIONS: -XX:+UseSerialGC -Xmx64m -Xss512k -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m
     volumes:
       - ./infra/oidc:/config:ro
     ports:

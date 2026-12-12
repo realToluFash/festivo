@@ -15,6 +15,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\EventType;
@@ -23,7 +24,7 @@ use App\Enum\SeededRole;
 use App\Enum\ToolCallOutcome;
 use App\Http\Exception\ApiException;
 use App\Tests\ApiTestCase;
-use App\Tests\Double\Assistant\RenamingWriteTool;
+use App\Tests\Double\Assistant\ProposingTool;
 use App\Tests\Double\Assistant\WritingReadTool;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
@@ -63,7 +64,7 @@ final class AssistantToolsTest extends ApiTestCase
     {
         parent::setUp();
         WritingReadTool::$runs = 0;
-        RenamingWriteTool::$runs = 0;
+        ProposingTool::$runs = 0;
 
         $this->owner = $this->account('owner@example.com');
         self::onboard($this->owner);
@@ -170,7 +171,7 @@ final class AssistantToolsTest extends ApiTestCase
         }
     }
 
-    /** One walk over every tool, for members who hold each tool's permission and members who do not, in both kinds of conversation. */
+    /** One walk over every tool, in every context, for members who hold each tool's permission and members who do not, in both kinds of conversation (sc-79, sc-77). */
     #[Test]
     public function whatIsListedIsExactlyWhatMayBeCalled(): void
     {
@@ -183,17 +184,56 @@ final class AssistantToolsTest extends ApiTestCase
             self::onEvent($member, $event->getId()->toRfc4122(), $role);
             $this->signIn($member);
 
-            foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
-                $this->issueCall($path);
-                $listed = $this->listedTools($path);
+            foreach (AssistantContext::cases() as $context) {
+                foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
+                    $this->issueCall($path, $context);
+                    $listed = $this->listedTools($path, $context);
 
-                foreach ($tools as $name => $tool) {
-                    $body = $this->callTool($path, $name, ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Renamed']);
-                    $refusedAsUnknown = 400 === $this->client->getResponse()->getStatusCode() && self::toolUnknown($name) === ($body['detail'] ?? null);
+                    foreach ($tools as $name => $tool) {
+                        $body = $this->callTool($path, $name, ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Renamed']);
+                        $refusedAsUnknown = 400 === $this->client->getResponse()->getStatusCode() && self::toolUnknown($name) === ($body['detail'] ?? null);
 
-                    self::assertSame(Iter\contains($listed, $name), !$refusedAsUnknown, "{$role->value} on {$path}: {$name}");
+                        self::assertSame(Iter\contains($listed, $name), !$refusedAsUnknown, "{$role->value} in {$context->value} on {$path}: {$name}");
+                    }
                 }
             }
+        }
+    }
+
+    #[Test]
+    public function aCallIsJudgedByItsTurnsContextAndNotByOneItNames(): void
+    {
+        $event = $this->anEvent($this->organisation);
+        $this->issueCall(self::eventPath($event));
+        self::em()->getConnection()->executeStatement("UPDATE assistant_interactions SET context = 'retired'");
+        $args = ['eventId' => $event->getId()->toRfc4122()];
+
+        $this->client->request('POST', self::eventPath($event) . '/call', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
+            'sessionId' => self::SESSION,
+            'callId' => self::CALL,
+            'name' => 'get_event',
+            'args' => $args,
+            'context' => AssistantContext::Organiser->value,
+        ]));
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame(self::toolUnknown('get_event'), $this->decode()['detail'] ?? null);
+        self::assertSame(ToolCallOutcome::Refused, $this->lastCall()->getOutcome());
+    }
+
+    #[Test]
+    public function theListIsRefusedWithoutAContextOrWithOneThatDoesNotExist(): void
+    {
+        $event = $this->anEvent($this->organisation);
+
+        foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
+            $this->client->request('GET', $path);
+            self::assertResponseStatusCodeSame(422, $path);
+            self::assertSame('context', $this->decode()['violations'][0]['propertyPath'] ?? null, $path);
+
+            $this->client->request('GET', $path . '?context=planner');
+            self::assertResponseStatusCodeSame(400, $path);
+            self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: ['{context}' => 'planner', '{known}' => 'organiser'])), $this->decode()['detail'] ?? null, $path);
         }
     }
 
@@ -202,7 +242,7 @@ final class AssistantToolsTest extends ApiTestCase
     {
         $event = $this->anEvent($this->organisation);
 
-        $this->client->request('GET', self::eventPath($event));
+        $this->client->request('GET', self::eventPath($event) . '?context=organiser');
         $tools = $this->decode()['data']['tools'];
         $getEvent = Vec\filter($tools, static fn (array $tool): bool => 'get_event' === $tool['name'])[0] ?? self::fail('get_event not listed');
 
@@ -220,36 +260,21 @@ final class AssistantToolsTest extends ApiTestCase
         $this->signIn($member);
         $this->issueCall(self::eventPath($event));
 
-        $notHeld = $this->callTool(self::eventPath($event), 'test_rename_event', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Mine now']);
+        $notHeld = $this->callTool(self::eventPath($event), 'test_propose_and_save', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Mine now']);
         $status = $this->client->getResponse()->getStatusCode();
         $nonsense = $this->callTool(self::eventPath($event), 'no_such_tool', []);
 
         self::assertSame(400, $status);
-        self::assertSame(self::toolUnknown('test_rename_event'), $notHeld['detail'] ?? null);
+        self::assertSame(self::toolUnknown('test_propose_and_save'), $notHeld['detail'] ?? null);
         self::assertSame(self::toolUnknown('no_such_tool'), $nonsense['detail'] ?? null);
         self::assertSame(Dict\diff_by_key($notHeld, ['detail' => true, 'correlationId' => true]), Dict\diff_by_key($nonsense, ['detail' => true, 'correlationId' => true]));
-        self::assertNotContains('test_rename_event', $this->listedTools(self::eventPath($event)));
-        self::assertSame(0, RenamingWriteTool::$runs);
+        self::assertNotContains('test_propose_and_save', $this->listedTools(self::eventPath($event)));
+        self::assertSame(0, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($event)->getName());
     }
 
     #[Test]
-    public function aWriteToolRunsForAPersonWhoHoldsItsPermission(): void
-    {
-        $member = $this->member('editor@example.com');
-        $event = $this->anEvent($this->organisation);
-        self::onEvent($member, $event->getId()->toRfc4122(), EventRole::CanEdit);
-        $this->signIn($member);
-        $this->issueCall(self::eventPath($event));
-
-        $this->callTool(self::eventPath($event), 'test_rename_event', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Ada and Tunde']);
-
-        self::assertResponseIsSuccessful();
-        self::assertSame('Ada and Tunde', $this->reload($event)->getName());
-    }
-
-    #[Test]
-    public function aWriteToolInTheOrganisationsConversationReachesNoEventWhereItsPermissionIsNotHeld(): void
+    public function aProposeToolInTheOrganisationsConversationReachesNoEventWhereItsPermissionIsNotHeld(): void
     {
         $member = $this->member('editor@example.com');
         $edited = $this->anEvent($this->organisation);
@@ -259,26 +284,26 @@ final class AssistantToolsTest extends ApiTestCase
         $this->signIn($member);
         $this->issueCall($this->organisationPath());
 
-        $body = $this->callTool($this->organisationPath(), 'test_rename_event', ['eventId' => $viewed->getId()->toRfc4122(), 'name' => 'Mine now']);
+        $body = $this->callTool($this->organisationPath(), 'test_propose_and_save', ['eventId' => $viewed->getId()->toRfc4122(), 'name' => 'Mine now']);
 
         self::assertResponseStatusCodeSame(404);
         self::assertSame(self::worded(ApiException::notFound('access.not_found')), $body['detail']);
-        self::assertSame(0, RenamingWriteTool::$runs);
+        self::assertSame(0, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($viewed)->getName());
         self::assertSame(ToolCallOutcome::NotFound, $this->lastCall()->getOutcome());
     }
 
     #[Test]
-    public function aWriteToolWhoseSaveFailsIsRecordedAsFailedAndKeepsNothing(): void
+    public function aProposeToolThatSavesAChangeFailsAndKeepsNothing(): void
     {
         $event = $this->anEvent($this->organisation);
         $this->issueCall(self::eventPath($event));
 
-        $body = $this->callTool(self::eventPath($event), 'test_rename_event', ['eventId' => $event->getId()->toRfc4122(), 'name' => Str\repeat('a', 481)]);
+        $body = $this->callTool(self::eventPath($event), 'test_propose_and_save', ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Ada and Tunde']);
 
         self::assertResponseStatusCodeSame(500);
         self::assertSame(ErrorCode::InternalError->type(), $body['type']);
-        self::assertSame(1, RenamingWriteTool::$runs);
+        self::assertSame(1, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($event)->getName());
         self::assertSame(ToolCallOutcome::Failed, $this->lastCall()->getOutcome());
     }
@@ -306,16 +331,16 @@ final class AssistantToolsTest extends ApiTestCase
         $args = ['eventId' => $event->getId()->toRfc4122(), 'name' => 'Should not happen'];
 
         foreach (['an unknown call' => [self::SESSION, 'toolu_never_issued'], 'another conversation' => ['another-session', self::CALL]] as $case => [$session, $call]) {
-            $body = $this->callTool(self::eventPath($event), 'test_rename_event', $args, $session, $call);
+            $body = $this->callTool(self::eventPath($event), 'test_propose_and_save', $args, $session, $call);
 
             self::assertResponseStatusCodeSame(400, $case);
             self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.call_unknown', parameters: ['{callId}' => $call])), $body['detail'] ?? null, $case);
         }
 
-        $this->callTool($this->organisationPath(), 'test_rename_event', $args);
+        $this->callTool($this->organisationPath(), 'test_propose_and_save', $args);
         self::assertResponseStatusCodeSame(400, 'a call issued in the event’s conversation is not the organisation’s');
 
-        self::assertSame(0, RenamingWriteTool::$runs);
+        self::assertSame(0, ProposingTool::$runs);
         self::assertSame('Ada’s Wedding', $this->reload($event)->getName());
     }
 
@@ -390,7 +415,7 @@ final class AssistantToolsTest extends ApiTestCase
         $event = $this->anEvent($this->organisation);
         $this->client->setServerParameter('HTTP_AUTHORIZATION', '');
 
-        $this->client->request('GET', self::eventPath($event));
+        $this->client->request('GET', self::eventPath($event) . '?context=organiser');
         self::assertResponseStatusCodeSame(401);
         $this->callTool(self::eventPath($event), 'get_event', ['eventId' => $event->getId()->toRfc4122()]);
         self::assertResponseStatusCodeSame(401);
@@ -400,7 +425,7 @@ final class AssistantToolsTest extends ApiTestCase
         $this->signIn($stranger);
 
         foreach ([self::eventPath($event), $this->organisationPath()] as $path) {
-            $this->client->request('GET', $path);
+            $this->client->request('GET', $path . '?context=organiser');
             self::assertResponseStatusCodeSame(404);
             self::assertSame(self::worded(ApiException::notFound('access.not_found')), $this->decode()['detail'] ?? null);
         }
@@ -412,22 +437,21 @@ final class AssistantToolsTest extends ApiTestCase
     }
 
     /** @return list<string> */
-    private function listedTools(string $path): array
+    private function listedTools(string $path, AssistantContext $context = AssistantContext::Organiser): array
     {
-        $this->client->request('GET', $path);
+        $this->client->request('GET', $path . '?context=' . $context->value);
         self::assertResponseIsSuccessful();
 
         return Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($this->decode()['data']['tools']), static fn (array $tool): string => $tool['name']);
     }
 
     /** An answer that asks for a call, so a call may then be made with its id. */
-    private function issueCall(string $toolsPath): void
+    private function issueCall(string $toolsPath, AssistantContext $context = AssistantContext::Organiser): void
     {
         $this->client->request('POST', Str\strip_suffix($toolsPath, '/tools') . '/chat', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
-            'context' => 'organiser',
+            'context' => $context->value,
             'sessionId' => self::SESSION,
             'messages' => [['role' => 'user', 'content' => '!tool get_event']],
-            'tools' => [['name' => 'get_event']],
         ]));
 
         self::assertResponseIsSuccessful();

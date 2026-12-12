@@ -35,7 +35,7 @@ const start = (state: (typeof ACCOUNT_STATES)[number]) => accountStart(state, t)
 
 describe('a state link', () => {
   it('opens the state it names, and the page at rest for anything else', () => {
-    expect(ACCOUNT_STATES).toHaveLength(20);
+    expect(ACCOUNT_STATES).toHaveLength(21);
     expect(accountStateOf('verifyPhoneExpired')).toBe('verifyPhoneExpired');
     expect(accountStateOf('done')).toBe('rest');
     expect(accountStateOf(undefined)).toBe('rest');
@@ -94,6 +94,11 @@ describe('a state link', () => {
     ]);
     expect(phone.verifying).toEqual({ kind: 'phone', id: SECOND_PHONE_ID, stage: 'entering' });
     expect(start('verifyPhoneExpired').verifying?.stage).toBe('expired');
+    expect(start('verifyPhoneRefused').verifying).toEqual({
+      kind: 'phone',
+      id: SECOND_PHONE_ID,
+      stage: 'refused',
+    });
   });
 
   it('opens the page after a right code, the card saying so', () => {

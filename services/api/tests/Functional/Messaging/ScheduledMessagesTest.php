@@ -141,6 +141,55 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(1, $this->deliveryCount());
     }
 
+    /** sc-134137: the twenty seconds run from the press the page says, not from when its send reached Soirely over a slow network. */
+    #[Test]
+    public function aMessageNoPageShowedGoesTwentySecondsAfterThePressThePageSays(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown', 'pressedAt' => '2026-11-21T13:19:56.500Z']);
+
+        self::assertSame('2026-11-21T13:20:16+00:00', $sent['goesAt']);
+
+        $this->at('2026-11-21T13:20:15+00:00');
+        self::assertSame(0, $this->deliveryCount());
+
+        $this->at('2026-11-21T13:20:17+00:00');
+        self::assertSame(1, $this->deliveryCount());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function pressesOutOfReach(): iterable
+    {
+        yield 'later than Soirely\'s now' => ['2026-11-21T13:20:05+00:00', '2026-11-21T13:20:20+00:00'];
+        yield 'more than ten seconds back' => ['2026-11-21T13:19:30+00:00', '2026-11-21T13:20:10+00:00'];
+        yield 'not a time' => ['just now', '2026-11-21T13:20:20+00:00'];
+    }
+
+    /** A page's clock is never trusted past now, nor to take the ten seconds themselves. */
+    #[Test]
+    #[DataProvider('pressesOutOfReach')]
+    public function aPressOutOfReachGoesNoLaterThanTwentySecondsFromNowNorSoonerThanTen(string $pressedAt, string $goesAt): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown', 'pressedAt' => $pressedAt]);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame($goesAt, $sent['goesAt']);
+    }
+
+    #[Test]
+    public function sendNowGoesTwentySecondsAfterThePressThePageSays(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER]);
+
+        $now = $this->as($this->owner, 'POST', $this->messages() . '/' . $this->id($sent) . '/send-now', ['pressedAt' => '2026-11-21T13:19:57+00:00']);
+
+        self::assertSame('2026-11-21T13:20:17+00:00', $now['sendsAt'] ?? null);
+    }
+
     #[Test]
     public function cancelInTheLastSecondOfACountdownShownLateSendsNothing(): void
     {

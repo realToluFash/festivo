@@ -284,6 +284,8 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
       skipped: 0,
       dropped: 0,
       kept: 0,
+      file: 'Guests.csv',
+      read: 3,
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Invite the new guests' }));
@@ -1540,4 +1542,312 @@ describe('The Fix rows filters write their counts as the shown language does (sc
     },
     60_000,
   );
+});
+
+const RUN = {
+  id: 'run_1',
+  importedAt: '2026-11-02T20:15:00+00:00',
+  file: 'Tunde’s side.xlsx',
+  read: 17,
+  created: 12,
+  updated: 3,
+  fixed: 4,
+  leftOut: 2,
+  importedBy: 'Tunde Bakare',
+  reversibleUntil: '2030-11-14T15:00:00+00:00',
+  untilStart: true,
+  left: 10,
+  arrived: 2,
+  reversal: null,
+};
+
+const OLD_RUN = {
+  ...RUN,
+  id: 'run_0',
+  importedAt: '2025-09-28T19:20:00+00:00',
+  file: 'First go.xlsx',
+  updated: 0,
+  importedBy: null,
+  reversibleUntil: '2025-10-28T19:20:00+00:00',
+  untilStart: false,
+};
+
+describe('Imports so far (sc-3783)', () => {
+  it('is not shown with no runs, and the first step reads as before', async () => {
+    onImport({ 'GET /api/events/ev_1/guests/imports': () => json({ runs: [] }) });
+    await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+
+    expect(screen.queryByRole('heading', { name: 'Imports so far' })).toBeNull();
+  });
+
+  it('lists each run with its counts, who ran it and why it can or can’t be reversed', async () => {
+    onImport({ 'GET /api/events/ev_1/guests/imports': () => json({ runs: [RUN, OLD_RUN] }) });
+
+    const section = (await screen.findByRole('heading', { name: 'Imports so far' })).closest(
+      'section',
+    ) as HTMLElement;
+    const [recent, old] = within(section).getAllByRole('listitem');
+    expect(within(recent as HTMLElement).getByRole('heading', { level: 3 }).textContent).toBe(
+      'Nov 2, 21:15 · “Tunde’s side.xlsx”',
+    );
+    expect(recent?.textContent).toContain(
+      '17 rows read · 12 created · 3 updated · 4 fixed · 2 left out',
+    );
+    expect(recent?.textContent).toContain('Run by Tunde Bakare');
+    expect(recent?.textContent).toContain(
+      'Can be reversed until Nov 14, 2030, 16:00, when the event starts',
+    );
+    expect(old?.textContent).toContain('17 rows read · 12 created · 4 fixed · 2 left out');
+    expect(old?.textContent).toContain('Run by a former member');
+    expect(old?.textContent).toContain('Can’t be reversed: it ran more than 30 days ago.');
+    expect(within(old as HTMLElement).queryByRole('button')).toBeNull();
+  });
+
+  it('reverses a run after asking with focus on Keep, then Undo puts it back', async () => {
+    const sent = onImport({
+      'GET /api/events/ev_1/guests/imports': () => json({ runs: [RUN] }),
+      'POST /api/events/ev_1/guests/imports/run_1/reversal': () =>
+        json({
+          removal: 'rm_1',
+          removed: 10,
+          kept: 2,
+          run: {
+            ...RUN,
+            left: 0,
+            reversal: {
+              at: '2026-12-01T10:00:00+00:00',
+              by: 'Folake Adeyemi',
+              removal: 'rm_1',
+              removed: 10,
+              kept: 2,
+            },
+          },
+        }),
+      'DELETE /api/events/ev_1/guests/imports/run_1/reversal': () =>
+        json({ restored: 10, run: RUN }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverse this import' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain('Reverse the import of “Tunde’s side.xlsx”?');
+    expect(dialog.textContent).toContain(
+      'Removes exactly the 10 guests this run created, with any replies and seats they have since. Nothing else changes.',
+    );
+    expect(dialog.textContent).toContain('2 from this run have arrived and stay on the list.');
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Keep' }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reverse it' }));
+
+    const status = await screen.findByText(/Import reversed: 10 guests removed\./u);
+    expect(status.textContent).toContain('2 kept because they’ve arrived.');
+    expect(
+      screen.getByText(/Reversed Dec 1, 11:00 by Folake Adeyemi: 10 guests removed\./u),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reverse this import' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    const undone = await screen.findByText(
+      'Reverse undone. 10 guests are back, with their replies and seats.',
+    );
+    expect(undone.closest('.toast')).not.toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Reverse this import' }),
+      ),
+    );
+    expect(sent.map((one) => one.line)).toContain(
+      'DELETE /api/events/ev_1/guests/imports/run_1/reversal',
+    );
+    expect(sent.map((one) => one.line)).not.toContain(
+      'POST /api/events/ev_1/guests/removals/rm_1/erasure',
+    );
+  });
+
+  it('says so above the list when someone else reversed it first', async () => {
+    let reads = 0;
+    onImport({
+      'GET /api/events/ev_1/guests/imports': () => {
+        reads += 1;
+
+        return json({
+          runs: [
+            reads === 1
+              ? RUN
+              : {
+                  ...RUN,
+                  reversal: {
+                    at: '2026-12-01T10:00:00+00:00',
+                    by: 'Tunde Bakare',
+                    removal: 'rm_1',
+                    removed: 10,
+                    kept: 0,
+                  },
+                },
+          ],
+        });
+      },
+      'POST /api/events/ev_1/guests/imports/run_1/reversal': () => problem('import_reversed', 409),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reverse this import' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reverse it' }),
+    );
+
+    const title = await screen.findByRole('heading', { name: 'This import was reversed already' });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(await screen.findByText(/Reversed Dec 1, 11:00 by Tunde Bakare/u)).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('Fix rows applies one fix to every row like it (sc-147758)', { timeout: 30_000 }, () => {
+  const GROUPS = [
+    ...Array<string>(12).fill('Family'),
+    ...Array<string>(10).fill('Friends'),
+    ...Array<string>(8).fill('Work'),
+  ];
+  const GIVEN = [
+    'Name,Mobile,Group,Dietary',
+    ...GROUPS.map((group, at) =>
+      [
+        `Guest ${at + 1}`,
+        at === 0 ? '+44 7400 200001' : `07400 2000${String(at + 1).padStart(2, '0')}`,
+        group,
+        at >= 25 ? 'no nuts!!' : '',
+      ].join(','),
+    ),
+  ].join('\n');
+
+  const NO_GROUPS: Record<string, Answer> = {
+    'GET /api/events/ev_1/guests': () => json({ ...LIST, groups: [] }),
+  };
+
+  async function toFix(): Promise<void> {
+    await choose('Guest list.csv', GIVEN);
+    fireEvent.click(await screen.findByRole('button', { name: /^Next · fix/u }));
+    await screen.findByRole('heading', { name: /rows need a look/u });
+  }
+
+  function problemOf(id: string): HTMLElement {
+    const found = document.querySelector<HTMLElement>(`[data-problem="${id}"]`);
+    if (found == null) throw new Error(`no ${id}`);
+
+    return found;
+  }
+
+  function named(id: string, name: string | RegExp): HTMLButtonElement | null {
+    const buttons = problemOf(id).querySelectorAll<HTMLButtonElement>('button');
+
+    return (
+      Array.from(buttons).find((one) => {
+        const label = one.getAttribute('aria-label') ?? one.textContent ?? '';
+        return typeof name === 'string' ? label === name : name.test(label);
+      }) ?? null
+    );
+  }
+
+  function button(id: string, name: string | RegExp): HTMLButtonElement {
+    const found = named(id, name);
+    if (found == null) throw new Error(`no ${String(name)} on ${id}`);
+
+    return found;
+  }
+
+  const status = () => document.querySelector('[role="status"]')?.textContent;
+  const openFilter = () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.gi-filter')).find((one) =>
+      one.textContent?.startsWith('Still to decide'),
+    ) ?? document.body;
+  const stillToDecide = () => openFilter().textContent?.replace(/\D/gu, '');
+
+  it('applies Add +44 to the other 28 rows, and Undo all returns them, focus kept on the button', async () => {
+    onImport(NO_GROUPS);
+    await toFix();
+    expect(stillToDecide()).toBe('64');
+
+    fireEvent.click(button('3:noCode', 'Add +44'));
+    const apply = button('3:noCode', 'Apply to 28 similar rows: Add +44');
+    apply.focus();
+    fireEvent.click(apply);
+
+    const undoAll = button('3:noCode', 'Undo all 28: Add +44');
+    expect(undoAll).toBe(apply);
+    expect(document.activeElement).toBe(undoAll);
+    expect(status()).toBe('Add +44: applied to 28 more rows. 35 still to decide.');
+    expect(stillToDecide()).toBe('35');
+    expect(button('31:noCode', 'Undo')).toBeTruthy();
+    expect(named('31:noCode', /^Apply|^Undo all/u)).toBeNull();
+
+    fireEvent.click(button('4:noCode', 'Undo'));
+    expect(button('3:noCode', 'Undo all 27: Add +44')).toBe(apply);
+
+    fireEvent.click(apply);
+    expect(document.activeElement).toBe(apply);
+    expect(apply.getAttribute('aria-label')).toBe('Apply to 28 similar rows: Add +44');
+    expect(status()).toBe('Undone on 27 rows. 63 still to decide.');
+    expect(within(problemOf('3:noCode')).getByText('Phone: +44 7400 200002')).toBeTruthy();
+  });
+
+  it('decides the Given in ten presses and creates 30 guests in three new groups', async () => {
+    const sent = onImport({
+      ...NO_GROUPS,
+      'POST /api/events/ev_1/guests/import': () =>
+        json({ created: Array.from({ length: 30 }, (_, at) => `g_${at}`), updated: 0 }, 201),
+    });
+    await toFix();
+    const twice = (id: string, fix: string) => {
+      fireEvent.click(button(id, fix));
+      fireEvent.click(button(id, /^Apply to/u));
+    };
+    twice('3:noCode', 'Add +44');
+    twice('2:group', 'Create a group “Family”');
+    twice('14:group', 'Create a group “Friends”');
+    twice('24:group', 'Create a group “Work”');
+    twice('27:dietary', 'Preference');
+    expect(stillToDecide()).toBe('0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 30 guests' }));
+    await screen.findByRole('heading', { name: '30 guests created' });
+    const posted = sent.find((one) => one.line === 'POST /api/events/ev_1/guests/import');
+    const rows = (posted?.body as { rows: { mobile: { countryCode: string }; group: unknown }[] })
+      .rows;
+    expect(rows).toHaveLength(30);
+    expect(rows.every((row) => row.mobile.countryCode === 'GB')).toBe(true);
+    expect(rows.filter((row) => JSON.stringify(row.group) === '{"name":"Family"}')).toHaveLength(
+      12,
+    );
+  });
+
+  it('keeps the row just decided under Still to decide until a filter is pressed', async () => {
+    onImport(NO_GROUPS);
+    await toFix();
+    fireEvent.click(openFilter());
+
+    fireEvent.click(button('3:noCode', 'Add +44'));
+    expect(stillToDecide()).toBe('63');
+    expect(button('3:noCode', 'Apply to 28 similar rows: Add +44')).toBeTruthy();
+
+    fireEvent.click(button('4:noCode', 'Add +44'));
+    expect(document.querySelector('[data-problem="3:noCode"]')).toBeNull();
+    expect(problemOf('4:noCode')).toBeTruthy();
+
+    fireEvent.click(openFilter());
+    expect(document.querySelector('[data-problem="4:noCode"]')).toBeNull();
+  });
+
+  it('offers nothing after Drop this row, nor with no other row like it', async () => {
+    onImport(NO_GROUPS);
+    await toFix();
+    fireEvent.click(button('3:noCode', 'Drop this row'));
+    expect(named('3:noCode', /^Apply to/u)).toBeNull();
+
+    fireEvent.click(button('14:group', 'Create a group “Friends”'));
+    fireEvent.click(button('14:group', /^Apply to/u));
+    fireEvent.click(button('14:group', /^Undo all/u));
+    fireEvent.click(button('15:group', 'Create a group “Friends”'));
+    expect(button('15:group', 'Apply to 8 similar rows: Create a group “Friends”')).toBeTruthy();
+  });
 });

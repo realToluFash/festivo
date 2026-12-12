@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Double;
 
+use App\Pdf\Deadline;
 use App\Pdf\Exception\PdfNotMade;
 use App\Pdf\Interfaces\PdfMakerInterface;
 
@@ -47,7 +48,7 @@ class ScriptedPdfMaker implements PdfMakerInterface
         $this->instead = $maker;
     }
 
-    public function make(string $html): string
+    public function make(string $html, ?Deadline $deadline = null): string
     {
         $this->html = $html;
 
@@ -58,7 +59,7 @@ class ScriptedPdfMaker implements PdfMakerInterface
         $started = \microtime(true);
 
         try {
-            return $this->bytes ?? ($this->instead ?? $this->maker)->make($html);
+            return $this->bytes ?? ($this->instead ?? $this->maker)->make($html, $deadline);
         } finally {
             $this->seconds = \microtime(true) - $started;
         }

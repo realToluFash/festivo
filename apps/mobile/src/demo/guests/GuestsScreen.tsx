@@ -133,6 +133,8 @@ export function GuestsScreen({
   onWrite,
   onConversation,
   onMakeLive,
+  openOn = null,
+  seats,
 }: {
   state: GuestsState | null;
   event: Shown;
@@ -150,6 +152,10 @@ export function GuestsScreen({
   onWrite: () => void;
   onConversation: (guest: string) => void;
   onMakeLive: () => void;
+  /** sc-145124: the guest whose details open first, from Seating's guest states on a tablet. */
+  openOn?: string | null;
+  /** sc-145124: a guest's Seat card (sc-4027), drawn by Seating's demo. */
+  seats?: Readonly<Record<string, ReactNode>>;
 }) {
   const shell = useShell();
   const layout: Layout = shell.layout;
@@ -183,7 +189,7 @@ export function GuestsScreen({
   const [searched, setSearched] = useState(start.typed);
   const [phase, setPhase] = useState(start.phase);
   const [offline, setOffline] = useState(start.offline);
-  const [open, setOpen] = useState<string | null>(start.open);
+  const [open, setOpen] = useState<string | null>(openOn ?? start.open);
   const [guestPhase, setGuestPhase] = useState(start.guestPhase);
   const [overlay, setOverlay] = useState(start.overlay);
   const [round, setRound] = useState(0);
@@ -558,6 +564,7 @@ export function GuestsScreen({
         flagged={guest != null && flagged.includes(guest.key)}
         copyFailed={copyFailed ? notCopiedLine(state) : null}
         unmarked={unmarked}
+        seat={guest == null ? null : seats?.[guest.key]}
         status={status}
         nameRef={nameRef}
         refFor={refFor}

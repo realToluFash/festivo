@@ -462,6 +462,14 @@ def emulator_host_problem(config, role):
     return None
 
 
+def left_alone(config):
+    """The Claude config folders `ignoredClaudeDirs` names: an account sq must never touch,
+    so no role runs under one and `sq web` neither lists it nor reads its login or usage."""
+    named = config.get("ignoredClaudeDirs")
+    return {expand(value).resolve() for value in (named if isinstance(named, list) else [])
+            if isinstance(value, str) and value.strip()}
+
+
 def no_login(folder):
     """Why a role cannot run under a Claude config folder no account is logged in to."""
     login = "claude" if is_claude_default(folder) else f"CLAUDE_CONFIG_DIR={folder} claude"
@@ -515,6 +523,12 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
             isinstance(key, str) and isinstance(value, str) for key, value in profiles.items())):
         errors.append(f"chromeProfiles is {profiles!r} in {path()}: an account's email to "
                       "its Chrome profile folder, such as {\"qa@example.com\": \"Profile 3\"}")
+    ignored = config.get("ignoredClaudeDirs")
+    if ignored is not None and not (isinstance(ignored, list) and all(
+            isinstance(value, str) and value.strip() for value in ignored)):
+        errors.append(f"ignoredClaudeDirs is {ignored!r} in {path()}: a list of the Claude "
+                      "config folders sq leaves alone, such as [\"~/.claude-work\"]")
+    alone = left_alone(config)
     for role in listed:
         if role in unknown:
             continue
@@ -552,6 +566,10 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
             ready[role] = values
             continue
         folder = claude_dir(config, role)
+        if folder and folder.resolve() in alone:
+            refused[role] = (f"{folder} is in ignoredClaudeDirs, which sq leaves alone: "
+                             "give the role another claudeConfigDir")
+            continue
         if folder and not logged_in(folder):
             refused[role] = no_login(folder)
             continue

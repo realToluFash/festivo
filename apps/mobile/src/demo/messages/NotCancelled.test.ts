@@ -21,8 +21,8 @@ function tickTo(m: Messages, ticks: number): Messages {
 }
 
 describe('A follow-up whose Cancel did not stop it (sc-134174)', () => {
-  it('has its three states last', () => {
-    expect(MESSAGES_STATES.slice(-3)).toEqual([
+  it('has its three states before sc-152467’s three', () => {
+    expect(MESSAGES_STATES.slice(-6, -3)).toEqual([
       'notCancelledOffline',
       'notCancelledRetry',
       'notCancelledWent',

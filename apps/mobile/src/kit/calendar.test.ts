@@ -301,4 +301,14 @@ describe('a consultation on the Calendar (sc-31228)', () => {
     expect(rowWhen(item, 'en-GB', 'Europe/London', AT, i18n.t)).toBe('14:30 Europe/Madrid');
     expect(rowWhen(item, 'en-GB', 'Europe/Madrid', AT, i18n.t)).toBe('14:30');
   });
+
+  it("is titled Erased enquiry once its enquiry's client is erased", () => {
+    const erased = calendarDays([], 'all', AT, [{ ...consultation, clientName: null }])
+      .get('2026-11-19')
+      ?.at(0);
+
+    if (erased?.kind !== 'consultation') throw new Error('no consultation on Nov 19');
+
+    expect(rowTitle(erased, i18n.t)).toBe('Consultation · Erased enquiry');
+  });
 });

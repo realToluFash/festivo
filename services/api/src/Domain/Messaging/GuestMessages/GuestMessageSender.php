@@ -190,6 +190,19 @@ final readonly class GuestMessageSender
         );
     }
 
+    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one more than ten seconds back is ten seconds back, so a wrong clock never takes the host's own ten seconds (sc-134137). */
+    public static function unshownUntil(DateTimeImmutable $now, ?DateTimeImmutable $pressedAt): DateTimeImmutable
+    {
+        $earliest = $now->sub(new DateInterval(self::COUNTDOWN));
+        $pressed = match (true) {
+            null === $pressedAt, $pressedAt > $now => $now,
+            $pressedAt < $earliest => $earliest,
+            default => $pressedAt,
+        };
+
+        return $pressed->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
+    }
+
     /** @return array<string, mixed> the check's figures, as the check answers them */
     public static function checkOf(GuestMessagePlan $plan): array
     {
@@ -216,8 +229,9 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                           $dropped        paid channels a Send without took off $channels: their people are told on no other instead (sc-114844)
      * @param GuestMessageKind                             $kind           an invitation's $message is the hosts' optional note, and it has no subject (sc-3971)
      * @param bool                                         $again          an invitation that goes to its guests already invited too
+     * @param ?DateTimeImmutable                           $pressedAt      when the host pressed Send, on Soirely's clock as their page reads it: a countdown no page shows goes twenty seconds after it (sc-134137)
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null): GuestMessageSent
     {
         $invitation = GuestMessageKind::Invitation === $kind;
         $subject = $invitation ? null : $subject;
@@ -250,7 +264,7 @@ final readonly class GuestMessageSender
 
         try {
             if (GuestMessage::NOW !== $goes) {
-                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again);
+                return $this->insertDue($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt);
             }
 
             return $this->insert($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again);
@@ -314,12 +328,12 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                           $channels
      * @param list<GuestChannel>                           $dropped
      */
-    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again): GuestMessageSent
+    private function insertDue(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, string $goes, ?DateTimeImmutable $at, GuestMessageKind $kind, bool $again, ?DateTimeImmutable $pressedAt): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again): GuestMessageSent {
+        return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again, $pressedAt): GuestMessageSent {
             $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again), $kind);
             $now = $this->clock->now();
-            $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : $now->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
+            $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : self::unshownUntil($now, $pressedAt);
             $due = $this->notificationScheduler->schedule(
                 GuestMessage::LATER === $goes ? GuestMessageDue::LATER : GuestMessageDue::COUNTDOWN,
                 self::dueKey($id->toRfc4122()),

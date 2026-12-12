@@ -39,6 +39,8 @@ import { type TFunction } from 'i18next';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  PixelRatio,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -61,9 +63,11 @@ import {
 } from '../kit/floorRequestWords.ts';
 import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
+import { heldRunOutLine } from '../kit/runOutWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { useQueueFollow } from '../kit/useQueueFollow.ts';
+import { FLAG_GAP, FLAG_MARK, flagRoom } from '../layout/sheetFlag.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -1378,10 +1382,7 @@ function GuestWords({
   );
 }
 
-const FLAG_MARK = 13;
-const FLAG_GAP = 4;
-
-/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap (sc-142320). */
+/** One flag on a table's sheet: main's mark beside its first line, its words growing and stepping down alone as a seat's do, measured against the line less the mark and its gap, in whole pixels (sc-142320, sc-146172). */
 function GrownFlag({ room, testID, children }: { room: number; testID: string; children: string }) {
   const [first, setFirst] = useState<number | undefined>(undefined);
 
@@ -1395,7 +1396,7 @@ function GrownFlag({ room, testID, children }: { room: number; testID: string; c
           size={14}
           weight="semibold"
           style={styles.flagText}
-          room={Math.max(0, room - FLAG_MARK - FLAG_GAP)}
+          room={flagRoom(room, Platform.OS, PixelRatio.get())}
           onTextLayout={(event) => setFirst(event.nativeEvent.lines[0]?.height)}
         >
           {children}
@@ -1431,6 +1432,7 @@ function Seat({
   const held = order?.held === true ? order : null;
   const anyReady = order != null && order.items.some((item) => item.state === 'ready');
   const readyIn = held?.holding.map((key) => ready(key)?.readyIn).find((n) => n != null) ?? null;
+  const runOut = held?.waitingForChoice ?? [];
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
   const [room, setRoom] = useState(0);
@@ -1454,12 +1456,21 @@ function Seat({
         <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
         {held != null && (
           <View style={styles.held}>
-            <Text size={14} weight="medium" style={styles.secondary}>
-              {[
-                held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
-                ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
-              ].join(' · ')}
-            </Text>
+            {runOut.length > 0 ? (
+              <Text size={14} weight="semibold" style={styles.attention}>
+                {heldRunOutLine(
+                  t,
+                  runOut.map((key) => heldItem(t, ready(key), key)),
+                )}
+              </Text>
+            ) : (
+              <Text size={14} weight="medium" style={styles.secondary}>
+                {[
+                  held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
+                  ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
+                ].join(' · ')}
+              </Text>
+            )}
             {!table.mayWrite && held.choice != null && (
               <Text size={14} weight="semibold">
                 {t(`service.choice.${held.choice}`)}
@@ -1672,6 +1683,7 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   movedUp: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   secondary: { color: tokens.colorInkSecondary },
+  attention: { color: tokens.colorAttentionText },
   docked: {
     width: 520,
     borderLeftWidth: 1,

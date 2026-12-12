@@ -14,7 +14,6 @@ import {
 } from 'react';
 import {
   Animated,
-  KeyboardAvoidingView,
   type GestureResponderEvent,
   type LayoutChangeEvent,
   Modal,
@@ -38,7 +37,6 @@ import {
   sheetDragSpeed,
   sheetDragStarts,
   sheetTouchHolds,
-  sheetAvoidsKeys,
   sheetKeysCover,
   sheetPadding,
   sheetWindows,
@@ -52,7 +50,7 @@ import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
 import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
-import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { type ScreenReaderTarget, moveFocusBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
@@ -158,11 +156,10 @@ function SheetFrame({
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
-  const avoids = sheetAvoidsKeys(Platform.OS, phone);
   const keysUp = useKeysUp();
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const keysTop = useKeyboardTopAhead();
-  const keysCover = sheetKeysCover({ avoids, keysUp, windowHeight, keysTop });
+  const keysCover = sheetKeysCover({ keysUp, windowHeight, keysTop });
   const padding = sheetPadding({ phone, docks, keysCover, insets });
   useFocusBack(open, opener);
   const reduced = useReducedMotion();
@@ -212,11 +209,9 @@ function SheetFrame({
     >
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
       <EscapeAsBack />
-      {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
-      <KeyboardAvoidingView
+      {/* A modal is its own window: neither iOS nor Android, with the props above, resizes it for the keyboard. */}
+      <View
         style={styles.fill}
-        behavior="padding"
-        enabled={avoids}
         onLayout={(event) => {
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
@@ -280,11 +275,9 @@ function SheetFrame({
               </StripHeld.Provider>
             </Drags.Provider>
             {drags && <View style={styles.grabber} pointerEvents="none" />}
-            {/* The avoiding view's padding can stop short of the keys as they rise, so card shows there, never the screen. */}
-            {avoids && <View style={[styles.skirt, { height }]} pointerEvents="none" />}
           </Animated.View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -642,7 +635,7 @@ export function useSheetRevealed(): boolean {
   return useContext(Revealed);
 }
 
-/** Hands screen reader focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
+/** Hands focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
 export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget | null>): void {
   const wasOpen = useRef(open);
 
@@ -651,7 +644,7 @@ export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget
     wasOpen.current = open;
     if (!closed) return;
 
-    const focus = setTimeout(() => moveScreenReaderFocus(opener.current), SETTLED_MS);
+    const focus = setTimeout(() => moveFocusBack(opener.current), SETTLED_MS);
 
     return () => clearTimeout(focus);
   }, [open, opener]);
@@ -717,11 +710,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   stripScrolled: { borderBottomColor: tokens.colorBorder },
-  skirt: {
-    position: 'absolute',
-    top: '100%',
-    left: -1,
-    right: -1,
-    backgroundColor: tokens.colorCard,
-  },
 });

@@ -18,10 +18,14 @@ import type { Tell } from '../components/SettingsParts.tsx';
 import { DemoOnly } from './SingleSignOnParts.tsx';
 import { areaPath } from './handoff.ts';
 import {
+  ANSWERED,
   ANSWER_AFTER_S,
   AW,
   type Block,
+  CUT_WORDS,
   DRAFTS_BACK,
+  FRAGMENT_MS,
+  FRAGMENT_WORDS,
   ISSUED,
   OUTCOMES,
   OUTCOME_NAMES,
@@ -33,12 +37,15 @@ import {
   TURN_OF,
   type Turn,
   canAsk,
+  endedAt,
   guestWords,
   isFull,
   lookedAt,
+  partOf,
   retryLeft,
-  spokenOf,
+  spokenAtEnd,
   untilWords,
+  wordsIn,
   workingLine,
 } from './assistantPanel.ts';
 import './assistantPanel.css';
@@ -90,6 +97,11 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   return <AssistantContext value={shared}>{children}</AssistantContext>;
 }
 
+/** The panel's open state, for a flow's own panel body (sc-3993, sc-3994) beside the area's button. */
+export function useAssistantShared(): Shared | null {
+  return useContext(AssistantContext);
+}
+
 export function Sparkle({ size = 18 }: { size?: number }) {
   return (
     <svg
@@ -104,6 +116,24 @@ export function Sparkle({ size = 18 }: { size?: number }) {
     >
       <path d="M12 3.5 13.9 9.1 19.5 11 13.9 12.9 12 18.5 10.1 12.9 4.5 11 10.1 9.1Z" />
       <path d="M19 3v3.5M17.25 4.75h3.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** sc-3988: Stop's square, filled on the button and an outline on a Stopped turn, so the mark never reads as a control. */
+function StopSquare({ filled }: { filled: boolean }) {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+      <rect
+        x={filled ? 3 : 3.75}
+        y={filled ? 3 : 3.75}
+        width={filled ? 10 : 8.5}
+        height={filled ? 10 : 8.5}
+        rx={2}
+        fill={filled ? 'currentColor' : 'none'}
+        stroke={filled ? 'none' : 'currentColor'}
+        strokeWidth={1.5}
+      />
     </svg>
   );
 }
@@ -182,7 +212,15 @@ function BlockView({ block, eventId }: { block: Block; eventId: string }) {
   );
 }
 
-function TurnView({ turn, eventId }: { turn: Turn; eventId: string }) {
+function TurnView({
+  turn,
+  eventId,
+  again,
+}: {
+  turn: Turn;
+  eventId: string;
+  again: { ask: () => void; heldBy: string | null } | null;
+}) {
   return (
     <li className="ap-turn">
       <p className="ap-question">
@@ -190,108 +228,89 @@ function TurnView({ turn, eventId }: { turn: Turn; eventId: string }) {
         {turn.question}
       </p>
       <div className="ap-answer">
-        <span className="visually-hidden">{AW.answer}: </span>
+        {turn.blocks.length > 0 && <span className="visually-hidden">{AW.answer}: </span>}
         {turn.blocks.map((block, at) => (
           <BlockView key={at} block={block} eventId={eventId} />
         ))}
-        <p className="ap-looked">
-          <span className="ap-looked-label">{AW.lookedAt}</span>{' '}
-          {lookedAt(turn.lookedAt).map((label, at) => (
-            <span key={label}>
-              {at > 0 && <span aria-hidden="true">{'\u00a0· '}</span>}
-              {at > 0 && <span className="visually-hidden">, </span>}
-              {label}
-            </span>
-          ))}
-        </p>
+        {turn.end === 'stopped' && (
+          <p className="ap-ended">
+            <StopSquare filled={false} />
+            {AW.stopped}
+          </p>
+        )}
+        {turn.end === 'cutOff' && (
+          <div className="ap-cut">
+            <Glyph name="alert" size={18} weight={2.2} />
+            <p>{AW.cutOff}</p>
+            {again != null && (
+              <button
+                type="button"
+                className="ap-pill is-secondary"
+                disabled={again.heldBy != null}
+                aria-describedby={again.heldBy ?? undefined}
+                onClick={again.ask}
+              >
+                {AW.tryAgain}
+              </button>
+            )}
+          </div>
+        )}
+        {turn.end == null && (
+          <p className="ap-looked">
+            <span className="ap-looked-label">{AW.lookedAt}</span>{' '}
+            {lookedAt(turn.lookedAt).map((label, at) => (
+              <span key={label}>
+                {at > 0 && <span aria-hidden="true">{'\u00a0· '}</span>}
+                {at > 0 && <span className="visually-hidden">, </span>}
+                {label}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
     </li>
   );
 }
 
-/** The panel beside the area: a labelled complementary region, not a dialog, the area still usable beside it and nothing dimmed. */
-export function AssistantAside({
-  start,
-  eventId,
+interface Frame {
+  eventName: string;
+  areaName: string;
+  inert: boolean;
+  /** Start again in the header, while there is a conversation to clear. */
+  restart: (() => void) | null;
+  /** What takes focus each time the panel opens. */
+  focusOnOpen: () => HTMLElement | null;
+  spoken: string;
+  body: ReactNode;
+  foot: ReactNode;
+}
+
+/** sc-3982's panel around any body: its header, AI line, live region, close and Escape returning focus to the button, and focus on open. sc-3992's Overview answers render in it too. */
+export function AssistantFrame({
   eventName,
   areaName,
-  tell,
-  inert = false,
-}: Panel) {
+  inert,
+  restart,
+  focusOnOpen,
+  spoken,
+  body,
+  foot,
+}: Frame) {
   const shared = useContext(AssistantContext);
-  const [turns, setTurns] = useState(start.turns);
-  const [typed, setTyped] = useState(start.typed);
-  const [pending, setPending] = useState(start.pending);
-  const [elapsed, setElapsed] = useState(start.working ?? 0);
-  const [notice, setNotice] = useState(start.notice);
-  const [retryFor, setRetryFor] = useState(start.notice === 'busy429' ? RETRY_AFTER_S : 0);
-  const [offline, setOffline] = useState(start.offline);
-  const [messages, setMessages] = useState(start.messages);
-  const [asked, setAsked] = useState(start.questionsOnly?.asked ?? false);
-  const [outcome, setOutcome] = useState<Outcome>('answered');
-  const [spoken, setSpoken] = useState('');
-  const input = useRef<HTMLTextAreaElement>(null);
-  const startAgain = useRef<HTMLButtonElement>(null);
-  const talk = useRef<HTMLOListElement>(null);
   const aside = useRef<HTMLElement>(null);
   const titleId = useId();
-  const noticeId = useId();
-  const [frozen, setFrozen] = useState(start.working != null);
   const open = shared?.open ?? false;
-  const full = isFull(messages);
 
   const close = useCallback(() => {
     flushSync(() => shared?.setOpen(false));
     shared?.returnTo?.focus();
   }, [shared]);
 
+  const focusFirst = useEffectEvent(() => focusOnOpen()?.focus());
+
   useEffect(() => {
-    if (!open) return;
-    if (full) startAgain.current?.focus();
-    else input.current?.focus();
-    // Focus moves on each open only, not as the conversation fills.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (open) focusFirst();
   }, [open]);
-
-  useEffect(() => {
-    talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice]);
-
-  const resolve = useEffectEvent((question: string) => {
-    const turn = TURN_OF[outcome];
-
-    if (turn != null) {
-      const answered = { ...turn, question };
-      setTurns((now) => [...now, answered]);
-      setMessages((now) => now + 1);
-      setSpoken(spokenOf(answered, ISSUED));
-    } else {
-      setTyped(question);
-      setMessages((now) => now - 1);
-      if (outcome === 'unavailable') {
-        setNotice('unavailable');
-        shared?.setUnavailable(true);
-      } else if (outcome === 'refused' || outcome === 'failed') {
-        setNotice(outcome);
-      } else {
-        setNotice(outcome === 'busy429' ? 'busy429' : 'busy');
-        setRetryFor(outcome === 'busy429' ? RETRY_AFTER_S : 0);
-      }
-    }
-    setPending(null);
-    setElapsed(0);
-  });
-
-  useEffect(() => {
-    if (pending == null || frozen) return;
-    const tick = setInterval(() => setElapsed((now) => now + 1), 1000);
-    const done = setTimeout(() => resolve(pending), ANSWER_AFTER_S * 1000);
-
-    return () => {
-      clearInterval(tick);
-      clearTimeout(done);
-    };
-  }, [pending, frozen]);
 
   const escape = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (event.key !== 'Escape' || !(event.target instanceof Node)) return;
@@ -306,6 +325,191 @@ export function AssistantAside({
 
     return () => document.removeEventListener('keydown', escape);
   }, [open]);
+
+  if (shared == null || !open) return null;
+
+  return (
+    <aside id={shared.panelId} className="ap" aria-labelledby={titleId} inert={inert} ref={aside}>
+      <header className="ap-head">
+        <span className="ap-mark" aria-hidden="true">
+          <Sparkle size={20} />
+        </span>
+        <div className="ap-titles">
+          <h2 id={titleId} className="ap-title">
+            {AW.assistant}
+          </h2>
+          <p className="ap-knows">{AW.knows(eventName, areaName)}</p>
+        </div>
+        {restart != null && (
+          <button type="button" className="ap-text" onClick={restart}>
+            {AW.startAgain}
+          </button>
+        )}
+        <button type="button" className="ap-close" aria-label={AW.close} onClick={close}>
+          <Glyph name="clear" size={20} weight={2.2} />
+        </button>
+      </header>
+      <div className="ap-body">
+        <p className="ap-ai">
+          <Glyph name="info" size={18} weight={2.2} />
+          <span>{AW.aiLine}</span>
+        </p>
+        {body}
+      </div>
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {spoken}
+      </p>
+      <footer className="ap-foot">{foot}</footer>
+    </aside>
+  );
+}
+
+/** The panel beside the area: a labelled complementary region, not a dialog, the area still usable beside it and nothing dimmed. */
+/** sc-3982's Questions only box, shared by every area's panel: billing.manage buys credits, anyone else asks an owner. */
+export function QuestionsOnly({
+  canBuy,
+  asked,
+  ask,
+  tell,
+}: {
+  canBuy: boolean;
+  asked: boolean;
+  ask: () => void;
+  tell: Tell;
+}) {
+  return (
+    <div className="ap-credits">
+      <p>{AW.draftingOff(untilWords(DRAFTS_BACK, SAMPLE_TODAY, LOCALE))}</p>
+      {canBuy ? (
+        <button
+          type="button"
+          className="ap-pill is-secondary"
+          onClick={() => tell('Plan and billing has its own design.')}
+        >
+          {AW.addCredits}
+        </button>
+      ) : asked ? (
+        <p className="ap-sent" role="status">
+          <Glyph name="tick" size={18} weight={2.4} />
+          <span>{AW.ownerSent(1)}</span>
+        </p>
+      ) : (
+        <button type="button" className="ap-pill is-secondary" onClick={ask}>
+          {AW.askOwner}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function AssistantAside({
+  start,
+  eventId,
+  eventName,
+  areaName,
+  tell,
+  inert = false,
+}: Panel) {
+  const shared = useContext(AssistantContext);
+  const [turns, setTurns] = useState(start.turns);
+  const [typed, setTyped] = useState(start.typed);
+  const [pending, setPending] = useState(start.pending);
+  const [elapsed, setElapsed] = useState(start.working ?? 0);
+  const [writing, setWriting] = useState(start.writing);
+  const [source, setSource] = useState<Turn | null>(
+    start.writing == null || start.pending == null
+      ? null
+      : { ...ANSWERED, question: start.pending },
+  );
+  const [cutAt, setCutAt] = useState<number | null>(null);
+  const [notice, setNotice] = useState(start.notice);
+  const [retryFor, setRetryFor] = useState(start.notice === 'busy429' ? RETRY_AFTER_S : 0);
+  const [offline, setOffline] = useState(start.offline);
+  const [messages, setMessages] = useState(start.messages);
+  const [asked, setAsked] = useState(start.questionsOnly?.asked ?? false);
+  const [outcome, setOutcome] = useState<Outcome>('answered');
+  const [spoken, setSpoken] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const startAgain = useRef<HTMLButtonElement>(null);
+  const talk = useRef<HTMLOListElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const noticeId = useId();
+  const [frozen, setFrozen] = useState(start.working != null);
+  const open = shared?.open ?? false;
+  const full = isFull(messages);
+
+  useEffect(() => {
+    talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
+  }, [turns, pending, notice, writing]);
+
+  /** The turn is over and Stop goes: if it held focus, the input takes it rather than the page. */
+  const settle = () => {
+    if (document.activeElement === stopButton.current) input.current?.focus();
+    setPending(null);
+    setWriting(null);
+    setSource(null);
+    setCutAt(null);
+    setElapsed(0);
+  };
+
+  const finish = (turn: Turn) => {
+    setTurns((now) => [...now, turn]);
+    if (turn.blocks.length > 0) setMessages((now) => now + 1);
+    setSpoken(spokenAtEnd(turn, ISSUED));
+    settle();
+  };
+
+  const resolve = useEffectEvent((question: string) => {
+    const turn = TURN_OF[outcome];
+
+    if (turn != null) {
+      setSource({ ...turn, question });
+      setWriting(FRAGMENT_WORDS);
+      setCutAt(outcome === 'cutOff' ? CUT_WORDS : null);
+      return;
+    }
+    setTyped(question);
+    setMessages((now) => now - 1);
+    if (outcome === 'unavailable') {
+      setNotice('unavailable');
+      shared?.setUnavailable(true);
+    } else if (outcome === 'refused' || outcome === 'failed') {
+      setNotice(outcome);
+    } else {
+      setNotice(outcome === 'busy429' ? 'busy429' : 'busy');
+      setRetryFor(outcome === 'busy429' ? RETRY_AFTER_S : 0);
+    }
+    setPending(null);
+    setElapsed(0);
+  });
+
+  useEffect(() => {
+    if (pending == null || frozen || writing != null) return;
+    const tick = setInterval(() => setElapsed((now) => now + 1), 1000);
+    const done = setTimeout(() => resolve(pending), ANSWER_AFTER_S * 1000);
+
+    return () => {
+      clearInterval(tick);
+      clearTimeout(done);
+    };
+  }, [pending, frozen, writing]);
+
+  const ended = useEffectEvent((turn: Turn) => finish(turn));
+
+  /** A turn's fragments, counted here rather than from render, so a tick never lands on a stale count. A new turn always starts at its first fragment. */
+  useEffect(() => {
+    if (source == null || frozen) return;
+    let count = FRAGMENT_WORDS;
+    const tick = setInterval(() => {
+      count += FRAGMENT_WORDS;
+      const cut = cutAt != null && count >= cutAt ? cutAt : null;
+      if (cut == null && count < wordsIn(source)) return setWriting(count);
+      clearInterval(tick);
+      ended(cut == null ? source : endedAt(source, cut, 'cutOff'));
+    }, FRAGMENT_MS);
+
+    return () => clearInterval(tick);
+  }, [source, frozen, cutAt]);
 
   useEffect(() => {
     if (retryFor <= 0) return;
@@ -339,8 +543,27 @@ export function AssistantAside({
     setElapsed(0);
     setMessages((now) => now + 1);
   };
+  const stop = () => {
+    if (pending == null) return;
+    const asked = source ?? { question: pending, blocks: [], lookedAt: [] };
+    input.current?.focus();
+    finish(endedAt(asked, writing ?? 0, 'stopped'));
+  };
+  const askAgain = (question: string) => {
+    if (offline || full || pending != null) return;
+    setFrozen(false);
+    setNotice(null);
+    setPending(question);
+    setElapsed(0);
+    setMessages((now) => now + 1);
+    setSpoken('');
+    input.current?.focus();
+  };
   const restart = () => {
     setFrozen(false);
+    setWriting(null);
+    setSource(null);
+    setCutAt(null);
     setTurns([]);
     setMessages(0);
     setPending(null);
@@ -349,7 +572,8 @@ export function AssistantAside({
     setSpoken('');
     requestAnimationFrame(() => input.current?.focus());
   };
-  const working = pending == null ? null : workingLine(elapsed, LOCALE);
+  const working = pending == null || writing != null ? null : workingLine(elapsed, LOCALE);
+  const last = turns.length - 1;
   const empty = turns.length === 0 && pending == null;
   const statusLine =
     notice === 'unavailable'
@@ -365,168 +589,168 @@ export function AssistantAside({
               : null;
 
   return (
-    <aside id={shared.panelId} className="ap" aria-labelledby={titleId} inert={inert} ref={aside}>
-      <header className="ap-head">
-        <span className="ap-mark" aria-hidden="true">
-          <Sparkle size={20} />
-        </span>
-        <div className="ap-titles">
-          <h2 id={titleId} className="ap-title">
-            {AW.assistant}
-          </h2>
-          <p className="ap-knows">{AW.knows(eventName, areaName)}</p>
-        </div>
-        {!empty && !full && (
-          <button type="button" className="ap-text" onClick={restart}>
-            {AW.startAgain}
-          </button>
-        )}
-        <button type="button" className="ap-close" aria-label={AW.close} onClick={close}>
-          <Glyph name="clear" size={20} weight={2.2} />
-        </button>
-      </header>
-      <div className="ap-body">
-        <p className="ap-ai">
-          <Glyph name="info" size={18} weight={2.2} />
-          <span>{AW.aiLine}</span>
-        </p>
-        {start.questionsOnly == null ? (
-          <p className="ap-explains">{AW.explainsOnly}</p>
-        ) : (
-          <div className="ap-credits">
-            <p>{AW.draftingOff(untilWords(DRAFTS_BACK, SAMPLE_TODAY, LOCALE))}</p>
-            {start.questionsOnly.canBuy ? (
+    <AssistantFrame
+      eventName={eventName}
+      areaName={areaName}
+      inert={inert}
+      restart={!empty && !full ? restart : null}
+      focusOnOpen={() => (full ? startAgain.current : input.current)}
+      spoken={spoken}
+      body={
+        <>
+          {start.questionsOnly == null ? (
+            <p className="ap-explains">{AW.explainsOnly}</p>
+          ) : (
+            <QuestionsOnly
+              canBuy={start.questionsOnly.canBuy}
+              asked={asked}
+              ask={() => setAsked(true)}
+              tell={tell}
+            />
+          )}
+          <ol ref={talk} className="ap-talk" aria-label={AW.assistant}>
+            {turns.map((turn, at) => (
+              <TurnView
+                key={at}
+                turn={turn}
+                eventId={eventId}
+                again={
+                  at === last && turn.end === 'cutOff' && pending == null && !full
+                    ? { ask: () => askAgain(turn.question), heldBy: offline ? noticeId : null }
+                    : null
+                }
+              />
+            ))}
+            {pending != null && (
+              <li className="ap-turn">
+                <p className="ap-question">
+                  <span className="visually-hidden">{AW.you}: </span>
+                  {pending}
+                </p>
+                {working != null && (
+                  <p className="ap-working">
+                    <span className="ap-dots" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                    {working}
+                  </p>
+                )}
+                {source != null && writing != null && writing > 0 && (
+                  <div className="ap-answer" aria-busy="true">
+                    {partOf(source, writing).blocks.map((block, at) => (
+                      <BlockView key={at} block={block} eventId={eventId} />
+                    ))}
+                  </div>
+                )}
+              </li>
+            )}
+          </ol>
+        </>
+      }
+      foot={
+        <>
+          {full ? (
+            <div className="ap-full">
+              <p>{AW.full}</p>
               <button
+                ref={startAgain}
                 type="button"
                 className="ap-pill is-secondary"
-                onClick={() => tell('Plan and billing has its own design.')}
+                onClick={restart}
               >
-                {AW.addCredits}
+                {AW.startAgain}
               </button>
-            ) : asked ? (
-              <p className="ap-sent" role="status">
-                <Glyph name="tick" size={18} weight={2.4} />
-                <span>{AW.ownerSent(1)}</span>
-              </p>
-            ) : (
-              <button type="button" className="ap-pill is-secondary" onClick={() => setAsked(true)}>
-                {AW.askOwner}
-              </button>
-            )}
-          </div>
-        )}
-        <ol ref={talk} className="ap-talk" aria-label={AW.assistant}>
-          {turns.map((turn, at) => (
-            <TurnView key={at} turn={turn} eventId={eventId} />
-          ))}
-          {pending != null && (
-            <li className="ap-turn">
-              <p className="ap-question">
-                <span className="visually-hidden">{AW.you}: </span>
-                {pending}
-              </p>
-              {working != null && (
-                <p className="ap-working">
-                  <span className="ap-dots" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                  {working}
-                </p>
+            </div>
+          ) : (
+            <>
+              {statusLine != null && (
+                <div id={noticeId} className="ap-notice" role="status">
+                  <Glyph name={offline ? 'slash' : 'alert'} size={18} weight={2.2} />
+                  <p>{statusLine}</p>
+                  {again && !offline && (
+                    <button
+                      type="button"
+                      className="ap-pill is-secondary"
+                      disabled={retryFor > 0}
+                      onClick={retry}
+                    >
+                      {AW.tryAgain}
+                    </button>
+                  )}
+                </div>
               )}
-            </li>
-          )}
-        </ol>
-      </div>
-      <p className="visually-hidden" role="status" aria-live="polite">
-        {spoken}
-      </p>
-      <footer className="ap-foot">
-        {full ? (
-          <div className="ap-full">
-            <p>{AW.full}</p>
-            <button
-              ref={startAgain}
-              type="button"
-              className="ap-pill is-secondary"
-              onClick={restart}
-            >
-              {AW.startAgain}
-            </button>
-          </div>
-        ) : (
-          <>
-            {statusLine != null && (
-              <div id={noticeId} className="ap-notice" role="status">
-                <Glyph name={offline ? 'slash' : 'alert'} size={18} weight={2.2} />
-                <p>{statusLine}</p>
-                {again && !offline && (
+              <form
+                className="ap-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  send();
+                }}
+              >
+                <textarea
+                  ref={input}
+                  className="ap-input"
+                  aria-label={AW.input}
+                  placeholder={AW.input}
+                  rows={2}
+                  value={typed}
+                  aria-describedby={statusLine != null ? noticeId : undefined}
+                  onChange={(event) => {
+                    setTyped(event.target.value);
+                    if (notice === 'busy' || notice === 'refused' || notice === 'failed')
+                      setNotice(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault();
+                      send();
+                    }
+                  }}
+                />
+                {pending == null ? (
+                  <button type="submit" className="ap-pill is-primary" disabled={!askable}>
+                    {AW.ask}
+                  </button>
+                ) : (
                   <button
+                    ref={stopButton}
                     type="button"
-                    className="ap-pill is-secondary"
-                    disabled={retryFor > 0}
-                    onClick={retry}
+                    className="ap-pill is-secondary ap-stop"
+                    onClick={stop}
                   >
-                    {AW.tryAgain}
+                    <StopSquare filled />
+                    {AW.stop}
                   </button>
                 )}
-              </div>
-            )}
-            <form
-              className="ap-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                send();
-              }}
-            >
-              <textarea
-                ref={input}
-                className="ap-input"
-                aria-label={AW.input}
-                placeholder={AW.input}
-                rows={2}
-                value={typed}
-                aria-describedby={statusLine != null ? noticeId : undefined}
-                onChange={(event) => {
-                  setTyped(event.target.value);
-                  if (notice === 'busy' || notice === 'refused' || notice === 'failed')
-                    setNotice(null);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault();
-                    send();
-                  }
-                }}
+              </form>
+            </>
+          )}
+          <DemoOnly>
+            <label className="ap-demo">
+              <span>The next answer</span>
+              <select
+                value={outcome}
+                onChange={(event) => setOutcome(event.target.value as Outcome)}
+              >
+                {OUTCOMES.map((one) => (
+                  <option key={one} value={one}>
+                    {OUTCOME_NAMES[one]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="ap-demo">
+              <input
+                type="checkbox"
+                checked={offline}
+                onChange={(event) => setOffline(event.target.checked)}
               />
-              <button type="submit" className="ap-pill is-primary" disabled={!askable}>
-                {AW.ask}
-              </button>
-            </form>
-          </>
-        )}
-        <DemoOnly>
-          <label className="ap-demo">
-            <span>The next answer</span>
-            <select value={outcome} onChange={(event) => setOutcome(event.target.value as Outcome)}>
-              {OUTCOMES.map((one) => (
-                <option key={one} value={one}>
-                  {OUTCOME_NAMES[one]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ap-demo">
-            <input
-              type="checkbox"
-              checked={offline}
-              onChange={(event) => setOffline(event.target.checked)}
-            />
-            <span>Offline</span>
-          </label>
-        </DemoOnly>
-      </footer>
-    </aside>
+              <span>Offline</span>
+            </label>
+          </DemoOnly>
+        </>
+      }
+    />
   );
 }

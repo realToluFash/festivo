@@ -15,6 +15,7 @@ import { MomentBox, PickerLayer, type Picking, pick } from '../../components/Mom
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import { PagePart } from '../../components/EnquiryParts.tsx';
 import { Card, CardHead } from '../../components/SettingsParts.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -176,11 +177,12 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
                 </Text>
               </View>
             )}
-            <Card>
-              <CardHead
-                title={CW.consultations}
-                right={list.length > 0 ? <Count n={list.length} /> : undefined}
-              />
+            <PagePart
+              wide={shell.layout !== 'phone'}
+              title={CW.consultations}
+              right={list.length > 0 ? <Count n={list.length} /> : undefined}
+              testID="consultations.part"
+            >
               {list.length === 0 ? (
                 <View style={styles.none}>
                   <Text size={16} weight="semibold">
@@ -208,13 +210,15 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
                 ))
               )}
               {books && (
-                <SecondaryButton
-                  label={CW.book}
-                  onPress={() => open(null)}
-                  testID="consultations.book"
-                />
+                <View style={styles.start}>
+                  <SecondaryButton
+                    label={CW.book}
+                    onPress={() => open(null)}
+                    testID="consultations.book"
+                  />
+                </View>
               )}
-            </Card>
+            </PagePart>
             {books && (
               <SecondaryButton
                 label="Close as lost…"
@@ -288,7 +292,7 @@ function EnquiryWithConsultations({ start }: { start: ConsultationStart }) {
   );
 }
 
-function Count({ n }: { n: number }) {
+export function Count({ n }: { n: number }) {
   return (
     <View style={styles.count}>
       <Text size={13} weight="semibold" style={styles.secondary}>
@@ -920,6 +924,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorNeutralFill,
   },
   none: { gap: 4 },
+  start: { alignItems: 'flex-start' },
   row: { gap: 6, paddingVertical: tokens.spaceMd },
   rule: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },

@@ -46,4 +46,10 @@ final class InstrumentSansTest extends TestCase
         self::assertEqualsWithDelta(0.572 * 12, InstrumentSans::medium("e\u{323}\u{301}", 12.0), 1e-9);
         self::assertEqualsWithDelta(0.75 * 12, InstrumentSans::medium('ǹ', 12.0), 1e-9);
     }
+
+    #[Test]
+    public function aLineAt400IsMeasuredInRegular(): void
+    {
+        self::assertEqualsWithDelta(0.2 * 12, InstrumentSans::regular(' ', 12.0), 1e-9, 'wider than its 0.197 at 500');
+    }
 }

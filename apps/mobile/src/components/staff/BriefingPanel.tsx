@@ -2,10 +2,12 @@ import { ApiError, type MyNight, STAFF_RULES_MAXIMUM, type StaffEntry } from '@s
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { headingOf, weekdayOf } from '../../kit/myNight.ts';
+import { noteBoxTallest, sheetRoomAboveKeys } from '../../kit/noteBox.ts';
 import { shiftLine } from '../../kit/staffRoster.ts';
 import {
   BRIEFING_WORDS,
@@ -18,6 +20,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Field } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
+import { useKeyboardTopAhead } from '../keyboardWatch.ts';
 import { ListPicker } from '../ListPicker.tsx';
 import { NoteBox } from '../EventEdits.tsx';
 import { BoxField } from '../MomentPick.tsx';
@@ -72,6 +75,8 @@ export function BriefingPanel({
   phone: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);
   const title =
     side.kind === 'copy'
       ? t('briefing.copyTitle')
@@ -104,6 +109,7 @@ export function BriefingPanel({
           editing={side.editing}
           acts={acts}
           phone={phone}
+          room={room}
           onEdit={(editing) => onSide({ kind: 'rules', editing })}
           onRules={onRules}
         />
@@ -225,6 +231,7 @@ function Rules({
   editing,
   acts,
   phone,
+  room,
   onEdit,
   onRules,
 }: {
@@ -233,6 +240,8 @@ function Rules({
   editing: boolean;
   acts: boolean;
   phone: boolean;
+  /** How tall the phone's sheet shows, the keys' share taken off. */
+  room: number | null;
   onEdit: (editing: boolean) => void;
   onRules: (rules: string | null) => void;
 }) {
@@ -324,7 +333,27 @@ function Rules({
       </View>
     );
 
-  const Box = phone ? NoteBox : BoxField;
+  const box = phone ? (
+    <NoteBox
+      value={draft}
+      wrong={wrong != null}
+      onChangeText={typed}
+      submitting={saving}
+      tallest={noteBoxTallest(room)}
+      accessibilityLabel={t('briefing.rules')}
+      testID="briefing.rules.box"
+    />
+  ) : (
+    <BoxField
+      value={draft}
+      wrong={wrong != null}
+      onChangeText={typed}
+      submitting={saving}
+      multiline
+      accessibilityLabel={t('briefing.rules')}
+      testID="briefing.rules.box"
+    />
+  );
   const cancel = (
     <QuietButton
       label={t('briefing.cancel')}
@@ -344,15 +373,7 @@ function Rules({
   return (
     <View style={styles.list} testID="briefing.rules.editing">
       <Field label={t('briefing.rules')} error={wrong}>
-        <Box
-          value={draft}
-          wrong={wrong != null}
-          onChangeText={typed}
-          submitting={saving}
-          multiline
-          accessibilityLabel={t('briefing.rules')}
-          testID="briefing.rules.box"
-        />
+        {box}
       </Field>
       <Text size={15} style={styles.secondary}>
         {t('briefing.rulesWhere')}

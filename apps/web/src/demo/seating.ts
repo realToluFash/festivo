@@ -1911,6 +1911,11 @@ export const SEATING_STATES = [
   { key: 'presenceSix', name: 'Six people here', group: 'Who else is here' },
   { key: 'presenceViewer', name: 'A viewer’s choice', group: 'Who else is here' },
   {
+    key: 'presenceStackWall',
+    name: 'Five colleagues on Table 2 by the top wall, the bar showing',
+    group: 'Who else is here',
+  },
+  {
     key: 'presenceSeatTables',
     name: 'Tables: Julien Moreau has chosen seat 2 of Table 9',
     group: 'Who else is here',
@@ -1971,6 +1976,11 @@ export const SEATING_STATES = [
   { key: 'short', name: 'Too small for the party', group: 'Seating guests' },
   { key: 'swap', name: 'A taken chair: Swap', group: 'Seating guests' },
   { key: 'race', name: 'Someone took the seat first', group: 'Seating guests' },
+  {
+    key: 'raceSeated',
+    name: 'Someone took the seat first, and a colleague has seated the guest',
+    group: 'Seating guests',
+  },
   { key: 'undoRefused', name: 'Undo refused', group: 'Seating guests' },
   { key: 'tableGuests', name: 'A table’s guests', group: 'Seating guests' },
   { key: 'moveAll', name: 'Move everyone to…', group: 'Seating guests' },
@@ -2238,6 +2248,21 @@ export const SEATING_STATES = [
   },
   { key: 'partsImage', name: 'The 200 tables as the Image (PNG): the .zip', group: PRINT_PARTS },
   {
+    key: 'partsFeatures',
+    name: 'The 200 tables around the Garden exit on the A|B edge: each part page names its features (sc-145401)',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsMiddleFeature',
+    name: 'Tables 1.8 m apart with a pillar in the middle part: its name off the plan (sc-145401)',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsOnCut',
+    name: 'The 200 tables with Table 201 on the A|B cut and Table 202 on the B|D cut: references inside their part, items cut off at the strip (sc-149337)',
+    group: PRINT_PARTS,
+  },
+  {
     key: 'partsRefused',
     name: 'Tables 1.6 m apart: refused even on 9 parts',
     group: PRINT_PARTS,
@@ -2341,6 +2366,41 @@ export const SEATING_STATES = [
   {
     key: 'paperCardLongWordNameLetter',
     name: 'Paper: a table card, a 30-character one-word table name, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardTopLetter',
+    name: 'Paper: the head table’s card, US Letter, 99 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardWords',
+    name: 'Paper: a table card, “The bride’s university friends”, A4, 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardWordsLetter',
+    name: 'Paper: a table card, “The bride’s university friends”, US Letter, 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardCjk',
+    name: 'Paper: a table card, 30 Chinese characters, A4, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardCjkLetter',
+    name: 'Paper: a table card, 30 Chinese characters, US Letter, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardHangul',
+    name: 'Paper: a table card, 30 Korean characters, A4, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardHangulLetter',
+    name: 'Paper: a table card, 30 Korean characters, US Letter, shrunk to 64 pt (sc-134110)',
     group: 'Print and paper',
   },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },

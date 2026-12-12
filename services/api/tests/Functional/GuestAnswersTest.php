@@ -104,7 +104,17 @@ final class GuestAnswersTest extends ApiTestCase
 
         self::assertSame('2030-11-14T16:00:00+01:00', $page['event']['startsAt'] ?? null);
         self::assertSame('Africa/Lagos', $page['event']['timeZone'] ?? null);
-        self::assertSame(['name' => 'The Civic Centre', 'address' => 'Ozumba Mbadiwe Ave, Victoria Island, Lagos'], $page['event']['venue'] ?? null);
+        self::assertSame(['name' => 'The Civic Centre', 'address' => 'Ozumba Mbadiwe Ave, Victoria Island, Lagos', 'placeId' => null], $page['event']['venue'] ?? null);
+    }
+
+    #[Test]
+    public function thePageCarriesThePlaceIdOfAnAddressPickedFromTheSuggestions(): void
+    {
+        self::service(Connection::class)->executeStatement("UPDATE events SET venue_name = 'The Civic Centre', venue_address = 'Ozumba Mbadiwe Ave, Victoria Island, Lagos', venue_place_id = 'ChIJ-civic' WHERE id = :id", ['id' => $this->eventId]);
+
+        $page = $this->open($this->token($this->add(self::ADAEZE)));
+
+        self::assertSame(['name' => 'The Civic Centre', 'address' => 'Ozumba Mbadiwe Ave, Victoria Island, Lagos', 'placeId' => 'ChIJ-civic'], $page['event']['venue'] ?? null);
     }
 
     /** @return iterable<string, array{string, string, array<string, int>}> */

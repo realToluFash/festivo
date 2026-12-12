@@ -25,6 +25,7 @@ import {
   pickedKey,
   refusedAccess,
   rememberPick,
+  runOutTaken,
   stationAsOf,
   stationTime,
   stationView,
@@ -91,8 +92,9 @@ function read(
   items: {
     key: string;
     at: keyof typeof stations;
-    state?: 'ready' | 'preparing';
+    state?: 'ready' | 'preparing' | 'runOut';
     readyIn?: number | null;
+    waiting?: number;
   }[],
   guests: Guest[],
   trays: ServiceTray[] = [],
@@ -109,6 +111,13 @@ function read(
       changedAt: one.state === 'preparing' ? at(0) : null,
       changedBy: null,
       preparingSince: one.state === 'preparing' ? at(0) : null,
+      runOut:
+        one.state === 'runOut'
+          ? { at: at(6), by: 'u1', availableAt: null, availableBy: null }
+          : null,
+      standing: null,
+      waiting: one.waiting ?? 0,
+      runOuts: [],
     })),
     tables: [
       {
@@ -130,6 +139,8 @@ function read(
                   owed: guest.owed ?? [],
                   held: (guest.held ?? []).length > 0,
                   holding: guest.held ?? [],
+                  waitingForChoice: [],
+                  replacements: [],
                 },
         })),
       },
@@ -297,6 +308,51 @@ describe('stationView', () => {
       [{ id: 'a', seat: '1', order: plate('p1', 'a', 'main', ['jollof']) }],
     );
     expect(stationView(GRILL, [nobodyHeld], new Date(at(9)), say, PASS).left[0]?.heldUp).toBeNull();
+  });
+
+  it('reads a run-out item by when it was marked and the plates waiting for a choice, never Held up (sc-59384)', () => {
+    const main = read(
+      MAIN,
+      [
+        { key: 'jollof', at: GRILL, state: 'runOut', waiting: 2 },
+        { key: 'beef', at: GRILL },
+      ],
+      [{ id: 'a', seat: '1', order: plate('p1', 'a', 'main', ['jollof']), held: ['jollof'] }],
+    );
+    const [out, beef] = stationView(GRILL, [main], new Date(at(40)), say, PASS).left;
+
+    expect([out?.runOut, out?.waitingForChoice, out?.heldUp, out?.toDish]).toEqual([
+      { at: at(6) },
+      2,
+      null,
+      1,
+    ]);
+    expect([beef?.runOut, beef?.waitingForChoice]).toEqual([null, 0]);
+  });
+
+  it('keeps an earlier course’s run-out item on Left to dish while a plate still needs it (sc-59384)', () => {
+    const owed = plate('o1', 'a', 'starter', ['puff'], { isOrder: false, owedReason: 'toFollow' });
+    const starter = read(
+      STARTER,
+      [{ key: 'puff', at: GRILL, state: 'runOut', waiting: 1 }],
+      [{ id: 'a', seat: '1', order: null }],
+    );
+    starter.tables[0]!.plates.push(owed);
+    starter.tables[0]!.guests[0]!.order = {
+      ...plate('s1', 'a', 'starter', ['puff'], { stage: 'served' }),
+      owed: [owed],
+      held: false,
+      holding: [],
+      waitingForChoice: ['puff'],
+      replacements: [],
+    };
+    const main = read(MAIN, [{ key: 'jollof', at: GRILL }], []);
+    const left = stationView(GRILL, [starter, main], now, say, PASS).left;
+
+    expect(left.map((one) => [one.course, one.key, one.runOut != null])).toEqual([
+      [null, 'jollof', false],
+      ['Starter', 'puff', true],
+    ]);
   });
 
   it('lists started trays heading here oldest first, with each item’s count and the flagged plates', () => {
@@ -482,6 +538,39 @@ describe('stationView', () => {
     expect(JSON.stringify(here)).not.toMatch(/name":"(?!Jollof|Puff|Plantain|Chidi)/);
   });
 
+  it('reads Run out on a plate as you face it for an item run out (sc-59384)', () => {
+    const one = plate('p1', 'a', 'main', ['jollof', 'beef'], { stage: 'dishing', trayId: 't' });
+    const t = tray(
+      't',
+      ['p1'],
+      [
+        { id: PASS, marks: [] },
+        {
+          id: GRILL,
+          marks: [
+            ['p1', 'jollof'],
+            ['p1', 'beef'],
+          ],
+        },
+      ],
+    );
+    const main = read(
+      MAIN,
+      [
+        { key: 'jollof', at: GRILL, state: 'runOut' },
+        { key: 'beef', at: GRILL },
+      ],
+      [{ id: 'a', seat: '1', order: one }],
+      [t],
+    );
+    const [here] = stationView(GRILL, [main], now, say, PASS).here;
+
+    expect(here?.faced[0]?.items.map((i) => [i.key, i.runOut, i.preparing])).toEqual([
+      ['jollof', true, false],
+      ['beef', false, false],
+    ]);
+  });
+
   it('lets a tray go once every plate is marked here, once it is taken to the table, and once its last plate needing here is taken off', () => {
     const p1 = plate('p1', 'a', 'main', ['jollof'], { stage: 'dishing', trayId: 't' });
     const main = (t: ServiceTray) =>
@@ -611,6 +700,10 @@ describe('undo after a mark (sc-4015)', () => {
         changedAt: at(0),
         changedBy: 'Kemi',
         preparingSince: at(0),
+        runOut: null,
+        standing: null,
+        waiting: 0,
+        runOuts: [],
       },
     ],
   });
@@ -715,6 +808,10 @@ describe('a mark kept offline, and its Not sent line (sc-4015)', () => {
         changedAt: at(0),
         changedBy: 'Kemi',
         preparingSince: at(0),
+        runOut: null,
+        standing: null,
+        waiting: 0,
+        runOuts: [],
       },
     ],
   });
@@ -826,7 +923,7 @@ describe('picking a station from the list (sc-4015)', () => {
     expect(writes).toEqual([[pickedKey('a1', 'e1'), GRILL]]);
   });
 
-  it('changes no roster: the screen calls the API only to read and to send service taps', () => {
+  it('changes no roster: the screen calls the API only to read, to send service taps and to run an item out', () => {
     const source = readFileSync(
       new URL('../components/station/KitchenStationView.tsx', import.meta.url),
       'utf8',
@@ -837,6 +934,7 @@ describe('picking a station from the list (sc-4015)', () => {
 
     expect(calls).toEqual([
       'kitchenStations',
+      'runOutItem',
       'sendServiceTap',
       'serviceRead',
       'serviceSubscription',
@@ -849,6 +947,24 @@ describe('the view’s wiring QA failed (sc-4015)', () => {
     readFileSync(new URL('../components/station/KitchenStationView.tsx', import.meta.url), 'utf8');
   const refused = (status: number, worksAt?: 'floor' | 'pass') =>
     new ApiError({ type: 'about:blank', title: 'No', status, ...(worksAt ? { worksAt } : {}) });
+
+  it('reads who marked an item run out first, and when, from a 409 item_run_out only (sc-59384)', () => {
+    const taken = new ApiError({
+      type: 'https://soirely.com/errors/item_run_out',
+      title: 'That item has already been marked run out.',
+      status: 409,
+      runOut: { at: at(6), by: { id: 'u1', name: 'Tayo Bamidele' } },
+    } as never);
+    const other = new ApiError({
+      type: 'https://soirely.com/errors/item_not_run_out',
+      title: 'x',
+      status: 409,
+    });
+
+    expect(runOutTaken(taken)).toEqual({ name: 'Tayo Bamidele', at: at(6) });
+    expect(runOutTaken(other)).toBeNull();
+    expect(runOutTaken(new Error('offline'))).toBeNull();
+  });
 
   it('sends a floor worker refused here to the floor card, and anyone else to no access', () => {
     expect(refusedAccess(refused(403, 'floor'))).toBe('floor');

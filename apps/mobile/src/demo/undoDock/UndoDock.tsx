@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  PixelRatio,
   Platform,
   Pressable,
   ScrollView,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 
 import { Text } from '../../components/Text.tsx';
+import { FLAG_GAP, FLAG_MARK } from '../../layout/sheetFlag.ts';
 import { LABEL_LINE, titleSize } from '../../layout/textSize.ts';
 import type { WeightName } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -29,14 +31,7 @@ import {
   tabSlot,
   wholeSize,
 } from './undoDockRules.ts';
-import {
-  FLAG_GAP,
-  FLAG_MARK,
-  FLAG_SIZE,
-  TITLE_SIZE,
-  flagRoom,
-  wholeTitleSize,
-} from './wholeWordsRules.ts';
+import { FLAG_SIZE, TITLE_SIZE, flagRoom, wholeTitleSize } from './wholeWordsRules.ts';
 
 const FLAG_PATHS = ['M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z', 'M4 22v-7'];
 
@@ -129,7 +124,7 @@ export function WholeFlag({
 }) {
   const [widest, setWidest] = useState(0);
   const [first, setFirst] = useState<number | null>(null);
-  const drawn = wholeSize(FLAG_SIZE, scale, widest, flagRoom(line));
+  const drawn = wholeSize(FLAG_SIZE, scale, widest, flagRoom(line, Platform.OS, PixelRatio.get()));
   const height = first ?? Math.ceil(drawn * LABEL_LINE);
 
   return (

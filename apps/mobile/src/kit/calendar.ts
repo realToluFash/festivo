@@ -374,7 +374,9 @@ export function rowWhen(
 
 export function rowTitle(item: Item, t: TFunction): string {
   if (item.kind === 'consultation')
-    return t('calendar.consultationLine', { client: item.consultation.clientName });
+    return t('calendar.consultationLine', {
+      client: item.consultation.clientName ?? t('enquiries.erased.title'),
+    });
 
   return item.kind === 'event' ? item.event.name : item.milestone.title;
 }

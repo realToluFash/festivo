@@ -8,6 +8,7 @@ use App\Domain\Enquiry\Consultation\ConsultationNotice;
 use App\Domain\Enquiry\Consultation\ConsultationReminder;
 use App\Domain\Enquiry\EnquiryRetention;
 use App\Domain\Messaging\Model\Recipient;
+use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
@@ -41,9 +42,11 @@ use Sabre\VObject\Component\VCalendar;
 use Sabre\VObject\Component\VEvent;
 use Sabre\VObject\Property;
 use Sabre\VObject\Reader;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class ConsultationsTest extends ApiTestCase
 {
+    use ClockSensitiveTrait;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
@@ -399,6 +402,68 @@ final class ConsultationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aStartBookedInAZoneAwayFromUtcIsReadBackAtTheSameInstant(): void
+    {
+        $enquiry = $this->enquiry($this->owner, $this->owner);
+        $this->book($this->owner, $enquiry, ['date' => '2030-11-14', 'time' => '15:00', 'timeZone' => 'America/New_York']);
+        $this->book($this->owner, $enquiry, ['date' => '2030-11-15', 'time' => '15:00', 'timeZone' => 'Asia/Tokyo']);
+        self::service(EntityManagerInterface::class)->clear();
+        self::assertSame(['2030-11-14 20:00:00', '2030-11-15 06:00:00'], Type\vec(Type\string())->coerce(self::service(Connection::class)->fetchFirstColumn(
+            'SELECT starts_at FROM consultations WHERE enquiry_id = :id ORDER BY starts_at',
+            ['id' => $enquiry],
+        )), 'the column holds no zone: it is UTC');
+
+        $page = $this->send($this->owner, 'GET', $this->path($enquiry));
+
+        self::assertSame(
+            [['2030-11-14T20:00:00+00:00', 'America/New_York'], ['2030-11-15T06:00:00+00:00', 'Asia/Tokyo']],
+            Vec\map($this->rows($page), static fn (array $row): array => [$row['startsAt'], $row['timeZone']]),
+        );
+        self::assertSame(['2030-11-14 19:00:00', '2030-11-15 05:00:00'], $this->due(self::REMINDER));
+    }
+
+    #[Test]
+    public function aLeaderToldTheyWereGivenOneIsAlsoToldOfEachMoveAndTheCancel(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry($this->owner, $member);
+        $id = $this->only($this->book($this->owner, $enquiry, $this->ahead()))['id'];
+        $this->work();
+
+        foreach (['2030-11-15', '2030-11-16'] as $day) {
+            $this->send($this->owner, 'PATCH', $this->path($enquiry) . '/consultations/' . $id, [...$this->ahead(), 'date' => $day]);
+            self::assertResponseIsSuccessful();
+            $this->work();
+        }
+        $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/cancel');
+        self::assertResponseIsSuccessful();
+        $this->work();
+
+        self::assertSame(4, $this->noticesReaching($member));
+    }
+
+    #[Test]
+    public function aReminderAlreadySentDoesNotStopTheOneForANewStart(): void
+    {
+        $member = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry($this->owner, $member);
+        self::mockTime(new DateTimeImmutable('2030-11-14T08:00:00Z'));
+        $id = $this->only($this->book($this->owner, $enquiry, $this->ahead()))['id'];
+
+        self::mockTime(new DateTimeImmutable('2030-11-14T09:00:00Z'));
+        $this->work();
+        $this->send($this->owner, 'PATCH', $this->path($enquiry) . '/consultations/' . $id, [...$this->ahead(), 'date' => '2030-11-15']);
+        self::assertResponseIsSuccessful();
+        self::mockTime(new DateTimeImmutable('2030-11-15T09:00:00Z'));
+        $this->work();
+
+        self::assertSame(2, Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT COUNT(DISTINCT source_id) FROM notification_deliveries WHERE type = :type AND recipient_id = :to',
+            ['type' => self::REMINDER, 'to' => $member->getId()->toRfc4122()],
+        )));
+    }
+
+    #[Test]
     public function erasingAnEnquiryTakesEveryConsultationsPlaceAndLinkFromTheDatabaseTheApiAndTheFeed(): void
     {
         $enquiry = $this->enquiry($this->owner, $this->owner);
@@ -413,10 +478,10 @@ final class ConsultationsTest extends ApiTestCase
 
         self::assertSame(1, self::service(EnquiryRetention::class)->eraseDue());
 
-        self::assertSame([[null, null], [null, null]], Vec\map(
-            $connection->fetchAllNumeric('SELECT place, link FROM consultations WHERE enquiry_id = :id ORDER BY starts_at', ['id' => $enquiry]),
-            static fn (array $row): array => [$row[0], $row[1]],
-        ));
+        self::assertSame([[null, null, null, null], [null, null, null, null]], Vec\map(
+            $connection->fetchAllNumeric('SELECT place, link, booked_place, booked_link FROM consultations WHERE enquiry_id = :id ORDER BY starts_at', ['id' => $enquiry]),
+            static fn (array $row): array => [$row[0], $row[1], $row[2], $row[3]],
+        ), 'what the client was told goes too');
         $page = $this->send($this->owner, 'GET', $this->path($enquiry));
         self::assertSame(
             [[$inPerson, null, null, false], [$video, null, null, false]],
@@ -461,6 +526,7 @@ final class ConsultationsTest extends ApiTestCase
         self::assertSame(['CANCELLED', 'Consultation', '', ''], [self::value($cancelled, 'STATUS'), self::value($cancelled, 'SUMMARY'), self::value($cancelled, 'LOCATION'), self::value($cancelled, 'URL')]);
         self::assertStringNotContainsString($enquiry, $body);
         self::assertStringNotContainsString('Marylebone', $body);
+        self::assertSame([null, null, null, null], self::service(Connection::class)->fetchNumeric('SELECT place, link, booked_place, booked_link FROM consultations WHERE id = :id', ['id' => $id]));
 
         self::service(Connection::class)->executeStatement("UPDATE consultations SET cancelled_at = NOW() - INTERVAL '31 days' WHERE id = :id", ['id' => $id]);
         self::service(EntityManagerInterface::class)->clear();
@@ -479,6 +545,9 @@ final class ConsultationsTest extends ApiTestCase
         self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc'])['told'], 'a link where there was none confirms it again');
         self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc', 'ledBy' => $this->membershipOf($member)->getId()->toRfc4122()])['told'], 'Led by alone is no change');
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/xyz'])['told'], 'a link changed afterwards is');
+        self::service(EntityManagerInterface::class)->clear();
+        $reloaded = $this->only($this->send($this->owner, 'GET', $this->path($enquiry)));
+        self::assertSame(['https://meet.example.com/xyz', 'changed'], [$reloaded['link'], $reloaded['told']], 'a link changed for another is saved');
         self::assertSame('booked', $this->changeTo($enquiry, $id, [...$video, 'link' => 'https://meet.example.com/abc'])['told'], 'put back as it was told, it is as booked');
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'time' => '16:00', 'link' => 'https://meet.example.com/abc'])['told']);
         self::assertSame('changed', $this->changeTo($enquiry, $id, [...$video, 'timeZone' => 'Europe/London', 'time' => '14:00', 'link' => 'https://meet.example.com/abc'])['told'], 'the same instant in another zone is a change');
@@ -488,6 +557,14 @@ final class ConsultationsTest extends ApiTestCase
         $tripId = $this->only($this->book($this->owner, $roundTrip, $inPerson))['id'];
         self::assertSame('changed', $this->changeTo($roundTrip, $tripId, [...$inPerson, 'how' => 'video_call', 'link' => 'https://meet.example.com/abc'])['told'], 'a link on another How is a change');
         self::assertSame('booked', $this->changeTo($roundTrip, $tripId, $inPerson)['told'], 'back to In person with no Where, it is as booked');
+
+        $moved = $this->enquiry($this->owner, $this->owner, 'Amaka Eze');
+        $placed = [...$inPerson, 'where' => '12 Marylebone Lane'];
+        $movedId = $this->only($this->book($this->owner, $moved, $placed))['id'];
+        self::assertSame('changed', $this->changeTo($moved, $movedId, [...$placed, 'where' => '4 Admiralty Way'])['told'], 'a Where changed afterwards is');
+        self::service(EntityManagerInterface::class)->clear();
+        $reloaded = $this->only($this->send($this->owner, 'GET', $this->path($moved)));
+        self::assertSame(['4 Admiralty Way', 'changed'], [$reloaded['where'], $reloaded['told']], 'a Where changed for another is saved');
 
         $page = $this->send($this->owner, 'POST', $this->path($enquiry) . '/consultations/' . $id . '/cancel');
         self::assertSame('cancelled', $this->only($page)['told']);
@@ -633,10 +710,25 @@ final class ConsultationsTest extends ApiTestCase
         return Vec\map(Type\shape(['consultations' => Type\vec(Type\shape(['clientName' => Type\string()], true))], true)->coerce($body)['consultations'], static fn (array $row): string => $row['clientName']);
     }
 
+    private function work(): void
+    {
+        do {
+            $stepped = self::service(NotificationWorker::class)->step();
+        } while ($stepped);
+    }
+
+    private function noticesReaching(User $leader): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            "SELECT COUNT(DISTINCT source_id) FROM notification_deliveries WHERE type = :type AND recipient_id = :to AND channel = 'in_app'",
+            ['type' => self::NOTICE, 'to' => $leader->getId()->toRfc4122()],
+        ));
+    }
+
     private function startAt(string $id, DateTimeImmutable $at): void
     {
         self::service(Connection::class)->executeStatement('UPDATE consultations SET starts_at = :at WHERE id = :id', ['at' => $at->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'), 'id' => $id]);
-        self::service(Connection::class)->executeStatement("UPDATE scheduled_notifications SET status = 'fanned_out' WHERE type = :type AND source_id = :id", ['type' => self::REMINDER, 'id' => $id]);
+        self::service(Connection::class)->executeStatement("UPDATE scheduled_notifications SET status = 'fanned_out' WHERE cancellation_key = :key", ['key' => self::REMINDER . ':' . $id]);
         self::service(EntityManagerInterface::class)->clear();
     }
 

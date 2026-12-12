@@ -28,12 +28,18 @@ import {
   draftLine,
   keepOn,
   press,
+  pressPaid,
   publish,
   rowOf,
 } from './AutomaticModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
+
+const COIN = [
+  'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z',
+  'M12 16.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
+];
 
 /** /demo/automatic-messages (sc-3974): the card opens from the Messages list's Automatic messages row (#107681), so this opens Messages there: on its own page under the event's ‹ Messages, bell and tabs on a phone and in tablet portrait, in the pane in landscape (#128920). */
 export function AutomaticRoute() {
@@ -52,7 +58,9 @@ const AUTO_INBOX: Partial<Record<AutoStateName, string>> = {
   viewOnly: 'noManage',
 };
 
-type Apply = (next: AutoState, focus?: AutoKey | null) => void;
+type Focus = AutoKey | 'paid';
+
+type Apply = (next: AutoState, focus?: Focus | null) => void;
 
 /** The Automatic messages card with its turn-off confirm: its own page under the event's ‹ Messages, or the right-hand pane in landscape. Without messages.manage the switches show On or Off and cannot be pressed. */
 export function AutomaticCard({
@@ -76,8 +84,9 @@ export function AutomaticCard({
   const switches = {
     reminders: useRef<ViewInstance | null>(null),
     before: useRef<ViewInstance | null>(null),
+    paid: useRef<ViewInstance | null>(null),
   };
-  const focusTo = useRef<AutoKey | null>(null);
+  const focusTo = useRef<Focus | null>(null);
 
   useReadOut(said === 0 || s.said === '' ? null : s.said, { answer: said });
 
@@ -116,6 +125,10 @@ export function AutomaticCard({
         <DemoOnly title="Demo only">
           <Text size={14} style={styles.secondary}>
             {`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}” ${SAID_WORDS.proposed}.`}
+          </Text>
+          <Text size={14} style={styles.secondary}>
+            Before you come and its SMS and WhatsApp setting are AC, not yet built: the API’s
+            automatic messages have Reminders to answer only (sc-4329, sc-5937).
           </Text>
           {!manage && (
             <Text size={14} style={styles.secondary}>
@@ -158,7 +171,7 @@ function Phase({ draft }: { draft: boolean }) {
   );
 }
 
-type Switches = Record<AutoKey, RefObject<ViewInstance | null>>;
+type Switches = Record<Focus, RefObject<ViewInstance | null>>;
 
 function Card({
   s,
@@ -282,6 +295,17 @@ function Row({
       <Text size={14} style={styles.secondary}>
         {row.time}
       </Text>
+      {row.paid != null && (
+        <PaidInset s={s} apply={apply} manage={manage} switchRef={switches.paid} />
+      )}
+      {row.gone != null && (
+        <View style={styles.inset} testID={`auto.gone.${k}`}>
+          <Mark name="tick" size={16} ink={tokens.colorInk} weight={2.6} />
+          <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
+            {row.gone}
+          </Text>
+        </View>
+      )}
       {row.next != null && (
         <View style={styles.inset} testID={`auto.next.${k}`}>
           <Glyph paths={CLOCK} ink={tokens.colorInk} side={16} />
@@ -304,6 +328,50 @@ function Row({
               {row.unavailable}
             </Text>
           </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function PaidInset({
+  s,
+  apply,
+  manage,
+  switchRef,
+}: {
+  s: AutoState;
+  apply: Apply;
+  manage: boolean;
+  switchRef: RefObject<ViewInstance | null>;
+}) {
+  const paid = rowOf(s, 'before').paid;
+  if (paid == null) return null;
+
+  return (
+    <View style={[styles.inset, styles.paid]} testID="auto.paid">
+      <View style={styles.paidTop}>
+        <Text size={15} weight="semibold" style={styles.grow}>
+          {paid.name}
+        </Text>
+        <View ref={switchRef}>
+          <OnOffSwitch
+            on={paid.on}
+            words={{ on: AW.on, off: AW.off }}
+            label={paid.name}
+            hint={[manage ? null : NO_SWITCH, paid.credits].filter(Boolean).join(' ')}
+            disabled={!paid.live || !manage}
+            onChange={() => apply(pressPaid(s), 'paid')}
+            testID="auto.switch.paid"
+          />
+        </View>
+      </View>
+      {paid.credits != null && (
+        <View style={styles.coinLine} testID="auto.paid.credits">
+          <Glyph paths={COIN} ink={tokens.colorInk} side={16} />
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {paid.credits}
+          </Text>
         </View>
       )}
     </View>
@@ -389,6 +457,16 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
     backgroundColor: tokens.colorInset,
   },
+  paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
+  paidTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
+  },
+  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   ring: {
     width: 12,
     height: 12,

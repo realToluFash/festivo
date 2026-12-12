@@ -83,10 +83,10 @@ final readonly class ServiceTables
         return [] === $onIt || Iter\any($onIt, fn (StaffMember $entry): bool => $this->isTheirs($entry, $user));
     }
 
-    /** The service levels are held from outside the organisation, so the roster's `member` link is no use here: the entry is theirs by a mobile number or email they have verified. */
+    /** The service levels are held from outside the organisation, so the roster's `member` link is no use here: the entry is theirs by the account a code signed in, or by a mobile number or email they have verified. */
     public function isTheirs(StaffMember $entry, User $user): bool
     {
-        if ($entry->getMember()?->getId()->equals($user->getId()) ?? false) {
+        if (Iter\any([$entry->getMember(), $entry->getAccount()], static fn (?User $one): bool => true === $one?->getId()->equals($user->getId()))) {
             return true;
         }
 

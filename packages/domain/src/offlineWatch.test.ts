@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Connection, NO_ANSWER_MS, createConnection } from './connection.ts';
 import {
   NotReached,
+  PRESS_ANSWER_FOLLOWS_MS,
   type OfflineWatch,
   createOfflineWatch,
   keepsWhatLoaded,
@@ -12,8 +13,8 @@ type Soirely = 'answers' | 'unreachable' | 'broken' | 'silent';
 
 const TWO_MINUTES_MS = 120_000;
 
-/** A screen with one watched load per reload, and a Soirely the test can switch between answering and not. */
-function screen(connection = createConnection()) {
+/** A screen with its watched loads per reload, one unless said, a read beside them answered that many ms later if given, and a Soirely the test can switch between answering and not. */
+function screen(connection = createConnection(), loadsPerReload = 1, besideAfterMs?: number) {
   vi.useFakeTimers({ now: new Date('2026-11-01T20:00:00Z') });
   const soirely: { now: Soirely } = { now: 'answers' };
   const failures: unknown[] = [];
@@ -45,13 +46,19 @@ function screen(connection = createConnection()) {
 
   let loaded = false;
   const reload = vi.fn(() => {
-    watch!.watch(load()).then(
-      () => {
-        loaded = true;
-        watch!.setScreen({ loaded, reload, pressAnswered });
-      },
-      (error: unknown) => failures.push(error),
-    );
+    for (let n = 0; n < loadsPerReload; n += 1) {
+      watch!.watch(load()).then(
+        () => {
+          loaded = true;
+          watch!.setScreen({ loaded, reload, pressAnswered });
+        },
+        (error: unknown) => failures.push(error),
+      );
+    }
+    if (besideAfterMs != null)
+      watch!
+        .beside(new Promise((resolve) => setTimeout(resolve, besideAfterMs)).then(() => request()))
+        .catch(() => undefined);
   });
 
   watch = createOfflineWatch({ connection });
@@ -61,8 +68,12 @@ function screen(connection = createConnection()) {
   return { watch, connection, soirely, reload, failures, pressAnswered, stop };
 }
 
-async function loadedThenOffline(connection?: Connection) {
-  const it = screen(connection);
+async function loadedThenOffline(
+  connection?: Connection,
+  loadsPerReload = 1,
+  besideAfterMs?: number,
+) {
+  const it = screen(connection, loadsPerReload, besideAfterMs);
   it.reload();
   await vi.advanceTimersByTimeAsync(0);
   it.soirely.now = 'unreachable';
@@ -333,6 +344,165 @@ describe('the offline watch', () => {
     expect(page.reload).toHaveBeenCalledTimes(1);
     expect(feed.reload).toHaveBeenCalledTimes(1);
   });
+
+  describe('when Soirely answers another screen on the same page (sc-145433)', () => {
+    /** Events and the bell's feed, both under the band, neither with a load out. */
+    async function bothUnderTheBand(pageLoadsPerReload = 1, pageBesideAfterMs?: number) {
+      const page = await loadedThenOffline(undefined, pageLoadsPerReload, pageBesideAfterMs);
+      const feed = await loadedThenOffline(page.connection);
+      await vi.advanceTimersByTimeAsync(1_000);
+      page.reload.mockClear();
+
+      return { page, feed };
+    }
+
+    it('loads a screen under the band with no load of its own out once, when the other screen loaded by itself', async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      feed.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
+      expect(page.reload).toHaveBeenCalledTimes(1);
+      expect(page.watch.state()).toMatchObject({ out: 0, stale: false });
+    });
+
+    it("loads nothing when the answer is the other screen's Try again", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      feed.watch.retry();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
+      expect(page.reload).not.toHaveBeenCalled();
+      expect(page.watch.state().stale).toBe(true);
+    });
+
+    it("loads nothing when the other screen's Try again is answered by a read beside its load, after that load", async () => {
+      const { page, feed } = await bothUnderTheBand(1, 500);
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(page.watch.state().stale).toBe(false);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(page.reload).toHaveBeenCalledTimes(1);
+      expect(feed.reload).not.toHaveBeenCalled();
+      expect(feed.watch.state().stale).toBe(true);
+    });
+
+    it("loads nothing when a read beside starts from the answer to the other screen's Try again, and answers last (sc-146314)", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(page.watch.state().stale).toBe(false);
+      page.watch
+        .beside(
+          new Promise((resolve) => setTimeout(resolve, 500)).then(() =>
+            page.connection.observe(Promise.resolve(new Response('{}'))),
+          ),
+        )
+        .catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(TWO_MINUTES_MS);
+
+      expect(feed.reload).not.toHaveBeenCalled();
+      expect(feed.watch.state().stale).toBe(true);
+    });
+
+    it("loads a screen under the band when a read beside starts a second after the other screen's Try again was answered", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      await vi.advanceTimersByTimeAsync(PRESS_ANSWER_FOLLOWS_MS);
+      page.watch
+        .beside(
+          Promise.resolve().then(() =>
+            page.connection.observe(Promise.resolve(new Response('{}'))),
+          ),
+        )
+        .catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets a read beside the other screen's Try again go after 20 s with no answer, so that screen loading by itself loads this one", async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'answers';
+      feed.soirely.now = 'answers';
+      page.watch.retry();
+      page.watch.beside(new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(feed.reload).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(NO_ANSWER_MS);
+      page.watch.freshen();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(feed.reload).toHaveBeenCalledTimes(1);
+      expect(feed.watch.state().stale).toBe(false);
+    });
+
+    it('follows a load that was out when another answered, and ends unanswered, with one load and no second', async () => {
+      const { page, feed } = await bothUnderTheBand();
+
+      page.soirely.now = 'silent';
+      page.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(3_000);
+      feed.soirely.now = 'answers';
+      feed.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(feed.watch.state().stale).toBe(false);
+      expect(page.reload).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 3_000);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(page.reload).toHaveBeenCalledTimes(2);
+      expect(page.watch.state().out).toBe(1);
+
+      page.connection.observe(Promise.resolve(new Response('{}')));
+      await vi.advanceTimersByTimeAsync(NO_ANSWER_MS + TWO_MINUTES_MS);
+      expect(page.reload).toHaveBeenCalledTimes(2);
+      expect(page.watch.state()).toMatchObject({ out: 0, stale: true, unanswered: 0 });
+    });
+
+    it('follows a screen that starts two loads per reload with one reload and no second, while Soirely answers others during each', async () => {
+      const { page, feed } = await bothUnderTheBand(2);
+
+      page.soirely.now = 'silent';
+      page.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(3_000);
+      feed.soirely.now = 'answers';
+      feed.watch.askAgain();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(page.reload).toHaveBeenCalledTimes(1);
+      expect(page.watch.state().out).toBe(2);
+
+      for (let second = 0; second < 180; second += 1) {
+        if (page.watch.state().out > 0)
+          page.connection.observe(Promise.resolve(new Response('{}')));
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+
+      expect(page.reload).toHaveBeenCalledTimes(2);
+      expect(page.watch.state()).toMatchObject({ out: 0, stale: true, unanswered: 0 });
+    });
+  });
+
   describe('moving between Wi-Fi and mobile data (sc-27750)', () => {
     /** Loaded on Wi-Fi, then Soirely fell silent with no offline, and the band's own load has ended. */
     async function silentOnWifi() {

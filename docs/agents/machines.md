@@ -59,6 +59,7 @@ repository because it describes the machine, not the project. The repository shi
 | `claudeVersion`, `onVersionDrift`         | the pinned CLI version, and `"warn"` (default) or `"stop"` when it drifts. See [Guards](README.md#guards-and-alerts)                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `dailyBudgetUsd`                          | no new worker once today's spend reaches it. Unset until the owner picks one                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `minFreeGb`                               | no new worker under this much free disk; 15 by default                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ignoredClaudeDirs`                       | Claude config folders sq leaves alone, such as `["~/.claude-work"]`: no role runs under one, and `sq web` neither lists it nor reads its login or usage                                                                                                                                                                                                                                                                                                                                                              |
 | `sliceMemoryMax`                          | what every worker on the machine may use between them, the cap on systemd's `soirely.slice`; `16G` by default. Raise it before adding roles, since each worker's own `memoryMax` counts against it                                                                                                                                                                                                                                                                                                                   |
 | `emulatorHost`                            | per tester role: the computer its Android emulator runs on, `"me@laptop"` or `{"ssh": "me@192.168.1.9", "name": "my-laptop", "gpu": "host", "sdk": "%LOCALAPPDATA%\\Android\\Sdk"}`. Unset, the emulator starts on this machine as always. A malformed value refuses only that role. See [An emulator on another computer](#an-emulator-on-another-computer)                                                                                                                                                         |
 | `chromeProfiles`                          | the Chrome profile folder of an account whose Chrome profile is not signed in to Google with that address, for a login from `sq web`: `{"qa@example.com": "Profile 3"}`. See [Claude accounts](#claude-accounts)                                                                                                                                                                                                                                                                                                     |
@@ -436,6 +437,15 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   minutes after a restart gets that once more, with one more restart, before the item is
   filed. Only the build cache is lost; the folders set aside are small and stay until ops
   removes them.
+- **A Linux Desktop running with no VM** (unit active, socket silent, no `qemu-system-*`
+  process for the user) is restarted, not started: a start does nothing to an active unit. The
+  tick does this even while the item is open, at most 3 times per item and 15 minutes apart, and
+  the journal says `1 of 3`; after the third it says so once and restarts nothing until ops closes
+  the item (sc-139150). A Linux host whose cpu or io `some avg60` in `/proc/pressure` is 25.00 or
+  more holds two hung probes like a build does, for 20 minutes, and so does one whose one-minute
+  load is over its cores. Every Linux hung-probe line gives both pressure figures and the load
+  and cores the hold used, so the thresholds can be tuned; a held line names a build first,
+  then a loaded host, then a busy machine.
 - **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
   run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
   minute tick runs outside every session and does it instead; a run that finds Docker
@@ -552,6 +562,24 @@ hand, since a mistake there stops the machine.
   already running finishes its item on the values it started with.
 - Without the token, Settings shows the values and offers no Save or Undo. Each save and
   undo is kept in `runs/controls.jsonl` with each field's old and new value.
+
+**Queue, on each role, shows everything that waits for it**, in the order it is claimed,
+under what its workers hold now, read from the machine that counts the role. Settings and
+Queue each open over the page and close with Close, Esc or a click outside.
+
+- **An item is moved by dragging it or with its arrows.** What the owner places is claimed
+  first, in that order, and stays there through every sync; everything down to the moved
+  item is placed with it, since an item's place holds only while what stands above it does.
+  Work sq derives later joins behind what was placed, in sq's own order, whatever its
+  priority. **Back to sq's order** forgets every place.
+- **The order is one role's.** An item offered to several roles, as a story is to every
+  developer, keeps sq's place in the others' queues.
+- **Add to queue gives the role work in the owner's own words**, about a story sq has
+  synced or about none. It is a work item of kind `owner`, first in sq's order, that no sync
+  retires; the role is shown the words, with the story when one is named, and finishes it
+  with `done` like any other. **Remove** takes it back while it still waits.
+- Without the token the queue is shown and nothing in it can be changed. Each change is
+  kept in `runs/controls.jsonl`.
 
 ## An emulator on another computer
 

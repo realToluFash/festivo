@@ -192,7 +192,7 @@ function EventsOf({
   const [found, setFound] = useState<Found | null>(null);
   const [searchAttempt, setSearchAttempt] = useState(0);
   const [hosts, setHosts] = useState<readonly string[]>([]);
-  const { watch, refreshing } = useOffline({
+  const { watch, beside, refreshing } = useOffline({
     loaded: load.kind === 'loaded',
     reload: () => setRefresh((n) => n + 1),
     title,
@@ -242,7 +242,7 @@ function EventsOf({
   useEffect(() => {
     let current = true;
 
-    api.eventHosts(organisationId).then(
+    beside(api.eventHosts(organisationId)).then(
       (names) => current && setHosts(names),
       () => undefined,
     );
@@ -250,7 +250,7 @@ function EventsOf({
     return () => {
       current = false;
     };
-  }, [organisationId, refresh]);
+  }, [organisationId, refresh, beside]);
 
   useEffect(() => {
     if (searchKey == null) return;

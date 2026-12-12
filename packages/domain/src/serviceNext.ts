@@ -28,6 +28,10 @@ export interface NextItem {
   name: string | null;
   mark: ItemMark | null;
   toFollow: boolean;
+  /** Run out with nothing chosen instead for this guest yet (sc-59384). */
+  runOut: boolean;
+  /** The run-out item this one took the place of, once the floor lead chose. */
+  instead: string | null;
 }
 
 export interface NextStop {
@@ -60,6 +64,16 @@ export interface NextHeld {
   readyIn: number | null;
   anyReady: boolean;
   since: string;
+  /** The items run out with nothing chosen instead for them yet (sc-59384): held with no time. */
+  runOut: (string | null)[];
+}
+
+/** A replacement that landed on a plate on the tray in hand once it was started (sc-59384): `with` null is without. */
+export interface NextLanded {
+  plateId: string;
+  seat: number | string;
+  item: string | null;
+  with: string | null;
 }
 
 export interface NextView {
@@ -70,6 +84,7 @@ export interface NextView {
   requests: GuestRequestRead[];
   offer: NextOffer | null;
   waiting: NextHeld[];
+  landed: NextLanded[];
   platesPerTrip: number;
 }
 
@@ -185,6 +200,13 @@ function stopsOf(read: FloorRead, tray: ServiceTrayRead, plates: readonly NextPl
   );
   const nameOf = (plate: ServicePlateRead, key: string) =>
     plate.items.find((item) => item.key === key)?.name ?? null;
+  const runOut = (plate: ServicePlateRead, key: string) =>
+    plate.items.find((item) => item.key === key)?.state === 'runOut';
+  const instead = (one: NextPlate, key: string) => {
+    const was = one.guest.order?.replacements?.find((r) => r.with === key)?.item;
+
+    return was == null ? null : (items.get(`${one.plate.courseId}|${was}`)?.name ?? was);
+  };
 
   return stops.map((stop) => ({
     id: stop.id,
@@ -198,12 +220,21 @@ function stopsOf(read: FloorRead, tray: ServiceTrayRead, plates: readonly NextPl
           name: nameOf(one.plate, mark.item),
           mark: mark.mark,
           toFollow: false,
+          runOut: runOut(one.plate, mark.item),
+          instead: instead(one, mark.item),
         }));
       const following = (one.plate.toFollow ?? [])
         .filter(
           (key) => (items.get(`${one.plate.courseId}|${key}`)?.station?.id ?? pass) === stop.id,
         )
-        .map((key) => ({ key, name: nameOf(one.plate, key), mark: null, toFollow: true }));
+        .map((key) => ({
+          key,
+          name: nameOf(one.plate, key),
+          mark: null,
+          toFollow: true,
+          runOut: runOut(one.plate, key),
+          instead: instead(one, key),
+        }));
       const here = [...marked, ...following];
 
       return here.length === 0 ? [] : [{ plate: one, items: here }];
@@ -363,12 +394,39 @@ export function heldGuests(read: FloorRead, tables: readonly ServiceTableRead[])
                 readyIn: times.length === 0 ? null : Math.max(...times),
                 anyReady: order.holding.length < order.items.length,
                 since: order.steps?.at(-1)?.at ?? table.firedAt ?? '',
+                runOut: course.items
+                  .filter((item) => (order.waitingForChoice ?? []).includes(item.key))
+                  .map((item) => item.name),
               },
             ];
           }),
         ),
     )
     .sort((a, b) => a.since.localeCompare(b.since));
+}
+
+/** Each replacement chosen for a plate on the tray once the plate was being dished, in seat order (sc-59384). */
+export function landedOn(read: FloorRead, tray: NextTray | null): NextLanded[] {
+  if (tray == null) return [];
+
+  return tray.plates.flatMap((one) => {
+    const started = one.plate.steps?.find((step) => step.stage === 'dishing')?.at ?? null;
+    if (started == null) return [];
+    const course = read.courses.find((c) => c.course.id === one.plate.courseId);
+    const name = (key: string | null) =>
+      key == null ? null : (course?.items.find((item) => item.key === key)?.name ?? key);
+
+    return (one.guest.order?.replacements ?? [])
+      .filter(
+        (r) => r.at >= started && (r.with == null || one.plate.items.some((i) => i.key === r.with)),
+      )
+      .map((r) => ({
+        plateId: one.plate.id,
+        seat: one.guest.seat,
+        item: name(r.item),
+        with: r.withName ?? name(r.with),
+      }));
+  });
 }
 
 export function nextView(read: FloorRead, locale: string): NextView {
@@ -384,6 +442,7 @@ export function nextView(read: FloorRead, locale: string): NextView {
     requests: nextRequests(read),
     offer: tray == null ? nextOffer(read, locale, perTrip) : null,
     waiting: heldGuests(read, myTables(read, locale)),
+    landed: landedOn(read, tray),
     platesPerTrip: perTrip,
   };
 }

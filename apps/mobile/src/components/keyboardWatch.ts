@@ -14,12 +14,14 @@ import {
 import {
   ANDROID_RAISE_LOOK_MS,
   ANDROID_RAISE_LOOKS,
+  barOver,
   endRaiseWatch,
   holdKeysForAsk,
   keyboardInWindow,
   keyboardLift,
   keysDownThen,
   keysOnScreen,
+  keysOrBarTop,
   keysOver,
   SETTLED_MS,
 } from '../kit/keyboard.ts';
@@ -96,17 +98,25 @@ export function useKeysCover(
   {
     on = true,
     offset = 0,
+    bar = 0,
   }: {
     on?: boolean;
     /** Where the view starts on screen beyond what it measures: inside a sheet it measures from the sheet's own top. */
     offset?: number;
+    /** How far iOS's bar over a hardware keyboard reaches up the screen, as useBarOver hears it: covered while iOS reports the keys down or no higher than the bar, which holds through a refusal's blur only because useBarOver keeps the bar for BAR_GONE_MS while a field takes the focus again (sc-121298). */
+    bar?: number;
   } = {},
 ): { cover: number; room: number | null; measure: () => void } {
   const top = useRef<number | null>(null);
   const [cover, setCover] = useState(0);
   const [room, setRoom] = useState<number | null>(null);
   const measure = useCallback(() => {
-    const keys = top.current;
+    const keys = keysOrBarTop(
+      top.current,
+      bar,
+      Dimensions.get('screen').height,
+      typeof origin === 'number' ? origin : origin.current,
+    );
     if (keys == null) {
       setCover(0);
       setRoom(null);
@@ -116,7 +126,7 @@ export function useKeysCover(
       setCover(keysOver({ y: y + offset, height }, keys));
       setRoom(keys - y - offset);
     });
-  }, [ref, offset]);
+  }, [ref, offset, bar, origin]);
 
   useEffect(() => {
     if (!on) return undefined;
@@ -187,6 +197,63 @@ export function useOnScreenKeysUp(): boolean {
   }, []);
 
   return up;
+}
+
+let barNow = 0;
+let barHeard = false;
+let barGoing: ReturnType<typeof setTimeout> | undefined;
+const barHearers = new Set<(over: number) => void>();
+
+/** How long a bar heard going off the screen waits for a field to take focus again before it counts as gone. */
+export const BAR_GONE_MS = 250;
+
+function barIs(over: number): void {
+  clearTimeout(barGoing);
+  barNow = over;
+  barHearers.forEach((hear) => hear(barNow));
+}
+
+// Heard for the app's life, so a step that opens with the bar already up starts above it.
+function hearBar(): void {
+  if (barHeard || Platform.OS !== 'ios') return;
+  barHeard = true;
+  const barAt = (event: KeyboardEvent) => {
+    const screen = Dimensions.get('screen').height;
+    const over = barOver(event.endCoordinates, screen);
+    // A refused field is blurred and focused again at once, and iOS reports the blur's hide but no frame for the bar that stays.
+    if (over === 0 && barNow > 0 && !keysOnScreen(event.endCoordinates, screen)) {
+      clearTimeout(barGoing);
+      barGoing = setTimeout(() => {
+        if (TextInput.State.currentlyFocusedInput() == null) barIs(0);
+      }, BAR_GONE_MS);
+      return;
+    }
+    barIs(over);
+  };
+  (['keyboardWillShow', 'keyboardWillChangeFrame', 'keyboardWillHide'] as const).forEach((name) =>
+    Keyboard.addListener(name, barAt),
+  );
+}
+
+/** How far up from the screen's foot iOS's bar over a hardware keyboard reaches, 0 with no bar: read from every Will event's end frame, as the bar comes in a hide (sc-121298). */
+export function useBarOver(): number {
+  const [over, setOver] = useState(() => {
+    hearBar();
+
+    return barNow;
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    hearBar();
+    barHearers.add(setOver);
+
+    return () => {
+      barHearers.delete(setOver);
+    };
+  }, []);
+
+  return over;
 }
 
 export interface SettledLift {

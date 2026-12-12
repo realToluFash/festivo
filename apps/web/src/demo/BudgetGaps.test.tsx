@@ -674,7 +674,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
         return row;
       };
       expect(within(fee()).getByText('Planning fee')).toBeTruthy();
-      expect(within(fee()).getAllByText('£0.00').length).toBeGreaterThan(0);
+      expect(within(fee()).getAllByText('£0').length).toBeGreaterThan(0);
       expect(within(fee()).queryByText('Not priced')).toBeNull();
       expect(within(main()).queryByText(/[1-9]\d* costs? not priced yet/)).toBeNull();
       expect(within(main()).queryByRole('button', { name: 'Add a price' })).toBeNull();

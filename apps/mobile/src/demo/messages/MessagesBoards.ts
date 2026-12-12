@@ -1,10 +1,12 @@
 import { MESSAGES_STATES, type MessagesState } from './MessagesModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { BELL_BOARDS } from './BellStates.ts';
+import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
+  ...BEFORE_SENT_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   heldList: [
     'waiting for credits',
@@ -50,7 +52,55 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   noticeCost: ['the notice’s cost', 'Lucía Ortega, told by WhatsApp: 4 credits, 1,496 after'],
   noticeWaits: ['too few credits', '1 WhatsApp message will wait; tell them now by email'],
   noticeNotSent: ['a notice not sent', 'Held 48 hours: WhatsApp · Not sent: too late'],
-  to: ['writing to many · To', 'All guests, Coming, Hasn’t replied'],
+  to: [
+    'writing to many · To',
+    'Saved audiences A to Z, then All guests, Coming, Hasn’t replied, Choose guests, Guests who…',
+  ],
+  toNoSaved: ['To, no saved audiences', 'The list starts at All guests'],
+  toMenu: ['To, More actions', 'Rename and Delete… for Coming, with a mobile'],
+  toOffline: [
+    'To, offline',
+    'Offline · as of 09:40; the list as loaded; Counting needs a connection.',
+  ],
+  toNotLoaded: [
+    'To, offline, saved audiences not loaded',
+    'Your saved audiences did not load., with Try again; the quick picks as loaded',
+  ],
+  choose: ['Choose guests', 'Nobody chosen yet: 142 guests A to Z, focus on Find a guest'],
+  chooseFind: ['Choose guests, found', '“ade”: the guests whose name or address has it'],
+  chooseNoMatch: ['Choose guests, no match', '“Zainab”: No guests match, with Clear'],
+  chooseFlags: [
+    'Choose guests, flagged',
+    'Address is bouncing, Reported an earlier email as spam, No email address; still choosable',
+  ],
+  chooseNone: ['Choose guests, nobody chosen', 'Choose at least one guest. beside To, focus on To'],
+  chooseNoAddresses: [
+    'Choose guests, without guests.manage',
+    'Names only; Find a guest matches names only',
+  ],
+  chooseNotLoaded: [
+    'Choose guests, offline, not loaded',
+    'The guests did not load., with Try again; To keeps Coming',
+  ],
+  whoCount: ['Guests who…, counted', 'Is coming and Has a mobile number: 31 guests'],
+  whoCounting: ['Guests who…, counting', 'Counting… in place of the count, said politely'],
+  whoNobody: ['Guests who…, nobody', 'Family and Work: Nobody matches'],
+  whoDeleted: ['Guests who…, a deleted group', 'Is in group: Family (deleted) and why'],
+  whoDeletedSend: ['Guests who…, Send refused', 'Nobody matches, because Family was deleted.'],
+  whoNone: ['Guests who…, no condition', 'Save this audience refused: Add a condition first.'],
+  whoNoneSend: ['Guests who…, Send with none', 'Send refused: Add a condition first.'],
+  whoGroup: ['Guests who…, which group', 'Is in group: the groups A to Z, then No group'],
+  seeWho: ['Guests who…, See who', 'Family who haven’t replied: the six, with their ways'],
+  saveName: ['Save this audience', 'Name this audience: 0 of 60 characters and the hint'],
+  saveBlank: ['Save this audience, blank', 'Enter a name for this audience.'],
+  saveLong: ['Save this audience, too long', '61 of 60 characters: refused'],
+  saveTaken: ['Save this audience, taken', '“élodie’s friends” against Elodie’s friends'],
+  saveFull: ['Save this audience, twenty already', 'This event has 20 saved audiences…'],
+  saved: ['saved', 'Saved as Reminder: Family, no reply. picked, in its place'],
+  rename: ['Rename', 'Rename “Elodie’s friends”, the same field'],
+  renamed: ['renamed', 'Renamed to Élodie’s friends.'],
+  deleteAsk: ['Delete…', 'Delete the saved audience Coming, with a mobile? Keep it focused'],
+  deleted: ['deleted', 'The message keeps its conditions under Guests who…'],
   write: ['writing to many', 'To, Let them know by, the subject and the words'],
   preview: ['the preview', 'Kwame Mensah’s page, and what Soirely sends'],
   check: ['the check', 'Sending to 96 people cannot be undone'],
@@ -80,6 +130,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   invited: ['invitations sent', 'Soirely’s invitation; 140 now Invited'],
   scheduled: ['scheduled', 'On the day: where to find us, dashed until it goes'],
   bell: ['the bell', 'The batched replies item, and the push'],
+  invitedNote: [
+    'invitations sent, with a note',
+    'Sent from the web’s composer: A note from the hosts, under Soirely’s card',
+  ],
+  invitedPlain: [
+    'invitations sent, no words to fill in',
+    'The card reads Invitation alone, with no lines',
+  ],
+  invitedLoading: [
+    'invitations sent, the card loading',
+    'Soirely’s card keeps its mail mark and its place, quiet bars and no text',
+  ],
   invitedReached: ['who it reached, an invitation', 'Reached 140 of 142; the two not reached'],
   sentReached: ['who it reached, just sent', 'Reached 38 of 96 so far, filling in'],
   notMatched: ['a sender not matched', 'm.dubois@orange.fr, and Choose the guest'],
@@ -375,7 +437,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   reachedSmsFailed: [
     'who it reached, texts that failed',
-    'Six reached by email whose text failed, each with its reason',
+    'Seven reached by email whose text failed, each with its reason, one to a country with no SMS price',
   ],
   sendNowQuiet: [
     'send now at 09:41: texts wait',

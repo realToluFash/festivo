@@ -382,6 +382,27 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
     expect(plan.said.here).toBe(said);
   });
 
+  it('forgets every choice when the line drops, so one cleared meanwhile is not ringed after reconnecting (sc-140932)', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([
+      subscription('u_kemi', 'Kemi Adeyemi'),
+      subscription('u_priya', 'Priya Shah'),
+    ]);
+    plan.controller.heard({ userId: 'u_kemi', chosen: TABLE, since: answered(1) });
+    plan.controller.heard({ userId: 'u_priya', chosen: TABLE, since: answered(2) });
+
+    plan.controller.lost();
+    await plan.open([
+      subscription('u_kemi', 'Kemi Adeyemi'),
+      subscription('u_priya', 'Priya Shah'),
+    ]);
+    expect(ringsOf(plan.state(), ME)).toEqual({});
+
+    plan.controller.heard({ userId: 'u_priya', chosen: TABLE, since: answered(2) });
+    expect(ringsOf(plan.state(), ME)['t1']?.map((one) => one.name)).toEqual(['Priya Shah']);
+  });
+
   it('is lost when the list fails, and asks again every 5 seconds while the line stays open', async () => {
     const plan = wired();
     plan.controller.start();

@@ -54,8 +54,13 @@ describe("the phone's Staff area (sc-138190)", () => {
   });
 
   it('stacks Save changes over Cancel in Edit the rules, the box scrolling inside itself past ten lines', () => {
-    expect(panel).toContain('const Box = phone ? NoteBox : BoxField;');
+    expect(panel).toMatch(/const box = phone \? \(\s*<NoteBox/);
     expect(panel).toMatch(/<SheetActions>\s*\{confirm\}\s*\{cancel\}\s*<\/SheetActions>/);
+  });
+
+  it('keeps the rules box to half the sheet the keys leave, so the count and Save changes scroll up under it with the keys up', () => {
+    expect(panel).toContain('const room = sheetRoomAboveKeys(useKeyboardTopAhead(), insets.top);');
+    expect(panel).toContain('tallest={noteBoxTallest(room)}');
   });
 
   it('stacks the check before sending, confirm on top, its whole content scrolling', () => {

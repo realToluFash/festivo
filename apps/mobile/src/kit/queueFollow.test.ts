@@ -1,4 +1,10 @@
-import type { FloorRead, NextOffer, SectionQueueRead, ServiceTableRead } from '@soirely/domain';
+import {
+  type FloorRead,
+  type NextOffer,
+  type SectionQueueRead,
+  type ServiceTableRead,
+  withSectionQueue,
+} from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { QUEUE_UNHEARD, hearQueue, queueFollower, toastFor } from './queueFollow.ts';
@@ -57,5 +63,23 @@ describe("the waiter's Next is told of a lead's change (sc-36033)", () => {
     store.hear('e1', read(byIfeoma, ['Table 5', 'Table 2']), next('Table 5'));
 
     expect(store.get('e1').told).toBeNull();
+  });
+
+  it('tells on the queue event itself, and not again when the Floor read after it brings the same change', () => {
+    const store = queueFollower();
+    const before = read(null);
+    store.hear('e1', before, next('Table 2'));
+    const event = {
+      ...before.queues![0]!,
+      places: ['Table 5', 'Table 2'],
+      version: 2,
+      changed: byIfeoma,
+    };
+    store.hear('e1', withSectionQueue(before, event), next('Table 5'));
+
+    expect(store.get('e1').told).toMatchObject({ by: 'Ifeoma Nduka', n: 1 });
+
+    store.hear('e1', { ...before, queues: [event] }, next('Table 5'));
+    expect(store.get('e1').told?.n).toBe(1);
   });
 });

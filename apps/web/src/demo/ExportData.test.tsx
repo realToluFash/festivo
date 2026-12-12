@@ -76,7 +76,7 @@ describe('Data and control › Export all data (sc-612)', () => {
 
     expect(screen.getByText('Your export was downloaded')).toBeDefined();
     expect(
-      screen.getByText('Downloaded Monday, Oct 19 at 10:05 WAT. Its link is used up.'),
+      screen.getByText('Downloaded Monday, Oct 19 at 10:05 GMT+1. Its link is used up.'),
     ).toBeDefined();
   });
 
@@ -88,7 +88,7 @@ describe('Data and control › Export all data (sc-612)', () => {
     ['ex_used_link', 'This download has been used. It downloads nothing now.'],
     [
       'ex_limited',
-      'The next export can start on Tuesday, Oct 20 at 09:30 WAT. Nothing was started.',
+      'The next export can start on Tuesday, Oct 20 at 09:30 GMT+1. Nothing was started.',
     ],
   ])('opens %s with its words', async (state, words) => {
     await exporting(`?state=${state}`);

@@ -342,6 +342,16 @@ export const ENTRIES: readonly Entry[] = [
     address: ADDRESS,
   },
   {
+    id: 'assistantOn',
+    at: '2026-10-16T12:30:18+01:00',
+    what: 'Turned the assistant on',
+    who: FOLAKE,
+    type: 'Organisation',
+    action: 'organisation.assistant_changed',
+    reference: '6f1c8a3e-4b27-4d95-8e0a-b3d7c2f91e64',
+    changes: 'Assistant: Off → On',
+  },
+  {
     id: 'held',
     at: '2026-10-16T11:05:40+01:00',
     what: 'Held back Tola & Seun’s wedding from deleting guest data',

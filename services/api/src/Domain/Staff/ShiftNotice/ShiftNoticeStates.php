@@ -150,7 +150,7 @@ final readonly class ShiftNoticeStates
         if (null !== $held) {
             $at = self::instant($held['at']);
 
-            return ['state' => 'quiet', 'goesAt' => $at->setTimezone(SmsRecipientZoneResolver::resolve($held['address'], $zone, $at)[0])->format(\DATE_ATOM)];
+            return ['state' => 'quiet', 'goesAt' => $at->setTimezone(SmsRecipientZoneResolver::releasedIn($held['address'], $zone, $at))->format(\DATE_ATOM)];
         }
 
         $changed = [] !== $this->toldShifts->changesOf($entry, $shifts);

@@ -1,4 +1,4 @@
-import type { RoomAlertRead } from './serviceFloor.ts';
+import type { RoomAlertRead, ServiceFlags } from './serviceFloor.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type { ItemState, PlateStage } from './serviceStages.ts';
 
@@ -19,6 +19,8 @@ export interface GoingCounts {
   served: number;
   onTray: number;
   kitchen: number;
+  /** Guests waiting for a choice on an item run out (sc-59384). */
+  choice: number;
   toServe: number;
   notHere: number;
 }
@@ -72,15 +74,58 @@ export interface GoingItem {
   waiting: number;
   /** Minutes since it was marked Preparing, while it is Held up. */
   heldUp: number | null;
+  /** An earlier course's item run out, listed after its station's items of this course (sc-59384); null for this course's. */
+  course: { id: string; name: string } | null;
+  runOut: { at: string; by: { id: string; name: string } | null } | null;
 }
 
-export type AlertButton = 'goToTable' | 'giveTo' | 'team';
+/** The choice panel for an item run out (sc-59384). */
+export interface RunOutPanelRead {
+  item: {
+    key: string;
+    name: string | null;
+    course: { id: string; name: string };
+    station: { id: string; name: string } | null;
+  };
+  runOut: { at: string; by: { id: string; name: string } | null };
+  standing: { with: string | null; at: string; by: { id: string; name: string } | null } | null;
+  /** The course's other items not run out, in the menu's order, each with the guests a bulk choice would change now. */
+  choices: { key: string; name: string | null; covers: number }[];
+  without: { covers: number };
+  /** Flagged guests first, then by table and seat. */
+  waiting: RunOutGuest[];
+  changed: (RunOutGuest & {
+    with: string | null;
+    withName: string | null;
+    bulk: boolean;
+    at: string;
+    by: { id: string; name: string } | null;
+    /** While every plate the choice changed is still at To serve. */
+    canChoose: boolean;
+  })[];
+}
+
+export interface RunOutGuest {
+  guestId: string;
+  name: string;
+  table: { key: string; name: string | null } | null;
+  seat: string | null;
+  flags: ServiceFlags;
+  has: string[];
+  refused: Record<string, { why: 'allergen'; flag: string } | { why: 'notStated' }>;
+  /** Whether Serve without would empty their order, so it is theirs alone to choose. */
+  emptied?: boolean;
+}
+
+export type AlertButton = 'goToTable' | 'giveTo' | 'team' | 'choose';
 
 /** The alert's one button; the three Team ones show none until Team lands (sc-36034). */
 export function alertButton(alert: RoomAlertRead, teamLanded = false): AlertButton | null {
   switch (alert.kind) {
     case 'paused':
       return 'giveTo';
+    case 'runOut':
+      return 'choose';
     case 'nobody':
     case 'heldUp':
     case 'stationNobody':

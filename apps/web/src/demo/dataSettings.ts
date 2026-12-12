@@ -80,12 +80,11 @@ export function eventsInRun(
     .sort((one, other) => one.endedAt.localeCompare(other.endedAt));
 }
 
-/** The reader's own zone by sc-868's rule, or labelled UTC for an account with none. */
+/** The reader's own zone by sc-868's rule, named as CLDR names it (sc-138899), or labelled UTC for an account with none. */
 export type ReaderZone = 'Africa/Lagos' | 'Europe/London' | null;
 
 export function zoneWord(at: string, zone: ReaderZone): string {
   if (zone == null) return 'UTC';
-  if (zone === 'Africa/Lagos') return 'WAT';
 
   return (
     new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'short' })
@@ -94,11 +93,12 @@ export function zoneWord(at: string, zone: ReaderZone): string {
   );
 }
 
-function dayWords(at: string, zone: ReaderZone, locale: string): string {
+function dayWords(at: string, zone: ReaderZone, locale: string, year = false): string {
   return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
+    ...(year ? { year: 'numeric' } : {}),
     timeZone: zone ?? 'UTC',
   }).format(new Date(at));
 }
@@ -108,7 +108,7 @@ export function instantWords(at: string, zone: ReaderZone, locale: string): stri
 }
 
 export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): string {
-  return `Ended ${dayWords(event.endedAt, zone, locale)}`;
+  return `Ended ${dayWords(event.endedAt, zone, locale, true)}`;
 }
 
 export function nextRunLine(runAt: string, zone: ReaderZone, locale: string): string {

@@ -24,7 +24,7 @@ describe('pageTakesBack', () => {
 });
 
 describe('headerDrawsBack', () => {
-  const back = { label: 'Back' };
+  const back: { label: string; overTop?: boolean } = { label: 'Back' };
 
   it('draws the back in the header on a phone, and on an upright tablet whose body has none', () => {
     expect(headerDrawsBack('phone', back, false)).toBe(back);
@@ -38,6 +38,14 @@ describe('headerDrawsBack', () => {
 
   it('never draws it on a tablet on its side', () => {
     expect(headerDrawsBack('tabletLandscape', back, false)).toBeUndefined();
+  });
+
+  it("draws an enquiry's back over its top on every layout, the tablet on its side included", () => {
+    const overTop = { label: 'Enquiries', overTop: true };
+
+    expect(headerDrawsBack('tabletLandscape', overTop, false)).toBe(overTop);
+    expect(headerDrawsBack('tabletPortrait', overTop, false)).toBe(overTop);
+    expect(headerDrawsBack('phone', overTop, false)).toBe(overTop);
   });
 });
 

@@ -105,12 +105,15 @@ final readonly class ScheduledGuestMessages
         });
     }
 
-    /** @param list<GuestChannel> $dropped a Send without on its check (sc-114844): left out when it goes, and put back if the ten seconds are cancelled */
-    public function sendNow(Event $event, GuestMessage $message, array $dropped = []): DateTimeImmutable
+    /**
+     * @param list<GuestChannel> $dropped   a Send without on its check (sc-114844): left out when it goes, and put back if the ten seconds are cancelled
+     * @param ?DateTimeImmutable $pressedAt when Send now was pressed, on Soirely's clock as the host's page reads it (sc-134137)
+     */
+    public function sendNow(Event $event, GuestMessage $message, array $dropped = [], ?DateTimeImmutable $pressedAt = null): DateTimeImmutable
     {
-        return $this->connection->transactional(function () use ($event, $message, $dropped): DateTimeImmutable {
+        return $this->connection->transactional(function () use ($event, $message, $dropped, $pressedAt): DateTimeImmutable {
             $due = $this->waiting($event, $message);
-            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN_UNSHOWN));
+            $at = GuestMessageSender::unshownUntil($this->clock->now(), $pressedAt);
             $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped WHERE id = :id', [
                 'dropped' => Json\encode(Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)),
                 'id' => $message->getId()->toRfc4122(),

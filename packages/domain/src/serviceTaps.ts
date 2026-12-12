@@ -29,6 +29,9 @@ export const CONNECTION_TAPS = [
   'queueChange',
   'teamMove',
   'requestAction',
+  'runOut',
+  'markAvailable',
+  'replace',
 ] as const;
 
 export type ConnectionTap = (typeof CONNECTION_TAPS)[number];
@@ -47,6 +50,9 @@ function needsConnection(kind: ServiceTapKind): kind is ConnectionTap {
 export const NEEDS_CONNECTION_KEYS: Partial<Record<ConnectionTap, string>> = {
   startTray: 'service.needsConnection.startTray',
   flaggedTick: 'service.needsConnection.flaggedTick',
+  runOut: 'service.needsConnection.runOut',
+  markAvailable: 'service.needsConnection.markAvailable',
+  replace: 'service.needsConnection.replace',
 };
 
 /** What a tap does now: sent, kept to send later, or refused while the device is No connection, with the key its story shows (null where that story has none yet). */

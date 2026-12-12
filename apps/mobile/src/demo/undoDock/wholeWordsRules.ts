@@ -1,6 +1,9 @@
+import type { PlatformOSType } from 'react-native';
+
 import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
-import { capInDisc, fitWidest, titleSize } from '../../layout/textSize.ts';
+import { flagRoom as sheetFlagRoom } from '../../layout/sheetFlag.ts';
+import { capInDisc, fitWidest, titleSize, wholePixelRoom } from '../../layout/textSize.ts';
 import type { TabLanguage } from './undoDockRules.ts';
 
 export const TITLE_SIZE = 30;
@@ -73,11 +76,11 @@ export function flagIn(flag: string, language: TabLanguage): string {
   return FLAGS_FR.get(flag) ?? flag;
 }
 
-/** A flag line's mark and its gap keep main's 13 and 6 at every size; the flag's words have the line less both (sc-142320). */
-export const FLAG_MARK = 13;
-export const FLAG_GAP = 6;
 export const FLAG_SIZE = 14;
 
-export function flagRoom(line: number): number {
-  return Math.max(0, line - FLAG_MARK - FLAG_GAP);
+/** The product's room on iOS. On Android the product leaves the cut to `useWholeWords`, which the demo's words do not go through, so the demo cuts the same slot to whole pixels itself (sc-146172). */
+export function flagRoom(line: number, os: PlatformOSType, pixelRatio: number): number {
+  const room = sheetFlagRoom(line, os, pixelRatio);
+
+  return os === 'android' ? wholePixelRoom(room, pixelRatio) : room;
 }

@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print;
 
 use App\Domain\Seating\Numbers\SeatingNumbers;
+use App\Domain\Seating\Print\Model\Masthead;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
 use App\Enum\Paper;
 use App\Locale\SupportedLocales;
+use App\Pdf\Deadline;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingTableRepository;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
+use Psl\Dict;
 use Psl\Html;
 use Psl\Iter;
 use Psl\Math;
@@ -33,6 +37,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final readonly class SeatingPaper
 {
+    /** The head and foot are set unkerned and without ligatures, as InstrumentSans adds up advances: kerned, "As of …" and the event line set narrower than measured, and a head counted a line too many left a later page's first block a line low (sc-137985). */
     private const string LISTS_STYLE = <<<'CSS'
         @page { size: %s; margin: %s 36pt %s;
             @top-center { content: element(head); width: 100%%; vertical-align: top; padding-top: 30pt; }
@@ -47,6 +52,7 @@ final readonly class SeatingPaper
         h1 { font-size: 20pt; line-height: 1.2; margin: 0; }
         .head p { margin: 0; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
         .head .as-of { white-space: nowrap; }
+        .head p, .running-foot { font-kerning: none; font-variant-ligatures: none; }
         .running-foot { position: running(foot); color: #333; line-height: 1.3; }
         .running-foot p { margin: 0 0 8pt; }
         .foot { display: flex; gap: 12pt; }
@@ -76,7 +82,7 @@ final readonly class SeatingPaper
         .head.over { position: absolute; top: 0; left: 0; right: 0; }
         .head.room { visibility: hidden; }
         .head .as-of strong { display: block; font-weight: 700; }
-        table.who { table-layout: fixed; line-height: 1.5; }
+        table.who { table-layout: fixed; line-height: 1.5; border-collapse: separate; border-spacing: 0; }
         .who th, .who td { padding: 1pt 8pt 1pt 0; border-bottom: 0.5pt solid #808080; font-weight: 500; overflow-wrap: anywhere; }
         .who tr { break-inside: avoid; }
         .who thead th { padding-bottom: 4pt; border-bottom: 1pt solid #000; font-weight: 700; }
@@ -95,6 +101,9 @@ final readonly class SeatingPaper
         .face { position: absolute; left: 0; right: 0; height: 50%%; box-sizing: border-box; padding: 0 10mm; text-align: center; display: flex; align-items: center; justify-content: center; }
         .face h1 { font-size: 99pt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
         .face h1.long { font-size: 72pt; }
+        .face h1.pt64 { font-size: 64pt; }
+        .face h1.pt56 { font-size: 56pt; }
+        .face h1.pt48 { font-size: 48pt; }
         .face.top { top: 0; transform: rotate(180deg); }
         .face.bottom { bottom: 0; }
         .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #808080; }
@@ -113,14 +122,32 @@ final readonly class SeatingPaper
 
     private const float HEAD_LINE_PT = 16.8;
 
-    /** The foot sits in a 70 pt bottom margin, and each line its file name takes beyond the first raises it by a 12 pt line on 1.3. */
+    /** The foot sits in a 70 pt bottom margin, 20 pt above the paper's edge, under Table lists' note, as many 12 pt lines on 1.3 as it takes across the page, and its 8 pt; each line its file name takes beyond the ones that fit there raises it by a 12 pt line on 1.3. Table lists fits one in English and none where its note takes two lines, Who sits where three, so a foot that fit before keeps the page as it was (sc-137985). */
     private const float FOOT_BOTTOM_PT = 70.0;
+
+    private const float FOOT_PADDING_PT = 20.0;
+
+    private const float NOTE_GAP_PT = 8.0;
 
     private const float FOOT_LINE_PT = 15.6;
 
     private const int SIDES_PT = 72;
 
     private const int GAP_PT = 12;
+
+    /** A table card's name prints at 99 pt up to 14 characters and 72 pt past them; one that cannot print whole on its half there takes the largest of the smaller sizes it fits, and 48 pt fits every name a table may have (sc-134110). */
+    private const array CARD_NAME_PT = [99 => '', 72 => 'long', 64 => 'pt64', 56 => 'pt56', 48 => 'pt48'];
+
+    private const float CARD_SIDE_PT = 10 / self::PT_MM;
+
+    private const float CARD_LINE_EM = 1.1;
+
+    /** A line holding an East Asian letter is set taller than 1.1, as its Noto Sans CJK face asks: 423 pt for five lines at 72 pt, measured in the render service on 7 Dec 2026. */
+    private const float CARD_EAST_ASIAN_LINE_EM = 423 / 5 / 72;
+
+    private const float CARD_MADE_BOTTOM_PT = 16.0;
+
+    private const float CARD_FOLD_WORD_PT = 18.0;
 
     public function __construct(
         private SeatingPlanRepository $planRepository,
@@ -158,14 +185,14 @@ final readonly class SeatingPaper
         return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.png';
     }
 
-    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf'): string
+    public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf', ?Deadline $deadline = null): string
     {
         $title = $this->word($document->value, $locale);
         $made = $this->word('as_of', $locale, ['at' => $this->asOf($event->getTimeZone(), $locale)]);
         $file = $this->fileName($event, $document, $locale, $extension);
 
         if (PrintDocument::FloorPlan === $document) {
-            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null);
+            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, fn (): array => $this->widest($event, $document, $extension), 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null, $deadline);
         }
 
         if (PrintDocument::WhoSitsWhere === $document) {
@@ -178,7 +205,7 @@ final readonly class SeatingPaper
             $tables = Vec\values(Vec\filter($places, static fn (array $place): bool => 'table' === $place['kind']));
 
             if ([] !== $tables) {
-                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight()), $this->cards($tables, $file . ' · ' . $made, $locale));
+                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight()), $this->cards($tables, $file . ' · ' . $made, $paper, $locale));
             }
         }
 
@@ -192,7 +219,7 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            $this->listsStyle($paper, $locale, $file, $this->headTop($paper, $this->headLine($event, $locale), $made)),
+            $this->listsStyle($paper, $locale, $file, $this->headTop($paper, $this->headLine($event, $locale), $made), $this->word('chairs_numbered', $locale), InstrumentSans::regular(...)),
             $this->head($event, 'again', $title, $made, $locale) . $this->foot($document, $file, $locale) . $this->head($event, 'first', $title, $made, $locale) . $body,
         );
     }
@@ -211,25 +238,30 @@ final readonly class SeatingPaper
             $event,
             $title,
             $locale,
-            $this->listsStyle($paper, $locale, $file, self::HEAD_TOP_PT) . self::WHO_STYLE,
+            $this->listsStyle($paper, $locale, $file, self::HEAD_TOP_PT, '', InstrumentSans::medium(...)) . self::WHO_STYLE,
             $this->foot(PrintDocument::WhoSitsWhere, $file, $locale) . $body,
         );
     }
 
-    private function listsStyle(Paper $paper, string $locale, string $file, float $headTop): string
+    /** @param Closure(string, float): float $face how wide the paper's weight sets a run: Table lists at 400, Who sits where at 500 */
+    private function listsStyle(Paper $paper, string $locale, string $file, float $headTop, string $note, Closure $face): string
     {
+        $width = static fn (string $run): float => $face($run, 12);
+        $noteHeight = '' === $note ? 0.0 : self::FOOT_LINE_PT * LineBreaks::count($note, self::across($paper), $width) + self::NOTE_GAP_PT;
         $page = $this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]);
-        $beside = self::across($paper) - InstrumentSans::medium(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
-        $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * (LineBreaks::count($file, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12)) - 1);
+        $beside = self::across($paper) - $face(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
+        $lines = LineBreaks::count($file, $beside, $width);
+        $fit = Math\floor((self::FOOT_BOTTOM_PT - self::FOOT_PADDING_PT - $noteHeight) / self::FOOT_LINE_PT);
+        $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * Math\maxva(0.0, $lines - $fit);
 
         return Str\format(self::LISTS_STYLE, $paper->pageSize(), self::pt($headTop), self::pt($foot), self::cssString($page));
     }
 
-    /** The top margin of Table lists' later pages: the head's event line as many lines as it takes beside "As of …" (sc-137985). */
+    /** The top margin of Table lists' later pages: the head's event line, set at 400 as "As of …" is, as many lines as it takes beside it (sc-137985). */
     private function headTop(Paper $paper, string $line, string $made): float
     {
-        $beside = self::across($paper) - InstrumentSans::medium($made, 12) - self::GAP_PT;
-        $lines = LineBreaks::count($line, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12));
+        $beside = self::across($paper) - InstrumentSans::regular($made, 12) - self::GAP_PT;
+        $lines = LineBreaks::count($line, $beside, static fn (string $run): float => InstrumentSans::regular($run, 12));
 
         return Math\maxva(self::HEAD_TOP_PT, self::HEAD_FIXED_PT + self::HEAD_LINE_PT * $lines);
     }
@@ -374,16 +406,18 @@ final readonly class SeatingPaper
     }
 
     /** @param list<Place> $tables */
-    private function cards(array $tables, string $foot, string $locale): string
+    private function cards(array $tables, string $foot, Paper $paper, string $locale): string
     {
         $pages = Iter\count($tables);
+        $room = self::cardNameRoom($paper, $foot, $this->word('page', $locale, ['n' => $pages, 'm' => $pages]));
 
-        return Str\join(Vec\map_with_key($tables, fn (int $index, array $table): string => $this->card($table['name'], $foot, $this->word('page', $locale, ['n' => $index + 1, 'm' => $pages]), $locale)), '');
+        return Str\join(Vec\map_with_key($tables, fn (int $index, array $table): string => $this->card($table['name'], self::cardNamePt($table['name'], $paper, $room), $foot, $this->word('page', $locale, ['n' => $index + 1, 'm' => $pages]), $locale)), '');
     }
 
-    private function card(string $table, string $foot, string $page, string $locale): string
+    private function card(string $table, int $size, string $foot, string $page, string $locale): string
     {
-        $name = '<h1' . (Str\length($table) > 14 ? ' class="long"' : '') . '>' . InstrumentSans::html($table) . '</h1>';
+        $class = self::CARD_NAME_PT[$size] ?? '';
+        $name = '<h1' . ('' === $class ? '' : ' class="' . $class . '"') . '>' . InstrumentSans::html($table) . '</h1>';
 
         return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span class="number">' . InstrumentSans::html($page) . '</span></p></section>';
     }
@@ -412,13 +446,92 @@ final readonly class SeatingPaper
     /** The date in the reader's locale and the time on the 24-hour clock, in the event's time zone. */
     private function asOf(string $zone, string $locale): string
     {
-        $dates = SupportedLocales::dates($locale);
-        $now = DateTimeImmutable::createFromInterface($this->clock->now());
-        $timeZone = new DateTimeZone($zone);
-        $day = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timeZone, null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM');
-        $time = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timeZone, null, 'HH:mm');
+        return self::dayAndTime(DateTimeImmutable::createFromInterface($this->clock->now()), new DateTimeZone($zone), $locale);
+    }
 
-        return ($day?->format($now) ?: $now->setTimezone($timeZone)->format('l j F')) . ', ' . ($time?->format($now) ?: $now->setTimezone($timeZone)->format('H:i'));
+    /**
+     * sc-144352: each language's head and foot with the as-of line at its longest, which a Floor plan in parts reserves, so it is cut the same in every language and on every day.
+     *
+     * @return array<string, Masthead>
+     */
+    private function widest(Event $event, PrintDocument $document, string $extension): array
+    {
+        return Dict\from_keys(SupportedLocales::ALL, fn (string $language): Masthead => new Masthead(
+            $this->word($document->value, $language),
+            $this->headLine($event, $language),
+            $this->word('as_of', $language, ['at' => self::longestAsOf($language)]),
+            $this->fileName($event, $document, $language, $extension),
+        ));
+    }
+
+    /** The widest date and time a language's as-of line can show: 28 years from 2028 give every date on every weekday, and neither depends on the event. */
+    private static function longestAsOf(string $language): string
+    {
+        static $longest = [];
+
+        return $longest[$language] ??= (static function () use ($language): string {
+            $days = Dict\from_entries(Vec\map(Vec\range(0, 28 * 365 + 6), static function (int $n): array {
+                $day = new DateTimeImmutable('2028-01-01 00:00:00 UTC')->modify('+' . $n . ' days');
+
+                return [$day->format('N-m-d'), $day];
+            }));
+            $times = Vec\map(Vec\range(0, 24 * 60 - 1), static fn (int $minute): string => Str\format('%02d:%02d', Math\div($minute, 60), $minute % 60));
+
+            return self::widestOf(Vec\map(Vec\values($days), self::asOfDay(new DateTimeZone('UTC'), $language))) . ', ' . self::widestOf($times);
+        })();
+    }
+
+    /** @param list<string> $texts */
+    private static function widestOf(array $texts): string
+    {
+        $widths = Dict\from_keys(Vec\unique($texts), static fn (string $text): float => InstrumentSans::medium($text, 12));
+
+        return Iter\reduce_with_keys($widths, static fn (string $wide, string $text, float $width): string => $width > $widths[$wide] ? $text : $wide, Iter\first_key($widths) ?? '');
+    }
+
+    private static function dayAndTime(DateTimeImmutable $at, DateTimeZone $zone, string $locale): string
+    {
+        $time = IntlDateFormatter::create(SupportedLocales::dates($locale), IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, 'HH:mm');
+
+        return self::asOfDay($zone, $locale)($at) . ', ' . ($time?->format($at) ?: $at->setTimezone($zone)->format('H:i'));
+    }
+
+    /** @return Closure(DateTimeImmutable): string the as-of line's date: the weekday, the day and the month in full */
+    private static function asOfDay(DateTimeZone $zone, string $locale): Closure
+    {
+        $dates = SupportedLocales::dates($locale);
+        $day = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, new IntlDatePatternGenerator($dates)->getBestPattern('EEEEMMMMd') ?: 'EEEE d MMMM');
+
+        return static fn (DateTimeImmutable $at): string => $day?->format($at) ?: $at->setTimezone($zone)->format('l j F');
+    }
+
+    /** The height each half of the paper leaves a card's name, centred in it, as the design measures it rather than the card a millimetre shorter: clear of the made line, in as many 12 pt lines as it takes beside "Page n of m", at the foot of the bottom half, and so by as much at the fold, which also clears **Fold**. */
+    private static function cardNameRoom(Paper $paper, string $foot, string $page): float
+    {
+        $width = static fn (string $run): float => InstrumentSans::regular($run, 12);
+        $lines = LineBreaks::count($foot, self::across($paper) - $width($page) - self::GAP_PT, $width);
+        $end = Math\maxva(self::CARD_FOLD_WORD_PT, self::CARD_MADE_BOTTOM_PT + self::FOOT_LINE_PT * $lines);
+
+        return $paper->millimetres()[1] / self::PT_MM / 2 - 2 * $end;
+    }
+
+    /** The first of the name's sizes at which its letters, from the top of the first line to the foot of the last, fit the room. */
+    private static function cardNamePt(string $name, Paper $paper, float $room): int
+    {
+        $across = $paper->millimetres()[0] / self::PT_MM - 2 * self::CARD_SIDE_PT;
+        $line = LineBreaks::eastAsian($name) ? self::CARD_EAST_ASIAN_LINE_EM : self::CARD_LINE_EM;
+        $sizes = Vec\keys(self::CARD_NAME_PT);
+        $sizes = Str\length($name) > 14 ? Vec\drop($sizes, 1) : $sizes;
+
+        foreach ($sizes as $size) {
+            $lines = LineBreaks::count($name, $across, static fn (string $run): float => InstrumentSans::width($run, $size) * PlanKey::BOLD);
+
+            if ((($lines - 1) * $line + 1) * $size <= $room) {
+                return $size;
+            }
+        }
+
+        return Iter\last_key(self::CARD_NAME_PT);
     }
 
     private static function across(Paper $paper): float

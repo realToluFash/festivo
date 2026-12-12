@@ -19,7 +19,7 @@ import {
   stillToFire,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -156,9 +156,10 @@ export function ServiceTab({
   );
 }
 
-export function BackLink({ back }: { back: BackTo }) {
+export function BackLink({ back, ref }: { back: BackTo; ref?: Ref<ViewInstance> | undefined }) {
   return (
     <Pressable
+      ref={ref}
       onPress={back.onBack}
       accessibilityRole="button"
       accessibilityLabel={back.label}
@@ -220,9 +221,11 @@ function Room({
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const fireRef = useRef<ViewInstance | null>(null);
+  const backRef = useRef<ViewInstance | null>(null);
   const nextRef = useRef<ViewInstance | null>(null);
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
+  const thresholdsRef = useRef<ViewInstance | null>(null);
   const titleRef = useRef<ViewInstance | null>(null);
   const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
@@ -372,7 +375,7 @@ function Room({
 
   const top = (
     <>
-      <BackLink back={back} />
+      <BackLink back={back} ref={backRef} />
       <View style={styles.header}>
         <BodyTitle ref={titleRef} size={wide ? 28 : 30} accessibilityRole="header">
           {t('service.run.title')}
@@ -393,6 +396,7 @@ function Room({
           nextRef={nextRef}
           endRef={endRef}
           startRef={startRef}
+          thresholdsRef={thresholdsRef}
           wide={wide}
           onThresholds={() => setThresholdsOpen((open) => !open)}
           onStart={() => {
@@ -513,6 +517,7 @@ function Room({
           phase={room.phase}
           shape={shape}
           top={top}
+          topRefs={[backRef, startRef, fireRef, nextRef, endRef, thresholdsRef]}
           contentStyle={contentStyle}
           onTeam={onTeam}
         />
@@ -522,7 +527,7 @@ function Room({
           {manage && room.phase === 'on' && (
             <ServiceGoing
               eventId={eventId}
-              online={online}
+              freshness={freshness}
               wide={false}
               onGoToTable={(alert) => onGoToTable(alert.table)}
               onTeam={onTeam}
@@ -638,6 +643,7 @@ function Bar({
   nextRef,
   endRef,
   startRef,
+  thresholdsRef,
   wide,
   onThresholds,
   onStart,
@@ -656,6 +662,7 @@ function Bar({
   nextRef: RefObject<ViewInstance | null>;
   endRef: RefObject<ViewInstance | null>;
   startRef: RefObject<ViewInstance | null>;
+  thresholdsRef: RefObject<ViewInstance | null>;
   wide: boolean;
   onThresholds: () => void;
   onStart: () => void;
@@ -755,6 +762,7 @@ function Bar({
         <View style={styles.thresholds}>
           <View style={styles.start}>
             <QuietButton
+              ref={thresholdsRef}
               label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
               accessibilityLabel={t('service.run.thresholds')}
               onPress={onThresholds}

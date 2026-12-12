@@ -313,10 +313,12 @@ permit = [
 # A person leaving or removed leaves their enquiries assigned to nobody, through
 # EnquiryEditor (sc-31226). The audit log names what a queue change recorded by
 # ServiceQueues' actions, and names its places in the reader's language through
-# ServingPlaceNames (sc-36033); the service floor does not reach back.
+# ServingPlaceNames (sc-36033); the service floor does not reach back. The
+# assistant reads the organisation's own switch through its interface (sc-3991).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Organisation\\"
 permit = [
+    "App\\AI\\Interfaces\\AssistantSwitchInterface",
     "App\\Domain\\Service\\ServiceQueues",
     "App\\Domain\\Service\\ServingPlaceNames",
     "App\\Domain\\Enquiry\\EnquiryEditor",
@@ -373,9 +375,10 @@ permit = [
 # Changing plan says which settings a plan switches off, tells the administrators when
 # the provider's word switches one off (PlanChangeEffects), audits under the plan
 # change's own subject, and emails staff through the account mailer (sc-3935).
+# The assistant's drafts are metered through the port the AI module declares (sc-3989).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Billing\\"
-permit = ["App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
+permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting", "App\\AI\\Exception\\DraftingOff", "App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
 
 # Events check their zone and currency as an organisation's are checked (Regions,
 # AccountTimeZone), and each create goes to the audit trail (sc-1486). A venue's

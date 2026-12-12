@@ -34,6 +34,10 @@ export interface StationItemLine {
   waiting: number;
   item: ServiceCourseItem;
   heldUp: number | null;
+  /** While it is run out: when it was marked (sc-59384). */
+  runOut: { at: string } | null;
+  /** Plates waiting for a choice on it while it is run out. */
+  waitingForChoice: number;
 }
 
 export interface FacedItem {
@@ -42,6 +46,7 @@ export interface FacedItem {
   course: string | null;
   mark: ItemMark | null;
   preparing: boolean;
+  runOut: boolean;
 }
 
 export interface FacedPlate {
@@ -261,6 +266,7 @@ export function stationView(
         }
       }
       if (!isLatest && toDish === 0) continue;
+      const out = item.state === 'runOut';
       left.push({
         courseId: read.course.id,
         course: isLatest ? null : read.course.name,
@@ -269,18 +275,23 @@ export function stationView(
         toDish,
         waiting,
         item,
-        heldUp: waiting > 0 ? heldUpMinutes(item, now) : null,
+        heldUp: !out && waiting > 0 ? heldUpMinutes(item, now) : null,
+        runOut: out ? { at: item.runOut?.at ?? item.changedAt ?? '' } : null,
+        waitingForChoice: out ? item.waiting : 0,
       });
     }
   }
 
-  const preparing = new Set(
-    fired.flatMap((read) =>
-      read.items
-        .filter((item) => item.state === 'preparing')
-        .map((item) => `${read.course.id}|${item.key}`),
-    ),
-  );
+  const inState = (state: ItemState) =>
+    new Set(
+      fired.flatMap((read) =>
+        read.items
+          .filter((item) => item.state === state)
+          .map((item) => `${read.course.id}|${item.key}`),
+      ),
+    );
+  const preparing = inState('preparing');
+  const runOut = inState('runOut');
 
   const heading: StationTray[] = [];
   const here: StationView['here'] = [];
@@ -352,6 +363,7 @@ export function stationView(
           course: courseLabel(plate.courseId),
           mark: one.mark,
           preparing: preparing.has(`${plate.courseId}|${one.item}`),
+          runOut: runOut.has(`${plate.courseId}|${one.item}`),
         })),
       };
     });
@@ -561,6 +573,18 @@ export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly Serv
     name: line.kind === 'trayNotYours' ? line.name : '',
     count: UNDO_MINUTES,
   });
+}
+
+/** Who marked an item run out first, and when, from the 409 `item_run_out` a second marking gets (sc-59384); null for any other failure. */
+export function runOutTaken(error: unknown): { name: string; at: string } | null {
+  if (!(error instanceof ApiError) || error.status !== 409 || !error.is('item_run_out'))
+    return null;
+  const runOut = (error.problem as { runOut?: unknown }).runOut;
+  if (typeof runOut !== 'object' || runOut == null) return null;
+  const { at, by } = runOut as { at?: unknown; by?: unknown };
+  const name = typeof by === 'object' && by != null ? (by as { name?: unknown }).name : null;
+
+  return typeof at === 'string' && typeof name === 'string' ? { name, at } : null;
 }
 
 /** The card a refused read shows: a 403 naming the floor sends a floor worker there, any other 403 is no access. */

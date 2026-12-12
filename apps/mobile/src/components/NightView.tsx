@@ -39,7 +39,7 @@ import {
   trackLabel,
 } from '../kit/night.ts';
 import { nightPressQueue, storedPresses } from '../kit/nightPresses.ts';
-import { runOfShowCardOf } from '../kit/runOfShowCard.ts';
+import { pressedCardsOf, runOfShowCardOf } from '../kit/runOfShowCard.ts';
 import {
   isFromCard,
   leftNight,
@@ -378,19 +378,18 @@ function Shown({
   useEffect(() => {
     const base = pressedOn.current;
     if (base == null || event == null || recipient == null) return;
-    const cardShown = withPresses(base, night.waiting);
-    const cardNow = zonedAt(serverClock.now(), cardShown.timeZone);
-    const cardTracks = nightTracks(nightItemsOf(cardShown), cardNow);
-
-    for (const key of carded.current) {
-      const one = cardTracks.find((each) => each.key === key);
-      if (one == null) continue;
+    for (const { track: one, view: cardView, asOf, ends } of pressedCardsOf(
+      base,
+      night.waiting,
+      carded.current,
+      serverClock.now(),
+    )) {
       const words = runOfShowCardOf(
         event.name,
-        trackLabel(one, nightDayOf(cardNow), locale, t),
+        trackLabel(one, nightDayOf(asOf), locale, t),
         one,
-        nightView(one, cardNow, cardShown.timeZone),
-        cardNow,
+        cardView,
+        asOf,
         night.waiting.length,
         locale,
         t,
@@ -400,6 +399,7 @@ function Shown({
         { eventId: event.id, day: one.day, place: one.place, recipient },
         words,
       ).catch(() => undefined);
+      if (ends) carded.current.delete(one.key);
     }
   }, [night.waiting, event, recipient, locale, t]);
 

@@ -518,13 +518,8 @@ final readonly class OrganisationArchive
             SQL,
     ];
 
-    /** Columns holding a date and time, written in UTC as `2026-11-05T14:20:07Z`. */
-    private const array TIMES = [
-        'created_at', 'proved_at', 'joined_at', 'expires_at', 'accepted_at', 'declined_at', 'revoked_at',
-        'asked_at', 'starts_at', 'ends_at', 'replied_at', 'shared_at', 'archived_at', 'started_at', 'ended_at', 'updated_at',
-        'superseded_at', 'recorded_at', 'sso_required_since', 'saved_at', 'switched_on_at', 'changed_at', 'written_at',
-        'edited_at',
-    ];
+    /** A column named `…_at`, or one of these, is written in UTC as `2026-11-05T14:20:07Z`, so a time of day is never selected as `…_at` (`served_at AS served_time`). */
+    private const array TIMES = ['sso_required_since'];
 
     /** In the archive only where the plan has Enquiries or the organisation still holds one, so a downgraded organisation can take them out (sc-31226). */
     private const array ENQUIRY_TABLES = ['enquiries', 'enquiry_notes', 'consultations'];
@@ -667,7 +662,7 @@ final readonly class OrganisationArchive
                 return self::ROLES[$value] ?? $value;
             }
 
-            if (\is_string($value) && Iter\contains(self::TIMES, $column)) {
+            if (\is_string($value) && (Str\ends_with($column, '_at') || Iter\contains(self::TIMES, $column))) {
                 return self::utc(new DateTimeImmutable($value, new DateTimeZone('UTC')));
             }
 

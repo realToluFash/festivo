@@ -36,6 +36,7 @@ import {
   type QueueBoardRead,
   type QueueMove,
   type SectionQueueRead,
+  type RunOutPanelRead,
   type TapExpected,
   type GuestRequestRead,
   type LockedPage,
@@ -91,7 +92,12 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
+  type ImportedFile,
+  type ImportReversed,
   type ImportRow,
+  type ImportRun,
+  asImportReversed,
+  asImportRun,
   type GuestRoom,
   type PageNeeds,
   type PlaceChoice,
@@ -125,6 +131,7 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
@@ -520,24 +527,27 @@ export interface NotificationItem {
   createdAt: string;
 }
 
-export interface NotificationFeed {
-  items: NotificationItem[];
+/** The bell's count, and the order the server worked it out in: the higher version is the newer count (sc-21805). */
+export interface UnreadCount {
   unreadCount: number;
+  unreadVersion: number;
+}
+
+export interface NotificationFeed extends UnreadCount {
+  items: NotificationItem[];
   next: string | null;
 }
 
 /** A read made in one of the member's sessions, published to the others: one item, or every item when `id` is null. `removed` is an unread item taken away (sc-13214), `updated` one the member's own change rewrote (sc-21643). */
-export interface NotificationRead {
+export interface NotificationRead extends UnreadCount {
   id: string | null;
-  unreadCount: number;
   removed?: boolean;
   updated?: NotificationItem;
 }
 
 /** An item published to the member's bells, new or raised (sc-13214), with the count a reload would show (sc-21785). */
-export interface NotificationArrival {
+export interface NotificationArrival extends UnreadCount {
   item: NotificationItem;
-  unreadCount: number;
 }
 
 /** Mute this event's saved state. Items already delivered keep the Muted mark they were delivered with. */
@@ -2150,28 +2160,21 @@ export class ApiClient {
 
     return {
       items: notificationItems(body.items),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+      ...unreadCountOf(body),
       next: optionalString(body.next),
     };
   }
 
-  async readNotification(
-    id: string,
-  ): Promise<{ item: NotificationItem | null; unreadCount: number }> {
+  async readNotification(id: string): Promise<UnreadCount & { item: NotificationItem | null }> {
     const body = await this.post<Record<string, unknown>>(
       `/api/notifications/${encodeURIComponent(id)}/read`,
     );
 
-    return {
-      item: asNotificationItem(body.item),
-      unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
-    };
+    return { item: asNotificationItem(body.item), ...unreadCountOf(body) };
   }
 
-  async readAllNotifications(): Promise<number> {
-    const body = await this.post<{ unreadCount?: unknown }>('/api/notifications/read-all');
-
-    return typeof body.unreadCount === 'number' ? body.unreadCount : 0;
+  async readAllNotifications(): Promise<UnreadCount> {
+    return unreadCountOf(await this.post<Record<string, unknown>>('/api/notifications/read-all'));
   }
 
   async notificationSettings(): Promise<NotificationSetting[]> {
@@ -2942,8 +2945,14 @@ export class ApiClient {
   }
 
   /** Waiting for credits (sc-3932): what waits on the event, in the order it was held. */
-  async waitingForCredits(eventId: string): Promise<HeldMessage[]> {
-    const body = await this.get<{ held?: HeldMessage[] }>(`${this.messagesPath(eventId)}/waiting`);
+  async waitingForCredits(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<HeldMessage[]> {
+    const body = await this.get<{ held?: HeldMessage[] }>(
+      `${this.messagesPath(eventId)}/waiting`,
+      signal == null ? undefined : { signal },
+    );
 
     return body.held ?? [];
   }
@@ -3375,6 +3384,20 @@ export class ApiClient {
     );
   }
 
+  /** Data and control › Assistant (sc-3991): any member reads it. */
+  async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`),
+    );
+  }
+
+  /** The Owner's alone: `owner_required` to an Admin or a Member. */
+  async setAssistant(organisationId: string, on: boolean): Promise<AssistantSwitch> {
+    return this.readAssistantSwitch(
+      await this.put<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/assistant`, { on }),
+    );
+  }
+
   /** Data and control › Delete guest data after an event (sc-30194): an Owner's or an Admin's; a Member is refused, and a change, a hold or a release off Enterprise `plan_required`. */
   async guestDataRetention(organisationId: string): Promise<GuestDataRetentionPage> {
     return this.readGuestDataRetention(
@@ -3419,6 +3442,18 @@ export class ApiClient {
         `/api/orgs/${encodeURIComponent(organisationId)}/guest-data-retention/holds/${encodeURIComponent(eventId)}`,
       ),
     );
+  }
+
+  private readAssistantSwitch(raw: unknown): AssistantSwitch {
+    const page = asAssistantSwitch(raw);
+
+    if (page == null) {
+      throw new Error(
+        'The API answered /api/orgs/{id}/assistant in a shape this client does not know. Check AssistantSwitchController in services/api.',
+      );
+    }
+
+    return page;
   }
 
   private readGuestDataRetention(raw: unknown): GuestDataRetentionPage {
@@ -5101,25 +5136,40 @@ export class ApiClient {
   }
 
   /** An event's messages to its guests and its automatic sends, each newest first (sc-3942, sc-3974): refused 403 without messages.read. */
-  async guestMessages(eventId: string): Promise<GuestMessageList> {
-    const body = await this.get<Partial<GuestMessageList>>(this.messagesPath(eventId));
+  async guestMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageList> {
+    const body = await this.get<Partial<GuestMessageList>>(
+      this.messagesPath(eventId),
+      signal == null ? undefined : { signal },
+    );
 
     return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
   }
 
   /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
-  async automaticSend(eventId: string, day: string): Promise<AutomaticSendDetails> {
+  async automaticSend(
+    eventId: string,
+    day: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticSendDetails> {
     const body = await this.get<{ send: AutomaticSendDetails }>(
       `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.send;
   }
 
   /** The Automatic messages card (sc-3974): refused 403 without messages.read. */
-  async automaticMessages(eventId: string): Promise<AutomaticMessages> {
+  async automaticMessages(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AutomaticMessages> {
     return this.get<AutomaticMessages>(
       `/api/events/${encodeURIComponent(eventId)}/automatic-messages`,
+      signal == null ? undefined : { signal },
     );
   }
 
@@ -5132,9 +5182,14 @@ export class ApiClient {
   }
 
   /** One message and each delivery's state; the addresses only with guests.manage. */
-  async guestMessage(eventId: string, messageId: string): Promise<GuestMessageDetails> {
+  async guestMessage(
+    eventId: string,
+    messageId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<GuestMessageDetails> {
     const body = await this.get<{ message: GuestMessageDetails }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}`,
+      signal == null ? undefined : { signal },
     );
 
     return body.message;
@@ -5226,7 +5281,7 @@ export class ApiClient {
     );
   }
 
-  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). */
+  /** 202 even when no email can announce it: the message is on their pages all the same. The same `key` again answers as the send it first made, so a retry after a lost answer sends nothing twice (sc-32077). A countdown says when it was pressed, so one no page shows goes twenty seconds after the press however slow the send (sc-134137). */
   sendGuestMessage(
     eventId: string,
     input: GuestMessageInput,
@@ -5234,7 +5289,7 @@ export class ApiClient {
   ): Promise<GuestMessageSent> {
     return this.post<GuestMessageSent>(
       this.messagesPath(eventId),
-      input,
+      input.goes === 'countdown' ? { ...input, pressedAt: this.pressedAt() } : input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },
     );
   }
@@ -5278,10 +5333,17 @@ export class ApiClient {
   ): Promise<string> {
     const body = await this.post<{ sendsAt: string }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
-      without.length > 0 ? { without } : undefined,
+      without.length > 0
+        ? { without, pressedAt: this.pressedAt() }
+        : { pressedAt: this.pressedAt() },
     );
 
     return body.sendsAt;
+  }
+
+  /** Now on Soirely's clock, as this page reads it. */
+  private pressedAt(): string {
+    return (this.options.clock ?? serverClock).now().toISOString();
   }
 
   async editGuestMessage(
@@ -5638,6 +5700,54 @@ export class ApiClient {
     );
   }
 
+  /** Run out (sc-59384), at the item's station: sent at once and never kept. 409 `item_run_out` names who marked it and when. */
+  async runOutItem(
+    eventId: string,
+    courseId: string,
+    item: string,
+    expected: TapExpected,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items`,
+      {
+        method: 'PUT',
+        body: { item, state: 'runOut', expected },
+        headers: { 'Idempotency-Key': key },
+      },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** Mark available again (sc-59384): a station write, or the floor lead's on the choice panel. Never kept; 409 `item_not_run_out`. */
+  async markItemAvailable(
+    eventId: string,
+    courseId: string,
+    item: string,
+    key: string,
+  ): Promise<ServiceRead | null> {
+    const body = await this.request<{ service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/available`,
+      { method: 'POST', body: { item }, headers: { 'Idempotency-Key': key } },
+    );
+
+    return asServiceRead(body.service);
+  }
+
+  /** The choice panel for an item run out (sc-59384), for service.manage. */
+  async runOutChoices(
+    eventId: string,
+    courseId: string,
+    item: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<RunOutPanelRead> {
+    return this.get<RunOutPanelRead>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/choices?item=${encodeURIComponent(item)}`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
   /** Bring forward, Move up or Move down, applied to the queue as the API has it: one already made answers the queue unchanged. Never kept. */
   async moveQueueTable(
     eventId: string,
@@ -5712,6 +5822,21 @@ export class ApiClient {
         return { kind: 'beaten', ...beatenOf(error.problem as unknown as Record<string, unknown>) };
       throw error;
     }
+  }
+
+  /** In place of an item run out (sc-59384): `with` null is without; `guest` null is every guest with no flag, and then stands. Never kept. */
+  async replaceRunOut(
+    eventId: string,
+    courseId: string,
+    choice: { item: string; with: string | null; guest: string | null },
+    key: string,
+  ): Promise<{ changed: number; service: ServiceRead | null }> {
+    const body = await this.request<{ changed?: number; service?: unknown }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/items/replacements`,
+      { method: 'POST', body: choice, headers: { 'Idempotency-Key': key } },
+    );
+
+    return { changed: body.changed ?? 0, service: asServiceRead(body.service) };
   }
 
   /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
@@ -6479,16 +6604,17 @@ export class ApiClient {
     return typeof body?.added === 'number' ? body.added : guests.length;
   }
 
-  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). */
+  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). `from` names the run in Imports so far (sc-3783). */
   async importGuests(
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
+    from: ImportedFile,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
       `${this.guestsPath(eventId)}/import`,
-      { rows, ...counts },
+      { rows, ...counts, ...from },
       { headers: { 'Idempotency-Key': key } },
     );
 
@@ -6497,6 +6623,38 @@ export class ApiClient {
         ? body.created.filter((id): id is string => typeof id === 'string')
         : [],
       updated: typeof body?.updated === 'number' ? body.updated : 0,
+    };
+  }
+
+  /** Imports so far, newest first (sc-3783); 403 without guests.manage. */
+  async importRuns(eventId: string): Promise<ImportRun[]> {
+    const body = await this.get<{ runs?: unknown }>(`${this.guestsPath(eventId)}/imports`);
+
+    return Array.isArray(body?.runs) ? body.runs.map(asImportRun).filter((run) => run != null) : [];
+  }
+
+  /** Removes the guests the run created, as one removal whose erasure is eraseGuestsRemoval's; 409 `import_not_reversible` past its deadline or with nothing left, 409 `import_reversed` once reversed. */
+  async reverseImport(eventId: string, runId: string): Promise<ImportReversed> {
+    const body = await this.post<unknown>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+      undefined,
+    );
+
+    return asImportReversed(body) ?? unknownReverse();
+  }
+
+  /** Every guest the reverse removed back, and the run as it was; refused 404 once they are erased. */
+  async undoImportReverse(
+    eventId: string,
+    runId: string,
+  ): Promise<{ restored: number; run: ImportRun | null }> {
+    const body = await this.delete<{ restored?: unknown; run?: unknown }>(
+      `${this.guestsPath(eventId)}/imports/${encodeURIComponent(runId)}/reversal`,
+    );
+
+    return {
+      restored: typeof body?.restored === 'number' ? body.restored : 0,
+      run: asImportRun(body?.run),
     };
   }
 
@@ -9531,6 +9689,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
           : {
               name: typeof venue.name === 'string' ? venue.name : null,
               address: typeof venue.address === 'string' ? venue.address : null,
+              placeId: typeof venue.placeId === 'string' ? venue.placeId : null,
             },
       arrivalNote: typeof what.arrivalNote === 'string' ? what.arrivalNote : null,
       replyBy: typeof what.replyBy === 'string' ? what.replyBy : null,
@@ -10646,25 +10805,33 @@ export function asNotificationRead(raw: unknown): NotificationRead | null {
 
   const candidate = raw as Record<string, unknown>;
   if (typeof candidate.unreadCount !== 'number') return null;
-  if (candidate.readAll === true) return { id: null, unreadCount: candidate.unreadCount };
-  if (typeof candidate.readId === 'string') {
-    return { id: candidate.readId, unreadCount: candidate.unreadCount };
-  }
+  const count = unreadCountOf(candidate);
+  if (candidate.readAll === true) return { id: null, ...count };
+  if (typeof candidate.readId === 'string') return { id: candidate.readId, ...count };
   if (typeof candidate.removedId === 'string') {
-    return { id: candidate.removedId, unreadCount: candidate.unreadCount, removed: true };
+    return { id: candidate.removedId, ...count, removed: true };
   }
   const updated = asNotificationItem(candidate.updated);
-  if (updated != null) return { id: updated.id, unreadCount: candidate.unreadCount, updated };
+  if (updated != null) return { id: updated.id, ...count, updated };
 
   return null;
 }
 
 export function asNotificationArrival(raw: unknown): NotificationArrival | null {
   const item = asNotificationItem(raw);
-  const unreadCount = (raw as { unreadCount?: unknown } | null)?.unreadCount;
-  if (item == null || typeof unreadCount !== 'number') return null;
+  if (item == null || typeof (raw as { unreadCount?: unknown }).unreadCount !== 'number') {
+    return null;
+  }
 
-  return { item, unreadCount };
+  return { item, ...unreadCountOf(raw as Record<string, unknown>) };
+}
+
+/** A count with no version predates every versioned one, so any versioned count replaces it. */
+function unreadCountOf(body: Record<string, unknown>): UnreadCount {
+  return {
+    unreadCount: typeof body.unreadCount === 'number' ? body.unreadCount : 0,
+    unreadVersion: typeof body.unreadVersion === 'number' ? body.unreadVersion : 0,
+  };
 }
 
 function notificationItems(raw: unknown): NotificationItem[] {
@@ -10735,6 +10902,12 @@ function linkedOrThrow<T>(linked: T | null): T {
   }
 
   return linked;
+}
+
+function unknownReverse(): never {
+  throw new Error(
+    'The API answered Reverse this import in a shape this client does not know. Check GuestImportController in services/api.',
+  );
 }
 
 function together(): never {

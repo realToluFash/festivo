@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 
 import {
   codeProps,
+  drawnHolding,
   fieldDefaults,
   fieldName,
   fieldText,
@@ -541,7 +542,11 @@ export function TextField({
   onChangeText,
   ...rest
 }: TextFieldProps) {
-  const holding = useHeld(submitting, value, rest.defaultValue, onChangeText);
+  const holding = drawnHolding(
+    useHeld(submitting, value, rest.defaultValue, onChangeText),
+    rest.children != null,
+    submitting,
+  );
   const labelID = useFieldLabel();
   const refused = useRefused(wrong);
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
@@ -579,6 +584,39 @@ export function TextField({
       maxFontSizeMultiplier={most}
       aria-invalid={wrong}
     />
+  );
+}
+
+/** A text field that writes its unit after the number ("cm", "m"), fixed, and says it to a screen reader as the hint; with no unit it is a plain TextField. */
+export function UnitField({
+  unit,
+  style,
+  accessibilityLabel,
+  ...rest
+}: TextFieldProps & { unit?: string | undefined; accessibilityLabel: string }) {
+  if (unit == null) {
+    return <TextField accessibilityLabel={accessibilityLabel} style={style} {...rest} />;
+  }
+
+  return (
+    <View>
+      <TextField
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={unit}
+        style={[styles.withUnit, style]}
+        {...rest}
+      />
+      <View
+        style={styles.unit}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text size={15} weight="medium" accessible={false} style={styles.secondary}>
+          {unit}
+        </Text>
+      </View>
+    </View>
   );
 }
 
@@ -657,6 +695,14 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXl },
   action: { flexShrink: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
   trailing: { marginLeft: 'auto' },
+  withUnit: { paddingRight: 44 },
+  unit: {
+    position: 'absolute',
+    right: tokens.spaceLg,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
   input: fieldStyles.input,
   code: {
     minHeight: tokens.sizeHitPhoneHero,

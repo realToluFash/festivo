@@ -4,13 +4,17 @@ import {
   ANDROID_RAISE_LOOK_MS,
   ANDROID_RAISE_LOOKS,
   SETTLED_MS,
+  barOver,
   bottomOverKeys,
   endRaiseWatch,
   holdKeysForAsk,
   focusWaitsForArrival,
   hiddenAtFoot,
   keysOnScreen,
+  keysOrBarTop,
+  keysReach,
   stepAvoidsKeys,
+  stepFoot,
   offsetShowingFoot,
   offsetShowingList,
 } from './keyboard.ts';
@@ -353,6 +357,61 @@ describe('keysOnScreen (sc-121298)', () => {
   });
 });
 
+describe('barOver (sc-121298)', () => {
+  it('reads the bar iOS floats with Go over a hardware keyboard, on the hide that brings it', () => {
+    expect(barOver({ screenY: 619, height: 48 }, 667)).toBe(48);
+  });
+
+  it('reads no bar under on-screen keys, or with nothing on screen', () => {
+    expect(barOver({ screenY: 667 - 260, height: 260 }, 667)).toBe(0);
+    expect(barOver({ screenY: 667, height: 48 }, 667)).toBe(0);
+  });
+});
+
+describe('keysReach (sc-121298)', () => {
+  it('reads how far up from the foot the keys reach, and 0 with them off the screen', () => {
+    expect(keysReach({ screenY: 619, height: 48 }, 667)).toBe(48);
+    expect(keysReach({ screenY: 667 - 260, height: 260 }, 667)).toBe(260);
+    expect(keysReach({ screenY: 700, height: 48 }, 667)).toBe(0);
+  });
+});
+
+describe('stepFoot (sc-121298)', () => {
+  const keys = {
+    measured: false,
+    keysOnScreen: false,
+    barOver: 0,
+    keysUp: false,
+    inSheet: false,
+    safeBottom: 34,
+    gap: 16,
+    edge: 12,
+  };
+
+  it('rests the foot on the bar and turns the avoiding view off on an iPhone', () => {
+    expect(stepFoot({ ...keys, barOver: 48 })).toEqual({ bottom: 64, avoids: false });
+  });
+
+  it('lets the avoiding view lift the foot over on-screen keys', () => {
+    expect(stepFoot({ ...keys, barOver: 48, keysOnScreen: true, keysUp: true })).toEqual({
+      bottom: 16,
+      avoids: true,
+    });
+  });
+
+  it('leaves a measured step to its cover, with no avoiding view', () => {
+    expect(stepFoot({ ...keys, measured: true, barOver: 48 })).toEqual({
+      bottom: 34,
+      avoids: false,
+    });
+  });
+
+  it('keeps the safe area with no keys, and the gap in a sheet', () => {
+    expect(stepFoot(keys)).toEqual({ bottom: 34, avoids: true });
+    expect(stepFoot({ ...keys, inSheet: true })).toEqual({ bottom: 16, avoids: true });
+  });
+});
+
 describe('offsetShowingList (sc-123666)', () => {
   const sight = { offset: 600, shown: 300, margin: 16 };
   const under = { ...sight, fieldY: 800, boxY: 824, firstY: 900, firstFoot: 956 };
@@ -422,5 +481,25 @@ describe('a step and the keys (sc-82164)', () => {
     expect(stepAvoidsKeys('ios', false)).toBe(false);
     expect(stepAvoidsKeys('android', true)).toBe(false);
     expect(stepAvoidsKeys('android', false)).toBe(false);
+  });
+});
+
+describe('keysOrBarTop (sc-121298)', () => {
+  it('reads the keys where iOS reports them', () => {
+    expect(keysOrBarTop(900, 44, 1376, 0)).toBe(900);
+  });
+
+  it("takes the bar's top while iOS says the keys are down and the bar stays", () => {
+    expect(keysOrBarTop(null, 44, 1376, 0)).toBe(1332);
+    expect(keysOrBarTop(null, 44, 1376, -20)).toBe(1312);
+  });
+
+  // qa8's #151357: refused on the iPad, Send code fell 44 pt under the bar.
+  it("keeps the bar's top over keys last heard at the screen's foot", () => {
+    expect(keysOrBarTop(1376, 44, 1376, 0)).toBe(1332);
+  });
+
+  it('finds nothing with neither keys nor a bar', () => {
+    expect(keysOrBarTop(null, 0, 1376, 0)).toBeNull();
   });
 });

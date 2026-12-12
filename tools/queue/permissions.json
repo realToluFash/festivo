@@ -24,6 +24,11 @@
       "rule": "Bash(docker compose exec -T api composer require sentry/sentry-symfony:*)",
       "roles": ["dev", "dev2", "dev3", "dev4", "dev5"],
       "ask": 105121
+    },
+    {
+      "rule": "Bash(sq lead review:*)",
+      "roles": ["lead"],
+      "ask": 72264
     }
   ]
 }

@@ -147,3 +147,45 @@ describe('The check’s wait for 09:00 (sc-77904, qa3’s #140691)', () => {
     expect(check).toContain('<QuietLine line={quiet.words} testID={`${testID}.quiet`} />');
   });
 });
+
+describe('the briefing’s check and result beside the tablet demo (sc-95657, qa8’s #145802)', () => {
+  it('draws the wait for 09:00 under the credits panel, not inside it', () => {
+    const panel = check.slice(check.indexOf('testID={`${testID}.credits`}'));
+    const closes = panel.indexOf('</View>');
+    expect(panel.slice(0, closes)).not.toContain('line(quiet)');
+    expect(panel.slice(closes)).toMatch(
+      /^<\/View>\s+\{quiet != null && perChannel && line\(quiet\)\}/,
+    );
+  });
+
+  it('keeps the card’s count on the confirm while the cost loads or fails', () => {
+    expect(roster).toMatch(
+      /count:\s+brief\?\.check\?\.people \?\?\s+briefingDue\(seen\.staff, brief\?\.scope === 'changed' \? 'changed' : 'unsent'\)\.length/,
+    );
+  });
+
+  it('parts each held person from the result line with a divider, aligned with it, and puts the result in no toast', () => {
+    expect(roster).toContain('style={styles.heldRow} testID={`briefing.result.${one.id}`}');
+    expect(roster).toMatch(/heldRow: \{[^}]*borderTopWidth: 1,[^}]*\}/);
+    expect(roster).not.toMatch(/heldRow: \{[^}]*paddingHorizontal[^}]*\}/);
+    const sent = roster.slice(
+      roster.indexOf('async function sendBrief('),
+      roster.indexOf('function closeSide('),
+    );
+    expect(sent).toMatch(
+      /setBriefResult\(\{ lines, held: heldIds \}\);\s+if \(lines\.length > 0\) readOut\(lines\.join\(' '\)\);/,
+    );
+  });
+});
+
+describe('the briefing’s check beside the tablet demo (sc-95657, qa3’s #147420)', () => {
+  it('centres Ask an owner in the credits panel, as the staff link’s check does', () => {
+    expect(check).toContain('<AskOwner event={event} quiet testID={testID} />');
+  });
+
+  it('draws the send-failed line with no alert icon, as the demo does', () => {
+    expect(check).toContain(
+      '{!perChannel && <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />}',
+    );
+  });
+});

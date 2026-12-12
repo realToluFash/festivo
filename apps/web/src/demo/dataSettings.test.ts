@@ -12,6 +12,7 @@ import {
   cardOf,
   dataStart,
   dataViewerKey,
+  endedWords,
   eventsInRun,
   firstRunLine,
   heldBack,
@@ -33,6 +34,12 @@ const NOTICE = '2026-10-17T14:20:00+01:00';
 const page = (state: string, viewer = VIEWERS.folake) => dataStart(state, viewer, LOCALE).page;
 
 describe('retention’s rules (sc-30194)', () => {
+  it('dates an event’s end with its year, as a run reaches back across years (#143178)', () => {
+    const old = { id: 'old', name: 'Ada’s launch', endedAt: '2025-11-05T22:00:00+01:00' };
+
+    expect(endedWords(old, 'Africa/Lagos', 'en-GB')).toBe('Ended Wednesday, 5 Nov 2025');
+  });
+
   it('offers exactly the AC’s periods', () => {
     expect(PERIODS).toEqual(['Off', '30 days', '90 days', '180 days', '365 days']);
   });
@@ -69,28 +76,28 @@ describe('retention’s rules (sc-30194)', () => {
   it('writes one instant in each reader’s own zone, or labelled UTC with none', () => {
     const run = runAfter(NOTICE);
 
-    expect(instantWords(run, 'Africa/Lagos', LOCALE)).toBe('Saturday, Oct 24 at 14:20 WAT');
+    expect(instantWords(run, 'Africa/Lagos', LOCALE)).toBe('Saturday, Oct 24 at 14:20 GMT+1');
     expect(instantWords(run, 'Europe/London', LOCALE)).toBe('Saturday, Oct 24 at 14:20 BST');
     expect(instantWords(run, null, LOCALE)).toBe('Saturday, Oct 24 at 13:20 UTC');
     expect(instantWords('2026-10-31T13:20:00Z', 'Europe/London', LOCALE)).toBe(
       'Saturday, Oct 31 at 13:20 GMT',
     );
     expect(nextRunLine(run, 'Africa/Lagos', LOCALE)).toBe(
-      'Next run · Saturday, Oct 24 at 14:20 WAT',
+      'Next run · Saturday, Oct 24 at 14:20 GMT+1',
     );
   });
 
   it('asks in pm’s three wordings of 8 Nov, true as of the run', () => {
-    const when = 'Saturday, Oct 24 at 14:20 WAT';
+    const when = 'Saturday, Oct 24 at 14:20 GMT+1';
 
     expect(firstRunLine(2, '90 days', when)).toBe(
-      '2 events will have ended at least 90 days before the first run, on Saturday, Oct 24 at 14:20 WAT, so their guests are in it.',
+      '2 events will have ended at least 90 days before the first run, on Saturday, Oct 24 at 14:20 GMT+1, so their guests are in it.',
     );
     expect(firstRunLine(1, '180 days', when)).toBe(
-      '1 event will have ended at least 180 days before the first run, on Saturday, Oct 24 at 14:20 WAT, so its guests are in it.',
+      '1 event will have ended at least 180 days before the first run, on Saturday, Oct 24 at 14:20 GMT+1, so its guests are in it.',
     );
     expect(firstRunLine(0, '365 days', when)).toBe(
-      'No event will have ended at least 365 days before the first run, on Saturday, Oct 24 at 14:20 WAT, so it erases nothing yet.',
+      'No event will have ended at least 365 days before the first run, on Saturday, Oct 24 at 14:20 GMT+1, so it erases nothing yet.',
     );
   });
 
@@ -99,7 +106,7 @@ describe('retention’s rules (sc-30194)', () => {
     const off = { ...page('rt_off'), events: [crossing] };
 
     expect(questionOf(off, '90 days', LAGOS, LOCALE).line).toBe(
-      '1 event will have ended at least 90 days before the first run, on Saturday, Oct 24 at 14:20 WAT, so its guests are in it.',
+      '1 event will have ended at least 90 days before the first run, on Saturday, Oct 24 at 14:20 GMT+1, so its guests are in it.',
     );
   });
 
@@ -118,8 +125,8 @@ describe('retention’s rules (sc-30194)', () => {
     const on = page('rt_on');
     const asked = questionOf(on, '180 days', 'Africa/Lagos', LOCALE);
 
-    expect(asked.replaces).toBe('It replaces the run on Saturday, Oct 24 at 14:20 WAT.');
-    expect(asked.line).toContain('on Monday, Oct 26 at 10:12 WAT');
+    expect(asked.replaces).toBe('It replaces the run on Saturday, Oct 24 at 14:20 GMT+1.');
+    expect(asked.line).toContain('on Monday, Oct 26 at 10:12 GMT+1');
     expect(asked.verb).toBe('Change');
     expect(withPeriod(on, '180 days').runAt).toBe('2026-10-26T09:12:00.000Z');
     expect(withPeriod(on, '180 days').run.map((event) => event.id)).toEqual(['adunni']);
@@ -215,7 +222,7 @@ describe('retention’s rules (sc-30194)', () => {
     expect(after.held).toEqual([]);
     expect(after.run).toEqual(held.run);
     expect(after.said).toBe(
-      'Released. Tola & Seun’s wedding is named in the next notice, on Saturday, Oct 24 at 14:20 WAT, and erased in the run on Saturday, Oct 31 at 14:20 WAT.',
+      'Released. Tola & Seun’s wedding is named in the next notice, on Saturday, Oct 24 at 14:20 GMT+1, and erased in the run on Saturday, Oct 31 at 14:20 GMT+1.',
     );
     expect(withPeriod(after, '90 days').run.map((event) => event.id)).toContain('tola');
   });

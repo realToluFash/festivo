@@ -109,9 +109,13 @@ import {
   LONG_ROOM,
   SMALL_ROOM,
   addedTables,
+  cutHall,
   gridHall,
+  middlePillarHall,
+  partedHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
+import type { SeatAssist } from './seatAssist.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
   type Fold,
@@ -180,7 +184,14 @@ export type Paper =
   | 'cardLongWord'
   | 'cardLongWordLetter'
   | 'cardLongWordName'
-  | 'cardLongWordNameLetter';
+  | 'cardLongWordNameLetter'
+  | 'cardTopLetter'
+  | 'cardWords'
+  | 'cardWordsLetter'
+  | 'cardCjk'
+  | 'cardCjkLetter'
+  | 'cardHangul'
+  | 'cardHangulLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -274,6 +285,7 @@ export interface Ui {
     chosen?: string[];
     stale?: boolean;
     auto?: AutoSeat;
+    assist?: SeatAssist | null | undefined;
   } | null;
   tablesSection: string | null;
   listTab: ListTab | null;
@@ -302,6 +314,8 @@ export interface Ui {
   share: Share;
   /** sc-4019: Auto-seat by group's one proposal for the event; its chairs are marked on the plan. */
   auto: AutoSeat;
+  /** sc-3993: the assistant's seating proposal, the asker's own; its chairs are marked on the plan and stamped in `auto`. */
+  assist?: SeatAssist | null | undefined;
   /** sc-1364: the host's notes on who sits together and who not at the same table. */
   notes: Notes;
   /** sc-4010: the guest list's access needs, checked against the room's features. */
@@ -1106,6 +1120,16 @@ export function seedOf(state: SeatingState | null): Ui {
           t9: [{ who: SIX[3]!, seat: 1 }],
         },
       };
+    case 'presenceStackWall':
+      return {
+        ...ui,
+        plan: moved(plan, 't2', { y: 130 }),
+        people: [...SIX, NGOZI],
+        presence: 'overflow',
+        rings: {
+          t2: [PRIYA, SIX[2]!, SIX[3]!, SIX[5]!, NGOZI].map((who) => ({ who })),
+        },
+      };
     case 'presenceSeatTables':
     case 'presenceSeatList':
       return {
@@ -1305,6 +1329,31 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [PRIYA, SADE],
         bar: { kind: 'amber', words: say(SW.race, { name: 'Lucía Ortega' }) },
       };
+    case 'raceSeated': {
+      const room = moved(plan, 't2', {
+        chairs: byId(plan, 't2').chairs.map((chair, index) =>
+          index === 9 ? { state: 'empty' } : chair,
+        ),
+      });
+      const next = seated(room, ui.tray, 'lucia', 't2');
+      const t2 = byId(next.plan, 't2');
+      const chair = t2.chairs.findIndex((one) => one.who === 'Lucía Ortega');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: next.tray,
+        picked: MOVING,
+        moving: { table: 't2', chair },
+        hover: 't2',
+        people: [PRIYA, SADE],
+        bar: {
+          kind: 'amber',
+          words: say(SW.raceSeated, { name: 'Lucía Ortega', place: t2.name }),
+        },
+      };
+    }
     case 'tableGuests':
       return { ...ui, tab: 'seat', chosen: ['t4'] };
     case 'moveAll':
@@ -1697,6 +1746,12 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: gridHall(180), paper: 'parts' };
     case 'partsImage':
       return { ...ui, plan: denseHall(), paper: 'partsImage' };
+    case 'partsFeatures':
+      return { ...ui, plan: partedHall(), paper: 'parts' };
+    case 'partsMiddleFeature':
+      return { ...ui, plan: middlePillarHall(), paper: 'parts' };
+    case 'partsOnCut':
+      return { ...ui, plan: cutHall(), paper: 'parts' };
     case 'partsRefused':
       return {
         ...ui,
@@ -1769,6 +1824,20 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'cardLongWordName' };
     case 'paperCardLongWordNameLetter':
       return { ...ui, paper: 'cardLongWordNameLetter' };
+    case 'paperCardTopLetter':
+      return { ...ui, paper: 'cardTopLetter' };
+    case 'paperCardWords':
+      return { ...ui, paper: 'cardWords' };
+    case 'paperCardWordsLetter':
+      return { ...ui, paper: 'cardWordsLetter' };
+    case 'paperCardCjk':
+      return { ...ui, paper: 'cardCjk' };
+    case 'paperCardCjkLetter':
+      return { ...ui, paper: 'cardCjkLetter' };
+    case 'paperCardHangul':
+      return { ...ui, paper: 'cardHangul' };
+    case 'paperCardHangulLetter':
+      return { ...ui, paper: 'cardHangulLetter' };
     default:
       return choosingSeed(state, ui);
   }

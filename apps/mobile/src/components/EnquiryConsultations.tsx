@@ -28,6 +28,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { ledByWords } from '../kit/enquiries.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -40,6 +41,7 @@ import { SheetBody } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
 import { useBroughtIntoViewOn } from './Screen.tsx';
+import { Card, CardHead } from './SettingsParts.tsx';
 import { Text } from './Text.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
 
@@ -61,7 +63,6 @@ function deviceZone(): string {
 
 /** The part on an enquiry's page, after Assigned to (sc-31228). */
 export function ConsultationsPart({
-  wide,
   enquiry,
   arrived,
   onBook,
@@ -69,7 +70,6 @@ export function ConsultationsPart({
   onCancel,
   onTell,
 }: {
-  wide: boolean;
   enquiry: Enquiry;
   arrived: string | null;
   onBook: () => void;
@@ -81,20 +81,19 @@ export function ConsultationsPart({
   const list = enquiry.consultations;
 
   return (
-    <PagePart
-      wide={wide}
-      title={t('enquiries.consultations.title')}
-      right={
-        list.length > 0 ? (
-          <View style={styles.count}>
-            <Text size={13} weight="semibold" style={styles.secondary}>
-              {String(list.length)}
-            </Text>
-          </View>
-        ) : undefined
-      }
-      testID="enquiry.consultations"
-    >
+    <Card testID="enquiry.consultations">
+      <CardHead
+        title={t('enquiries.consultations.title')}
+        right={
+          list.length > 0 ? (
+            <View style={styles.count}>
+              <Text size={13} weight="semibold" style={styles.secondary}>
+                {String(list.length)}
+              </Text>
+            </View>
+          ) : undefined
+        }
+      />
       {list.length === 0 ? (
         <View style={styles.none}>
           <Text size={16} weight="semibold">
@@ -130,7 +129,7 @@ export function ConsultationsPart({
           />
         </View>
       )}
-    </PagePart>
+    </Card>
   );
 }
 
@@ -154,7 +153,7 @@ export function ErasedConsultations({ wide, enquiry }: { wide: boolean; enquiry:
           consultationDay(one, locale),
           consultationTimes(one, zone, locale),
           t(`enquiries.consultations.how.${one.how}`),
-          one.ledBy == null ? null : t('enquiries.consultations.ledBy', { name: one.ledBy.name }),
+          ledByWords(one.ledBy, t),
         ].filter((part) => part != null);
 
         return (
@@ -239,11 +238,7 @@ function ConsultationRow({
       )}
       {ledBy != null ? (
         <Text size={15} weight="medium" style={styles.secondary}>
-          {t('enquiries.consultations.ledBy', {
-            name: ledBy.you
-              ? t('enquiries.consultations.ledByYou', { name: ledBy.name })
-              : ledBy.name,
-          })}
+          {ledByWords(ledBy, t)}
         </Text>
       ) : (
         manages && (

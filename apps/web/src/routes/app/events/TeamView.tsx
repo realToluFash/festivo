@@ -13,6 +13,7 @@ import {
   listFormat,
   teamCandidates,
   teamEmptied,
+  teamLeft,
   teamModeOf,
   teamModes,
   teamMoveOf,
@@ -501,7 +502,11 @@ function MovePanel({
           <p className="qu-meta">
             {mode === 'asWell'
               ? t('service.team.helperAsWell', { ...words, station: place.name })
-              : t('service.team.helperInstead', { ...words, station: place.name })}
+              : t('service.team.helperInstead', {
+                  ...words,
+                  stations: andList(teamLeft(chosen, place.id).map((one) => one.name)),
+                  station: place.name,
+                })}
           </p>
           {leaves(chosen, mode) !== '' && <Warn words={leaves(chosen, mode)} />}
           {mode === 'instead' && chosen.tray != null && place.kind === 'section' && (

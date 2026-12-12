@@ -14,6 +14,7 @@ use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
 use App\Locale\Listener\RequestLocaleListener;
 use App\Locale\SupportedLocales;
+use App\Pdf\Deadline;
 use App\Pdf\Exception\PdfNotMade;
 use App\Pdf\Interfaces\PdfMakerInterface;
 use App\Pdf\Interfaces\PngMakerInterface;
@@ -61,10 +62,12 @@ final readonly class SeatingPrintController
         $locale = $request->attributes->get(RequestLocaleListener::ATTRIBUTE);
         $locale = \is_string($locale) ? $locale : SupportedLocales::DEFAULT;
 
+        $deadline = Deadline::of($request);
+
         try {
-            $html = $this->seatingPaper->html($event, $kind, $paper, $locale, $format);
-            $pdf = $this->pdfMaker->make($html);
-            $images = 'png' === $format ? $this->pngMaker->pages($pdf, 300) : [];
+            $html = $this->seatingPaper->html($event, $kind, $paper, $locale, $format, $deadline);
+            $pdf = $this->pdfMaker->make($html, $deadline);
+            $images = 'png' === $format ? $this->pngMaker->pages($pdf, 300, $deadline) : [];
         } catch (PdfNotMade $failure) {
             throw new ApiException(ErrorCode::ServiceUnavailable, 'The PDF could not be made.', [], $failure);
         }

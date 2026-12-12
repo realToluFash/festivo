@@ -35,7 +35,7 @@ export interface TeamReadLike {
 
 export const TEAM_MOST = 2;
 
-/** The people in Here whose access works the place and who aren't on it already, those on no station first. */
+/** The people in Here whose access works the place, those on no station first. Someone on one station is not offered on it; someone on two is, since Instead there undoes an As well. */
 export function teamCandidates<H extends TeamHereLike>(
   read: { places: TeamPlaceLike[]; here: H[] },
   placeId: string,
@@ -43,7 +43,9 @@ export function teamCandidates<H extends TeamHereLike>(
   const place = read.places.find((one) => one.id === placeId);
   if (place == null) return [];
   const able = read.here.filter(
-    (one) => one.works.includes(place.kind) && !one.stations.some((s) => s.id === placeId),
+    (one) =>
+      one.works.includes(place.kind) &&
+      (one.stations.length >= TEAM_MOST || !one.stations.some((s) => s.id === placeId)),
   );
 
   return [
@@ -64,6 +66,11 @@ export function teamModes(person: TeamPersonLike): readonly TeamMode[] {
   if (person.stations.length === 0) return [];
 
   return person.stations.length >= TEAM_MOST ? ['instead'] : ['asWell', 'instead'];
+}
+
+/** The stations a move takes the person off on Instead: all of theirs but the one they are put on. */
+export function teamLeft(person: TeamPersonLike, placeId: string): TeamStationRef[] {
+  return person.stations.filter((station) => station.id !== placeId);
 }
 
 export function teamEmptied(

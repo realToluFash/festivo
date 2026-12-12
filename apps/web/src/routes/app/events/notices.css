@@ -189,3 +189,7 @@
   border-radius: 1px;
   background: var(--markSkippedInk);
 }
+
+.sv-ask > [role] {
+  display: contents;
+}

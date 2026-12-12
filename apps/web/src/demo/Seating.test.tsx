@@ -1564,16 +1564,33 @@ describe('who else is here (sc-4719)', () => {
     async () => {
       await seating('presenceSix');
       const rings = (id: string) =>
-        [...room().querySelectorAll(`[data-item="${id}"] .st-ring`)].map(
-          (ring) => ring.textContent,
+        [...room().querySelectorAll(`[data-item="${id}"] .st-pill`)].map(
+          (pill) => pill.textContent,
         );
 
       expect(rings('t7')).toEqual(['PS', 'AS']);
+      expect(room().querySelectorAll('[data-item="t7"] .st-ring')).toHaveLength(2);
       expect(item(/chosen by Priya Shah and Ana Souza$/u)).toBeDefined();
       expect(rings('t9')).toEqual(['JM']);
       expect(item(/, seat 2 chosen by Julien Moreau$/u)).toBeDefined();
       expect(room().querySelector('[data-item="t9"] rect.st-ring-line')).toBeNull();
       expect(room().querySelector('[data-item="t9"] circle.st-ring-line')).not.toBeNull();
+    },
+  );
+
+  it(
+    'keeps five colleagues’ pills on Table 2, by the top wall, on the canvas (sc-146691)',
+    SLOW,
+    async () => {
+      await seating('presenceStackWall');
+      const pills = [...room().querySelectorAll('[data-item="t2"] .st-pill')];
+      const tops = pills.map((pill) => Number(pill.querySelector('rect')?.getAttribute('y')));
+
+      expect(pills.map((pill) => pill.textContent)).toEqual(['PS', 'AS', 'JM', 'TB', 'NE']);
+      expect(Math.min(...tops)).toBeGreaterThanOrEqual(0);
+      const steps = tops.slice(1).map((top, k) => top - tops[k]!);
+
+      expect(steps.every((step) => step >= 24) || steps.every((step) => step <= -24)).toBe(true);
     },
   );
 
@@ -2106,6 +2123,23 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
     ).toBeGreaterThan(0);
   });
 
+  it(
+    'says where the guest is when a colleague seated them before the seat was taken',
+    SLOW,
+    async () => {
+      await seating('raceSeated');
+      expect(
+        screen.getByText('Someone just took that seat. Lucía Ortega is now at Table 2.'),
+      ).toBeDefined();
+      expect(within(panel()).queryByRole('button', { name: /^Lucía Ortega/u })).toBeNull();
+      expect(
+        within(panel())
+          .getByRole('button', { name: /^Seat 10 Lucía Ortega/u })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+    },
+  );
+
   it('says so when no other table has room for everyone at a table', SLOW, async () => {
     await seating('moveAllNone');
     const dialog = screen.getByRole('dialog', { name: /^Table 1,/u });
@@ -2519,6 +2553,28 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       expect(hidden.closest('[aria-hidden="true"]')).not.toBeNull();
     }
   });
+
+  it(
+    'names on each part page the features it draws, the strip’s grey and unnamed',
+    SLOW,
+    async () => {
+      open(`${AT}?state=partsFeatures`);
+      await screen.findByRole('heading', { level: 1, name: 'Floor plan · Part A' }, WAIT);
+      const names = (letter: string) =>
+        document.querySelector(`[data-part-page="${letter}"] [data-part-names]`)?.textContent ?? '';
+
+      expect(names('A')).toBe('ExitGarden exit');
+      expect(names('B')).toBe('ExitGarden exit');
+      expect(names('C')).toBe('');
+      expect(names('D')).toContain('Bar');
+      for (const group of document.querySelectorAll('[data-part-names]')) {
+        expect(group.closest('[aria-hidden="true"]')).not.toBeNull();
+      }
+      expect(
+        document.querySelectorAll('[data-part-page="C"] .sp-grey .sp-feature.is-pillar'),
+      ).toHaveLength(1);
+    },
+  );
 
   it('explains a wheelchair space on each page that draws one', SLOW, async () => {
     open(`${AT}?state=partsSpace`);

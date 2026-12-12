@@ -264,13 +264,19 @@ function EventOf({
   const failedLine = useRef<HTMLParagraphElement>(null);
   const land = useFocusOnceShown();
   const answered = useRef<Date | null>(null);
-  const { watch, keep, stale, refreshing } = useOffline({
+  const {
+    watch,
+    beside: read,
+    keep,
+    stale,
+    refreshing,
+  } = useOffline({
     loaded: load.kind === 'loaded',
     reload: () => setRefresh((n) => n + 1),
     title: heading,
     event: true,
   });
-  const beside: Beside = { reloads: refresh, underBand: stale != null };
+  const beside: Beside = { reloads: refresh, underBand: stale != null, read };
 
   useEffect(() => {
     let current = true;

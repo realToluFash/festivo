@@ -4,7 +4,7 @@ import { followNumberLocales, followPluralLocales } from '@soirely/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { todayMoment } from './todayMoment.ts';
+import { todayMoment, waitingMoment } from './todayMoment.ts';
 
 const i18n = createInstance();
 beforeAll(() =>
@@ -435,5 +435,30 @@ describe('todayMoment Needs you (sc-29884)', () => {
     expect(first.kind).toBe('first');
     expect(first.needs).toBeNull();
     expect(first.lead).toBeNull();
+  });
+});
+
+describe("Today's cover while its events load or fail (sc-87600)", () => {
+  it("keeps the date and the greeting by time of day, and never says the first run's line", () => {
+    const cover = waitingMoment(NOW, LONDON, 'Folake', i18n.t);
+
+    expect(cover).toMatchObject({
+      kind: 'plan',
+      eyebrow: 'Tuesday 3 November',
+      hello: 'Good morning, Folake',
+      sub: '',
+      lead: null,
+      needs: null,
+      nextUp: null,
+      events: [],
+      now: null,
+    });
+    expect(cover.sub).not.toBe(i18n.t('todayScreen.firstSub'));
+  });
+
+  it("greets by the hour in the reader's zone", () => {
+    const evening = waitingMoment(new Date('2026-11-03T19:10:00Z'), LONDON, '', i18n.t);
+
+    expect(evening.hello).toBe('Good evening');
   });
 });

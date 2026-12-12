@@ -11,10 +11,14 @@ use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\AssistantSwitchInterface;
+use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Tokens;
 use App\AI\Model\ToolDefinition;
 use App\AI\Model\Turn;
+use App\AI\NamedContext;
 use App\AI\Reference\GuestReferences;
 use App\AI\Reference\NameSwap;
 use App\AI\Reference\ReadableGuest;
@@ -23,19 +27,22 @@ use App\AI\Reference\ReferenceBook;
 use App\AI\Resource\Reading;
 use App\AI\Resource\ResourceReader;
 use App\AI\SystemPrompt;
+use App\AI\Tool\Tool;
+use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
 use App\Entity\User;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\ToolAccess;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
 use Psl\Regex;
-use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Log\LoggerInterface;
@@ -54,7 +61,6 @@ final class AssistantController
     /** An area names what is on its screen: an event and, from sc-3984, its guests, tables, messages or budget. Twenty is several times that, and each resource here is a fixed set of fields (sc-78). */
     private const MAX_RESOURCES = 20;
     private const MAX_MESSAGES = 200;
-    private const MAX_TOOLS = 64;
 
     public function __construct(
         private readonly AssistantInterface $assistant,
@@ -69,6 +75,9 @@ final class AssistantController
         private readonly ResourceReader $resourceReader,
         private readonly GuestReferences $guestReferences,
         private readonly ReadableGuests $readableGuests,
+        private readonly ToolRunner $toolRunner,
+        private readonly DraftMeterInterface $draftMeter,
+        private readonly AssistantSwitchInterface $assistantSwitch,
     ) {
     }
 
@@ -92,6 +101,13 @@ final class AssistantController
     private function answer(Request $request, Uuid $organisationId, ?Uuid $eventId): JsonResponse
     {
         $this->limit($request);
+
+        if (!$this->assistantSwitch->isOn($organisationId)) {
+            $this->interactions->off($this->user(), $organisationId, $eventId, $this->context($request), $request->getLocale());
+            $this->entityManager->flush();
+
+            throw new ApiException(ErrorCode::AssistantOff, 'assistant.off');
+        }
 
         if (!$this->assistant->isEnabled()) {
             $this->logger->info('Assistant turn refused: {reason}', [
@@ -129,6 +145,7 @@ final class AssistantController
                 $prompt,
                 InteractionRecorder::REFUSED,
                 new ApiException(ErrorCode::AssistantRefused, 'assistant.refused', [], $e),
+                $e->tokens,
             );
         } catch (AssistantFailed $e) {
             $this->logger->error('Assistant turn failed', ['exception' => $e]);
@@ -138,10 +155,11 @@ final class AssistantController
                 $prompt,
                 InteractionRecorder::FAILED,
                 new ApiException(ErrorCode::InternalError, 'The assistant could not answer.', [], $e),
+                $e->tokens,
             );
         }
 
-        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
+        $interaction = $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, InteractionRecorder::outcomeOf($answer), $answer);
         $this->entityManager->flush();
 
         return new JsonResponse([
@@ -154,12 +172,13 @@ final class AssistantController
                     'callId' => $answer->toolCall->callId,
                 ],
                 'usage' => [
-                    'inputTokens' => $answer->inputTokens,
-                    'outputTokens' => $answer->outputTokens,
+                    'inputTokens' => $answer->tokens->input,
+                    'outputTokens' => $answer->tokens->output,
                 ],
                 'resources' => $ask->resources,
                 'lookedAt' => $lookedAt,
                 'references' => (object) $this->namesFor($answer, $ask, $references, $readable),
+                'interactionId' => $interaction->getId()->toRfc4122(),
             ],
         ]);
     }
@@ -233,11 +252,7 @@ final class AssistantController
                 'args' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
                 'result' => Type\optional(Type\mixed()),
             ], allowUnknownFields: true)),
-            'tools' => Type\optional(Type\vec(Type\shape([
-                'name' => Type\string(),
-                'description' => Type\optional(Type\string()),
-                'inputSchema' => Type\optional(Type\dict(Type\string(), Type\mixed())),
-            ], allowUnknownFields: true))),
+            'tools' => Type\optional(Type\mixed()),
             'resources' => Type\optional(Type\vec(Type\string())),
             'resourceContext' => Type\optional(Type\mixed()),
             'sessionId' => Type\optional(Type\nullable(Type\string())),
@@ -253,15 +268,13 @@ final class AssistantController
             throw new ApiException(ErrorCode::BadRequest, 'assistant.resource_context_removed');
         }
 
+        if (\array_key_exists('tools', $body)) {
+            throw new ApiException(ErrorCode::BadRequest, 'assistant.tools_removed');
+        }
+
         $this->refuseOversized($body);
 
-        $context = AssistantContext::tryFrom($body['context']);
-        if (null === $context) {
-            throw new ApiException(ErrorCode::BadRequest, 'assistant.context_unknown', parameters: [
-                '{context}' => $body['context'],
-                '{known}' => Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', '),
-            ]);
-        }
+        $context = $this->context($request);
 
         $scope = new ToolScope($this->user(), $organisationId, $eventId);
         $sessionId = $body['sessionId'] ?? null;
@@ -273,14 +286,11 @@ final class AssistantController
         return [new Ask(
             context: $context,
             conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
-            tools: \array_map(
-                static fn (array $t): ToolDefinition => new ToolDefinition(
-                    name: $t['name'],
-                    description: $t['description'] ?? '',
-                    inputSchema: $t['inputSchema'] ?? [],
-                ),
-                $body['tools'] ?? [],
-            ),
+            tools: Vec\map($this->offered($scope, $context), static fn (Tool $tool): ToolDefinition => new ToolDefinition(
+                name: $tool->name(),
+                description: $tool->declaration->description,
+                inputSchema: $tool->inputSchema(),
+            )),
             locale: $request->getLocale(),
             resourceContext: $read->section,
             sessionId: $sessionId,
@@ -288,6 +298,28 @@ final class AssistantController
             eventId: $eventId,
             resources: $read->uris,
         ), $read->lookedAt, $references, $readable];
+    }
+
+    /**
+     * What the tools list answers for this person and context (sc-77); with no included draft left and too few credits for one, its read tools only, and questions still answer (sc-3989).
+     *
+     * @return list<Tool>
+     */
+    private function offered(ToolScope $scope, AssistantContext $context): array
+    {
+        $tools = Vec\values($this->toolRunner->available($scope, $context));
+        $proposes = static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access;
+
+        if (!Iter\any($tools, $proposes) || $this->draftMeter->drafting($scope->organisationId)->on) {
+            return $tools;
+        }
+
+        return Vec\filter($tools, static fn (Tool $tool): bool => !$proposes($tool));
+    }
+
+    private function context(Request $request): AssistantContext
+    {
+        return NamedContext::from(Input::body($request, Type\shape(['context' => Type\string()], allowUnknownFields: true))['context']);
     }
 
     /** @param array<string, mixed> $body */
@@ -303,18 +335,6 @@ final class AssistantController
                 'parameters' => [
                     '{most}' => (string) self::MAX_MESSAGES,
                     '{count}' => (string) \count($body['messages']),
-                ],
-            ];
-        }
-
-        if (\count($body['tools'] ?? []) > self::MAX_TOOLS) {
-            $oversized[] = [
-                'propertyPath' => 'tools',
-                'message' => 'assistant.too_many_tools',
-                'code' => 'too_large',
-                'parameters' => [
-                    '{most}' => (string) self::MAX_TOOLS,
-                    '{count}' => (string) \count($body['tools'] ?? []),
                 ],
             ];
         }
@@ -360,10 +380,12 @@ final class AssistantController
         };
     }
 
-    /** @param array{cacheable: list<string>, perRequest: list<string>} $prompt */
-    private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e): ApiException
+    /**
+     * @param array{cacheable: list<string>, perRequest: list<string>} $prompt
+     */
+    private function recordAndRethrow(Ask $ask, array $prompt, string $outcome, ApiException $e, Tokens $spent = new Tokens()): ApiException
     {
-        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome);
+        $this->interactions->record($ask, $this->user(), $this->assistant, $prompt, $outcome, spent: $spent);
         $this->entityManager->flush();
 
         return $e;

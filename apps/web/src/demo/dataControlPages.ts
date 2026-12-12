@@ -54,9 +54,25 @@ export const DATA_CONTROL_PAGES: PageLinks = [
       hub('locked', 'Never on Enterprise: these locked'),
       hub('locked_ready', 'Never on Enterprise, your export ready: Download'),
       hub('downgraded', 'Left Enterprise: kept as they were'),
+      hub('run_empty', 'The next run has no events: no card for it'),
       hub(undefined, 'A member: no Data and control', VIEWERS.ana),
       hub('loading', 'Loading'),
       hub('failed', 'Failed'),
+    ],
+  },
+  {
+    name: 'Control › Assistant (sc-3991)',
+    states: [
+      hub('assistant_on', 'An owner, the assistant on: the default'),
+      hub('assistant_off', 'An owner, the assistant off'),
+      hub('assistant_admin_on', 'An admin, on: Only an owner can change this', VIEWERS.julien),
+      hub('assistant_admin_off', 'An admin, off: Only an owner can change this', VIEWERS.julien),
+      hub('assistant_free', 'Never on Enterprise: the assistant still a switch'),
+      hub('assistant_save_failed', 'The save failed: back where it was, try again'),
+      hub(
+        'assistant_save_refused',
+        'Made an admin meanwhile: the save refused, the row an admin’s',
+      ),
     ],
   },
   {

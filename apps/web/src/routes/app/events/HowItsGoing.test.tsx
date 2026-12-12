@@ -19,7 +19,7 @@ function going(): HowItsGoingRead {
   return {
     phase: 'on',
     course: { id: 'main', name: 'Mains' },
-    counts: { due: 10, served: 4, onTray: 2, kitchen: 1, toServe: 3, notHere: 2 },
+    counts: { due: 10, served: 4, onTray: 2, kitchen: 1, choice: 0, toServe: 3, notHere: 2 },
     sections: [
       {
         id: 'c',
@@ -72,6 +72,8 @@ function going(): HowItsGoingRead {
         readyIn: null,
         waiting: 1,
         heldUp: 18,
+        course: null,
+        runOut: null,
       },
       {
         key: 'bread',
@@ -82,6 +84,8 @@ function going(): HowItsGoingRead {
         readyIn: null,
         waiting: 0,
         heldUp: null,
+        course: null,
+        runOut: null,
       },
     ],
     alerts: [
@@ -119,7 +123,7 @@ beforeEach(() => {
 });
 
 const show = (online = true, onGoToTable = vi.fn()) =>
-  render(<HowItsGoing eventId="e1" online={online} onGoToTable={onGoToTable} />);
+  render(<HowItsGoing eventId="e1" online={online} onGoToTable={onGoToTable} onChoose={vi.fn()} />);
 
 describe('How it’s going (sc-34107)', () => {
   it('reads the course line, the four counts and Not here yet as the API worked them out', () => {
@@ -148,6 +152,20 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByText('1 left each')).toBeTruthy();
     expect(screen.getByText('Kunle Ajayi · Table 9 · 2 plates · Checked')).toBeTruthy();
     expect(screen.getByText('Bisi Lawal · No tray')).toBeTruthy();
+  });
+
+  it('lists each finished course under Earlier courses, and draws no card before one has finished', () => {
+    const { unmount } = show();
+
+    expect(screen.getByRole('region', { name: 'Earlier courses' })).toBeTruthy();
+    expect(screen.getByText('Starters · 10 of 10 served · 22 min')).toBeTruthy();
+
+    unmount();
+    read.now = { ...going(), earlier: [] };
+    const { container } = show();
+
+    expect(screen.queryByRole('heading', { name: 'Earlier courses' })).toBeNull();
+    expect(container.querySelector('.hg-grid')?.hasAttribute('data-first')).toBe(true);
   });
 
   it('says Held up with its minutes, and lists an item no station dishes under No station', () => {
@@ -272,6 +290,7 @@ describe('How it’s going (sc-34107)', () => {
         eventId="e1"
         online
         onGoToTable={vi.fn()}
+        onChoose={vi.fn()}
         queue={{ selected: 'a', sections: ['a', 'c'], onSelect, panel: <p>The queue</p> }}
       />,
     );

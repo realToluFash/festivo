@@ -16,15 +16,15 @@ describe('Export all data (sc-612)', () => {
     expect(exportCard('ex_preparing', LOCALE, LAGOS)).toEqual({
       says: 'Preparing your export',
       lines: [
-        'Asked by you, Monday, Oct 19 at 09:30 WAT. We’ll email folake@ire.events when it’s ready, and it shows here.',
+        'Asked by you, Monday, Oct 19 at 09:30 GMT+1. We’ll email folake@ire.events when it’s ready, and it shows here.',
       ],
       step: null,
     });
     expect(exportCard('ex_ready', LOCALE, LAGOS)).toEqual({
       says: 'Your export is ready',
       lines: [
-        'We emailed a link to folake@ire.events. It downloads once, until Tuesday, Oct 20 at 09:52 WAT, and only for you, signed in.',
-        'The next export can start on Tuesday, Oct 20 at 09:30 WAT.',
+        'We emailed a link to folake@ire.events. It downloads once, until Tuesday, Oct 20 at 09:52 GMT+1, and only for you, signed in.',
+        'The next export can start on Tuesday, Oct 20 at 09:30 GMT+1.',
       ],
       step: 'download',
     });
@@ -32,19 +32,21 @@ describe('Export all data (sc-612)', () => {
       'Asked by Folake Adeyemi, Monday, Oct 19 at 09:30 BST. Only they can download it, until Tuesday, Oct 20 at 09:52 BST.',
     ]);
     expect(exportCard('ex_ready_other', LOCALE, LAGOS).lines).toEqual([
-      'Asked by Folake Adeyemi, Monday, Oct 19 at 09:30 WAT. Only they can download it, until Tuesday, Oct 20 at 09:52 WAT.',
+      'Asked by Folake Adeyemi, Monday, Oct 19 at 09:30 GMT+1. Only they can download it, until Tuesday, Oct 20 at 09:52 GMT+1.',
     ]);
     expect(exportCard('ex_used', LOCALE, LAGOS)).toEqual({
       says: 'Your export was downloaded',
       lines: [
-        'Downloaded Monday, Oct 19 at 10:05 WAT. Its link is used up.',
-        'The next export can start on Tuesday, Oct 20 at 09:30 WAT.',
+        'Downloaded Monday, Oct 19 at 10:05 GMT+1. Its link is used up.',
+        'The next export can start on Tuesday, Oct 20 at 09:30 GMT+1.',
       ],
       step: null,
     });
     expect(exportCard('ex_expired', LOCALE, LAGOS)).toEqual({
       says: 'Your export’s link has ended',
-      lines: ['It ended on Tuesday, Oct 20 at 09:52 WAT without a download. You can export again.'],
+      lines: [
+        'It ended on Tuesday, Oct 20 at 09:52 GMT+1 without a download. You can export again.',
+      ],
       step: 'export',
     });
     expect(exportCard('ex_failed', LOCALE, LAGOS)).toMatchObject({
@@ -60,7 +62,7 @@ describe('Export all data (sc-612)', () => {
 
   it('refuses a second export on a stale page with the next one’s instant', () => {
     expect(limitedLine(LOCALE, LAGOS)).toBe(
-      'The next export can start on Tuesday, Oct 20 at 09:30 WAT. Nothing was started.',
+      'The next export can start on Tuesday, Oct 20 at 09:30 GMT+1. Nothing was started.',
     );
   });
 

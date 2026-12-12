@@ -125,8 +125,12 @@ export const W = {
   paperSize: 'Paper size',
   tableListsLine: 'Guests in chair order',
   tableCardsLine: 'Folded once',
-  floorPlanLine: 'PDF or image',
-  open: 'Open',
+  floorPlanLine: 'The room on one page, or in several parts',
+  whoSitsWhereLine: 'For the door',
+  a4: 'A4',
+  letter: 'US Letter',
+  pdf: 'PDF',
+  png: 'Image (PNG)',
   printOffline: 'Printing needs a connection.',
   changesNeedConnection: 'Seating changes need a connection.',
   noPlanPhone: 'There’s no seating plan yet. Build it on an iPad or a computer.',
@@ -221,6 +225,7 @@ export const say = {
     `${name} just moved ${table}. Your change was not saved.`,
   where: (across: string, down: string) => `${across} across · ${down} down`,
   widthTip: (size: string) => `Width ${size}`,
+  diameterTip: (size: string) => `Diameter ${size}`,
   moreOnPlan: (n: number) => `${n} more on this plan`,
   onPlan: (first: string, others: number) =>
     others === 0 ? `${first} is on this plan` : `${first} and ${plural(others, 'other', 'others')}`,
@@ -251,6 +256,8 @@ export const say = {
   seatIs: (table: string, n: number, name: string) => `${table}, seat ${n} is ${name}’s.`,
   noSeatNow: (name: string) => `${name} has no seat now.`,
   race: (lead: string) => `Someone just took that seat. ${lead} is still without a seat.`,
+  raceSeated: (lead: string, place: string) =>
+    `Someone just took that seat. ${lead} is now at ${place}.`,
   moreNotYet: (n: number) => `${n} more: Not sure yet or No reply`,
   tab: (word: string, n: number) => `${word} · ${n}`,
   summary: (tables: number, seated: number, coming: number, free: number) =>
@@ -259,6 +266,9 @@ export const say = {
   moveWho: (name: string) => `Move ${name} to…`,
   preparing: (doc: string) => `Preparing ${doc}…`,
   ready: (doc: string) => `${doc} is ready. It opened in the share sheet.`,
+  usualPaper: (size: string, organisation: string, country: string) =>
+    `${size} is the usual size where ${organisation} is based (${country}).`,
+  openFile: (doc: string, kind: string) => `Open ${doc}, ${kind}`,
   printFailed: (doc: string) => `${doc} could not be made. Nothing on the plan changed.`,
   offline: (at: string) => `Offline · as of ${at}`,
   seatNumber: (n: number) => `Seat ${n}`,

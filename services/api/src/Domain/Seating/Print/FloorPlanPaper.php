@@ -13,6 +13,7 @@ use App\Domain\Seating\Print\Model\Frame;
 use App\Domain\Seating\Print\Model\Key;
 use App\Domain\Seating\Print\Model\KeyRow;
 use App\Domain\Seating\Print\Model\Label;
+use App\Domain\Seating\Print\Model\Masthead;
 use App\Domain\Seating\Print\Model\PartCell;
 use App\Domain\Seating\Print\Model\PartPage;
 use App\Domain\Seating\Print\Model\PlanItem;
@@ -21,6 +22,7 @@ use App\Domain\Seating\Print\Model\Ref;
 use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
+use App\Domain\Seating\Print\Model\Wording;
 use App\Entity\Event;
 use App\Entity\SeatingFeature;
 use App\Entity\SeatingRow;
@@ -33,6 +35,7 @@ use App\Enum\Paper;
 use App\Enum\RoomFeatureKind;
 use App\Enum\TableShape;
 use App\Http\Exception\ApiException;
+use App\Pdf\Deadline;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingPlanRepository;
@@ -47,12 +50,15 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Regex;
 use Psl\Str;
+use Psl\Type;
 use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class FloorPlanPaper
 {
     private const int CHAIR_CM = 44;
+
+    private const float CHAIR_RIM_MM = 0.3;
 
     private const float KEY_MM = 3.2;
 
@@ -77,6 +83,10 @@ final readonly class FloorPlanPaper
     private const int UNDER_ROOM_PT = 108;
 
     private const float HEAD_LINE_PT = 16.8;
+
+    private const float TITLE_LINE_PT = 24.0;
+
+    private const int TITLE_PT = 20;
 
     private const float LEGEND_LINE_PT = 15.6;
 
@@ -107,14 +117,14 @@ final readonly class FloorPlanPaper
         @page { size: %1$s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
         html { font-size: 9pt; color: #000; background: #fff; }
         body { margin: 0; }
-        .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
-        .head div { flex: 1; min-width: 0; }
+        .head { position: relative; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
         h1 { font-size: 20pt; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
         .head p { margin: 0; font-size: 12pt; font-weight: 500; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
-        .head .as-of { white-space: nowrap; }
+        .head .as-of { position: absolute; right: 0; bottom: 10pt; white-space: nowrap; }
+        .head p, .foot { font-kerning: none; font-variant-ligatures: none; }
         .room { position: absolute; border: 3pt solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
-        .outline { position: absolute; left: -0.35mm; top: -0.35mm; }
+        .outline { position: absolute; }
         .chair { position: absolute; box-sizing: border-box; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; text-align: center; line-height: 1; overflow: hidden; }
         .chair.taken, .key.taken { background: #000; }
         .chair.held, .key.held { background: linear-gradient(90deg, #000 50%%, #fff 50%%); }
@@ -178,7 +188,8 @@ final readonly class FloorPlanPaper
     private const string KEY_STYLE = <<<'CSS'
         .ref { position: absolute; text-align: center; white-space: nowrap; font-weight: 600; }
         .ref.off { background: #fff; }
-        .item-key { position: absolute; border-collapse: collapse; border-spacing: 0; table-layout: fixed; }
+        .key-at { position: absolute; }
+        .item-key { width: 100%; border-collapse: collapse; border-spacing: 0; table-layout: fixed; }
         .item-key caption { caption-side: top; text-align: left; white-space: nowrap; line-height: 0; font-size: 9pt; font-weight: 700; }
         .item-key th, .item-key td { padding: 0; line-height: 0; white-space: nowrap; vertical-align: top; text-align: left; font-weight: 500; }
         .item-key thead th { color: #333; font-size: 7pt; }
@@ -201,8 +212,12 @@ final readonly class FloorPlanPaper
     ) {
     }
 
-    /** @param ?Closure(int, int): string $pageFile on a plan in parts as images, each page's own file's name by its number and the count (sc-124567) */
-    public function html(Event $event, Paper $paper, string $locale, string $title, string $line, string $made, string $file, ?Closure $pageFile = null): string
+    /**
+     * @param Closure(): array<string, Masthead> $widest   every language's head and foot at their longest, which a plan in parts is fitted to (sc-144352)
+     * @param ?Closure(int, int): string         $pageFile on a plan in parts as images, each page's own file's name by its number and the count (sc-124567)
+     * @param ?Deadline                          $deadline checked at every step of the searches for a scale, a key and parts, which a crowded plan can keep at for longer than the request has (sc-144347)
+     */
+    public function html(Event $event, Paper $paper, string $locale, string $title, string $line, string $made, string $file, Closure $widest, ?Closure $pageFile = null, ?Deadline $deadline = null): string
     {
         $plan = $this->planRepository->findOneForEvent($event);
 
@@ -229,7 +244,6 @@ final readonly class FloorPlanPaper
         $labels = [];
         $solids = [];
         $spaces = Vec\flat_map($tables, self::spacesOf(...));
-        $planItems = [];
         $drawOf = [];
         $solidOf = [];
         $spacedIds = Dict\from_keys(Vec\map(Vec\filter($tables, static fn (SeatingTable $table): bool => [] !== $table->getWheelchairSpaces()), static fn (SeatingTable $table): string => $table->getId()->toRfc4122()), static fn (string $id): bool => true);
@@ -242,7 +256,6 @@ final readonly class FloorPlanPaper
             $labels[] = self::labelOf($table->getXCm(), $table->getYCm() + $below, $table->getName() . ' ' . $this->countOf($table->getSeats(), $table->getUnusableSeats(), $claimed, $locale), $table->getSection()?->getName(), false, self::LABEL_GAP_MM * self::PT);
             $solidOf[$table->getId()->toRfc4122()] = $table->getShape()->isRound() ? Solid::round($table->getXCm(), $table->getYCm(), $reach) : self::solidOf(FloorGeometry::bounds($table));
             $solids[] = $solidOf[$table->getId()->toRfc4122()];
-            $planItems[$table->getId()->toRfc4122()] = new PlanItem($table->getId()->toRfc4122(), $table->getShape(), $table->getName(), $table->getName(), $table->getSection()?->getId()->toRfc4122(), $table->getXCm(), $table->getYCm(), $table->getRotation(), $table->getWidthCm(), $table->getLengthCm(), Vec\map(FloorGeometry::chairs($table->getShape(), $table->getSeats(), $table->getEndSeats(), $table->getWidthCm(), $table->getLengthCm()), static fn (array $at): Point => new Point($at[0], $at[1])), $this->countOf($table->getSeats(), $table->getUnusableSeats(), $claimed, $locale));
         }
         $rows = $this->rowRepository->findInPlan($plan);
         foreach ($rows as $row) {
@@ -252,7 +265,6 @@ final readonly class FloorPlanPaper
             $labels[] = self::labelOf($row->getXCm(), $row->getYCm() + $this->reach($row->getSpacingCm() * $row->getSeats(), self::CHAIR_CM, $row->getRotation()) + self::ROW_GAP_CM, $this->word('row_name', $locale, ['label' => $row->getLabel()]) . ' ' . $this->countOf($row->getSeats(), $row->getUnusableSeats(), $claimed, $locale), $row->getSection()?->getName(), false);
             $solidOf[$row->getId()->toRfc4122()] = self::solidOf(FloorGeometry::bounds($row));
             $solids[] = $solidOf[$row->getId()->toRfc4122()];
-            $planItems[$row->getId()->toRfc4122()] = $this->rowItem($row, $claimed, $locale);
         }
         $seats = $this->seatRepository->findInPlan($plan);
         foreach ($seats as $seat) {
@@ -261,31 +273,44 @@ final readonly class FloorPlanPaper
             $labels[] = self::besideOf($seat->getXCm(), $seat->getYCm(), $seat->getName(), $seat->getSection()?->getName());
             $solidOf[$seat->getId()->toRfc4122()] = self::solidOf(FloorGeometry::bounds($seat));
             $solids[] = $solidOf[$seat->getId()->toRfc4122()];
-            $claimed = $taken[$seat->getId()->toRfc4122()] ?? [];
-            $planItems[$seat->getId()->toRfc4122()] = new PlanItem($seat->getId()->toRfc4122(), null, $seat->getName(), $seat->getName(), $seat->getSection()?->getId()->toRfc4122(), $seat->getXCm(), $seat->getYCm(), 0, 0, 0, [new Point(0.0, 0.0)], $this->countOf(1, $seat->isUnusable() ? [1] : [], $claimed, $locale));
         }
-        $inOrder = Vec\map([...FloorGeometry::inReadingOrder($tables), ...FloorGeometry::inReadingOrder($rows), ...FloorGeometry::inReadingOrder($seats)], static fn (SeatingTable|SeatingRow|SeatingSeat $one): PlanItem => $planItems[$one->getId()->toRfc4122()]);
+        $inOrderIn = fn (string $language): array => [
+            ...Vec\map(FloorGeometry::inReadingOrder($tables), function (SeatingTable $table) use ($taken, $language): PlanItem {
+                $claimed = $taken[$table->getId()->toRfc4122()] ?? [];
+
+                return new PlanItem($table->getId()->toRfc4122(), $table->getShape(), $table->getName(), $table->getName(), $table->getSection()?->getId()->toRfc4122(), $table->getXCm(), $table->getYCm(), $table->getRotation(), $table->getWidthCm(), $table->getLengthCm(), Vec\map(FloorGeometry::chairs($table->getShape(), $table->getSeats(), $table->getEndSeats(), $table->getWidthCm(), $table->getLengthCm()), static fn (array $at): Point => new Point($at[0], $at[1])), $this->countOf($table->getSeats(), $table->getUnusableSeats(), $claimed, $language));
+            }),
+            ...Vec\map(FloorGeometry::inReadingOrder($rows), fn (SeatingRow $row): PlanItem => $this->rowItem($row, $taken[$row->getId()->toRfc4122()] ?? [], $language)),
+            ...Vec\map(FloorGeometry::inReadingOrder($seats), function (SeatingSeat $seat) use ($taken, $language): PlanItem {
+                $claimed = $taken[$seat->getId()->toRfc4122()] ?? [];
+
+                return new PlanItem($seat->getId()->toRfc4122(), null, $seat->getName(), $seat->getName(), $seat->getSection()?->getId()->toRfc4122(), $seat->getXCm(), $seat->getYCm(), 0, 0, 0, [new Point(0.0, 0.0)], $this->countOf(1, $seat->isUnusable() ? [1] : [], $claimed, $language));
+            }),
+        ];
+        $inOrder = $inOrderIn($locale);
 
         $landscape = $plan->getWidthCm() >= $plan->getLengthCm();
         [$sheetW, $sheetH] = $paper->millimetres();
         [$sheetW, $sheetH] = $landscape ? [$sheetH, $sheetW] : [$sheetW, $sheetH];
         $across = $sheetW - 2 * self::SIDE_PT * self::PT_MM;
         $proposed = $this->word('proposed_print', $locale);
-        $beside = $across - self::set($made) - 12 * self::PT_MM;
-        $top = self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $beside, self::set(...)) - 1);
-        $states = Vec\map([...['taken', 'held', 'empty', 'unusable'], ...($hasSpaces ? ['wheelchair_space'] : [])], fn (string $state): string => $this->word($state, $locale));
+        $top = self::headTop($title, $line, $made, $across);
+        $statesIn = fn (string $language): array => Vec\map([...['taken', 'held', 'empty', 'unusable'], ...($hasSpaces ? ['wheelchair_space'] : [])], fn (string $state): string => $this->word($state, $language));
+        $states = $statesIn($locale);
         $legendSections = Vec\map(Vec\values($sections), static fn (array $section): string => $section['name']);
         $page = $this->word('page', $locale, ['n' => 1, 'm' => 1]);
         $footLines = LineBreaks::count($file, $across - self::set($page) - 12 * self::PT_MM, self::set(...));
         $legendBottom = self::LEGEND_BOTTOM_PT + self::FOOT_LINE_PT * ($footLines - 1);
         $under = self::under(self::legendLines($states, $legendSections, $proposed, $across), $footLines);
         $scale = Math\minva($across / Math\maxva(1, $plan->getWidthCm()), ($sheetH - ($top + $under) * self::PT_MM) / Math\maxva(1, $plan->getLengthCm()));
-        $unkeyedScale = $scale;
         $chips = [];
-        $named = Vec\map($features, fn (SeatingFeature $feature): array => $this->named($feature, $locale));
-        $marksAt = static fn (float $pt): array => Vec\map_with_key($features, static fn (int $i, SeatingFeature $feature): FeatureMark => FeatureMark::fromCm($feature->getKind(), $named[$i], $feature->getShape(), $feature->getXCm(), $feature->getYCm(), $feature->getWidthCm(), $feature->getLengthCm(), $feature->getRotation(), $pt));
+        $namedIn = fn (string $language): array => Vec\map($features, fn (SeatingFeature $feature): array => $this->named($feature, $language));
+        $marksOf = static fn (array $named): Closure => static fn (float $pt): array => Vec\map_with_key($features, static fn (int $i, SeatingFeature $feature): FeatureMark => FeatureMark::fromCm($feature->getKind(), $named[$i], $feature->getShape(), $feature->getXCm(), $feature->getYCm(), $feature->getWidthCm(), $feature->getLengthCm(), $feature->getRotation(), $pt));
+        $named = $namedIn($locale);
+        $marksAt = $marksOf($named);
 
-        $crowdedAt = static function (float $scale, float $paperW) use ($labels, $solids, $across, $plan, $top): bool {
+        $crowdedAt = static function (float $scale, float $paperW) use ($labels, $solids, $across, $plan, $top, $deadline): bool {
+            $deadline?->check();
             $pt = $scale * self::PT;
             $ox = self::SIDE_PT + ($across - $plan->getWidthCm() * $scale) / 2 * self::PT;
 
@@ -298,13 +323,17 @@ final readonly class FloorPlanPaper
         $overlapping = $crowdedAt($scale, \INF);
 
         if ($marked && !$overlapping) {
-            $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
-                $marksAt($pt),
-                Vec\map($labels, static fn (Label $label): Box => $label->words($pt)),
-                Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
-                $sheet,
-                spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
-            )->place();
+            $placeAt = static function (float $pt, Sheet $sheet) use ($marksAt, $labels, $solids, $spaces, $deadline): array {
+                $deadline?->check();
+
+                return new FeatureChips(
+                    $marksAt($pt),
+                    Vec\map($labels, static fn (Label $label): Box => $label->words($pt)),
+                    Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
+                    $sheet,
+                    spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
+                )->place();
+            };
             [$scale, $chips] = self::laidOut($placeAt, $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across);
         }
 
@@ -320,7 +349,8 @@ final readonly class FloorPlanPaper
             $paperH = $sheetH * self::PT;
             $scaleWide = 6 + InstrumentSans::width($this->word('scale', $locale), self::LEGEND_TYPE_PT) * PlanKey::BOLD;
             $memo = new ChipMemo();
-            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly, float $higher = 0.0) use ($memo, $features, $marksAt, $solids, $spaces, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide): array {
+            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly, float $higher = 0.0) use ($memo, $features, $marksAt, $solids, $spaces, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide, $deadline): array {
+                $deadline?->check();
                 if ([] === $features) {
                     return [];
                 }
@@ -339,40 +369,77 @@ final readonly class FloorPlanPaper
                     Vec\map($spaces, static fn (Box $space): Box => $space->scaled($fit->s)),
                 )->place();
             };
-            $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
+            $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt, $deadline);
             $sectionNames = Dict\map($sections, static fn (array $section): string => $section['name']);
-            $keyAt = /** @param list<PlanItem> $of */ fn (array $of, float $px, float $w, float $h, float $from): Key => PlanKey::of($of, $refs, $px, $w, $h, $from, $sectionNames, $this->word('no_section', $locale), $this->word('key_heading', $locale), $locale);
+            $keyIn = /** @param array<string, string> $refsIn */ fn (array $refsIn, string $language): Closure => /** @param list<PlanItem> $of */ function (array $of, float $px, float $w, float $h, float $from) use ($refsIn, $sectionNames, $language, $deadline): Key {
+                $deadline?->check();
+
+                return PlanKey::of($of, $refsIn, $px, $w, $h, $from, $sectionNames, $this->word('no_section', $language), $this->word('key_heading', $language), $language);
+            };
+            $keyAt = $keyIn($refs, $locale);
             $one = $layout->tryLayout(static fn (float $px): Key => $keyAt($inOrder, $px, $paperW, $paperH, $top), $paperW, $paperH);
 
             if (null === $one) {
                 $acrossOf = static fn (float $w): float => $w * self::PT_MM - 2 * self::SIDE_PT * self::PT_MM;
+                $heads = $widest();
+                $wordings = [];
+                $topsAt = [];
+                $undersAt = [];
+                $overviewTops = [];
+                $overviewUnders = [];
+                $scaleWides = [];
+                $namings = [$named];
+                foreach ([$locale, ...Vec\filter(Vec\keys($heads), static fn (string $other): bool => $other !== $locale)] as $language) {
+                    $head = $heads[$language];
+                    $itemsThere = $language === $locale ? $inOrder : $inOrderIn($language);
+                    $wordRefs = $language === $locale ? $refs : ItemReferences::of($itemsThere, $language);
+                    $namedThere = $namedIn($language);
+                    $wordings[] = new Wording($itemsThere, $wordRefs, $language === $locale ? $keyAt : $keyIn($wordRefs, $language), $marksOf($namedThere)(1.0));
+                    $scaleWides[] = 6 + InstrumentSans::width($this->word('scale', $language), self::LEGEND_TYPE_PT) * PlanKey::BOLD;
+                    $partHeads = Vec\map(Vec\range(0, 8), fn (int $at): string => $this->word('part_head', $language, ['document' => $head->title, 'part' => $this->word('part_name', $language, ['letter' => PartedSheet::letter($at)])]));
+                    $topsAt[] = static fn (float $w): float => Math\maxva(0.0, ...Vec\map($partHeads, static fn (string $heading): float => self::headTop($heading, $head->line, $head->made, $acrossOf($w))));
+                    $statesThere = $statesIn($language);
+                    $proposedThere = $this->word('proposed_print', $language);
+                    $footThere = LineBreaks::count($head->file, $across - self::set($this->word('page', $language, ['n' => 1, 'm' => 1])) - 12 * self::PT_MM, self::set(...));
+                    $undersAt[] = static fn (float $w): float => self::under(self::legendLines($statesThere, $legendSections, $proposedThere, ($w - self::SIDE_PT - self::KEY_LEGEND_WIDE) * self::PT_MM), $footThere);
+                    $overviewTops[] = self::headTop($this->word('overview_head', $language, ['document' => $head->title]), $head->line, $head->made, $across);
+                    $overviewUnders[] = self::under(self::legendLines($statesThere, $legendSections, $proposedThere, $across), $footThere);
+                    if (!Iter\contains($namings, $namedThere)) {
+                        $namings[] = $namedThere;
+                    }
+                }
                 $parted = new PartedSheet(
-                    $inOrder,
-                    $refs,
+                    $wordings,
                     $solidOf,
                     $plan->getWidthCm(),
                     $plan->getLengthCm(),
-                    static fn (float $w): float => self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $acrossOf($w) - self::set($made) - 12 * self::PT_MM, self::set(...)) - 1),
-                    static fn (float $w): float => self::under(self::legendLines($states, $legendSections, $proposed, ($w - self::SIDE_PT - self::KEY_LEGEND_WIDE) * self::PT_MM), $footLines),
-                    $keyAt,
+                    self::most(...$topsAt),
+                    self::most(...$undersAt),
                     fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
+                    Dict\from_entries(Vec\map($tables, static fn (SeatingTable $table): array => [$table->getId()->toRfc4122(), self::spacesOf($table)])),
+                    static fn (float $s): float => self::SCALE_CM * $s + Math\maxva(0.0, ...$scaleWides),
+                    $deadline,
                 );
                 [$short, $long] = $paper->millimetres();
                 $parts = $parted->layout($short * self::PT, $long * self::PT) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
-                $scale = $unkeyedScale;
+                $overviewTop = Math\maxva(0.0, ...$overviewTops);
+                $scale = Math\minva($across / Math\maxva(1, $plan->getWidthCm()), ($sheetH - ($overviewTop + Math\maxva(0.0, ...$overviewUnders)) * self::PT_MM) / Math\maxva(1, $plan->getLengthCm()));
+                $roomTop = ($overviewTop - self::HEAD_PT) * self::PT_MM;
                 $chips = [];
                 if ($marked) {
-                    $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
-                        $marksAt($pt),
-                        [],
-                        Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
-                        $sheet,
-                        spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
-                    )->place();
-                    [$scale, $chips, $settled] = self::laidOut($placeAt, $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across);
-                    if (!$settled) {
-                        throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
-                    }
+                    $placeWith = static fn (Closure $marksIn): Closure => static function (float $pt, Sheet $sheet) use ($marksIn, $solids, $spaces, $deadline): array {
+                        $deadline?->check();
+
+                        return new FeatureChips(
+                            $marksIn($pt),
+                            [],
+                            Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
+                            $sheet,
+                            spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
+                        )->place();
+                    };
+                    [$scale, $chips] = self::laidOutInEvery(Vec\map($namings, static fn (array $naming): Closure => $placeWith($marksOf($naming))), $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across)
+                        ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
                 }
                 $roomLeft = ($across - $plan->getWidthCm() * $scale) / 2;
             } else {
@@ -393,6 +460,10 @@ final readonly class FloorPlanPaper
             $drawn .= self::refLines($placed, $fit) . self::refs($placed, $fit);
         }
 
+        if (null !== $parts) {
+            $drawn .= self::partEdges($parts[0], $parts[1], $plan->getWidthCm() * $pt, $plan->getLengthCm() * $pt);
+        }
+
         if ($marked) {
             $drawn = self::featureMarks($marksAt($pt), $plan->getWidthCm() * $pt, $plan->getLengthCm() * $pt)
                 . $drawn
@@ -400,7 +471,7 @@ final readonly class FloorPlanPaper
                 . $this->chips($chips, $locale);
         }
 
-        $headOf = static fn (string $heading): string => '<header class="head"><div><h1>' . self::text($heading) . '</h1><p>' . self::text($line) . '</p></div><p class="as-of">' . self::text($made) . '</p></header>';
+        $headOf = static fn (string $heading): string => '<header class="head"><div style="margin-right: ' . self::pt(InstrumentSans::medium($made, self::LEGEND_TYPE_PT) + 12) . 'pt;"><h1>' . self::text($heading) . '</h1><p>' . self::text($line) . '</p></div><p class="as-of">' . self::text($made) . '</p></header>';
         $key = fn (string $state): string => '<span class="key ' . $state . '">' . ('unusable' === $state ? $this->cross($locale) : '') . '</span>';
         $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::text($section['name']) . '</li>'), '');
         $legendOf = fn (?Key $planKey, bool $spaced, float $w, string $foot, int $n, int $m): string => '<footer class="legend" style="bottom: ' . self::pt($legendBottom) . 'pt;' . (null === $planKey ? '' : ' right: ' . self::pt($planKey->w + PlanKey::RIGHT + PlanKey::GAP <= self::KEY_LEGEND_NARROW ? self::KEY_LEGEND_NARROW - self::SIDE_PT : self::KEY_LEGEND_WIDE - self::SIDE_PT) . 'pt;') . '"><ul>'
@@ -417,10 +488,10 @@ final readonly class FloorPlanPaper
             $partName = fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]);
             $cells = PartedSheet::cells($plan->getWidthCm(), $plan->getLengthCm(), $cols, $rows);
             $tags = PartedSheet::nameTags(new Frame($pt, 0.0, 0.0, $paperW, $sheetH * self::PT), $cells, Dict\from_keys(Vec\map($cells, static fn (PartCell $cell): string => $cell->letter), $partName), Vec\map($chips, static fn (Chip $chip): Box => $chip->box()), Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)));
-            $drawn .= self::partEdges($cols, $rows, $plan->getWidthCm() * $pt, $plan->getLengthCm() * $pt)
-                . Str\join(Vec\map_with_key($tags, static fn (string $letter, Box $tag): string => '<span class="tag" style="left: ' . self::pt($tag->x0) . 'pt; top: ' . self::pt($tag->y0) . 'pt; width: ' . self::pt($tag->x1 - $tag->x0) . 'pt; height: ' . self::pt($tag->y1 - $tag->y0) . 'pt;">' . self::text($partName($letter)) . '</span>'), '');
+            $drawn .= Str\join(Vec\map_with_key($tags, static fn (string $letter, Box $tag): string => '<span class="tag" style="left: ' . self::pt($tag->x0) . 'pt; top: ' . self::pt($tag->y0) . 'pt; width: ' . self::pt($tag->x1 - $tag->x0) . 'pt; height: ' . self::pt($tag->y1 - $tag->y0) . 'pt;">' . self::text($partName($letter)) . '</span>'), '');
             $sheets = self::sheetOf($landscape, $sheetH * self::PT, $headOf($this->word('overview_head', $locale, ['document' => $title])) . '<div class="' . ($marked ? 'room marked' : 'room') . '" style="' . $room . '">' . $drawn . '</div>' . $bar . $legendOf(null, $hasSpaces, $paperW, $footOf(1), 1, $m));
             foreach ($pages as $at => $page) {
+                $deadline?->check();
                 $sheets .= self::sheetOf($page->landscape(), $page->h, $headOf($this->word('part_head', $locale, ['document' => $title, 'part' => $partName($page->cell->letter)])) . $this->partPage($page, $cols, $rows, $plan->getWidthCm(), $plan->getLengthCm(), $drawOf, $marked ? $marksAt : null, $partName, $locale) . $legendOf($page->key, Iter\any([...$page->own, ...$page->grey], static fn (PlanItem $item): bool => isset($spacedIds[$item->id])), $page->w, $footOf($at + 2), $at + 2, $m));
             }
 
@@ -445,6 +516,15 @@ final readonly class FloorPlanPaper
             $bar,
             $legendOf($keyed[2] ?? null, $hasSpaces, $paperW, $file, 1, 1),
         );
+    }
+
+    /** Where the room starts under a head whose heading and event line wrap beside the as-of, in points from the paper's top. */
+    private static function headTop(string $heading, string $line, string $made, float $acrossMm): float
+    {
+        $beside = $acrossMm - self::set($made) - 12 * self::PT_MM;
+        $titleSet = static fn (string $text): float => InstrumentSans::width($text, self::TITLE_PT) * PlanKey::BOLD * self::PT_MM;
+
+        return self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $beside, self::set(...)) - 1) + self::TITLE_LINE_PT * (LineBreaks::count($heading, $beside, $titleSet) - 1);
     }
 
     /** sc-124567: one page of a plan in parts, its own paper size on its side or upright, everything in it placed from the page's top-left inside the margins. */
@@ -483,8 +563,13 @@ final readonly class FloorPlanPaper
         $edge = $page->frame->grown(2.0);
         $size = self::size($roomW * $mm, $roomL * $mm);
         $grey = self::unread(Str\join(Vec\map($page->grey, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), ''));
-        $marks = null === $marksAt ? '' : self::featureMarks($marksAt($fit->s), $roomW * $fit->s, $roomL * $fit->s);
-        $walled = '<div class="room" style="left: ' . self::mm(($fit->ox - $edge->x0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; top: ' . self::mm(($fit->oy - $edge->y0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; ' . $size . '">' . $marks . '<div class="grey">' . $grey . '</div></div>';
+        $all = null === $marksAt ? [] : $marksAt($fit->s);
+        $greyed = Dict\from_keys($page->greyFeatures, static fn (int $at): bool => true);
+        $inked = Vec\values(Dict\filter_keys($all, static fn (int $at): bool => !isset($greyed[$at])));
+        $faded = Vec\values(Dict\filter_keys($all, static fn (int $at): bool => isset($greyed[$at])));
+        $marks = [] === $inked ? '' : self::featureMarks($inked, $roomW * $fit->s, $roomL * $fit->s);
+        $fadedMarks = [] === $faded ? '' : self::featureMarks($faded, $roomW * $fit->s, $roomL * $fit->s);
+        $walled = '<div class="room" style="left: ' . self::mm(($fit->ox - $edge->x0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; top: ' . self::mm(($fit->oy - $edge->y0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; ' . $size . '">' . $marks . '<div class="grey">' . $fadedMarks . $grey . '</div></div>';
         $clip = '<div class="clip" style="left: ' . self::pt($edge->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($edge->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($edge->x1 - $edge->x0) . 'pt; height: ' . self::pt($edge->y1 - $edge->y0) . 'pt;">' . $walled . '</div>';
         $own = Str\join(Vec\map($page->own, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), '');
         $bare = '<div class="room bare" style="left: ' . self::mm(($fit->ox - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($fit->oy - self::HEAD_PT) / self::PT) . 'mm; ' . $size . '">' . $own . self::refLines($page->refs, $fit) . self::refs($page->refs, $fit) . '</div>';
@@ -508,7 +593,8 @@ final readonly class FloorPlanPaper
             $shapes .= '<rect x="' . self::pt($x) . '" y="' . self::pt($y) . '" width="' . self::pt($w) . '" height="' . self::pt($h) . '" fill="' . ($mine ? '#000' : '#fff') . '" stroke="#000" stroke-width="0.5"/>'
                 . '<text x="' . self::pt($x + $w / 2) . '" y="' . self::pt($y + $h / 2 + PartedSheet::MATCH_PT * 0.35) . '" font-family="Instrument Sans" font-size="' . self::pt(PartedSheet::MATCH_PT) . '" font-weight="700" text-anchor="middle" fill="' . ($mine ? '#fff' : '#000') . '">' . self::e($cell->letter) . '</text>';
         }
-        $shapes .= '<rect x="' . self::pt($plan->x0) . '" y="' . self::pt($plan->y0) . '" width="' . self::pt($plan->x1 - $plan->x0) . '" height="' . self::pt($plan->y1 - $plan->y0) . '" fill="none" stroke="#000" stroke-width="1"/>';
+        $shapes .= '<rect x="' . self::pt($plan->x0) . '" y="' . self::pt($plan->y0) . '" width="' . self::pt($plan->x1 - $plan->x0) . '" height="' . self::pt($plan->y1 - $plan->y0) . '" fill="none" stroke="#000" stroke-width="1"/>'
+            . self::drawnChips($page->chips);
         $bar = '<p class="scale" style="left: ' . self::mm(($page->frame->x0 - self::SIDE_PT) / self::PT) . 'mm; top: ' . self::mm(($page->frame->y1 - self::HEAD_PT) / self::PT + 14 * self::PT_MM) . 'mm;"><i style="width: ' . self::mm(self::SCALE_CM * $mm) . 'mm"></i>' . self::text($this->word('scale', $locale)) . '</p>';
 
         return $clip . $bare . self::pageLayer($page->w, $page->h - 20, $shapes) . $bar;
@@ -543,6 +629,44 @@ final readonly class FloorPlanPaper
         }
 
         return [$drawnAt, $chips, $settled];
+    }
+
+    /** @return Closure(float): float the most any of them takes on a page this wide */
+    private static function most(Closure ...$each): Closure
+    {
+        return static function (float $w) use ($each): float {
+            $most = 0.0;
+            foreach ($each as $one) {
+                $most = Math\maxva($most, Type\float()->assert($one($w)));
+            }
+
+            return $most;
+        };
+    }
+
+    /**
+     * @param non-empty-list<Closure(float, Sheet): list<Chip>> $placesAt the reader's first
+     *
+     * @return ?array{float, list<Chip>} sc-144352: the overview's scale at which every language's feature names settle, and the reader's chips; null when one never does
+     */
+    private static function laidOutInEvery(array $placesAt, int $roomW, int $roomL, float $scale, float $sheetW, float $across): ?array
+    {
+        for ($rounds = 0; $rounds < 6; ++$rounds) {
+            $laid = [];
+            foreach ($placesAt as $placeAt) {
+                $laid[] = self::laidOut($placeAt, $roomW, $roomL, $scale, $sheetW, $across);
+            }
+            if (Iter\any($laid, static fn (array $one): bool => !$one[2])) {
+                return null;
+            }
+            $least = Math\minva(\INF, ...Vec\map($laid, static fn (array $one): float => $one[0]));
+            if (Iter\all($laid, static fn (array $one): bool => $one[0] === $least)) {
+                return [$least, $laid[0][1]];
+            }
+            $scale = $least;
+        }
+
+        return null;
     }
 
     /** @return list<string> the chip's lines: the host's name as typed, or the kind's word, wrapped from 132 pt; an Exit's starts with "Exit" */
@@ -605,17 +729,23 @@ final readonly class FloorPlanPaper
     private function table(string $name, ?string $section, TableShape $shape, int $seats, int $endSeats, int $widthCm, int $lengthCm, int $rotation, int $x, int $y, array $unusable, array $taken, string $locale, string $dash, array $spaces): callable
     {
         return function (float $scale, bool $named) use ($name, $section, $shape, $seats, $endSeats, $widthCm, $lengthCm, $rotation, $x, $y, $unusable, $taken, $locale, $dash, $spaces): string {
-            $chairs = '';
+            $drawn = [];
+            $apart = '';
             foreach (FloorGeometry::chairs($shape, $seats, $endSeats, $widthCm, $lengthCm) as $index => [$cx, $cy]) {
-                $chairs .= Iter\contains($spaces, $index + 1)
-                    ? $this->space($cx, $cy, isset($taken[$index + 1]), $scale, $widthCm / 2, $lengthCm / 2, $locale)
-                    : $this->chair($cx, $cy, $this->state($index + 1, $unusable, $taken), $scale, $widthCm / 2, $lengthCm / 2, $locale);
+                $state = $this->state($index + 1, $unusable, $taken);
+                if (Iter\contains($spaces, $index + 1)) {
+                    $apart .= $this->space($cx, $cy, isset($taken[$index + 1]), $scale, $widthCm / 2, $lengthCm / 2, $locale);
+                } elseif ('unusable' === $state) {
+                    $apart .= $this->chair($cx, $cy, $state, $scale, $widthCm / 2, $lengthCm / 2, $locale);
+                } else {
+                    $drawn[] = [($widthCm / 2 + $cx - self::CHAIR_CM / 2) * $scale, ($lengthCm / 2 + $cy - self::CHAIR_CM / 2) * $scale, $state];
+                }
             }
             $box = self::box($x - $widthCm / 2, $y - $lengthCm / 2, $widthCm, $lengthCm, $scale);
             [$halfW, $halfL] = FloorGeometry::extent($shape, $widthCm, $lengthCm, $endSeats);
             $below = $shape->isRound() ? $halfL : $this->reach(2 * $halfW, 2 * $halfL, $rotation);
 
-            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash, $name) . $chairs . '</div>'
+            return '<div class="item table ' . ($shape->isRound() ? 'round' : 'long') . '" style="' . $box . ($rotation > 0 ? ' transform: rotate(' . $rotation . 'deg);' : '') . '">' . $this->outline($shape, $widthCm * $scale, $lengthCm * $scale, $dash, $name, $drawn, self::CHAIR_CM * $scale) . $apart . '</div>'
                 . ($named ? $this->label($x, $y + $below + self::LABEL_GAP_MM / $scale, $scale, $name . ' ' . $this->countOf($seats, $unusable, $taken, $locale), $section) : '');
         };
     }
@@ -826,16 +956,16 @@ final readonly class FloorPlanPaper
             if ($row->isSection()) {
                 return '<tr style="' . $move . '"><th scope="row" colspan="3">' . self::text($row->lines[0] ?? '') . '</th></tr>';
             }
-            $lines = Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::text($line) . '</span>'), '');
+            $lines = 1 === Iter\count($row->lines) ? self::text($row->lines[0]) : Str\join(Vec\map_with_key($row->lines, static fn (int $i, string $line): string => '<span' . (0 === $i ? '' : ' style="transform: translateY(' . self::pt($i * $key->lead) . 'pt);"') . '>' . self::text($line) . '</span>'), '');
 
             return '<tr style="' . $move . '"><td class="r">' . self::text($row->ref ?? '') . '</td><td class="n">' . $lines . '</td><td class="c">' . self::text($row->count) . '</td></tr>';
         }), '');
 
         return self::pageLayer($paperW, $ruleY + 2, $marks)
-            . '<table class="item-key" style="left: ' . self::pt($key->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($key->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($key->colW) . 'pt; font-size: ' . self::pt($key->px) . 'pt;">'
+            . '<div class="key-at" style="left: ' . self::pt($key->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($key->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($key->colW) . 'pt;"><table class="item-key" style="font-size: ' . self::pt($key->px) . 'pt;">'
             . '<caption style="transform: translateY(' . self::pt($headY / 2) . 'pt);">' . self::text($this->word('key_heading', $locale)) . '</caption>'
             . '<colgroup><col style="width: ' . self::pt($key->refW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->nameW) . 'pt;"><col style="width: ' . self::pt(PlanKey::CELL_GAP + $key->countW) . 'pt;"></colgroup>'
-            . '<thead><tr>' . $heads . '</tr></thead><tbody>' . $body . '</tbody></table>';
+            . '<thead><tr>' . $heads . '</tr></thead><tbody>' . $body . '</tbody></table></div>';
     }
 
     /** Over the page from the paper's top-left, in points, as a background: drawn, so never read. */
@@ -859,6 +989,39 @@ final readonly class FloorPlanPaper
         }
 
         return $html;
+    }
+
+    /**
+     * sc-145401: a part page's feature names as the overview's chips look, each with its line and dot, drawn, so never read: the overview carries each name in the PDF's text once.
+     *
+     * @param list<Chip> $chips on the paper
+     */
+    private static function drawnChips(array $chips): string
+    {
+        $shapes = '';
+        foreach ($chips as $chip) {
+            $dot = null === $chip->leader ? null : Iter\last($chip->leader);
+            if (null !== $chip->leader && null !== $dot) {
+                $shapes .= '<polyline points="' . Str\join(Vec\map($chip->leader, static fn (Point $p): string => self::pt($p->x) . ',' . self::pt($p->y)), ' ') . '" fill="none" stroke="#000" stroke-width="0.75"/>'
+                    . '<circle cx="' . self::pt($dot->x) . '" cy="' . self::pt($dot->y) . '" r="1.6" fill="#000"/>';
+            }
+        }
+        foreach ($chips as $chip) {
+            $box = $chip->box();
+            $exit = RoomFeatureKind::Exit === $chip->kind;
+            $inset = 0.75;
+            $shapes .= '<rect x="' . self::pt($box->x0 + $inset / 2) . '" y="' . self::pt($box->y0 + $inset / 2) . '" width="' . self::pt($chip->w - $inset) . '" height="' . self::pt($chip->h - $inset) . '" rx="3" fill="#fff" stroke="#000" stroke-width="0.75"/>';
+            foreach ($chip->lines as $n => $line) {
+                $baseline = $box->y0 + $inset + 1.5 + $n * FeatureChips::LINE + FeatureChips::LINE / 2 + 12 * 0.35;
+                $x = $exit ? $box->x0 + $inset + FeatureChips::PAD + (0 === $n ? FeatureChips::EXIT_MARK + 4 : 0.0) : ($box->x0 + $box->x1) / 2;
+                if ($exit && 0 === $n) {
+                    $shapes .= '<svg x="' . self::pt($box->x0 + $inset + FeatureChips::PAD) . '" y="' . self::pt($baseline + 2 - FeatureChips::EXIT_MARK) . '" width="' . self::pt(FeatureChips::EXIT_MARK) . '" height="' . self::pt(FeatureChips::EXIT_MARK) . '"' . Str\slice(self::EXIT_SIGN, 4);
+                }
+                $shapes .= '<text x="' . self::pt($x) . '" y="' . self::pt($baseline) . '" font-family="Instrument Sans" font-size="12" font-weight="600"' . ($exit ? '' : ' text-anchor="middle"') . ' fill="#000">' . self::e($line) . '</text>';
+            }
+        }
+
+        return $shapes;
     }
 
     /** @param list<Point> $outline convex; the part of the line through $from along $along inside it (Cyrus–Beck), or null when it misses */
@@ -915,15 +1078,29 @@ final readonly class FloorPlanPaper
         return null === $section ? '' : ($sections[$section->getId()->toRfc4122()]['dash'] ?? '');
     }
 
-    private function outline(TableShape $shape, float $widthMm, float $heightMm, string $dash, string $name): string
+    /**
+     * An unusable chair and a wheelchair space stay beside the image, each with its own words, so a reader still hears them.
+     *
+     * @param list<array{float, float, string}> $chairs each chair's left and top in millimetres from the table's, and whether it is empty, taken or held
+     */
+    private function outline(TableShape $shape, float $widthMm, float $heightMm, string $dash, string $name, array $chairs, float $chairMm): string
     {
-        $w = self::mm($widthMm);
-        $h = self::mm($heightMm);
         $mark = $shape->isRound()
             ? '<ellipse cx="' . self::mm($widthMm / 2) . '" cy="' . self::mm($heightMm / 2) . '" rx="' . self::mm($widthMm / 2) . '" ry="' . self::mm($heightMm / 2) . '"'
-            : '<rect x="0" y="0" width="' . $w . '" height="' . $h . '"';
+            : '<rect x="0" y="0" width="' . self::mm($widthMm) . '" height="' . self::mm($heightMm) . '"';
+        $shapes = $mark . ' fill="#fff" stroke="#000" stroke-width="0.35"' . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/>';
+        [$x0, $y0, $x1, $y1] = [0.0, 0.0, $widthMm, $heightMm];
+        $r = $chairMm / 2 - self::CHAIR_RIM_MM / 2;
+        foreach ($chairs as [$left, $top, $state]) {
+            [$cx, $cy] = [self::mm($left + $chairMm / 2), self::mm($top + $chairMm / 2)];
+            $shapes .= '<circle class="chair ' . $state . '" cx="' . $cx . '" cy="' . $cy . '" r="' . self::mm($r) . '" fill="' . ('taken' === $state ? '#000' : '#fff') . '" stroke="#000" stroke-width="' . self::CHAIR_RIM_MM . '"/>'
+                . ('held' === $state ? '<path d="M' . $cx . ' ' . self::mm($top + $chairMm / 2 - $r) . 'A' . self::mm($r) . ' ' . self::mm($r) . ' 0 0 0 ' . $cx . ' ' . self::mm($top + $chairMm / 2 + $r) . 'Z" fill="#000"/>' : '');
+            [$x0, $y0, $x1, $y1] = [Math\minva($x0, $left), Math\minva($y0, $top), Math\maxva($x1, $left + $chairMm), Math\maxva($y1, $top + $chairMm)];
+        }
+        $view = self::mm($x0 - 0.35) . ' ' . self::mm($y0 - 0.35) . ' ' . self::mm($x1 - $x0 + 0.7) . ' ' . self::mm($y1 - $y0 + 0.7);
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' . $view . '">' . $shapes . '</svg>';
 
-        return '<svg class="outline" xmlns="http://www.w3.org/2000/svg" style="width: ' . self::mm($widthMm + 0.7) . 'mm; height: ' . self::mm($heightMm + 0.7) . 'mm;" viewBox="-0.35 -0.35 ' . self::mm($widthMm + 0.7) . ' ' . self::mm($heightMm + 0.7) . '"><title>' . self::e($name) . '</title>' . $mark . ' fill="#fff" stroke="#000" stroke-width="0.35"' . ('' === $dash ? '' : ' stroke-dasharray="' . $dash . '"') . '/></svg>';
+        return '<img class="outline" alt="' . self::e($name) . '" style="left: ' . self::mm($x0 - 0.35) . 'mm; top: ' . self::mm($y0 - 0.35) . 'mm; width: ' . self::mm($x1 - $x0 + 0.7) . 'mm; height: ' . self::mm($y1 - $y0 + 0.7) . 'mm;" src="data:image/svg+xml,' . \rawurlencode($svg) . '">';
     }
 
     /** The name and its section on white, so a name that runs past the room cuts through its wall rather than printing black on it. */
@@ -1022,7 +1199,9 @@ final readonly class FloorPlanPaper
     /** A neighbour's items, as the demo's aria-hidden grey: each svg drawn as a background, which the render service draws as an artifact. An svg it tags as a Figure inside the grey's opacity group never reaches the structure tree, and fails PDF/UA. */
     private static function unread(string $html): string
     {
-        return Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%;"></span>');
+        $svgs = Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%;"></span>');
+
+        return Regex\replace_with($svgs, '~<img class="outline" alt="[^"]*" style="([^"]*)" src="data:image/svg\+xml,([^"]*)">~', static fn (array $img): string => '<span class="outline" style="' . $img[1] . " background-image: url('data:image/svg+xml," . $img[2] . "'); background-size: 100% 100%;\"></span>");
     }
 
     private static function drawn(string ...$svgs): string

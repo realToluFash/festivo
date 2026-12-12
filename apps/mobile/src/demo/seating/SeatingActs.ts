@@ -23,11 +23,14 @@ import {
   type Ask,
   type Bar,
   type Doc,
+  type FileKind,
   type ListTab,
   NO_FIELDS,
   type Pop,
+  type Seat,
   type Seating,
   type Sheet,
+  type Snapshot,
   type Tab,
   type ViewName,
   SHAPE_CHOICES,
@@ -110,17 +113,28 @@ export type Action =
   | { type: 'notYet' }
   | { type: 'clearSearch' }
   | { type: 'paper'; paper: 'A4' | 'Letter' }
-  | { type: 'printDoc'; doc: Doc }
+  | { type: 'printDoc'; doc: Doc; as?: FileKind }
   | { type: 'printed' }
   | { type: 'retry' }
   | { type: 'loaded' }
   | { type: 'refresh' }
   | { type: 'refreshed' }
+  | { type: 'online' }
+  | { type: 'arrive' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
-  | { type: 'fromGuest'; pick: string; seated: boolean };
+  | { type: 'fromGuest'; pick: string; seated: boolean }
+  | { type: 'closeGuest' };
 
-const TIMERS = new Set<Action['type']>(['saved', 'printed', 'loaded', 'refreshed', 'laid']);
+const TIMERS = new Set<Action['type']>([
+  'saved',
+  'printed',
+  'loaded',
+  'refreshed',
+  'laid',
+  'online',
+  'arrive',
+]);
 const LOOKS = new Set<Action['type']>([
   ...TIMERS,
   'view',
@@ -185,8 +199,9 @@ function serial(m: Seating, prefix: string): [string, Seating] {
   return [`${prefix}-${m.serial}`, { ...m, serial: m.serial + 1 }];
 }
 
+/** A change that saves leaves no earlier refusal on screen: that refusal changed nothing (ux, 10 Dec 2026). */
 function saving(m: Seating): Seating {
-  return { ...m, save: 'saving' };
+  return { ...m, save: 'saving', bar: m.bar?.kind === 'amber' ? null : m.bar };
 }
 
 function snapshot(m: Seating): Seating['undo'] {
@@ -333,6 +348,24 @@ function seatAt(m: Seating, id: string, at?: number): Seating {
     pop: null,
     sheet: m.sheet?.kind === 'short' ? null : m.sheet,
     bar: seatedBar(party, it.name, size, apart),
+  };
+}
+
+/** A colleague's seat lands on the plan as it is now and on the plan Undo returns to, so your own changes, Undo and pick survive it (sc-5034). */
+function landed(m: Seating, theirs: Seat): Seating {
+  const on = (plan: Snapshot): Snapshot => {
+    if (!plan.tray.some((p) => p.id === theirs.party)) return plan;
+    const done = seatAt({ ...m, ...plan, picked: theirs.party }, theirs.at);
+    return { items: done.items, tray: done.tray };
+  };
+  const now = on(m);
+  const pickGone = m.picked === theirs.party && now.tray !== m.tray;
+  return {
+    ...m,
+    ...now,
+    undo: m.undo == null ? null : on(m.undo),
+    incoming: null,
+    ...(pickGone ? { picked: null, lit: [], bar: null } : {}),
   };
 }
 
@@ -873,7 +906,9 @@ function act(m: Seating, a: Action): Seating {
       if (m.size?.w === a.w && m.size.h === a.h && m.size.pad === a.pad && m.shown != null)
         return m;
       const shown =
-        m.zoom != null ? centreOn(m.zoom.centre, m.zoom.s, a.w, a.h) : fit(a.w, a.h, m.room, a.pad);
+        m.zoom != null
+          ? centreOn(m.zoom.centre, m.zoom.s, a.w, a.h, m.zoom.from)
+          : fit(a.w, a.h, m.room, a.pad);
       return { ...m, size: { w: a.w, h: a.h, pad: a.pad }, shown };
     }
     case 'view':
@@ -1113,7 +1148,7 @@ function act(m: Seating, a: Action): Seating {
     case 'paper':
       return { ...m, paper: a.paper };
     case 'printDoc':
-      return m.offline ? m : { ...m, preparing: a.doc, printFailed: null };
+      return m.offline ? m : { ...m, preparing: a.doc, printAs: a.as ?? 'pdf', printFailed: null };
     case 'printed':
       return m.preparing == null
         ? m
@@ -1131,14 +1166,31 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, refreshing: true };
     case 'refreshed':
       return { ...m, refreshing: false };
+    case 'online':
+      return m.offline
+        ? {
+            ...m,
+            offline: false,
+            comingBack: false,
+            refreshing: true,
+            bar: m.bar?.glyph === 'offline' ? null : m.bar,
+          }
+        : m;
+    case 'arrive':
+      return m.incoming == null || m.offline ? m : landed(m, m.incoming);
     case 'tryAgain':
       return { ...m, save: 'saving', presence: 'chips' };
     case 'dismissBar':
       return { ...m, bar: null };
     case 'fromGuest': {
-      const base = { ...m, guest: null, sheet: null, chair: null, trayOpen: !a.seated };
-      return act(base, { type: 'pick', id: a.pick });
+      const base = { ...m, guest: null, sheet: null, chair: null, pop: null };
+      if (m.layout === 'phone')
+        return act({ ...base, trayOpen: !a.seated }, { type: 'pick', id: a.pick });
+      const kept = { ...base, tab: 'Seat' as const, chosen: null, listOpen: null, listFocus: null };
+      return act(kept, { type: 'pick', id: a.pick });
     }
+    case 'closeGuest':
+      return { ...m, guest: null };
   }
 }
 

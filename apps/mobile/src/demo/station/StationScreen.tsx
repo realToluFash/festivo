@@ -22,6 +22,7 @@ import {
   autoPrint,
   cancelDialogue,
   changePrinter,
+  allowNetwork,
   choosePrinter,
   closePanel,
   closePicker,
@@ -33,7 +34,9 @@ import {
   pendingLeaves,
   pickWhich,
   platformOf,
+  openSettings,
   pressSwitch,
+  refuseNetwork,
   printChosen,
   printTray,
   reopen,
@@ -416,7 +419,15 @@ function KitchenStation({
       </Sheet>
       <Sheet
         open={w.print.panel === 'printing'}
-        onClose={() => go(w.print.picker == null ? closePanel : closePicker)}
+        onClose={() =>
+          go(
+            w.print.networkPrompt
+              ? refuseNetwork
+              : w.print.picker == null
+                ? closePanel
+                : closePicker,
+          )
+        }
         scrimLabel={PRINT_WORDS.close}
         opener={printingOpener}
         docked
@@ -431,6 +442,9 @@ function KitchenStation({
           onChange={() => go(changePrinter)}
           onPick={(name) => go((x) => choosePrinter(x, name))}
           onPickerCancel={() => go(closePicker)}
+          onAllow={() => go(allowNetwork)}
+          onDontAllow={() => go(refuseNetwork)}
+          onSettings={() => go(openSettings)}
           onClose={() => go(closePanel)}
         />
       </Sheet>

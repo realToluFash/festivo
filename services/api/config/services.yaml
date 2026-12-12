@@ -132,14 +132,16 @@ services:
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
             $accountSid: '%env(SMS_CODES_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_CODES_AUTH_TOKEN)%'
+            $keySid: '%env(SMS_CODES_API_KEY_SID)%'
+            $keySecret: '%env(SMS_CODES_API_KEY_SECRET)%'
             $from: '%env(SMS_CODES_FROM)%'
     sms.organisation:
         class: App\Integrations\Twilio\TwilioTextMessageSender
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
             $accountSid: '%env(SMS_EVENTS_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_EVENTS_AUTH_TOKEN)%'
+            $keySid: '%env(SMS_EVENTS_API_KEY_SID)%'
+            $keySecret: '%env(SMS_EVENTS_API_KEY_SECRET)%'
             $from: '%env(SMS_EVENTS_FROM)%'
     App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
     App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
@@ -340,6 +342,8 @@ services:
     App\Http\Access\Interfaces\EventDirectoryInterface: '@App\Domain\Event\EventDirectory'
     App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
     App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
+    App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+    App\AI\Interfaces\AssistantSwitchInterface: '@App\Domain\Organisation\Assistant\AssistantSwitch'
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
@@ -372,13 +376,21 @@ when@dev:
 
 when@test:
     services:
-        # Two assistant tools only the suite has: a read tool that writes and a write tool (sc-79).
+        # Assistant tools only the suite has: a read tool that writes (sc-79), propose tools (sc-3985), and read tools naming contexts (sc-77).
         App\Tests\Double\Assistant\WritingReadTool:
             autowire: true
             autoconfigure: true
-        App\Tests\Double\Assistant\RenamingWriteTool:
+        App\Tests\Double\Assistant\ProposingTool:
             autowire: true
             autoconfigure: true
+        App\Tests\Double\Assistant\ContextedTools:
+            autowire: true
+            autoconfigure: true
+        App\Tests\Double\Assistant\ScriptedDraftMeter:
+            public: true
+            arguments:
+                $meter: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+        App\AI\Interfaces\DraftMeterInterface: '@App\Tests\Double\Assistant\ScriptedDraftMeter'
         # A resource only the suite has, which no context accepts (sc-78).
         App\Tests\Double\Assistant\UnacceptedResource:
             autowire: true
@@ -559,6 +571,12 @@ when@test:
             autowire: true
             autoconfigure: true
 
+        # A change a proposal is accepted into, only in the suite (sc-3985).
+        App\Tests\Fixtures\Assistant\:
+            resource: '../tests/Fixtures/Assistant/'
+            autowire: true
+            autoconfigure: true
+
         # Routes PHP itself dies on, for the crash answer (sc-16890).
         App\Tests\Fixtures\Crash\:
             resource: '../tests/Fixtures/Crash/'
@@ -610,6 +628,10 @@ when@test:
             public: true
             arguments: ['@App\Pdf\RenderService']
         seating.pdf_maker: '@App\Tests\Double\ScriptedRenderMaker'
+        App\Tests\Double\ScriptedPngMaker:
+            public: true
+            arguments: ['@App\Pdf\Pdftocairo']
+        App\Pdf\Interfaces\PngMakerInterface: '@App\Tests\Double\ScriptedPngMaker'
 
         # No test reaches Have I Been Pwned. The stand-in's list is what makes
         # "this password is in a breach" assertable at all: the real corpus is

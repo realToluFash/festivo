@@ -55,6 +55,9 @@ names its role first: `sq <role> tick`, `sq l10n next`, `sq dev2 done 41`.
 | `/soirely-ops`              | `[ops]`, `main` red; its `ops` stories and their PRs, as a developer's                                                           | 6 hours                                               |
 | `/soirely-linguist`         | `[l10n]`, a translation ticket new in To Do, Ready For Dev, Failed Code Review, In Progress or Failed QA; its PR's checks finish | 30 minutes, if work is waiting; a sweep every 2 hours |
 | `/soirely-creative`         | `[cd]`                                                                                                                           | 24 hours                                              |
+| `/soirely-legal`            | `[legal]`                                                                                                                        | 24 hours                                              |
+| `/soirely-marketing`        | `[mkt]`                                                                                                                          | 24 hours                                              |
+| `/soirely-studio`           | `[studio]`                                                                                                                       | 24 hours                                              |
 
 The other roles' queues leave out stories labelled `translation`, which are the linguist's,
 and stories labelled `ops`, which are ops' own infra work.

@@ -15,6 +15,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { FieldError, TextField, type TextFieldProps } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -28,11 +29,9 @@ import {
   MESSAGE_MOST,
   type NoticeCost,
   SUBJECT_MOST,
-  insteadOf,
+  draftChip,
   matchesNobody,
-  smsLine,
-  toChip,
-  whatsAppLine,
+  reachLines,
 } from './MessagesModel.ts';
 import { formatCount, piecesOf } from './MessagesSample.ts';
 import { fieldHint, typedBraces } from './PreviewModel.ts';
@@ -183,7 +182,9 @@ export function ToHead({
   onTo: () => void;
   onChannel: (key: ChannelKey) => void;
 }) {
-  const instead = matchesNobody(draft) ? null : insteadOf(draft);
+  const lines = reachLines(draft);
+  const instead = matchesNobody(draft) ? null : lines.instead;
+  const chip = draftChip(draft);
 
   return (
     <View style={styles.head}>
@@ -194,9 +195,9 @@ export function ToHead({
           </Text>
         </View>
         {locked ? (
-          <FixedToChip ref={toRef} text={toChip(draft.to, draft.zero)} />
+          <FixedToChip ref={toRef} text={chip} />
         ) : (
-          <ToChip ref={toRef} text={toChip(draft.to, draft.zero)} onPress={onTo} open={picking} />
+          <ToChip ref={toRef} text={chip} onPress={onTo} open={picking} />
         )}
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
@@ -207,6 +208,9 @@ export function ToHead({
           </View>
         )}
       </View>
+      {draft.toRefused?.at === 'to' && (
+        <ReadOutAlertLine text={draft.toRefused.words} testID="messages.toRefused" />
+      )}
       <View style={styles.headRow}>
         <View style={styles.byWord}>
           <Text size={14} weight="semibold" style={styles.secondary}>
@@ -226,9 +230,9 @@ export function ToHead({
         </View>
       </View>
       {draft.channels.sms && !matchesNobody(draft) && (
-        <ChannelReach channel="sms" line={smsLine(draft.to)} />
+        <ChannelReach channel="sms" line={lines.sms} />
       )}
-      {draft.channels.wa && <ChannelReach channel="wa" line={whatsAppLine(draft.to)} />}
+      {draft.channels.wa && <ChannelReach channel="wa" line={lines.wa} />}
       {instead != null && <InsteadLine line={instead} />}
     </View>
   );
@@ -348,6 +352,9 @@ export function NewComposer({
             {PW.braces}
           </Text>
         </View>
+      )}
+      {draft.toRefused?.at === 'send' && (
+        <ReadOutAlertLine text={draft.toRefused.words} testID="messages.sendRefused" />
       )}
       {tools && (
         <View style={[styles.tools, editing != null && styles.toolsWrap]}>

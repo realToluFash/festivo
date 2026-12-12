@@ -7,6 +7,7 @@ namespace App\Entity;
 use App\Enum\ConsultationHow;
 use App\Enum\ConsultationTold;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use LogicException;
@@ -31,6 +32,7 @@ class Consultation
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Enquiry $enquiry;
 
+    /** UTC; the start as the host chose it is this read in $timeZone. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $startsAt;
 
@@ -97,7 +99,7 @@ class Consultation
         $this->id = Uuid::v7();
         $this->organisation = $enquiry->getOrganisation();
         $this->enquiry = $enquiry;
-        $this->startsAt = $startsAt;
+        $this->startsAt = self::utc($startsAt);
         $this->timeZone = $timeZone;
         $this->minutes = $minutes;
         $this->how = $how;
@@ -105,7 +107,7 @@ class Consultation
         $this->bookedBy = $bookedBy;
         $this->createdAt = $at;
         $this->changedAt = $at;
-        $this->bookedStartsAt = $startsAt;
+        $this->bookedStartsAt = $this->startsAt;
         $this->bookedTimeZone = $timeZone;
         $this->bookedMinutes = $minutes;
         $this->bookedHow = $how;
@@ -148,7 +150,7 @@ class Consultation
 
     public function moveTo(DateTimeImmutable $startsAt, string $timeZone, int $minutes): void
     {
-        $this->startsAt = $startsAt;
+        $this->startsAt = self::utc($startsAt);
         $this->timeZone = $timeZone;
         $this->minutes = $minutes;
     }
@@ -253,19 +255,14 @@ class Consultation
         $this->changed($at);
     }
 
-    public function erasePlace(DateTimeImmutable $at): void
-    {
-        $this->where = null;
-        $this->link = null;
-        $this->changed($at);
-    }
-
     /** Its enquiry deleted: cancelled, with no place, no link and no enquiry, so the feed tells calendars to drop it. */
     public function leaveDeleted(DateTimeImmutable $at): void
     {
         $this->enquiry = null;
         $this->where = null;
         $this->link = null;
+        $this->bookedWhere = null;
+        $this->bookedLink = null;
         $this->cancel($at);
     }
 
@@ -278,6 +275,12 @@ class Consultation
     public function isAhead(DateTimeImmutable $now): bool
     {
         return null === $this->cancelledAt && $this->startsAt > $now;
+    }
+
+    /** The column holds no zone, and is read back as UTC. */
+    private static function utc(DateTimeImmutable $at): DateTimeImmutable
+    {
+        return $at->setTimezone(new DateTimeZone('UTC'));
     }
 
     public function getSequence(): int

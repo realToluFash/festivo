@@ -40,6 +40,7 @@ import {
   TODAY,
   whole,
   wholeRange,
+  figureLine,
 } from './budget.ts';
 import {
   type Heads,
@@ -768,7 +769,7 @@ function SummaryCard({
     <BudgetCard event={event} label={W.budget}>
       <GlassTags tags={tags} washed={tagsWashed} />
       <Figure flash={washed}>{wholeRange(sum.settled, sum.ifAll)}</Figure>
-      <OnCard>{W.rangeLine}</OnCard>
+      <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>
       <CardPairs
         pairs={[
           heads.coming === 0
@@ -883,7 +884,7 @@ function costEnd(line: CostLine, heads: Heads): ReactNode {
   if (lineState(line) === 'notPriced') return <MarkWord mark={<DashedMark />} word={W.notPriced} />;
   if (lineState(line) === 'nothingYet') return <MarkWord mark={<OpenMark />} word={W.notCounted} />;
 
-  return <Amount value={money(lineAmounts(line, heads).settled)} />;
+  return <Amount value={whole(lineAmounts(line, heads).settled)} />;
 }
 
 function rowLine(line: CostLine, heads: Heads): string {
@@ -1626,7 +1627,7 @@ function AgainstPlan({
             <BudgetRow
               title={name}
               lines={[said]}
-              end={<Amount value={money(amount)} />}
+              end={<Amount value={whole(amount)} />}
               to={budgetAt('plan')}
             />
           </li>

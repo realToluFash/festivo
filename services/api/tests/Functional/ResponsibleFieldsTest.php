@@ -61,6 +61,7 @@ use App\Entity\SeatingTable;
 use App\Entity\ServiceFiring;
 use App\Entity\ServiceItem;
 use App\Entity\ServiceQueue;
+use App\Entity\ServiceReplacement;
 use App\Entity\ServiceRun;
 use App\Entity\ServiceStep;
 use App\Entity\ServiceTap;
@@ -131,6 +132,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestDataHold::class . '::heldBy' => self::HISTORY,
         GuestErasure::class . '::askedBy' => self::REQUEST,
         GuestImport::class . '::importedBy' => self::HISTORY,
+        GuestImport::class . '::reversedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
@@ -176,6 +178,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         ServiceFiring::class . '::firedBy' => self::HISTORY,
         ServiceItem::class . '::changedBy' => self::HISTORY,
         ServiceQueue::class . '::changedBy' => self::HISTORY,
+        ServiceReplacement::class . '::by' => self::HISTORY,
         ServiceRun::class . '::endedBy' => self::HISTORY,
         ServiceRun::class . '::startedBy' => self::HISTORY,
         ServiceStep::class . '::by' => self::HISTORY,

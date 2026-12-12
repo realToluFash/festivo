@@ -260,7 +260,7 @@
     "handover.subject": "Eventos transferidos: {organisation}",
     "handover.item": "- {title}",
     "handover.footer": "Está a receber esta mensagem porque é membro de {organisation}.",
-    "retentionNotice.subject": "Os dados dos convidados serão eliminados em {instant}",
+    "retentionNotice.subject": "Eliminação dos dados dos convidados: {instant}",
     "retentionNotice.eventsOne": "Os convidados deste evento estão na execução:",
     "retentionNotice.event": "· {event}, terminado: {day}",
     "retentionNotice.what": "O nome e os dados de contacto de cada convidado são eliminados, apenas desse evento. A resposta, o lugar e o contributo para as contagens, bem como os custos do evento, mantêm-se. Os dados eliminados não podem ser recuperados.",

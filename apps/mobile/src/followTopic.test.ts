@@ -21,7 +21,7 @@ vi.mock('react-native-sse', () => ({
   },
 }));
 
-const { followReadingAgain, followTopic } = await import('./followTopic.ts');
+const { followReadingAgain, followTopic, readAgainAfterFailing } = await import('./followTopic.ts');
 
 const EVERY_MS = 10_000;
 const subscribe = async () => ({
@@ -273,5 +273,51 @@ describe('one line for views following the same topics (sc-106642)', () => {
 
     first.stop();
     second.stop();
+  });
+});
+
+describe('reading again after a read failed, with the line open (sc-138230)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads every so often while any read last failed, and stops once none does', async () => {
+    const read = vi.fn();
+    const stop = followReadingAgain('/events/e1/messages', subscribe, read, EVERY_MS);
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('open')!();
+    read.mockClear();
+
+    const reading = readAgainAfterFailing<'list' | 'open'>(read, EVERY_MS);
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
+    expect(read).not.toHaveBeenCalled();
+
+    reading.failed('list');
+    reading.failed('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    reading.answered('list');
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    reading.failed('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect(read).toHaveBeenCalledTimes(3);
+
+    reading.answered('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
+    expect(read).toHaveBeenCalledTimes(3);
+
+    reading.failed('list');
+    reading.stop();
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
+    expect(read).toHaveBeenCalledTimes(3);
+    stop();
   });
 });

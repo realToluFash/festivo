@@ -190,7 +190,7 @@ final readonly class RunOfShowCard implements NotificationTypeInterface
             return [$this->trans('run_of_show.card.everything', [], $locale)];
         }
 
-        $nextStarts = null === $next ? null : ExpectedStarts::of($track, $at, $zone)[$next->getId()->toRfc4122()];
+        $nextStarts = null === $next ? null : ExpectedStarts::onTrack($track, $at, $zone)[$next->getId()->toRfc4122()];
 
         return [
             null === $now || null === $nowStarted

@@ -1,3 +1,4 @@
+import type { FloorBox as Box } from '@soirely/domain';
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 
 import { WheelchairGlyph } from './RoomFeatures.tsx';
@@ -30,7 +31,22 @@ import {
   turn,
   usable,
 } from './seating.ts';
-import { type Banner, roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
+import {
+  type Anchor,
+  PILL_STEP,
+  clearStack,
+  pillBox,
+  roundPlaces,
+  squarePlaces,
+  stackPlaces,
+} from '../routes/app/events/seatingPills.ts';
+import {
+  type Banner,
+  CAPTION_FONT,
+  roomCaption,
+  textWidth,
+  useFontsArrived,
+} from './seatingText.ts';
 import type { Outline, Rect } from './selection.ts';
 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -52,6 +68,8 @@ export interface Look {
   label?: { id: string; i: number } | null;
   /** sc-1364: each table's broken notes, as the tag's short words and the full words read out. */
   notes?: ReadonlyMap<string, { tag: string; words: string }> | undefined;
+  /** Who proposed a table's dashed seats, said after its name. */
+  proposedWords?: string | undefined;
 }
 
 export interface RoomHands {
@@ -67,7 +85,7 @@ export interface RoomHands {
 
 /** Each further colleague's ring sits outside the last: its 2 px white gap, then its 3 px line, fixed at every zoom. */
 const RING_STEP = 5;
-const PILL_STEP = 24;
+const NAME_FONT = '600 12px "Instrument Sans", sans-serif';
 
 const SEC_CLASS: Record<string, string> = {
   Blue: 'is-blue',
@@ -263,6 +281,7 @@ function ItemDrawing({
   hands,
   readOnly,
   tabbable,
+  pills,
 }: {
   plan: Plan;
   item: Item;
@@ -274,6 +293,7 @@ function ItemDrawing({
   hands: RoomHands;
   readOnly: boolean;
   tabbable: boolean;
+  pills?: ReadonlyMap<string, readonly Anchor[]> | undefined;
 }) {
   const cx = ox + item.x * s;
   const cy = oy + item.y * s;
@@ -288,6 +308,8 @@ function ItemDrawing({
   const rot = `translate(${f(cx)} ${f(cy)}) rotate(${item.rot})`;
   const shapes: ReactNode[] = [];
   const marks: ReactNode[] = [];
+  /** Drawn after every ring, so no ring further out crosses a pill (sc-146691). */
+  const pillMarks: ReactNode[] = [];
   const near = detail === 'near';
   const note = look.notes?.get(item.id);
   const proposed = item.chairs.some((chair) => chair.proposed != null);
@@ -439,7 +461,16 @@ function ItemDrawing({
           <g key={`seat${index}.${k}`} className={`st-ring p${who.tone}`}>
             <circle className="st-ring-gap" cx={f(x)} cy={f(y)} r={f(rr)} />
             <circle className="st-ring-line" cx={f(x)} cy={f(y)} r={f(rr + 1.5)} />
-            <Pill x={x - rr * 0.72} y={y - rr * 0.72 - PILL_STEP * k} words={who.initials} />
+          </g>,
+        );
+        pillMarks.push(
+          <g key={`seatPill${index}.${k}`} className={`p${who.tone}`}>
+            <PillAt
+              at={pills?.get(`${item.id}.${index}`)?.[k]}
+              x={x - rr * 0.72}
+              y={y - rr * 0.72 - PILL_STEP * k}
+              words={who.initials}
+            />
           </g>,
         );
       });
@@ -631,7 +662,16 @@ function ItemDrawing({
         <g key={`ring${k}`} className={`st-ring p${who.tone}`}>
           <circle className="st-ring-gap" cx={f(cx)} cy={f(cy)} r={f(rr)} />
           <circle className="st-ring-line" cx={f(cx)} cy={f(cy)} r={f(rr + 1.5)} />
-          <Pill x={cx - rr * 0.72} y={cy - rr * 0.72 - lift} words={who.initials} />
+        </g>,
+      );
+      pillMarks.push(
+        <g key={`pill${k}`} className={`p${who.tone}`}>
+          <PillAt
+            at={pills?.get(item.id)?.[k]}
+            x={cx - rr * 0.72}
+            y={cy - rr * 0.72 - lift}
+            words={who.initials}
+          />
         </g>,
       );
     } else {
@@ -659,7 +699,16 @@ function ItemDrawing({
               rx="10"
             />
           </g>
-          <Pill x={cx + px} y={cy + py - lift} words={who.initials} />
+        </g>,
+      );
+      pillMarks.push(
+        <g key={`pill${k}`} className={`p${who.tone}`}>
+          <PillAt
+            at={pills?.get(item.id)?.[k]}
+            x={cx + px}
+            y={cy + py - lift}
+            words={who.initials}
+          />
         </g>,
       );
     }
@@ -735,7 +784,11 @@ function ItemDrawing({
         faint
           ? undefined
           : [
-              itemName(plan, item, (proposed ? SW.tableProposed : '') + chosenWords(choices)),
+              itemName(
+                plan,
+                item,
+                (proposed ? (look.proposedWords ?? SW.tableProposed) : '') + chosenWords(choices),
+              ),
               note?.words,
             ]
               .filter(Boolean)
@@ -760,6 +813,7 @@ function ItemDrawing({
       <g className="st-item-body">{body}</g>
       {words}
       {marks}
+      {pillMarks}
       {note != null && !faint && (
         <NoteTag
           x={cx + Math.max(ex * s, 16) * 0.72}
@@ -774,12 +828,136 @@ function ItemDrawing({
   );
 }
 
+/** A pill where its stack was placed, or at its ring's top left when no stack was placed for it. */
+function PillAt({
+  at,
+  x,
+  y,
+  words,
+}: {
+  at: Anchor | undefined;
+  x: number;
+  y: number;
+  words: string;
+}) {
+  return <Pill x={at?.x ?? x} y={at?.y ?? y} words={words} />;
+}
+
+/** Each stack of colleagues' rings on an item and on its chairs, each ring's six places for its pill, innermost first; keyed as ItemDrawing looks them up. */
+function ringStacks(
+  item: Item,
+  s: number,
+  ox: number,
+  oy: number,
+  detail: Detail,
+  look: Look,
+): { key: string; places: Anchor[][] }[] {
+  const cx = ox + item.x * s;
+  const cy = oy + item.y * s;
+  const [ex, ey] = extent(item);
+  const lit = look.chosen.has(item.id) || look.lit.has(item.id);
+  const choices = marksOf(look.rings, look.presence, item.id);
+  const onItem = choices.filter((one) => one.seat == null || detail === 'out');
+  const stacks: { key: string; places: Anchor[][] }[] = [];
+
+  if (onItem.length > 0)
+    stacks.push({
+      key: item.id,
+      places: onItem.map((_, k) => {
+        const pad = (lit ? 10 : 2) + RING_STEP * k;
+
+        return isRound(item)
+          ? roundPlaces(cx, cy, ex * s + pad + 3.5)
+          : squarePlaces(cx, cy, ex * s + pad + 2, ey * s + pad + 2, item.rot);
+      }),
+    });
+  if (detail === 'out' || item.kind === 'single') return stacks;
+  const r = CHAIR_R * s;
+
+  chairsOf(item).forEach((point, index) => {
+    const seated = choices.filter((one) => one.seat === index);
+
+    if (seated.length === 0) return;
+    const [px, py] = turn(point, item.rot);
+
+    stacks.push({
+      key: `${item.id}.${index}`,
+      places: seated.map((_, k) => roundPlaces(cx + px * s, cy + py * s, r + 5.5 + RING_STEP * k)),
+    });
+  });
+  return stacks;
+}
+
+/** Where an item's name, and below 50% its fill bar and count, are written on the plan. */
+function nameBox(
+  item: Item,
+  s: number,
+  ox: number,
+  oy: number,
+  detail: Detail,
+  look: Look,
+): Box | null {
+  const cx = ox + item.x * s;
+  const cy = oy + item.y * s;
+  const w = textWidth(item.name, NAME_FONT, 6.2);
+
+  if (detail === 'out') {
+    const by = nameAt(item, s, oy);
+    const bar = look.picking !== true && item.kind !== 'single';
+
+    return { x0: cx - w / 2, y0: by - 9, x1: cx + w / 2, y1: bar ? by + 33 : by + 9 };
+  }
+  if (item.kind === 'single') {
+    const x = cx + CHAIR_R * s + 6;
+
+    return { x0: x, y0: cy - 9, x1: x + w, y1: cy + 9 };
+  }
+  if (item.kind === 'row') return null;
+  const [, ey] = extent(item);
+  const round = isRound(item);
+  const bodyW = (round ? (item.d ?? 180) : (item.w ?? 180)) * s;
+  const bodyH = (round ? (item.d ?? 180) : (item.l ?? 76)) * s;
+  const y = fits(item.name, bodyW) && bodyH >= 15 ? cy : cy + ey * s + 10;
+
+  return { x0: cx - w / 2, y0: y - 9, x1: cx + w / 2, y1: y + 9 };
+}
+
+/** Places every stack of pills in reading order, each at the first of its six places clear of the canvas's edge, every tool floating over it, every word and every pill placed before it (sc-146691). */
+function placePills(
+  items: readonly Item[],
+  s: number,
+  ox: number,
+  oy: number,
+  detail: Detail,
+  look: Look,
+  canvas: Box,
+  tools: readonly Box[],
+  caption: Box,
+): Map<string, Anchor[]> {
+  const taken: Box[] = [caption];
+  const placed = new Map<string, Anchor[]>();
+
+  for (const item of items) {
+    const name = nameBox(item, s, ox, oy, detail, look);
+
+    if (name != null) taken.push(name);
+  }
+  for (const item of items)
+    for (const { key, places } of ringStacks(item, s, ox, oy, detail, look)) {
+      const at = stackPlaces(places, clearStack(places, canvas, tools, taken));
+
+      placed.set(key, at);
+      taken.push(...at.map(pillBox));
+    }
+  return placed;
+}
+
 /** One guess at 12 px words, so the tip, the label and the free tag grow together in every locale. */
 function wordsWide(words: string): number {
   return words.length * 7;
 }
 
-export type Box = { x0: number; y0: number; x1: number; y1: number };
+export type { Box };
 
 /** An item's outline on screen, chairs included, as its rotation leaves it. */
 function footprint(item: Item, s: number, ox: number, oy: number): Box {
@@ -1011,6 +1189,7 @@ export function RoomDrawing({
   box = null,
   outlines = [],
   cover = null,
+  tools = [],
   under = null,
   banner = null,
   onFloor,
@@ -1036,6 +1215,7 @@ export function RoomDrawing({
   box?: Rect | null;
   outlines?: readonly Outline[];
   cover?: Box | null;
+  tools?: readonly Box[];
   onFloor?: (event: PointerEvent<SVGSVGElement>) => void;
   onFloorMouse?: (event: MouseEvent<SVGSVGElement>) => void;
 }) {
@@ -1083,6 +1263,25 @@ export function RoomDrawing({
     width,
     { clear: { y: captionY, banner } },
   );
+  const pills =
+    look.presence === 'reconnecting'
+      ? undefined
+      : placePills(
+          ordered,
+          s,
+          ox,
+          oy,
+          detail,
+          look,
+          { x0: 0, y0: 0, x1: width, y1: height },
+          tools,
+          {
+            x0: caption.x,
+            y0: captionY - 9,
+            x1: caption.x + textWidth(caption.text, CAPTION_FONT, 6.6),
+            y1: captionY + 9,
+          },
+        );
 
   return (
     <svg
@@ -1149,6 +1348,7 @@ export function RoomDrawing({
           hands={hands}
           readOnly={readOnly}
           tabbable
+          pills={pills}
         />
       ))}
       {ghostAt != null && (

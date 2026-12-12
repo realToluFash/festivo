@@ -51,6 +51,7 @@ import { AW } from './AutomaticModel.ts';
 import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
+import { beforeSentOf } from './BeforeSent.ts';
 
 export type { RowId };
 
@@ -187,9 +188,17 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   if (id.kind === 'many') {
     if (id.key === 'auto')
       return {
-        title: AUTO_SENT_TITLE,
-        line: autoSentLine(m.autoBoth === true),
-        time: AUTO_SENT.row,
+        ...(m.autoBefore == null
+          ? {
+              title: AUTO_SENT_TITLE,
+              line: autoSentLine(m.autoBoth === true),
+              time: AUTO_SENT.row,
+            }
+          : {
+              title: beforeSentOf(m.autoBefore).title,
+              line: beforeSentOf(m.autoBefore).line,
+              time: beforeSentOf(m.autoBefore).row,
+            }),
         lead: <AutoTile />,
       };
     const change = m.changeRow;

@@ -278,6 +278,27 @@ class ServicePlate
         $this->changes[] = ['at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by?->getId()->toRfc4122()];
     }
 
+    /** @param ?Item $with in place of an item run out (sc-59384), unmarked on a plate not yet checked; null takes the item off */
+    public function replace(string $itemKey, ?array $with): void
+    {
+        $this->items = Vec\filter_nulls(Vec\map($this->items, static fn (array $item): ?array => $item['key'] === $itemKey ? $with : $item));
+        $this->toFollow = Vec\filter_nulls(Vec\map($this->toFollow, static fn (string $key): ?string => $key === $itemKey ? $with['key'] ?? null : $key));
+        $mark = $this->marks[$itemKey] ?? null;
+        $markedAt = $this->markedAt[$itemKey] ?? null;
+        unset($this->marks[$itemKey], $this->markedAt[$itemKey]);
+
+        if (null !== $with && null !== $mark && null !== $markedAt && PlateStage::Dishing !== $this->stage) {
+            $this->marks[$with['key']] = $mark;
+            $this->markedAt[$with['key']] = $markedAt;
+        }
+    }
+
+    /** @param Item $item an item run out, back on a plate chosen for again (sc-59384) */
+    public function addItem(array $item): void
+    {
+        $this->items[] = $item;
+    }
+
     public function choose(HeldChoice $choice): void
     {
         $this->choice = $choice;

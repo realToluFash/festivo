@@ -107,6 +107,7 @@ export function PhoneCodeScreen({
   const [status, setStatus] = useState<CodeStepStatus>({ kind: 'entering' });
   const [route, setRoute] = useState<PhoneCodeRoute | null>('whatsapp');
   const { left, restart } = useCountdown(0);
+  const [textFailed, setTextFailed] = useState(false);
   const wording = codeWording(route);
   const texted = !wording.fromWhatsApp;
 
@@ -175,12 +176,13 @@ export function PhoneCodeScreen({
   }
 
   async function textInstead(): Promise<void> {
+    setTextFailed(false);
     try {
       await api.textPhoneSignInInstead(handle);
       setRoute('sms_chosen');
       setStatus({ kind: 'entering' });
     } catch {
-      setStatus({ kind: 'failed' });
+      setTextFailed(true);
     }
   }
 
@@ -198,6 +200,7 @@ export function PhoneCodeScreen({
       pastes
       onCode={(full) => void check(full)}
       onResend={() => void sendNew()}
+      note={textFailed && !texted ? t('verifyPhone.textInsteadFailed') : null}
       testID="redeem.code"
     >
       {wording.offerText && status.kind !== 'exhausted' && (

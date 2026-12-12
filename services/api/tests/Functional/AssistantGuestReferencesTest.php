@@ -424,7 +424,7 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
         $body = $this->chat(self::eventChat($this->event), 'Quoi ?', [$eventUri, $this->guestsUri()]);
         self::assertResponseIsSuccessful();
-        self::assertSame(['les détails de l’événement', "totaux seulement : 1\u{202f}200 invités"], $body['data']['lookedAt']);
+        self::assertSame(['les détails de l’événement', "totaux seulement\u{00A0}: 1\u{202f}200 invités"], $body['data']['lookedAt']);
 
         $body = $this->chat(self::eventChat($this->event), 'Quoi ?', null);
         self::assertSame([], $body['data']['lookedAt']);

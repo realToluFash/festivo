@@ -93,7 +93,8 @@ export function firstTextLine(organisation: string): string {
   return sw.filled(SW.firstText, { organisation });
 }
 
-export type FailReason = '30005' | '30006' | '30003' | '30007' | 'other' | 'none';
+/** `country`: Twilio publishes no SMS price for the number's country, so the text was never handed to Twilio (sc-148721). */
+export type FailReason = '30005' | '30006' | '30003' | '30007' | 'other' | 'none' | 'country';
 
 /** A failed text's reason as a row phrase (l10n #45569), the provider's code in brackets. */
 export function failedWhy(reason: FailReason, code?: string): string {
@@ -110,5 +111,7 @@ export function failedWhy(reason: FailReason, code?: string): string {
       return sw.filled(SW.noReasonCode, { code: code ?? '' });
     case 'none':
       return SW.noReason;
+    case 'country':
+      return SW.noCountryPrice;
   }
 }

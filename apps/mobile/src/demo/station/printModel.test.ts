@@ -6,6 +6,7 @@ import {
   PRINT_WORDS,
   type PassWorld,
   type Ticket,
+  allowNetwork,
   autoPrint,
   cancelDialogue,
   changePrinter,
@@ -17,6 +18,8 @@ import {
   dialogueTrays,
   failedAt,
   goOnlineOn,
+  openPrinting,
+  openSettings,
   openTickets,
   pendingLeaves,
   pickWhich,
@@ -27,6 +30,7 @@ import {
   printWorld,
   printable,
   printedAt,
+  refuseNetwork,
   reopen,
   seedWorld,
   sent,
@@ -59,7 +63,7 @@ const words = (t: Ticket) =>
 /** On, with a printer chosen at 19:42: every tray listed now started before it. */
 function turnedOn(): PassWorld {
   const asked = pressSwitch(worldOf(printWorld(), 'ios'));
-  return choosePrinter(asked, PRINTERS[0]);
+  return allowNetwork(choosePrinter(asked, PRINTERS[0]));
 }
 
 const step = (w: PassWorld, f: (x: PassWorld) => PassWorld) => autoPrint(f(w));
@@ -185,6 +189,37 @@ describe('Print new trays', () => {
     const closed = closePicker(asked);
     expect(closed.print.auto).toBe(false);
     expect(closed.print.pickerClosed).toBe(true);
+  });
+
+  it('asks for local network access after the printer, and shows On only once it is allowed', () => {
+    const chosen = choosePrinter(pressSwitch(worldOf(printWorld(), 'ios')), PRINTERS[0]);
+    expect(chosen.print.networkPrompt).toBe(true);
+    expect(chosen.print.auto).toBe(false);
+    expect(pressSwitch(chosen)).toBe(chosen);
+    const on = allowNetwork(chosen);
+    expect(on.print.auto).toBe(true);
+    expect(on.print.networkPrompt).toBe(false);
+    const again = pressSwitch(pressSwitch(on));
+    expect(again.print.auto).toBe(true);
+    expect(again.print.networkPrompt).toBe(false);
+  });
+
+  it('on Don’t Allow stays Off, keeps the printer, says why, and Open Settings turns nothing on', () => {
+    const chosen = choosePrinter(pressSwitch(worldOf(printWorld(), 'ios')), PRINTERS[0]);
+    const refused = refuseNetwork(chosen);
+    expect(refused.print.auto).toBe(false);
+    expect(refused.print.printer).toBe(PRINTERS[0]);
+    expect(refused.print.networkRefused).toBe(true);
+    const asksNothing = pressSwitch(openPrinting(refused));
+    expect(asksNothing.print.networkPrompt).toBe(false);
+    expect(asksNothing.print.picker).toBeNull();
+    expect(asksNothing.print.networkRefused).toBe(true);
+    const back = openSettings(refused);
+    expect(back.print.auto).toBe(false);
+    const on = pressSwitch(back);
+    expect(on.print.auto).toBe(true);
+    expect(on.print.picker).toBeNull();
+    expect(on.print.networkRefused).toBe(false);
   });
 
   it('never prints a tray started before it was turned on', () => {

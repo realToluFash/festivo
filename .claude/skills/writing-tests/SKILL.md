@@ -11,11 +11,14 @@ owns the suite.
 ## Running it
 
 ```bash
-just test-api                 # the whole API suite
-just test-api RequestLocale   # one class
+just test-api RequestLocale   # one class: what you run while you work
 just prepare-database-test    # drop, recreate, migrate
-just check                    # everything CI runs
+just test-api                 # the whole API suite: CI's to run, not yours
+just check                    # everything CI runs: likewise
 ```
+
+**Run the classes for what you changed, then push.** CI runs the whole suite on the pushed
+head, and sq wakes the role whose pull request it fails.
 
 **Never `php bin/phpunit` or `vendor/bin/phpunit` directly.** Without `APP_ENV=test` the
 kernel boots in `dev`, where `framework.test` is off, and 67 of 178 tests fail on
@@ -223,6 +226,16 @@ and one for where it shows no control: `apps/mobile/.maestro/`, named for the st
 to its README's rules. The web's version of the same control has a test beside its route; the
 app's has no suite that walks the stack, so without the flow nothing checks it. Two pull
 requests in a row shipped an app back control with no step (#1108, #1110).
+
+## A screen's wiring of the keys is a pure function with its own test
+
+A decision a mobile screen makes from what the keys are doing — a padding, whether the
+avoiding view runs, whether a bar docks inline — goes in a pure function in
+`apps/mobile/src/kit/keyboard.ts`, takes every flag it reads, and returns what the screen
+sets. The screen only passes its hooks' values in. Two fixes in a row were in the wiring
+alone, a flag fed in wrong (`dockInline`, #5052) and a padding and avoider left untested
+(`stepFoot`, #6021): their hooks were proven and every suite stayed green with the fix
+undone.
 
 ## A web test reads a CSS rule through `cssRule`
 

@@ -11,6 +11,14 @@ export type HardLimitKey = 'live_events' | 'guests_per_event' | 'team_seats';
 
 export const ERROR_TYPE_PREFIX = 'https://soirely.com/errors/';
 
+/** A chair as `seating_seat_taken` names it. */
+export interface SeatNowAt {
+  kind: 'table' | 'row' | 'seat';
+  id: string;
+  seat: number;
+  name: string;
+}
+
 export interface Violation {
   propertyPath: string;
   message: string;
@@ -43,6 +51,8 @@ export interface Problem {
   /** On `event_capacity_reached`: the people per event no plan lifts, and how many are on the event. */
   ceiling?: number;
   onEvent?: number;
+  /** On `drafting_off`: the day included drafts come back, an ISO 8601 date in the organisation's time zone (sc-3989). */
+  backOn?: string;
   /** On `plan_limit_reached` for live events: among the events the limit counts, the one whose end comes first. */
   event?: { id: string; name: string; endsAt: string; timeZone: string } | null;
   /** On `two_factor_required` straight after a Google or Apple sign-in: the address that sign-in vouched for. */
@@ -92,6 +102,8 @@ export interface Problem {
   party?: number;
   /** On `seating_seat_taken` for a chosen chair: who sits in it now. */
   takenBy?: string;
+  /** On `seating_seat_taken`: where a colleague has seated the guest it names, `name` a row's label (sc-145506). */
+  nowAt?: SeatNowAt;
   /** On `seating_guests_seated`: the field the refusal belongs beside, `seats`, `unusableSeats` or `unusable`. */
   field?: string;
   /** On `guest_replied`: the reply that keeps them invited and when, in the event's zone (sc-3788). */

@@ -17,7 +17,14 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
-import { cannotBeReached, noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
+import {
+  briefingDue,
+  cannotBeReached,
+  noticeClock,
+  noticeLines,
+  roleHolds,
+  sendsAgain,
+} from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
 import { briefingDock } from '../../layout/briefingDock.ts';
@@ -271,7 +278,7 @@ export function StaffRosterList({
       setBrief(null);
       const lines = briefLines(t, result);
       setBriefResult({ lines, held: heldIds });
-      if (lines.length > 0) said(lines.join(' '));
+      if (lines.length > 0) readOut(lines.join(' '));
     } catch (error) {
       if (concluded(error)) {
         setBrief(null);
@@ -578,7 +585,7 @@ export function StaffRosterList({
               held: seen.staff
                 .filter((one) => briefResult.held.includes(one.id))
                 .map((one) => (
-                  <View key={one.id} style={styles.rowActs} testID={`briefing.result.${one.id}`}>
+                  <View key={one.id} style={styles.heldRow} testID={`briefing.result.${one.id}`}>
                     <Text size={15} weight="semibold">
                       {one.fullName}
                     </Text>
@@ -636,7 +643,9 @@ export function StaffRosterList({
         brief != null && typeof brief.scope !== 'string'
           ? t('briefing.sendAgain')
           : t(brief?.scope === 'changed' ? 'briefing.sendChanged' : 'briefing.sendAll', {
-              count: brief?.check?.people ?? 0,
+              count:
+                brief?.check?.people ??
+                briefingDue(seen.staff, brief?.scope === 'changed' ? 'changed' : 'unsent').length,
             })
       }
       open={brief != null}
@@ -778,6 +787,12 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
   shrink: { flexShrink: 1 },
+  heldRow: {
+    gap: tokens.spaceXs,
+    paddingTop: tokens.spaceMd,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
   rowActs: {
     paddingHorizontal: tokens.spaceLg,
     paddingBottom: tokens.spaceMd,

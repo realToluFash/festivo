@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,7 +7,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Bu
 import { Glyph } from '../../components/Glyph.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions } from '../../components/Sheet.tsx';
+import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { PageToast } from '../../components/Summary.tsx';
@@ -469,7 +469,7 @@ function CheckBody({
   );
 
   return (
-    <View style={styles.check}>
+    <CheckFrame phone={phone}>
       <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
         {TW.checkMany(check.n)}
       </Text>
@@ -530,7 +530,22 @@ function CheckBody({
           </>
         )}
       </SheetActions>
-    </View>
+    </CheckFrame>
+  );
+}
+
+/** On a phone the check scrolls whole under the grabber, its heading with it, as the briefing's does (sc-138190). */
+function CheckFrame({ phone, children }: { phone: boolean; children: ReactNode }) {
+  if (!phone) return <View style={styles.check}>{children}</View>;
+
+  return (
+    <SheetScrollView
+      holdsHeading
+      style={styles.shrink}
+      contentContainerStyle={[styles.check, styles.checkPhone]}
+    >
+      {children}
+    </SheetScrollView>
   );
 }
 
@@ -570,6 +585,7 @@ const styles = StyleSheet.create({
   bulkBeside: { alignSelf: 'flex-start' },
   stack: { gap: tokens.spaceXs },
   check: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
+  checkPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
   skips: { gap: tokens.spaceXs },
   credits: {
     gap: tokens.spaceXs,

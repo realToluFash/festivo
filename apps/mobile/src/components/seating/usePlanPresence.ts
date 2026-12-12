@@ -20,6 +20,7 @@ import { AppState } from 'react-native';
 import { api } from '../../api.ts';
 import { config } from '../../config.ts';
 import { followTopic } from '../../followTopic.ts';
+import { type PlanHeard, planHeard } from '../../kit/seatingLive.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { readOut } from '../ReadOut.tsx';
 
@@ -28,6 +29,23 @@ export interface PlanPresence {
   rings: Readonly<Record<string, readonly ColleagueRing[]>>;
   lost: boolean;
   tell: (chosen: OwnChoice | null) => void;
+}
+
+/** What the plan does with what its line hears: a colleague's change, and a gap in which one may have been missed (sc-5034). */
+export interface PlanLive {
+  heard: (heard: PlanHeard) => void;
+  gap: () => void;
+}
+
+/** The latest of a render's callbacks, for a line that outlives the render. */
+function useLatest<T>(value: T): { current: T } {
+  const latest = useRef(value);
+
+  useEffect(() => {
+    latest.current = value;
+  });
+
+  return latest;
 }
 
 function readJson(data: string | null): unknown {
@@ -39,25 +57,30 @@ function readJson(data: string | null): unknown {
   }
 }
 
-/** True while the app is in front: sent to the background, it has left the plan (pm, 17 Nov 2026). */
-function useInFront(): boolean {
-  const [inFront, setInFront] = useState(AppState.currentState === 'active');
+/** Opened while the app is in front and closed when it leaves (pm, 17 Nov 2026), from AppState's own change rather than a render later: on a busy Android return that render kept the subscribe waiting up to 0.8 s (sc-133063). */
+function whileInFront(open: () => () => void): () => void {
+  let close = AppState.currentState === 'active' ? open() : null;
+  const listening = AppState.addEventListener('change', (now) => {
+    if (now === 'active') close ??= open();
+    else {
+      close?.();
+      close = null;
+    }
+  });
 
-  useEffect(() => {
-    const listening = AppState.addEventListener('change', (now) => setInFront(now === 'active'));
-    return () => listening.remove();
-  }, []);
-
-  return inFront;
+  return () => {
+    listening.remove();
+    close?.();
+  };
 }
 
-/** Who else has the plan open on a tablet, as sc-4719's desk sees them, and telling them what you have chosen: on the same token, choice endpoint and topics (sc-60716). Nobody while the app is in the background, which is leaving. */
-export function usePlanPresence(eventId: string, editor: boolean): PlanPresence {
+/** Who else has the plan open on a tablet, as sc-4719's desk sees them, and telling them what you have chosen: on the same token, choice endpoint and topics (sc-60716). Nobody while the app is in the background, which is leaving. The same line carries colleagues' changes to the plan (sc-5034). */
+export function usePlanPresence(eventId: string, editor: boolean, live: PlanLive): PlanPresence {
   const { t } = useTranslation();
   const me = useSignedIn().account?.id ?? '';
-  const inFront = useInFront();
   const [presence, setPresence] = useState<PresenceState>(NOBODY_ELSE);
   const words = useRef(t);
+  const onPlan = useLatest(live);
   const controller = useRef<PresenceController | null>(null);
   const kept = useRef<{
     eventId: string;
@@ -94,39 +117,46 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
   useEffect(() => {
     const hub = config.mercureUrl;
     const presenceOf = controller.current;
-    if (!inFront || hub === '' || me === '' || presenceOf == null) return;
+    if (hub === '' || me === '' || presenceOf == null) return;
 
     const topic = realtimeTopic('EventSeating', eventId);
-    const stop = presenceOf.start();
-    let token = '';
-    const line = followTopic(
-      [topic, realtimeTopic('EventSeatingChoices', eventId), subscribersTopic(topic)],
-      {
-        subscribe: async () => {
-          try {
-            const subscription = await api.seatingSubscription(eventId);
-            token = subscription.token;
-            return subscription;
-          } catch (refused) {
-            presenceOf.lost();
-            throw refused;
-          }
-        },
-        onGap: () =>
-          presenceOf.opened({
-            list: () => subscribersOn(hub, topic, token),
-            reconnect: () => line.reconnect(),
-          }),
-        onDrop: () => presenceOf.lost(),
-        onData: (data) => presenceOf.heard(readJson(data)),
-      },
-    );
 
-    return () => {
-      line.stop();
-      stop();
-    };
-  }, [eventId, editor, inFront, me]);
+    return whileInFront(() => {
+      const stop = presenceOf.start();
+      let token = '';
+      const line = followTopic(
+        [topic, realtimeTopic('EventSeatingChoices', eventId), subscribersTopic(topic)],
+        {
+          subscribe: async () => {
+            try {
+              const subscription = await api.seatingSubscription(eventId);
+              token = subscription.token;
+              return subscription;
+            } catch (refused) {
+              presenceOf.lost();
+              throw refused;
+            }
+          },
+          onGap: () => {
+            presenceOf.opened({
+              list: () => subscribersOn(hub, topic, token),
+              reconnect: () => line.reconnect(),
+            });
+            onPlan.current.gap();
+          },
+          onDrop: () => presenceOf.lost(),
+          onData: (data) => {
+            if (!presenceOf.heard(readJson(data))) onPlan.current.heard(planHeard(data));
+          },
+        },
+      );
+
+      return () => {
+        line.stop();
+        stop();
+      };
+    });
+  }, [eventId, editor, me, onPlan]);
 
   useEffect(() => {
     if (presence.spoken !== '') return readOut(presence.spoken);
@@ -138,4 +168,23 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
     lost: presence.connection === 'lost',
     tell,
   };
+}
+
+/** Colleagues' changes to the plan on a phone, which shows nobody's presence and tells nobody it is there: the seating topic alone, while the app is in front (sc-5034). */
+export function usePlanLive(eventId: string, following: boolean, live: PlanLive): void {
+  const onPlan = useLatest(live);
+
+  useEffect(() => {
+    if (!following) return;
+
+    return whileInFront(() => {
+      const line = followTopic(realtimeTopic('EventSeating', eventId), {
+        subscribe: () => api.seatingSubscription(eventId),
+        onGap: () => onPlan.current.gap(),
+        onData: (data) => onPlan.current.heard(planHeard(data)),
+      });
+
+      return () => line.stop();
+    });
+  }, [eventId, following, onPlan]);
 }

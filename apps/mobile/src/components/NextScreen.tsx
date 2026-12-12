@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
+import { heldRunOutLine, heldRunOutResult, landedLine, runOutChoices } from '../kit/runOutWords.ts';
 import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
@@ -166,6 +167,16 @@ export function NextScreen({
     const table = read.courses[0]?.tables.find((one) => one.key === was.table);
     if (table != null && heldGuests(read, [table]).length > 0) setAfterTray(was.table);
   }, [read, inHand]);
+
+  const landedSaid = useRef(new Set<string>());
+  const landedNow = view?.landed.map((one) => landedLine(t, one)) ?? [];
+  const landedKey = landedNow.join('\n');
+  useEffect(() => {
+    const fresh = landedKey === '' ? [] : landedKey.split('\n');
+    const unsaid = fresh.filter((line) => !landedSaid.current.has(line));
+    landedSaid.current = new Set(fresh);
+    if (unsaid.length > 0) setHeard(unsaid.join(' '));
+  }, [landedKey]);
 
   useEffect(() => {
     if (undo == null) return;
@@ -495,6 +506,7 @@ export function NextScreen({
       onTake={requests.take}
       onDone={requests.done}
       onDecline={requests.decline}
+      onChoose={choose}
     />
   );
 
@@ -574,6 +586,7 @@ function List({
   onTake,
   onDone,
   onDecline,
+  onChoose,
 }: {
   view: NextView;
   read: FloorRead;
@@ -589,9 +602,12 @@ function List({
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  onChoose: (held: NextHeld, choice: HeldChoice) => void;
 }) {
   const { t } = useTranslation();
   const nothing = view.onSection && view.tray == null && view.offer == null;
+  const runOut = view.waiting.filter((held) => held.runOut.length > 0);
+  const kitchen = view.waiting.filter((held) => held.runOut.length === 0);
 
   return (
     <View style={styles.list}>
@@ -602,6 +618,22 @@ function List({
             : t('service.floor.noSection', { lead: read.floorLead })}
         </Text>
       )}
+      {view.landed.map((one) => {
+        const line = landedLine(t, one);
+
+        return (
+          <View
+            key={line}
+            style={[styles.card, styles.landed]}
+            testID={`next.landed.${one.plateId}`}
+          >
+            <Glyph name="tick" size={18} ink={tokens.colorAccentText} />
+            <Text size={16} weight="semibold" style={styles.grow}>
+              {line}
+            </Text>
+          </View>
+        );
+      })}
       {withTray && trayPart}
       {view.given != null && <GivenTray tray={view.given} />}
       {view.requests.map((request) => (
@@ -633,7 +665,29 @@ function List({
           {t('service.next.nothing')}
         </Text>
       )}
-      {view.waiting.length > 0 && (
+      {runOut.length > 0 && (
+        <View style={styles.section} testID="next.runOutHeld">
+          <View style={styles.rowCentre}>
+            <Glyph name="clock" ink={tokens.colorInk} />
+            <Text size={19} weight="bold" accessibilityRole="header">
+              {t('service.runOut.heldTitle', { count: runOut.length })}
+            </Text>
+          </View>
+          <Text size={14} style={styles.secondary}>
+            {t('service.runOut.heldNote')}
+          </Text>
+          {runOut.map((held) => (
+            <RunOutHeld
+              key={held.order.id}
+              held={held}
+              phone={phone}
+              waiting={keptOn.has(held.order.id)}
+              onChoose={onChoose}
+            />
+          ))}
+        </View>
+      )}
+      {kitchen.length > 0 && (
         <View style={styles.section}>
           <View style={styles.rowCentre}>
             <Glyph name="hourglass" ink={tokens.colorInk} />
@@ -641,7 +695,7 @@ function List({
               {t('service.held')}
             </Text>
           </View>
-          {view.waiting.map((held) => (
+          {kitchen.map((held) => (
             <View key={held.order.id} style={styles.card} testID={`next.held.${held.order.id}`}>
               <Text size={13} weight="bold" style={styles.secondary}>
                 {t('service.next.kitchenSeat', {
@@ -675,13 +729,91 @@ function itemNames(t: TFunction, names: readonly (string | null)[]): string {
   );
 }
 
+/** A guest waiting for a choice on a run-out item (sc-59384): held, on no tray, with the held guest's two choices as the demo's card has them. */
+function RunOutHeld({
+  held,
+  phone,
+  waiting,
+  onChoose,
+}: {
+  held: NextHeld;
+  phone: boolean;
+  waiting: boolean;
+  onChoose: (held: NextHeld, choice: HeldChoice) => void;
+}) {
+  const { t } = useTranslation();
+  const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
+  const guest = held.guest.name ?? t('service.floor.seat', { seat: held.guest.seat });
+  const result = heldRunOutResult(t, held, (names) => itemNames(t, names));
+  const choices = runOutChoices(held);
+
+  return (
+    <View style={styles.card} testID={`next.held.${held.order.id}`}>
+      <Text size={17} weight="semibold">
+        {guest}
+      </Text>
+      <Text size={14} style={styles.secondary}>
+        {t('service.next.kitchenSeat', {
+          table: blockName(t, held.table),
+          seat: t('service.floor.seat', { seat: held.guest.seat }),
+        })}
+      </Text>
+      <FlagWords guest={held.guest} />
+      <Waiting on={waiting} />
+      <View style={styles.rowCentre}>
+        <Glyph name="clock" size={15} ink={tokens.colorAttentionText} />
+        <Text size={15} weight="semibold" style={[styles.attention, styles.grow]}>
+          {heldRunOutLine(t, held.runOut)}
+        </Text>
+      </View>
+      {choices.length > 0 && (
+        <View style={styles.segments} accessibilityRole="radiogroup">
+          {choices.map((choice) => {
+            const on = held.order.choice === choice;
+
+            return (
+              <Pressable
+                key={choice}
+                onPress={() => onChoose(held, choice)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={t('service.next.choiceFor', {
+                  choice: t(`service.choice.${choice}`),
+                  guest,
+                })}
+                style={[styles.segment, { minHeight: side }, on && styles.segmentOn]}
+                testID={`next.held.${held.order.id}.${choice === 'whatsReadyNow' ? 'now' : 'wait'}`}
+              >
+                <Text size={15} weight={on ? 'bold' : 'semibold'} style={!on && styles.secondary}>
+                  {t(`service.choice.${choice}`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {result != null && (
+        <Text size={14} style={styles.secondary}>
+          {result}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function HeldLines({ held }: { held: NextHeld }) {
   const { t } = useTranslation();
 
   return (
     <>
-      <Text size={15}>{t('service.next.waitingFor', { items: itemNames(t, held.items) })}</Text>
-      {held.readyIn != null && (
+      {held.runOut.length > 0 ? (
+        <Text size={15} weight="semibold" style={styles.attention}>
+          {heldRunOutLine(t, held.runOut)}
+        </Text>
+      ) : (
+        <Text size={15}>{t('service.next.waitingFor', { items: itemNames(t, held.items) })}</Text>
+      )}
+      {held.readyIn != null && held.runOut.length === 0 && (
         <Text size={14} style={styles.secondary}>
           {t('service.readyIn', { minutes: held.readyIn })}
         </Text>
@@ -1085,6 +1217,24 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
   },
   offer: { gap: tokens.spaceSm },
+  landed: { flexDirection: 'row', alignItems: 'center', backgroundColor: tokens.colorAccentTint },
+  attention: { color: tokens.colorAttentionText },
+  segments: {
+    flexDirection: 'row',
+    padding: tokens.spaceHair,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+    gap: tokens.spaceHair,
+  },
+  segment: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: tokens.spaceSm,
+    borderRadius: tokens.radiusInset - 2,
+  },
+  segmentOn: { backgroundColor: tokens.colorCard },
   offerPlate: {
     gap: tokens.spaceSm,
     paddingTop: tokens.spaceSm,

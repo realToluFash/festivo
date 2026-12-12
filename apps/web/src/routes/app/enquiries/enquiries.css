@@ -136,6 +136,8 @@
 }
 
 .enq-page {
+  --enqColumn: 720px;
+
   gap: var(--spaceXl);
 }
 
@@ -196,7 +198,7 @@
 
 .enq-split {
   display: grid;
-  grid-template-columns: minmax(0, 720px);
+  grid-template-columns: minmax(0, var(--enqColumn));
   gap: var(--space3xl);
   align-items: start;
 }
@@ -381,9 +383,23 @@ button.enq-lose:hover {
   border: 0;
 }
 
+.enq-page .con-read-only {
+  max-width: var(--enqColumn);
+}
+
 .enq-why legend {
   padding: 0;
   margin-bottom: var(--spaceXs);
+}
+
+@media (width > 70rem) {
+  .enq-split.is-docked:has(> .con-panel) {
+    grid-template-columns: minmax(0, var(--evLeft)) minmax(0, 400px);
+  }
+
+  .enq-split > .con-panel {
+    width: auto;
+  }
 }
 
 @media (40rem < width <= 70rem) {
@@ -537,10 +553,10 @@ button.enq-delete-open:hover {
   padding: 0 var(--spaceMd);
 }
 
-/* At 320 px the strip has 296 px, or 281 beside a classic scrollbar, and the three French cells ask for 286 at 10 px each side: 6 px brings them to 274. */
+/* At 320 px beside a classic scrollbar the strip holds 275 px inside its padding, and the three French cells with their two 2 px gaps ask for 278 at 6 px each side: 4 px, as Events' phone tabs have, brings them to 266. */
 @media (width <= 40rem) {
   .fits-phone .ev-enq-tabs > .ev-tab {
-    padding: 0 var(--spaceXs);
+    padding: 0 var(--spaceXxs);
   }
 }
 

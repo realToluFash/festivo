@@ -43,7 +43,68 @@ export function keysOnScreen(
   frame: { screenY: number; height: number },
   screenHeight: number,
 ): boolean {
-  return Math.min(frame.height, screenHeight - frame.screenY) >= ON_SCREEN_KEYS_MIN;
+  return keysReach(frame, screenHeight) >= ON_SCREEN_KEYS_MIN;
+}
+
+/** How far up from the screen's foot keys reported at `frame` reach: on-screen keys, a bar over a hardware keyboard, or 0 with nothing on screen. */
+export function keysReach(
+  frame: { screenY: number; height: number },
+  screenHeight: number,
+): number {
+  return Math.max(0, Math.min(frame.height, screenHeight - frame.screenY));
+}
+
+/** How far up from the screen's foot a bar over a hardware keyboard reaches, from the keys' end frame on any event, a hide too: iOS says the keys hide as they go down to the bar it floats with Go, and only the frame says the bar stays (sc-121298). 0 for on-screen keys, or nothing on screen. */
+export function barOver(frame: { screenY: number; height: number }, screenHeight: number): number {
+  const reach = keysReach(frame, screenHeight);
+
+  return reach < ON_SCREEN_KEYS_MIN ? reach : 0;
+}
+
+/** The higher of the keys' top in the window and the top of iOS's bar over a hardware keyboard: after a refusal iOS can last report the keys hidden, or at the screen's foot, while the bar stays (sc-121298). Null with neither. */
+export function keysOrBarTop(
+  keysTop: number | null,
+  bar: number,
+  screenHeight: number,
+  origin: number,
+): number | null {
+  if (bar <= 0) return keysTop;
+  const barTop = keyboardInWindow(screenHeight - bar, origin);
+
+  return keysTop == null ? barTop : Math.min(keysTop, barTop);
+}
+
+export interface StepFootKeys {
+  /** The step pads by what the keys cover of the measured page, and no avoiding view lifts it. */
+  measured: boolean;
+  keysOnScreen: boolean;
+  barOver: number;
+  keysUp: boolean;
+  inSheet: boolean;
+  safeBottom: number;
+  /** The gap between the foot and the keys, or the bar. */
+  gap: number;
+  /** The least the foot sits off the screen's edge. */
+  edge: number;
+}
+
+export interface StepFoot {
+  bottom: number;
+  /** Whether the avoiding view lifts the step. */
+  avoids: boolean;
+}
+
+/** The step's foot padding, and whether its avoiding view runs: over iOS's bar the foot rests on the bar and the avoiding view stays off, as it hears the keys going down to the bar as a hide (sc-121298). */
+export function stepFoot(keys: StepFootKeys): StepFoot {
+  const overBar = keys.measured || keys.keysOnScreen ? 0 : keys.barOver;
+  const bottom =
+    overBar > 0
+      ? overBar + keys.gap
+      : keys.keysUp || keys.inSheet
+        ? keys.gap
+        : Math.max(keys.safeBottom, keys.edge);
+
+  return { bottom, avoids: !keys.measured && overBar === 0 };
 }
 
 export interface DockRoom {

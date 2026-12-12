@@ -4,6 +4,8 @@ import { NAV_AREAS, type NavArea } from '../components/eventSideAreas.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
 import { DemoBell } from './DemoBell.tsx';
+import { DraftAside } from './DraftMessage.tsx';
+import { DRAFT_STATES, DRAFT_STATE_NAMES, draftStartOf, draftStateOf } from './draftMessage.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { AREA_NAMES, PANEL_STATES, STATE_NAMES, panelStateOf, startOf } from './assistantPanel.ts';
@@ -22,7 +24,8 @@ export function AssistantAreas() {
   const [params] = useSearchParams();
   const event = sampleEvent(id) ?? sampleEvent(WEDDING);
   const area = areaOf(params.get('area'));
-  const [first] = [startOf(panelStateOf(params.get('state')))];
+  const drafting = area === 'overview' ? draftStateOf(params.get('draft')) : null;
+  const [first] = [startOf(panelStateOf(drafting == null ? params.get('state') : 'empty'))];
 
   if (event == null) return null;
 
@@ -43,16 +46,28 @@ export function AssistantAreas() {
             }}
           />
         )}
-        renderAside={(tell, covered) => (
-          <AssistantAside
-            start={first}
-            eventId={event.id}
-            eventName={event.name}
-            areaName={AREA_NAMES[area]}
-            tell={tell}
-            inert={covered}
-          />
-        )}
+        renderAside={(tell, covered) =>
+          drafting != null ? (
+            <DraftAside
+              start={draftStartOf(drafting)}
+              area="overview"
+              eventId={event.id}
+              eventName={event.name}
+              tell={tell}
+              inert={covered}
+              composer={null}
+            />
+          ) : (
+            <AssistantAside
+              start={first}
+              eventId={event.id}
+              eventName={event.name}
+              areaName={AREA_NAMES[area]}
+              tell={tell}
+              inert={covered}
+            />
+          )
+        }
       >
         {(tell) => (
           <div className="desk-page ev-page">
@@ -119,5 +134,18 @@ export const ASSISTANT_PAGES: readonly {
       { to: `${AT(WEDDING)}?area=${area}`, name: `${AREA_NAMES[area]}, closed` },
       { to: `${AT(WEDDING)}?area=${area}&state=empty`, name: `${AREA_NAMES[area]}, open` },
     ]),
+  },
+  {
+    name: 'The assistant drafts a message, used in Messages (sc-3994) · 1280 × 800',
+    states: [
+      ...DRAFT_STATES.map((state) => ({
+        to: `/demo/events/${WEDDING}/messages?assistant=${state}`,
+        name: DRAFT_STATE_NAMES[state],
+      })),
+      {
+        to: `${AT(WEDDING)}?area=overview&draft=chipsReminder`,
+        name: 'overview: Overview’s three chips, sc-3992’s two first, the reminder third',
+      },
+    ],
   },
 ];

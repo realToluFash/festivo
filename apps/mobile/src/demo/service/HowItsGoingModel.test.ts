@@ -47,6 +47,13 @@ describe('the current course', () => {
   });
 });
 
+describe('earlier courses', () => {
+  it('has none while the first course is under way, so the card is not drawn', () => {
+    expect(seed('firstCourse').summary.earlier).toEqual([]);
+    expect(seed('populated').summary.earlier.length).toBeGreaterThan(0);
+  });
+});
+
 describe('the sections', () => {
   it('puts a section with nobody on it and guests To serve first, then left each, most first, ties by name', () => {
     const order = [

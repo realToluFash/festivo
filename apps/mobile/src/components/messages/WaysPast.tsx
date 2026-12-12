@@ -136,7 +136,7 @@ export function AskOwner({
             <View style={styles.markTop}>
               <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />
             </View>
-            <Text size={13.5} weight="medium" accessible={false} style={[styles.grow, styles.line]}>
+            <Text size={13.5} weight="medium" accessible={false} style={[styles.fits, styles.line]}>
               {sent}
             </Text>
           </ReadOut>
@@ -153,7 +153,7 @@ export function AskOwner({
           <View style={styles.markTop}>
             <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
           </View>
-          <Text size={13.5} weight="semibold" style={[styles.grow, styles.line, styles.broken]}>
+          <Text size={13.5} weight="semibold" style={[styles.fits, styles.line, styles.broken]}>
             {t('eventMessages.askNotSent')}
           </Text>
         </ReadOut>
@@ -166,7 +166,7 @@ const styles = StyleSheet.create({
   block: { gap: tokens.spaceXs },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   markTop: { paddingTop: 1 },
-  grow: { flex: 1, minWidth: 0 },
+  fits: { flexShrink: 1, minWidth: 0 },
   line: { lineHeight: 13.5 * 1.4 },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBroken },

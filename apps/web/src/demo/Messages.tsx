@@ -24,6 +24,7 @@ import { focusWhenFree, LayersContext } from '../layers.ts';
 import {
   type Change,
   type ConvoId,
+  type GuestId,
   type Inbox,
   type MessagesState,
   type Row,
@@ -41,6 +42,7 @@ import {
   cancelledFocus,
   draftOf,
   filled,
+  guestOf,
   isGuest,
   keepInbox,
   keptInbox,
@@ -54,6 +56,7 @@ import {
   litOf,
 } from './messages.ts';
 import { ConversationPane } from './MessagesThread.tsx';
+import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
@@ -62,6 +65,10 @@ import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
+import { AssistantButton, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
+import { DraftAside } from './DraftMessage.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
+import { draftStartOf, draftStateOf, usedChipOf } from './draftMessage.ts';
 import { focusTarget } from './messagesFocus.ts';
 import { UntoldBanner } from './MessagesTell.tsx';
 import { MESSAGES_WORD } from './messagesWords.ts';
@@ -224,20 +231,50 @@ export function MessagesPage({
   linked?: boolean;
 }) {
   const [params] = useSearchParams();
+  const drafting = draftStateOf(params.get('assistant'));
+  const [draftStart] = useState(() =>
+    drafting == null ? null : draftStartOf(drafting, usedChipOf(params.get('chip'))),
+  );
   const [inbox, act] = useReducer(changed, null, () => {
     const start = state != null ? seedOf(state) : keptInbox();
     if (isBellState(state)) resetLooked();
     const asked = params.get('c') as ConvoId | null;
+    const opened =
+      asked != null && start.present.includes(asked)
+        ? changed(start, { kind: 'open', id: asked })
+        : start;
+    const typed = draftStart?.composer;
 
-    return asked != null && start.present.includes(asked)
-      ? changed(start, { kind: 'open', id: asked })
-      : start;
+    if (draftStart == null) return opened;
+
+    return typed == null
+      ? changed(opened, { kind: 'idle' })
+      : changed(opened, { kind: 'compose', draft: typed });
   });
 
   useEffect(() => keepInbox(inbox), [inbox]);
 
-  return (
+  const shell = (
     <EventsShell
+      renderAside={
+        draftStart == null
+          ? undefined
+          : (tell, covered) => (
+              <DraftAside
+                start={draftStart}
+                area="messages"
+                eventId={event.id}
+                eventName={event.name}
+                tell={tell}
+                inert={covered}
+                composer={{
+                  draft: inbox.pane.kind === 'compose' ? inbox.draft : null,
+                  open: (draft) => act({ kind: 'compose', draft }),
+                  set: (draft) => act({ kind: 'draft', draft }),
+                }}
+              />
+            )
+      }
       told={state === 'untoldDismissed' ? MW.dismissed : null}
       renderSide={(tell, covered) => (
         <EventSidebar
@@ -263,6 +300,12 @@ export function MessagesPage({
         />
       )}
     </EventsShell>
+  );
+
+  return draftStart == null ? (
+    shell
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf('empty'))}>{shell}</AssistantProvider>
   );
 }
 
@@ -326,7 +369,9 @@ function Messages({
   const held = heldOf(state);
   const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
   const lit = autoOpen || heldOn ? null : litOf(inbox);
-  const onePane = useMatches(ONE_PANE);
+  /** sc-3994: with the assistant's panel open beside it, Messages takes its one-pane arrangement, as from 641 to 1023 px. */
+  const besideAssistant = useAssistantShared()?.open === true;
+  const onePane = useMatches(ONE_PANE) || besideAssistant;
   const open = autoOpen || heldOn || inbox.pane.kind !== 'idle';
   const [movedOn, setMovedOn] = useState(false);
   if (linked && open && !movedOn) setMovedOn(true);
@@ -438,16 +483,21 @@ function Messages({
     answers.some((answer) => answer.stage === 'sending'),
   )?.[0];
 
+  const onTold = useEffectEvent((id: GuestId) => {
+    const answer = inbox.answers[id]?.find((one) => one.stage === 'sending');
+    const guest = guestOf(inbox, id);
+
+    act({ kind: 'told', id });
+    if (answer != null) say(answerSaid({ ...answer, stage: 'told' }, guest.name, guest.toldBy));
+  });
+
   useEffect(() => {
     if (sendingAnswer == null || !isGuest(sendingAnswer as ConvoId)) return;
 
-    const timer = window.setTimeout(
-      () => act({ kind: 'told', id: sendingAnswer as 'ines' }),
-      TOLD_MS,
-    );
+    const timer = window.setTimeout(() => onTold(sendingAnswer as GuestId), TOLD_MS);
 
     return () => window.clearTimeout(timer);
-  }, [sendingAnswer, act]);
+  }, [sendingAnswer]);
 
   function leaveCard(id: ConvoId | null): void {
     setHeldOn(false);
@@ -621,6 +671,7 @@ function Messages({
               {MW.new}
             </button>
           )}
+          <AssistantButton />
           {onePane && !open && <MessagesBell top />}
         </div>
         {closed != null && <WhyNot id={whyId} words={closed} />}

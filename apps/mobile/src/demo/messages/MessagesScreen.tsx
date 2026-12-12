@@ -66,6 +66,7 @@ import {
   checkOf,
   dayWords,
   draftTitle,
+  bookOf,
   matchesNobody,
   overOf,
   reachedOf,
@@ -74,7 +75,9 @@ import {
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
-import { FilterPicker, MatchPicker, ToPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
+import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
+import { AudiencePicker } from './AudiencePicker.tsx';
+import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
 import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
@@ -263,6 +266,14 @@ export function MessagesScreen({
     () => ({
       get current() {
         return opener.current;
+      },
+    }),
+    [],
+  );
+  const toOpener = useMemo(
+    () => ({
+      get current(): ScreenReaderTarget | null {
+        return refs.current.to ?? null;
       },
     }),
     [],
@@ -597,6 +608,13 @@ export function MessagesScreen({
         moveScreenReaderFocus(refs.current.to ?? null);
         return;
       }
+      const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
+      if (toRefused != null) {
+        dispatch({ type: 'send' });
+        if (toRefused.at === 'to')
+          setTimeout(() => moveScreenReaderFocus(refs.current.to ?? null), 350);
+        return;
+      }
       const over = overOf(draft);
       dispatch({ type: 'send' });
       if (over[0] != null) {
@@ -684,6 +702,7 @@ export function MessagesScreen({
       phone={phone}
       loading={m.autoSentLoading === true}
       both={m.autoBoth === true}
+      before={m.autoBefore}
       headRef={headRef}
     />
   );
@@ -792,14 +811,24 @@ export function MessagesScreen({
   );
   const overlays = (
     <>
-      <ToPicker
+      <AudiencePicker
         open={m.picking && (phone ? sheetSettled : toAt != null)}
-        to={draft?.to ?? 'all'}
-        zero={draft?.zero ?? []}
+        picking={m.picking}
+        draft={draft}
+        book={bookOf(m)}
+        start={m.toView ?? LIST_VIEW}
+        offline={m.toOffline === true}
+        unloaded={m.toUnloaded ?? []}
+        addresses={m.toAddresses !== false}
         phone={phone}
         at={m.picking ? toAt : null}
-        opener={openerRef}
-        onChoose={(to) => dispatch({ type: 'chooseTo', to })}
+        opener={toOpener}
+        onAudience={(audience) => dispatch({ type: 'audience', audience })}
+        onBook={(book) => dispatch({ type: 'book', book })}
+        onRefuse={(refusal) => {
+          dispatch({ type: 'refuseTo', refusal });
+          setTimeout(() => moveScreenReaderFocus(refs.current.to ?? null), 350);
+        }}
         onClose={() => dispatch({ type: 'picking', open: false })}
       />
       <InsertMenu

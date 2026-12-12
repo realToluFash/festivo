@@ -106,6 +106,20 @@ describe('/demo/how-its-going (sc-34107)', () => {
     expect(button('Plan')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('draws no Earlier courses before a course has finished', async () => {
+    await open('firstCourse');
+    expect(screen.getByRole('heading', { name: '108 of 194 guests have had Mains' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Earlier courses' })).toBeNull();
+  });
+
+  it('reads the Sections line in the settled English (sc-140368)', async () => {
+    await open('populated');
+    expect(
+      screen.getByText('Sections with nobody first, then the most left for each person.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Earlier courses' })).toBeTruthy();
+  });
+
   it('shows only the not-started state before service starts', async () => {
     await open('notStarted');
     expect(button('Start service')).toBeTruthy();

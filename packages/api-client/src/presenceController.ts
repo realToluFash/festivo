@@ -78,7 +78,7 @@ export interface PresenceController {
   opened: (line: PresenceLine) => void;
   /** False for anything that is not presence, for the client to read itself. */
   heard: (raw: unknown) => boolean;
-  /** The line dropped, or its subscription or list was refused. */
+  /** The line dropped, or its subscription was refused: every colleague's choice is forgotten, since one cleared meanwhile is never told again, and the line, once open, hears them told afresh. */
   lost: () => void;
 }
 
@@ -220,7 +220,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       line = null;
       reconnect = null;
       stopListing();
-      markLost();
+      update((was) => ({ ...was, connection: 'lost', chosen: [] }));
     },
     heard: (raw) => {
       heardAt = now();
