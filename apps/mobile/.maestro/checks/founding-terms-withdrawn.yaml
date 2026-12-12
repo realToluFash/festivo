@@ -1,0 +1,96 @@
+# sc-150522: a request to join withdrawn, then Your organisation founds under Save and continue, the line over it. Needs an account waiting on a request to join, NAME, SHOT; FOUND=true founds it.
+appId: host.exp.Exponent
+---
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email|completeProfile.startOwnInstead|completeProfile.organisation|frame.home'
+    timeout: 90000
+# Another account left on Your organisation, or on Home, is signed out first.
+- runFlow:
+    when:
+      visible:
+        id: 'completeProfile.organisation'
+    commands:
+      - tapOn:
+          id: 'completeProfile.left'
+      - extendedWaitUntil:
+          visible:
+            id: 'welcome.email'
+          timeout: 30000
+      - openLink: ${METRO_URL}/--/sign-in
+- runFlow:
+    when:
+      visible:
+        id: 'frame.home'
+    commands:
+      - runFlow: ../sign-out.yaml
+      - openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email|completeProfile.startOwnInstead'
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: 'signIn.email'
+    commands:
+      - tapOn:
+          id: 'signIn.email'
+      - eraseText: 60
+      - inputText: ${EMAIL}
+      - tapOn:
+          id: 'signIn.password'
+      - eraseText: 60
+      - inputText: ${PASSWORD}
+      - tapOn:
+          id: 'signIn.submit'
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.startOwnInstead'
+    timeout: 30000
+- takeScreenshot: waiting-${SHOT}
+- tapOn:
+    id: 'completeProfile.startOwnInstead'
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.organisation'
+    timeout: 30000
+- waitForAnimationToEnd: { timeout: 4000 }
+- scrollUntilVisible:
+    element:
+      id: 'completeProfile.save'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.save'
+    timeout: 15000
+- takeScreenshot: withdrawn-blank-${SHOT}
+- tapOn:
+    id: 'completeProfile.organisation'
+- inputText: ${NAME}
+- hideKeyboard:
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'completeProfile.save'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: 'completeProfile.save'
+    timeout: 15000
+- takeScreenshot: withdrawn-typed-${SHOT}
+- runFlow:
+    when:
+      true: ${typeof FOUND !== 'undefined' && FOUND === 'true'}
+    commands:
+      - tapOn:
+          id: 'completeProfile.save'
+      - extendedWaitUntil:
+          visible:
+            id: 'frame.home|home.openSettings'
+          timeout: 30000
+      - takeScreenshot: withdrawn-founded-${SHOT}

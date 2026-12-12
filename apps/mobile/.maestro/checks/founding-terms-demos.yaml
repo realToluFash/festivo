@@ -1,0 +1,120 @@
+# sc-150522: each state on a fresh launch, since a demo route keeps the state it opened with; the demo's states of founding accepting the Terms, for the pairs beside the product. English only. Needs ${METRO_URL}, SHOT. Needs a signed-in account with a finished profile, or the app leaves the demo for Your organisation.
+appId: host.exp.Exponent
+---
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/today?create=ready&terms=line
+- extendedWaitUntil:
+    visible: 'Ready to create it\?'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ready-line-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/today?create=ready&terms=long
+- extendedWaitUntil:
+    visible: 'Ready to create it\?'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ready-long-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/today?create=limited&terms=line
+- extendedWaitUntil:
+    visible: 'Ready to create it\?'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ready-limited-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/today?create=failed&terms=line
+- extendedWaitUntil:
+    visible: 'Ready to create it\?'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ready-failed-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/today?create=ready&terms=unpublished
+- extendedWaitUntil:
+    visible: 'Ready to create it\?'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ready-unpublished-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/organisation
+- extendedWaitUntil:
+    visible: 'Your organisation'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: details-blank-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/organisation?terms=line
+- extendedWaitUntil:
+    visible: 'Your organisation'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: details-typed-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/organisation?terms=unpublished
+- extendedWaitUntil:
+    visible: 'Your organisation'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: details-unpublished-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/organisation?state=managed
+- extendedWaitUntil:
+    visible: 'Your organisation'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: details-managed-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/organisation?state=waiting
+- extendedWaitUntil:
+    visible: 'Waiting for.*'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: waiting-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/organisation?state=withdrawn
+- extendedWaitUntil:
+    visible: 'Your organisation'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: withdrawn-blank-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/organisation?state=withdrawn&terms=unpublished
+- extendedWaitUntil:
+    visible: 'Your organisation'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: withdrawn-unpublished-${SHOT}-demo
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}/--/demo/invited
+- extendedWaitUntil:
+    visible: '.*invited.*'
+    timeout: 90000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: invited-${SHOT}-demo
