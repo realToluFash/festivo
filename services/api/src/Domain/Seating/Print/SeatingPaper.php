@@ -206,7 +206,7 @@ final readonly class SeatingPaper
             $tables = Vec\values(Vec\filter($places, static fn (array $place): bool => 'table' === $place['kind']));
 
             if ([] !== $tables) {
-                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight(), self::pt($paper->cardMillimetres() / 4 / self::PT_MM)), $this->cards($tables, $file . ' · ' . $made, $paper, $locale));
+                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight(), $paper->faceMiddle()), $this->cards($tables, $file . ' · ' . $made, $paper, $locale));
             }
         }
 

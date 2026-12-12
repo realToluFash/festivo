@@ -90,8 +90,12 @@ class EmptyMargins:
     SIDES = {"top": ("left", "center", "right"), "bottom": ("left", "center", "right"), "left": ("top", "middle", "bottom"), "right": ("top", "middle", "bottom")}
     BOXES = [f"@{side}-{part}" for side, parts in SIDES.items() for part in parts] + [f"@{v}-{h}-corner" for v in ("top", "bottom") for h in ("left", "right")]
 
+    @staticmethod
+    def generated(style):
+        return style is not None and style["content"] not in ("normal", "inhibit", "none")
+
     def make_unless_empty(context, page, state):
-        if any(context.style_for(page.page_type, box) is not None for box in EmptyMargins.BOXES):
+        if any(EmptyMargins.generated(context.style_for(page.page_type, box)) for box in EmptyMargins.BOXES):
             return EmptyMargins.make(context, page, state)
         return iter(())
 
