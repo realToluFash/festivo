@@ -8975,9 +8975,9 @@
       },
       "line": {
         "servedOf": "{{served, number}} sur {{due, number}} servis",
-        "choice_one": "{{count, number}} waiting for a choice",
-        "choice_other": "{{count, number}} waiting for a choice",
-        "choice_many": "{{count, number}} waiting for a choice",
+        "choice_one": "{{count, number}} en attente d’un choix",
+        "choice_other": "{{count, number}} en attente d’un choix",
+        "choice_many": "{{count, number}} en attente d’un choix",
         "toServe_one": "{{count, number}} à servir",
         "toServe_other": "{{count, number}} à servir",
         "toServe_many": "{{count, number}} à servir",
