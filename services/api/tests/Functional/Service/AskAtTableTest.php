@@ -38,16 +38,21 @@ final class AskAtTableTest extends ServiceTestCase
 {
     use StoresMealAnswers;
 
+    private MenuDish $chicken;
+
+    private MenuDish $fish;
+
     protected function setUp(): void
     {
         parent::setUp();
-        $chicken = new MenuDish($this->course, null, 'Chicken', null, [], [], 0);
-        $dishes = [$chicken, new MenuDish($this->course, null, 'Grilled fish', null, ['fish'], [], 1), new MenuDish($this->course, null, 'Beef', null, [], [], 2), new MenuDish($this->course, null, 'Suya', null, null, [], 3)];
+        $this->chicken = new MenuDish($this->course, null, 'Chicken', null, [], [], 0);
+        $this->fish = new MenuDish($this->course, null, 'Grilled fish', null, ['fish'], [], 1);
+        $dishes = [$this->chicken, $this->fish, new MenuDish($this->course, null, 'Beef', null, [], [], 2), new MenuDish($this->course, null, 'Suya', null, null, [], 3)];
         Iter\apply($dishes, static fn (object $row) => self::em()->persist($row));
         self::em()->flush();
 
         foreach (self::GUESTS as $name) {
-            $this->picks($chicken->getId()->toRfc4122(), $this->guests[$name]);
+            $this->picks($this->chicken->getId()->toRfc4122(), $this->guests[$name]);
         }
     }
 
@@ -270,6 +275,69 @@ final class AskAtTableTest extends ServiceTestCase
     }
 
     #[Test]
+    public function theLeadChoosingAgainForAGuestWhoAnsweredLeavesThemOutOfTheCount(): void
+    {
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->ask('chicken');
+        $this->answer('chicken', 'Adaeze Obi', 'beef');
+        self::assertSame(['chosen' => 1, 'asked' => 2], $this->panel('chicken')['asking']);
+
+        $this->replace('chicken', 'grilled fish', 'Adaeze Obi');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['chosen' => 0, 'asked' => 1], $this->panel('chicken')['asking']);
+        self::assertSame('leadChose', $this->askOf('Adaeze Obi')['ended']);
+    }
+
+    #[Test]
+    public function aGuestWhoAnsweredAndWaitsAgainIsAskedAgainAtOnceWhileTheAskStands(): void
+    {
+        $this->arrive('Adaeze Obi', 'Bola Ade');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->ask('chicken');
+        $this->answer('chicken', 'Adaeze Obi', 'beef');
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T19:10:00Z'));
+        $this->changePlate($this->fish);
+        $this->changePlate($this->chicken);
+
+        self::assertSame(['chicken'], $this->orderOf('Adaeze Obi')['waitingForChoice']);
+        self::assertSame(['at' => '2027-03-06T19:10:00.000+00:00', 'endedAt' => null, 'ended' => null], Dict\select_keys($this->askOf('Adaeze Obi'), ['at', 'endedAt', 'ended']));
+        self::assertSame(['chosen' => 0, 'asked' => 2], $this->panel('chicken')['asking'], 'asked twice, they count once');
+
+        $this->answer('chicken', 'Adaeze Obi', 'beef');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['chosen' => 1, 'asked' => 2], $this->panel('chicken')['asking']);
+    }
+
+    #[Test]
+    public function aGuestWhoseAskEndedAndWhoWaitsAgainCanBeAskedByNameAndByAskEachGuest(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $this->itemState('chicken', 'runOut');
+        $this->ask('chicken', 'Adaeze Obi');
+        $this->answer('chicken', 'Adaeze Obi', 'beef');
+        $this->changePlate($this->fish);
+        $this->changePlate($this->chicken);
+        self::assertSame('answered', $this->askOf('Adaeze Obi')['ended'], 'with nothing standing, they are not asked yet');
+        self::assertSame(['covers' => 1], $this->panel('chicken')['ask']);
+
+        self::assertSame(1, $this->ask('chicken', 'Adaeze Obi')['asked'] ?? null, Json\encode($this->last()));
+        self::assertNull($this->askOf('Adaeze Obi')['ended']);
+        self::assertSame(['chosen' => 0, 'asked' => 1], $this->panel('chicken')['asking']);
+
+        $this->replace('chicken', 'beef', 'Adaeze Obi');
+        $this->changePlate($this->fish);
+        $this->changePlate($this->chicken);
+        self::assertSame(1, $this->ask('chicken')['asked'] ?? null, Json\encode($this->last()));
+        self::assertNull($this->askOf('Adaeze Obi')['ended']);
+        self::assertSame(['chosen' => 0, 'asked' => 1], $this->panel('chicken')['asking']);
+    }
+
+    #[Test]
     public function markAvailableAgainEndsEveryAskKeepsAnswersAndAnAnswerAfterIsRefused(): void
     {
         $this->arrive('Adaeze Obi', 'Bola Ade');
@@ -400,6 +468,22 @@ final class AskAtTableTest extends ServiceTestCase
         $items = Type\vec(Type\mixed_dict())->coerce($this->read()['items']);
 
         return Iter\search($items, static fn (array $item): bool => $item['key'] === $key) ?? self::fail('no item ' . $key);
+    }
+
+    /** @return array<array-key, mixed> */
+    private function askOf(string $name): array
+    {
+        $id = $this->guests[$name]->getId()->toRfc4122();
+
+        return Iter\search(Type\vec(Type\mixed_dict())->coerce($this->item('chicken')['asks']), static fn (array $one): bool => $one['guestId'] === $id) ?? self::fail('not asked: ' . $name);
+    }
+
+    private function changePlate(MenuDish $dish): void
+    {
+        $body = $this->post('/requests', ['table' => $this->tableKey(), 'seat' => '1', 'kind' => 'plate', 'dish' => $dish->getId()->toRfc4122(), 'variant' => null, 'words' => 'Would like something else']);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $this->post('/requests/' . Type\string()->coerce($body['id']) . '/done');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
     }
 
     /** @return array<array-key, mixed> */

@@ -116,4 +116,12 @@ class ServiceAsk
         $this->ended = $how;
         $this->endedAt = $at;
     }
+
+    public function reopen(DateTimeImmutable $at, User $by): void
+    {
+        $this->askedAt = $at;
+        $this->askedBy = $by;
+        $this->ended = null;
+        $this->endedAt = null;
+    }
 }
