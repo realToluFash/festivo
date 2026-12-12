@@ -3410,17 +3410,13 @@ async function sandboxReturn(args) {
   if (!emulatorOnline(tools)) {
     throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
   }
-  const port = 9222 + CONFIG.tester;
-  run(
-    tools.adb,
-    ['-s', emulatorSerial(), 'forward', `tcp:${port}`, 'localabstract:chrome_devtools_remote'],
-    {
-      env: tools.env,
-    },
-  );
+  const port = adbOut(tools, ['forward', 'tcp:0', 'localabstract:chrome_devtools_remote']);
+  if (!/^\d+$/.test(port ?? '')) throw new Error('adb gave no port for Chrome on the emulator');
   try {
     const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
     const seen = new URL(sandboxTab(tabs));
+    const open = tabs.filter((t) => /\/(google|apple)\/authorize\?/.test(t.url ?? '')).length;
+    if (open > 1) console.log(`${open} sandbox tabs are open; using the first Chrome lists.`);
     const url = new URL(`${seen.pathname}${seen.search}`, CONFIG.urls.oidc);
     const answer = await fetch(url, {
       method: 'POST',
