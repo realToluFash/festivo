@@ -77,6 +77,12 @@ final readonly class ScheduleRules
         return [] === $violations && null !== $start ? $start : throw ApiException::validation($violations);
     }
 
+    /** A place among ties Undo sends back: no track holds more items than an event. */
+    public function undoneTieOrder(int $sent): int
+    {
+        return $sent >= 0 && $sent < ScheduleItem::PER_EVENT_MAXIMUM ? $sent : throw ApiException::validation([$this->violation('tieOrder', 'validation.invalid_shape')]);
+    }
+
     /** The first moment an item may start: set-up, before the event's own start. */
     public static function earliest(Event $event): DateTimeImmutable
     {

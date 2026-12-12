@@ -143,6 +143,26 @@ final class ScheduleMoveTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMoveChangesNoOtherItemsPlaceInTheOrderNotEvenOneTheRippleCarriesOntoItsStart(): void
+    {
+        $this->evening();
+        $this->add('Toast', '2027-03-06T21:00', 0);
+        $this->move('Toast', 'start');
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['Toast' => '19:00', 'Dinner' => '19:00', 'Speeches' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+
+        $moved = $this->move('Dinner', 'end');
+
+        self::assertSame(200, $this->statusCode(), Json\encode($moved));
+        self::assertSame(['Toast' => '19:00', 'Speeches' => '19:00', 'First dance' => '19:30', 'Cake' => '19:45', 'Dinner' => '20:00'], $this->starts());
+
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $moved['undo'] ?? null]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['Toast' => '19:00', 'Dinner' => '19:00', 'Speeches' => '20:00', 'First dance' => '20:30', 'Cake' => '20:45'], $this->starts());
+    }
+
+    #[Test]
     public function aNewItemOrOneWhoseStartIsEditedByHandGoesAfterTheItemsThatAlreadyStartThen(): void
     {
         $this->evening();
@@ -364,6 +384,24 @@ final class ScheduleMoveTest extends ApiTestCase
         $this->evening();
         $moved = $this->move('Cake', 'after', 'Dinner');
         $undo = Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($moved['undo'] ?? null), static fn (array $one): array => [...$one, 'startsAt' => $startsAt]);
+        $before = $this->starts();
+
+        $refused = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $undo]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/validation_failed', $refused['type'] ?? null);
+        self::assertSame($before, $this->starts());
+    }
+
+    #[Test]
+    #[TestWith([-1])]
+    #[TestWith([200])]
+    #[TestWith([4294967296])]
+    public function undoRefusesAPlaceAmongTiesNoTrackCouldHold(int $tieOrder): void
+    {
+        $this->evening();
+        $moved = $this->move('Cake', 'after', 'Dinner');
+        $undo = Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($moved['undo'] ?? null), static fn (array $one): array => [...$one, 'tieOrder' => $tieOrder]);
         $before = $this->starts();
 
         $refused = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/schedule/moves/undo', ['undo' => $undo]);

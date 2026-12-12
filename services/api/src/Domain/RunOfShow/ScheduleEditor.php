@@ -239,9 +239,19 @@ final readonly class ScheduleEditor
             }
 
             $startOf = static fn (ScheduleItem $one): DateTimeImmutable => $changes[$one->getId()->toRfc4122()] ?? $one->getStartsAt();
-            $lands = $startOf($item)->format('Y-m-d H:i');
-            $ties = Vec\values(Vec\filter(Ripple::reordered($track, $item, $place), static fn (ScheduleItem $one): bool => $startOf($one)->format('Y-m-d H:i') === $lands));
-            $tieOrders = Dict\from_entries(Vec\map_with_key($ties, static fn (int $k, ScheduleItem $one): array => [$one->getId()->toRfc4122(), $k]));
+            $landed = Vec\map([$item, ...Vec\filter($track, static fn (ScheduleItem $one): bool => Iter\contains_key($changes, $one->getId()->toRfc4122()))], static fn (ScheduleItem $one): string => $startOf($one)->format('Y-m-d H:i'));
+            $tieOrders = [];
+            $counts = [];
+
+            foreach (Ripple::reordered($track, $item, $place) as $one) {
+                $start = $startOf($one)->format('Y-m-d H:i');
+
+                if (Iter\contains($landed, $start)) {
+                    $tieOrders[$one->getId()->toRfc4122()] = $counts[$start] ?? 0;
+                    $counts[$start] = ($counts[$start] ?? 0) + 1;
+                }
+            }
+
             $before = [];
 
             foreach ($track as $one) {
@@ -292,7 +302,7 @@ final readonly class ScheduleEditor
                     throw new ApiException(ErrorCode::MoveUndoStale, 'run_of_show.move_undo_stale', members: ['changedItem' => $was['id']]);
                 }
 
-                $back[] = [$item, $this->scheduleRules->undone($event, $was['startsAt'], EventDay::of($item->getStartsAt())), $was['tieOrder']];
+                $back[] = [$item, $this->scheduleRules->undone($event, $was['startsAt'], EventDay::of($item->getStartsAt())), $this->scheduleRules->undoneTieOrder($was['tieOrder'])];
             }
 
             foreach ($back as [$item, $start, $tieOrder]) {
