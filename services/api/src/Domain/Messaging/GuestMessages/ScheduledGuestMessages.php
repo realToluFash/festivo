@@ -76,12 +76,13 @@ final readonly class ScheduledGuestMessages
 
             $dueAt = new DateTimeImmutable(Type\string()->coerce($this->connection->fetchOne('SELECT due_at FROM scheduled_notifications WHERE id = :id', ['id' => $due['id']])), new DateTimeZone('UTC'));
             $at = GuestMessageSender::shownUntil($this->clock->now());
+            $goes = GuestMessageSender::goesAfter($at);
 
-            if ($at >= $dueAt) {
-                return $dueAt;
+            if ($goes >= $dueAt) {
+                return GuestMessageSender::countdownEnds($dueAt);
             }
 
-            $this->moveDue($due['id'], GuestMessageDue::COUNTDOWN, $at);
+            $this->moveDue($due['id'], GuestMessageDue::COUNTDOWN, $goes);
 
             return $at;
         });
@@ -122,7 +123,7 @@ final readonly class ScheduledGuestMessages
             ]);
             $this->moveDue($due, GuestMessageDue::COUNTDOWN, $at);
 
-            return $at;
+            return GuestMessageSender::countdownEnds($at);
         });
     }
 

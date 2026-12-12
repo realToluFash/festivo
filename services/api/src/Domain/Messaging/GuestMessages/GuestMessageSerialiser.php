@@ -287,7 +287,7 @@ final readonly class GuestMessageSerialiser
             'state' => $state,
             'goes' => $message->getGoes(),
             'goesAt' => $goesAt?->format(DateTimeInterface::ATOM),
-            'sendsAt' => self::COUNTDOWN === $state && null !== $due ? $due['dueAt']->format(DateTimeInterface::ATOM) : null,
+            'sendsAt' => self::COUNTDOWN === $state && null !== $due ? GuestMessageSender::countdownEnds($due['dueAt'])->format(DateTimeInterface::ATOM) : null,
             'wentAt' => $message->getWentAt()?->format(DateTimeInterface::ATOM),
             'paused' => self::SCHEDULED === $state && EventPhase::Paused === $phase,
             'tooLateAfterHours' => GuestMessageDue::TOO_LATE_AFTER_HOURS,

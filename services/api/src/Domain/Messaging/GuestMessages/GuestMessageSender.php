@@ -67,6 +67,9 @@ final readonly class GuestMessageSender
     /** Until a page shows its countdown, a message in its ten seconds waits this long from the press: the ten seconds and ten more for a slow answer (sc-134137). */
     public const string COUNTDOWN_UNSHOWN = 'PT20S';
 
+    /** A message goes this long after the countdown the host sees ends, so a Cancel pressed in its last second is still on its way when it reaches Soirely: a slow network or a busy phone was losing it (sc-134137, qa6's #158342). */
+    public const string CANCEL_ON_ITS_WAY = 'PT3S';
+
     public const int LATER_AHEAD_MINUTES = 5;
 
     public const string LATER_AHEAD = 'PT' . self::LATER_AHEAD_MINUTES . 'M';
@@ -198,10 +201,10 @@ final readonly class GuestMessageSender
         );
     }
 
-    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one more than ten seconds back is ten seconds back, so a wrong clock never takes the host's own ten seconds (sc-134137). */
+    /** Until a page shows its countdown, it goes twenty seconds after the press, which the host's page says on Soirely's clock. A press said to be later than now is now, and one further back than the host's own ten seconds allow is moved up to them, so a wrong clock never takes those seconds (sc-134137). */
     public static function unshownUntil(DateTimeImmutable $now, ?DateTimeImmutable $pressedAt): DateTimeImmutable
     {
-        $earliest = $now->sub(new DateInterval(self::COUNTDOWN));
+        $earliest = $now->sub(new DateInterval(self::COUNTDOWN))->add(new DateInterval(self::CANCEL_ON_ITS_WAY));
         $pressed = match (true) {
             null === $pressedAt, $pressedAt > $now => $now,
             $pressedAt < $earliest => $earliest,
@@ -209,6 +212,18 @@ final readonly class GuestMessageSender
         };
 
         return $pressed->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
+    }
+
+    /** When a message goes, from when its countdown ends on the host's screen. */
+    public static function goesAfter(DateTimeImmutable $countdownEnds): DateTimeImmutable
+    {
+        return $countdownEnds->add(new DateInterval(self::CANCEL_ON_ITS_WAY));
+    }
+
+    /** When its countdown ends on the host's screen, from when the message goes: what the pages are told as `sendsAt`. */
+    public static function countdownEnds(DateTimeImmutable $goes): DateTimeImmutable
+    {
+        return $goes->sub(new DateInterval(self::CANCEL_ON_ITS_WAY));
     }
 
     /** Rounded up, because due_at keeps whole seconds: cut down, it would take up to a second of the host's ten, and a Cancel in the last one would come too late (sc-134137). */
@@ -390,7 +405,7 @@ final readonly class GuestMessageSender
                 'again' => $again,
             ], ['created_at' => Types::DATETIME_IMMUTABLE, 'goes_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
 
-            return new GuestMessageSent($id, [], [], $dueAt);
+            return new GuestMessageSent($id, [], [], GuestMessage::LATER === $goes ? $dueAt : self::countdownEnds($dueAt));
         });
     }
 
