@@ -922,7 +922,8 @@
     "terms": "Terms",
     "privacy": "Privacy",
     "termsUnpublished": "Soirely’s Terms are not published yet.",
-    "privacyUnpublished": "Soirely’s Privacy notice is not published yet."
+    "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "footerLinks": "Legal and language"
   },
   "register": {
     "title": "Crie a sua conta",

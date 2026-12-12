@@ -14,16 +14,17 @@ export function Legal({ doc }: { doc: LegalDoc }) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
   const asked = params.get('lang');
+  const shown = isSupported(asked) ? narrowLocale(asked) : undefined;
 
   useEffect(() => {
-    if (!isSupported(asked)) return;
-    void showLanguage(narrowLocale(asked));
+    if (shown === undefined) return;
+    void showLanguage(shown);
 
     return () => void showLanguage(null);
-  }, [asked]);
+  }, [shown]);
 
   return (
-    <AuthPage bare>
+    <AuthPage bare lang={shown}>
       <article className="legal-column">
         <div className="legal-heading">
           <h1>{t(`legal.${doc}`)}</h1>

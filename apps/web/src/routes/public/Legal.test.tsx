@@ -63,12 +63,29 @@ describe('Terms and Privacy before their documents are published (sc-150305)', (
     await waitFor(() => expect(i18next.resolvedLanguage).toBe('fr'));
   });
 
-  it('keeps the browser’s language for a lang Soirely does not offer', async () => {
+  it('keeps the reader’s language for a lang Soirely does not offer', async () => {
+    await act(() => setLanguage('fr'));
     __setSessionState({ status: 'signedOut', ended: false });
     open('/terms?lang=de');
 
     await screen.findByRole('heading', { level: 1, name: 'Terms' });
-    expect(i18next.resolvedLanguage).toBe('en');
+    expect(i18next.resolvedLanguage).toBe('fr');
+    expect(within(footer()).getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe(
+      '/terms',
+    );
+  });
+
+  it('keeps the lang in the address on the footer’s links, so Privacy still reads French', async () => {
+    __setSessionState({ status: 'signedOut', ended: false });
+    open('/terms?lang=fr');
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('fr'));
+
+    const privacy = within(footer()).getByRole('link', { name: 'Privacy' });
+    expect(privacy.getAttribute('href')).toBe('/privacy?lang=fr');
+    fireEvent.click(privacy);
+
+    await screen.findByRole('heading', { level: 1, name: 'Privacy' });
+    expect(i18next.resolvedLanguage).toBe('fr');
   });
 });
 
@@ -77,6 +94,9 @@ describe('The signed-out footer (sc-150305)', () => {
     __setSessionState({ status: 'signedOut', ended: false });
     open('/sign-in');
 
+    expect(screen.getByRole('navigation', { name: 'Legal and language' })).toBe(
+      footer().querySelector('nav'),
+    );
     const parts = [...footer().querySelectorAll('a, button')].map((part) =>
       part.textContent?.trim(),
     );

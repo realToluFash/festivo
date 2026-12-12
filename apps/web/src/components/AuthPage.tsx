@@ -10,22 +10,25 @@ import { Brand } from './Brand.tsx';
 import { LanguageMenu } from './LanguageMenu.tsx';
 import { HaveAccount } from './Onboarding.tsx';
 
-/** Every signed-out page's frame; `bare` drops the card, as sign-in does, and `wide` widens its column to a page's, as Pricing's; `end` replaces the header's right end. */
+/** Every signed-out page's frame; `bare` drops the card, as sign-in does, and `wide` widens its column to a page's, as Pricing's; `end` replaces the header's right end; `lang` is kept on the footer's Terms and Privacy. */
 export function AuthPage({
   bare = false,
   wide = false,
   end,
+  lang,
   children,
 }: {
   bare?: boolean;
   wide?: boolean;
   end?: ReactNode;
+  lang?: string | undefined;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const status = useSessionState().status;
   const signedIn = status === 'signedIn';
+  const kept = lang === undefined ? '' : `?lang=${lang}`;
 
   return (
     <div className={bare ? 'auth auth-bare' : 'auth'}>
@@ -57,18 +60,18 @@ export function AuthPage({
 
       <footer className="auth-footer">
         <span>{t('auth.copyright', { year: new Date().getFullYear() })}</span>
-        <div className="auth-footer-links">
-          <Link className="link-button auth-footer-link" to="/terms">
+        <nav className="auth-footer-links" aria-label={t('legal.footerLinks')}>
+          <Link className="link-button auth-footer-link" to={`/terms${kept}`}>
             {t('legal.terms')}
           </Link>
-          <Link className="link-button auth-footer-link" to="/privacy">
+          <Link className="link-button auth-footer-link" to={`/privacy${kept}`}>
             {t('legal.privacy')}
           </Link>
           <LanguageMenu
             current={currentLocale()}
             onChoose={(code) => void chooseLanguage(code, signedIn)}
           />
-        </div>
+        </nav>
       </footer>
 
       <DemoLink />
