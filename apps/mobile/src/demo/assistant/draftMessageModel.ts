@@ -190,7 +190,6 @@ export function fieldsOf(proposed: Proposed): Fields | null {
   return { audience: proposed.audience, subject: proposed.subject, body };
 }
 
-/** New message holds the person's words: To other than All guests, or a Subject, or a Message. */
 export function typedIn(fields: Fields | null): boolean {
   if (fields == null) return false;
 
@@ -233,7 +232,6 @@ export interface UndoIn {
   shown: boolean;
 }
 
-/** Undo is offered while New message is on screen holding exactly what the draft put there. */
 export function undoableOf(said: UndoIn): boolean {
   return (
     said.card === 'replaced' &&
@@ -256,7 +254,6 @@ export function latchUndo(
   return { card: card === 'replaced' ? 'opened' : card, armed: false };
 }
 
-/** The chips belong to the empty conversation: gone once a draft or a question has been asked. */
 export function draftChipsShown(said: { asked: boolean; chips: number; talked: boolean }): boolean {
   return !said.asked && !said.talked && said.chips > 0;
 }
@@ -403,13 +400,11 @@ export function draftStartOf(state: DraftState): DraftStart {
   }
 }
 
-/** The demo's fixed clocks: before the sample wedding's first day, and on its last. */
 export const DRAFT_CLOCK = {
   reminder: new Date('2026-11-02T10:00:00Z'),
   thanks: new Date('2026-11-07T18:00:00Z'),
 } as const;
 
-/** The sample wedding's days from its own start and end, each turned over at the event's midnight. */
 export function chipsIn(
   start: DraftStart,
   now: Date = DRAFT_CLOCK[start.chip],
