@@ -217,16 +217,20 @@ start=$(date -u +%FT%TZ)
 # five minutes or more, forcing a critical line from api on the way; then, a minute later:
 end=$(date -u -d '-1 minute' +%FT%TZ)
 for s in api notification-worker service-heartbeat scheduler backup; do
-  DEPLOY_SHA=<deployed sha> "${c[@]}" logs --no-log-prefix --since "$start" --until "$end" "$s" \
+  id=$(DEPLOY_SHA=<deployed sha> "${c[@]}" ps -aq "$s")
+  { docker logs --since "$start" --until "$end" "$id" 2>/dev/null
+    docker logs --since "$start" --until "$end" "$id" 2>&1 >/dev/null; } \
     | "${c[@]}" --profile axiom-stand-in exec -T axiom-stand-in python /stand-in.py check "$s"
 done
 ```
 
-Each `check` prints the lines the record lacks and `<container>: N of N lines received; 0
-without the token`, and exits non-zero otherwise. `backup` writes nothing between its nightly runs,
-so run `"${c[@]}" restart backup` within the window: supercronic's start lines are its lines.
-Then set `AXIOM_ENABLED=false` again, deploy, and `"${c[@]}" --profile axiom-stand-in rm
---stop --force axiom-stand-in`.
+Each stream is read on its own: in a merged view a line over 16 KiB, written while the other
+stream writes, shows in two pieces, though the shipper sent it whole. Each `check` prints the
+lines the record lacks and `<container>: N of N lines received; 0 without the token`, and exits
+non-zero otherwise. `backup` writes nothing between its nightly runs, so run
+`"${c[@]}" restart backup` within the window: supercronic's start lines are its lines. Then set
+`AXIOM_ENABLED=false` again, deploy, and
+`"${c[@]}" --profile axiom-stand-in rm --stop --force axiom-stand-in`.
 
 ## Backups
 
