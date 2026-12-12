@@ -268,6 +268,7 @@ export function EventScreen({
   station,
   floor,
   went,
+  reader = false,
 }: {
   id: string | undefined;
   state: EventDemoState | null;
@@ -308,6 +309,8 @@ export function EventScreen({
   /** Floor, under Kitchen station, else Your night, else in its place, on the event's day (sc-98893). */
   floor?: TonightRow | undefined;
   went?: TonightRow | undefined;
+  /** A member at a read level, from a route that holds the role rather than a reader state (sc-4029). */
+  reader?: boolean;
 }) {
   const shell = useShell();
   const run = useRun();
@@ -437,7 +440,7 @@ export function EventScreen({
   const [mute, setMute] = useState<Mute>(
     state === 'muteNotLoaded' ? 'notLoaded' : state === 'muteNotSaved' ? 'notSaved' : 'ok',
   );
-  const [write, setWrite] = useState(() => writeSwitchOf(state));
+  const [write, setWrite] = useState(() => writeSwitchOf(state, reader));
   const [writePressed, setWritePressed] = useState(0);
   useEffect(() => {
     if (writePressed === 0) return undefined;
@@ -579,7 +582,7 @@ export function EventScreen({
     setMuted(!muted);
   };
 
-  const reads = readsOnly(state);
+  const reads = reader || readsOnly(state);
   const member = { permissions: thanks.canEnd && !reads ? HOST : VIEWER };
   const creates = takesCardStep(member, 'duplicate');
   const manages = takesCardStep(member, 'resume');
@@ -613,7 +616,7 @@ export function EventScreen({
       locale={locale}
       refFor={refFor}
       onEdit={openEdit}
-      edits={editsIn(state)}
+      edits={editsIn(state, reader)}
       onMaps={() => shell.tell(W.mapsHandOff)}
       last={origin === 'from-enquiry' ? <FromEnquiryLine /> : null}
     />
@@ -631,7 +634,7 @@ export function EventScreen({
   const needsYou = (
     <EventNeedsYou
       timeline={datesOf(shown, now)}
-      permissions={readerOf(needsStateOf(state))}
+      permissions={readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state))}
       state={needsStateOf(state)}
       now={now}
       timeZone={event.timeZone}
@@ -651,7 +654,7 @@ export function EventScreen({
     />
   );
   const nameCover = (
-    <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} edits={editsIn(state)} />
+    <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} edits={editsIn(state, reader)} />
   );
   const openGuests = (filter: FilterKey) => {
     setWayBack(null);
@@ -683,7 +686,7 @@ export function EventScreen({
   );
   const peopleCard = (
     <PeopleCard
-      state={people}
+      state={people ?? (reads ? 'readOnly' : null)}
       onOpen={(params) => {
         setPeopleAt(params);
         setAt('people');
