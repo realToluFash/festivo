@@ -103,7 +103,7 @@ function QueueLead({ start }: { start: ReturnType<typeof queueStateOf> }) {
     </>
   );
   const titled = (
-    <View style={styles.titled} testID="queue.titled">
+    <View style={[styles.titled, phone && styles.titledSheet]} testID="queue.titled">
       {heading}
       {panel}
     </View>
@@ -523,6 +523,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
   },
   titled: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  titledSheet: { padding: tokens.spaceXxl },
   queue: { gap: tokens.spaceSm, marginTop: tokens.spaceMd },
   queueHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1 },

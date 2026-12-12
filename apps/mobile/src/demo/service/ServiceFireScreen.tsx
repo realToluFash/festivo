@@ -927,7 +927,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccentTint,
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',
