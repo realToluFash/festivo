@@ -24,26 +24,9 @@ final class BeforeYouComeHtml
             Vec\flat_map(Vec\filter($blocks, static fn (BeforeYouComeBlock $block): bool => $block->isFoot()), static fn (BeforeYouComeBlock $block): array => $block->rows),
             static fn (BeforeYouComeRow $row): string => '<tr><td style="padding:0 0 6px 0;' . self::SMALL . '">' . self::row($row, self::SMALL) . '</td></tr>',
         ), "\n");
-        $page = EmailColours::PAGE;
         $border = EmailColours::BORDER;
-        $spacer = EmailLayout::runOnGuard();
-        $e = self::e(...);
 
-        return <<<HTML
-            <!DOCTYPE html>
-            <html lang="{$e($locale)}">
-            <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <meta name="color-scheme" content="light">
-            <meta name="supported-color-schemes" content="light">
-            <title>{$e($title)}</title>
-            </head>
-            <body style="margin:0;padding:0;background:{$page};">
-            <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{$e($preview)}{$spacer}</div>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{$page};">
-            <tr><td align="center" style="padding:16px 8px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+        return EmailLayout::document($locale, $title, $preview, <<<HTML
             <tr><td style="padding:16px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             {$letter}
@@ -54,12 +37,7 @@ final class BeforeYouComeHtml
             </td></tr>
             </table>
             </td></tr>
-            </table>
-            </td></tr>
-            </table>
-            </body>
-            </html>
-            HTML;
+            HTML, pagePadding: '16px 8px');
     }
 
     private static function block(BeforeYouComeBlock $block): string
@@ -69,7 +47,7 @@ final class BeforeYouComeHtml
         $items = [];
 
         foreach ($block->rows as $row) {
-            if ('item' === $row->kind) {
+            if (BeforeYouComeRowKind::Item === $row->kind) {
                 $items[] = '<li style="margin:0;' . self::BODY . '">' . self::e($row->text) . '</li>';
 
                 continue;
@@ -77,7 +55,7 @@ final class BeforeYouComeHtml
 
             $inner .= self::list($items);
             $items = [];
-            $style = ('heading' === $row->kind && !$owes) || 'quiet' === $row->kind ? self::SMALL : self::BODY;
+            $style = (BeforeYouComeRowKind::Heading === $row->kind && !$owes) || BeforeYouComeRowKind::Quiet === $row->kind ? self::SMALL : self::BODY;
             $inner .= '<tr><td style="padding:0 0 4px 0;' . $style . '">' . self::row($row, $style) . "</td></tr>\n";
         }
 
@@ -104,12 +82,12 @@ final class BeforeYouComeHtml
         $ink = EmailColours::INK;
 
         return match ($row->kind) {
-            'link' => '<a href="' . $url . '" style="display:inline-block;font-family:' . $font . ';line-height:48px;' . (self::SMALL === $style ? 'font-size:13px;color:' . EmailColours::INK_SECONDARY . ';' : 'font-size:16px;font-weight:bold;color:' . EmailColours::ACCENT_TEXT . ';') . 'text-decoration:underline;">' . $text . '</a>',
-            'button', 'strong' => '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;margin:6px 0 0 0;"><tr>'
-                . '<td style="border:1.5px solid ' . $ink . ';border-radius:12px;background:' . ('strong' === $row->kind ? $ink : EmailColours::CARD) . ';">'
-                . '<a href="' . $url . '" style="display:block;padding:12px 20px;font-family:' . $font . ';font-size:15px;line-height:21px;font-weight:bold;color:' . ('strong' === $row->kind ? EmailColours::CARD : $ink) . ';text-decoration:none;">' . $text . '</a>'
+            BeforeYouComeRowKind::Link => '<a href="' . $url . '" style="display:inline-block;font-family:' . $font . ';line-height:48px;' . (self::SMALL === $style ? 'font-size:13px;color:' . EmailColours::INK_SECONDARY . ';' : 'font-size:16px;font-weight:bold;color:' . EmailColours::ACCENT_TEXT . ';') . 'text-decoration:underline;">' . $text . '</a>',
+            BeforeYouComeRowKind::Button, BeforeYouComeRowKind::StrongButton => '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;margin:6px 0 0 0;"><tr>'
+                . '<td style="border:1.5px solid ' . $ink . ';border-radius:12px;background:' . (BeforeYouComeRowKind::StrongButton === $row->kind ? $ink : EmailColours::CARD) . ';">'
+                . '<a href="' . $url . '" style="display:block;padding:12px 20px;font-family:' . $font . ';font-size:15px;line-height:21px;font-weight:bold;color:' . (BeforeYouComeRowKind::StrongButton === $row->kind ? EmailColours::CARD : $ink) . ';text-decoration:none;">' . $text . '</a>'
                 . '</td></tr></table>',
-            default => $text,
+            BeforeYouComeRowKind::Heading, BeforeYouComeRowKind::Text, BeforeYouComeRowKind::Quiet, BeforeYouComeRowKind::Item => $text,
         };
     }
 

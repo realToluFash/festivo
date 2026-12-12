@@ -496,7 +496,7 @@ final class BeforeYouComeTest extends ApiTestCase
             $html = Type\string()->coerce($this->emailTo($locale . '@example.test')->html);
             $preview = self::service(TranslatorInterface::class)->trans('before_you_come.email.preview', [], 'messages', $locale);
             self::assertStringContainsString('<html lang="' . $locale . '">', $html);
-            self::assertStringContainsString('<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">' . \htmlspecialchars($preview, \ENT_QUOTES | \ENT_HTML5), $html);
+            self::assertStringContainsString('<div aria-hidden="true" style="display:none;max-height:0;overflow:hidden;mso-hide:all;">' . \htmlspecialchars($preview, \ENT_QUOTES | \ENT_HTML5), $html);
             self::assertSame(1, \substr_count($html, \htmlspecialchars($preview, \ENT_QUOTES | \ENT_HTML5)), 'shown nowhere else');
         }
     }
