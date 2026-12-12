@@ -281,7 +281,8 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
 
   it('loads on its own, warning nowhere until it has', async () => {
     let answer: (body: unknown) => void = () => undefined;
-    await onMenu(() => new Promise((resolve) => (answer = resolve)));
+    const answered = new Promise((resolve) => (answer = resolve));
+    await onMenu(() => answered);
 
     expect(within(section()).getByText('Loading dietary needs…')).toBeDefined();
     expect(screen.queryByText(/has nothing|have nothing/u)).toBeNull();
