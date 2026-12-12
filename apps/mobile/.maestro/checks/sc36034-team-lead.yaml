@@ -1,8 +1,11 @@
-# sc-36034: the lead's Team on ${EVENT_ID}, each state shot as team-${L}-<state>-product: populated, the Move panel blank, chosen, Instead, on two, its own station (undo, put), beaten by another lead, offline, and from an alert. ${SIDE} sets who is where.
+# sc-36034: the lead's Team on ${EVENT_ID}, each state shot as team-${L}-<state>-product: populated, the Move panel blank, chosen, Instead, on two, its own station (undo, put). side.mjs sets who is where (checks/sc36034/side.mjs, SIDE its address); the run needs C, PASS, GRILL, KUNLE and SEGUN.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
-- evalScript: "${http.get(SIDE + '?w1=A&w2=B&w3=B&run=P&cook=P&cook2=P&cook3=GF').body}"
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?w1=A&w2=B&w3=B&run=P&cook=P&cook2=P&cook3=GF'
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
 - extendedWaitUntil: { visible: { id: service.tab.team }, timeout: 40000 }
 - tapOn: { id: service.tab.team }

@@ -1,8 +1,11 @@
-# sc-36034: the station of a disher on the Grill and the Fryer, opened on ${EVENT_ID}, for the title's wrap. ${SIDE} puts them there; L names the layout; LAND=1 turns the tablet first.
+# sc-36034: the station of a disher on the Grill and the Fryer, opened on ${EVENT_ID}, for the title's wrap. side.mjs puts them there (checks/sc36034/side.mjs, SIDE its address); L names the layout; LAND=1 turns the tablet first.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
-- evalScript: "${http.get(SIDE + '?cook3=GF').body}"
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?cook3=GF'
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/station
 - extendedWaitUntil: { visible: { id: station.title }, timeout: 40000 }
 - waitForAnimationToEnd: { timeout: 2000 }

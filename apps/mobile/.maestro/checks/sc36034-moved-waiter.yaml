@@ -1,16 +1,34 @@
-# sc-36034: a waiter's Next on ${EVENT_ID} while the lead moves them: on Section A, then Section C as well, a tray started, then Instead onto Section C. ${SIDE} makes the moves; shots are team-${L}-<state>-product.
+# sc-36034: a waiter's Next on ${EVENT_ID} while the lead moves them: on Section A, then Section C as well, a tray started, then Instead onto Section C. WAITER is w1 for the first waiter on Floor's own Next, w2 with NEXT_TAB=yes for the second waiter on the Next tab; the run needs C and the places of side.mjs's state.json (checks/sc36034/side.mjs, run on the stack; SIDE is its address, http://127.0.0.1:28098 plus the stack's offset). Shots are team-${L}-<state>-product; LAND=1 turns the tablet first.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
-- evalScript: "${http.get(SIDE + '?w1=A').body}"
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?${WAITER}=A'
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor
+- runFlow:
+    when: { true: "${typeof NEXT_TAB !== 'undefined' && NEXT_TAB == 'yes'}" }
+    commands:
+      - extendedWaitUntil: { visible: { id: service.tab.next }, timeout: 40000 }
+      - tapOn: { id: service.tab.next }
 - extendedWaitUntil: { visible: { id: next.start }, timeout: 40000 }
 - takeScreenshot: next-${L}-one-product
-- evalScript: "${http.get(SIDE + '?w1=AC').body}"
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?${WAITER}=AC'
 - extendedWaitUntil: { visible: { id: next.moved }, timeout: 10000 }
 - takeScreenshot: team-${L}-movedAsWell-product
 - tapOn: { id: next.start }
 - extendedWaitUntil: { visible: { id: next.inHand }, timeout: 15000 }
-- evalScript: "${http.get(SIDE + '?w1=C').body}"
-- extendedWaitUntil: { visible: { text: 'You.re on Section C now\.' }, timeout: 10000 }
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?${WAITER}=C'
+- extendedWaitUntil:
+    {
+      visible: '(?:You.re on|Ahora atiende|Vous servez désormais|Passa a servir) Section C\..*',
+      timeout: 10000,
+    }
 - takeScreenshot: team-${L}-movedInstead-product

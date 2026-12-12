@@ -1,17 +1,31 @@
-# sc-36034: a disher's station on ${EVENT_ID} while the lead moves them from the Grill to the Grill and the Fryer, then the Pass picked from the chooser, titled alone. ${SIDE} makes the moves; shots are team-${L}-<state>-product.
+# sc-36034: a disher's station on ${EVENT_ID} while the lead moves them from the Grill to the Grill and the Fryer, then the Pass picked from the chooser, titled alone. side.mjs makes the moves (checks/sc36034/side.mjs, SIDE its address); the run needs PASS; shots are team-${L}-<state>-product.
 appId: host.exp.Exponent
 ---
 - evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
-- evalScript: "${http.get(SIDE + '?cook3=G').body}"
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?cook3=G'
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/station
 - extendedWaitUntil: { visible: { id: station.title }, timeout: 40000 }
 - takeScreenshot: station-${L}-one-product
-- evalScript: "${http.get(SIDE + '?cook3=GF').body}"
+- runScript:
+    file: sc36034/side.js
+    env:
+      MOVE: '?cook3=GF'
 - extendedWaitUntil: { visible: { id: station.moved }, timeout: 10000 }
 - takeScreenshot: team-${L}-movedKitchen-product
 - tapOn: { id: station.title }
 - extendedWaitUntil: { visible: { id: 'station.pick.${PASS}' }, timeout: 10000 }
 - takeScreenshot: station-${L}-chooser-product
 - tapOn: { id: 'station.pick.${PASS}' }
-- extendedWaitUntil: { visible: { text: 'Kitchen station · Pass' }, timeout: 10000 }
+- extendedWaitUntil:
+    {
+      visible:
+        {
+          id: station.title,
+          text: '(?:Kitchen station|Zona de cocina|Poste de cuisine|Posto da cozinha) · Pass.*',
+        },
+      timeout: 10000,
+    }
 - takeScreenshot: station-${L}-third-product
