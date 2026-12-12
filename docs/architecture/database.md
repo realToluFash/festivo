@@ -141,6 +141,11 @@ without `--during-event`.
 
 Hard deletion happens on a schedule after the window, or on an explicit erasure request.
 
+A purge takes rows by the foreign keys' cascade, and the files the cascade cannot reach
+through a `PurgedFileRemoverInterface`: the events' cover photos, and the organisation's
+export files (`PurgedExportRemover`). Anything new kept in the object store for an
+organisation or an event needs one.
+
 ### What outlives a purge
 
 **Who accepted Soirely's Terms for an organisation** (sc-154600), in `terms_acceptances`:

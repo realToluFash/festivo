@@ -6,6 +6,8 @@ namespace App\Tests\Functional;
 
 use App\Deletion\DeletionReplay;
 use App\Deletion\Pruner;
+use App\Domain\Organisation\Export\OrganisationExports;
+use App\Domain\Organisation\Export\PurgedExportRemover;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
@@ -13,14 +15,19 @@ use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Entity\OrganisationExport;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\EventType;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Storage\ObjectStore;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\RecordingLogger;
+use App\Tests\Double\S3ClientFailingUnder;
 use App\Tests\Traits\OnboardsAccounts;
+use AsyncAws\Core\Configuration;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -36,6 +43,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Uid\Uuid;
 
 /** Soirely closes an organisation from the server's console (sc-156089). */
 final class OrganisationClosureTest extends ApiTestCase
@@ -143,6 +151,52 @@ final class OrganisationClosureTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2026-11-16 13:20:00'));
         self::assertSame(1, self::service(Pruner::class)->prune());
         self::assertSame([0, 0], [$this->rows('organisations', $this->organisation->getId()->toRfc4122()), $this->rows('events', $event->getId()->toRfc4122())]);
+    }
+
+    #[Test]
+    public function thePurgeTakesItsExportFilesAndNoOtherOrganisations(): void
+    {
+        $export = new OrganisationExport($this->organisation, $this->owner, new DateTimeImmutable(self::CLOSED_AT));
+        self::em()->persist($export);
+        self::em()->flush();
+        self::service(OrganisationExports::class)->prepare($export);
+        self::em()->refresh($export);
+        $prepared = $export->getFileKey() ?? self::fail('no file');
+        $noRowNames = $this->exportFilesOf($this->organisation->getId()->toRfc4122());
+        $theirs = $this->exportFilesOf(Uuid::v7()->toRfc4122());
+        $this->close();
+
+        self::mockTime(new DateTimeImmutable('2026-11-16 13:19:59'));
+        self::service(Pruner::class)->prune();
+        self::assertSame([$prepared, ...$noRowNames, ...$theirs], $this->kept([$prepared, ...$noRowNames, ...$theirs]));
+
+        self::mockTime(new DateTimeImmutable('2026-11-16 13:20:00'));
+        self::assertSame(1, self::service(Pruner::class)->prune());
+        self::assertSame($theirs, $this->kept([$prepared, ...$noRowNames, ...$theirs]));
+    }
+
+    #[Test]
+    public function exportFilesTheStoreWillNotGiveUpAreLoggedAndTheRestStillGo(): void
+    {
+        $id = $this->organisation->getId()->toRfc4122();
+        [$organisationExport, $auditExport, $guestDataExport] = $this->exportFilesOf($id);
+        $this->close();
+        $env = static fn (string $name): string => Type\string()->coerce($_SERVER[$name]);
+        $store = new ObjectStore(new S3ClientFailingUnder(Configuration::create([
+            'endpoint' => $env('STORAGE_ENDPOINT'),
+            'region' => $env('STORAGE_REGION'),
+            'accessKeyId' => $env('STORAGE_KEY'),
+            'accessKeySecret' => $env('STORAGE_SECRET'),
+            'pathStyleEndpoint' => 'true',
+        ]), 'organisation-exports/' . $id), $env('STORAGE_BUCKET_PRIVATE'), $env('STORAGE_BUCKET_PUBLIC'), $env('STORAGE_PUBLIC_ENDPOINT'));
+        $logger = new RecordingLogger();
+        $remover = new PurgedExportRemover(self::service(Connection::class), $store, $logger);
+
+        $remover->remove($remover->purgedBy(new DateTimeImmutable(self::CLOSED_AT)));
+
+        self::assertSame([$organisationExport], $this->kept([$organisationExport, $auditExport, $guestDataExport]));
+        self::assertSame(['error'], Vec\map($logger->records, static fn (array $record): mixed => $record['level']));
+        self::assertSame('organisation-exports/' . $id . '/', $logger->contexts[0]['folder'] ?? null);
     }
 
     #[Test]
@@ -262,6 +316,31 @@ final class OrganisationClosureTest extends ApiTestCase
     private function rows(string $table, string $id): int
     {
         return Type\int()->coerce(self::service(Connection::class)->fetchOne(Str\format('SELECT COUNT(*) FROM %s WHERE id = :id', $table), ['id' => $id]));
+    }
+
+    /** @return array{string, string, string} a file of each kind of export, as a try that died before its row named it leaves one */
+    private function exportFilesOf(string $organisation): array
+    {
+        $try = $organisation . '/' . Uuid::v7()->toRfc4122() . '-1';
+        $keys = ['organisation-exports/' . $try . '.zip', 'audit-exports/' . $try . '.csv', 'guest-data-exports/' . $try . '.zip'];
+
+        foreach ($keys as $key) {
+            self::service(ObjectStore::class)->keep($key, 'Amaka Obi, peanuts', 'application/octet-stream');
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @param list<string> $keys
+     *
+     * @return list<string> those still in the private bucket
+     */
+    private function kept(array $keys): array
+    {
+        $store = self::service(ObjectStore::class);
+
+        return Vec\filter($keys, static fn (string $key): bool => [$key] === $store->keptUnder($key));
     }
 
     private function event(string $name, string $starts, string $ends): Event
