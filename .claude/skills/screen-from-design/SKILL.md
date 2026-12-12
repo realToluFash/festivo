@@ -410,7 +410,7 @@ a TalkBack or VoiceOver pass:
   `header` (sc-11462). A ref on a plain wrapper `View` drops the move, because the view can
   be flattened away and is no focus stop (sc-9950).
 - A move to something the same change draws, or one that follows a sheet closing, waits
-  `SETTLED_MS` first, as `useBroughtIntoView` does. TalkBack drops a hover on a view not
+  `SETTLED_MS` first, as `useBroughtIntoViewOn` does. TalkBack drops a hover on a view not
   yet in its tree, and VoiceOver drops a focus asked for while a sheet slides away
   (sc-9950, sc-9382).
 - A `Text` hidden from screen readers also carries `accessible={false}`, after any spread,
