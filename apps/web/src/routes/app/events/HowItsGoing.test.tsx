@@ -283,6 +283,34 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByText('Nobody else is on Section A.')).toBeTruthy();
   });
 
+  it('closes Give to… and opens Team on the section when nobody else is on it', () => {
+    const now = going();
+    now.sections[1]!.waiters = now.sections[1]!.waiters.slice(0, 1);
+    read.now = now;
+    const give = vi.spyOn(api, 'giveServiceTray');
+    const onTeam = vi.fn();
+    render(
+      <HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onTeam={onTeam} onChoose={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Team' }));
+
+    expect(onTeam).toHaveBeenCalledExactlyOnceWith('a');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(give).not.toHaveBeenCalled();
+  });
+
+  it('offers no Team in Give to… while someone else is on the section', () => {
+    render(
+      <HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onTeam={vi.fn()} onChoose={vi.fn()} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Team' })).toBeNull();
+  });
+
   it('picks the section Queue shows from the Sections card, marked with a tick and a word (sc-36033)', () => {
     const onSelect = vi.fn();
     render(
