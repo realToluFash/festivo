@@ -35,7 +35,7 @@ describe('Text the link on the link screen (sc-77904)', () => {
 
   it('checks first, confirms with the opener’s label, and says the result', () => {
     expect(screen).toContain('api.checkStaffLinkText(eventId, entry.id)');
-    expect(screen).toContain('api.textStaffLink(eventId, entry.id)');
+    expect(screen).toContain('api.textStaffLink(eventId, entry.id, textCheck?.rates)');
     expect(screen).toMatch(
       /title=\{t\('staffText\.checkOne', \{ name: entry\.fullName \}\)\}\s+goLabel=\{t\('staffText\.text'\)\}/,
     );
@@ -79,7 +79,7 @@ describe('Text links to {n} on the Staff list', () => {
   it('confirms with the button’s own label and announces the result', () => {
     expect(roster).toContain("goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}");
     expect(roster).toContain("title={t('staffText.checkMany', { count: bulkCheck?.people ?? 0 })}");
-    expect(roster).toContain('api.textStaffLinks(eventId)');
+    expect(roster).toContain('api.textStaffLinks(eventId, bulkCheck?.rates)');
     expect(roster).toMatch(
       /const lines = resultLines\(t, answer\.result\);\s+if \(lines\.length > 0\) said\(lines\.join\(' '\)\);/,
     );

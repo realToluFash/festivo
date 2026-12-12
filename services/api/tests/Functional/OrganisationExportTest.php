@@ -185,6 +185,7 @@ final class OrganisationExportTest extends ApiTestCase
         'known_devices' => "sign-in credentials (sc-611's rule)",
         'membership_transitions' => 'change history',
         'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
+        'sms_price_reads' => 'what Twilio charges to text a country, no organisation\'s data (sc-148721)',
         'shift_texts' => 'notifications: each change notice texted to a person on the staff, and where its delivery stands (sc-96965)',
         'notification_deliveries' => "notifications: one person's, or deliveries",
         'notification_items' => "notifications: one person's, or deliveries",
