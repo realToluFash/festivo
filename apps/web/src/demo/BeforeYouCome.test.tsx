@@ -74,6 +74,48 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(mail()).getByRole('heading', { name: 'Your check-in code' })).toBeTruthy();
   });
 
+  it('lists what a guest due both still owes between the opening line and When, with the reminder’s link (sc-160229)', async () => {
+    await open('emailOwesBoth');
+    const owes = within(mail()).getByRole('heading', { name: 'Your hosts still need:' });
+    const items = within(mail())
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+    expect(items).toEqual([
+      'The names of the people coming with you',
+      'Your meal choices, by Friday, December 18, 2026',
+    ]);
+    expect(within(mail()).getByText('Open your invitation')).toBeTruthy();
+    const when = within(mail()).getByRole('heading', { name: 'When' });
+    expect(owes.compareDocumentPosition(when) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('links Add their names when only names are owed, and Choose your meals when only meals are', async () => {
+    await open('emailOwesNames');
+    expect(
+      within(mail())
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['The names of the people coming with you']);
+    expect(within(mail()).getByText('Add their names')).toBeTruthy();
+    expect(within(mail()).getByText('1 more, not yet named')).toBeTruthy();
+  });
+
+  it('links Choose your meals when only meal choices are owed', async () => {
+    await open('emailOwesMeals');
+    expect(
+      within(mail())
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['Your meal choices, by Friday, December 18, 2026']);
+    expect(within(mail()).getByText('Choose your meals')).toBeTruthy();
+    expect(within(mail()).queryByText('Open your invitation')).toBeNull();
+  });
+
+  it('shows no list for a guest due Before you come alone', async () => {
+    await open('emailFull');
+    expect(within(mail()).queryByRole('heading', { name: 'Your hosts still need:' })).toBeNull();
+  });
+
   it('counts the SMS at long names: GSM-7, 241 characters, 2 parts, with each language’s parts', async () => {
     await open('smsLong');
     expect(screen.getByText(`${LONG}${LINK}`)).toBeTruthy();
