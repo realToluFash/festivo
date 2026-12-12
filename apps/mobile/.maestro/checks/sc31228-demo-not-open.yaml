@@ -1,0 +1,20 @@
+# sc-31228 (qa6): the app demo's notOpen state, before and after Book consultation, beside sc31228-not-open.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/consultations?state=notOpen
+- extendedWaitUntil:
+    visible: '{{t:enquiries.consultations.bookTitle}}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-notOpenBefore
+- scrollUntilVisible:
+    element:
+      id: consultations.form.go
+    direction: DOWN
+- tapOn:
+    id: consultations.form.go
+- extendedWaitUntil:
+    visible: '{{t:any:enquiries.consultations.notOpen}}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: demo-notOpen
