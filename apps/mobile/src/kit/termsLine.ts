@@ -7,8 +7,8 @@ export type TermsPiece = { text: string; ink: TermsInk };
 /** One word of the line with any punctuation that must stay on its line: a Text never nests, so the words are siblings in a wrapping row. */
 export type TermsUnit = readonly TermsPiece[];
 
-const NAME = '';
-const TERMS = '';
+const NAME = '\uE000';
+const TERMS = '\uE001';
 
 /** sc-150522's line in the shown language, cut where the name and Terms sit: with no name it reads "your organisation" (pm, #153042). */
 export function termsPieces(t: TFunction, name: string | null): TermsPiece[] {
