@@ -1,5 +1,7 @@
 import type { SeatingTable } from '@soirely/api-client';
 import type { FloorItem } from '@soirely/domain';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -14,6 +16,7 @@ import {
   itemTarget,
   percentOf,
   resizedBy,
+  tipArea,
   tipPlace,
   twisted,
   zoomAbout,
@@ -260,5 +263,55 @@ describe('tipPlace', () => {
 
   it('never sits above the bar over the room', () => {
     expect(tipPlace({ x: 100, y: 20 }, size, area).y).toBe(60);
+  });
+
+  it('sits whole against the edge where its point is past it', () => {
+    expect(tipPlace({ x: 780, y: 200 }, size, area).x).toBe(480);
+    expect(tipPlace({ x: 100, y: 640 }, size, area).y).toBe(534);
+  });
+
+  it('keeps to the top where the area is shorter than the label', () => {
+    expect(tipPlace({ x: 100, y: 200 }, size, { ...area, h: 10 }).y).toBe(60);
+  });
+});
+
+describe('tipArea', () => {
+  const box = { w: 700, h: 560 };
+
+  it('runs from the bar over the room down to the higher of the controls at its foot', () => {
+    expect(tipArea(box, 60, [488, 360])).toEqual({ x: 0, y: 60, w: 700, h: 300 });
+    expect(tipArea(box, 0, [430, 488])).toEqual({ x: 0, y: 0, w: 700, h: 430 });
+  });
+
+  it('is the whole room with no bar and no controls measured', () => {
+    expect(tipArea(box, 0, [])).toEqual({ x: 0, y: 0, w: 700, h: 560 });
+  });
+
+  it('has no height where the controls reach the bar', () => {
+    expect(tipArea(box, 140, [120]).h).toBe(0);
+  });
+
+  it('flips the label above before it would reach the controls', () => {
+    const size = { w: 220, h: 26 };
+    const area = tipArea(box, 0, [488]);
+
+    expect(tipPlace({ x: 100, y: 432 }, size, area).y).toBe(462);
+    expect(tipPlace({ x: 100, y: 433 }, size, area).y).toBe(377);
+  });
+
+  it('is given the measured top of both groups of controls on the tablet', () => {
+    const source = (name: string) =>
+      readFileSync(join(__dirname, '../components/seating', name), 'utf8');
+    const tablet = source('SeatingTablet.tsx');
+    const group = (style: string, set: string) =>
+      new RegExp(
+        `<View\\s+style=\\{[^>]*styles\\.${style}\\b[^>]*onLayout=\\{\\(e\\) => ${set}\\(`,
+      );
+
+    expect(tablet).toMatch(group('bottomLeft', 'setAddTop'));
+    expect(tablet).toMatch(group('bottomRight', 'setZoomTop'));
+    expect(tablet).toContain('[builds ? addTop : null, zoomTop]');
+    expect(tablet).toContain('footTops={footTops}');
+    expect(source('SeatingRoomSurface.tsx')).toMatch(/area=\{tipArea\([^\n]*, footTops\)\}/);
   });
 });
