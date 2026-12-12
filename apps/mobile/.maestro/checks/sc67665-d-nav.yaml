@@ -19,7 +19,7 @@ appId: host.exp.Exponent
 - takeScreenshot: n-budget
 - tapOn: { id: '${PREFIX}people' }
 - waitForAnimationToEnd: { timeout: 8000 }
-- tapOn: { text: 'Back to Events' }
+- tapOn: { text: '{{t:eventsScreen.backToEvents}}' }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: n-events
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4
