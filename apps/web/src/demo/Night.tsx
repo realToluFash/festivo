@@ -48,6 +48,7 @@ import {
   cakeLonger,
   dismiss,
   fitsDay,
+  goneOn,
   headerWords,
   nextSaid,
   nightAt,
@@ -62,6 +63,7 @@ import {
   timeIn,
   trackView,
   tryNow,
+  withoutItem,
 } from './night.ts';
 import { scheduleAt } from './schedule.ts';
 import { useSwitcherStart } from './switcher.ts';
@@ -184,6 +186,7 @@ function NightBody({
   const [chosen, setChosen] = useState<string | null>(first.chosen);
   const [moving, setMoving] = useState(first.moving);
   const [staleNext, setStaleNext] = useState(first.staleNext);
+  const [deletedNext, setDeletedNext] = useState(first.deletedNext);
   const [goneNext, setGoneNext] = useState(first.goneNext);
   const [offlineNext, setOfflineNext] = useState(first.offlineNext);
   const [moved, setMoved] = useState<MovedHere | null>(() =>
@@ -217,27 +220,45 @@ function NightBody({
   const slots = track == null ? [] : slotsOf(track);
   const places = chosen == null ? [] : placesFor(slots, chosen);
   const moveStep: MoveStep | null =
-    moving == null || chosen == null || track == null
-      ? null
-      : moving.place == null
-        ? { kind: 'places', changed: moving.stale }
-        : withOffline(
-            choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
-            moving.offline === true,
-          );
+    moving?.gone != null
+      ? { kind: 'deleted', title: moving.gone.title }
+      : moving == null || chosen == null || track == null
+        ? null
+        : moving.place == null
+          ? { kind: 'places', changed: moving.stale }
+          : withOffline(
+              choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
+              moving.offline === true,
+            );
 
   const press = (next: Night) => {
     setNight(next);
     setChosen(null);
     setMoving(null);
   };
+  /** Out of a Move whose item was deleted: to the item that followed it, else the one before it, else Later's heading. */
+  const leaveGone = (back: string | null) => {
+    setChosen(null);
+    setMoving(null);
+    window.setTimeout(() =>
+      ((back == null ? undefined : rows.get(back)) ?? document.getElementById('nt-later'))?.focus(),
+    );
+  };
   const close = () => {
+    if (moving?.gone != null) {
+      leaveGone(moving.gone.back);
+      return;
+    }
     const row = chosen == null ? undefined : rows.get(chosen);
     setChosen(null);
     setMoving(null);
     row?.focus();
   };
   const leaveMove = () => {
+    if (moving?.gone != null) {
+      leaveGone(moving.gone.back);
+      return;
+    }
     setMoving(null);
     window.setTimeout(() => document.getElementById('nt-move')?.focus());
   };
@@ -247,6 +268,12 @@ function NightBody({
     if (offlineNext) {
       setOfflineNext(false);
       setMoving({ ...moving, offline: true });
+      return;
+    }
+    if (deletedNext && track != null) {
+      setDeletedNext(false);
+      setNight({ ...night, tracks: withoutItem(night.tracks, chosen) });
+      setMoving({ place: null, stale: true, gone: goneOn(track, chosen) });
       return;
     }
     if (staleNext || goneNext != null) {
@@ -367,6 +394,7 @@ function NightBody({
                       setTrackId(one.id);
                       setMenuOpen(false);
                       setChosen(null);
+                      setMoving(null);
                     }}
                   >
                     <span>{trackView(night, one, locale).label}</span>
@@ -454,6 +482,28 @@ function NightBody({
                   }}
                   onClose={close}
                   acts={acts}
+                />
+              </aside>
+            )}
+            {chosenRow == null && moving?.gone != null && moveStep != null && (
+              <aside className="nt-panel" aria-label={moving.gone.title}>
+                <div className="nt-panel-head">
+                  <h2>{`${NW.move}: ${moving.gone.title}`}</h2>
+                  <button type="button" className="nt-close" aria-label="Close" onClick={close}>
+                    <Glyph name="clear" size={20} weight={2.4} />
+                  </button>
+                </div>
+                <MoveSteps
+                  title={moving.gone.title}
+                  lead={false}
+                  places={[]}
+                  step={moveStep}
+                  time={(minutes) => timeIn(locale, minutes)}
+                  window={null}
+                  leave={NW.leaveIt}
+                  onPlace={() => undefined}
+                  onMove={applyMove}
+                  onCancel={leaveMove}
                 />
               </aside>
             )}
@@ -640,7 +690,7 @@ function Cards({
       </div>
       <section className="nt-card" aria-labelledby="nt-later">
         <div>
-          <h2 id="nt-later" className="nt-label">
+          <h2 id="nt-later" className="nt-label" tabIndex={-1}>
             {NW.later}
           </h2>
           <p className="nt-muted">{NW.laterNote}</p>

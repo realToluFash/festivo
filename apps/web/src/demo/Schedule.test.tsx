@@ -618,6 +618,38 @@ describe('Move on a row (sc-3894)', () => {
   });
 
   it(
+    'keeps Move open with the amber line when its item was deleted, and leaves to the next item',
+    SLOW,
+    async () => {
+      await open('moveDeletedNext');
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Move' }));
+      const move = screen.getByRole('dialog', { name: 'Move Dinner' });
+      const line = within(move).getByRole('alert');
+      expect(line.textContent).toBe('Dinner was deleted after Move was opened. Nothing was moved.');
+      expect(document.activeElement).toBe(line);
+      expect(
+        within(move)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Cancel · Esc']);
+      expect(button('Dinner')).toBeNull();
+      fireEvent.click(within(move).getByRole('button', { name: 'Cancel · Esc' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement?.id).toBe('ro-open-speeches');
+    },
+  );
+
+  it('opens on the deleted item’s line, and Esc leaves to the next item', SLOW, async () => {
+    await open('moveDeleted');
+    expect(within(dialog()).getByRole('alert').textContent).toBe(
+      'Dinner was deleted after Move was opened. Nothing was moved.',
+    );
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement?.id).toBe('ro-open-speeches');
+  });
+
+  it(
     'keeps the list when Move never reaches the API, and moves on the next press',
     SLOW,
     async () => {
