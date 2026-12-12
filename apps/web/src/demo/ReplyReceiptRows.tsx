@@ -30,7 +30,7 @@ export function ReceiptRows({
         <RowWords
           title={title}
           lines={[
-            <span key="state" className="rr-state">
+            <span key="state" className="rr-row-state">
               <StateMark mark={one.mark} />
               {one.line}
             </span>,

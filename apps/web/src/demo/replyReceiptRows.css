@@ -10,7 +10,7 @@
   gap: var(--spaceXs) var(--spaceMd);
 }
 
-.rr-state {
+.rr-row-state {
   display: inline-flex;
   align-items: center;
   gap: var(--spaceXs);
