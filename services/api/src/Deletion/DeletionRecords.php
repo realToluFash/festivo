@@ -23,8 +23,8 @@ final readonly class DeletionRecords
 {
     public const string PREFIX = 'deletions/';
 
-    /** As a guest erasure's entry: backups go 35 days after they are taken (sc-30204), and a day more covers the night's backup still running. */
-    public const string KEPT_FOR = 'P36D';
+    /** Longer than any backup lives: the bucket's expiry rounds 35 days up and removes a backup some time after that (sc-30204). */
+    public const string KEPT_FOR = 'P40D';
 
     public function __construct(
         private ObjectStore $objectStore,

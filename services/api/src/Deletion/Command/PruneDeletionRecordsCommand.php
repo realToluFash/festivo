@@ -10,7 +10,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-/** Run once a day: each entry is kept 36 days (sc-156088). */
+/** Run once a day: each entry is kept 40 days (sc-156088). */
 #[AsCommand(name: 'app:prune-deletion-records', description: 'Discard each entry in the record of deletions once no backup is older than it')]
 final readonly class PruneDeletionRecordsCommand
 {

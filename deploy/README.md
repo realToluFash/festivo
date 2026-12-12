@@ -275,9 +275,11 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 
 A step that fails stops the script with the API still closed, and says so.
 
-The record of erasures is kept in the private bucket, outside the database, for 36 days an
-entry. It holds ids and times only, never a name or a contact. Only a restore replays it;
-the scheduler does not. It covers:
+The record of deletions and erasures is kept in the private bucket, outside the database. It
+holds ids and times only, never a name or a contact. Only a restore replays it; the scheduler
+does not. An entry under `deletions/` is kept 40 days, so none goes before the last backup it
+covers, and `app:prune-deletion-records` discards it then, every night. One under
+`guest-erasures/` is kept 36 days, and goes when a restore next replays the record. It covers:
 
 | What                                                               | Under             | Step 4 replays it with      |
 | ------------------------------------------------------------------ | ----------------- | --------------------------- |

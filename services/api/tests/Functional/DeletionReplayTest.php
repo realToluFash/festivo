@@ -266,16 +266,16 @@ final class DeletionReplayTest extends ApiTestCase
 
     /** At a time long before any other test's, so discarding what has expired takes only this one's from the bucket they share. */
     #[Test]
-    public function anEntryIsDiscardedAfterThirtySixDays(): void
+    public function anEntryIsDiscardedAfterFortyDays(): void
     {
         $recorder = self::service(DeletionRecorder::class);
         $recorder->deleted(RecordedDeletionKind::Guest, [Uuid::v7()], new DateTimeImmutable('2020-01-01 12:00:00'), null);
         self::em()->flush();
         $recorder->sendAll();
 
-        self::mockTime(new DateTimeImmutable('2020-02-06 12:00:00'));
+        self::mockTime(new DateTimeImmutable('2020-02-10 12:00:00'));
         self::assertSame(0, self::service(DeletionRecords::class)->discardExpired());
-        self::mockTime(new DateTimeImmutable('2020-02-06 12:00:01'));
+        self::mockTime(new DateTimeImmutable('2020-02-10 12:00:01'));
         self::assertSame(1, self::service(DeletionRecords::class)->discardExpired());
     }
 
