@@ -1,0 +1,60 @@
+# sc-1361 (in ${ORIENT}): Next of ${EV} with a tray on its way at the table. Stop api, mercure and service-heartbeat from outside once it shows (it waits up to 4 minutes for the strip to say so). Then: the offline table (offlineAtTable), a flagged guest's tick refused (${FLAGGED}), an unflagged one kept (${PLATE}). Start the stack again from outside, with ${PLATE} ticked elsewhere first: it waits for the Not sent card (notSent).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- extendedWaitUntil:
+    visible:
+      text: 'No connection.*'
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: offlineAtTable-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: offlineAtTable-2
+- scrollUntilVisible:
+    element:
+      id: 'next.tick.${FLAGGED}'
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: 'next.tick.${FLAGGED}'
+- scrollUntilVisible:
+    element:
+      text: 'Needs a connection: check.*'
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    text: 'Needs a connection: check.*'
+- takeScreenshot: flagged-refused
+- scrollUntilVisible:
+    element:
+      id: 'next.tick.${PLATE}'
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: 'next.tick.${PLATE}'
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*Waiting to send.*'
+- takeScreenshot: kept
+- scrollUntilVisible:
+    element:
+      text: 'Connected.*'
+    direction: UP
+    timeout: 300000
+- extendedWaitUntil:
+    visible:
+      text: '.*now Served.*'
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: notSent-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: notSent-2

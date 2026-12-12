@@ -1,0 +1,21 @@
+# sc-121298: after sc121298-no-keys-refused, the number corrected to GOOD and Send code tapped once; the code step must follow. Pass GOOD. Screenshots: corrected, sent.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: 'redeem.event.number'
+- eraseText: 30
+- inputText: ${GOOD}
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'redeem.event.send'
+- takeScreenshot: corrected
+- tapOn:
+    id: 'redeem.event.send'
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.code'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: sent

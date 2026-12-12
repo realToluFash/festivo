@@ -1,0 +1,6 @@
+# sc-116514: New event, at its top, keys down.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil: { visible: { id: 'eventForm.name' }, timeout: 30000 }
+- waitForAnimationToEnd

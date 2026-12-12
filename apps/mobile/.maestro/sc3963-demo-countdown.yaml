@@ -1,0 +1,10 @@
+# sc-3963: the app demo's countdown at ${ORIENT}, shot inside its ten seconds, screenshot countdown-${LAYOUT}-demo.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=countdown
+- extendedWaitUntil:
+    visible:
+      id: 'messages.countdown.cancel'
+    timeout: 20000
+- takeScreenshot: countdown-${LAYOUT}-demo

@@ -1,0 +1,16 @@
+# sc-1361: open ${EV}'s service and choose the Floor tab.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.floor'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.floor'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-1

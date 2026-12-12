@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Billing\Contract\Mail;
+
+use App\Domain\Billing\Contract\ContractCalendar;
+use App\Domain\Billing\Contract\ContractPrice;
+use App\Domain\Messaging\Model\MailAttachment;
+use App\Domain\User\Mail\UserMailer;
+use App\Entity\Contract;
+use App\Entity\ContractInvoice;
+use App\Enum\AccountMail;
+use App\Locale\Money;
+use App\Locale\SupportedLocales;
+use DateTimeImmutable;
+use IntlDateFormatter;
+use IntlDatePatternGenerator;
+use Psl\Str;
+use Psl\Vec;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+
+/** The emails to a contract's billing contacts, in the organisation's language (sc-613): its invoice due today, overdue every 7 days, read-only from day 31, each with the provider's PDF attached, and the renewal 30 days before the term ends, which Soirely's staff also get. Each is sent once. */
+final readonly class ContractMailer
+{
+    public function __construct(
+        private UserMailer $userMailer,
+        #[Autowire(env: 'SUPPORT_EMAIL')]
+        private string $staffAddress,
+    ) {
+    }
+
+    public function dueToday(ContractInvoice $invoice, string $pdf): void
+    {
+        $this->aboutInvoice($invoice, $pdf, 'due_today', 0, [
+            $this->line('contract.dueToday.line', $invoice),
+        ]);
+    }
+
+    /** From day 31 the organisation is read-only, and the words say so. */
+    public function overdue(ContractInvoice $invoice, string $pdf, int $days): void
+    {
+        $contract = $invoice->getContract();
+        $locale = self::localeOf($contract);
+        $readOnly = $days > ContractCalendar::READ_ONLY_AFTER_DAYS;
+
+        $this->aboutInvoice($invoice, $pdf, $readOnly ? 'read_only' : 'overdue', $days, $readOnly ? [
+            $this->line('contract.readOnly.line', $invoice, ['count' => $days]),
+            $this->userMailer->line('contract.readOnly.live', $locale),
+        ] : [
+            $this->line('contract.overdue.line', $invoice, ['count' => $days]),
+            $this->line('contract.overdue.readOnly', $invoice, [
+                'readOnlyDate' => self::longDay(ContractCalendar::lastDayBeforeReadOnly($invoice->getDueOn()), $locale),
+            ]),
+        ]);
+    }
+
+    public function renewal(Contract $contract): void
+    {
+        $locale = self::localeOf($contract);
+        $organisation = $contract->getOrganisation()->getName();
+        $paragraphs = [
+            $this->userMailer->line('contract.renewal.line', $locale, ['organisation' => $organisation, 'endDate' => self::shortDate($contract->getEndsOn(), $locale)]),
+            $this->userMailer->line('contract.renewal.notRenewed', $locale, ['organisation' => $organisation, 'date' => self::shortDate($contract->getEndsOn()->modify('+1 day'), $locale)]),
+            Str\join(Vec\filter_nulls([
+                $this->userMailer->line('contract.fact.term', $locale, ['start' => self::shortDate($contract->getStartsOn(), $locale), 'end' => self::shortDate($contract->getEndsOn(), $locale)]),
+                $this->purchaseOrder($contract, $locale),
+                $this->userMailer->line('contract.fact.price', $locale, ['price' => Money::inLocale(ContractPrice::charged($contract->getPrice(), $contract->getDiscountBasisPoints()), $contract->getCurrency(), $locale)]),
+            ]), "\n"),
+        ];
+
+        foreach ([...$contract->getBillingContacts(), $this->staffAddress] as $address) {
+            $this->userMailer->send(
+                AccountMail::ContractRenewal,
+                $address,
+                $locale,
+                'contract.renewal.subject',
+                $paragraphs,
+                ['organisation' => $organisation],
+                source: Str\format('contract-renewal:%s:%s', $contract->getId()->toRfc4122(), Str\lowercase($address)),
+            );
+        }
+    }
+
+    /**
+     * @param 'due_today'|'overdue'|'read_only' $kind
+     * @param list<string>                      $lines
+     */
+    private function aboutInvoice(ContractInvoice $invoice, string $pdf, string $kind, int $days, array $lines): void
+    {
+        $attachment = new MailAttachment(Str\format('%s.pdf', $invoice->getProviderRef()), 'application/pdf', $pdf);
+        $contract = $invoice->getContract();
+        $locale = self::localeOf($contract);
+        $subjectParameters = ['amount' => Money::inLocale($invoice->getOwed(), $invoice->getCurrency(), $locale), 'organisation' => $contract->getOrganisation()->getName(), 'count' => (string) $days];
+        $paragraphs = [
+            ...$lines,
+            $this->userMailer->line('contract.howToPay', $locale),
+            Str\join(Vec\filter_nulls([
+                $this->userMailer->line('contract.fact.amount', $locale, ['amount' => $subjectParameters['amount']]),
+                $this->purchaseOrder($contract, $locale),
+                $this->userMailer->line('contract.fact.due', $locale, ['date' => self::shortDate($invoice->getDueOn(), $locale)]),
+            ]), "\n"),
+        ];
+        $subject = match ($kind) {
+            'due_today' => 'contract.dueToday.subject',
+            'overdue' => 'contract.overdue.subject',
+            'read_only' => 'contract.readOnly.subject',
+        };
+
+        foreach ($contract->getBillingContacts() as $address) {
+            $this->userMailer->send(
+                AccountMail::ContractInvoice,
+                $address,
+                $locale,
+                $subject,
+                $paragraphs,
+                $subjectParameters,
+                source: Str\format('contract-invoice:%s:%s:%d:%s', $invoice->getId()->toRfc4122(), $kind, $days, Str\lowercase($address)),
+                attachment: $attachment,
+            );
+        }
+    }
+
+    /** @param array<string, int|string> $more */
+    private function line(string $key, ContractInvoice $invoice, array $more = []): string
+    {
+        return $this->userMailer->line($key, self::localeOf($invoice->getContract()), ['organisation' => $invoice->getContract()->getOrganisation()->getName(), ...$more]);
+    }
+
+    private function purchaseOrder(Contract $contract, string $locale): ?string
+    {
+        $purchaseOrder = $contract->getPurchaseOrder();
+
+        return null === $purchaseOrder ? null : $this->userMailer->line('contract.fact.purchaseOrder', $locale, ['purchaseOrder' => $purchaseOrder]);
+    }
+
+    private static function localeOf(Contract $contract): string
+    {
+        return SupportedLocales::narrow($contract->getOrganisation()->getLocale());
+    }
+
+    private static function shortDate(DateTimeImmutable $day, string $locale): string
+    {
+        return self::formatted($day, $locale, 'dMMMy', 'd MMM y');
+    }
+
+    private static function longDay(DateTimeImmutable $day, string $locale): string
+    {
+        return self::formatted($day, $locale, 'EEEEMMMMd', 'EEEE d MMMM');
+    }
+
+    private static function formatted(DateTimeImmutable $day, string $locale, string $skeleton, string $fallback): string
+    {
+        $dates = SupportedLocales::dates($locale);
+        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern($skeleton);
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, false === $pattern ? $fallback : $pattern);
+
+        return $formatter?->format($day) ?: $day->format('Y-m-d');
+    }
+}

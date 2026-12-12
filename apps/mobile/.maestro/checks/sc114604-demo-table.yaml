@@ -1,0 +1,8 @@
+# sc-114604: the Floor demo's table view from its top (/demo/floor?state=table), the demo [ux] named for a table's top, for the side-by-side pair beside sc114604-top.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/floor?state=table
+- extendedWaitUntil: { visible: { id: floor.table.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertVisible: { id: floor.table.back }
+- takeScreenshot: floor-table-phone-top-demo

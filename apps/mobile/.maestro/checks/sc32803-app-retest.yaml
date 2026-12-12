@@ -1,0 +1,79 @@
+# sc-32803: in the app, a row under Only what needs you opens its event's All dates; Show keeps each of its three options through an organisation switch, and the other organisation's rows show under it. Needs ORIENT, ORG (QA Organisation's id, You row on 30 Nov) and OTHER_ORG (Second Org's id, You row on 10 Dec 2026), read on 29 Nov 2026.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: ../switch-organisation.yaml
+    env:
+      ORG: ${ORG}
+- openLink: ${METRO_URL}/--/calendar
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.view.month'
+    timeout: 30000
+- tapOn:
+    id: 'calendar.view.month'
+- tapOn:
+    id: 'calendar.show'
+- tapOn:
+    id: 'calendar.show.needs'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.today'
+- tapOn:
+    id: 'calendar.day.2026-11-30'
+- scrollUntilVisible:
+    element:
+      id: 'calendar.dayList'
+    direction: DOWN
+    timeout: 15000
+- tapOn: '.*Winter Lunch.*'
+- extendedWaitUntil:
+    visible:
+      id: 'timeline.allDates.page'
+    timeout: 20000
+- assertVisible: '.*Winter Lunch.*'
+- takeScreenshot: row-opens-all-dates
+- back
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show'
+    timeout: 20000
+- takeScreenshot: back-on-calendar
+# Only what needs you through a switch
+- tapOn:
+    id: 'frame.organisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.tile.${OTHER_ORG}'
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.${OTHER_ORG}'
+- extendedWaitUntil:
+    notVisible:
+      id: 'switcher\..+'
+    timeout: 20000
+- tapOn:
+    id: 'tab-calendar|frame\.calendar'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show'
+    timeout: 30000
+- takeScreenshot: switch-needs
+- assertVisible:
+    id: 'calendar.show'
+    label: '.*Only what needs you.*'
+- tapOn:
+    id: 'calendar.view.agenda'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'calendar.next'
+- waitForAnimationToEnd
+- takeScreenshot: switch-needs-agenda-dec
+- tapOn:
+    id: 'calendar.view.month'
+- runFlow:
+    file: sc32803/switch-kept-through.yaml
+    env:
+      ORG: ${ORG}
+      OTHER_ORG: ${OTHER_ORG}

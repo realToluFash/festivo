@@ -1,0 +1,12 @@
+# sc-116662: for a screen recording: the Leave Ask fades in, then its member menu opens. Needs ORG_ID. Taps Stay.
+appId: host.exp.Exponent
+---
+- runFlow: sc116662/open-leave.yaml
+- tapOn:
+    id: 'organisation.leave.taker'
+- extendedWaitUntil:
+    visible:
+      id: 'organisation.leave.menu'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: menu-landed
