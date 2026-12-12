@@ -1,5 +1,6 @@
 import type { AssistantMessage } from '@soirely/api-client';
 import { unitFormat } from '@soirely/domain';
+import type { SeatCard } from './seatAssist.ts';
 
 const PREFIX = 'soirely:assistant:';
 
@@ -12,6 +13,8 @@ export interface AssistantTurn {
   answer: string;
   lookedAt: readonly string[];
   names: Readonly<Record<string, string>>;
+  /** A seating proposal the turn delivered (sc-3993), kept with the conversation on this device. */
+  seats?: SeatCard;
 }
 
 export interface Conversation {
