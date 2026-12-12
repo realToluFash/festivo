@@ -927,7 +927,7 @@ function initialsOf(name: string): string {
     .join('');
 }
 
-/** Without a seat (sc-4016): its count, a search by name, a chip per group, each party with its group; a pick lights it. */
+/** Without a seat (sc-4016): its switch while anyone undecided is without a seat (sc-5033, 12 Dec), its count, a search by name, a chip per group, each party with its group; a pick lights it. */
 export function Tray({
   m,
   go,
@@ -942,30 +942,46 @@ export function Tray({
   const pickable = editable(m);
   const shown = trayShown(m);
   const count = trayCount(m.tray);
+  const notYet = (
+    <View style={styles.switchRow}>
+      <Text size={14.5} weight="semibold" style={styles.grow}>
+        {W.showNotYet}
+      </Text>
+      <OnOffSwitch
+        on={m.showNotYet}
+        words={{ on: W.on, off: W.off }}
+        label={W.showNotYet}
+        onChange={() => go({ type: 'notYet' })}
+        testID="seating.notYet"
+      />
+    </View>
+  );
+  const notYetRows = (parties: readonly Party[]) => (
+    <RowList
+      items={[...parties, ...(m.showNotYet ? NOT_YET : [])].map((party) => ({
+        key: party.id,
+        inset: 48,
+        selected: m.picked === party.id,
+        row: <PartyRow m={m} go={go} party={party} pickable={pickable && party.reply == null} />,
+      }))}
+    />
+  );
   if (m.tray.length === 0)
     return (
       <View style={styles.trayGap}>
+        {NOT_YET.length > 0 && notYet}
         <Head
           title={phone ? say.tab(W.withoutSeat, 0) : W.withoutSeat}
           right={phone ? undefined : <Count n={0} />}
         />
         <Small text={nobodyComing(m) ? W.nobodyComing : W.everyoneSeated} />
+        {m.showNotYet && <Small text={say.moreNotYet(NOT_SURE_OR_NO_REPLY)} />}
+        {m.showNotYet && notYetRows([])}
       </View>
     );
   return (
     <View style={styles.trayGap}>
-      <View style={styles.switchRow}>
-        <Text size={14.5} weight="semibold" style={styles.grow}>
-          {W.showNotYet}
-        </Text>
-        <OnOffSwitch
-          on={m.showNotYet}
-          words={{ on: W.on, off: W.off }}
-          label={W.showNotYet}
-          onChange={() => go({ type: 'notYet' })}
-          testID="seating.notYet"
-        />
-      </View>
+      {notYet}
       {phone ? (
         <FoldHead
           title={say.tab(W.withoutSeat, count)}
@@ -1023,16 +1039,7 @@ export function Tray({
           />
         </View>
       ) : (
-        <RowList
-          items={[...shown, ...(m.showNotYet ? NOT_YET : [])].map((party) => ({
-            key: party.id,
-            inset: 48,
-            selected: m.picked === party.id,
-            row: (
-              <PartyRow m={m} go={go} party={party} pickable={pickable && party.reply == null} />
-            ),
-          }))}
-        />
+        notYetRows(shown)
       )}
     </View>
   );
