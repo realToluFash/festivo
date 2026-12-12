@@ -106,6 +106,8 @@ import {
   withSpace,
   ofWords,
   partyOf,
+  groupCounts,
+  trayShown,
   seatedId,
   seatOf,
   swapLine,
@@ -821,6 +823,34 @@ describe('seating a party', () => {
     expect(startOf('everyoneSeated', 'landscape').tray).toEqual([]);
     expect(startOf('everyoneSeated', 'phone').tray).toEqual([]);
     expect(nobodyComing(startOf('everyoneSeated', 'phone'))).toBe(false);
+  });
+
+  it('with everyone coming seated, Also show lists the undecided, and one can be seated (sc-5033, 12 Dec)', () => {
+    const seated = startOf('everyoneSeated', 'landscape');
+    expect(trayShown(seated)).toEqual([]);
+    const on = run(seated, { type: 'notYet' });
+    expect(trayShown(on).map((p) => p.id)).toEqual(['hugo', 'nadia']);
+    expect(groupCounts(on)).toEqual([
+      { group: 'Work', n: 1 },
+      { group: 'Friends', n: 2 },
+    ]);
+    const picked = run(on, { type: 'pick', id: 'hugo' });
+    expect(picked.picked).toBe('hugo');
+    const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+    if (table == null) throw new Error('no free seat');
+    const hugo = run(picked, { type: 'seatAt', id: table.id });
+    expect(seatOf(hugo, 'Hugo Lambert')?.item).toBe(table.id);
+    expect(hugo.notYet.map((p) => p.id)).toEqual(['nadia']);
+    expect(trayShown(hugo).map((p) => p.id)).toEqual(['nadia']);
+    expect(run(hugo, { type: 'undo' }).notYet.map((p) => p.id)).toEqual(['hugo', 'nadia']);
+  });
+
+  it('Also show off lets go of an undecided pick, and hides them from a pick', () => {
+    const picked = run(pad, { type: 'notYet' }, { type: 'pick', id: 'nadia' });
+    expect(picked.picked).toBe('nadia');
+    const off = run(picked, { type: 'notYet' });
+    expect(off.picked).toBeNull();
+    expect(run(off, { type: 'pick', id: 'nadia' }).picked).toBeNull();
   });
 
   it('nobody coming yet empties the tray and every chair', () => {

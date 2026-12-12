@@ -205,7 +205,7 @@ function saving(m: Seating): Seating {
 }
 
 function snapshot(m: Seating): Seating['undo'] {
-  return { items: m.items, tray: m.tray };
+  return { items: m.items, tray: m.tray, notYet: m.notYet };
 }
 
 function patch(m: Seating, id: string, change: (it: Item) => Item): Seating {
@@ -291,6 +291,7 @@ function placeParty(m: Seating, party: Party, id: string, chairs: number[]): Sea
         ]
       : [];
   const tray = m.tray.flatMap((p) => (p.id === party.id ? rest : [p]));
+  const notYet = m.notYet.flatMap((p) => (p.id === party.id ? rest : [p]));
   return {
     ...counted,
     items: patch(m, id, (it) => ({
@@ -301,6 +302,7 @@ function placeParty(m: Seating, party: Party, id: string, chairs: number[]): Sea
       }),
     })).items,
     tray,
+    notYet,
     picked: null,
   };
 }
@@ -356,7 +358,7 @@ function landed(m: Seating, theirs: Seat): Seating {
   const on = (plan: Snapshot): Snapshot => {
     if (!plan.tray.some((p) => p.id === theirs.party)) return plan;
     const done = seatAt({ ...m, ...plan, picked: theirs.party }, theirs.at);
-    return { items: done.items, tray: done.tray };
+    return { items: done.items, tray: done.tray, notYet: done.notYet };
   };
   const now = on(m);
   const pickGone = m.picked === theirs.party && now.tray !== m.tray;
@@ -1112,6 +1114,7 @@ function act(m: Seating, a: Action): Seating {
             ...m,
             items: m.undo.items,
             tray: m.undo.tray,
+            notYet: m.undo.notYet,
             undo: null,
             bar: { kind: 'white', words: W.undone },
             lit: [],
@@ -1141,8 +1144,12 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, search: a.text };
     case 'group':
       return { ...m, group: m.group === a.group ? null : a.group };
-    case 'notYet':
-      return { ...m, showNotYet: !m.showNotYet };
+    case 'notYet': {
+      const off = { ...m, showNotYet: !m.showNotYet };
+      return m.picked != null && partyOf(off, m.picked) == null
+        ? { ...off, picked: null, bar: null, lit: [], pop: null }
+        : off;
+    }
     case 'clearSearch':
       return { ...m, search: '', group: null };
     case 'paper':

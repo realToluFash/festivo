@@ -324,6 +324,7 @@ export interface Fields {
 export interface Snapshot {
   items: Item[];
   tray: Party[];
+  notYet: Party[];
 }
 
 /** A colleague seats a party at a table. */
@@ -349,6 +350,8 @@ export interface Seating {
   items: Item[];
   sections: Section[];
   tray: Party[];
+  /** Not sure yet or No reply and without a seat: shown, and pickable, while Also show is on (sc-5033, 12 Dec). */
+  notYet: Party[];
   view: ViewName;
   tab: Tab;
   arrange: ArrangeShows;
@@ -459,7 +462,7 @@ export function swapLine(m: Seating, id: string, chair: number): string {
 }
 
 export function partyOf(m: Seating, id: string | null): Party | null {
-  const inTray = m.tray.find((p) => p.id === id);
+  const inTray = unseated(m).find((p) => p.id === id);
   const seat = seatOfPick(id);
   if (inTray != null || seat == null || id == null) return inTray ?? null;
   const who = itemOf(m, seat.item)?.chairs[seat.chair]?.who;
@@ -625,9 +628,14 @@ export function whatGoes(m: Seating): string {
   return parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
 }
 
+/** Everyone the tray lists: those coming, then the undecided while Also show is on. */
+export function unseated(m: Seating): Party[] {
+  return m.showNotYet ? [...m.tray, ...m.notYet] : m.tray;
+}
+
 export function trayShown(m: Seating): Party[] {
   const q = m.search.trim();
-  return m.tray.filter(
+  return unseated(m).filter(
     (p) =>
       (m.group == null || p.group === m.group) &&
       (q === '' || partyWho(p).toLocaleLowerCase().includes(q.toLocaleLowerCase())),
@@ -635,10 +643,11 @@ export function trayShown(m: Seating): Party[] {
 }
 
 export function groupCounts(m: Seating): { group: string; n: number }[] {
-  const groups = [...new Set(m.tray.map((p) => p.group).filter((g) => g !== ''))];
+  const all = unseated(m);
+  const groups = [...new Set(all.map((p) => p.group).filter((g) => g !== ''))];
   return groups.map((group) => ({
     group,
-    n: m.tray.filter((p) => p.group === group).reduce((n, p) => n + partySize(p), 0),
+    n: trayCount(all.filter((p) => p.group === group)),
   }));
 }
 
