@@ -23,11 +23,22 @@ describe('the demo’s New message on a phone on its side with the keys up (sc-3
     expect(phone).not.toMatch(/sideways (&&|\?) \(?\s*</);
   });
 
-  it('opens at the composer’s head for the Subject or a refusal by the composer, dropping a drag', () => {
-    expect(phone).toContain("draft.over.length > 0 || draft.toRefused?.at === 'send'");
-    expect(phone).toContain('subjectRef.current?.isFocused() === true');
-    expect(phone).toMatch(
-      /pageView\.current\.kept = false;\s+settlePage\(\);\s+\}, \[sideways, footRefused/,
+  it('settles where a refused Send says why, over the Subject’s focus, dropping a drag', () => {
+    expect(screen).toContain("if (draft.over.includes('subject')) return 'head';");
+    expect(screen).toContain(
+      "return draft.over.length > 0 || draft.toRefused?.at === 'send' ? 'end' : null;",
     );
+    expect(phone).toMatch(
+      /const atHead =\s+refusedAt == null \? subjectRef\.current\?\.isFocused\(\) === true : refusedAt === 'head';/,
+    );
+    expect(phone).toMatch(
+      /pageView\.current\.kept = false;\s+settlePage\(\);\s+\}, \[sideways, refusedAt, refusals, settlePage\]\);/,
+    );
+  });
+
+  it('settles again on each refused press, not only the first', () => {
+    expect(phone).toContain('refusedRef.current = () => setRefusals((now) => now + 1);');
+    expect(screen).toMatch(/if \(over\[0\] != null\) \{\s+refusedRef\.current\?\.\(\);/);
+    expect(screen).toContain('} else refusedRef.current?.();');
   });
 });

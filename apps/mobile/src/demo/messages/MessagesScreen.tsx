@@ -239,6 +239,7 @@ export function MessagesScreen({
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const toHeadRef = useRef<(() => void) | null>(null);
+  const refusedRef = useRef<(() => void) | null>(null);
   const liveRef = (key: string): RefObject<ViewInstance | null> => ({
     get current() {
       return refs.current[key] ?? null;
@@ -618,12 +619,13 @@ export function MessagesScreen({
         if (toRefused.at === 'to') {
           toHeadRef.current?.();
           setTimeout(() => moveScreenReaderFocus(refs.current.to ?? null), 350);
-        }
+        } else refusedRef.current?.();
         return;
       }
       const over = overOf(draft);
       dispatch({ type: 'send' });
       if (over[0] != null) {
+        refusedRef.current?.();
         const field = over[0] === 'subject' ? subjectRef : bodyRef;
         setTimeout(() => focusChecked(field), 50);
       }
@@ -1016,6 +1018,7 @@ export function MessagesScreen({
                     band={band}
                     headRef={headRef}
                     toHeadRef={toHeadRef}
+                    refusedRef={refusedRef}
                     onBack={() => dispatch({ type: 'back' })}
                   />
                 )}
@@ -1236,12 +1239,22 @@ function Pushed({ children }: { children: ReactNode }) {
 
 type Opened = Exclude<Open, null | { kind: 'reached' }>;
 
+/** Where a refused Send's line is: under the Subject at the composer's head, or under the Message at its end. */
+type RefusedAt = 'head' | 'end' | null;
+
+function refusedAtOf(draft: Talk['m']['draft']): RefusedAt {
+  if (draft == null) return null;
+  if (draft.over.includes('subject')) return 'head';
+  return draft.over.length > 0 || draft.toRefused?.at === 'send' ? 'end' : null;
+}
+
 function PhoneConversation({
   talk,
   open,
   band,
   headRef,
   toHeadRef,
+  refusedRef,
   onBack,
 }: {
   talk: Talk;
@@ -1250,6 +1263,8 @@ function PhoneConversation({
   band: ReactNode;
   headRef: RefObject<TextHandle | null>;
   toHeadRef: RefObject<(() => void) | null>;
+  /** Called on each Send the composer refuses, so a second refusal settles as the first did. */
+  refusedRef: RefObject<(() => void) | null>;
   onBack: () => void;
 }) {
   const parts = partsOf(talk, open);
@@ -1277,7 +1292,7 @@ function PhoneConversation({
   });
   const pageView = useRef({
     on: false,
-    footFirst: false,
+    refusedAt: null as RefusedAt,
     content: 0,
     height: 0,
     head: 0,
@@ -1292,13 +1307,16 @@ function PhoneConversation({
   // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
   const draft = talk.m.draft;
-  const footRefused = draft != null && (draft.over.length > 0 || draft.toRefused?.at === 'send');
+  const refusedAt = refusedAtOf(draft);
+  const [refusals, setRefusals] = useState(0);
   const { subjectRef } = talk;
   const settlePage = useCallback(() => {
-    const { on, footFirst, content, height, footAt, kept } = pageView.current;
+    const { on, refusedAt, content, height, footAt, kept } = pageView.current;
     if (!on || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
-    if (footFirst || subjectRef.current?.isFocused() === true)
+    const atHead =
+      refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
+    if (atHead)
       page.current?.scrollTo({
         y: Math.min(footAt, Math.max(content - height, 0)),
         animated: false,
@@ -1325,10 +1343,10 @@ function PhoneConversation({
 
   useLayoutEffect(() => {
     pageView.current.on = sideways;
-    pageView.current.footFirst = footRefused;
+    pageView.current.refusedAt = refusedAt;
     pageView.current.kept = false;
     settlePage();
-  }, [sideways, footRefused, settlePage]);
+  }, [sideways, refusedAt, refusals, settlePage]);
 
   useEffect(() => {
     if (!sideways) return;
@@ -1336,11 +1354,13 @@ function PhoneConversation({
       pageView.current.kept = true;
       page.current?.scrollTo({ y: pageView.current.head, animated: !reduced });
     };
+    refusedRef.current = () => setRefusals((now) => now + 1);
 
     return () => {
       toHeadRef.current = null;
+      refusedRef.current = null;
     };
-  }, [sideways, reduced, toHeadRef]);
+  }, [sideways, reduced, toHeadRef, refusedRef]);
 
   return (
     <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
