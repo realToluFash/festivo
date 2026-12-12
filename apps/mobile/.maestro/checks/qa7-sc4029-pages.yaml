@@ -1,0 +1,85 @@
+# sc-4029: How service went at ${WHERE} (the product, events/<id>/how-service-went, or the demo, demo/how-service-went?state=...), each card brought to the top, for the side-by-side pairs.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/${WHERE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '{{t:howServiceWent.title}}'
+    timeout: 30000
+- takeScreenshot: top
+- scrollUntilVisible:
+    element:
+      text: '{{t:howServiceWent.card.courses}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:howServiceWent.card.courses}}'
+- takeScreenshot: courses
+- scrollUntilVisible:
+    element:
+      text: '{{t:howServiceWent.card.sentBack}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:howServiceWent.card.sentBack}}'
+- takeScreenshot: sentback
+- scrollUntilVisible:
+    element:
+      text: '{{t:service.going.theKitchen}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:service.going.theKitchen}}'
+- takeScreenshot: kitchen
+- scrollUntilVisible:
+    element:
+      text: '{{t:howServiceWent.card.ranOut}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:howServiceWent.card.ranOut}}'
+- takeScreenshot: ranout
+- scrollUntilVisible:
+    element:
+      text: '{{t:service.floor.flaggedGuests}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:service.floor.flaggedGuests}}'
+- takeScreenshot: flags
+- scrollUntilVisible:
+    element:
+      text: '{{t:howServiceWent.card.sections}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:howServiceWent.card.sections}}'
+- takeScreenshot: sections
+- scrollUntilVisible:
+    element:
+      text: '{{t:service.floor.requests.title}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:service.floor.requests.title}}'
+- takeScreenshot: requests
+- scrollUntilVisible:
+    element:
+      text: '{{t:howServiceWent.card.declined}}'
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: '{{t:howServiceWent.card.declined}}'
+- takeScreenshot: declined
+- swipe:
+    start: '50%, 85%'
+    end: '50%, 15%'
+    duration: 500
+- swipe:
+    start: '50%, 85%'
+    end: '50%, 15%'
+    duration: 500
+- assertVisible:
+    text: '.*{{t:howServiceWent.empty.requests}}.*|.*not done or declined yet.*'
+- takeScreenshot: foot
