@@ -26,6 +26,7 @@ import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
 import { BA_PAGES } from './billingAccount.ts';
 import { A_PAGES } from './planBillingA.ts';
+import { RATES_PAGES } from './messageRates.ts';
 import { TI_PAGES } from './taxInvoices.ts';
 import { ContractBilling } from './ContractBilling.tsx';
 import { ContractEmail } from './ContractEmail.tsx';
@@ -901,6 +902,12 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             method and the page’s states (sc-3934) · desktop, and 320 px in English and French
           </h3>
           <BoardPages pages={A_PAGES} />
+          <h3>
+            Message rates: what a message to each country costs, and a provider’s rate change before
+            it applies, from the Credits card and the packs’ note (sc-149077) · desktop, and 320 px
+            in English and French
+          </h3>
+          <BoardPages pages={RATES_PAGES} />
           <h3>
             Tax and invoices in A: the tax ID, Invoices and payments and the card’s states (sc-3940)
             · desktop, and 320 px in English and French
