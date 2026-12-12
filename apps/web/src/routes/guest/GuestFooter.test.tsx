@@ -1,7 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { setLanguage } from '../../i18n/index.ts';
 import { routes } from '../index.tsx';
 
 const TOKEN = 'tok_ada_0123456789abcdef';
@@ -14,7 +16,11 @@ function open(at: string): void {
 }
 
 describe('the footer of a page opened from a link (sc-48788)', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    await i18next.changeLanguage('en');
+  });
 
   it.each([
     ['the guest’s page', `/i/${TOKEN}`],
@@ -41,5 +47,17 @@ describe('the footer of a page opened from a link (sc-48788)', () => {
 
     const main = screen.getByRole('main');
     expect(main.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('follows the language the guest picks on the page, without reopening it', async () => {
+    open(`/i/${TOKEN}`);
+
+    await act(() => setLanguage('fr'));
+
+    const links = within(screen.getByRole('contentinfo')).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/terms?lang=fr',
+      '/privacy?lang=fr',
+    ]);
   });
 });
