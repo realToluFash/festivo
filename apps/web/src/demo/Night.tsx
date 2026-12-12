@@ -260,7 +260,13 @@ function NightBody({
       return;
     }
     setMoving(null);
-    window.setTimeout(() => document.getElementById('nt-move')?.focus());
+    window.setTimeout(() =>
+      (
+        document.getElementById('nt-move') ??
+        document.getElementById('nt-panel-title') ??
+        document.getElementById('nt-now-title')
+      )?.focus(),
+    );
   };
   useEscape(moveStep != null, leaveMove);
   const applyMove = () => {
@@ -743,7 +749,9 @@ function NowCard({
     <section className="nt-card is-dark" aria-label={NW.now}>
       <p className="nt-label">{`${NW.now} · since ${timeIn(locale, now.started ?? now.planned)}`}</p>
       <div className="nt-title-line">
-        <h2 className="nt-now-title">{now.title}</h2>
+        <h2 id="nt-now-title" className="nt-now-title" tabIndex={-1}>
+          {now.title}
+        </h2>
         <CourseTag item={now} />
       </div>
       <p className="nt-on-dark-muted">{`${now.owner ?? NW.noOwner} · ${view.label}`}</p>
@@ -922,7 +930,9 @@ function Chosen({
   const { item } = row;
   const head = (title: string) => (
     <div className="nt-panel-head">
-      <h2>{title}</h2>
+      <h2 id="nt-panel-title" tabIndex={-1}>
+        {title}
+      </h2>
       <button type="button" className="nt-close" aria-label="Close" onClick={onClose}>
         <Glyph name="clear" size={20} weight={2.4} />
       </button>
