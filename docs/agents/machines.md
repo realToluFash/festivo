@@ -677,6 +677,15 @@ exec-out screencap -p > prompt.png` shows the prompt, and the same with
 After `adb kill-server` the next harness command announces the emulator to the new server
 itself (`host:emulator:<port>`), since adb only scans for emulators as it starts.
 
+## An authenticator on the Android emulators
+
+A story that asks for a TOTP code needs an authenticator that takes an `otpauth://` link. Aegis
+3.4.3 (F-Droid build, sha256 `0eecec45de0da3ff1358004b51e2960d9178551643a6ed44f6496ea9ec999c19`,
+checked against F-Droid's index) is installed on the QA2 phone and tablet and the QA4 tablet.
+After wiping or recreating an emulator, install it again with `adb -s <serial> install -r
+com.beemdevelopment.aegis_82.apk`, then add the account from the link with
+`adb shell am start -a android.intent.action.VIEW -d '<otpauth link>'`.
+
 ## A simulator that answers Maestro with "failed to bless service hub"
 
 On a Mac, usually after a macOS update, Maestro cannot reach any iOS simulator and says
