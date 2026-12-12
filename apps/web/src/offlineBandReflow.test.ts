@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { cssRule, stylesheet } from './test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from './test-styles.ts';
 
 const WEB_SRC = import.meta.dirname;
 
@@ -44,9 +44,23 @@ describe('the offline band at a phone’s width (sc-155961)', () => {
   it.each([
     ['routes/app/events', 'menu.css', '.mc.desk-page'],
     ['routes/app/events', 'kitchenScreen.css', '.kitchen.desk-page'],
-  ])('%s/%s narrows the sides through --shellInline', (dir, file, page) => {
-    expect(cssRule(`.shell-content:has(${page})`, stylesheet(join(WEB_SRC, dir), file))).toContain(
+  ])('%s/%s narrows the sides through --shellInline at a phone’s width only', (dir, file, page) => {
+    const phone = mediaBlock('(width <= 40rem)', stylesheet(join(WEB_SRC, dir), file));
+
+    expect(cssRule(`.shell-content:has(${page})`, phone)).toContain(
       '--shellInline: var(--spaceSm);',
     );
+  });
+
+  it('keeps the Kitchen sheet’s card at 8 px sides from 641 to 720 px, as on main', () => {
+    const narrow = mediaBlock(
+      '(width <= 720px)',
+      stylesheet(join(WEB_SRC, 'routes/app/events'), 'kitchenScreen.css'),
+    );
+
+    expect(cssRule('.shell-content.is-card:has(.kitchen.desk-page)', narrow)).toContain(
+      'padding-inline: var(--spaceSm);',
+    );
+    expect(cssRule('.shell-content:has(.kitchen.desk-page)', narrow)).toBe('');
   });
 });
