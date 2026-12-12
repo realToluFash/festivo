@@ -12,9 +12,10 @@ import {
   invitationCardOf,
 } from '../../kit/invitationCard.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { Glyph, type GlyphName } from '../Glyph.tsx';
+import { Glyph } from '../Glyph.tsx';
 import { Text } from '../Text.tsx';
 import { HostMessage } from './Thread.tsx';
+import { SystemLine } from './Unsent.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -103,20 +104,6 @@ export function InvitationCard({ words }: { words: InvitationWords }) {
   );
 }
 
-/** A line of the conversation's own, not anybody's words: the mark, then what happened. */
-function SystemLine({ glyph, words, testID }: { glyph: GlyphName; words: string; testID: string }) {
-  return (
-    <View style={styles.system} testID={testID}>
-      <View style={styles.markTop}>
-        <Glyph name={glyph} size={15} ink={INK2} weight={2.1} />
-      </View>
-      <Text size={13.5} weight="medium" style={[styles.grow, styles.secondary, styles.small]}>
-        {words}
-      </Text>
-    </View>
-  );
-}
-
 /** Soirely's invitation in its conversation: Make live's send under the line saying so, the card, the hosts' note as their own bubble when there is one, how far it has got (`children`), then who is now Invited. */
 export function InvitationSaid({
   message,
@@ -140,7 +127,7 @@ export function InvitationSaid({
       {around.live && (
         <SystemLine
           glyph="events"
-          words={t('eventMessages.invite.sentWhenLive', { name: message.sentBy })}
+          text={t('eventMessages.invite.sentWhenLive', { name: message.sentBy })}
           testID="messages.invitation.live"
         />
       )}
@@ -160,7 +147,7 @@ export function InvitationSaid({
       {around.nowInvited && (
         <SystemLine
           glyph="tick"
-          words={t('eventMessages.invite.nowInvited', { count: message.reached })}
+          text={t('eventMessages.invite.nowInvited', { count: message.reached })}
           testID="messages.invitation.nowInvited"
         />
       )}
@@ -194,11 +181,4 @@ const styles = StyleSheet.create({
   boneLong: { width: '86%' },
   boneShort: { width: '45%' },
   markTop: { paddingTop: tokens.spaceHair },
-  small: { lineHeight: 13.5 * 1.45 },
-  system: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: tokens.spaceSm,
-    paddingVertical: tokens.spaceHair,
-  },
 });

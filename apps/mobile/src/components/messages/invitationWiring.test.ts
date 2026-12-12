@@ -8,7 +8,7 @@ const invitation = readFileSync(join(here, 'Invitation.tsx'), 'utf8');
 const messages = readFileSync(join(here, 'EventMessages.tsx'), 'utf8');
 const card = invitation.slice(
   invitation.indexOf('export function InvitationCard'),
-  invitation.indexOf('function SystemLine'),
+  invitation.indexOf('export function InvitationSaid'),
 );
 const loads = invitation.slice(
   invitation.indexOf('export function useInvitationWords'),
