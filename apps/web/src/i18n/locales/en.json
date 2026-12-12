@@ -10762,7 +10762,7 @@
     "startAgain": "Start again",
     "draftsLeft_one": "{{left, number}} of {{count, number}} included draft left this month",
     "draftsLeft_other": "{{left, number}} of {{count, number}} included drafts left this month",
-    "draftCosts": "A draft costs {{cost}} · {{left}}",
+    "draftCosts": "A draft costs {{cost}} · {{balance}}",
     "credits_one": "{{count, number}} credit",
     "credits_other": "{{count, number}} credits",
     "creditsLeft_one": "{{count, number}} credit left",

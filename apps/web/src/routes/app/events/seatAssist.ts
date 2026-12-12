@@ -122,7 +122,7 @@ export function costWords(t: TFunction, drafting: AssistantDrafting): string | n
 
   return t('assistant.draftCosts', {
     cost: t('assistant.credits', { count: drafting.creditsPerDraft }),
-    left: t('assistant.creditsLeft', { count: drafting.creditsLeft }),
+    balance: t('assistant.creditsLeft', { count: drafting.creditsLeft }),
   });
 }
 
