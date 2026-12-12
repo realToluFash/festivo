@@ -10,7 +10,8 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from weasyprint import CSS, HTML
+from pydyf import PDF
+from weasyprint import CSS, HTML, layout
 from weasyprint.formatting_structure.boxes import MarginBox
 from weasyprint.images import SVGImage
 from weasyprint.pdf import tags
@@ -82,6 +83,37 @@ class Drawn:
         stream.draw_x_object(drawn[key][1])
 
 
+class EmptyMargins:
+    """WeasyPrint 70 sizes all 16 margin boxes of every page before it drops the empty ones: a document with nothing in its margins, such as 726 table cards, skips them (sc-153628)."""
+
+    make = layout.make_margin_boxes
+    SIDES = {"top": ("left", "center", "right"), "bottom": ("left", "center", "right"), "left": ("top", "middle", "bottom"), "right": ("top", "middle", "bottom")}
+    BOXES = [f"@{side}-{part}" for side, parts in SIDES.items() for part in parts] + [f"@{v}-{h}-corner" for v in ("top", "bottom") for h in ("left", "right")]
+
+    @staticmethod
+    def generated(style):
+        return style is not None and style["content"] not in ("normal", "inhibit", "none")
+
+    def make_unless_empty(context, page, state):
+        if any(EmptyMargins.generated(context.style_for(page.page_type, box)) for box in EmptyMargins.BOXES):
+            return EmptyMargins.make(context, page, state)
+        return iter(())
+
+
+class Pages:
+    """pydyf 0.13 lists every page again each time a tag asks for its own: kept until a page is added, 726 table cards are written in half the work (sc-153628)."""
+
+    listed = PDF.page_references.fget
+
+    def listed_once(pdf):
+        count, references = pdf.__dict__.get("listed_pages", (-1, ()))
+        if count != len(pdf.pages["Kids"]):
+            count, references = pdf.listed_pages = len(pdf.pages["Kids"]), Pages.listed(pdf)
+        return references
+
+
+layout.make_margin_boxes = EmptyMargins.make_unless_empty
+PDF.page_references = property(Pages.listed_once)
 Stream.marked = Margins.marked_unless_margin
 tags._build_box_tree = Margins.build_outside_margins
 SVGImage.draw = Drawn.draw_once
