@@ -47,7 +47,7 @@ describe('a layout’s Name', () => {
 
 describe('the layouts listed', () => {
   it('are in name order, each with its size and counts', () => {
-    const [ceremony, garden, hall] = byName(sampleLayouts());
+    const [ceremony, garden, hall] = byName(sampleLayouts(), 'en');
 
     expect([ceremony?.name, garden?.name, hall?.name]).toEqual([
       'Ceremony lawn, Ashby Manor',
@@ -59,6 +59,17 @@ describe('the layouts listed', () => {
     expect(countsLine(ceremony!)).toBe('0 tables · 96 seats');
     expect(altOf(garden!, 'metric')).toBe('Room 18 m by 24 m, 12 tables, 104 seats');
     expect(sizeLine(garden!.room, 'us')).toBe('59 ft 1 in × 78 ft 9 in');
+  });
+
+  it('are in the order of the person’s language', () => {
+    const [first] = sampleLayouts();
+    const saved = [
+      { ...first!, id: 'z', name: 'Zinnia room' },
+      { ...first!, id: 'a', name: 'Ängen' },
+    ];
+
+    expect(byName(saved, 'en').map((one) => one.name)).toEqual(['Ängen', 'Zinnia room']);
+    expect(byName(saved, 'sv').map((one) => one.name)).toEqual(['Zinnia room', 'Ängen']);
   });
 });
 

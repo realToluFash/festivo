@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Icon } from './SeatingGlyph.tsx';
 import { BackHead, Line } from './SeatingPanel.tsx';
@@ -358,7 +359,8 @@ function Row({ layout }: { layout: Layout }) {
 export function LayoutsPanel() {
   const { ui, set, open } = useSeating();
   const { lay } = ui;
-  const saved = byName(lay.saved);
+  const { i18n } = useTranslation();
+  const saved = byName(lay.saved, i18n.resolvedLanguage ?? i18n.language);
 
   return (
     <>
@@ -414,7 +416,8 @@ export function LayoutsPanel() {
 export function FromLayoutPanel() {
   const { ui, set, open, commit, tell } = useSeating();
   const { lay } = ui;
-  const saved = byName(lay.saved);
+  const { i18n } = useTranslation();
+  const saved = byName(lay.saved, i18n.resolvedLanguage ?? i18n.language);
   const legend = useId();
 
   function use(): void {

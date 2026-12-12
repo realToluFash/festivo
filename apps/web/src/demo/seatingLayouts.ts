@@ -136,7 +136,7 @@ export function nameRefusal(
   return taken == null ? null : say(LW.nameTaken, { name: taken.name });
 }
 
-export function byName(saved: readonly Layout[], locale = 'en'): Layout[] {
+export function byName(saved: readonly Layout[], locale: string): Layout[] {
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
 
   return [...saved].sort((a, b) => collator.compare(a.name, b.name));
