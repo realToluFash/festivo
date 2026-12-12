@@ -16,16 +16,17 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: team.conflict }, timeout: 15000 }
 - takeScreenshot: team-${L}-conflict-demo
 - openLink: ${METRO_URL}/--/demo/team?state=fromAlert
-- extendedWaitUntil: { visible: { text: 'Nobody on Section A' }, timeout: 15000 }
+- extendedWaitUntil:
+    { visible: { text: '(Nobody on Section A|Section A, nobody on it)' }, timeout: 15000 }
 - takeScreenshot: team-${L}-fromAlert-demo
 - openLink: ${METRO_URL}/--/demo/team?state=noManage
 - extendedWaitUntil: { visible: { text: 'Without service.manage.*' }, timeout: 15000 }
 - takeScreenshot: team-${L}-noManage-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedAsWell
-- extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'You.re on Section C now, as well as.*' }, timeout: 15000 }
 - takeScreenshot: team-${L}-movedAsWell-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedInstead
-- extendedWaitUntil: { visible: { id: next.line }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'You.re on Section C now\.' }, timeout: 15000 }
 - takeScreenshot: team-${L}-movedInstead-demo
 - openLink: ${METRO_URL}/--/demo/team-moved?state=movedKitchen
 - extendedWaitUntil: { visible: { id: moved.line }, timeout: 15000 }
