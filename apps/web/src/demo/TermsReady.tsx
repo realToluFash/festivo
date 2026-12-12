@@ -14,6 +14,7 @@ import {
 } from '../components/createWalk.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { Notice } from '../components/Notice.tsx';
+import { Ask } from '../components/SettingsParts.tsx';
 import { keepFocusIn } from '../dialogFocus.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { LayersContext, useLayer } from '../layers.ts';
@@ -29,18 +30,31 @@ export function TermsReady({
   terms,
   onClose,
   onCreated,
+  onBack = onClose,
+  asksDiscard = false,
 }: {
   start: Walk;
   terms: TermsMode;
   onClose: () => void;
   onCreated: () => void;
+  /** Where Back goes; sc-150522's demo closes the walk, sc-150613's goes back to its own step 2. */
+  onBack?: () => void;
+  /** Cancel asks "Discard" first, as the product's walk does; sc-150613's step 3 is one walk with its steps 1 and 2. */
+  asksDiscard?: boolean;
 }) {
   const { host } = useContext(LayersContext);
 
   return host == null
     ? null
     : createPortal(
-        <Panel start={start} terms={terms} onClose={onClose} onCreated={onCreated} />,
+        <Panel
+          start={start}
+          terms={terms}
+          onClose={onClose}
+          onCreated={onCreated}
+          onBack={onBack}
+          asksDiscard={asksDiscard}
+        />,
         host,
       );
 }
@@ -50,11 +64,15 @@ function Panel({
   terms,
   onClose,
   onCreated,
+  onBack,
+  asksDiscard,
 }: {
   start: Walk;
   terms: TermsMode;
   onClose: () => void;
   onCreated: () => void;
+  onBack: () => void;
+  asksDiscard: boolean;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -63,6 +81,7 @@ function Panel({
   const locale = formattingLocale(language, navigator.language);
   const [walk, setWalk] = useState(start);
   const [tries, setTries] = useState(0);
+  const [asking, setAsking] = useState(false);
   const covered = useLayer();
   const panel = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLHeadingElement>(null);
@@ -129,7 +148,7 @@ function Panel({
     const keys = (event: globalThis.KeyboardEvent): void => {
       if (event.key === 'Escape' && !walk.creating) {
         event.preventDefault();
-        onClose();
+        cancel();
       }
       if (event.key === 'Tab' && panel.current != null) keepFocusIn(panel.current, event);
     };
@@ -138,6 +157,11 @@ function Panel({
 
     return () => document.removeEventListener('keydown', keys);
   });
+
+  function cancel(): void {
+    if (asksDiscard) setAsking(true);
+    else onClose();
+  }
 
   const limited = newOrganisationLimit(walk.lifts, locale, t).body;
   const name = walk.name.trim();
@@ -150,7 +174,7 @@ function Panel({
         tabIndex={-1}
         aria-label={t('createOrganisation.cancel')}
         disabled={walk.creating}
-        onClick={onClose}
+        onClick={cancel}
       />
       <div
         ref={panel}
@@ -174,7 +198,7 @@ function Panel({
               </span>
             </div>
             {!walk.creating && (
-              <button type="button" className="cw-cancel" onClick={onClose}>
+              <button type="button" className="cw-cancel" onClick={cancel}>
                 {t('createOrganisation.cancel')}
               </button>
             )}
@@ -209,7 +233,7 @@ function Panel({
               <ActionPair
                 className="cw-pair"
                 dismiss={
-                  <button type="button" className="cw-button is-quiet" onClick={onClose}>
+                  <button type="button" className="cw-button is-quiet" onClick={onBack}>
                     {t('createOrganisation.back')}
                   </button>
                 }
@@ -254,6 +278,19 @@ function Panel({
           )}
         </div>
       </div>
+      {asking && (
+        <Ask
+          title={t('createOrganisation.discardTitle')}
+          line={t('createOrganisation.discardBody')}
+          keep={t('createOrganisation.keepEditing')}
+          go={t('createOrganisation.discard')}
+          onKeep={() => {
+            setAsking(false);
+            question.current?.focus();
+          }}
+          onGo={onClose}
+        />
+      )}
     </>
   );
 }

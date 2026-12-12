@@ -12,6 +12,7 @@ import { useLayout } from '../../src/layout/useLayout.ts';
 import { withBoldText } from '../../src/demo/boldText/BoldTextSwitch.tsx';
 import { createStateOf } from '../../src/demo/createOrg/CreateWalk.ts';
 import { termsOf } from '../../src/demo/termsAtFounding/terms.ts';
+import { notAvailableStateOf } from '../../src/demo/countryNotAvailable/rules.ts';
 import { NoOrganisation } from '../../src/demo/createOrg/NoOrganisation.tsx';
 import { noOrgBoardOf } from '../../src/demo/settings/fromNone.ts';
 import { OrgSwitcherProvider, useCurrentPlace } from '../../src/demo/OrgSwitcher.tsx';
@@ -220,6 +221,7 @@ function DemoTodayScreen() {
       state={switcherStateOf(params.switcher)}
       create={createStateOf(params.create)}
       terms={termsOf(params.terms)}
+      notAvailable={notAvailableStateOf(params.create)}
       none={params.orgs === 'none'}
       invited={params.state === 'invitations'}
       statusBar={bar}

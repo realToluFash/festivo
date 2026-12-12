@@ -250,6 +250,9 @@ export const GENERAL_STATES = [
   'domainStopped',
   'deleteUncounted',
   'domainBoth',
+  'countryNotAvailable',
+  'countryNotAvailableSaved',
+  'countryKept',
   ...ZONE_STATES_LIST,
 ] as const;
 
@@ -328,12 +331,18 @@ export interface GeneralStart {
   zone: { typed: string; language: ZoneLanguage } | null;
   /** The zone the organisation holds, when not the sample's. */
   timezone: string | null;
+  /** The country picked in the open details, and whether Save was pressed on it (sc-150613). */
+  country: { chosen: string; pressed: boolean } | null;
+  /** The country the organisation holds, when not the sample's. */
+  savedCountry: string | null;
 }
 
 export const TRANSFERRED_TO = 'Priya Shah';
 export const YOUR_DOMAIN = domainOf(SAMPLE.email) ?? DOMAIN;
 
 const AT_REST: Omit<GeneralStart, 'role' | 'hand' | 'leads'> = {
+  country: null,
+  savedCountry: null,
   leaveChecking: false,
   zone: null,
   timezone: null,
@@ -398,6 +407,15 @@ export function generalStart(
         contactWrong: name === 'contactError',
         picking: name === 'currency' ? 'currency' : name === 'language' ? 'locale' : null,
       };
+    case 'countryNotAvailable':
+    case 'countryNotAvailableSaved':
+      return {
+        ...page,
+        dialog: 'details',
+        country: { chosen: 'NG', pressed: name === 'countryNotAvailableSaved' },
+      };
+    case 'countryKept':
+      return { ...page, dialog: 'details', savedCountry: 'NG' };
     case 'saved':
       return { ...page, said: { kind: 'saved', words: DETAILS_WORDS.saved } };
     case 'addDomain':
@@ -762,6 +780,9 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('currency', 'The currency list'),
       general('language', 'The language list'),
       general('saved', 'Saved'),
+      general('countryNotAvailable', 'The country changed to Nigeria: not available (sc-150613)'),
+      general('countryNotAvailableSaved', 'Nigeria, Save pressed: nothing sent'),
+      general('countryKept', 'Already in Nigeria: no line, saves'),
     ],
   },
   {
