@@ -1,4 +1,4 @@
-# sc-145124: on a tablet in ${ORIENT}, ${GUESTNAME} picked by Change on ${VIEW}, then a tap on their own table (${PREFIX}${TABLE}) moves them to its first free chair with a message and Undo; Undo puts them back in ${OLDTABLE}, seat ${OLDSEAT}. Vars: METRO_URL, ORIENT, EV, VIEW, GUEST, GUESTNAME, PREFIX (item on plan, card on tables), TABLE, OLDTABLE (the table's name as shown), OLDSEAT.
+# sc-145124: on a tablet in ${ORIENT}, ${GUESTNAME} picked by Change on ${VIEW}, then a tap on their own table (${PREFIX}${TABLE}) moves them to its first free chair with a message and Undo, the panel still on Seat; Undo puts them back in ${OLDTABLE}, seat ${OLDSEAT}. Vars: METRO_URL, ORIENT, EV, VIEW, GUEST, GUESTNAME, PREFIX (item on plan, card on tables), TABLE, OLDTABLE (the table's name as shown), OLDSEAT.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -28,6 +28,7 @@ appId: host.exp.Exponent
 - tapOn: { id: '${PREFIX}\.${TABLE}' }
 - extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 20000 }
 - assertVisible: '{{t:seating.seatedOne}}'
+- assertVisible: { id: 'seating\.tab\.seat', selected: true }
 - takeScreenshot: moved
 - tapOn: { id: 'seating\.bar\.undo' }
 - extendedWaitUntil: { notVisible: { id: 'seating\.bar\.undo' }, timeout: 20000 }

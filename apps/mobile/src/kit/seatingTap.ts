@@ -45,17 +45,23 @@ export type SeatingOpens = { guestId: string; seated: boolean };
 export function seatingOpening(
   opens: SeatingOpens | null,
   manages: boolean,
-): { picked: string | null; sheet: null; trayOpen: boolean } {
-  if (opens == null || !manages) return { picked: null, sheet: null, trayOpen: false };
+): SeatingPick & { sheet: null; trayOpen: boolean } {
+  if (!manages) return { picked: null, panel: 'seat', sheet: null, trayOpen: false };
+  if (opens == null) return { picked: null, panel: 'arrange', sheet: null, trayOpen: false };
 
-  return { picked: opens.guestId, sheet: null, trayOpen: !opens.seated };
+  return { picked: opens.guestId, panel: 'seat', sheet: null, trayOpen: !opens.seated };
 }
 
 export type PanelTab = 'arrange' | 'seat';
 
-/** The tablet panel's tab: Seat while a guest is picked, as from a Seat card's Change or Seat (sc-145124), else the one chosen. */
-export function panelTab(chosen: PanelTab, picking: boolean): PanelTab {
-  return picking ? 'seat' : chosen;
+export interface SeatingPick {
+  picked: string | null;
+  panel: PanelTab;
+}
+
+/** Picking a guest turns the tablet's panel to Seat; seating, moving or cancelling them leaves it there (sc-145124). */
+export function afterPick(was: SeatingPick, picked: string | null): SeatingPick {
+  return { picked, panel: picked == null ? was.panel : 'seat' };
 }
 
 /** A chair's tap target on a Tables card: as wide as TARGET allows without reaching the next chair, never smaller than the chair drawn. */

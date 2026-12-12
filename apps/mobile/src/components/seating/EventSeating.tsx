@@ -27,7 +27,13 @@ import {
 } from '../../kit/seatingActs.ts';
 import { barOnSave } from '../../kit/seatingArrange.ts';
 import { openAfterView, pickBar, toggledRow } from '../../kit/seatingListOpen.ts';
-import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
+import {
+  type SeatingOpens,
+  type SeatingPick,
+  afterPick,
+  seatingOpening,
+  tapOutcome,
+} from '../../kit/seatingTap.ts';
 import {
   type ListRow,
   type ListTab,
@@ -145,7 +151,11 @@ export function EventSeating({
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [start] = useState(() => seatingOpening(opens, manages));
-  const [picked, setPicked] = useState<string | null>(start.picked);
+  const [{ picked, panel }, setPick] = useState<SeatingPick>({
+    picked: start.picked,
+    panel: start.panel,
+  });
+  const setPicked = (id: string | null) => setPick((was) => afterPick(was, id));
   const [open, setOpen] = useState<Open | null>(start.sheet);
   const [chair, setChair] = useState<number | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -915,6 +925,8 @@ export function EventSeating({
           rows={rows}
           lit={lit}
           party={party}
+          tab={panel}
+          onTab={(next) => setPick((was) => ({ ...was, panel: next }))}
           editable={editable}
           manages={manages}
           filter={filter}

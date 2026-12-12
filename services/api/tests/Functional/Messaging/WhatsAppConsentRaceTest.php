@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Billing\UnpaidForAccountRemover;
 use App\Tests\FunctionalTestCase;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\Test;
@@ -34,8 +35,8 @@ final class WhatsAppConsentRaceTest extends FunctionalTestCase
             $elsewhere->executeStatement('DELETE FROM guest_whatsapp_consents WHERE organisation_id = ?', [$this->made['organisationId']]);
             $elsewhere->executeStatement('DELETE FROM audit_entries WHERE actor_id = ? OR subject_id IN (?, ?, ?)', [$this->made['userId'], $this->made['userId'], $this->made['organisationId'], $this->made['eventId']]);
             $elsewhere->executeStatement('DELETE FROM organisations WHERE id = ?', [$this->made['organisationId']]);
-            $elsewhere->executeStatement('DELETE FROM billing_accounts WHERE contact_email IN (SELECT address FROM email_addresses WHERE user_id = ?)', [$this->made['userId']]);
             $elsewhere->executeStatement('DELETE FROM users WHERE id = ?', [$this->made['userId']]);
+            new UnpaidForAccountRemover($elsewhere)->remove();
             $elsewhere->close();
             $this->made = null;
         }

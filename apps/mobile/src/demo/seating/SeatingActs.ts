@@ -120,6 +120,7 @@ export type Action =
   | { type: 'refresh' }
   | { type: 'refreshed' }
   | { type: 'online' }
+  | { type: 'offline' }
   | { type: 'arrive' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
@@ -133,6 +134,7 @@ const TIMERS = new Set<Action['type']>([
   'refreshed',
   'laid',
   'online',
+  'offline',
   'arrive',
 ]);
 const LOOKS = new Set<Action['type']>([
@@ -158,9 +160,35 @@ const LOOKS = new Set<Action['type']>([
   'dismissBar',
 ]);
 
+/** Offline, a form stays open with what was typed in it, and nothing in it is sent (ux, 12 Dec 2026, #154413). */
+const WRITES = new Set<Action['type']>([
+  'confirm',
+  'roomDraft',
+  'roomApply',
+  'sectionName',
+  'sectionColour',
+  'sectionAdd',
+  'sectionApply',
+  'openStart',
+  'startDraft',
+  'startPlan',
+  'apply',
+  'choose',
+  'startPlacing',
+]);
+
+/** Offline, the plan itself never changes: a seat, a table or an Undo a drop interrupts saves nothing (lead, PR #6271). */
+const planMoved = (m: Seating, next: Seating): boolean =>
+  next.items !== m.items ||
+  next.tray !== m.tray ||
+  next.room !== m.room ||
+  next.sections !== m.sections;
+
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
+  if (m.offline && WRITES.has(a.type)) return m;
   const next = stillListed(m, act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
+  if (m.offline && planMoved(m, next)) return m;
   if (LOOKS.has(a.type) || a.type === 'undo' || next.undo !== m.undo || m.undo == null) return next;
   return { ...next, undo: null, bar: next.bar?.undo === true ? null : next.bar };
 }
@@ -321,7 +349,7 @@ function vacate(m: Seating, to: Chair = { state: 'empty', who: null }): Seating 
 function seatAt(m: Seating, id: string, at?: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
-  if (party == null || it == null) return m;
+  if (party == null || it == null || m.offline) return m;
   const size = partySize(party);
   const room = free(it);
   if (room <= 0)
@@ -555,7 +583,7 @@ function parseFeet(text: string): number | null {
 function applyField(m: Seating, key: string): Seating {
   const it = itemOf(m, m.chosen);
   const text = m.fields.drafts[key];
-  if (it == null || text == null) return m;
+  if (it == null || text == null || m.offline) return m;
   const done = (change: Partial<Item>, extra: Partial<Seating['fields']> = {}) => {
     const next = patch(cleared(m, key), it.id, (one) => ({ ...one, ...change }));
     const now = itemOf(next, it.id) ?? it;
@@ -769,6 +797,19 @@ function applyRoom(m: Seating): Seating {
       wallAt: room.w < m.room.w ? room.w : null,
     };
   return saving({ ...m, room, roomDraft: { ...d, error: null }, outside: [], wallAt: null });
+}
+
+/** The connection drops: whatever is open stays open, with what was typed in it, and nothing is sent (ux, 12 Dec 2026, #154413); placing stops, its bar gone under the offline one, and Add table's menu closes with its button off. */
+function wentOff(m: Seating): Seating {
+  return {
+    ...m,
+    offline: true,
+    goingOff: false,
+    people: [],
+    placing: null,
+    pop: m.pop?.kind === 'addMenu' ? null : m.pop,
+    bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
+  };
 }
 
 function startPlan(m: Seating): Seating {
@@ -1176,6 +1217,8 @@ function act(m: Seating, a: Action): Seating {
             bar: m.bar?.glyph === 'offline' ? null : m.bar,
           }
         : m;
+    case 'offline':
+      return m.offline ? m : wentOff(m);
     case 'arrive':
       return m.incoming == null || m.offline ? m : landed(m, m.incoming);
     case 'tryAgain':

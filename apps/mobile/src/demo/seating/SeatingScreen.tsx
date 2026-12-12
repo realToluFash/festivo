@@ -22,7 +22,7 @@ function useWait(
   off: boolean,
   ms: number,
   go: (action: Action) => void,
-  type: 'saved' | 'printed' | 'loaded' | 'refreshed' | 'online' | 'arrive',
+  type: 'saved' | 'printed' | 'loaded' | 'refreshed' | 'online' | 'offline' | 'arrive',
 ) {
   useEffect(() => {
     if (off) return undefined;
@@ -55,6 +55,7 @@ export function SeatingScreen({
   useWait(m.held || m.load !== 'loading', LOAD_MS, go, 'loaded');
   useWait(m.held || !m.refreshing, REFRESH_MS, go, 'refreshed');
   useWait(!m.comingBack, LIVE_MS, go, 'online');
+  useWait(!m.goingOff, LIVE_MS, go, 'offline');
   useWait(m.incoming == null, LIVE_MS, go, 'arrive');
 
   const props = { m, go, event, now, more, onMore, onArea };
