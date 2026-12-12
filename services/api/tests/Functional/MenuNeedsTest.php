@@ -168,6 +168,28 @@ final class MenuNeedsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCompanionNobodyNamedIsShownAsTheGuestOfTheirHost(): void
+    {
+        $this->as('POST', $this->guests(), ['fullName' => 'Zed Musa', 'companions' => [['fullName' => null]]]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $token = $this->token(Type\shape(['id' => Type\string()], true)->coerce($this->last()['guest'] ?? null)['id']);
+        $this->anonymous('/api/guest-links/page', ['token' => $token]);
+        $place = Type\vec(Type\shape(['id' => Type\string()], true))->coerce(Type\mixed_dict()->coerce($this->last()['guest'] ?? null)['unnamed'] ?? null)[0]['id'] ?? self::fail('no unnamed place');
+        $this->anonymous('/api/guest-links/reply', [
+            'token' => $token,
+            'answer' => 'coming',
+            'unnamed' => [['id' => $place, 'coming' => true, 'needs' => ['allergies' => ['sesame', 'other'], 'otherAllergy' => 'mango']]],
+        ]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $needs = $this->needs();
+        $sesame = Vec\filter(self::rows($needs), static fn (array $row): bool => 'sesame' === $row['code']);
+
+        self::assertSame([[1, ['Guest of Zed Musa']]], Vec\map($sesame, static fn (array $row): array => [$row['count'], $row['names']]));
+        self::assertTrue(Iter\contains(Type\vec(Type\mixed_dict())->coerce(Type\mixed_dict()->coerce($needs['other'])['people'] ?? null), ['name' => 'Guest of Zed Musa', 'words' => ['mango']]));
+    }
+
+    #[Test]
     public function aRoomWithNoNeedsHasNoRowsAndNoOther(): void
     {
         foreach (['Bisi Adewale', 'Chidi Okonkwo', 'Ada Obi'] as $name) {
@@ -194,6 +216,7 @@ final class MenuNeedsTest extends ApiTestCase
     {
         $this->as('GET', '/api/events/' . $this->eventId . '/menu/needs');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
 
         return Type\dict(Type\string(), Type\mixed())->coerce($this->last()['needs'] ?? null);
     }
@@ -253,8 +276,7 @@ final class MenuNeedsTest extends ApiTestCase
         $this->as('POST', $this->guests(), ['fullName' => 'Bisi Adewale', 'companions' => Vec\map($companions, static fn (array $one): array => ['fullName' => $one['fullName']])]);
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         $guestId = Type\shape(['id' => Type\string()], true)->coerce($this->last()['guest'] ?? null)['id'];
-        $this->as('GET', $this->guests() . '/' . $guestId . '/link');
-        $token = Str\after(Type\string()->coerce($this->last()['url'] ?? null), '/i/') ?? self::fail('no token');
+        $token = $this->token($guestId);
         $this->anonymous('/api/guest-links/page', ['token' => $token]);
         $listed = Type\vec(Type\shape(['id' => Type\string()], true))->coerce(Type\mixed_dict()->coerce($this->last()['guest'] ?? null)['companions'] ?? []);
         $this->anonymous('/api/guest-links/reply', [
@@ -264,6 +286,13 @@ final class MenuNeedsTest extends ApiTestCase
             'companions' => Vec\map_with_key($listed, static fn (int $at, array $companion): array => ['id' => $companion['id'], 'fullName' => $companions[$at]['fullName'] ?? null, 'coming' => true]),
         ]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private function token(string $guestId): string
+    {
+        $this->as('GET', $this->guests() . '/' . $guestId . '/link');
+
+        return Str\after(Type\string()->coerce($this->last()['url'] ?? null), '/i/') ?? self::fail('no token');
     }
 
     /** @param array<string, mixed> $body */

@@ -48,7 +48,7 @@ final readonly class MenuPicksController
     {
         $event = $this->event($eventId);
 
-        return new JsonResponse(['needs' => $this->roomNeeds->of($event, $this->holds($event, Permission::GuestsManage))]);
+        return new JsonResponse(['needs' => $this->roomNeeds->of($event, $this->holds($event, Permission::GuestsManage))], headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/api/events/{eventId}/menu/picks/people/{guestId}/courses/{courseId}', name: 'menu_picks_choose_for', methods: ['PUT'])]

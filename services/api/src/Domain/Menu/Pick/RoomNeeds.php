@@ -11,6 +11,7 @@ use App\Entity\Guest;
 use App\Enum\NeedKind;
 use Psl\Iter;
 use Psl\Vec;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Dietary needs on the Menu (sc-3916), weighed by the meal step's own rule (sc-3907), never a second one.
@@ -29,6 +30,7 @@ final readonly class RoomNeeds
         private HeadcountCalculator $headcountCalculator,
         private GuestNeedsRecord $guestNeedsRecord,
         private GuestMenu $guestMenu,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -57,7 +59,7 @@ final readonly class RoomNeeds
                     'kind' => $kind->value,
                     'code' => $code,
                     'count' => Iter\count($people),
-                    'names' => $names ? Vec\map($people, self::nameOf(...)) : null,
+                    'names' => $names ? Vec\map($people, $this->nameOf(...)) : null,
                     'courses' => Vec\map($courses, static fn (array $course): array => self::line($course, $kind, $code)),
                 ];
             }
@@ -68,7 +70,7 @@ final readonly class RoomNeeds
             $words = Vec\filter_nulls(Vec\map(self::WEIGHED, $theirs->otherOf(...)));
 
             if ([] !== $words) {
-                $others[] = ['name' => self::nameOf($person), 'words' => $words];
+                $others[] = ['name' => $this->nameOf($person), 'words' => $words];
             }
         }
 
@@ -113,8 +115,8 @@ final readonly class RoomNeeds
         ];
     }
 
-    private static function nameOf(Guest $person): string
+    private function nameOf(Guest $person): string
     {
-        return $person->getFullName() ?? '';
+        return $person->getFullName() ?? $this->translator->trans('seating.companion_of', ['{name}' => $person->getHost()?->getFullName() ?? '']);
     }
 }
