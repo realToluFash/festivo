@@ -1,0 +1,25 @@
+# sc-129384 regression: the product's Overview > Coming up and its All dates on ${EV}. Needs ${METRO_URL}, ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- scrollUntilVisible:
+    element:
+      id: 'timeline\.allDates'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'timeline\.comingUp'
+- takeScreenshot: comingup
+- openLink: ${METRO_URL}/--/events/${EV}/dates
+- extendedWaitUntil:
+    visible:
+      id: 'timeline\.allDates\.page'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: 'timeline\.row'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: alldates

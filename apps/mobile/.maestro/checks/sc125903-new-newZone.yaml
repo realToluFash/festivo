@@ -1,0 +1,14 @@
+# sc-125903: New event's Time zone list opened, for the pair beside /demo/events?state=newZone.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil: { visible: { id: 'eventForm.name' }, timeout: 30000 }
+- scrollUntilVisible:
+    element: { id: 'eventForm.timeZone' }
+    direction: DOWN
+    centerElement: true
+- tapOn: { id: 'eventForm.timeZone' }
+- extendedWaitUntil: { visible: { id: 'eventForm.timeZone.Africa/Abidjan' }, timeout: 15000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'eventForm.timeZone.Africa/Abidjan' }
+- takeScreenshot: newZone-product

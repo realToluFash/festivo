@@ -1,0 +1,40 @@
+# sc-42293: Change a plate on ${EV}'s Floor, for ${TBL_A} (course not fired) then ${TBL_B} (fired), seat 1 each: the course's state line.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL_A}.*' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL_A}.*' }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- scrollUntilVisible: { element: { id: floor.requests.who.1 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.1 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: notFired
+- scrollUntilVisible: { element: { id: floor.requests.cancel }, timeout: 10000 }
+- tapOn: { id: floor.requests.cancel }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { text: '(Floor|Sala|Salle)', index: 0 }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL_B}.*' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL_B}.*' }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 30000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.kind.plate }, direction: UP, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.plate }
+- scrollUntilVisible: { element: { id: floor.requests.who.1 }, timeout: 10000 }
+- tapOn: { id: floor.requests.who.1 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: fired

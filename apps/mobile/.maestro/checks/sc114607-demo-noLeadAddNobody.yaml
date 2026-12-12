@@ -1,0 +1,14 @@
+# sc-114607: the app demo's /demo/requests in state noLeadAddNobody, the form's route line or the moment card, for the side-by-side pair. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/demo/requests?state=noLeadAddNobody
+- extendedWaitUntil: { visible: { id: 'requests\.form\..*' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertVisible: { id: 'requests\.form\..*' }
+- takeScreenshot: noLeadAddNobody-${L}-top-demo
+- scrollUntilVisible:
+    { element: { text: 'Nobody is on Section.*' }, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: 'Nobody is on Section.*'
+- takeScreenshot: noLeadAddNobody-${L}-demo

@@ -1,0 +1,40 @@
+# sc-138425: on Full, ${T2}'s chair 1 unseated gives it a free seat: it leaves Full, closed, and Full's empty line shows; Undo puts it back closed. Vars: METRO_URL, EV, ORIENT, T2, T3.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- extendedWaitUntil: { visible: { id: 'seating\.tab\.all' }, timeout: 10000 }
+- tapOn: { id: 'seating\.tab\.full' }
+- tapOn: { id: 'seating\.row\.${T2}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T2}\.1' }, timeout: 10000 }
+- tapOn: { id: 'seating\.list\.chair\.${T2}\.1' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.unseat' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: before
+- tapOn: { id: 'seating\.list\.unseat' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- assertNotVisible: { id: 'seating\.row\.${T2}' }
+- assertVisible: { id: 'seating\.list\.empty' }
+- waitForAnimationToEnd
+- takeScreenshot: left
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { visible: { id: 'seating\.row\.${T2}' }, timeout: 10000 }
+- assertNotVisible: { id: 'seating\.list\.chair\.${T2}\.1' }
+- waitForAnimationToEnd
+- takeScreenshot: back-closed
+- tapOn: { id: 'seating\.row\.${T2}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T2}\.1' }, timeout: 10000 }
+- tapOn: { id: 'seating\.list\.chair\.${T2}\.1' }
+- tapOn: { id: 'seating\.list\.moveTo' }
+- extendedWaitUntil: { visible: { id: 'seating\.move\.${T3}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.move\.${T3}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- assertNotVisible: { id: 'seating\.row\.${T2}' }
+- waitForAnimationToEnd
+- takeScreenshot: moved-left
+- tapOn: { id: 'seating\.bar\.undo' }
+- extendedWaitUntil: { visible: { id: 'seating\.row\.${T2}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: move-back-closed

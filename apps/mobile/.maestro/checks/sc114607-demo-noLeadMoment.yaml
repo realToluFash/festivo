@@ -1,0 +1,14 @@
+# sc-114607: the app demo's /demo/requests in state noLeadMoment, the form's route line or the moment card, for the side-by-side pair. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/demo/requests?state=noLeadMoment
+- extendedWaitUntil: { visible: { id: requests.back }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertVisible: { id: requests.back }
+- takeScreenshot: noLeadMoment-${L}-top-demo
+- scrollUntilVisible:
+    { element: { text: 'With whoever manages service.*' }, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: 'With whoever manages service.*'
+- takeScreenshot: noLeadMoment-${L}-demo

@@ -1,0 +1,46 @@
+# sc-34107: the app's demo of How it's going, ${STATE}, each block in turn. Needs ${METRO_URL}, ${STATE}: any state but notStarted, firstCourse, noManage or runOutNoManage: notStarted draws none of these blocks, firstCourse no Earlier courses, since no course has finished, and the two noManage states no How it's going at all, since Service opens on Plan.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'service.title'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-top
+- scrollUntilVisible:
+    element:
+      text: 'Sections'
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: 'Sections'
+- takeScreenshot: demo-sections
+- scrollUntilVisible:
+    element:
+      text: 'The kitchen'
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: 'The kitchen'
+- takeScreenshot: demo-the-kitchen
+- scrollUntilVisible:
+    element:
+      text: 'Alerts'
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: 'Alerts'
+- takeScreenshot: demo-alerts
+- scrollUntilVisible:
+    element:
+      text: 'Earlier courses'
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: 'Earlier courses'
+- takeScreenshot: demo-earlier-courses

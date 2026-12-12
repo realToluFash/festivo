@@ -1,0 +1,816 @@
+// @vitest-environment jsdom
+import {
+  ApiError,
+  type OrganisationEvent,
+  SECTION_COLOURS,
+  type Seating,
+  type SeatingPlan,
+} from '@soirely/api-client';
+import { type ComponentType, type ReactNode, act, createElement, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { tokens } from '../../theme/tokens.ts';
+
+type Props = Record<string, unknown> & { children?: ReactNode };
+
+const drawn = new Map<string, Props>();
+const seen = vi.hoisted(() => ({
+  keysAway: vi.fn(),
+  addTable: vi.fn(() => new Promise(() => undefined)),
+  addSection: vi.fn(() => new Promise(() => undefined)),
+  changeRoom: vi.fn(() => new Promise(() => undefined)),
+  changeSection: vi.fn(() => new Promise(() => undefined)),
+  arrange: vi.fn(() => new Promise(() => undefined)),
+  seatGuest: vi.fn(),
+  layouts: vi.fn(),
+  fromLayout: vi.fn(),
+  view: 'plan',
+  stale: null as { at: Date } | null,
+  kind: 'phone',
+  seating: null as unknown,
+}));
+
+/** A host that keeps the props it was last drawn with under its testID, and shows its words. */
+function host(words: (props: Props) => unknown = () => null) {
+  return function Host(props: Props) {
+    const id = props.testID as string | undefined;
+    if (id != null) drawn.set(id, props);
+
+    return createElement(
+      'div',
+      { 'data-testid': id },
+      words(props) as ReactNode,
+      typeof props.children === 'function' ? null : props.children,
+    );
+  };
+}
+/** Reports a size once, as a real view does, so the floor plan has a room to draw. */
+const LaidOut = (props: Props) => {
+  const onLayout = props.onLayout as ((event: unknown) => void) | undefined;
+  useEffect(() => {
+    onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: 800, height: 600 } } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the view is laid out
+  }, []);
+
+  return host()(props);
+};
+const nothing = () => null;
+const labelled = host((props) => props.label);
+
+vi.mock('react-native', () => ({
+  Pressable: host(),
+  ScrollView: host(),
+  View: LaidOut,
+  RefreshControl: () => null,
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+  useWindowDimensions: () => ({ fontScale: 1, width: 1180, height: 820 }),
+}));
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock('react-i18next', () => {
+  const t = (key: string, values?: Record<string, unknown>) =>
+    values?.name == null ? key : `${key} ${String(values.name)}`;
+  return { useTranslation: () => ({ t }) };
+});
+vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
+vi.mock('../../api.ts', () => ({
+  api: {
+    seating: () => Promise.resolve(seen.seating),
+    seatingNumbers: () => Promise.resolve(null),
+    addSeatingTable: seen.addTable,
+    addSeatingSection: seen.addSection,
+    changeSeatingRoom: seen.changeRoom,
+    changeSeatingSection: seen.changeSection,
+    arrangeSeating: seen.arrange,
+    seatGuest: seen.seatGuest,
+    seatingLayouts: seen.layouts,
+    startSeatingPlanFromLayout: seen.fromLayout,
+  },
+}));
+vi.mock('../../offline.ts', () => {
+  const still = {
+    watch: (read: unknown) => read,
+    freshen: () => undefined,
+    keep: () => undefined,
+    refreshing: false,
+  };
+
+  return {
+    useOffline: () => ({ ...still, stale: seen.stale }),
+    usePullToRefresh: () => ({}),
+  };
+});
+vi.mock('../useOfflineAsOf.ts', () => ({
+  useOfflineAsOf: (at: Date | null) => (at == null ? null : 'Offline · as of 18:42'),
+}));
+vi.mock('../../kit/seatingKept.ts', () => ({
+  afterFailedRead: () => null,
+  keepPlan: () => undefined,
+  rekeepPlan: () => undefined,
+}));
+vi.mock('../../kit/seatingViewKept.ts', () => ({
+  keepView: () => undefined,
+  keptView: () => Promise.resolve(seen.view),
+}));
+vi.mock('../../signedIn.ts', () => ({ useSignedIn: () => ({ organisation: null }) }));
+vi.mock('../../layout/useLayout.ts', () => ({
+  useLayout: () => ({ kind: seen.kind }),
+  useAccessibilitySizes: () => false,
+}));
+vi.mock('../../layout/textSize.ts', () => ({ atAccessibilitySizes: () => false }));
+vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
+vi.mock('../keyboardWatch.ts', () => ({
+  putKeysAway: seen.keysAway,
+  useKeyboardTop: () => null,
+}));
+vi.mock('../Text.tsx', () => ({ Text: host() }));
+vi.mock('../Title.tsx', () => ({ BodyTitle: host() }));
+vi.mock('../topTitle.ts', () => ({ PAGE_TITLE: 30, pageTitle: {} }));
+vi.mock('../bodyEdges.ts', () => ({ bodyEdges: () => [] }));
+vi.mock('../Events.tsx', () => ({ EventsFailed: nothing }));
+vi.mock('../FrameOverlay.tsx', () => ({ OverTabs: host() }));
+vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0 }));
+vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefined }));
+vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
+vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
+vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing }));
+vi.mock('../Glyph.tsx', () => ({ Glyph: nothing }));
+vi.mock('../Summary.tsx', () => ({
+  SummaryCard: host(),
+  CardSays: host((props) => props.text),
+  OnCard: host((props) => props.text),
+  StepButton: labelled,
+  GlassStep: labelled,
+}));
+vi.mock('../EventCard.tsx', () => ({ CardBackdrop: nothing }));
+vi.mock('../RadioMark.tsx', () => ({ RadioMark: nothing }));
+vi.mock('react-native-svg', () => ({
+  default: nothing,
+  Circle: nothing,
+  Ellipse: nothing,
+  Rect: nothing,
+}));
+vi.mock('../StatusMark.tsx', () => ({ ShapeMark: nothing }));
+vi.mock('../AlertLine.tsx', () => ({ AlertLine: nothing }));
+vi.mock('../OnOffSwitch.tsx', () => ({ OnOffSwitch: nothing }));
+vi.mock('../ReadOut.tsx', () => ({ ReadOut: host() }));
+vi.mock('../Field.tsx', () => ({
+  Field: host((props) => props.label),
+  TextField: host((props) => props.value),
+  UnitField: host((props) => props.value),
+}));
+vi.mock('../Sheet.tsx', () => ({
+  Sheet: (props: Props) => (props.open === true ? host()(props) : null),
+  SheetScrollView: host(),
+}));
+vi.mock('../SettingsParts.tsx', () => ({ Pill: labelled, Avatar: nothing }));
+vi.mock('../SummaryRows.tsx', () => ({
+  Row: host((props) => [props.title, props.line, props.below, props.trail] as unknown),
+  RowList: (props: { items: { key: string; row: ReactNode }[] }) =>
+    createElement(
+      'div',
+      null,
+      ...props.items.map((item) => createElement('div', { key: item.key }, item.row)),
+    ),
+  TextAction: labelled,
+  TurningMark: nothing,
+}));
+vi.mock('./SeatingMarks.tsx', () => ({
+  CHAIR_SIDE: 24,
+  TILE_SIDE: 40,
+  SECTION_INK: {},
+  ChairMark: nothing,
+  CountBadge: nothing,
+  GlyphTile: nothing,
+  SeatIcon: nothing,
+  ShapeTile: nothing,
+}));
+vi.mock('./SeatingMiniMap.tsx', () => ({ SeatingMiniMap: nothing }));
+vi.mock('./SeatingPresence.tsx', () => ({
+  ColleagueNote: nothing,
+  SeatingPeopleList: nothing,
+  SeatingPresence: nothing,
+}));
+vi.mock('./SeatingPrintSheet.tsx', () => ({ PrintButton: nothing, SeatingPrintSheet: nothing }));
+vi.mock('./SeatingRoomCard.tsx', () => ({ SeatingRoomCard: nothing }));
+vi.mock('./SeatingRoomSurface.tsx', () => ({
+  SeatingRoomSurface: (props: Props) => {
+    drawn.set('room', props);
+    return null;
+  },
+}));
+vi.mock('./SeatingSegments.tsx', () => ({ SeatingSegments: nothing }));
+vi.mock('./SeatingTables.tsx', () => ({ SeatingTables: nothing, WhoPill: nothing }));
+vi.mock('./usePlanPresence.ts', () => ({
+  usePlanLive: () => undefined,
+  usePlanPresence: () => ({ people: [], lost: false, rings: {}, tell: () => undefined }),
+}));
+
+const { EventSeating } = await import('./EventSeating.tsx');
+
+const NEEDS = 'seating.changesNeedConnection';
+const event = {
+  id: 'e1',
+  name: 'Wedding',
+  permissions: ['seating.manage'],
+} as unknown as OrganisationEvent;
+
+function table(id: string, x: number) {
+  return {
+    id,
+    name: id,
+    sectionId: null,
+    shape: 'round' as const,
+    seats: 4,
+    widthCm: 180,
+    lengthCm: 180,
+    endSeats: 0,
+    rotation: 0,
+    xCm: x,
+    yCm: 200,
+    unusableSeats: [],
+    wheelchairSpaces: [],
+    version: 1,
+    changedBy: null,
+    seated: [],
+  };
+}
+
+const plan: SeatingPlan = {
+  id: 'p',
+  roomName: 'Hall',
+  widthCm: 2400,
+  lengthCm: 1800,
+  version: 1,
+  changedBy: null,
+  sharing: { sharedAt: null, shareBy: null },
+  sections: [
+    {
+      id: 's1',
+      name: 'Stage side',
+      colour: SECTION_COLOURS[0],
+      tables: 0,
+      seats: 0,
+      version: 1,
+    } as unknown as SeatingPlan['sections'][number],
+  ],
+  tables: [table('t1', 300), table('t2', 900)],
+  rows: [],
+  singleSeats: [],
+  features: [],
+  withoutSection: { tables: 2, rows: 0, singleSeats: 0, seats: 8 },
+  guests: [],
+  proposal: null,
+  counts: { sections: 1, tables: 2, rows: 0, singleSeats: 0, seatedGuests: 0 },
+};
+const seatingOf = (one: SeatingPlan | null) =>
+  ({ plan: one, measurementSystem: 'metric' }) as unknown as Seating;
+
+let box: HTMLElement;
+let root: ReturnType<typeof createRoot>;
+
+let opens: { guestId: string; seated: boolean } | null = null;
+
+const render = async () => {
+  drawn.clear();
+  await act(async () => {
+    root.render(
+      createElement(EventSeating as ComponentType<Record<string, unknown>>, {
+        event,
+        titleRef: { current: null },
+        opens,
+        onOpened: () => undefined,
+      }),
+    );
+  });
+};
+const open = async (
+  kind: 'phone' | 'tabletLandscape' | 'tabletPortrait',
+  one: typeof plan | null,
+) => {
+  seen.kind = kind;
+  seen.seating = seatingOf(one);
+  await render();
+};
+const drop = async () => {
+  seen.stale = { at: new Date('2026-12-12T18:42:00Z') };
+  await render();
+};
+const back = async () => {
+  seen.stale = null;
+  await render();
+};
+const call = async (id: string, name: string, ...given: unknown[]) => {
+  await act(async () => {
+    (drawn.get(id)?.[name] as (...args: unknown[]) => void)(...given);
+  });
+};
+const shown = (id: string) => box.querySelector(`[data-testid="${id}"]`);
+const inkOf = (id: string) =>
+  Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).color as string | undefined;
+const ringOf = (id: string) =>
+  Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).borderColor as
+    string | undefined;
+const expectFieldOff = (id: string) => {
+  expect(drawn.get(id)?.editable).toBe(false);
+  expect(inkOf(id)).toBe(tokens.colorInkTertiary);
+};
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.clearAllMocks();
+  seen.stale = null;
+  seen.view = 'plan';
+  opens = null;
+  box = document.createElement('div');
+  root = createRoot(box);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+describe('no plan yet, offline (#154700)', () => {
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'a %s shows the pill, and the reason in Start the plan’s place',
+    async (kind) => {
+      await open(kind, null);
+      expect(shown('seating.startPlan')).not.toBeNull();
+      expect(shown('seating.offline')).toBeNull();
+
+      await drop();
+      expect(shown('seating.offline')?.textContent).toBe('Offline · as of 18:42');
+      expect(shown('seating.noPlan')?.textContent).toContain(NEEDS);
+      expect(shown('seating.startPlan')).toBeNull();
+
+      await back();
+      expect(shown('seating.startPlan')).not.toBeNull();
+      expect(shown('seating.offline')).toBeNull();
+      expect(box.textContent).not.toContain(NEEDS);
+    },
+  );
+
+  it('a phone shows the band with only the time, as there is nothing to start there', async () => {
+    await open('phone', null);
+    expect(shown('seating.offline')).toBeNull();
+
+    await drop();
+    expect(shown('seating.offline')?.textContent).toBe('Offline · as of 18:42');
+    expect(box.textContent).not.toContain(NEEDS);
+  });
+
+  it('a phone with a plan keeps both lines in its band', async () => {
+    await open('phone', plan);
+    await drop();
+    expect(shown('seating.offline')?.textContent).toBe(`Offline · as of 18:42${NEEDS}`);
+  });
+});
+
+describe('a form open on a tablet as the connection drops (#154690)', () => {
+  it('Add a section keeps what was typed, goes off, and is live again back online', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.addSection', 'onPress');
+    await call('seating.field.section', 'onChangeText', 'Window si');
+
+    await drop();
+    expect(seen.keysAway).toHaveBeenCalledOnce();
+    expect(drawn.get('seating.field.section')?.value).toBe('Window si');
+    expectFieldOff('seating.field.section');
+    expect(drawn.get(`seating.colour.${SECTION_COLOURS[0]}`)?.disabled).toBe(true);
+    expect(drawn.get('seating.section.add')?.off).toBe(true);
+    expect(shown('seating.bar')?.textContent).toBe(NEEDS);
+    expect(shown('seating.back')).not.toBeNull();
+
+    await back();
+    expect(drawn.get('seating.field.section')?.value).toBe('Window si');
+    expect(drawn.get('seating.field.section')?.editable).toBe(true);
+    expect(seen.addSection).not.toHaveBeenCalled();
+    await call('seating.section.add', 'onPress');
+    expect(seen.addSection).toHaveBeenCalledOnce();
+  });
+
+  it('Room settings holds a typed width through the drop, and applies it on leaving once back', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.roomSettings', 'onPress');
+    await call('seating.field.roomWidth', 'onChangeText', '26');
+
+    await drop();
+    await call('seating.field.roomWidth', 'onBlur');
+    expect(seen.changeRoom).not.toHaveBeenCalled();
+    expect(drawn.get('seating.field.roomWidth')?.value).toBe('26');
+    for (const id of ['roomName', 'roomWidth', 'roomLength']) expectFieldOff(`seating.field.${id}`);
+    expect(drawn.get('seating.deletePlan')?.off).toBe(true);
+
+    await back();
+    await call('seating.field.roomWidth', 'onBlur');
+    expect(seen.changeRoom).toHaveBeenCalledWith('e1', { widthCm: 2600 }, 1);
+  });
+
+  it('a section’s edit goes off, its Delete question keeping only Keep', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.section.s1', 'onPress');
+    await call('seating.section.delete', 'onPress');
+    expect(shown('seating.ask.confirm')).not.toBeNull();
+    expect(ringOf(`seating.colour.${SECTION_COLOURS[0]}`)).toBe(tokens.colorInk);
+
+    await drop();
+    expectFieldOff('seating.field.section');
+    expect(drawn.get('seating.section.delete')?.off).toBe(true);
+    expect(ringOf(`seating.colour.${SECTION_COLOURS[0]}`)).toBe(tokens.colorInkTertiary);
+    expect(ringOf(`seating.colour.${SECTION_COLOURS[1]}`)).toBe('transparent');
+    expect(shown('seating.ask')?.textContent).toContain(NEEDS);
+    expect(shown('seating.ask.keep')).not.toBeNull();
+    expect(shown('seating.ask.confirm')).toBeNull();
+  });
+
+  it('a section’s typed name is not sent on leaving it offline, and is once back', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.section.s1', 'onPress');
+    await call('seating.field.section', 'onChangeText', 'Window side');
+
+    await drop();
+    await call('seating.field.section', 'onBlur');
+    expect(seen.changeSection).not.toHaveBeenCalled();
+
+    await back();
+    await call('seating.field.section', 'onBlur');
+    expect(seen.changeSection).toHaveBeenCalledWith('e1', 's1', { name: 'Window side' }, 1);
+  });
+
+  it('Delete the plan’s question keeps only Keep', async () => {
+    await open('tabletLandscape', plan);
+    await call('seating.roomSettings', 'onPress');
+    await call('seating.deletePlan', 'onPress');
+
+    await drop();
+    expect(shown('seating.ask')?.textContent).toContain(NEEDS);
+    expect(shown('seating.ask.keep')).not.toBeNull();
+    expect(shown('seating.ask.confirm')).toBeNull();
+  });
+
+  it('the Start form keeps its size, goes off, and the bar says why over the empty room', async () => {
+    await open('tabletLandscape', null);
+    await call('seating.startPlan', 'onPress');
+    await call('seating.start.width', 'onChangeText', '24');
+
+    await drop();
+    expect(drawn.get('seating.start.width')?.value).toBe('24');
+    for (const id of ['name', 'width', 'length']) expectFieldOff(`seating.start.${id}`);
+    expect(drawn.get('seating.start.go')?.kind).toBe('off');
+    expect(shown('seating.bar')?.textContent).toBe(NEEDS);
+  });
+});
+
+describe('a table chosen as the connection drops (qa7’s #156120)', () => {
+  const choose = async () => {
+    await open('tabletLandscape', plan);
+    await act(async () => {
+      (drawn.get('room')?.touch as { onTapItem: (row: unknown) => void }).onTapItem({ id: 't1' });
+    });
+  };
+
+  it('its fields and selects go to Tertiary ink, and an open list and question stay, off', async () => {
+    await choose();
+    await call('seating.select.shape', 'onPress');
+    await call('seating.delete', 'onPress');
+
+    await drop();
+    for (const id of ['name', 'seats', 'diameter', 'across', 'down'])
+      expectFieldOff(`seating.field.${id}`);
+    expect(drawn.get('seating.select.section')?.disabled).toBe(true);
+    expect(shown('seating.choices')?.textContent).toContain(NEEDS);
+    expect(drawn.get('seating.choice.round')?.disabled).toBe(true);
+    expect(shown('seating.duplicate')).toBeNull();
+    expect(shown('seating.delete')).toBeNull();
+    expect(shown('seating.ask')?.textContent).toContain(NEEDS);
+    expect(shown('seating.ask.confirm')).toBeNull();
+  });
+
+  it('placing a table stops at the drop, and stays stopped back online', async () => {
+    await choose();
+    await call('seating.addTable', 'onPress');
+    await call('seating.add.round', 'onPress');
+    expect(shown('seating.placing')).not.toBeNull();
+
+    await drop();
+    expect(shown('seating.placing')).toBeNull();
+    expect(shown('seating.bar')?.textContent).toBe(NEEDS);
+    await act(async () => {
+      (drawn.get('room')?.touch as { onTapFloor: (at: number[]) => void }).onTapFloor([500, 500]);
+    });
+    expect(seen.addTable).not.toHaveBeenCalled();
+
+    await back();
+    expect(shown('seating.placing')).toBeNull();
+  });
+});
+
+describe('a drag on the floor as the connection drops', () => {
+  type Touch = Record<'onMoved' | 'onResized' | 'onTurned', (row: unknown, to: unknown) => void>;
+  const finish = async (name: keyof Touch, to: unknown) => {
+    const { rows, touch } = drawn.get('room') as unknown as {
+      rows: { id: string }[];
+      touch: Touch;
+    };
+    await act(async () =>
+      touch[name](
+        rows.find((row) => row.id === 't1'),
+        to,
+      ),
+    );
+  };
+
+  it.each([
+    ['onMoved', [600, 600]],
+    ['onResized', { widthCm: 200, lengthCm: 200 }],
+    ['onTurned', 45],
+  ] as const)('%s sends online, and nothing once offline', async (name, to) => {
+    await open('tabletLandscape', plan);
+    await drop();
+    await finish(name, to);
+    expect(seen.arrange).not.toHaveBeenCalled();
+
+    await back();
+    await finish(name, to);
+    expect(seen.arrange).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a seating question open as the connection drops', () => {
+  const guest = (id: string, fullName: string, seat: SeatingPlan['guests'][number]['seat']) => ({
+    id,
+    fullName,
+    leadId: null,
+    position: 0,
+    reply: 'coming' as const,
+    groupId: null,
+    groupName: null,
+    seat,
+  });
+  const peopled: SeatingPlan = {
+    ...plan,
+    guests: [
+      guest('g1', 'Kwame', null),
+      guest('g2', 'Amaka', { kind: 'table', id: 't2', seat: 1 }),
+    ],
+  };
+  const openPicking = async (kind: 'phone' | 'tabletLandscape') => {
+    opens = { guestId: 'g1', seated: false };
+    await open(kind, peopled);
+  };
+  const onFloor = async (name: 'onTapItem' | 'onTapChair', id: string, seat?: number) => {
+    const { rows, touch } = drawn.get('room') as unknown as {
+      rows: { id: string }[];
+      touch: Record<typeof name, (row: unknown, seat?: number) => void>;
+    };
+    await act(async () =>
+      touch[name](
+        rows.find((row) => row.id === id),
+        seat,
+      ),
+    );
+  };
+
+  beforeEach(() => {
+    seen.seatGuest.mockRejectedValue(
+      new ApiError({
+        type: 'seating_table_short',
+        title: '',
+        status: 409,
+        free: 1,
+        party: 2,
+      } as never),
+    );
+  });
+
+  it.each(['phone', 'tabletLandscape'] as const)(
+    'Seat just… on a %s stays, off, beside a live Cancel',
+    async (kind) => {
+      await openPicking(kind);
+      if (kind === 'phone') await call('seating.act.t1', 'onPress');
+      else await onFloor('onTapItem', 't1');
+      expect(drawn.get('seating.choice.go')?.kind).toBe('primary');
+
+      await drop();
+      expect(drawn.get('seating.choice.go')?.kind).toBe('off');
+      expect(drawn.get('seating.choice.cancel')?.kind).toBe('secondary');
+    },
+  );
+
+  it.each(['phone', 'tabletLandscape'] as const)(
+    'Swap with… on a %s goes, with the reason in its place',
+    async (kind) => {
+      await openPicking(kind);
+      if (kind === 'phone') {
+        await call('seating.act.t2.seats', 'onPress');
+        await call('seating.sheet.swap.1', 'onPress');
+      } else await onFloor('onTapChair', 't2', 1);
+      expect(drawn.get('seating.choice.go')?.kind).toBe('primary');
+
+      await drop();
+      expect(shown('seating.choice.go')).toBeNull();
+      expect(shown('seating.sheet')?.textContent).toContain(NEEDS);
+      expect(shown('seating.choice.cancel')).not.toBeNull();
+    },
+  );
+
+  it('Move’s tables go off under the reason', async () => {
+    await open('phone', peopled);
+    await call('seating.act.t2', 'onPress');
+    await call('seating.chair.1', 'onPress');
+    await call('seating.sheet.moveTo', 'onPress');
+    expect(drawn.get('seating.move.t1')).toMatchObject({ off: false, opens: true });
+
+    await drop();
+    expect(shown('seating.sheet')?.textContent).toContain(NEEDS);
+    expect(drawn.get('seating.move.t1')).toMatchObject({ off: true, opens: false });
+  });
+
+  it('a table’s Seat here and Swap stay in place, off, while a guest is picked', async () => {
+    await openPicking('phone');
+    await call('seating.act.t2.seats', 'onPress');
+    expect(drawn.get('seating.sheet.seatHere.2')?.kind).toBe('primary');
+    expect(drawn.get('seating.sheet.swap.1')?.kind).toBe('secondary');
+
+    await drop();
+    expect(drawn.get('seating.sheet.seatHere.2')?.kind).toBe('off');
+    expect(drawn.get('seating.sheet.swap.1')?.kind).toBe('off');
+  });
+
+  it('the iPad List’s Seat here, Swap and Seat just… stay in place, off', async () => {
+    seen.view = 'list';
+    await openPicking('tabletLandscape');
+    await call('seating.row.t2', 'onPress');
+    await call('seating.act.t1', 'onPress');
+    const kinds = () =>
+      ['act.t1', 'list.seatHere.2', 'list.swap.1', 'list.short.just'].map(
+        (id) => drawn.get(`seating.${id}`)?.kind,
+      );
+    expect(kinds()).toEqual(['primary', 'primary', 'secondary', 'primary']);
+
+    await drop();
+    expect(kinds()).toEqual(['off', 'off', 'off', 'off']);
+    expect(drawn.get('seating.list.short.cancel')?.kind).toBe('secondary');
+  });
+});
+
+describe('Start from a layout on a tablet (sc-158852)', () => {
+  const layout = (id: string, name: string, tables: number, seats: number) => ({
+    id,
+    name,
+    tables,
+    seats,
+    room: {
+      roomName: 'Garden room',
+      widthCm: 1800,
+      lengthCm: 2400,
+      sections: [],
+      tables: [],
+      rows: [],
+      singleSeats: [],
+      features: [],
+    },
+  });
+  const garden = layout('lay-garden', 'Garden room, Hotel Lumière', 12, 104);
+  const lawn = layout('lay-lawn', 'Ceremony lawn, Ashby Manor', 0, 96);
+  const listed = (...layouts: unknown[]) => seen.layouts.mockResolvedValue({ layouts, limit: 50 });
+  const openList = async (kind: 'tabletLandscape' | 'tabletPortrait' = 'tabletLandscape') => {
+    await open(kind, null);
+    await call('seating.startFromLayout', 'onPress');
+  };
+  const refusal = (status: number, code: string) =>
+    new ApiError({ type: code, title: code, status } as never);
+
+  it.each(['tabletLandscape', 'tabletPortrait'] as const)(
+    'a %s offers both starts on the card, and neither offline',
+    async (kind) => {
+      await open(kind, null);
+      expect(shown('seating.startPlan')).not.toBeNull();
+      expect(shown('seating.startFromLayout')).not.toBeNull();
+
+      await drop();
+      expect(shown('seating.startFromLayout')).toBeNull();
+      expect(shown('seating.noPlan')?.textContent).toContain(NEEDS);
+    },
+  );
+
+  it('a phone offers neither', async () => {
+    await open('phone', null);
+    expect(shown('seating.startFromLayout')).toBeNull();
+    expect(shown('seating.noPlan')?.textContent).toContain('seating.noPlanPhone');
+  });
+
+  it('lists the layouts by name, each read as its name, size and both counts', async () => {
+    listed(garden, lawn);
+    await openList();
+    const cards = [
+      ...(shown('seating.layouts.cards')?.querySelectorAll('[data-testid^="seating.layout."]') ??
+        []),
+    ];
+    expect(cards.map((one) => one.getAttribute('data-testid'))).toEqual([
+      'seating.layout.lay-lawn',
+      'seating.layout.lay-garden',
+    ]);
+    expect(drawn.get('seating.layout.lay-lawn')?.accessibilityRole).toBe('radio');
+    expect(drawn.get('seating.layout.lay-lawn')?.accessibilityLabel).toBe(
+      'seating.layouts.label Ceremony lawn, Ashby Manor',
+    );
+  });
+
+  it('Use this layout with nothing chosen sends nothing and says Choose a layout.', async () => {
+    listed(garden);
+    await openList();
+    await call('seating.layouts.use', 'onPress');
+    expect(seen.fromLayout).not.toHaveBeenCalled();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.choose');
+  });
+
+  it('a chosen layout starts the plan and says it was copied', async () => {
+    listed(garden);
+    seen.fromLayout.mockResolvedValue(seatingOf(plan));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+    await call('seating.layouts.use', 'onPress');
+    expect(seen.fromLayout).toHaveBeenCalledWith('e1', 'lay-garden');
+    expect(shown('seating.layouts')).toBeNull();
+    expect(shown('seating.bar')?.textContent).toBe(
+      'seating.layouts.used Garden room, Hotel Lumière',
+    );
+  });
+
+  it('a plan started meanwhile shows that plan with sc-4718’s words', async () => {
+    listed(garden);
+    seen.fromLayout.mockRejectedValue(refusal(409, 'seating_plan_exists'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    seen.seating = seatingOf(plan);
+    await call('seating.layouts.use', 'onPress');
+    expect(shown('seating.layouts')).toBeNull();
+    expect(shown('seating.bar')?.textContent).toBe('seating.layouts.conflict');
+  });
+
+  it('a layout deleted meanwhile is read again without it, and asks for another', async () => {
+    listed(garden, lawn);
+    seen.fromLayout.mockRejectedValue(refusal(404, 'not_found'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    listed(lawn);
+    await call('seating.layouts.use', 'onPress');
+    expect(seen.layouts).toHaveBeenCalledTimes(2);
+    expect(shown('seating.layout.lay-garden')).toBeNull();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.deleted');
+    expect(drawn.get('seating.layout.lay-lawn')?.accessibilityState).toEqual({ checked: false });
+  });
+
+  it('a deleted layout still says so when the list cannot be read again', async () => {
+    listed(garden, lawn);
+    seen.fromLayout.mockRejectedValue(refusal(404, 'not_found'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    seen.layouts.mockRejectedValue(new Error('down'));
+    await call('seating.layouts.use', 'onPress');
+    expect(shown('seating.layout.lay-garden')).toBeNull();
+    expect(shown('seating.layout.lay-lawn')).not.toBeNull();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.deleted');
+    expect(shown('seating.layouts')?.textContent).not.toContain('seating.layouts.failed');
+  });
+
+  it('any other failure keeps the choice and says to try again', async () => {
+    listed(garden);
+    seen.fromLayout.mockRejectedValue(new Error('down'));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    await call('seating.layouts.use', 'onPress');
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.notStarted');
+    expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+  });
+
+  it('none saved says where one is saved', async () => {
+    listed();
+    await openList();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.none');
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.noneLine');
+    expect(shown('seating.layouts.use')).toBeNull();
+  });
+
+  it('a list that cannot load says so, with Try again', async () => {
+    seen.layouts.mockRejectedValue(new Error('down'));
+    await openList();
+    expect(shown('seating.layouts')?.textContent).toContain('seating.layouts.failed');
+    listed(garden);
+    await call('seating.layouts.retry', 'onPress');
+    expect(shown('seating.layout.lay-garden')).not.toBeNull();
+  });
+
+  it('the connection dropping keeps the list and the choice, with Use this layout off', async () => {
+    listed(garden);
+    await openList('tabletPortrait');
+    await call('seating.layout.lay-garden', 'onPress');
+    await drop();
+    expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+    expect(drawn.get('seating.layouts.use')?.kind).toBe('off');
+    expect(shown('seating.bar')?.textContent).toBe(NEEDS);
+  });
+});
