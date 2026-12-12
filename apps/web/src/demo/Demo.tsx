@@ -26,6 +26,7 @@ import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
 import { BA_PAGES } from './billingAccount.ts';
 import { A_PAGES } from './planBillingA.ts';
+import { RATES_PAGES } from './messageRates.ts';
 import { TI_PAGES } from './taxInvoices.ts';
 import { ContractBilling } from './ContractBilling.tsx';
 import { ContractEmail } from './ContractEmail.tsx';
@@ -47,6 +48,7 @@ import { TellClient } from './TellClient.tsx';
 import { TELL_PAGES } from './tellClient.ts';
 import { CALENDAR_PAGES } from './calendar.ts';
 import { CREATE_PAGES } from './createOrg.ts';
+import { TERMS_AT_FOUNDING_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
@@ -600,6 +602,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={CALENDAR_PAGES} />
           <h3>Create an organisation in B · A short walk · desktop</h3>
           <BoardPages pages={CREATE_PAGES} />
+          <h3>Founding accepts Soirely’s Terms · sc-150522 · desktop and 320 px</h3>
+          <BoardPages pages={TERMS_AT_FOUNDING_PAGES} />
           <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PAGES} />
           <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
@@ -898,6 +902,12 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             method and the page’s states (sc-3934) · desktop, and 320 px in English and French
           </h3>
           <BoardPages pages={A_PAGES} />
+          <h3>
+            Message rates: what a message to each country costs, and a provider’s rate change before
+            it applies, from the Credits card and the packs’ note (sc-149077) · desktop, and 320 px
+            in English and French
+          </h3>
+          <BoardPages pages={RATES_PAGES} />
           <h3>
             Tax and invoices in A: the tax ID, Invoices and payments and the card’s states (sc-3940)
             · desktop, and 320 px in English and French

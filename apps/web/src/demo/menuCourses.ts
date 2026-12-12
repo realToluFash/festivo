@@ -64,7 +64,6 @@ import {
   noNeedsPeople,
   oneCoursePeople,
   otherPeople,
-  rowKey,
 } from './dietarySample.ts';
 
 /** sc-3902's event Menu at a desk and in a narrow web window (board Menu, page e32): courses in order, and the dishes on each. */
@@ -2520,7 +2519,7 @@ const STATES = {
       name: 'Dietary needs, names shown (sc-3916)',
       note: 'With guests.manage: Show names opened on 3 gluten (coeliac).',
       courses: dietaryCourses(),
-      dietary: dietaryStart({ open: [rowKey({ kind: 'allergy', code: 'gluten' })] }),
+      dietary: dietaryStart({ open: ['allergen-gluten'] }),
     }),
   dietaryCountsOnly: () =>
     start({
@@ -2563,6 +2562,20 @@ const STATES = {
       note: 'The menu has loaded and the section has not.',
       courses: dietaryCourses(),
       dietary: dietaryStart({ loading: true }),
+    }),
+  dietaryFailed: () =>
+    start({
+      name: 'Dietary needs, did not load (sc-3916)',
+      note: 'The menu has loaded and the section’s first read failed: no figures, no top line, no warnings on the courses. Try again loads them.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ fails: 'first' }),
+    }),
+  dietaryStale: () =>
+    start({
+      name: 'Dietary needs, not up to date (sc-3916)',
+      note: 'The section loaded at 19:42 and a later read failed: the figures, the top line and the warnings are kept, with a line saying when they are from.',
+      courses: dietaryCourses(),
+      dietary: dietaryStart({ fails: 'refresh' }),
     }),
   courseOneFinished: () =>
     start({
@@ -2656,6 +2669,8 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'dietaryNone',
         'dietaryNoCourses',
         'dietaryLoading',
+        'dietaryFailed',
+        'dietaryStale',
       ] as const
     ).map(link),
   },

@@ -246,6 +246,7 @@ export function SeatingTablet({
   const room =
     plan == null ? (
       <NoPlan
+        manages={manages}
         editable={editable}
         starting={starting}
         onStart={() => {
@@ -563,6 +564,9 @@ function RoomPlan({
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<RoomView | null>(null);
   const [zoomWidth, setZoomWidth] = useState(0);
+  const [addTop, setAddTop] = useState<number | null>(null);
+  const [zoomTop, setZoomTop] = useState<number | null>(null);
+  const footTops = [builds ? addTop : null, zoomTop].filter((top) => top != null);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
   const fittedFor = useRef<string | null>(null);
 
@@ -610,12 +614,16 @@ function RoomPlan({
           snap={arrange.snap}
           system={system}
           touch={touch}
+          footTops={footTops}
           caption={caption}
           rings={rings}
         />
       )}
       {builds && (
-        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
+        <View
+          style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}
+          onLayout={(e) => setAddTop(e.nativeEvent.layout.y)}
+        >
           {arrange.placing != null && (
             <Pressable
               onPress={() => arrange.setAnother(!arrange.another)}
@@ -639,7 +647,7 @@ function RoomPlan({
         </View>
       )}
       {box != null && view != null && pct != null && (
-        <View style={styles.bottomRight}>
+        <View style={styles.bottomRight} onLayout={(e) => setZoomTop(e.nativeEvent.layout.y)}>
           {pct >= SMALL_MAP_FROM && (
             <SeatingMiniMap plan={plan} rows={rows} view={view} box={box} />
           )}
@@ -878,10 +886,12 @@ function SaveLineView({ arrange }: { arrange: ReturnType<typeof useSeatingArrang
 }
 
 function NoPlan({
+  manages,
   editable,
   starting,
   onStart,
 }: {
+  manages: boolean;
   editable: boolean;
   starting: boolean;
   onStart: () => void;
@@ -900,7 +910,7 @@ function NoPlan({
             {t('seating.noPlan')}
           </Text>
           <Text size={15} weight="medium" style={styles.secondary}>
-            {t(editable ? 'seating.noPlanLine' : 'seating.readOnly')}
+            {t(manages ? 'seating.noPlanLine' : 'seating.readOnly')}
           </Text>
           {editable && (
             <Pill

@@ -755,6 +755,30 @@ class ServeElsewhere(unittest.TestCase):
                          "from main")
         self.assertIn("queue.json?role=dev2", fetched)
 
+    def test_the_terminals_script_is_served_beside_the_page_and_nothing_else_is(self):
+        said = self.start(near=True)
+        answer = self.get(said, "/static/xterm/xterm.js")
+        self.assertEqual((answer.status, answer.getheader("Content-Type")),
+                         (200, "text/javascript"))
+        self.assertIn(b"Terminal", answer.read())
+        self.assertEqual(self.get(said, "/static/xterm/xterm.css").status, 200)
+        self.assertEqual(self.get(said, "/static/xterm/LICENSE").status, 404)
+        self.assertEqual(self.get(said, "/static/../dashboard.py").status, 404)
+
+    def test_a_terminal_is_opened_and_read_only_with_the_token(self):
+        done = []
+        said = self.start(near=True,
+                          control=lambda *asked: done.append(asked) or (200, {"id": "t1"}))
+        port = said[0].split()[2].rsplit(":", 1)[1].strip("/")
+        here = {"Content-Type": "application/json", "Host": f"127.0.0.1:{port}"}
+        for path, body in (("/terminal/open", {"session": "s"}),
+                           ("/terminal/read", {"id": "t1", "after": 0})):
+            self.assertEqual(self.post_login(said, path, json.dumps(body), here)[0], 401)
+        self.assertEqual(done, [])
+        self.assertEqual(self.post_login(said, "/terminal/read", json.dumps(
+            {"id": "t1", "after": 0}), dict(here, Cookie=f"sq_token={SECRET}"))[0], 200)
+        self.assertEqual(done, [("/terminal/read", {"id": "t1", "after": 0}, "127.0.0.1")])
+
     def test_a_queue_is_changed_only_with_the_token(self):
         done = []
         said = self.start(near=True,
@@ -949,6 +973,24 @@ class Controls(unittest.TestCase):
                                                       "order": []}, "x")
         self.assertEqual(status, 404)
         self.assertIn("tolu-mac's sq web has no queue controls yet", said["error"])
+
+    def test_a_peers_terminal_is_opened_read_and_written_on_its_own_page(self):
+        self.answer = (200, b'{"id": "t1"}')
+        self.door.act("/terminal/open", {"machine": "tolu-mac", "session": "s", "cols": 120,
+                                         "rows": 40, "extra": 1}, "x")
+        self.door.act("/terminal/read", {"machine": "tolu-mac", "id": "t1", "after": 9}, "x")
+        self.door.act("/terminal/write", {"machine": "tolu-mac", "id": "t1", "data": "hi"}, "x")
+        self.door.act("/terminal/close", {"machine": "tolu-mac", "id": "t1"}, "x")
+        self.assertEqual([(path, body) for _, path, _, body, _ in self.posted], [
+            ("terminal/open", {"session": "s", "cols": 120, "rows": 40}),
+            ("terminal/read", {"id": "t1", "after": 9}),
+            ("terminal/write", {"id": "t1", "data": "hi"}),
+            ("terminal/close", {"id": "t1"})])
+        self.answer = (404, b"<html>Not Found</html>")
+        status, said = self.door.act("/terminal/open", {"machine": "tolu-mac", "session": "s"},
+                                     "x")
+        self.assertEqual(status, 404)
+        self.assertIn("tolu-mac's sq web has no terminal yet", said["error"])
 
     def test_a_path_that_is_not_a_control_is_not_found(self):
         self.assertEqual(self.door.act("/settings/redo", {}, "x")[0], 404)

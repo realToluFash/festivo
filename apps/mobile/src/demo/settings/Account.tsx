@@ -43,6 +43,7 @@ import {
   accountProof,
   accountStart,
   accountStateOf,
+  ADD_SENDING_MS,
   addRefusal,
   type Channel,
   CHANNEL_LINE,
@@ -372,15 +373,19 @@ function AccountPage({ start }: { start: AccountStart }) {
             const [rows, setRows] = rowsOf(kind);
             const shown = kind === 'email' ? typed : phoneShown(country, typed);
             const refused = addRefusal(kind, shown, rows, t);
-            if (refused == null) {
-              setRows([
-                ...rows,
-                { id: `${kind}-${shown}`, shown, verified: false, primary: false },
-              ]);
-              done(t('contacts.added'));
-            }
 
-            return Promise.resolve(refused);
+            return new Promise((resolve) =>
+              setTimeout(() => {
+                if (refused == null) {
+                  setRows([
+                    ...rows,
+                    { id: `${kind}-${shown}`, shown, verified: false, primary: false },
+                  ]);
+                  done(t('contacts.added'));
+                }
+                resolve(refused);
+              }, ADD_SENDING_MS),
+            );
           }}
         />
       ))}
