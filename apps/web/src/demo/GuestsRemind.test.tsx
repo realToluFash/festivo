@@ -185,7 +185,21 @@ describe('Send reminder on a guest’s details (sc-3981)', () => {
     },
   );
 
-  it.each(['guestComing', 'notYetInvited', 'guestNoMessages'])(
+  it('offers it with messages.manage alone, without guests.manage', SLOW, async () => {
+    await guests('/demo/guests?state=guestMessagesOnly');
+
+    const section = screen.getByRole('region', { name: 'Invitation' });
+
+    expect(
+      [...section.querySelectorAll('.gs-do .desk-row-name')].map((one) => one.textContent),
+    ).toEqual(['Send reminder']);
+    fireEvent.click(within(section).getByRole('button', { name: /^Send reminder/u }));
+    await newMessage();
+
+    expect(chips()).toEqual(['Dr Emeka Nwosu']);
+  });
+
+  it.each(['guestComing', 'notYetInvited', 'guestNoMessages', 'needsViewer', 'flaggedViewer'])(
     'offers none on %s',
     SLOW,
     async (state) => {

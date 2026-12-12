@@ -353,7 +353,7 @@ function GuestsPage({
   const away = useLeaveAsk(dirty);
   const { stack } = useContext(LayersContext);
   const manages = start.role === 'owner' || start.role === 'host';
-  const reminds = manages && start.messages !== false && eventSends(event, start.clock);
+  const reminds = start.messages !== false && eventSends(event, start.clock);
   const today = todayOf(start.clock);
   const counts = countsOf(list);
   const plans = start.role === 'owner' || start.role === 'planner';
