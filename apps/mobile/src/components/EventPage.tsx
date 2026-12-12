@@ -70,6 +70,7 @@ import { RowList, TextAction } from './Summary.tsx';
 import { EventNeeds } from './EventNeeds.tsx';
 import { ComingUp, type Watched, useTimeline } from './Timeline.tsx';
 import { useFloorRowItem } from './FloorWayIn.tsx';
+import { useHowServiceWentItem } from './HowServiceWentWayIn.tsx';
 import { useStationRowItem } from './StationWayIn.tsx';
 import { useYourNightItem } from './YourNight.tsx';
 
@@ -147,6 +148,7 @@ export function EventPage({
   const night = useYourNightItem(event.id);
   const station = useStationRowItem(event);
   const floor = useFloorRowItem(event);
+  const went = useHowServiceWentItem(event);
   const milestones = timeline.load.kind === 'loaded' ? timeline.load.timeline.milestones : null;
   const shown = shownEvent(listEventOf({ ...event, milestones }), phase);
   const cardOpener = useRef<ViewInstance>(null);
@@ -356,7 +358,7 @@ export function EventPage({
       onOpen={() => setThanking(true)}
     />
   );
-  const tonight = [night, station, floor].filter((item) => item != null);
+  const tonight = [night, station, floor, went].filter((item) => item != null);
   const yourNight = tonight.length === 0 ? null : <RowList items={tonight} />;
   const numbers = <EventGuestNumbers event={event} onOpen={onGuests} />;
   const people = <EventPeopleCard event={event} onOpen={onPeople} />;

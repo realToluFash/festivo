@@ -674,6 +674,7 @@
     "service.event_not_happening": "Solo puede iniciar el servicio mientras el evento está en curso o en pausa.",
     "service.not_started": "El servicio aún no ha empezado. Inícielo primero.",
     "service.ended": "El servicio ha terminado, así que ya no puede marchar ningún pase más.",
+    "service.not_ended": "Service has not ended yet, so there is nothing to show of how it went.",
     "service.no_menu": "Este evento aún no tiene menú. Añada uno para iniciar el servicio.",
     "service.queue_unmatched": "La cola debe nombrar una sola vez cada mesa de la zona.",
     "service.queue_changed_since": "Otra persona cambió esta cola mientras usted la armaba.",
