@@ -37,7 +37,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(
       /planStops\(roomViews\(read\.manage\), order, afterPlan, docked \? PANEL_CLOSE : PAGE_TOP\)/u,
     );
-    expect(source).toMatch(/useFocusChain\(\[stops, pageTop\], stopNode\);/u);
+    expect(source).toMatch(/useFocusChain\(\[stops, intoPlan\(pageTop, stops\)\], stopNode\);/u);
     expect(chain).toMatch(/focusChain\(run, tags\)/u);
     expect(chain).toMatch(/setNativeProps\(\{ nextFocusForward: to \}\)/u);
     expect(plan).toMatch(/experimental_accessibilityOrder=\{order\.map\(tileId\)\}/u);

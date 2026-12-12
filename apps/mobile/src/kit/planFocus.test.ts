@@ -5,6 +5,7 @@ import {
   PAGE_TOP,
   PANEL_CLOSE,
   focusChain,
+  intoPlan,
   planStops,
   roomViews,
   strayed,
@@ -188,6 +189,11 @@ const TOP_STOPS = ['header.back', 'bar.fire', 'bar.end', 'bar.thresholds'];
 /** As the tablet sorted it on Plan: Fire starter before the plan's chain, End service after it (qa8, #151847). */
 const BAR_SPLIT = { page: [...UPRIGHT.page, 'bar.end'] };
 
+/** As the tablet sorted it on Plan, When to suggest the next course after End service (qa6, #154970). */
+const THRESHOLDS_LAST = {
+  page: [...UPRIGHT.page.slice(0, 2), 'bar.end', 'bar.thresholds', ...UPRIGHT.page.slice(2)],
+};
+
 /** As the tablet sorted it on Plan, When to suggest the next course beside Fire starter (qa8, #152286). */
 const THRESHOLDS_BY_FIRE = {
   page: [...UPRIGHT.page.slice(0, 2), 'bar.thresholds', ...UPRIGHT.page.slice(2), 'bar.end'],
@@ -268,6 +274,24 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       'bar.fire',
       'header.back',
     ]);
+  });
+
+  it('goes on from When to suggest the next course into the plan, not back to End service', () => {
+    const top = intoPlan(TOP_STOPS, PLAN);
+
+    expect(walk(THRESHOLDS_LAST, PLAN, 'header.back', 5, false, true, top)).toEqual([
+      'header.back',
+      'bar.fire',
+      'bar.end',
+      'bar.thresholds',
+      'view.going',
+      'view.plan',
+    ]);
+  });
+
+  it('runs the stops above the plan into it only when both are drawn', () => {
+    expect(intoPlan(['a', 'b'], ['c', 'd'])).toEqual(['a', 'b', 'c']);
+    expect(intoPlan([], ['c'])).toEqual([]);
   });
 
   it('without Back naming its next, goes from Back to End service and passes Fire starter, as QA found', () => {
