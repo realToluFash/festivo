@@ -5184,6 +5184,7 @@
       "number_cannot_receive_texts": "numéro incompatible avec les SMS ({{code}})",
       "phone_off": "téléphone éteint ou hors réseau ({{code}})",
       "blocked_by_network": "bloqué par son opérateur ({{code}})",
+      "no_country_price": "impossible d’envoyer des SMS vers ce pays",
       "no_reason_given": "aucun motif indiqué"
     },
     "cost_one": "1 par SMS ou WhatsApp, soit {{credits, number}} de vos crédits.",
@@ -8104,6 +8105,7 @@
     "inboxFull": "La boîte de réception est pleine",
     "refusedIt": "Son service de messagerie l’a refusé",
     "smsNumberNotInUse": "Numéro non attribué ({{code}})",
+    "smsNoCountryPrice": "Impossible d’envoyer des SMS vers ce pays",
     "smsNumberCannotReceiveTexts": "Numéro incompatible avec les SMS ({{code}})",
     "smsPhoneOff": "Téléphone éteint ou hors réseau ({{code}})",
     "smsBlockedByNetwork": "Bloqué par son opérateur ({{code}})",
@@ -9966,6 +9968,7 @@
     "sending": "Envoi…",
     "notNow": "Pas maintenant",
     "suppressed": "Ce numéro a bloqué les messages envoyés par {{host}}. Pour les autoriser à nouveau, envoyez START au numéro qui vous les envoyait.",
+    "noCountryPrice": "Impossible d’envoyer des messages vers ce pays. Gardez cet écran ouvert.",
     "today": "Trop de codes aujourd’hui pour ce lien.",
     "link": "Trop de codes pour ce lien. Demandez un nouveau lien à {{host}}.",
     "unreachable": "Nous n’avons pas pu joindre le {{number}}. Vérifiez le numéro.",

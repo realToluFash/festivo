@@ -40,7 +40,7 @@ import {
   zoomStep,
 } from '../../kit/seatingRoom.ts';
 import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
-import { type PanelTab, building, panelTab } from '../../kit/seatingTap.ts';
+import { type PanelTab, building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
@@ -91,6 +91,8 @@ export function SeatingTablet({
   rows,
   lit,
   party,
+  tab,
+  onTab,
   editable,
   manages,
   filter,
@@ -123,6 +125,8 @@ export function SeatingTablet({
   rows: readonly ListRow[];
   lit: readonly string[];
   party: WaitingParty | null;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
   editable: boolean;
   manages: boolean;
   filter: TrayFilter;
@@ -156,8 +160,6 @@ export function SeatingTablet({
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const plan = seating.plan;
   const [view, setView] = useState<SeatingView>('plan');
-  const [chosenTab, setTab] = useState<PanelTab>(manages ? 'arrange' : 'seat');
-  const tab = panelTab(chosenTab, party != null);
   const [starting, setStarting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
@@ -251,7 +253,7 @@ export function SeatingTablet({
         starting={starting}
         onStart={() => {
           setStarting(true);
-          setTab('arrange');
+          onTab('arrange');
         }}
       />
     ) : view === 'plan' ? (
@@ -360,7 +362,7 @@ export function SeatingTablet({
           ]}
           on={tab}
           onPick={(next) => {
-            setTab(next);
+            onTab(next);
             arrange.choose(null);
           }}
           testID="seating.tab"

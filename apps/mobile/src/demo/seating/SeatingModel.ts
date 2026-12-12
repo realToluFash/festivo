@@ -45,6 +45,13 @@ export const SEATING_STATES = [
   'readOnly',
   'offline',
   'backOnline',
+  'offlineNoPlan',
+  'offlineStart',
+  'offlineRoom',
+  'offlineSectionDrops',
+  'offlineSectionBack',
+  'offlineSectionEdit',
+  'offlineDeletePlan',
   'zoomOut',
   'corner',
   'roomSettings',
@@ -340,6 +347,8 @@ export interface Seating {
   offline: boolean;
   /** Offline, and the connection comes back on its own a moment after the state opens (sc-5034). */
   comingBack: boolean;
+  /** Online, and the connection drops on its own a moment after the state opens, with whatever is open left open (sc-5034, #154413). */
+  goingOff: boolean;
   /** A colleague's seat on its way, which lands live a moment after the state opens (sc-5034). */
   incoming: Seat | null;
   /** The organisation's country code, as its settings hold it: Print's paper and its line follow it (sc-127585). */
@@ -468,6 +477,14 @@ export function partyOf(m: Seating, id: string | null): Party | null {
 
 export const isTable = (it: Item): boolean => it.kind !== 'row' && it.kind !== 'single';
 export const partySize = (p: Party): number => 1 + p.plus;
+
+/** While a guest is picked the room lights every table, row and seat their party fits at whole, on the phone and the tablet alike (sc-4027, sc-145124); otherwise what the last act lit. */
+export function litNow(m: Seating): readonly string[] {
+  const party = partyOf(m, m.picked);
+  return party == null
+    ? m.lit
+    : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
+}
 export const partyWho = (p: Party): string => p.lead;
 
 const SHAPE: Record<Kind, string> = {

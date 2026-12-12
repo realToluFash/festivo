@@ -421,7 +421,7 @@ function usePresence(event: OrganisationEvent) {
     controller,
     tell,
     people: colleaguesOf(presence, me),
-    rings: ringsOf(presence, me),
+    rings: ringsOf(presence, me, currentLocale()),
     lost: presence.connection === 'lost',
     spoken: presence.spoken,
   };

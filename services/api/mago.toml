@@ -715,10 +715,18 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:ai"]
 namespace = "App\\Integrations\\Hibp\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
 
-# The SMS provider. It sees the ports it implements, a phone code's and messaging's, and nothing else of ours.
+# The SMS provider. It sees the ports it implements, a phone code's, messaging's and the meter's price list (sc-148721), and nothing else of ours.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Twilio\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user", "@layer:domain_messaging"]
+permit = [
+    "@layer:native",
+    "@layer:external",
+    "@layer:shared",
+    "@layer:domain_user",
+    "@layer:domain_messaging",
+    "App\\Domain\\Billing\\Meter\\Interfaces\\SmsPriceListInterface",
+    "App\\Domain\\Billing\\Meter\\Exception\\PriceListUnreadable",
+]
 
 # WhatsApp, for phone codes (sc-750). It sees the port it implements, and messaging's
 # payment refusal that every WhatsApp sender raises (sc-45470), and nothing else of ours.

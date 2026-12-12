@@ -47,8 +47,8 @@ class CueText
         $this->hold = $hold;
     }
 
-    /** A cue already 10 minutes away or less when it came to be texted for: it gets none. */
-    public static function tooClose(CueTextNumber $number, ScheduleItem $item, DateTimeImmutable $now): self
+    /** A cue that gets none: already 10 minutes away or less when it came to be texted for, or with no price to text it at (sc-148721). */
+    public static function withoutText(CueTextNumber $number, ScheduleItem $item, DateTimeImmutable $now): self
     {
         $text = new self($number, $item, null);
         $text->settledAt = $now;

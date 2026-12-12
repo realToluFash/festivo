@@ -22,6 +22,7 @@ import {
   TextField,
 } from './Field.tsx';
 import { PasswordField } from './PasswordField.tsx';
+import { AnswerInView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { SentBody } from './SecurityForgot.tsx';
 import { FocusedScreen, Line, ShapeMark, TextAction } from './Summary.tsx';
@@ -362,6 +363,7 @@ export function SetPasswordScreen({
   const codeField = useRef<TextInputInstance>(null);
   const chosenField = useRef<TextInputInstance>(null);
   const [codeSays, setCodeSays] = useState<string | null>(null);
+  const [codeRefusal, setCodeRefusal] = useState<object | null>(null);
   const [chosenSays, setChosenSays] = useState<string | null>(null);
   const [other, setOther] = useState<{ message: string } | null>(null);
   const [sent, setSent] = useState(0);
@@ -404,6 +406,7 @@ export function SetPasswordScreen({
     if (busy) return;
     const problem = codeProblem(code.current);
     if (problem != null) {
+      setCodeRefusal(null);
       setCodeSays(
         problem === 'blank' ? t('passwordCard.setCodeBlank') : t('passwordCard.setCodeShort'),
       );
@@ -419,6 +422,7 @@ export function SetPasswordScreen({
       return;
     }
     setCodeSays(refused);
+    setCodeRefusal({});
     focusRefused(codeField);
   }
 
@@ -536,11 +540,15 @@ export function SetPasswordScreen({
       testID="security.code.screen"
     >
       <Line text={t('passwordCard.setCodeIntro', { email })} />
-      {other != null && <FieldError message={other.message} answer={other} />}
+      {other != null && (
+        <AnswerInView answer={other}>
+          <FieldError message={other.message} answer={other} />
+        </AnswerInView>
+      )}
       {expired ? (
         <CodeExpired title={t('verifyEmail.expiredTitle')} line={t('verifyEmail.expiredBody')} />
       ) : (
-        <Field label={t('passwordCard.setCodeLabel')} error={codeSays}>
+        <Field label={t('passwordCard.setCodeLabel')} error={codeSays} refusal={codeRefusal}>
           <CodeField
             key={sent}
             ref={codeField}

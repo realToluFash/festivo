@@ -23,6 +23,7 @@ final readonly class GuestMessagePlan
      * @param list<string>                    $textable       with SMS not ticked, the guests a text would have reached, read by the check only: their why ends in "SMS is off" (sc-3954)
      * @param list<array<string, ?string>>    $alreadyInvited an invitation's guests already invited, A to Z, each with how and when (sc-3971), read by the check only
      * @param bool                            $choice         whether the check offers Leave them out and Send again: only when leaving them out still leaves somebody
+     * @param array<string, int>              $rates          credits per segment of each country the formula priced, which a check hands back with the send (sc-148721)
      */
     public function __construct(
         public array $deliveries,
@@ -35,19 +36,20 @@ final readonly class GuestMessagePlan
         public array $textable = [],
         public array $alreadyInvited = [],
         public bool $choice = false,
+        public array $rates = [],
     ) {
     }
 
     /** @param list<string> $textable */
     public function withTextable(array $textable): self
     {
-        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable, $this->alreadyInvited, $this->choice);
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable, $this->alreadyInvited, $this->choice, $this->rates);
     }
 
     /** @param list<array<string, ?string>> $alreadyInvited */
     public function withInvited(array $alreadyInvited, bool $choice): self
     {
-        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $this->textable, $alreadyInvited, $choice);
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $this->textable, $alreadyInvited, $choice, $this->rates);
     }
 
     /** Nobody a ticked channel reaches: an invitation is refused then, where a message still goes on their pages. */

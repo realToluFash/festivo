@@ -357,7 +357,7 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
     expect(plan.state().heard['u_kemi']).toBe(plan.time.now());
 
     expect(plan.controller.heard({ userId: 'u_kemi', chosen: TABLE })).toBe(true);
-    expect(Object.keys(ringsOf(plan.state(), ME))).toEqual(['t1']);
+    expect(Object.keys(ringsOf(plan.state(), ME, 'en'))).toEqual(['t1']);
 
     plan.time.advance(WATCH_MS);
     plan.controller.heard({ userId: ME, chosen: { ...TABLE, id: 't2' } });
@@ -375,7 +375,7 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
 
     plan.controller.lost();
     expect(plan.state().connection).toBe('lost');
-    expect(ringsOf(plan.state(), ME)).toEqual({});
+    expect(ringsOf(plan.state(), ME, 'en')).toEqual({});
 
     const said = plan.said.here;
     plan.time.advance(BEAT_MS);
@@ -397,10 +397,10 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
       subscription('u_kemi', 'Kemi Adeyemi'),
       subscription('u_priya', 'Priya Shah'),
     ]);
-    expect(ringsOf(plan.state(), ME)).toEqual({});
+    expect(ringsOf(plan.state(), ME, 'en')).toEqual({});
 
     plan.controller.heard({ userId: 'u_priya', chosen: TABLE, since: answered(2) });
-    expect(ringsOf(plan.state(), ME)['t1']?.map((one) => one.name)).toEqual(['Priya Shah']);
+    expect(ringsOf(plan.state(), ME, 'en')['t1']?.map((one) => one.name)).toEqual(['Priya Shah']);
   });
 
   it('is lost when the list fails, and asks again every 5 seconds while the line stays open', async () => {

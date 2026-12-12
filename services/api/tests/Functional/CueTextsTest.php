@@ -27,6 +27,7 @@ use App\Enum\TextPayer;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
+use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
@@ -373,6 +374,61 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(409, $this->statusCode());
         self::assertSame('number_stopped', $this->reason());
         self::assertSame([], self::service(RecordingWhatsAppSender::class)->sent);
+    }
+
+    #[Test]
+    public function anAustralianNumberGetsItsCodeAndItsTextsBySmsAtTheFormulasPrice(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, '+61412345678', 'AU');
+
+        self::assertSame('sms', Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['on'])['channel']);
+        self::assertSame([[10]], Vec\unique(self::service(Connection::class)->fetchAllNumeric("SELECT credits_per_unit FROM usage_reservations WHERE country = 'AU'")));
+        $hold = $this->holdOf('Welcome');
+        self::service(ScriptedSmsPriceList::class)->prices['AU'] = 126_000;
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        self::assertCount(1, Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], 'Welcome')));
+        self::assertSame(10, self::service(Connection::class)->fetchOne('SELECT credits_per_unit FROM usage_records WHERE reservation_id = ?', [$hold]));
+    }
+
+    #[Test]
+    public function aNumberInACountryWithNoPriceIsRefusedInItsOwnWordsWithNothingSentOrCounted(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $before = $this->credits();
+        $this->sendCode($token, '+5351234567', 'CU');
+
+        self::assertSame([409, 'no_country_price'], [$this->statusCode(), $this->reason()], $this->raw());
+        self::assertSame('Texts cannot be sent to this country. Keep this screen open.', $this->last()['detail'] ?? null);
+        self::assertSame([0, $before], [$this->numbers(), $this->credits()]);
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM cue_text_codes')));
+    }
+
+    #[Test]
+    public function changeNumberToACountryWithNoPriceKeepsTheNumberOnAndItsHolds(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::AMERICAN, 'US');
+        $on = $this->texts($token)['on'];
+        $held = $this->holds('sms');
+
+        $this->sendCode($token, '+5351234567', 'CU');
+
+        self::assertSame([409, 'no_country_price'], [$this->statusCode(), $this->reason()], $this->raw());
+        self::assertSame([$on, $held], [$this->texts($token)['on'], $this->holds('sms')]);
+    }
+
+    #[Test]
+    public function aPriceThatCannotBeReadIsAServerFailureAndNeverARefusal(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '+3546112345', 'IS');
+
+        self::assertSame([503, ''], [$this->statusCode(), $this->reason()], $this->raw());
+        self::assertSame(0, $this->numbers());
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
     }
 
     #[Test]

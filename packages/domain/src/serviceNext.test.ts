@@ -607,6 +607,48 @@ describe('an item run out, on Next (sc-59384)', () => {
     expect(rows[1]?.items[0]).toMatchObject({ key: 'beef', runOut: false, instead: 'Chicken' });
     expect(view.landed).toEqual([{ plateId: 'b1', seat: 4, item: 'Chicken', with: 'Beef' }]);
   });
+
+  it('offers Bring after on the item run out while another at a later stop may still go', () => {
+    type Mark = 'on' | 'notOn' | 'bringAfter' | null;
+    const offered = (rice: Mark, item: 'chicken' | 'beef' = 'chicken', toFollow: string[] = []) => {
+      const tray: ServiceTrayRead = {
+        id: 't',
+        courseId: 'main',
+        table: 'Table 2',
+        waiter: { id: ME, name: 'Bisi' },
+        plates: ['a1'],
+        done: false,
+        paused: null,
+        stops: [
+          {
+            id: 'grill',
+            name: 'Grill',
+            cooks: [],
+            marks: [{ plateId: 'a1', item, mark: 'notOn' }],
+          },
+          {
+            id: 'kitchen',
+            name: 'Kitchen',
+            cooks: [],
+            marks: toFollow.includes('rice') ? [] : [{ plateId: 'a1', item: 'rice', mark: rice }],
+          },
+        ],
+      };
+      const items = [item === 'chicken' ? CHICKEN : BEEF, RICE];
+      const plate = order('a1', 'dishing', { trayId: 't', items, toFollow, steps: dishing });
+      const read = floor([ranOut([table('Table 2', [guest('a', 1, plate)])], [tray])]);
+      const inHand = nextView(read, 'en').tray;
+
+      return inHand != null && canBringAfter(inHand, 'a1', item);
+    };
+
+    expect(offered(null)).toBe(true);
+    expect(offered('on')).toBe(true);
+    expect(offered('notOn')).toBe(false);
+    expect(offered('bringAfter')).toBe(false);
+    expect(offered(null, 'chicken', ['rice'])).toBe(false);
+    expect(offered(null, 'beef')).toBe(false);
+  });
 });
 
 describe('asked at the table, on Next (sc-59426)', () => {

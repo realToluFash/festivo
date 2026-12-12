@@ -12,6 +12,7 @@ import { AuthFrame, AuthHeading } from './AuthFrame.tsx';
 import { Footnote, PrimaryButton, QuietButton } from './Buttons.tsx';
 import { CodeField, Field, focusChecked, keysStayDown, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
+import { AnswerInView } from './Screen.tsx';
 import { Text } from './Text.tsx';
 import { signInOver } from '../steps/signInOver.ts';
 
@@ -148,17 +149,19 @@ export function SecondFactorStep({
       <>
         {status.kind === 'paused' && (
           <View style={styles.paused}>
-            <Notice
-              tone="attention"
-              mark="!"
-              title={t('twoFactor.pausedTitle')}
-              body={
-                pausedNote == null
-                  ? t('twoFactor.pausedBody', { time: status.time })
-                  : `${t('twoFactor.pausedBody', { time: status.time })} ${pausedNote}`
-              }
-              answer={status}
-            />
+            <AnswerInView answer={status}>
+              <Notice
+                tone="attention"
+                mark="!"
+                title={t('twoFactor.pausedTitle')}
+                body={
+                  pausedNote == null
+                    ? t('twoFactor.pausedBody', { time: status.time })
+                    : `${t('twoFactor.pausedBody', { time: status.time })} ${pausedNote}`
+                }
+                answer={status}
+              />
+            </AnswerInView>
             <Footnote
               question={t('twoFactor.notYou')}
               action={t('twoFactor.resetPassword')}
@@ -173,17 +176,24 @@ export function SecondFactorStep({
         )}
 
         {status.kind === 'failed' && (
-          <Notice
-            tone="broken"
-            mark={tokens.marks.broken.glyph}
-            title={failedTitle}
-            body={failedBody}
-            answer={status}
-          />
+          <AnswerInView answer={status}>
+            <Notice
+              tone="broken"
+              mark={tokens.marks.broken.glyph}
+              title={failedTitle}
+              body={failedBody}
+              answer={status}
+            />
+          </AnswerInView>
         )}
 
         {/* Keyed by mode, so switching never carries a typed code into the other field. */}
-        <Field key={mode} label={label} error={error}>
+        <Field
+          key={mode}
+          label={label}
+          error={error}
+          refusal={status.kind === 'wrong' ? status : null}
+        >
           {mode === 'app' ? (
             <CodeField {...sharedInput} accessibilityLabel={label} />
           ) : (

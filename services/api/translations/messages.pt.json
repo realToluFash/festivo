@@ -724,6 +724,7 @@
     "cue_texts.codes_today": "Demasiados códigos hoje para esta ligação.",
     "cue_texts.link_codes_spent": "Demasiados códigos para esta ligação. Peça uma nova à organização.",
     "cue_texts.no_credits": "Hoje não é possível enviar avisos. Mantenha este ecrã aberto.",
+    "cue_texts.no_country_price": "Não é possível enviar avisos para este país. Mantenha este ecrã aberto.",
     "cue_texts.cannot_move": "Os seus avisos não podem passar para este número.",
     "cue_texts.too_close": "A sua próxima indicação está demasiado perto para um aviso.",
     "validation.share_scope_required": "Escolha o que a ligação mostra.",

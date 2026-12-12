@@ -24,6 +24,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   deliveredReport,
+  talkbackConsoleRotation,
   talkbackSaid,
   talkbackSteps,
   TALKBACK_HOLD_MS,
@@ -6335,6 +6336,35 @@ describe('talkback', () => {
       { wait: TALKBACK_HOLD_MS },
       emu(100, 200, false),
     ]);
+  });
+
+  it('sends an upright tablet touch in the console landscape frame (sc-141232)', () => {
+    expect(
+      talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 1 }),
+    ).toEqual([emu(2360, 100, true), { wait: TALKBACK_HOLD_MS }, emu(2360, 100, false)]);
+  });
+
+  it('sends the touch the other way round when the tablet is upright at rotation 3', () => {
+    expect(
+      talkbackSteps('touch', { x: 100, y: 200, width: 1600, height: 2560, consoleRotation: 3 }),
+    ).toEqual([emu(200, 1500, true), { wait: TALKBACK_HOLD_MS }, emu(200, 1500, false)]);
+  });
+
+  it('decides the console rotation from the panel and the surface rotation', () => {
+    const tablet = 'Physical size: 2560x1600';
+    const phone = 'Physical size: 1080x2400';
+    expect(talkbackConsoleRotation(tablet, 1)).toBe(1);
+    expect(talkbackConsoleRotation(tablet, 3)).toBe(3);
+    expect(talkbackConsoleRotation(tablet, 0)).toBe(0);
+    expect(talkbackConsoleRotation(phone, 0)).toBe(0);
+    expect(talkbackConsoleRotation(phone, 1)).toBe(0);
+    expect(talkbackConsoleRotation(null, 1)).toBe(0);
+  });
+
+  it('swipes next down the console frame on an upright tablet', () => {
+    const next = talkbackSteps('next', { width: 1600, height: 2560, consoleRotation: 1 });
+    expect(next[0]).toEqual(emu(2560 - 1280, 320, true));
+    expect(next.at(-1)).toEqual(emu(2560 - 1280, 1280, false));
   });
 
   it('asks for the point a touch needs', () => {

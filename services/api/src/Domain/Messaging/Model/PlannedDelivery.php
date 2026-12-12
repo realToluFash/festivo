@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Model;
 
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\NotificationHold;
+use App\Enum\PriceGap;
 use DateTimeImmutable;
 use Symfony\Component\Uid\Uuid;
 
@@ -26,6 +27,12 @@ final readonly class PlannedDelivery
     public function heldForCredits(): self
     {
         return new self($this->recipientId, $this->name, $this->address, $this->notSent, $this->notBefore, NotificationHold::Credits);
+    }
+
+    /** A text with no price to send it at (sc-148721): never queued, so nothing is held for it. */
+    public function withoutPrice(PriceGap $gap): self
+    {
+        return new self($this->recipientId, $this->name, $this->address, $gap->notSent());
     }
 
     public function isQueued(): bool

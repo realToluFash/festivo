@@ -80,6 +80,10 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'notSentTooLate';
     case 'no_whatsapp_consent':
       return 'hasNotAgreedWhatsApp';
+    case 'no_country_price':
+      return 'smsNoCountryPrice';
+    case 'no_reason_given':
+      return 'smsNoReasonGiven';
     default:
       return 'couldNotSendEmail';
   }
@@ -159,6 +163,7 @@ export function smsFailureKey(reason: NotSentReason | null) {
 
 /** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */
 export function smsFailureLine(reason: NotSentReason | null, code: string | null) {
+  if (reason === 'no_country_price') return { key: 'smsNoCountryPrice' as const, code: null };
   if (code == null) return { key: 'smsNoReasonGiven' as const, code: null };
 
   return { key: smsFailureKey(reason) ?? ('smsNoReasonGivenCode' as const), code };

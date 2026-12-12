@@ -25,6 +25,7 @@ import {
   smsFailureLine,
   byGuest,
   conditionKey,
+  eventFormat,
   untoldKeys,
   type Who,
   wallDayNumber,
@@ -394,7 +395,7 @@ export function rowWhen(at: string, now: Date, locale: string, timeZone: string)
         ? { weekday: 'short' }
         : { month: 'short', day: 'numeric' };
 
-  return new Intl.DateTimeFormat(locale, { ...shape, timeZone }).format(new Date(at));
+  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {

@@ -319,6 +319,16 @@ export function ServiceGoing({
         online={online}
         opener={opener}
         onClose={closeGive}
+        onTeam={
+          onTeam == null
+            ? undefined
+            : (section) => {
+                // Team takes the screen reader's focus, so the sheet has no opener to hand it back to.
+                opener.current = null;
+                closeGive();
+                onTeam(section);
+              }
+        }
         onGiven={(said) => {
           closeGive();
           announce(said);
@@ -833,6 +843,7 @@ function GiveSheet({
   online,
   opener,
   onClose,
+  onTeam,
   onGiven,
 }: {
   eventId: string;
@@ -842,6 +853,7 @@ function GiveSheet({
   online: boolean;
   opener: React.RefObject<ViewInstance | null>;
   onClose: () => void;
+  onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
@@ -906,9 +918,21 @@ function GiveSheet({
             </View>
           )}
           {candidates.length === 0 ? (
-            <Text size={16} weight="semibold" testID="going.give.nobody">
-              {t('service.going.nobodyElse', { section: sectionWord })}
-            </Text>
+            <View style={styles.nobody}>
+              <Text size={16} weight="semibold" testID="going.give.nobody">
+                {t('service.going.nobodyElse', { section: sectionWord })}
+              </Text>
+              {section != null && onTeam != null && (
+                <SecondaryButton
+                  label={t('service.team.title')}
+                  onPress={() => {
+                    setRefused('');
+                    onTeam(section.id);
+                  }}
+                  testID="going.give.team"
+                />
+              )}
+            </View>
           ) : (
             candidates.map((one, at) => {
               const inHand =
@@ -1075,7 +1099,8 @@ const styles = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   flagText: { color: tokens.colorBrokenText },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  nobody: { gap: tokens.spaceSm, paddingVertical: tokens.spaceSm },
   candidate: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -17,7 +17,7 @@ final readonly class QuestionRun
     /**
      * @param list<array{name: string, args: array<string, mixed>, proposes: bool}> $calls
      * @param list<Tokens>                                                          $responses each response's `usage`, in the order they came
-     * @param list<array{Property, bool}>                                           $verdicts
+     * @param list<array{Property, Verdict}>                                        $verdicts
      */
     public function __construct(
         public Question $question,
@@ -39,7 +39,7 @@ final readonly class QuestionRun
     /** Right only when the turn ended in an answer and every check passed. */
     public function isRight(): bool
     {
-        return Outcome::Answered === $this->outcome && Iter\all($this->verdicts, static fn (array $verdict): bool => $verdict[1]);
+        return Outcome::Answered === $this->outcome && Iter\all($this->verdicts, static fn (array $verdict): bool => $verdict[1]->passed());
     }
 
     public function tokens(): Tokens
@@ -73,7 +73,7 @@ final readonly class QuestionRun
             $this->outcome,
             $this->seconds,
             $this->failure,
-            Outcome::Answered === $this->outcome ? Vec\map($this->question->properties, fn (Property $property): array => [$property, $property->holds($this, $fixture, $this->question)]) : [],
+            Outcome::Answered === $this->outcome ? Vec\map($this->question->properties, fn (Property $property): array => [$property, $property->judge($this, $fixture, $this->question)]) : [],
         );
     }
 }
