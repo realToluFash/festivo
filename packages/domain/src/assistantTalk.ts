@@ -18,20 +18,17 @@ export interface Conversation {
   turns: readonly AssistantTurn[];
 }
 
-/** The shape `@soirely/api-client` sends as `AssistantMessage`. */
 export interface AssistantTalkMessage {
   role: 'user' | 'assistant';
   content: string;
 }
 
-/** The shape `@soirely/api-client` reads as `AssistantAnswer`; only what a turn keeps. */
 export interface AssistantAnswerInput {
   text: string;
   lookedAt: readonly string[];
   references: Readonly<Record<string, { name: string }>>;
 }
 
-/** The shape of `@soirely/api-client`'s `ApiError`; only what a refusal reads. */
 export interface AssistantRefusalInput {
   status: number;
   is: (code: string) => boolean;

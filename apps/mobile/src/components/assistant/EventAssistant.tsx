@@ -92,7 +92,6 @@ export function backToOpener(opener: RefObject<ViewInstance | null> | null): voi
 
 const EventAssistantContext = createContext<EventAssistantShared | null>(null);
 
-/** The Assistant button, which closing gives the screen reader back to. */
 const AssistantOpener = createContext<RefObject<ViewInstance | null> | null>(null);
 
 export function useAssistantOpener(): RefObject<ViewInstance | null> | null {
