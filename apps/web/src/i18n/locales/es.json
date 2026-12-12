@@ -5522,7 +5522,7 @@
     "outside_one": "No se ha movido nada. {{count, number}} elemento empezaría fuera del horario del evento:",
     "outside_other": "No se ha movido nada. {{count, number}} elementos empezarían fuera del horario del evento:",
     "outside_many": "No se ha movido nada. {{count, number}} de elementos empezarían fuera del horario del evento:",
-    "outsideWhy": "Los inicios deben estar entre las {{earliest}} y las {{end}}, y antes de las {{time}} de la mañana siguiente. No se ha movido nada.",
+    "outsideWhy": "Los inicios deben estar entre {{earliest}} y {{end}}, y antes de las {{time}} de la mañana siguiente. No se ha movido nada.",
     "outsideNight": "Los elementos de un día empiezan antes de las {{time}} de la mañana siguiente. No se ha movido nada.",
     "moved_one": "{{count, number}} elemento movido.",
     "moved_other": "{{count, number}} elementos movidos.",
