@@ -3,11 +3,14 @@
 .rr-row-words {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
   min-width: 0;
-  gap: var(--spaceXs) var(--spaceMd);
+  gap: var(--spaceXxs);
+}
+
+.rr-row-words > .desk-row-words {
+  flex: none;
 }
 
 .rr-row-state {

@@ -82,7 +82,7 @@ export function ReplyReceipt() {
           </div>
         </div>
       </section>
-      <div className="rr-row">
+      <div className="rr-frames">
         <section className="rr-frame is-window" aria-label="The email in a window 480 wide">
           <Opened email={email} subject={subject} />
           <Card email={email} />
