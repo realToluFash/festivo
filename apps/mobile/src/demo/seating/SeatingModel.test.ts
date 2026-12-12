@@ -1433,6 +1433,79 @@ describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () 
     expect(left.fields.errors).toEqual({});
   });
 
+  const section = startOf('offlineSectionDrops', 'landscape').sections[1]?.name ?? '';
+  const emptyAt4 = item(startOf('offlineSectionDrops', 'landscape'), 't4').chairs.findIndex(
+    (c) => c.state === 'empty',
+  );
+  it.each([
+    [
+      'placing a round table, then the floor',
+      [{ type: 'startPlacing', kind: 'round' }],
+      { type: 'tapFloor', at: { x: 300, y: 300 } },
+    ],
+    [
+      'a Section picked from its list',
+      [
+        { type: 'tapItem', id: 't4' },
+        { type: 'pop', pop: { kind: 'select', field: 'Section' } },
+      ],
+      { type: 'choose', field: 'Section', value: section },
+    ],
+    [
+      'Kwame, then Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapItem', id: 't8' },
+    ],
+    [
+      'Kwame, then a chair at Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapChair', id: 't8', chair: 5 },
+    ],
+    ['Lucia, then a swap', [{ type: 'pick', id: 'lucia' }], { type: 'swapDo', id: 't4', chair: 2 }],
+    [
+      'Undo of a seat',
+      [
+        { type: 'pick', id: 'kwame' },
+        { type: 'seatAt', id: 't8' },
+      ],
+      { type: 'undo' },
+    ],
+    [
+      'a drag',
+      [{ type: 'tapItem', id: 't5' }],
+      { type: 'moved', id: 't5', at: { x: 900, y: 900 } },
+    ],
+    ['a resize', [{ type: 'tapItem', id: 't5' }], { type: 'resized', id: 't5', d: 200 }],
+    ['a turn', [{ type: 'tapItem', id: 't5' }], { type: 'turned', id: 't5', rot: 45 }],
+    ['Duplicate', [{ type: 'tapItem', id: 't1' }], { type: 'duplicate' }],
+    [
+      'marking a chair',
+      [{ type: 'tapItem', id: 't4' }],
+      { type: 'mark', id: 't4', chair: emptyAt4 },
+    ],
+    ['taking a guest out', [], { type: 'unseat', id: 't8', chair: 1 }],
+    ['moving a guest', [], { type: 'moveTo', id: 't8', chair: 1, to: 't10' }],
+  ] as const satisfies readonly (readonly [string, readonly Action[], Action])[])(
+    'changes nothing on the plan for %s after the drop',
+    (_, before, after) => {
+      const off = run(startOf('offlineSectionDrops', 'landscape'), ...before, { type: 'offline' });
+      const left = run(off, after);
+      expect([left.offline, left.save, left.placing]).toEqual([true, off.save, null]);
+      expect([left.items, left.tray, left.room, left.sections]).toEqual([
+        off.items,
+        off.tray,
+        off.room,
+        off.sections,
+      ]);
+    },
+  );
+
   it('cannot start a plan offline, and keeps what the Start form holds', () => {
     const none = startOf('offlineNoPlan', 'landscape');
     expect([none.load, none.offline]).toEqual(['noPlan', true]);

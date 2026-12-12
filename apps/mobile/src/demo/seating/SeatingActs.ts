@@ -173,12 +173,21 @@ const WRITES = new Set<Action['type']>([
   'startDraft',
   'startPlan',
   'apply',
+  'choose',
 ]);
+
+/** Offline, the plan itself never changes: a seat, a table or an Undo a drop interrupts saves nothing (lead, PR #6271). */
+const planMoved = (m: Seating, next: Seating): boolean =>
+  next.items !== m.items ||
+  next.tray !== m.tray ||
+  next.room !== m.room ||
+  next.sections !== m.sections;
 
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
   if (m.offline && WRITES.has(a.type)) return m;
   const next = stillListed(m, act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
+  if (m.offline && planMoved(m, next)) return m;
   if (LOOKS.has(a.type) || a.type === 'undo' || next.undo !== m.undo || m.undo == null) return next;
   return { ...next, undo: null, bar: next.bar?.undo === true ? null : next.bar };
 }
@@ -339,7 +348,7 @@ function vacate(m: Seating, to: Chair = { state: 'empty', who: null }): Seating 
 function seatAt(m: Seating, id: string, at?: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
-  if (party == null || it == null) return m;
+  if (party == null || it == null || m.offline) return m;
   const size = partySize(party);
   const room = free(it);
   if (room <= 0)
@@ -789,13 +798,14 @@ function applyRoom(m: Seating): Seating {
   return saving({ ...m, room, roomDraft: { ...d, error: null }, outside: [], wallAt: null });
 }
 
-/** The connection drops: whatever is open stays open, with what was typed in it, and nothing is sent (ux, 12 Dec 2026, #154413). */
+/** The connection drops: whatever is open stays open, with what was typed in it, and nothing is sent (ux, 12 Dec 2026, #154413); placing stops, its bar gone under the offline one. */
 function wentOff(m: Seating): Seating {
   return {
     ...m,
     offline: true,
     goingOff: false,
     people: [],
+    placing: null,
     bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
   };
 }

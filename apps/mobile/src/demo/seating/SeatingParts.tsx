@@ -547,6 +547,7 @@ export function ChoiceSheet({
   title,
   choices,
   value,
+  off = false,
   onPick,
   onClose,
 }: {
@@ -554,6 +555,7 @@ export function ChoiceSheet({
   title: string;
   choices: readonly { label: string; hex?: string | null }[];
   value: string;
+  off?: boolean;
   onPick: (label: string) => void;
   onClose: () => void;
 }) {
@@ -568,6 +570,7 @@ export function ChoiceSheet({
     >
       <View style={styles.choicesHead}>
         <SheetTitle title={title} onClose={onClose} />
+        {off && <Notice words={W.changesNeedConnection} tone="note" />}
       </View>
       <SheetScrollView
         style={styles.choiceList}
@@ -577,10 +580,11 @@ export function ChoiceSheet({
         {choices.map((choice) => (
           <Pressable
             key={choice.label}
-            onPress={() => onPick(choice.label)}
+            onPress={off ? undefined : () => onPick(choice.label)}
+            disabled={off}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
             accessibilityRole="radio"
-            accessibilityState={{ checked: choice.label === value }}
+            accessibilityState={{ checked: choice.label === value, disabled: off }}
             accessibilityLabel={choice.label}
             testID={`seating.choice.${choice.label}`}
           >
@@ -590,6 +594,7 @@ export function ChoiceSheet({
               size={16}
               weight={choice.label === value ? 'semibold' : 'medium'}
               accessible={false}
+              style={off && styles.offInk}
             >
               {choice.label}
             </Text>

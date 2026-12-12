@@ -857,6 +857,7 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
         title={select === 'Section' ? W.section : select === 'Shape' ? W.shape : W.rotation}
         choices={choices}
         value={value}
+        off={m.offline}
         onPick={(label) => select != null && go({ type: 'choose', field: select, value: label })}
         onClose={() => go({ type: 'pop', pop: null })}
       />
