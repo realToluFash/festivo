@@ -481,7 +481,7 @@ final class RunOutTest extends ServiceTestCase
     }
 
     #[Test]
-    public function aKeptBringAfterOnAnItemAReplacementHasTakenThePlaceOfIsRefusedAsRunOut(): void
+    public function aKeptBringAfterOnAnItemAReplacementHasTakenThePlaceOfNamesThePlateAndWhatWasServedInstead(): void
     {
         $this->arrive('Adaeze Obi');
         $this->fire();
@@ -493,9 +493,28 @@ final class RunOutTest extends ServiceTestCase
 
         $this->put('/trays/' . Type\string()->coerce($tray['id']) . '/marks', ['plateId' => $plate, 'item' => 'chicken', 'mark' => 'bringAfter']);
         $this->assertRefused(409, ErrorCode::ServiceChanged->type());
-        self::assertSame([['item' => 'chicken', 'state' => 'runOut']], Vec\map(Type\vec(Type\mixed_dict())->coerce($this->last()['changed']), static fn (array $one): array => Dict\select_keys($one, ['item', 'state'])));
+        self::assertSame(
+            [['plateId' => $plate, 'guestId' => $this->guests['Adaeze Obi']->getId()->toRfc4122(), 'item' => 'chicken', 'mark' => 'bringAfter', 'instead' => ['key' => 'beef', 'name' => 'Beef']]],
+            Vec\map(Type\vec(Type\mixed_dict())->coerce($this->last()['changed']), static fn (array $one): array => Dict\select_keys($one, ['plateId', 'guestId', 'item', 'mark', 'instead'])),
+        );
         $onTray = self::trayOf($this->read(), Type\string()->coerce($tray['id']));
         self::assertContains([$plate, 'beef'], Vec\map(self::marksOf($onTray), static fn (array $one): array => [$one['plateId'], $one['item']]), 'the replacement stays at its stop');
+    }
+
+    #[Test]
+    public function aKeptNotOnOnAnItemServedWithoutSaysNothingWasServedInstead(): void
+    {
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $tray = $this->startTray();
+        $plate = Type\string()->coerce($this->orderOf('Adaeze Obi')['id']);
+        $this->itemState('chicken', 'runOut');
+        $this->replace('chicken', null, 'Adaeze Obi');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->put('/trays/' . Type\string()->coerce($tray['id']) . '/marks', ['plateId' => $plate, 'item' => 'chicken', 'mark' => 'notOn']);
+        $this->assertRefused(409, ErrorCode::ServiceChanged->type());
+        self::assertSame([['item' => 'chicken', 'mark' => 'notOn', 'instead' => null]], Vec\map(Type\vec(Type\mixed_dict())->coerce($this->last()['changed']), static fn (array $one): array => Dict\select_keys($one, ['item', 'mark', 'instead'])));
     }
 
     #[Test]

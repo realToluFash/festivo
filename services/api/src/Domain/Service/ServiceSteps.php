@@ -350,8 +350,10 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             if (!Iter\contains($keys, $itemKey)) {
                 $item = $this->serviceItemRepository->findOneOf($plate->getCourse(), $itemKey);
 
-                if (null !== $item && null !== $this->serviceReplacementRepository->findOneFor($plate->getCourse(), $plate->getGuest(), $itemKey)) {
-                    $this->serviceExpectations->replaced($item);
+                $replacement = null === $item ? null : $this->serviceReplacementRepository->findOneFor($plate->getCourse(), $plate->getGuest(), $itemKey);
+
+                if (null !== $item && null !== $replacement) {
+                    $this->serviceExpectations->replaced($plate, $item, $replacement, $mark);
                 }
 
                 throw $this->invalid('item', 'service.item_not_on_plate');
