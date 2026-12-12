@@ -1,0 +1,26 @@
+# sc-133431: on Today, pick the organisation ORG_A in the switcher. Pass ORG_A.
+appId: host.exp.Exponent
+---
+- back
+- back
+- back
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    text: 'Today'
+    index: 0
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 20000
+- tapOn:
+    id: 'home.switchOrganisation'
+- tapOn:
+    text: '${ORG_A}'
+    index: 0
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 10000
+- takeScreenshot: picked

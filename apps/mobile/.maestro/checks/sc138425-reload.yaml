@@ -1,0 +1,21 @@
+# sc-138425: ${T1} open on All, chair 2 chosen; a colleague renames it, so Mark unusable is refused as stale and the plan is read again: the row stays open with the new name and Lara Ojo in seat 6. Vars: METRO_URL, EV, ORIENT, T1, API, ORIGIN, OTHER_EMAIL, OTHER_PASSWORD.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- tapOn: { id: 'seating\.tab\.all' }
+- tapOn: { id: 'seating\.row\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T1}\.2' }, timeout: 10000 }
+- tapOn: { id: 'seating\.list\.chair\.${T1}\.2' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.mark' }, timeout: 10000 }
+- runScript: { file: sc138425-rename.js, env: { PLACE: '${T1}', NAME: 'Table One' } }
+- tapOn: { id: 'seating\.list\.mark' }
+- extendedWaitUntil: { visible: '.*Table One.*', timeout: 20000 }
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.2' }
+- waitForAnimationToEnd
+- takeScreenshot: reloaded-open
+- scrollUntilVisible: { element: { id: 'seating\.list\.chair\.${T1}\.6' }, direction: DOWN }
+- assertVisible: { id: 'seating\.list\.chair\.${T1}\.6', text: '.*Lara Ojo.*' }
+- takeScreenshot: reloaded-seat6

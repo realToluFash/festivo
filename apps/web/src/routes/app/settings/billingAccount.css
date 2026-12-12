@@ -1,0 +1,146 @@
+/* sc-3944: On this account, between Usage this period and Credits. At 320 a row's action wraps under its words. */
+
+.ba-said {
+  color: var(--colorInk);
+  font: var(--deskSmall);
+}
+
+.ba-said:empty {
+  position: absolute;
+}
+
+.ba-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ba-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceMd);
+  padding: var(--spaceMd) 0;
+}
+
+.ba-row + .ba-row {
+  border-top: var(--borderCard);
+}
+
+.ba-mark.sw-mark {
+  width: 40px;
+  height: 40px;
+}
+
+.ba-mark .sw-tile {
+  border-radius: var(--spaceMd);
+  font-size: 15px;
+}
+
+.ba-row-words {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ba-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXxs) var(--spaceSm);
+}
+
+.ba-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  color: var(--colorInk);
+  font: var(--deskSmall);
+}
+
+.ba-line .pb-diamond {
+  margin: 0 3px;
+}
+
+.ba-in {
+  transform: rotate(180deg);
+}
+
+.ba-action {
+  flex: none;
+  margin-left: auto;
+}
+
+.ba-alert {
+  align-items: flex-start;
+}
+
+.ba-add {
+  margin-top: var(--spaceXs);
+}
+
+.ba-why {
+  margin-top: var(--spaceXs);
+}
+
+.ba-refreshing {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.ba-choices {
+  display: flex;
+  flex-direction: column;
+  margin: var(--spaceSm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ba-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--sizeHit);
+  padding: var(--spaceSm) var(--spaceXs);
+  border: 0;
+  border-radius: var(--spaceSm);
+  background: none;
+  color: var(--colorInk);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ba-choices li + li {
+  border-top: var(--borderCard);
+}
+
+.ba-choice:hover {
+  background: var(--colorInset);
+}
+
+.ba-prices {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--spaceXs) var(--spaceLg);
+  margin: 0;
+}
+
+.ba-prices div {
+  display: contents;
+}
+
+.ba-prices dt {
+  color: var(--colorInkSecondary);
+}
+
+.ba-prices dd {
+  margin: 0;
+  color: var(--colorInk);
+  font-weight: 600;
+}

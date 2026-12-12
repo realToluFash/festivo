@@ -1,0 +1,11 @@
+.expo
+dist
+ios
+android
+# A local module's native code is source, not a prebuild.
+!/modules/*/android
+!/modules/*/ios
+expo-env.d.ts
+
+# Reaches EAS as the GOOGLE_SERVICES_JSON file variable, never git.
+google-services.json

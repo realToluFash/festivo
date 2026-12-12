@@ -1,0 +1,10 @@
+# sc-1363: the app's guests demo in an ask-again state, beside the product's (side-by-side row).
+# Needs ${METRO_URL}, ${ST} (askAgain or askAgainWont), ${SIDE}, ${SHOT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/demo/guests?state=${ST}
+- extendedWaitUntil: { visible: '.*Lucía.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: ${SHOT}

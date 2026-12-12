@@ -1,0 +1,31 @@
+# sc-80918: the app demo's Venue in state venueShort on its side, keyboard up: the frame to set beside the product's.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?state=venueShort
+- extendedWaitUntil:
+    visible:
+      id: 'event.edit.venue'
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible:
+        id: 'event.edit.venue.address'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'events.details.venue'
+          direction: DOWN
+      - tapOn:
+          id: 'events.details.venue'
+- tapOn:
+    id: 'event.edit.venue.address'
+- extendedWaitUntil:
+    visible:
+      id: 'event.edit.venue.credit'
+    timeout: 5000
+    optional: true
+- takeScreenshot: demo-keyboard
+- assertNotVisible:
+    id: 'event.edit.venue.credit'

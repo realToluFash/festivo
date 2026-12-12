@@ -1,0 +1,18 @@
+# sc-614: tap the text X, wait for T, photograph as N. A step inside an open screen.
+#
+#   node .qa/bin/qa-env.mjs maestro checks/sc614-tap-text X='<pattern>' T='<pattern>' N=<shot> [--android]
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      text: ${X}
+    timeout: 10000
+- tapOn:
+    text: ${X}
+- extendedWaitUntil:
+    visible:
+      text: ${T}
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${N}
