@@ -41,7 +41,10 @@ appId: host.exp.Exponent
     when:
       true: ${ROUTE != 'today'}
     commands:
-      - assertNotVisible: '{{t:any:todayScreen.hello.morning}}|{{t:any:todayScreen.hello.afternoon}}|{{t:any:todayScreen.hello.evening}}|{{t:any:todayScreen.hello.welcome}}'
+      - extendedWaitUntil:
+          visible:
+            id: 'frame.organisation'
+          timeout: 15000
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
