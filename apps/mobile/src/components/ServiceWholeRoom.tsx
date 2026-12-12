@@ -84,6 +84,7 @@ import {
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
+  keysLeft,
   keysOn,
   openedPanel,
 } from '../kit/roomPanel.ts';
@@ -439,10 +440,12 @@ function Room({
 
   const openKey = open?.key ?? null;
   const shapeBefore = useRef(shape);
+  const turnedAt = useRef(0);
   // The card and a panel moved by a turn of the tablet are drawn once the window settles, so the heading takes focus after it.
   useEffect(() => {
     const turned = shapeBefore.current !== shape;
     shapeBefore.current = shape;
+    if (turned) turnedAt.current = Date.now();
     if (openKey != null) cardBack.current = null;
     if (openKey != null && shape !== 'column' && !turned) return;
     if (openKey == null && !turned) return;
@@ -545,10 +548,18 @@ function Room({
   const [focusedStop, setFocusedStop] = useState<string | null>(null);
   const endOpen = planEndOpen(stops, focusedStop);
   const endClosing = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => clearTimeout(endClosing.current ?? undefined), []);
+  const keysGoing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(endClosing.current ?? undefined);
+      clearTimeout(keysGoing.current ?? undefined);
+    },
+    [],
+  );
   const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
 
   function tileFocused(key: string): void {
+    clearTimeout(keysGoing.current ?? undefined);
     clearTimeout(endClosing.current ?? undefined);
     setFocusedStop(key);
     keysAt(key);
@@ -558,6 +569,12 @@ function Room({
     left.current = { stop: key, at: Date.now() };
     clearTimeout(endClosing.current ?? undefined);
     endClosing.current = setTimeout(() => setFocusedStop(null), STRAY_MS);
+    // A turn drops the keys too, and those it puts back; a stop the room does not hear keeps them.
+    const at = Date.now();
+    clearTimeout(keysGoing.current ?? undefined);
+    keysGoing.current = setTimeout(() => {
+      if (turnedAt.current <= at - SETTLED_MS) setPanel((now) => keysLeft(now, key));
+    }, STRAY_MS);
   }
 
   function planEndFocused(): void {

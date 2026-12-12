@@ -7,6 +7,7 @@ import {
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
+  keysLeft,
   keysOn,
   openedPanel,
 } from './roomPanel.ts';
@@ -20,28 +21,26 @@ const OPENERS = [
   { by: 'a row in List', key: 'Table 22', top: null, from: 'Table 22' },
   { by: 'Go to table in Alerts', key: 'Table 22', top: 'request-1', from: 'go.alert-1' },
 ] as const;
-const CLOSES = ['Close', 'a tap on the dimmed page', 'Back', 'Escape'] as const;
 const SHAPES = [
   { upright: true, turn: 'on its side' },
   { upright: false, turn: 'upright' },
 ] as const;
 
-/** The room closes the panel one way, whichever control was used: each calls `closePanel`. */
+/** Close, the dimmed page, Back and Escape all call `closePanel`, as the source test below shows, so one close stands for the four. */
 const close = (panel: RoomPanel, upright: boolean) => closedPanel(panel, upright);
 
 describe('a table’s panel closed before a turn stays closed after it (sc-157591)', () => {
   for (const opener of OPENERS)
-    for (const way of CLOSES)
-      for (const { upright, turn } of SHAPES)
-        it(`opened from ${opener.by}, closed with ${way} ${upright ? 'upright' : 'on its side'}, then turned ${turn}: no panel, focus where the close put it`, () => {
-          const opened = openedPanel(opener.key, opener.top, opener.from);
-          const closed = close(opened, upright);
-          const back = upright ? opener.from : opener.key;
+    for (const { upright, turn } of SHAPES)
+      it(`opened from ${opener.by}, closed ${upright ? 'upright' : 'on its side'}, then turned ${turn}: no panel, focus where the close put it`, () => {
+        const opened = openedPanel(opener.key, opener.top, opener.from);
+        const closed = close(opened, upright);
+        const back = upright ? opener.from : opener.key;
 
-          expect(closed.open).toBeNull();
-          expect(focusAfterTurn(closed)).toBe(back);
-          expect(focusAfterTurn(closed)).not.toBe('panel');
-        });
+        expect(closed.open).toBeNull();
+        expect(focusAfterTurn(closed)).toBe(back);
+        expect(focusAfterTurn(closed)).not.toBe('panel');
+      });
 
   it('keeps nothing chosen once closed, so a second close or a turn opens nothing', () => {
     const closed = close(openedPanel('Table 22', null, 'Table 22'), true);
@@ -55,6 +54,22 @@ describe('a table’s panel closed before a turn stays closed after it (sc-15759
 
     expect(focusAfterTurn(keysOn(closed, 'Table 3'))).toBe('Table 3');
     expect(keysOn(closed, 'Table 22')).toBe(closed);
+  });
+
+  it('lets go of the keys once they leave for a stop the room does not hear, such as the List tab', () => {
+    const closed = close(openedPanel('Table 22', null, 'Table 22'), false);
+
+    expect(focusAfterTurn(keysLeft(closed, 'Table 22'))).toBeNull();
+    expect(keysLeft(closed, 'Table 3')).toBe(closed);
+    expect(keysLeft(keysOn(keysLeft(closed, 'Table 22'), 'Table 3'), 'Table 22').keys).toBe(
+      'Table 3',
+    );
+  });
+
+  it('keeps the open panel’s opener when focus leaves it for the panel', () => {
+    const opened = openedPanel('Table 22', null, 'go.alert-1');
+
+    expect(keysLeft(opened, 'go.alert-1')).toBe(opened);
   });
 
   it('has nowhere to put the keys before anything was opened or focused', () => {
@@ -109,6 +124,16 @@ describe('the room holds the panel in one place (sc-157591)', () => {
       /else if \(to != null\) moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u,
     );
     expect(room).toMatch(/if \(openKey == null && !turned\) return;/u);
+  });
+
+  it('lets go of the keys after a blur unless a turn dropped them, which it puts back', () => {
+    expect(room).toMatch(/if \(turned\) turnedAt\.current = Date\.now\(\);/u);
+    expect(room).toMatch(
+      /if \(turnedAt\.current <= at - SETTLED_MS\) setPanel\(\(now\) => keysLeft\(now, key\)\);/u,
+    );
+    expect(room).toMatch(
+      /function tileFocused\(key: string\): void \{\s*clearTimeout\(keysGoing\.current \?\? undefined\);/u,
+    );
   });
 
   it('hears focus on List’s rows as on Plan’s tables and Alerts’ buttons', () => {

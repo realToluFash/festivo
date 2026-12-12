@@ -24,6 +24,11 @@ export function keysOn(panel: RoomPanel, stop: string): RoomPanel {
   return panel.open != null || panel.keys === stop ? panel : { ...panel, keys: stop };
 }
 
+/** A stop that kept the keys and lost them to one the room does not hear, such as a tab or **Fire starter**: a later turn leaves focus where it is rather than pulling it back. */
+export function keysLeft(panel: RoomPanel, stop: string): RoomPanel {
+  return panel.open != null || panel.keys !== stop ? panel : { ...panel, keys: null };
+}
+
 /** Where focus goes once the tablet turns: into the panel that went with it, or to the stop it was kept on (sc-114849, sc-157591). */
 export function focusAfterTurn(panel: RoomPanel): 'panel' | string | null {
   return panel.open != null ? 'panel' : panel.keys;
