@@ -41,6 +41,12 @@ import { Skeleton } from '../Skeleton.tsx';
 import { HeadCount, Row, RowList, SectionHead } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import {
+  StopRefusalLine,
+  refusedByStop,
+  useMessagesStop,
+  useStopRefusal,
+} from '../MessagesStop.tsx';
 import { BriefWord, BriefingCard } from './BriefingCard.tsx';
 import {
   CopiedTrail,
@@ -124,6 +130,9 @@ export function StaffRosterList({
   const [briefFailed, setBriefFailed] = useState(false);
   const [costFailed, setCostFailed] = useState(false);
   const [briefResult, setBriefResult] = useState<{ lines: string[]; held: string[] } | null>(null);
+  const stop = useMessagesStop();
+  const stopRefusal = useStopRefusal('copyWorks');
+  const [stopped, setStopped] = useState<{ at: string; press: number } | null>(null);
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
@@ -193,8 +202,25 @@ export function StaffRosterList({
     readOut(words);
   }
 
+  /** Where the stop refused a send: `bulk`, a briefing scope, or `row.{id}` for one person's Send again. */
+  function refuse(at: string): void {
+    setStopped((was) => ({ at, press: (was?.press ?? 0) + 1 }));
+  }
+
+  const stopAt = (scope: BriefingTextScope | StaffEntry) =>
+    typeof scope === 'string' ? scope : `row.${scope.id}`;
+
+  const refusedAt = (at: string, testID: string) =>
+    stopped?.at === at ? (
+      <StopRefusalLine refusal={stopRefusal} press={stopped.press} testID={testID} />
+    ) : null;
+
   async function askBulk(): Promise<void> {
     if (bulkBusy != null) return;
+    if (stop != null) {
+      refuse('bulk');
+      return;
+    }
     setBulkBusy('check');
     try {
       const check = await api.checkStaffLinkTexts(eventId);
@@ -202,8 +228,9 @@ export function StaffRosterList({
       if (check.people > 0) setBulkCheck(check);
       else if (check.unpriced > 0) tookAll((await api.textStaffLinks(eventId, null, true)).staff);
       else read();
-    } catch {
-      said(t('staffLink.notIssued'));
+    } catch (error) {
+      if (refusedByStop(error)) refuse('bulk');
+      else said(t('staffLink.notIssued'));
       read();
     } finally {
       setBulkBusy(null);
@@ -220,7 +247,12 @@ export function StaffRosterList({
       setBulkCheck(null);
       const lines = resultLines(t, answer.result);
       if (lines.length > 0) said(lines.join(' '));
-    } catch {
+    } catch (error) {
+      if (refusedByStop(error)) {
+        setBulkCheck(null);
+        refuse('bulk');
+        return;
+      }
       setBulkFailed(true);
       readOut(t('staffLink.notIssued'));
     } finally {
@@ -237,6 +269,10 @@ export function StaffRosterList({
 
   async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
     if (briefBusy != null) return;
+    if (stop != null) {
+      refuse(stopAt(scope));
+      return;
+    }
     setBriefResult(null);
     if (typeof scope !== 'string') againOpener.current = againButtons.current.get(scope.id) ?? null;
     setBriefBusy('check');
@@ -255,6 +291,11 @@ export function StaffRosterList({
         setBrief(null);
       }
     } catch (error) {
+      if (refusedByStop(error)) {
+        setBrief(null);
+        refuse(stopAt(scope));
+        return;
+      }
       if (concluded(error)) {
         setBrief(null);
         said(t('eventEnd.alreadyOver'));
@@ -291,6 +332,11 @@ export function StaffRosterList({
       setBriefResult({ lines, held: heldIds });
       if (lines.length > 0) readOut(lines.join(' '));
     } catch (error) {
+      if (refusedByStop(error)) {
+        setBrief(null);
+        refuse(stopAt(brief.scope));
+        return;
+      }
       if (concluded(error)) {
         setBrief(null);
         said(t('eventEnd.alreadyOver'));
@@ -473,6 +519,7 @@ export function StaffRosterList({
                       />
                     </View>
                   )}
+                  {refusedAt(`row.${entry.id}`, `staff.briefing.${entry.id}.stop.refused`)}
                   {side?.kind !== 'copy' &&
                     (copying.held?.id === entry.id || (changed && copying.missed === entry.id)) && (
                       <View style={styles.rowActs}>
@@ -524,6 +571,7 @@ export function StaffRosterList({
           )}
         </View>
       )}
+      {texting && owed > 0 && refusedAt('bulk', 'staff.stop.refused')}
       {texting && owed === 0 && (
         <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">
           {t('staffText.allSent')}
@@ -585,6 +633,10 @@ export function StaffRosterList({
       manages={manages}
       openCopy={() => setSide({ kind: 'copy' })}
       openSend={(scope) => void askBrief(scope)}
+      stopRefused={
+        refusedAt('unsent', 'briefing.stop.refused') ??
+        refusedAt('changed', 'briefing.stop.refused')
+      }
       sending={briefBusy === 'check' && typeof brief?.scope === 'string' ? brief.scope : null}
       openSendRef={sendOpener}
       openChangedRef={changedOpener}

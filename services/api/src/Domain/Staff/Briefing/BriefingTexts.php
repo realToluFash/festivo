@@ -8,6 +8,7 @@ use App\Audit\Auditor;
 use App\Domain\Billing\Meter\CheckedRateSealer;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\Text\Model\StaffTextCheck;
 use App\Domain\Staff\Link\Text\Model\StaffTextResult;
@@ -57,12 +58,14 @@ final readonly class BriefingTexts
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private CheckedRateSealer $checkedRateSealer,
+        private MessagesStop $messagesStop,
     ) {
     }
 
     /** @param self::UNSENT|self::CHANGED|StaffMember $scope a person for Send again */
     public function check(Event $event, string|StaffMember $scope): StaffTextCheck
     {
+        $this->messagesStop->require($event->getOrganisation());
         $this->briefings->refuseOnceFinished($event);
         $now = $this->clock->now();
         [$due, $noMobile, $stopped] = $this->due($event, $scope);
@@ -105,6 +108,7 @@ final readonly class BriefingTexts
      */
     public function send(Event $event, string|StaffMember $scope, User $by, ?string $seal = null, bool $unpricedOnly = false): array
     {
+        $this->messagesStop->require($event->getOrganisation());
         $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $this->briefings->refuseOnceFinished($event);
         [$due, $noMobile, $stopped] = $this->due($event, $scope);

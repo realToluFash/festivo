@@ -299,7 +299,7 @@ final readonly class GuestMessageSerialiser
             'paused' => self::SCHEDULED === $state && EventPhase::Paused === $phase,
             'tooLateAfterHours' => GuestMessageDue::TOO_LATE_AFTER_HOURS,
             'cancelledBy' => self::CANCELLED === $state ? $message->getCancelledByName() : null,
-            'reason' => GuestMessage::EVENT_FINISHED === $outcome ? GuestMessage::EVENT_FINISHED : null,
+            'reason' => GuestMessage::EVENT_FINISHED === $outcome || GuestMessage::MESSAGES_STOPPED === $outcome ? $outcome : null,
             'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
             'version' => $message->getVersion(),
             'check' => $message->getWentCheck(),

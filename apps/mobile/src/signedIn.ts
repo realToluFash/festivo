@@ -110,6 +110,14 @@ export function forgetPermission(permission: string): void {
   });
 }
 
+/** A Send refused `messages_stopped` (sc-156159): the organisation in use is stopped from then on, so every screen shows the notice before the next read. */
+export function noteMessagesStopped(stoppedAt: string): void {
+  const organisation = state.organisation;
+  if (organisation == null || organisation.messagesStoppedAt != null) return;
+
+  replaceOrganisation({ ...organisation, messagesStoppedAt: stoppedAt });
+}
+
 /** The account alone, read again; a failed read rejects and leaves the screen where it is. */
 export async function rereadAccount(): Promise<void> {
   if (state.account == null) return;

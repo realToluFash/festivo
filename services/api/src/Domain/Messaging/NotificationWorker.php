@@ -97,6 +97,7 @@ final class NotificationWorker implements StopsReleasedInterface
         private readonly GuestReach $guestReach,
         private readonly UsageMeter $usageMeter,
         private readonly WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private readonly MessagesStop $messagesStop,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
@@ -206,6 +207,17 @@ final class NotificationWorker implements StopsReleasedInterface
 
         if (EventVerdict::Hold === $verdict && ($deleted || null !== $releaser)) {
             $this->holdScheduled($id, $now, $deleted ? NotificationHold::Deleted : NotificationHold::Paused);
+
+            return;
+        }
+
+        if (null !== $releaser && null !== $this->messagesStop->stoppedAtOn($row['organisation_id'], $eventId)) {
+            $this->connection->transactional(function () use ($id, $row, $releaser, $now): void {
+                if ($this->lockPending($id)) {
+                    $releaser->messagesStopped(Type\string()->coerce($row['source_id']), $now);
+                    $this->finishScheduled($id, ScheduledNotificationStatus::Cancelled, MessagesStop::OUTCOME);
+                }
+            });
 
             return;
         }
@@ -527,6 +539,14 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
+        $channel = NotificationChannel::from(Type\string()->coerce($row['channel']));
+
+        if (MessagesStop::covers($type, $channel) && (NotificationHold::MessagesStopped->value === $row['held'] || null !== $this->messagesStop->stoppedAtOn($row['organisation_id'], null))) {
+            $this->caughtByStop($id, $row);
+
+            return;
+        }
+
         $audience = Audience::fromArray(self::dict($row['audience']));
         $recipient = ($this->resolvers[$audience->kind->value] ?? null)?->recipient($audience, Uuid::fromString(Type\string()->coerce($row['recipient_id'])));
 
@@ -541,8 +561,6 @@ final class NotificationWorker implements StopsReleasedInterface
         if (null !== $fixed) {
             $recipient = new Recipient($recipient->kind, $recipient->id, $recipient->name, $recipient->locale, $fixed);
         }
-
-        $channel = NotificationChannel::from(Type\string()->coerce($row['channel']));
 
         if (NotificationChannel::Email === $channel && !$type->reachesSuppressed() && null !== $recipient->emailAddress && $this->emailSuppressions->isSuppressed($recipient->emailAddress)) {
             $this->finishDelivery($id, NotificationDeliveryStatus::Cancelled, self::SUPPRESSED);
@@ -765,6 +783,18 @@ final class NotificationWorker implements StopsReleasedInterface
     {
         $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'stopped after 24 hours', notSent: DeliveryNotSentReason::StoppedAfter24Hours);
         $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
+    }
+
+    /**
+     * Soirely stopped the organisation's messages (sc-156159): it never goes, not even once they go again, and what was set aside for it is back in the balance.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function caughtByStop(string $id, array $row): void
+    {
+        $hold = Type\nullable(Type\string())->coerce($row['usage_reservation_id']);
+        $this->giveBackHeldBefore($id, null === $hold ? null : Uuid::fromString($hold));
+        $this->finishDelivery($id, NotificationDeliveryStatus::Cancelled, MessagesStop::OUTCOME, notSent: DeliveryNotSentReason::MessagesStopped);
     }
 
     /** A hold made before the delivery was queued, given back with the send that failed for good. */
@@ -1172,7 +1202,7 @@ final class NotificationWorker implements StopsReleasedInterface
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload
+                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, d.held, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload
                 FROM notification_deliveries d
                 JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id
                 LEFT JOIN events e ON e.id = d.event_id

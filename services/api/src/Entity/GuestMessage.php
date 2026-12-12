@@ -47,6 +47,9 @@ class GuestMessage
 
     public const string NOBODY_MATCHED = 'nobody_matched';
 
+    /** Soirely stopped the organisation's messages while it waited (sc-156159). */
+    public const string MESSAGES_STOPPED = 'messages_stopped';
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;

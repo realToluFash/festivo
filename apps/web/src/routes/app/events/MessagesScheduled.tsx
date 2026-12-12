@@ -20,7 +20,13 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { STOPPED_FOCUS, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import {
+  cancelledAtWords,
+  refusalWords as stoppedRefusalWords,
+  useMessagesStop,
+} from '../../../messagesStopped.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { useZoneCity } from '../../../zoneCities.ts';
@@ -54,6 +60,9 @@ export interface Held {
   onEdit: (message: GuestMessageDetails) => void;
   onSendNow: (message: GuestMessageDetails) => void;
   onKeep: () => void;
+  /** The message whose Send now Soirely refused for the stop (sc-156159), and how many presses, so each reads out again. */
+  stopRefused: { id: string; presses: number } | null;
+  onStopRefused: (id: string) => void;
 }
 
 /** Why a save of a Scheduled message was refused: a colleague's save since (412), or what the message became (409). */
@@ -87,6 +96,7 @@ function whenOf(message: GuestMessageDetails, timeZone: string): { date: string;
 /** A message that has not gone (sc-3963): Scheduled and dashed with Edit, Send now and Cancel…, or ended without going, greyed and with nothing to do. */
 export function Unsent({ message, held }: { message: GuestMessageDetails; held: Held }) {
   const { t } = useTranslation();
+  const { organisation, stop } = useMessagesStop();
   const [asking, setAsking] = useState(false);
   const busy = useRef(false);
   const locale = currentLocale();
@@ -134,6 +144,15 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
   const edit = held.editing?.id === message.id ? held.editing : null;
   const editing = edit != null;
   const checking = held.checking === message.id ? message : null;
+  const refusals = held.stopRefused?.id === message.id ? held.stopRefused.presses : 0;
+  const stopSlot = refusals > 0 && stop != null && (
+    <li className="mg-said is-host">
+      <StoppedSlot
+        refusals={refusals}
+        words={stoppedRefusalWords('message', stop.organisation, t)}
+      />
+    </li>
+  );
 
   if (message.state === 'scheduled')
     return (
@@ -221,6 +240,7 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
             <SendNowCheck message={checking} held={held} />
           </li>
         )}
+        {stopSlot}
       </>
     );
 
@@ -238,16 +258,18 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
     );
 
   const cancelled = message.state === 'cancelled';
+  const caught = cancelled && message.reason === 'messages_stopped';
+  const paid = message.channels.includes('sms') || message.channels.includes('whatsapp');
 
   return (
     <>
       <li className="mg-said is-host">
         {bubble('is-greyed')}
-        {!cancelled && (
+        {(!cancelled || caught) && (
           <p className="mg-meta is-end">
             <span className="mg-bit">
               <span className="mg-mark is-notsent" aria-hidden="true" />
-              {t('eventMessages.notSentTooLate')}
+              {caught ? t('messagesStopped.rowStatus') : t('eventMessages.notSentTooLate')}
             </span>
           </p>
         )}
@@ -255,17 +277,29 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
       <li className="mg-system">
         <Glyph name={cancelled ? 'clear' : 'clock'} size={15} weight={2.1} />
         <p>
-          {cancelled
-            ? t('eventMessages.cancelledBy', {
-                name: message.cancelledBy ?? t('eventMessages.soirely'),
-                time: endedAt,
+          {caught
+            ? t('messagesStopped.cancelled', {
+                organisation: stop?.organisation ?? organisation?.name ?? '',
+                time:
+                  message.endedAt == null
+                    ? ''
+                    : cancelledAtWords(message.endedAt, held.timeZone, t),
               })
-            : t('eventMessages.tooLateWhy', { count: message.tooLateAfterHours })}
+            : cancelled
+              ? t('eventMessages.cancelledBy', {
+                  name: message.cancelledBy ?? t('eventMessages.soirely'),
+                  time: endedAt,
+                })
+              : t('eventMessages.tooLateWhy', { count: message.tooLateAfterHours })}
           {message.reason === 'event_finished' && (
             <span className="mg-system-why">{t('eventMessages.finishedWhy')}</span>
           )}
+          {caught && paid && (
+            <span className="mg-system-why">{t('messagesStopped.creditsBack')}</span>
+          )}
         </p>
       </li>
+      {stopSlot}
     </>
   );
 }
@@ -374,6 +408,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
   });
   const { eventId, onKeep, focus, changed } = held;
   const waiting = useRef(false);
+  const halt = useMessagesStop();
 
   useEffect(() => {
     let current = true;
@@ -430,6 +465,10 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
           return setNotSent(t('eventMessages.failRefused'));
         onKeep();
         changed();
+        if (halt.learn(error)) {
+          held.onStopRefused(message.id);
+          focus(STOPPED_FOCUS);
+        }
       },
     );
   }

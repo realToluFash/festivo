@@ -22,4 +22,7 @@ interface ReleasesDueInterface
 
     /** The due row ended without going: its event finished, or it waited past its send_by. */
     public function stopped(string $sourceId, ScheduledNotificationStatus $status, DateTimeImmutable $now): void;
+
+    /** The due row fell due, or was waiting, while Soirely had stopped its organisation's messages (sc-156159): it never goes. */
+    public function messagesStopped(string $sourceId, DateTimeImmutable $now): void;
 }
