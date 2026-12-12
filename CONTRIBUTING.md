@@ -145,25 +145,6 @@ link (`simctl openurl`) instead of the app's icon, for a link that opens the app
 install; it is iOS only. `ios` and `release` set the simulator they boot to the default text size. The next `ios` removes the build and starts
 them again.
 
-### Hardware keys
-
-`node .qa/bin/qa-env.mjs press [--se | --ipad] <chord>...` sends hardware key chords (`tab`, `shift+tab`,
-`space`, `return`, `escape`, `up`, `down`, `left`, `right`, with `shift+`, `ctrl+`, `alt+`, `cmd+`) to the
-tester's booted iPhone simulator, one at a time, and takes a screenshot at the start and after each, kept
-under `.qa/keys/<time>/` as `00-start.png`, `01-shift-tab.png` and so on. (`keys off|on` is a
-different command: the on-screen keyboard.) It builds `tools/sim-keys/hid/sim-hid-keys.m`, which needs
-Xcode on a Mac and a commit that has `tools/sim-keys`. Turn Full Keyboard Access on first with
-`xcodebuild test -project tools/sim-keys/SimKeys.xcodeproj -scheme SimKeysUITests -destination id=<udid>
--only-testing:SimKeysUITests/KeyScriptTests/testEnableFullKeyboardAccess`. Read the result from the
-pictures, not the exit code: a chord that exits 0 can still leave focus where it was.
-
-Harness notes from qa6's run (#157514): a release build; Simulator.app need not be open; focus a
-field first, since a simulator with nothing focused shows no movement; a `tab` after `shift+tab`
-left the ring on the same element, so read the hierarchy or send an arrow next before relying on it.
-On the iPad, `hideKeyboard` presses Return, so a flow that dismisses the keyboard there also submits. Sign-up and
-reset have limits that a retest runs into; a fresh account per run avoids them.
-The driver uses private Apple frameworks: rebuild and recheck it on every Xcode update.
-
 The stack sends its pushes to Smocker's Expo stand-in, so nothing reaches a device. `node .qa/bin/qa-env.mjs push`
 takes the product's newest push from Smocker and hands it to the release build on the iPhone simulator
 (`--ipad`, `--se`) through `simctl push`, as the APNs payload Expo would send: the title, the body, the
@@ -186,6 +167,26 @@ one linguist for all four locales. Only five whole tens of thousands fit under p
 these take the half steps: `l10n` +15000, `lead` +45000, `ops` +50000 (`STACKS` in
 `scripts/dev-env.mjs`). No two development ports are 5000 apart, so no stack
 can land on another's.
+
+### Hardware keys
+
+`node .qa/bin/qa-env.mjs press [--se | --ipad] <chord>...` sends hardware key chords (`tab`, `shift+tab`,
+`space`, `return`, `escape`, `up`, `down`, `left`, `right`, with `shift+`, `ctrl+`, `alt+`, `cmd+`) to the
+tester's booted iPhone simulator, one at a time, and takes a screenshot at the start and after each, kept
+under `.qa/keys/<time>/` as `00-start.png`, `01-shift-tab.png` and so on. (`keys off|on` is a
+different command: the on-screen keyboard.) It builds `tools/sim-keys/hid/sim-hid-keys.m`, which needs
+Xcode on a Mac and a commit that has `tools/sim-keys`. Turn Full Keyboard Access on first with
+`xcodebuild test -project tools/sim-keys/SimKeys.xcodeproj -scheme SimKeysUITests -destination id=<udid>
+-only-testing:SimKeysUITests/KeyScriptTests/testEnableFullKeyboardAccess`. Read the result from the
+pictures, not the exit code: a chord that exits 0 can still leave focus where it was.
+
+Harness notes from qa6's run (#157514): a release build; Simulator.app need not be open; focus a
+field first, since a simulator with nothing focused shows no movement; a `tab` after `shift+tab`
+left the ring on the same element, so read the hierarchy or send an arrow next before relying on it.
+On the iPad, `hideKeyboard` presses Return, so a flow that dismisses the keyboard there also submits. Sign-up and
+reset have limits that a retest runs into, and a fresh account per run is what hits them: about six sign-ups an hour on one
+stack ("Too many sign-ups from this network") and about three resets per address. Reuse one signed-in account across the run.
+The driver uses private Apple frameworks: rebuild and recheck it on every Xcode update.
 
 ## The shape of the work
 
