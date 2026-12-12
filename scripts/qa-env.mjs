@@ -2193,6 +2193,9 @@ export function pressRequest(args, own) {
 export const pressShotName = (index, chord) =>
   `${String(index + 1).padStart(2, '0')}-${chord.replaceAll('+', '-')}.png`;
 
+export const pressUnchangedNote = (chords) =>
+  `No visible change after: ${chords.join(' ')}. The picture is byte-identical to the one before, so the key may not have arrived (the driver cannot tell whether a chord landed; sc-144449, #158679). Exit 3.`;
+
 function press(args) {
   const asked = pressRequest(args, ownSimulators());
   if (asked.refused) {
@@ -2207,15 +2210,27 @@ function press(args) {
   mkdirSync(out, { recursive: true });
   const binary = join(dirname(out), 'sim-hid-keys');
   run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
-  const shoot = (name) => screenshotDevice(device.udid, false, join(out, name));
-  shoot('00-start.png');
+  const shoot = (name) => {
+    screenshotDevice(device.udid, false, join(out, name));
+    return createHash('sha256')
+      .update(readFileSync(join(out, name)))
+      .digest('hex');
+  };
+  let previous = shoot('00-start.png');
   const developer = capture('xcode-select', ['-p']);
+  const unchanged = [];
   chords.forEach((chord, index) => {
     run(binary, [device.udid, chord], { env: { DEVELOPER_DIR: developer } });
     spawnSync('sleep', ['0.6']);
-    shoot(pressShotName(index, chord));
+    const current = shoot(pressShotName(index, chord));
+    if (current === previous) unchanged.push(chord);
+    previous = current;
   });
   console.log(`${device.name}: sent ${chords.join(' ')}. A picture after each, in ${out}`);
+  if (unchanged.length) {
+    console.error(pressUnchangedNote(unchanged));
+    process.exit(3);
+  }
 }
 
 const appVersion = (app) =>
