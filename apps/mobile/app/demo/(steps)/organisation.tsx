@@ -81,7 +81,7 @@ function WaitingToJoin({ short, onWithdrawn }: { short: boolean; onWithdrawn: ()
 }
 
 /** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished. After a request to join is withdrawn the same fields found it under Save and continue, the line over that button, and it lands on Today. */
-function OwnOrganisation({ withdrawn }: { withdrawn?: object }) {
+function OwnOrganisation({ withdrawn }: { withdrawn: object | undefined }) {
   const { via, region, terms } = useLocalSearchParams<{
     via?: string;
     region?: string;

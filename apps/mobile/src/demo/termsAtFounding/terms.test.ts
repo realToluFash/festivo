@@ -89,11 +89,11 @@ describe('the Terms line at founding (sc-150522)', () => {
     );
   });
 
-  it('puts the line over Continue on Your organisation, never naming it (pm, #153042), and none while unpublished', () => {
+  it('puts the line over Continue, or Save and continue after a withdrawn request (#154223), on Your organisation, never naming it (pm, #153042), and none while unpublished', () => {
     const step = read('app', 'demo', '(steps)', 'organisation.tsx');
 
     expect(step).toMatch(
-      /\{lined && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton label="Continue"/u,
+      /\{lined && <TermsLine name="" testID="demo\.organisation\.terms" \/>\}\s*<PrimaryButton\s+label=\{withdrawn != null \? 'Save and continue' : 'Continue'\}/u,
     );
     expect(step).toMatch(/const lined = termsModeOf\(terms\) !== 'unpublished';/u);
   });
