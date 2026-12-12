@@ -1489,7 +1489,7 @@ textarea.mg-field::placeholder {
 }
 
 /* sc-3981: who Send reminder left out, under the chosen guests: the shape, the words wrapping beside it, then Change. */
-.mgc-left-line {
+.mg .mgc-left-line {
   display: flex;
   align-items: center;
   gap: var(--spaceSm);
