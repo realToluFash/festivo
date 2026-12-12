@@ -846,6 +846,8 @@ export interface Organisation {
   subscription: OrganisationSubscription;
   /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
   features: string[];
+  /** When Soirely support stopped its messages to guests, staff and clients (sc-156159); null while they go. Every Send is refused `messages_stopped` meanwhile. */
+  messagesStoppedAt?: string | null;
 }
 
 export type Plan = 'free' | 'enterprise';
@@ -10085,6 +10087,8 @@ function asOrganisation(raw: unknown): Organisation | null {
     features: Array.isArray(candidate.features)
       ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
       : [],
+    messagesStoppedAt:
+      typeof candidate.messagesStoppedAt === 'string' ? candidate.messagesStoppedAt : null,
   };
 }
 
