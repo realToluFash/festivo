@@ -144,22 +144,23 @@ describe('forwarding through the proxy', () => {
   });
 
   it('switches the answer while running: a status, a delay, off, then back to its flags', async () => {
-    const base = await stack(0);
+    const base = await stack(300);
     const guestsUrl = `${base}/api/events/ev1/guests`;
     expect((await fetch(`${base}/__qa/mode/status:500`)).status).toBe(200);
-    const refused = await fetch(guestsUrl);
-    expect(refused.status).toBe(500);
-    await fetch(`${base}/__qa/mode/delay:300`);
-    const started = Date.now();
+    expect((await fetch(guestsUrl)).status).toBe(500);
+    await fetch(`${base}/__qa/mode/delay:600`);
+    const slower = Date.now();
     expect((await fetch(guestsUrl)).status).toBe(201);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(290);
+    expect(Date.now() - slower).toBeGreaterThanOrEqual(590);
     await fetch(`${base}/__qa/mode/off`);
     const quick = Date.now();
     expect((await fetch(guestsUrl)).status).toBe(201);
     expect(Date.now() - quick).toBeLessThan(250);
     await fetch(`${base}/__qa/mode/status:500`);
     await fetch(`${base}/__qa/mode/reset`);
+    const again = Date.now();
     expect((await fetch(guestsUrl)).status).toBe(201);
+    expect(Date.now() - again).toBeGreaterThanOrEqual(290);
     expect((await fetch(`${base}/__qa/mode/sideways`)).status).toBe(400);
   });
 

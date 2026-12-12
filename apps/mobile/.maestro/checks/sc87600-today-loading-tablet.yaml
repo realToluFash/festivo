@@ -14,7 +14,10 @@ onFlowComplete:
       true: ${!output.helper.reloaded}
     file: ../batch/reopen.yaml
 - openLink: ${METRO_URL}/--/
-- extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 5000 }
+# Gone first, or the screen from before the reload passes the wait below.
+- extendedWaitUntil:
+    { notVisible: '{{t:todayScreen.thisWeek}}|{{t:todayScreen.firstTitle}}', timeout: 10000 }
+- extendedWaitUntil: { visible: { id: 'home.switchOrganisation' }, timeout: 30000 }
 - takeScreenshot: today-loading-first
 - extendedWaitUntil: { visible: '{{t:pending.loading}}', timeout: 20000 }
 - takeScreenshot: today-loading
