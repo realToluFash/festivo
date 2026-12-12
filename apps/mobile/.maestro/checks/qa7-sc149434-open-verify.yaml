@@ -1,0 +1,20 @@
+# sc-149434: Your account, Add a phone number with a +234 number Twilio refuses (Smocker session mock on +23480355540…), then the verify sheet. Needs NUMBER (10 digits, 80355540xx) and ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runScript:
+    file: ../scripts/qa7-sc149434-add-phone.js
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible:
+      id: 'account.step'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'account.step'
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.text'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-sheet

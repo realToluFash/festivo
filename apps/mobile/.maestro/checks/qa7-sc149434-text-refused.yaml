@@ -1,0 +1,17 @@
+# sc-149434: on the open verify sheet, keys up, type 12, tap Text it to me instead; the refusal note should come into view above the keys.
+appId: host.exp.Exponent
+---
+# The sheet opens with the code field focused and its keys up.
+- inputText: '12'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.text'
+- takeScreenshot: ${SHOT}-typed
+- tapOn:
+    id: 'account.verify.text'
+- extendedWaitUntil:
+    visible: '{{t:verifyPhone.textInsteadFailed}}'
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${SHOT}-refused

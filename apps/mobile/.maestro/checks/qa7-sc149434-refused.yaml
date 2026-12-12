@@ -1,0 +1,10 @@
+# sc-149434: the verify sheet's text refusal, keys up, 12 typed. ORIENT, NUMBER, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: qa7-sc149434-open-verify.yaml
+- runFlow: qa7-sc149434-text-refused.yaml
+- inputText: '3'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'account.verify.text'
+- takeScreenshot: ${SHOT}-next-digit
