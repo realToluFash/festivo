@@ -7196,6 +7196,6 @@
     "offline": "Está sem ligação à Internet. A sua pergunta foi guardada.",
     "full": "Esta conversa está cheia. Comece de novo para perguntar mais.",
     "startAgain": "Começar de novo",
-    "draftingOff": "Drafting is off until {{date}}, or sooner if credits are added."
+    "draftingOff": "A redação está desativada até {{date}}, ou mais cedo se forem adicionados créditos."
   }
 }
