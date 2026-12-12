@@ -224,7 +224,7 @@
   }
 
   .shell-content:has(.kitchen.desk-page) {
-    padding-inline: var(--spaceSm);
+    --shellInline: var(--spaceSm);
   }
 
   .kitchen.desk-page {
