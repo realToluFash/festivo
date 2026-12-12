@@ -1151,8 +1151,9 @@ export function experienceResumed(activities) {
 
 // Expo Go drops a link sent before its kernel has loaded, as it is just after launchApp
 // cold-starts it, and stays on Home (sc-18603). The deadline counts the adb calls too, so the
-// answer beats the helper's ten seconds.
+// answer beats the helper's ten seconds. A link never shown fails the Maestro step (sc-18367).
 export async function openUntilShown({
+  link,
   send,
   shown,
   wait = pause,
@@ -1174,13 +1175,14 @@ export async function openUntilShown({
       last = now();
     }
   }
-  return sent;
+  throw new Error(`Expo Go never showed ${link}, sent ${sent} times within ${within / 1000} s`);
 }
 
 // am start says Error on stdout and still exits 0.
 function openOnEmulator(url) {
   const tools = androidTools();
   return openUntilShown({
+    link: url,
     send: () => {
       const said = adbOut(tools, openIntent(url));
       if (said === null || /^Error/m.test(said)) throw new Error(`could not open ${url}: ${said}`);
