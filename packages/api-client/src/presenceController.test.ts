@@ -568,6 +568,43 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
       expect(plan.line.lists).toBe(2);
     });
 
+    it('after a lost connection, says nothing of one shown before it whom the first listing left out and who returns within 15 seconds, and still says one not shown before has joined', async () => {
+      const plan = wired();
+      plan.controller.start();
+      await plan.open([
+        subscription('u_kemi', 'Kemi Adeyemi'),
+        subscription('u_priya', 'Priya Shah'),
+        subscription('u_tunde', 'Tunde Bello'),
+      ]);
+      const spoken = plan.state().spoken;
+
+      plan.controller.lost();
+      await plan.open([subscription('u_priya', 'Priya Shah')]);
+      expect(plan.people()).toEqual(['Priya Shah']);
+
+      plan.time.advance(QUIET_MS - 1);
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2'));
+      expect(plan.people()).toEqual(['Kemi Adeyemi', 'Priya Shah']);
+      expect(plan.state().spoken).toBe(spoken);
+
+      plan.controller.heard(subscription('u_ngozi', 'Ngozi Eze'));
+      expect(plan.state().spoken).toBe('joinedPlan Ngozi Eze');
+      expect(plan.people()).toEqual(['Kemi Adeyemi', 'Priya Shah', 'Ngozi Eze']);
+    });
+
+    it('says one shown before a lost connection has joined once they return later than 15 seconds after the first listing', async () => {
+      const plan = wired();
+      plan.controller.start();
+      await plan.open([subscription('u_kemi', 'Kemi Adeyemi')]);
+
+      plan.controller.lost();
+      await plan.open([]);
+      plan.time.advance(QUIET_MS + 1);
+      plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2'));
+
+      expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi');
+    });
+
     it('tells your choice again after a listing your line opened with, not after one a beat asked for', async () => {
       const plan = wired();
       plan.controller.start();
