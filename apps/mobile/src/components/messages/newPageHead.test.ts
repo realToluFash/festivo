@@ -12,7 +12,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
   it('is one bar on the phone, ‹ Messages with New message beside it, as the iPad’s lit list row names the pane', () => {
     const head = page.slice(page.indexOf('const bar = phone ?'), page.indexOf('const whole ='));
     expect(head).toMatch(
-      /<PhoneBar\s+title=\{heading\}\s+onBack=\{onBack\}\s+backLabel=\{t\('eventNav\.messages'\)\}/,
+      /<PhoneBar\s+title=\{heading\}\s+onBack=\{onBack\}\s+backLabel=\{backLabel\}/,
     );
     expect(bar).toContain('<Back label={backLabel} onPress={onBack}');
     expect(bar).toMatch(

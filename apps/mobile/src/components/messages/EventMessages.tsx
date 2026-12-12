@@ -106,6 +106,12 @@ import {
   unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
+import {
+  type Reminder,
+  leavesToGuest,
+  reminderCancelled,
+  reminderWent,
+} from '../../kit/guestReminder.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
 import { fieldOfWire, fieldWire, inserted, outsideToken } from '../../kit/messageField.ts';
 import {
@@ -350,6 +356,9 @@ export function EventMessages({
   onBack,
   onReplyBy,
   opens,
+  remind,
+  onReminded,
+  onLeaveReminder,
   offline = null,
   moved = null,
 }: {
@@ -363,6 +372,12 @@ export function EventMessages({
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
   /** The conversation it opens on, from the toast after Make live's Send them (sc-3971). */
   opens?: string | undefined;
+  /** The guest a New message opens with alone chosen, from Send reminder on their details (sc-155983). */
+  remind: string | null;
+  /** The reminder is open, so it isn't opened again. */
+  onReminded: () => void;
+  /** Back from the reminder, to the guest's details it was opened from. */
+  onLeaveReminder: () => void;
   /** Now working in ‹name›. once a link from another organisation moved the account here, until the person moves on (sc-133431). */
   moved?: Switched | null;
 }) {
@@ -391,6 +406,16 @@ export function EventMessages({
   if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
   const notice = moved == null || movedOn ? null : <SwitchedNotice said={moved} />;
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [reminder, setReminder] = useState<Reminder>(null);
+  const [remindedOf, setRemindedOf] = useState<string | null>(null);
+  if (remind != null && remind !== remindedOf) {
+    setRemindedOf(remind);
+    if (writes) {
+      setDraft({ ...NEW_DRAFT, written: { ...BLANK, to: { kind: 'chosen', ids: [remind] } } });
+      setOpen({ kind: 'new' });
+      setReminder({ at: 'draft' });
+    }
+  }
   const [tallies, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
   const [told, setTold] = useState<string | null>(null);
@@ -453,6 +478,13 @@ export function EventMessages({
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
   const focusBody = useRef(false);
+
+  useEffect(() => {
+    if (remind == null) return;
+    focusBody.current = true;
+    onReminded();
+  }, [remind, onReminded]);
+
   const [picks, setPicks] = useState(false);
   const names = useTokenNames();
   const insertRef = useRef<ViewInstance>(null);
@@ -807,6 +839,7 @@ export function EventMessages({
     previewedLast.current = previewing;
     setPreviewing(null);
   };
+  const leavesReminder = leavesToGuest(reminder, open, openId);
   const back =
     open == null
       ? null
@@ -825,12 +858,18 @@ export function EventMessages({
                   setOpen(null);
                   setTimeout(() => moveScreenReaderFocus(autoRowRef.current), 350);
                 }
-              : () => setOpen(null);
+              : leavesReminder
+                ? onLeaveReminder
+                : () => setOpen(null);
   // On a phone every page is pushed; in tablet portrait Automatic messages is too, as its demo has it.
   const pushes = phone || (kind === 'tabletPortrait' && open?.kind === 'automatic');
+  // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
+  const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
+  const backLabel = t(
+    open?.kind === 'reached' || leavesReminder ? 'focusedScreen.back' : 'eventNav.messages',
+  );
   const backKey = open == null ? '' : `${open.kind}.${openId ?? sentDay ?? ''}`;
   const latestBack = useRef(back);
-  const onReached = open?.kind === 'reached';
   const ownBar = phone && open?.kind === 'new';
 
   useEffect(() => {
@@ -839,20 +878,20 @@ export function EventMessages({
 
   useEffect(() => {
     onBack(
-      pushes && backKey !== ''
+      goesBack && backKey !== ''
         ? {
-            label: t(onReached ? 'focusedScreen.back' : 'eventNav.messages'),
+            label: backLabel,
             go: () => latestBack.current?.(),
             ownBar,
           }
         : null,
     );
-  }, [pushes, backKey, onReached, ownBar, onBack, t]);
+  }, [goesBack, backKey, backLabel, ownBar, onBack]);
 
   useEffect(() => () => onBack(null), [onBack]);
 
-  useSystemBack(pushes && open != null, () => back?.());
-  const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());
+  useSystemBack(goesBack && open != null, () => back?.());
+  const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());
 
   const arrived = backKey === '' ? '' : `${backKey}.${String(detail?.id === openId)}`;
 
@@ -1124,6 +1163,7 @@ export function EventMessages({
         key.current = null;
         setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows });
         setDraft(follows == null ? null : unpark());
+        if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
         setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
         again();
@@ -1180,6 +1220,7 @@ export function EventMessages({
       readOut(t('eventMessages.cancelledBack'));
     } else {
       setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
+      setReminder((was) => reminderCancelled(was, id));
       focusBody.current = true;
       setOpen({ kind: 'new' });
       if (phone) setTold(t('eventMessages.cancelledBack'));
@@ -1353,6 +1394,7 @@ export function EventMessages({
           key.current = null;
           setLater(null);
           setDraft(follows == null ? null : unpark());
+          if (follows == null) setReminder((was) => reminderWent(was, answer.id));
           setOpen({ kind: 'message', id: follows ?? answer.id });
           readOut(
             t('eventMessages.scheduledSaid', laterParts(answer.goesAt ?? at, event.timeZone)),
@@ -2121,6 +2163,7 @@ export function EventMessages({
         phone={phone}
         offline={offline}
         onBack={() => latestBack.current?.()}
+        backLabel={backLabel}
         draft={draft}
         picks={picks}
         onPicks={setPicks}
@@ -2614,7 +2657,7 @@ export function EventMessages({
           <PhoneBar
             title={title}
             onBack={() => latestBack.current?.()}
-            backLabel={t('eventNav.messages')}
+            backLabel={backLabel}
             headRef={headRef}
             headFirst
             testID="messages.conversation.back"
@@ -2927,6 +2970,7 @@ function NewPage({
   phone,
   offline,
   onBack,
+  backLabel,
   picks,
   onPicks,
   draft,
@@ -2963,6 +3007,7 @@ function NewPage({
   phone: boolean;
   offline: Stale | null;
   onBack: () => void;
+  backLabel: string;
   picks: boolean;
   onPicks: (picks: boolean) => void;
   draft: Draft;
@@ -3189,7 +3234,7 @@ function NewPage({
     <PhoneBar
       title={heading}
       onBack={onBack}
-      backLabel={t('eventNav.messages')}
+      backLabel={backLabel}
       headRef={headRef}
       testID="messages.new.back"
     />

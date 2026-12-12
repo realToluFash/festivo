@@ -41,7 +41,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
   it('draws ‹ Messages and the title on one row, its line under them above a rule', () => {
     const phone = opened.slice(opened.indexOf("if (open.kind === 'message' && phone)"));
     expect(phone).toMatch(
-      /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{t\('eventNav\.messages'\)\}\s+headRef=\{headRef\}\s+headFirst/,
+      /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
     );
     expect(phone).toMatch(/<View style=\{styles\.phoneHead\}>\s*<Text[^>]*>\s*\{line\}/);
     expect(phone.indexOf('<PhoneBar')).toBeLessThan(phone.indexOf('styles.phoneHead'));
@@ -80,7 +80,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('takes the left-edge swipe from the stack while a page is pushed, and the page follows it back', () => {
     expect(messages).toContain(
-      'const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());',
+      'const swipe = useEdgeSwipeBack(goesBack && open != null, () => back?.());',
     );
     expect(pushed).toContain('Animated.add(shift, drag)');
   });

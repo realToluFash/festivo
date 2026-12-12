@@ -74,6 +74,7 @@ import {
 } from '../kit/guestRows.ts';
 import { checksIn, onEventDay } from '../kit/checkIn.ts';
 import { CHANGED, changeLine, filterMenuWidth } from '../kit/guestChanges.ts';
+import { remindOffered } from '../kit/guestReminder.ts';
 import { pasteBeside, pasteShown, waiting, whoseRows } from '../kit/pasteReply.ts';
 import { type GuestReplies, guestRepliesOf, guestReplyBy } from '../kit/replyBy.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../offline.ts';
@@ -184,6 +185,8 @@ export function EventGuests({
   onMessages,
   withdrawAction,
   onSeating,
+  onRemind,
+  onShown,
 }: {
   event: OrganisationEvent;
   /** The choice it opens on: a figure elsewhere opens the guests it counts (sc-3786). */
@@ -214,6 +217,10 @@ export function EventGuests({
   withdrawAction: () => void;
   /** Opens Seating from a guest's Seat card; without it there is no Seat card. */
   onSeating?: ((opens: SeatingOpens) => void) | undefined;
+  /** Send reminder on a guest's details: Messages' New message with that guest alone chosen (sc-155983). */
+  onRemind: (guestId: string) => void;
+  /** The guest whose details are open, or null, each time that changes. */
+  onShown: (guestId: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { account, organisation } = useSignedIn();
@@ -425,6 +432,8 @@ export function EventGuests({
       withdrawAction();
     }
   }, [open, withdrawAction]);
+
+  useEffect(() => onShown(open), [open, onShown]);
 
   const forgetLink = useCallback(() => {
     setCopyFailed(false);
@@ -874,6 +883,12 @@ export function EventGuests({
           setRound((was) => was + 1);
           setRecording(tagged);
         }}
+        onRemind={
+          pane.kind === 'guest' &&
+          remindOffered(pane.guest, { ...event, phase: phase ?? event.phase }, now)
+            ? () => onRemind(open)
+            : null
+        }
         whatsAppRowRef={whatsAppRow}
         agreeRef={agreeButton}
         onAgree={() => {
