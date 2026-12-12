@@ -166,6 +166,7 @@ import {
   parseTarget,
   hardwareKeyboardOff,
   KEYBOARD_SETTLE_MS,
+  connectHardwareKeyboard,
   hardwareKeyboardCalls,
   hardwareKeyboardCommand,
   keysRequest,
@@ -1548,6 +1549,18 @@ describe('a release build', () => {
       hardwareKeyboardCommand('A-1', 'on', '/d'),
     ]);
     expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('waits the settle time between the disconnect and the connect, and not before a lone disconnect', () => {
+    const events = [];
+    const run = (command, args) => (events.push(args.at(-2)), 'ok');
+    const sleep = (ms) => events.push(`sleep ${ms}`);
+    expect(connectHardwareKeyboard('A-1', true, { run, sleep, developer: '/d' })).toBe(true);
+    expect(events).toEqual(['off', `sleep ${KEYBOARD_SETTLE_MS}`, 'on']);
+
+    events.length = 0;
+    expect(connectHardwareKeyboard('A-1', false, { run, sleep, developer: '/d' })).toBe(true);
+    expect(events).toEqual(['off']);
   });
 
   it.each([

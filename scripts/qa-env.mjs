@@ -2079,11 +2079,18 @@ export const usesDeviceHub = (xcodeVersion) =>
 
 const xcodeVersion = () => capture('xcodebuild', ['-version']);
 
-function connectHardwareKeyboard(udid, connected) {
-  const developer = capture('xcode-select', ['-p']);
+export function connectHardwareKeyboard(
+  udid,
+  connected,
+  {
+    run = capture,
+    sleep = (ms) => sleepSync(ms),
+    developer = capture('xcode-select', ['-p']),
+  } = {},
+) {
   return hardwareKeyboardCalls(udid, connected, developer).every((command, i) => {
-    if (i > 0) sleepSync(KEYBOARD_SETTLE_MS);
-    return capture(...command) === 'ok';
+    if (i > 0) sleep(KEYBOARD_SETTLE_MS);
+    return run(...command) === 'ok';
   });
 }
 
