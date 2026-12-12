@@ -12,9 +12,11 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
+use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Http\Exception\ApiException;
 use App\Repository\MembershipRepository;
+use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
@@ -183,16 +185,32 @@ final class CreateOrganisationTest extends ApiTestCase
     }
 
     #[Test]
-    public function nigeriaIsRefusedAndNothingIsCreated(): void
+    public function aCountryNotSoldIsRefusedAndNothingIsCreated(): void
     {
-        $this->signedIn('lagos@example.com');
+        $this->signedIn('havana@example.com');
 
-        $body = $this->create(['name' => 'Ìrè Events', 'countryCode' => ' ng ', 'timezone' => 'Africa/Lagos']);
+        $body = $this->create(['name' => 'Havana Events', 'countryCode' => ' cu ', 'timezone' => 'America/Havana']);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSame(['countryCode'], $this->refusedFields($body));
-        self::assertSame(['Soirely isn’t available in Nigeria.'], $this->refusedMessages($body));
+        self::assertSame(['Soirely isn’t available in this country.'], $this->refusedMessages($body));
         self::assertCount(1, $this->listed(), 'nothing was created');
+    }
+
+    #[Test]
+    public function nigeriaFoundsOnFreeBilledInUsd(): void
+    {
+        $this->signedIn('lagos@example.com');
+
+        $body = $this->create(['name' => 'Ìrè Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+
+        self::assertResponseStatusCodeSame(201);
+        $id = Type\shape(['id' => Type\string()], true)->coerce($body['organisation'])['id'];
+        $subscription = self::service(SubscriptionRepository::class)->findCurrentOf(Uuid::fromString($id));
+        self::assertSame(
+            ['NG', 'USD', Plan::Free],
+            [$subscription->getBillingAccount()->getCountryCode(), $subscription->getBillingAccount()->getCurrency(), $subscription->getPlan()],
+        );
     }
 
     #[Test]

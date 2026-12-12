@@ -62,25 +62,26 @@ describe('the countries (sc-30412)', () => {
 
 describe('the step checks', () => {
   it('checks only the step Continue is on', () => {
-    expect(stepRefused(freshWalk(LISBON), t, 'en')).toEqual({
+    expect(stepRefused(freshWalk(LISBON), t)).toEqual({
       nameRefused: 'Enter the organisation’s name.',
       countryRefused: null,
     });
-    expect(stepRefused({ ...named, country: null }, t, 'en')).toBeNull();
-    expect(stepRefused({ ...named, country: null, step: 2 }, t, 'en')).toEqual({
+    expect(stepRefused({ ...named, country: null }, t)).toBeNull();
+    expect(stepRefused({ ...named, country: null, step: 2 }, t)).toEqual({
       nameRefused: null,
       countryRefused: 'Choose a country.',
     });
-    expect(stepRefused({ ...named, step: 2 }, t, 'en')).toBeNull();
+    expect(stepRefused({ ...named, step: 2 }, t)).toBeNull();
   });
 
-  it('keeps Nigeria on step 2 with its reason, and lets any other country on (sc-150613)', () => {
-    expect(stepRefused({ ...named, country: 'NG', step: 2 }, t, 'en')).toEqual({
+  it('keeps a country not sold on step 2 with its reason, and lets a sold one on (sc-158854)', () => {
+    expect(stepRefused({ ...named, country: 'CU', step: 2 }, t)).toEqual({
       nameRefused: null,
-      countryRefused: 'Soirely isn’t available in Nigeria.',
+      countryRefused: 'Soirely isn’t available in this country.',
     });
-    expect(stepRefused({ ...named, country: 'GB', step: 2 }, t, 'en')).toBeNull();
-    expect(stepRefused({ ...named, country: 'NG', step: 1 }, t, 'en')).toBeNull();
+    expect(stepRefused({ ...named, country: 'NG', step: 2 }, t)).toBeNull();
+    expect(stepRefused({ ...named, country: 'GB', step: 2 }, t)).toBeNull();
+    expect(stepRefused({ ...named, country: 'CU', step: 1 }, t)).toBeNull();
   });
 
   it('shrinks the card’s name from 40 characters', () => {

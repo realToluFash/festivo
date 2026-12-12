@@ -189,15 +189,15 @@ describe('a few details', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Country'));
   });
 
-  it('opens on Nigeria from an English (Nigeria) browser with its line, plain, and saves nothing (sc-150613)', () => {
-    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+  it('opens on Venezuela from an English (Venezuela) browser with its line, plain, and saves nothing (sc-158854)', () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-VE']);
     const sent = answering({});
     at('/complete-profile');
 
     const country = screen.getByLabelText<HTMLSelectElement>('Country');
     const line = document.getElementById('country-error');
-    expect(country.value).toBe('NG');
-    expect(line?.textContent).toBe('✕Soirely isn’t available in Nigeria.');
+    expect(country.value).toBe('VE');
+    expect(line?.textContent).toBe('✕Soirely isn’t available in this country.');
     expect(line?.getAttribute('role')).toBeNull();
     expect(country.getAttribute('aria-describedby')).toBe('country-error');
     expect(country.getAttribute('aria-invalid')).toBe('true');
@@ -212,16 +212,16 @@ describe('a few details', () => {
     expect(sent.filter((request) => request.method !== 'GET')).toEqual([]);
   });
 
-  it('shows the line as an alert on choosing Nigeria, and takes it away on another (sc-150613)', () => {
+  it('shows the line as an alert on choosing a country not sold, and takes it away on Nigeria (sc-158854)', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB']);
     answering({});
     at('/complete-profile');
 
     expect(document.getElementById('country-error')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
-    expect(screen.getByRole('alert').textContent).toBe('✕Soirely isn’t available in Nigeria.');
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'CU' } });
+    expect(screen.getByRole('alert').textContent).toBe('✕Soirely isn’t available in this country.');
 
-    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'GH' } });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
     expect(document.getElementById('country-error')).toBeNull();
   });
 

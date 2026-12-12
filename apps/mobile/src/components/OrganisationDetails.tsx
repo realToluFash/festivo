@@ -2,7 +2,7 @@ import {
   ORGANISATION_FIELDS,
   type OrganisationDetails,
   type OrganisationField,
-  isNotReleased,
+  isNotSold,
   organisationChanges,
   organisationProblem,
 } from '@soirely/domain';
@@ -453,7 +453,7 @@ export function DetailsScreen({
     const { label, testID } = pickers[field];
     const chosen = choiceName(choices, field, picked[field], t('orgGeneral.currencyPlaceholder'));
     const error = errors[field];
-    const notAvailable = field === 'countryCode' && error != null && isNotReleased(picked[field]);
+    const notAvailable = field === 'countryCode' && error != null && isNotSold(picked[field]);
 
     return (
       <View>

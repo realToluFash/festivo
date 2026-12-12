@@ -121,7 +121,7 @@ function Panel<Made>({
   }
 
   function goOn(): void {
-    const refused = stepRefused(walk, t, language);
+    const refused = stepRefused(walk, t);
     if (refused != null) {
       setWalk((now) => ({ ...now, ...refused }));
       land(walk.step === 1 ? 'field' : 'search');
@@ -293,7 +293,7 @@ function Panel<Made>({
 
   const refusalId = `${id}-refusal`;
   // Under Search countries, so the search and the line stay in view however far the list scrolls.
-  const unavailable = walk.step === 2 ? notAvailableLine(walk.country, language, t) : null;
+  const unavailable = walk.step === 2 ? notAvailableLine(walk.country, t) : null;
   const notAvailable = unavailable == null ? null : (walk.countryRefused ?? unavailable);
   const limited = newOrganisationLimit(walk.lifts, locale, t).body;
   const termsShown = walk.step === 3 && (walk.termsNamed ?? terms) != null;
