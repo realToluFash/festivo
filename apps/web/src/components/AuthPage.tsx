@@ -57,10 +57,18 @@ export function AuthPage({
 
       <footer className="auth-footer">
         <span>{t('auth.copyright', { year: new Date().getFullYear() })}</span>
-        <LanguageMenu
-          current={currentLocale()}
-          onChoose={(code) => void chooseLanguage(code, signedIn)}
-        />
+        <div className="auth-footer-links">
+          <Link className="link-button auth-footer-link" to="/terms">
+            {t('legal.terms')}
+          </Link>
+          <Link className="link-button auth-footer-link" to="/privacy">
+            {t('legal.privacy')}
+          </Link>
+          <LanguageMenu
+            current={currentLocale()}
+            onChoose={(code) => void chooseLanguage(code, signedIn)}
+          />
+        </div>
       </footer>
 
       <DemoLink />

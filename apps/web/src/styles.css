@@ -994,6 +994,44 @@ span {
   color: var(--colorInkSecondary);
 }
 
+.auth-footer-links {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXl);
+}
+
+.link-button.auth-footer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space3xl);
+  font: var(--typeSmall);
+  color: var(--colorInkSecondary);
+}
+
+/* The copyright on its own line, then Terms, Privacy and the language, each 44 high for a thumb (sc-150305). */
+@media (width <= 40rem) {
+  .auth-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spaceXxs);
+    padding: var(--spaceLg) var(--spaceXl) var(--spaceXl);
+  }
+
+  .auth-footer-links {
+    flex-wrap: wrap;
+    column-gap: var(--spaceXl);
+  }
+
+  .link-button.auth-footer-link,
+  .auth-footer .language-menu-button {
+    min-height: var(--sizeHit);
+  }
+
+  .auth-footer .language-menu {
+    margin-left: auto;
+  }
+}
+
 .back-control {
   display: inline-flex;
   align-items: center;
