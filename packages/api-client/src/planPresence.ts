@@ -196,7 +196,7 @@ function without(
   return { ...next, tabs, quiet, chosen, spoken, arrived: arrive(next, tab.userId) };
 }
 
-function codePoints(one: string, other: string): number {
+function compareIds(one: string, other: string): number {
   return one < other ? -1 : one > other ? 1 : 0;
 }
 
@@ -260,7 +260,7 @@ export function ringsOf(
     (one, other) =>
       (one.at === other.at ? 0 : one.at < other.at ? -1 : 1) ||
       byName.compare(one.colleague.name, other.colleague.name) ||
-      codePoints(one.colleague.userId, other.colleague.userId),
+      compareIds(one.colleague.userId, other.colleague.userId),
   );
 
   for (const { colleague, chosen } of ringed)

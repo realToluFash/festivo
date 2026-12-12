@@ -86,6 +86,7 @@ vi.mock('react-native', () => ({
 }));
 const t = (key: string, words?: { name?: string }) => `${key} ${words?.name ?? ''}`.trim();
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'en' } }) }));
+vi.mock('../../i18n/index.ts', () => ({ useShownLanguage: () => 'en' }));
 vi.mock('../../signedIn.ts', () => ({ useSignedIn: () => ({ account: { id: 'u_me' } }) }));
 vi.mock('../../config.ts', () => ({ config: { mercureUrl: 'https://hub.test/mercure' } }));
 vi.mock('../ReadOut.tsx', () => ({
