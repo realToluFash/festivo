@@ -174,6 +174,7 @@ const WRITES = new Set<Action['type']>([
   'startPlan',
   'apply',
   'choose',
+  'startPlacing',
 ]);
 
 /** Offline, the plan itself never changes: a seat, a table or an Undo a drop interrupts saves nothing (lead, PR #6271). */
@@ -798,7 +799,7 @@ function applyRoom(m: Seating): Seating {
   return saving({ ...m, room, roomDraft: { ...d, error: null }, outside: [], wallAt: null });
 }
 
-/** The connection drops: whatever is open stays open, with what was typed in it, and nothing is sent (ux, 12 Dec 2026, #154413); placing stops, its bar gone under the offline one. */
+/** The connection drops: whatever is open stays open, with what was typed in it, and nothing is sent (ux, 12 Dec 2026, #154413); placing stops, its bar gone under the offline one, and Add table's menu closes with its button off. */
 function wentOff(m: Seating): Seating {
   return {
     ...m,
@@ -806,6 +807,7 @@ function wentOff(m: Seating): Seating {
     goingOff: false,
     people: [],
     placing: null,
+    pop: m.pop?.kind === 'addMenu' ? null : m.pop,
     bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
   };
 }

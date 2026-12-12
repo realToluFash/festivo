@@ -163,6 +163,7 @@ function ShortSheet({ m, go }: { m: Seating; go: Go }) {
       </Text>
       <Pill
         label={say.seatJust(partyWho(party))}
+        kind={m.offline ? 'off' : 'primary'}
         onPress={() => go({ type: 'seatJust' })}
         testID="seating.short.just"
       />

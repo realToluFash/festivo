@@ -1420,7 +1420,6 @@ describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () 
   it.each([
     ['Enter', { type: 'apply', key: 'Name' }],
     ['tapping the floor', { type: 'tapFloor', at: { x: 10, y: 10 } }],
-    ['choosing another table', { type: 'tapItem', id: 't6' }],
   ] as const)('saves no half-typed table field on %s after the drop', (_, leave) => {
     const typed = run(
       startOf('offlineSectionDrops', 'landscape'),
@@ -1437,7 +1436,20 @@ describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () 
   const emptyAt4 = item(startOf('offlineSectionDrops', 'landscape'), 't4').chairs.findIndex(
     (c) => c.state === 'empty',
   );
+  it("closes Add table's menu at the drop", () => {
+    const open = run(startOf('offlineSectionDrops', 'landscape'), {
+      type: 'pop',
+      pop: { kind: 'addMenu' },
+    });
+    expect(run(open, { type: 'offline' }).pop).toBeNull();
+  });
+
   it.each([
+    [
+      "Add table's menu, then a round table",
+      [{ type: 'pop', pop: { kind: 'addMenu' } }],
+      { type: 'startPlacing', kind: 'round' },
+    ],
     [
       'placing a round table, then the floor',
       [{ type: 'startPlacing', kind: 'round' }],

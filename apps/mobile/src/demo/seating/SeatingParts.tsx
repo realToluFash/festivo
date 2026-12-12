@@ -533,7 +533,13 @@ export function SelectBox({
         accessibilityState={{ disabled: off }}
         testID={testID}
       >
-        <Text size={15} weight="medium" numberOfLines={1} accessible={false} style={styles.grow}>
+        <Text
+          size={15}
+          weight="medium"
+          numberOfLines={1}
+          accessible={false}
+          style={[styles.grow, off && styles.offInk]}
+        >
           {value}
         </Text>
         {!off && <SeatIcon name="chevdown" size={16} ink={tokens.colorInkSecondary} weight={2.3} />}

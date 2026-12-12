@@ -286,6 +286,7 @@ function Pop({ m, go, out, onFoot }: { m: Seating; go: Go; out: boolean; onFoot:
         />
         <Pill
           label={short ? say.seatJust(lead) : say.swapWith(who ?? '')}
+          kind={m.offline ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           onPress={() =>

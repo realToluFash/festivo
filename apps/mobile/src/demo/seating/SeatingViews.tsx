@@ -680,6 +680,7 @@ function ShortChoice({
         />
         <Pill
           label={say.seatJust(lead)}
+          kind={m.offline ? 'off' : 'primary'}
           full={false}
           height={tokens.sizeHit}
           onPress={() => go({ type: 'seatJust' })}
