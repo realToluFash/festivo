@@ -24,10 +24,17 @@ final readonly class ExpiredTermsAcceptanceRemover implements PurgedRowRemoverIn
 
     public function remove(): void
     {
+        $now = $this->clock->now();
+
+        // Both, or 29 February removes a record a day early: PHP counts back from it to 1 March, PostgreSQL forward from it to 28 February.
         $this->connection->executeStatement(
-            'DELETE FROM terms_acceptances WHERE purged_at <= :cutoff',
-            ['cutoff' => $this->clock->now()->sub(new DateInterval(self::PERIOD))],
-            ['cutoff' => Types::DATETIME_IMMUTABLE],
+            <<<'SQL'
+                DELETE FROM terms_acceptances
+                WHERE  purged_at <= :cutoff
+                  AND  purged_at + CAST(:period AS INTERVAL) <= :now
+                SQL,
+            ['cutoff' => $now->sub(new DateInterval(self::PERIOD)), 'period' => self::PERIOD, 'now' => $now],
+            ['cutoff' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE],
         );
     }
 }

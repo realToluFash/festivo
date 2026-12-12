@@ -19,6 +19,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Json;
 use Psl\Type;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -154,6 +155,22 @@ final class TermsAcceptanceRecordTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['2030-03-01 03:30:00', '2036-02-29 03:30:00', '2036-03-01 03:30:00'], 'a run on 29 February')]
+    #[TestWith(['2028-02-29 03:30:00', '2034-02-28 03:30:00', '2034-03-01 03:30:00'], 'a purge on 29 February')]
+    public function aLeapDayNeverRemovesItEarly(string $purgedAt, string $dayBefore, string $due): void
+    {
+        $this->purge($purgedAt);
+
+        self::mockTime(new DateTimeImmutable($dayBefore));
+        self::service(Pruner::class)->prune();
+        self::assertNotNull($this->record());
+
+        self::mockTime(new DateTimeImmutable($due));
+        self::service(Pruner::class)->prune();
+        self::assertNull($this->record());
+    }
+
+    #[Test]
     public function anOrganisationStillInUseKeepsItPastSixYears(): void
     {
         self::mockTime(new DateTimeImmutable('2040-01-01 03:30:00'));
@@ -179,10 +196,10 @@ final class TermsAcceptanceRecordTest extends ApiTestCase
         ];
     }
 
-    private function purge(): void
+    private function purge(string $at = self::PURGED_AT): void
     {
         $this->deleteOrganisation($this->organisation);
-        self::mockTime(new DateTimeImmutable(self::PURGED_AT));
+        self::mockTime(new DateTimeImmutable($at));
         self::assertSame(1, self::service(Pruner::class)->prune());
     }
 
