@@ -927,7 +927,7 @@ function initialsOf(name: string): string {
     .join('');
 }
 
-/** Without a seat (sc-4016): its switch while anyone undecided is without a seat (sc-5033, 12 Dec), its count, a search by name, a chip per group, each party with its group or reply; a pick lights it. With nobody coming left, the empty line shows only while the switch is off, as the web's demo does. */
+/** Without a seat (sc-4016): its switch while anyone undecided is without a seat (sc-5033, 12 Dec), its count, a search by name, a chip per group, each party with its group or reply; a pick lights it. With nobody coming left, the empty line shows only while the switch is off, as the web's demo does, and the phone's head does not fold, since there is nothing to fold to. */
 export function Tray({
   m,
   go,
@@ -974,14 +974,17 @@ export function Tray({
   return (
     <View style={styles.trayGap}>
       {notYet}
-      {phone ? (
+      {phone && m.tray.length > 0 ? (
         <FoldHead
           title={say.tab(W.withoutSeat, count)}
           label={`${W.withoutSeat}, ${count}`}
           onPress={() => go({ type: 'trayOpen' })}
         />
       ) : (
-        <Head title={W.withoutSeat} right={<Count n={count} />} />
+        <Head
+          title={phone ? say.tab(W.withoutSeat, count) : W.withoutSeat}
+          right={phone ? undefined : <Count n={count} />}
+        />
       )}
       {moreNotYet}
       <Field label={W.searchByName}>

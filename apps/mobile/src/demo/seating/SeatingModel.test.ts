@@ -845,6 +845,34 @@ describe('seating a party', () => {
     expect(run(hugo, { type: 'undo' }).notYet.map((p) => p.id)).toEqual(['hugo', 'nadia']);
   });
 
+  it('a seated undecided guest counts as neither seated nor coming, and No seat lists them as undecided (sc-4016)', () => {
+    const seatHugo = (m: Seating) => {
+      const picked = run(m, { type: 'notYet' }, { type: 'pick', id: 'hugo' });
+      const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+      if (table == null) throw new Error('no free seat');
+      return run(picked, { type: 'seatAt', id: table.id });
+    };
+    const seated = startOf('everyoneSeated', 'phone');
+    const hugo = seatHugo(seated);
+    expect(seatedCount(hugo.items)).toBe(seatedCount(seated.items));
+    expect(summaryLine(hugo, COMING)).toBe('13 tables · 96 of 96 seated · 23 seats free');
+
+    const none = seatHugo(startOf('nobodyComing', 'landscape'));
+    expect(nobodyComing(run(none, { type: 'notYet' }))).toBe(true);
+    expect(summaryLine(none, 0)).toBe(
+      say.summary(tableCount(none.items), 0, 0, freeCount(none.items)),
+    );
+
+    const at = seatOf(hugo, 'Hugo Lambert');
+    if (at == null) throw new Error('Hugo has no seat');
+    const back = run(hugo, { type: 'unseat', id: at.item, chair: at.chair });
+    expect(back.tray).toEqual([]);
+    expect(back.notYet.map((p) => [p.lead, p.reply])).toEqual([
+      ['Nadia Rahman', 'No reply'],
+      ['Hugo Lambert', 'Not sure yet'],
+    ]);
+  });
+
   it('Also show off lets go of an undecided pick, and hides them from a pick', () => {
     const picked = run(pad, { type: 'notYet' }, { type: 'pick', id: 'nadia' });
     expect(picked.picked).toBe('nadia');

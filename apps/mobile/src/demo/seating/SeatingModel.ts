@@ -465,8 +465,11 @@ export function partyOf(m: Seating, id: string | null): Party | null {
   const inTray = unseated(m).find((p) => p.id === id);
   const seat = seatOfPick(id);
   if (inTray != null || seat == null || id == null) return inTray ?? null;
-  const who = itemOf(m, seat.item)?.chairs[seat.chair]?.who;
-  return who == null ? null : { id, lead: who, plus: 0, group: '', reply: null, companions: [] };
+  const chair = itemOf(m, seat.item)?.chairs[seat.chair];
+  const who = chair?.who;
+  return who == null
+    ? null
+    : { id, lead: who, plus: 0, group: '', reply: chair?.reply ?? null, companions: [] };
 }
 
 export const isTable = (it: Item): boolean => it.kind !== 'row' && it.kind !== 'single';
@@ -536,13 +539,21 @@ export function roomLine(m: Seating): string {
   return say.roomLine(m.room.name, `${length(m, m.room.w)} × ${length(m, m.room.l)}`);
 }
 
+/** Coming guests only: a seated guest who is Not sure yet or has not replied counts in neither number (sc-4016). */
 export const seatedCount = (items: readonly Item[]): number =>
-  items.reduce((n, it) => n + it.chairs.filter((c) => c.state === 'taken').length, 0);
+  items.reduce(
+    (n, it) => n + it.chairs.filter((c) => c.state === 'taken' && c.reply == null).length,
+    0,
+  );
 /** Delete the plan's seated guests: a held chair is a person with a place too (pm and ux, 8 Nov 2026). */
 export const placedCount = (items: readonly Item[]): number =>
   items.reduce((n, it) => n + filled(it), 0);
+/** Nobody coming is waiting or placed: a seated undecided guest does not count (sc-5033). */
 export const nobodyComing = (m: Seating): boolean =>
-  m.tray.length === 0 && placedCount(m.items) === 0;
+  m.tray.length === 0 &&
+  m.items.every((it) =>
+    it.chairs.every((c) => c.state !== 'held' && (c.state !== 'taken' || c.reply != null)),
+  );
 export const freeCount = (items: readonly Item[]): number =>
   items.reduce((n, it) => n + free(it), 0);
 export const tableCount = (items: readonly Item[]): number => items.filter(isTable).length;

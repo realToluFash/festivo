@@ -263,8 +263,20 @@ function choose(m0: Seating, id: string, tab: Tab = 'Arrange'): Seating {
   };
 }
 
-function personBack(who: string, id: string): Party {
-  return { id, lead: who, plus: 0, group: '', reply: null, companions: [] };
+function personBack(who: string, id: string, reply: Party['reply'] = null): Party {
+  return { id, lead: who, plus: 0, group: '', reply, companions: [] };
+}
+
+/** Those who leave their chairs go back where their reply lists them: Coming to the tray, the undecided to Also show's list. */
+function waiting(m: Seating, back: readonly Party[]): Pick<Seating, 'tray' | 'notYet'> {
+  return {
+    tray: [...m.tray, ...back.filter((p) => p.reply == null)],
+    notYet: [...m.notYet, ...back.filter((p) => p.reply != null)],
+  };
+}
+
+function sitting(who: string | null, reply: Party['reply']): Chair {
+  return reply == null ? { state: 'taken', who } : { state: 'taken', who, reply };
 }
 
 function namesOf(party: Party): string[] {
@@ -298,7 +310,7 @@ function placeParty(m: Seating, party: Party, id: string, chairs: number[]): Sea
       ...it,
       chairs: it.chairs.map((c, i) => {
         const k = chairs.indexOf(i);
-        return k < 0 ? c : { state: 'taken', who: seatedNames[k] ?? null };
+        return k < 0 ? c : sitting(seatedNames[k] ?? null, party.reply);
       }),
     })).items,
     tray,
@@ -382,8 +394,10 @@ function seatJust(m: Seating, id: string): Seating {
 function swapDo(m: Seating, id: string, chair: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
-  const who = it?.chairs[chair]?.who;
-  if (party == null || it == null || who == null || isPickedChair(m, id, chair)) return m;
+  const there = it?.chairs[chair];
+  const who = there?.who;
+  if (party == null || it == null || there == null || who == null || isPickedChair(m, id, chair))
+    return m;
   const cleared = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
     ...one,
     chairs: one.chairs.map((c, i) => (i === chair ? { state: 'empty', who: null } : c)),
@@ -391,8 +405,8 @@ function swapDo(m: Seating, id: string, chair: number): Seating {
   const [backId, counted] = serial(cleared, 'back');
   const swapped =
     seatOfPick(m.picked) == null
-      ? { ...counted, tray: [...counted.tray, personBack(who, backId)] }
-      : vacate(counted, { state: 'taken', who });
+      ? { ...counted, ...waiting(counted, [personBack(who, backId, there.reply ?? null)]) }
+      : vacate(counted, sitting(who, there.reply ?? null));
   const placed = placeParty(swapped, party, id, [chair]);
   return { ...placed, lit: [id], pop: null, ask: null, bar: seatedBar(party, it.name, 1, false) };
 }
@@ -400,10 +414,10 @@ function swapDo(m: Seating, id: string, chair: number): Seating {
 function unseatChairs(m: Seating, id: string, which: (c: Chair, i: number) => boolean): Seating {
   const it = itemOf(m, id);
   if (it == null) return m;
-  const going = it.chairs.flatMap((c, i) =>
-    which(c, i) && c.state === 'taken' ? [c.who ?? W.taken] : [],
+  const going = it.chairs.filter((c, i) => which(c, i) && c.state === 'taken');
+  const back = going.map((c, k) =>
+    personBack(c.who ?? W.taken, `back-${m.serial + k}`, c.reply ?? null),
   );
-  const back = going.map((who, k) => personBack(who, `back-${m.serial + k}`));
   return {
     ...patch({ ...m, serial: m.serial + going.length }, id, (one) => ({
       ...one,
@@ -411,15 +425,16 @@ function unseatChairs(m: Seating, id: string, which: (c: Chair, i: number) => bo
         which(c, i) && c.state === 'taken' ? { state: 'empty', who: null } : c,
       ),
     })),
-    tray: [...m.tray, ...back],
+    ...waiting(m, back),
   };
 }
 
 function moveTo(m: Seating, id: string, chair: number, to: string): Seating {
   const it = itemOf(m, id);
   const dest = itemOf(m, to);
-  const who = it?.chairs[chair]?.who;
-  if (it == null || dest == null || who == null || free(dest) <= 0) return m;
+  const was = it?.chairs[chair];
+  const who = was?.who;
+  if (it == null || dest == null || was == null || who == null || free(dest) <= 0) return m;
   const target = firstEmpty(dest, 1)[0] ?? 0;
   const out = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
     ...one,
@@ -428,7 +443,7 @@ function moveTo(m: Seating, id: string, chair: number, to: string): Seating {
   return {
     ...patch(out, to, (one) => ({
       ...one,
-      chairs: one.chairs.map((c, i) => (i === target ? { state: 'taken', who } : c)),
+      chairs: one.chairs.map((c, i) => (i === target ? sitting(who, was.reply ?? null) : c)),
     })),
     sheet: null,
     chair: null,
@@ -834,16 +849,16 @@ function confirm(m: Seating): Seating {
   const ask = m.ask;
   if (ask == null) return m;
   if (ask.kind === 'deletePlan') {
-    const going = m.items.flatMap((it) =>
-      it.chairs.flatMap((c) => (c.state === 'taken' ? [c.who ?? W.taken] : [])),
+    const going = m.items.flatMap((it) => it.chairs.filter((c) => c.state === 'taken'));
+    const back = going.map((c, k) =>
+      personBack(c.who ?? W.taken, `back-${m.serial + k}`, c.reply ?? null),
     );
-    const back = going.map((who, k) => personBack(who, `back-${m.serial + k}`));
     return {
       ...letGo({ ...m, serial: m.serial + going.length }),
       ask: null,
       load: 'noPlan',
       items: [],
-      tray: [...m.tray, ...back],
+      ...waiting(m, back),
       bar: null,
     };
   }
