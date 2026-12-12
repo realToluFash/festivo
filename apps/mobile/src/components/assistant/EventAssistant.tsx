@@ -41,6 +41,7 @@ import {
 import type { EventPlace } from '../../kit/eventNav.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
+import type { QuestionsOnlyState } from './QuestionsOnly.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 
 export interface AssistantTalk {
@@ -64,6 +65,7 @@ export interface AssistantTalk {
 export interface EventAssistantShared {
   eventId: string;
   eventName: string;
+  organisationId: string | null;
   area: EventPlace;
   /** The areas this person's navigation shows: only these take an area link. */
   shown: readonly EventPlace[];
@@ -75,6 +77,9 @@ export interface EventAssistantShared {
   setOpen: (open: boolean) => void;
   off: boolean;
   unavailable: boolean;
+  /** Set by an area's flow when drafting is refused for want of credits (sc-3989); no area drafts yet. */
+  questionsOnly: QuestionsOnlyState | null;
+  setQuestionsOnly: (only: QuestionsOnlyState | null) => void;
   talk: AssistantTalk;
 }
 
@@ -141,6 +146,7 @@ export function EventAssistant({
   const [open, setOpen] = useState(false);
   const [off, setOff] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [questionsOnly, setQuestionsOnly] = useState<QuestionsOnlyState | null>(null);
   const opener = useRef<ViewInstance>(null);
   const [conversation, setConversation] = useState<Conversation>(freshConversation);
   const [loaded, setLoaded] = useState(false);
@@ -325,6 +331,7 @@ export function EventAssistant({
   const shared: EventAssistantShared = {
     eventId,
     eventName,
+    organisationId,
     area,
     shown,
     scope,
@@ -334,6 +341,8 @@ export function EventAssistant({
     setOpen,
     off,
     unavailable,
+    questionsOnly,
+    setQuestionsOnly,
     talk,
   };
 

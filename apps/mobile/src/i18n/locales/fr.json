@@ -7195,6 +7195,7 @@
     "unavailable": "L’assistant n’est pas disponible pour le moment.",
     "offline": "Vous êtes hors ligne. Votre question a été conservée.",
     "full": "Cette conversation est pleine. Recommencez pour poser d’autres questions.",
-    "startAgain": "Recommencer"
+    "startAgain": "Recommencer",
+    "draftingOff": "Drafting is off until {{date}}, or sooner if credits are added."
   }
 }

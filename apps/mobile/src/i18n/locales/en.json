@@ -6793,6 +6793,7 @@
     "unavailable": "The assistant is not available right now.",
     "offline": "You are offline. Your question has been kept.",
     "full": "This conversation is full. Start again to ask more.",
-    "startAgain": "Start again"
+    "startAgain": "Start again",
+    "draftingOff": "Drafting is off until {{date}}, or sooner if credits are added."
   }
 }

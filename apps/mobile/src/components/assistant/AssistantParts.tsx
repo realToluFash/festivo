@@ -41,6 +41,7 @@ import {
   useAssistantOpener,
   useEventAssistant,
 } from './EventAssistant.tsx';
+import { QuestionsOnly } from './QuestionsOnly.tsx';
 
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
@@ -309,9 +310,16 @@ export function AssistantBody({
             {t('assistant.aiLine')}
           </Text>
         </View>
-        <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
-          {t('assistant.explainsOnly')}
-        </Text>
+        {assistant.questionsOnly == null ? (
+          <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
+            {t('assistant.explainsOnly')}
+          </Text>
+        ) : (
+          <QuestionsOnly
+            only={assistant.questionsOnly}
+            event={{ id: assistant.eventId, organisationId: assistant.organisationId }}
+          />
+        )}
         {turns.map((turn, at) => (
           <TurnView key={at} turn={turn} assistant={assistant} />
         ))}
