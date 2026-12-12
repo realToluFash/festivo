@@ -71,6 +71,63 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
     ]);
   });
 
+  it('leaves the country alone on a second Enter once the list has closed', async () => {
+    await billing('?state=rates');
+    const picker = within(view()).getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+
+    fireEvent.change(picker, { target: { value: 'united k' } });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+    expect(picker.value).toBe('United Kingdom');
+    expect(picker.getAttribute('aria-activedescendant')).toBeNull();
+    expect(rows()[0]).toBe('SMS, United Kingdom, per part9 credits');
+  });
+
+  it('keeps the country when Escape closes the list, and Enter then picks nothing', async () => {
+    await billing('?state=rates');
+    const picker = within(view()).getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+
+    fireEvent.click(picker);
+    fireEvent.keyDown(picker, { key: 'ArrowDown' });
+    fireEvent.keyDown(picker, { key: 'ArrowDown' });
+    fireEvent.keyDown(picker, { key: 'Escape' });
+    expect(picker.getAttribute('aria-expanded')).toBe('false');
+    expect(picker.getAttribute('aria-activedescendant')).toBeNull();
+    fireEvent.keyDown(picker, { key: 'Enter' });
+    expect(picker.value).toBe('Nigeria');
+    expect(view()).toBeDefined();
+  });
+
+  it('scrolls the active country into view as the arrows move', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    try {
+      await billing('?state=rates');
+      const picker = within(view()).getByRole('combobox', { name: 'Country' });
+
+      fireEvent.click(picker);
+      for (let i = 0; i < 8; i += 1) fireEvent.keyDown(picker, { key: 'ArrowDown' });
+      const active = within(view()).getByRole('option', { selected: true });
+      expect(picker.getAttribute('aria-activedescendant')).toBe(active.id);
+      expect(scrolled.mock.contexts.at(-1)).toBe(active);
+      expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' });
+    } finally {
+      scrolled.mockRestore();
+    }
+  });
+
+  it('opens rates-search on "aus" with Australia active, and Enter chooses it', async () => {
+    await billing('?state=rates-search');
+    const picker = within(view()).getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    const options = within(view()).getAllByRole('option');
+
+    expect(picker.value).toBe('aus');
+    expect(options.map((option) => option.textContent)).toEqual(['Australia', 'Austria']);
+    expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+    fireEvent.keyDown(picker, { key: 'Enter' });
+    expect(picker.value).toBe('Australia');
+    expect(rows()[1]).toBe('WhatsApp, Australia, per message2 credits');
+  });
+
   it('says it did not load in an alert, and Try again loads it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

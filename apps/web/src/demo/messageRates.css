@@ -3,13 +3,22 @@
   --deskDialog: 600px;
 }
 
+/* At 320 it takes the whole window, its body scrolling under the bar; dvh keeps a phone browser's bar off the foot. */
 @media (width <= 40rem) {
   .desk-dialog:has(.mr) {
     inset: 0;
     width: 100vw;
     max-width: 100vw;
-    max-height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: none;
     border-radius: 0;
+  }
+
+  .desk-dialog:has(.mr) .desk-dialog-body {
+    padding-right: var(--spaceXl);
+    padding-left: var(--spaceXl);
   }
 }
 
@@ -20,123 +29,13 @@
   min-width: 0;
 }
 
-.mr-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXs);
+/* The demo's country picker (CountryPicker), as wide as the dialog, its list 280 high. */
+.mr-field.pr-country {
+  max-width: none;
 }
 
-.mr-label {
-  color: var(--colorInk);
-  font: var(--typeSmallStrong);
-}
-
-.mr-combo {
-  position: relative;
-}
-
-.mr-combo-input {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--sizeHit);
-  padding: 0 var(--space5xl) 0 var(--spaceLg);
-  border: var(--borderField);
-  border-radius: var(--radiusField);
-  background: var(--colorCard);
-  color: var(--colorInk);
-  font: var(--typeBody);
-  font-size: 15px;
-}
-
-.mr-combo-input:focus-visible {
-  outline: 2px solid var(--colorAccent);
-  outline-offset: 2px;
-}
-
-.mr-combo-chev {
-  position: absolute;
-  top: 50%;
-  right: var(--spaceLg);
-  color: var(--colorInkSecondary);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
-.mr-combo-list {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + var(--spaceXs));
-  right: 0;
-  left: 0;
-  box-sizing: border-box;
+.mr-field .pr-combo-list {
   max-height: 280px;
-  margin: 0;
-  padding: var(--spaceXs);
-  overflow-y: auto;
-  border: var(--borderCard);
-  border-radius: var(--radiusRow);
-  background: var(--colorCard);
-  box-shadow: var(--shadowPopover);
-  list-style: none;
-  animation: mr-drop var(--motionBase) var(--motionEase) both;
-}
-
-@keyframes mr-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes mr-fade {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mr-combo-list {
-    animation-name: mr-fade;
-  }
-}
-
-.mr-combo-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spaceSm);
-  min-height: var(--sizeHit);
-  padding: var(--spaceXs) var(--spaceMd);
-  border-radius: var(--radiusSmall);
-  color: var(--colorInk);
-  font: var(--typeBody);
-  font-size: 15px;
-  cursor: pointer;
-}
-
-.mr-combo-option:hover,
-.mr-combo-option.is-active {
-  background: var(--colorNeutralFill);
-}
-
-.mr-combo-tick {
-  flex: none;
-  color: var(--colorAccent);
-}
-
-.mr-combo-none {
-  padding: var(--spaceMd);
-  color: var(--colorInkSecondary);
-  font: var(--typeBody);
 }
 
 .mr-loading {

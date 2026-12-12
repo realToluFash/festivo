@@ -205,6 +205,19 @@ describe('Message rates: the Credits card’s line', () => {
 
     expect(whatsAppRiseDay({ ...TODAY, versions: [IN_FORCE, pending] })).toBeNull();
   });
+
+  it('gives a first card a line in the view and none on the Credits card (#153696)', () => {
+    const first: World = { ...TODAY, cards: [RISE_CARD] };
+
+    expect(figures(first, 'AU')).toEqual([
+      ['sms', null],
+      ['utility', null],
+      ['marketing', null],
+    ]);
+    expect(lines(first, 'AU', 'utility')).toEqual([['2026-12-13', 2]]);
+    expect(lines(first, 'AU', 'marketing')).toEqual([['2026-12-13', 16]]);
+    expect(whatsAppRiseDay(first)).toBeNull();
+  });
 });
 
 describe('Message rates: the picker and the words', () => {

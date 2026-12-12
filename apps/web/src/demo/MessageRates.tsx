@@ -1,8 +1,8 @@
-import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
-import { useComboboxKeys } from '../comboboxKeys.ts';
 import { Dialog, TextAction } from '../components/SettingsParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { CountryPicker } from './CountryPicker.tsx';
 import type { Lang } from './credits.ts';
 import {
   type Load,
@@ -15,7 +15,7 @@ import {
   ruleFigures,
 } from './messageRates.ts';
 import { A_WORDS } from './planBillingA.ts';
-import { PRICING_WORDS, countryName, countryOptions } from './pricing.ts';
+import { countryName } from './pricing.ts';
 import '../routes/app/settings/planAndBilling.css';
 import './messageRates.css';
 
@@ -71,8 +71,10 @@ export function MessageRates({
         <CountryPicker
           ref={picker}
           lang={lang}
+          label={w.country}
           country={country}
-          typed={start.typed}
+          startTyped={start.typed}
+          className="mr-field"
           onChoose={setCountry}
         />
         {load === 'loading' && (
@@ -220,123 +222,6 @@ function RulePara({
           <span className="mr-hidden">{w.newTab}</span>
         </a>
       </p>
-    </div>
-  );
-}
-
-/** Pricing's country combobox (sc-127912), on Plan and billing: type to narrow, arrows to move, Enter or a click to choose. */
-function CountryPicker({
-  ref,
-  lang,
-  country,
-  typed: startTyped,
-  onChoose,
-}: {
-  ref: RefObject<HTMLInputElement | null>;
-  lang: Lang;
-  country: string;
-  typed: string | null;
-  onChoose: (country: string) => void;
-}) {
-  const w = RATES_WORDS[lang];
-  const id = useId();
-  const [open, setOpen] = useState(startTyped != null);
-  const [typed, setTyped] = useState<string | null>(startTyped);
-  const options = useMemo(() => countryOptions(lang, typed ?? ''), [lang, typed]);
-  const shown = typed ?? countryName(country, lang);
-
-  function close() {
-    setOpen(false);
-    setTyped(null);
-  }
-
-  function choose(code: string) {
-    onChoose(code);
-    close();
-    ref.current?.focus();
-  }
-
-  const keys = useComboboxKeys({
-    count: options.length,
-    onPick: (index) => {
-      const picked = options[index];
-      if (picked != null) choose(picked.code);
-    },
-    onEscape: close,
-  });
-
-  return (
-    <div className="mr-field">
-      <label className="mr-label" htmlFor={`${id}-input`}>
-        {w.country}
-      </label>
-      <div className="mr-combo">
-        <input
-          ref={ref}
-          id={`${id}-input`}
-          className="mr-combo-input"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-          aria-autocomplete="list"
-          aria-activedescendant={keys.active >= 0 ? `${id}-${keys.active}` : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          value={shown}
-          onClick={() => setOpen(true)}
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => {
-            setTyped(event.target.value);
-            setOpen(true);
-            keys.setActive(0);
-          }}
-          onKeyDown={(event) => {
-            if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-              setOpen(true);
-              return;
-            }
-            if (open && event.key === 'Escape') event.stopPropagation();
-            keys.onKeyDown(event);
-          }}
-          onBlur={(event) => {
-            if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) close();
-          }}
-        />
-        <Glyph name="chevdown" size={18} weight={2.3} className="mr-combo-chev" />
-        {open && (
-          <ul
-            id={`${id}-list`}
-            className="mr-combo-list"
-            role="listbox"
-            aria-label={PRICING_WORDS[lang].countries}
-          >
-            {options.length === 0 && (
-              <li className="mr-combo-none" role="presentation">
-                {PRICING_WORDS[lang].noCountry(typed ?? '')}
-              </li>
-            )}
-            {options.map((option, index) => (
-              <li
-                key={option.code}
-                id={`${id}-${index}`}
-                role="option"
-                aria-selected={index === keys.active}
-                className={index === keys.active ? 'mr-combo-option is-active' : 'mr-combo-option'}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => choose(option.code)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') choose(option.code);
-                }}
-              >
-                <span>{option.name}</span>
-                {option.code === country && (
-                  <Glyph name="tick" size={18} weight={2.6} className="mr-combo-tick" />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </div>
   );
 }
