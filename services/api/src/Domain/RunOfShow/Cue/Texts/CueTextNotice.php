@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\RunOfShow\Cue\Texts;
 
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\SpeaksForOrganisationInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -38,7 +39,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the name, the place and the host; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
  */
-final readonly class CueTextNotice implements NotificationTypeInterface
+final readonly class CueTextNotice implements NotificationTypeInterface, SpeaksForOrganisationInterface
 {
     public const string NAME = 'run_of_show.cue_soon';
 
@@ -96,6 +97,11 @@ final readonly class CueTextNotice implements NotificationTypeInterface
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
         return null;
+    }
+
+    public function speaksForOrganisation(): bool
+    {
+        return true;
     }
 
     public function carriesCode(): bool

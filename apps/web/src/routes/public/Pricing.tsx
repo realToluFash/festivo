@@ -84,6 +84,7 @@ export function Pricing() {
         <CountryField
           country={country}
           onChoose={(chosen) => {
+            if (chosen === country) return;
             setCountry(chosen);
             setLoad({ kind: 'loading' });
           }}

@@ -4461,6 +4461,12 @@ async function api(path, { method = 'POST', body, token } = {}) {
   return answer;
 }
 
+// Founding accepts the Terms in force, so a request sends the date the app would (sc-150522).
+async function termsAccepted() {
+  const terms = await api('/api/terms', { method: 'GET' });
+  return terms ? { termsAccepted: terms.effectiveOn } : {};
+}
+
 // Kept across runs: five batches in a row are five processes, and each must use a later step.
 function usedSteps() {
   const file = join(qaWorktree(), '.qa/two-factor-steps.json');
@@ -4680,7 +4686,14 @@ function openHubLine(url, token) {
 
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
-export function membershipChanges({ email, member, ownerOf, sql, alone }) {
+export function membershipChanges({
+  email,
+  member,
+  ownerOf,
+  sql,
+  alone,
+  terms = async () => ({}),
+}) {
   let owning = null;
   let away = false;
   const newOwner = (fresh = false) =>
@@ -4690,7 +4703,7 @@ export function membershipChanges({ email, member, ownerOf, sql, alone }) {
     }));
   // Each owner may make five organisations an hour, so a refused one hands over to a new owner.
   const create = async (name) => {
-    const body = { name, countryCode: 'GB', timezone: 'Europe/London' };
+    const body = { name, countryCode: 'GB', timezone: 'Europe/London', ...(await terms()) };
     const owner = await (owning ?? newOwner());
     try {
       return { owner, ...(await owner('/api/orgs', { body })) };
@@ -5654,6 +5667,7 @@ async function batch(args) {
   const setLocale = locale?.set;
   const member = apiSession(email, password, secret);
   const changeMembership = membershipChanges({
+    terms: termsAccepted,
     email,
     member,
     ownerOf: (asked) => organisationOwner(root, asked),
@@ -6129,6 +6143,24 @@ export function madeAccount({ status, signal, error, stdout, stderr }) {
   throw new Error(`scripts/qa-account.mjs registered no account: ${why}`);
 }
 
+export async function completeProfile(
+  registered,
+  organisationName,
+  { terms = termsAccepted, request = api } = {},
+) {
+  return request('/api/auth/complete-profile', {
+    method: 'PATCH',
+    token: registered.accessToken,
+    body: {
+      name: registered.name,
+      organisationName,
+      countryCode: 'GB',
+      timezone: 'Europe/London',
+      ...(await terms()),
+    },
+  });
+}
+
 async function founder(root, organisationName, args = []) {
   const registered = madeAccount(
     spawnSync('node', ['scripts/qa-account.mjs', '--json', ...args], {
@@ -6137,11 +6169,7 @@ async function founder(root, organisationName, args = []) {
       env: { ...process.env, SOIRELY_API_URL: CONFIG.urls.api, MAILPIT_URL: CONFIG.urls.mailpit },
     }),
   );
-  await api('/api/auth/complete-profile', {
-    method: 'PATCH',
-    token: registered.accessToken,
-    body: { name: registered.name, organisationName, countryCode: 'GB', timezone: 'Europe/London' },
-  });
+  await completeProfile(registered, organisationName);
   return registered;
 }
 
