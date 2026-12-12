@@ -17,6 +17,8 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useBriefing } from '../briefing/StaffBriefing.tsx';
+import { refusalOf } from '../messages/SoirelyStop.ts';
+import { StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { CM } from '../cantMakeIt/cantMakeItModel.ts';
 import { type BriefingState, briefingStart } from '../briefing/briefingModel.ts';
 import { useShiftNotices } from '../shiftNotices/ShiftNotices.tsx';
@@ -40,11 +42,13 @@ import {
 import {
   BALANCE,
   type Check,
+  MESSAGES_STOPPED,
   QUIET_ENDS,
   SENT_MS,
   TW,
   bulkCheck,
   creditsNow,
+  pressTextAll,
   sentOn,
   setCredits,
   textAll,
@@ -90,6 +94,7 @@ export function StaffRoster({
   const [toast, setToast] = useState<string[] | null>(texts?.toast ?? null);
   const [quiet, setQuiet] = useState(texts?.quiet ?? false);
   const [asked, setAsked] = useState(false);
+  const [soirelyStop, setSoirelyStop] = useState(opening?.soirelyStop ?? null);
   const billing = texts?.billing ?? true;
   const bulkRef = useRef<ViewInstance | null>(null);
   const { kind } = useLayout();
@@ -141,7 +146,8 @@ export function StaffRoster({
     opened.current = person.id;
     const view = erased ? '&view=erased' : manage ? '' : '&view=read';
     const withSms = sms ? `&sms=${credits}` : '';
-    router.push(`/demo/staff-link?person=${person.id}${view}${withSms}`);
+    const stopped = soirelyStop == null ? '' : `&state=${MESSAGES_STOPPED}`;
+    router.push(`/demo/staff-link?person=${person.id}${view}${withSms}${stopped}`);
   }
 
   const brief = useBriefing(
@@ -188,7 +194,11 @@ export function StaffRoster({
     <SecondaryButton
       ref={bulkRef}
       label={TW.bulk(check.n)}
-      onPress={() => setChecking(true)}
+      onPress={() => {
+        const pressed = pressTextAll(soirelyStop);
+        setSoirelyStop(pressed.soirelyStop);
+        setChecking(pressed.checking);
+      }}
       testID="staff.bulk"
     />
   ) : null;
@@ -334,6 +344,13 @@ export function StaffRoster({
           <View style={phone ? undefined : styles.bulkBeside} testID="staff.bulkHead">
             {bulk}
           </View>
+        )}
+        {bulk != null && (
+          <StopRefusalLine
+            refusal={refusalOf('staffLink')}
+            press={soirelyStop?.refused ?? 0}
+            testID="staff.soirelyStop.refused"
+          />
         )}
         {allSent && (
           <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">

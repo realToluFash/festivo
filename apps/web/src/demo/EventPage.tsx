@@ -955,6 +955,7 @@ function EventView({
               event={event}
               phase={making}
               offer={maySend(live) ? offerOf(event, live) : null}
+              stopped={live === 'makeLiveOfferStopped'}
               onLive={(host) =>
                 kept({ ...event, status: 'live', hosts: host == null ? event.hosts : [host] })
               }

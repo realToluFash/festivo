@@ -476,6 +476,7 @@ export type GroupKey =
   | 'skipped'
   | 'none'
   | 'cant'
+  | 'stopped'
   | 'reached';
 
 export interface ReachGroup {

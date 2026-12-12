@@ -45,6 +45,8 @@ import { STANDARD, type TellRun, UNREACHABLE, figuresArrive, tellTitle } from '.
 import type { FilterOption } from './Reach.ts';
 import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -177,10 +179,13 @@ export function TellGuests({
   onNotNow,
   onRun,
   before = null,
+  stop,
 }: {
   open: boolean;
   change: TellChange;
   run: TellRun;
+  /** sc-156159: Soirely's stop, and whether it refused this sheet's Send; required so no opener forgets it. */
+  stop: { stop: SoirelyStop | undefined; refused: boolean };
   /** A change the save made beside the guests' message (sc-3780: Reply by moved with the start). */
   before?: string | null;
   phone: boolean;
@@ -222,6 +227,14 @@ export function TellGuests({
   );
   const parts = (
     <>
+      <StopNotice stop={stop.stop} testID="messages.tell.stopNotice" />
+      {stop.refused && (
+        <StopRefusalLine
+          refusal={refusalOf('composer')}
+          press={stop.stop?.refused ?? 0}
+          testID="messages.tell.stopRefused"
+        />
+      )}
       {who != null && (
         <Text size={15} weight="medium" style={[styles.secondary, styles.line15]}>
           {who}

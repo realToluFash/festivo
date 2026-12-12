@@ -13,6 +13,15 @@ import {
 import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
+import {
+  type Halt,
+  HW,
+  STOPPED_GROUP,
+  STOPPED_STATES,
+  caughtLine,
+  haltOf,
+  isStoppedState,
+} from './sendingStopped.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
 import {
   AUTO_STATE_WHAT,
@@ -299,6 +308,7 @@ export const MESSAGE_STATES = [
   ...SLOW_ANSWER_STATES,
   ...NOT_CANCELLED_STATES,
   ...BEFORE_SENT_STATES,
+  ...STOPPED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -349,7 +359,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isBellState(one.key) &&
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
-        !isNotCancelledState(one.key),
+        !isNotCancelledState(one.key) &&
+        !isStoppedState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -437,6 +448,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Before you come, sent: who it reached (sc-4329)',
     states: BEFORE_SENT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: STOPPED_GROUP,
+    states: STOPPED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -1140,7 +1158,8 @@ export type Kind =
   | 'skipped'
   | 'none'
   | 'cant'
-  | 'noEmail';
+  | 'noEmail'
+  | 'stopped';
 export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
 export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms' | 'tellWhatsApp';
 
@@ -1404,6 +1423,19 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
   ),
   person('joaquin', 'Joaquín Ruiz', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
   person('mei', 'Mei Lin Chen', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
+];
+
+/** sc-156159: texts still waiting for the morning when Soirely stopped the organisation's messages. */
+const caughtText: Line = {
+  mark: 'notsent',
+  word: `${MW.sms} · ${MW.notSent}`,
+  why: caughtLine(QUIET_UNTIL),
+};
+
+export const STOPPED_UNREACHED: readonly Unreached[] = [
+  ...PARKING_UNREACHED,
+  person('ngozi', 'Ngozi Umeh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
+  person('liam', 'Liam Walsh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
 ];
 
 const REASONS_REACHED: readonly Unreached[] = [
@@ -2053,6 +2085,7 @@ export const KIND_ORDER: readonly Kind[] = [
   'bounced',
   'failed',
   'notSent',
+  'stopped',
   'notConfirmed',
   'optedOut',
   'skipped',
@@ -2099,6 +2132,8 @@ export function legendWord(kind: 'reached' | Kind): string {
       return MW.legendCantBeTold;
     case 'noEmail':
       return MW.legendNoEmail;
+    case 'stopped':
+      return HW.caughtGroup;
     default:
       return MW.legendNoEmailOrPhone;
   }
@@ -2132,6 +2167,8 @@ export function reachLine(
         return [many('cantBeToldCount', part.count)];
       case 'noEmail':
         return [many('noEmailCount', part.count)];
+      case 'stopped':
+        return [`${HW.caughtGroup} · ${part.count}`];
       default:
         return [];
     }
@@ -2474,6 +2511,8 @@ function baseOf(of: ReachedOf): readonly Unreached[] {
       return REASONS_UNREACHED;
     case 'invite':
       return INVITE_UNREACHED;
+    case 'stopped':
+      return STOPPED_UNREACHED;
     default:
       return SO_FAR.cant;
   }
@@ -2820,6 +2859,8 @@ export interface Sched {
   paused?: boolean;
   /** sc-3963: Soirely cancelled it because its event finished first. */
   finished?: boolean;
+  /** sc-156159: Soirely cancelled it when it stopped the organisation's messages. */
+  stopped?: boolean;
 }
 
 export interface Answer {
@@ -2836,7 +2877,8 @@ export interface Answer {
   waits?: string;
 }
 
-export type ReachedOf = 'parking' | 'reasons' | 'invite' | 'receipts' | 'new' | WhatsAppInviteOf;
+export type ReachedOf =
+  'parking' | 'reasons' | 'invite' | 'receipts' | 'new' | 'stopped' | WhatsAppInviteOf;
 
 export type Pane =
   | { kind: 'idle' }
@@ -2892,6 +2934,10 @@ export interface Inbox {
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
   autoBefore?: BeforeSentKey;
+  /** sc-156159: whether the organisation's messages are stopped and the page knows, held here so every pane reads it. */
+  halt?: Halt;
+  /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
+  refused?: { at: string; count: number } | undefined;
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -2919,6 +2965,16 @@ export const SCHEDULED: Sched = {
   time: '09:00',
   cancelledAt: null,
 };
+
+/** sc-156159: a waiting message Soirely cancelled whole when it stopped Ire Events' messages. */
+export const STOPPED_CAUGHT = { cancelledAt: '09:20', cancelledBy: 'Soirely', stopped: true };
+
+export const STOPPED_SCHED: Sched = { ...SCHEDULED, ...STOPPED_CAUGHT };
+
+/** The stop cancels every message still waiting, so the page shows it caught as soon as it learns of the stop. */
+function caughtIfWaiting(one: Sched): Sched {
+  return one.cancelledAt == null && one.outcome == null ? { ...one, ...STOPPED_CAUGHT } : one;
+}
 
 /** sc-3963's waits and endings, as Messaging-B-Phone-More-2 draws them: paused before its time and after it, cancelled when the event finished, and too late 48 hours on. */
 export function schedOf(
@@ -3215,7 +3271,24 @@ function refusedSeed(base: Inbox, state: Parameters<typeof refusalSeedOf>[0]): I
   };
 }
 
+/** sc-156159: a stop the page knows has cancelled the scheduled message already. */
 export function seedOf(state: MessagesState | null): Inbox {
+  const seeded = stateSeedOf(state);
+
+  if (!isStoppedState(state)) return seeded;
+
+  const halt = haltOf(state);
+
+  return {
+    ...seeded,
+    halt,
+    scheds: halt.known
+      ? seeded.scheds.map((one) => (one.id === SCHEDULED.id ? STOPPED_SCHED : one))
+      : seeded.scheds,
+  };
+}
+
+function stateSeedOf(state: MessagesState | null): Inbox {
   const base: Inbox = {
     loading: false,
     present: ALL,
@@ -3369,8 +3442,18 @@ export function seedOf(state: MessagesState | null): Inbox {
       return { ...base, balance: 2, pane: open('lucia') };
     case 'noticeNotSent':
       return { ...base, balance: 2, heldTooLong: true, pane: open('lucia') };
+    case 'stoppedCaught':
+      return {
+        ...base,
+        pane: { kind: 'reached', of: 'stopped', thread: 'parking' },
+        scheds: [STOPPED_SCHED],
+      };
+    case 'stoppedWhole':
+      return { ...base, pane: open('sched'), scheds: [STOPPED_SCHED] };
     case 'to':
     case 'write':
+    case 'messagesStopped':
+    case 'stoppedAtSend':
       return compose(base, COMING, 'write');
     case 'preview':
       return compose(base, COMING, 'preview');
@@ -3606,7 +3689,7 @@ export function seedOf(state: MessagesState | null): Inbox {
 
       if (tap != null) return tapSeed(base, tap);
 
-      const invite = inviteSeedOf(state);
+      const invite = inviteSeedOf(state === 'inviteStopped' ? 'inviteWrite' : state);
 
       if (invite?.kind === 'draft') {
         const seeded: Inbox = {
@@ -3901,6 +3984,14 @@ export function autoSentTitle(): string {
 }
 
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
+  if (sched.stopped === true)
+    return manyRow(
+      sched.id,
+      outTitle(sched),
+      `${toLine(sched.to, groups)} · ${dayWords(sched.day)}, ${sched.time}`,
+      '',
+      { kind: 'ended', word: HW.rowStatus },
+    );
   if (sched.cancelledAt != null)
     return manyRow(
       sched.id,
@@ -4204,7 +4295,9 @@ export type Change =
   | { kind: 'resched'; id: ConvoId; sched: Partial<Sched> }
   | { kind: 'sendNow'; id: ConvoId }
   | { kind: 'stop'; id: GuestId; stop: Stop }
-  | { kind: 'letWrite'; id: GuestId };
+  | { kind: 'letWrite'; id: GuestId }
+  | { kind: 'halted'; halt: Halt; refusedAt: string | null }
+  | { kind: 'unrefused'; at: string };
 
 function lastAt(outs: readonly Out[], stage: Stage): number {
   for (let at = outs.length - 1; at >= 0; at -= 1) if (outs[at]?.stage === stage) return at;
@@ -4330,6 +4423,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         pane: { kind: 'convo', id: change.id },
         cancelled: false,
+        refused: undefined,
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };
     case 'idle':
@@ -4386,7 +4480,26 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         },
       };
     case 'compose':
-      return { ...inbox, pane: { kind: 'compose' }, draft: change.draft, cancelled: false };
+      return {
+        ...inbox,
+        pane: { kind: 'compose' },
+        draft: change.draft,
+        cancelled: false,
+        refused: undefined,
+      };
+    case 'unrefused':
+      return inbox.refused?.at === change.at ? { ...inbox, refused: undefined } : inbox;
+    case 'halted': {
+      const at = change.refusedAt;
+      const was = inbox.refused?.at === at ? inbox.refused.count : 0;
+
+      return {
+        ...inbox,
+        halt: change.halt,
+        refused: at == null ? inbox.refused : { at, count: was + 1 },
+        scheds: change.halt.known ? inbox.scheds.map(caughtIfWaiting) : inbox.scheds,
+      };
+    }
     case 'draft':
       return inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, ...change.draft } };
     case 'go': {

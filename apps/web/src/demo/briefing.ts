@@ -426,6 +426,8 @@ export interface BriefingStart {
   open: string | null;
   /** Contact details removed after the event: every Link cell says so (sc-75033). */
   erased: boolean;
+  /** sc-156159: Soirely stopped the organisation's messages, so every send here is refused. */
+  messagesStopped: boolean;
 }
 
 /** The reminder card and the S2 lines (sc-4333), on its own states only. */
@@ -474,6 +476,7 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>)
     notices: null,
     open: null,
     erased: false,
+    messagesStopped: false,
     ...o,
   };
 }
@@ -1043,6 +1046,12 @@ const STATES = {
       quiet: true,
       result: { lines: resultLines(0, 1, 0, 1, 2), held: [] },
     }),
+  stopped: () =>
+    start({
+      name: 'The staff briefing: the notice, and Send the briefing refused',
+      note: 'Soirely stopped Ire Events’ messages at 09:20. Press Send the briefing to 3, Send to 2 changed or a row’s Send again: no check, nothing queued, no credits move, and the refusal on the card. Copy link still copies.',
+      messagesStopped: true,
+    }),
   sendFailed: () =>
     start({
       name: 'The send failed outright',
@@ -1275,6 +1284,7 @@ export function briefingRosterStart(raw: string | null): RosterStart | null {
         })
       : null,
     briefing: b,
+    messagesStopped: b.messagesStopped,
   });
 }
 
@@ -1378,6 +1388,7 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'resultHeld',
         'resultHeldRefused',
         'sendFailed',
+        'stopped',
       ] as const
     ).map(link),
   },

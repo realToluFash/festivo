@@ -465,6 +465,8 @@ export interface RosterStart {
   checkFailed: boolean;
   /** The Briefing card above the Roster and its column (sc-3917), on the briefing's states only. */
   briefing: BriefingStart | null;
+  /** sc-156159: Soirely stopped the organisation's messages, so every send here is refused. */
+  messagesStopped: boolean;
 }
 
 function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): RosterStart {
@@ -489,6 +491,7 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     checking: null,
     checkFailed: false,
     briefing: null,
+    messagesStopped: false,
     ...o,
   };
 }
@@ -820,6 +823,12 @@ const SMS_STATES = {
 
 const STATES = {
   ...SMS_STATES,
+  linkStopped: () =>
+    sms({
+      name: 'A staff link by text: the notice, and Text the link refused',
+      note: 'Soirely stopped Ire Events’ messages at 09:20. Press Text the link on Tolu’s row, or Text links to 5: no check, nothing queued, no credits move, and the refusal under the row. Copy link still copies.',
+      messagesStopped: true,
+    }),
   populated: () =>
     start({
       name: 'Populated',

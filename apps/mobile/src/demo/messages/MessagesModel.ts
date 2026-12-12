@@ -107,6 +107,18 @@ import {
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
+import {
+  SOIRELY_STOP_STATES,
+  STOP_AT,
+  STOP_SEEN,
+  STOP_UNSEEN,
+  type SoirelyStop,
+  type SoirelyStopState,
+  isSoirelyStopState,
+  onConfirmPress,
+  onSendPress,
+  refusedNow,
+} from './SoirelyStop.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
 import {
@@ -256,6 +268,7 @@ export const MESSAGES_STATES = [
   'automaticSentBoth',
   ...BEFORE_SENT_STATES,
   'checkNoTicks',
+  ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
   'checkRefused',
@@ -343,6 +356,8 @@ export interface Draft {
   paused?: boolean;
   /** sc-3963: Soirely cancelled it because its event finished first. */
   finished?: boolean;
+  /** sc-156159: Soirely cancelled it when the organisation's messages were stopped. */
+  caught?: boolean;
   /** The To choices that match nobody in this sample. */
   zero: readonly ToGroup[];
   /** The fields over their limit at the last Send, kept until each is short enough. */
@@ -505,6 +520,47 @@ export interface Messages {
   toOffline?: boolean;
   toUnloaded?: readonly Unloaded[];
   toAddresses?: boolean;
+  soirelyStop?: SoirelyStop;
+  /** Where Soirely's stop last refused a Send: the composer, a guest's answer box, Tell guests, or Who it reached's Resend or one person's send. */
+  stopRefusedIn?: StopRefusedIn;
+}
+
+export type StopRefusedIn = GuestKey | 'composer' | 'resend' | 'tell' | `person.${PersonKey}`;
+
+/** Who it reached's sends (sc-156159): a stop refuses each where it was pressed, and nothing is sent or spent. */
+function stopRefused(m: Messages, where: StopRefusedIn, press = onConfirmPress): Messages | null {
+  if (m.soirelyStop == null || press(m.soirelyStop) !== 'refuse') return null;
+
+  return refusedBy(m, m.soirelyStop, where);
+}
+
+/** A scheduled message is still waiting while it is open in Edit (`was`) or in Send now's check (`at`), as well as at rest. */
+function stillWaiting(draft: Draft): boolean {
+  return (
+    draft.step === 'scheduled' || draft.was != null || (draft.step === 'check' && draft.at != null)
+  );
+}
+
+/** A refusal tells the page of the stop, and the stop has already cancelled every message still waiting. */
+function refusedBy(m: Messages, stop: SoirelyStop, where: StopRefusedIn): Messages {
+  const caught = (draft: Draft): Draft =>
+    stillWaiting(draft) ? { ...draft, ...CAUGHT, was: null } : draft;
+
+  return {
+    ...m,
+    draft: m.draft == null ? m.draft : caught(m.draft),
+    kept: m.kept.map((one) => ({ ...one, draft: caught(one.draft) })),
+    soirelyStop: refusedNow(stop),
+    stopRefusedIn: where,
+  };
+}
+
+/** The refusal stays where Send was pressed, so it goes once another conversation or draft opens; the notice stays. */
+function unrefused(m: Messages): Messages {
+  if (m.stopRefusedIn == null) return m;
+  const { stopRefusedIn: _gone, ...rest } = m;
+
+  return rest;
 }
 
 export function blankDraft(): Draft {
@@ -731,6 +787,30 @@ function scheduledStart(change: Partial<Draft>): Messages {
   return { ...BASE, kept: [], thread, draft: { ...draft, ...change }, open: { kind: 'draft' } };
 }
 
+const CAUGHT: Partial<Draft> = {
+  step: 'cancelled',
+  cancelledAt: STOP_AT.time,
+  time: STOP_AT.time,
+  cancelledBy: SOIRELY,
+  caught: true,
+};
+
+function soirelyStopStart(state: SoirelyStopState, wide: boolean): Messages {
+  const seen = { sample: 'stopCaught', soirelyStop: STOP_SEEN } as const;
+  const kept = [{ ...SCHED, draft: { ...SCHED.draft, ...CAUGHT } }];
+
+  switch (state) {
+    case 'messagesStopped':
+      return { ...startOf('write', wide), ...seen, kept };
+    case 'messagesStoppedAtSend':
+      return { ...startOf('write', wide), soirelyStop: STOP_UNSEEN };
+    case 'messagesStoppedCaught':
+      return { ...BASE, ...seen, kept, open: { kind: 'reached', of: 'parking' } };
+    case 'messagesStoppedWhole':
+      return { ...scheduledStart(CAUGHT), ...seen, open: wide ? { kind: 'draft' } : null };
+  }
+}
+
 /** Where a `?state=` opens; `wide` is the iPad, where a conversation stays open beside the list. */
 const START_ROW: ChangeRow = {
   what: [W.newStartTime],
@@ -812,6 +892,7 @@ function toMessagesStart(state: ToState): Messages {
 
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
+  if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
     return {
@@ -1379,9 +1460,9 @@ function back(open: Open): Open {
 export function reduce(m: Messages, action: Action): Messages {
   switch (action.type) {
     case 'open':
-      return m.forbidden ? m : opened(m, action.open);
+      return m.forbidden ? m : unrefused(opened(m, action.open));
     case 'back':
-      return opened(m, back(m.open));
+      return unrefused(opened(m, back(m.open)));
     case 'newMessage': {
       if (readsOnly(m)) return m;
       const draft = m.draft;
@@ -1393,15 +1474,15 @@ export function reduce(m: Messages, action: Action): Messages {
         !(action.leaveOnItsWay === true && onItsWay(draft));
       const next = keep ? m : fresh(m, null, 'all');
 
-      return { ...next, open: { kind: 'draft' }, picking: false };
+      return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
     }
     case 'remind': {
       if (readsOnly(m)) return m;
-      const opened: Messages = {
+      const opened: Messages = unrefused({
         ...fresh(m, null, 'all'),
         open: { kind: 'draft' },
         picking: false,
-      };
+      });
       const id = idOf(action.name);
 
       return reduce(opened, {
@@ -1410,11 +1491,11 @@ export function reduce(m: Messages, action: Action): Messages {
       });
     }
     case 'followUp':
-      return readsOnly(m) ? m : followedUp(m, action.base);
+      return readsOnly(m) ? m : unrefused(followedUp(m, action.base));
     case 'openThread': {
       const next = m.thread?.id === action.id ? m : activate(m, (kept) => kept.id === action.id);
 
-      return { ...next, open: { kind: 'draft' }, picking: false };
+      return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
     }
     case 'picking':
       return { ...m, picking: action.open };
@@ -1481,14 +1562,14 @@ export function reduce(m: Messages, action: Action): Messages {
     }
     case 'send': {
       const draft = m.draft;
-      if (
-        m.closed != null ||
-        readsOnly(m) ||
-        draft == null ||
-        !canSend(draft) ||
-        matchesNobody(draft)
-      )
-        return m;
+      if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
+      if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
+        return refusedBy(
+          { ...stepped(m, ['preview'], 'write'), picking: false },
+          m.soirelyStop,
+          'composer',
+        );
+      if (matchesNobody(draft)) return m;
       const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
       if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
       const over = overOf(draft);
@@ -1502,6 +1583,16 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     case 'confirm': {
       if (m.draft?.step !== 'check' || answering(m.draft)) return m;
+      if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
+        return refusedBy(
+          withDraft(m, (draft) =>
+            draft.at != null
+              ? { ...answered(draft), ...CAUGHT }
+              : { ...answered(draft), step: 'write' },
+          ),
+          m.soirelyStop,
+          'composer',
+        );
 
       return withDraft(unsaidAll(m), (draft) =>
         draft.step === 'check' && !answering(draft)
@@ -1534,6 +1625,16 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'when':
       return { ...m, when: action.open };
     case 'schedule':
+      if (
+        m.draft?.step === 'check' &&
+        m.soirelyStop != null &&
+        onConfirmPress(m.soirelyStop) === 'refuse'
+      )
+        return refusedBy(
+          { ...withDraft(m, (draft) => ({ ...answered(draft), step: 'write' })), when: false },
+          m.soirelyStop,
+          'composer',
+        );
       return {
         ...withDraft(m, (draft) => ({
           ...draft,
@@ -1579,6 +1680,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, matched: action.name, matching: false };
     case 'answer': {
       if (m.closed != null || readsOnly(m)) return m;
+      if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
+        return refusedBy(m, m.soirelyStop, action.key);
       const by = tellingBy(m, action.key);
       const kase = caseFor(m, action.key);
       const block = kase?.blocks?.[by];
@@ -1620,14 +1723,22 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'markWaiting':
       return { ...m, done: m.done.filter((key) => key !== action.key) };
     case 'telling':
-      return { ...m, telling: action.open };
+      return { ...unrefused(m), telling: action.open };
     case 'offerTell':
-      return { ...m, telling: true, change: action.change };
+      return { ...unrefused(m), telling: true, change: action.change };
     case 'notNow':
-      return { ...m, telling: false, untold: true, tell: RUN };
+      return { ...unrefused(m), telling: false, untold: true, tell: RUN };
     case 'tellSent':
     case 'tellAllTold':
-      return { ...m, telling: false, untold: false, tell: RUN, changeRow: rowOf(m.change) };
+      return (
+        stopRefused(m, 'tell') ?? {
+          ...m,
+          telling: false,
+          untold: false,
+          tell: RUN,
+          changeRow: rowOf(m.change),
+        }
+      );
     case 'tellRun':
       return { ...m, tell: action.run };
     case 'dismissUntold':
@@ -1647,6 +1758,8 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     case 'sendAgain': {
       if (m.closed != null || readsOnly(m)) return m;
+      const refused = stopRefused(m, `person.${action.key}`);
+      if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
 
       return {
@@ -1663,6 +1776,8 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'sendBySms': {
       const mobile = reasonPerson(action.key)?.mobile;
       if (m.closed != null || mobile == null) return m;
+      const refused = stopRefused(m, `person.${action.key}`);
+      if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
 
       return {
@@ -1692,10 +1807,17 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, filter: action.filter, filtering: false };
     case 'filtering':
       return { ...m, filtering: action.open };
-    case 'resending':
+    case 'resending': {
+      const refused = action.open ? stopRefused(m, 'resend', onSendPress) : null;
+      if (refused != null) return refused;
       return { ...m, resending: action.open && m.closed == null && !readsOnly(m) };
-    case 'resent':
+    }
+    case 'resent': {
+      const refused = stopRefused(m, 'resend');
+      if (refused != null)
+        return { ...refused, resending: false, open: { kind: 'reached', of: reachedOf(m) } };
       return { ...m, resending: false };
+    }
     case 'bell':
       return { ...m, bell: action.open };
     case 'allRead':

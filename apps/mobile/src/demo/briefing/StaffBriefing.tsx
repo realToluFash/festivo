@@ -26,6 +26,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
 import { SW, afterResend, reachTallyOf, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { StatusShape } from '../staffLink/StaffLinkScreen.tsx';
+import { refusalOf } from '../messages/SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { type OnRoster, shiftWithMore } from '../staffLink/StaffRosterModel.ts';
 import {
   type Brief,
@@ -34,6 +36,7 @@ import {
   type Check,
   type Person,
   type Side,
+  type Target,
   BW,
   ISSUE_MS,
   SAMPLE_LINK,
@@ -49,6 +52,7 @@ import {
   noteOf,
   offersOf,
   onShift,
+  pressBriefingSend,
   QUIET_ENDS,
   resultLines,
   sendTo,
@@ -122,6 +126,8 @@ export function useBriefing(
   const [result, setResult] = useState(opening.result);
   const [clipFails, setClipFails] = useState(opening.copy === 'refused');
   const [toast, setToast] = useState<string | null>(null);
+  const [soirelyStop, setSoirelyStop] = useState(opening.soirelyStop);
+  const [stopRefusedAt, setStopRefusedAt] = useState<Target | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const { kind, width, height } = useLayout();
   const insets = useSafeAreaInsets();
@@ -170,6 +176,8 @@ export function useBriefing(
     setResult(again.result);
     setClipFails(again.copy === 'refused');
     setToast(null);
+    setSoirelyStop(again.soirelyStop);
+    setStopRefusedAt(null);
   }
 
   function say(words: string, shownToo = false) {
@@ -186,6 +194,17 @@ export function useBriefing(
       setCheckAt('loading');
     }
     setSide(next);
+  }
+
+  function askSend(target: Target) {
+    const pressed = pressBriefingSend(soirelyStop, target);
+    setSoirelyStop(pressed.soirelyStop);
+    setStopRefusedAt(pressed.refusedAt);
+    if (pressed.check == null) {
+      setResult(null);
+      return;
+    }
+    open({ kind: 'check', target: pressed.check });
   }
 
   function change(id: string, to: (one: Person) => Person) {
@@ -336,12 +355,13 @@ export function useBriefing(
           </View>
         )}
       </View>
+      {acts && sends && <StopNotice stop={soirelyStop} testID="briefing.soirelyStop.notice" />}
       {acts && (
         <View style={styles.acts}>
           {sends && all.length > 0 && (
             <PrimaryButton
               label={BW.sendAll(all.length)}
-              onPress={() => open({ kind: 'check', target: 'all' })}
+              onPress={() => askSend('all')}
               paired
               testID="briefing.send"
             />
@@ -349,10 +369,19 @@ export function useBriefing(
           {sends && changed.length > 0 && (
             <SecondaryButton
               label={BW.sendChanged(changed.length)}
-              onPress={() => open({ kind: 'check', target: 'changed' })}
+              onPress={() => askSend('changed')}
               paired
               testID="briefing.changed"
             />
+          )}
+          {(stopRefusedAt === 'all' || stopRefusedAt === 'changed') && (
+            <View style={styles.wholeRow}>
+              <StopRefusalLine
+                refusal={refusalOf('briefing')}
+                press={soirelyStop?.refused ?? 0}
+                testID="briefing.soirelyStop.refused"
+              />
+            </View>
           )}
           <SecondaryButton
             ref={opener}
@@ -421,7 +450,7 @@ export function useBriefing(
               <SecondaryButton
                 label={BW.sendAgain}
                 accessibilityLabel={BW.forBriefing(BW.sendAgain, one.name)}
-                onPress={() => open({ kind: 'check', target: one.id })}
+                onPress={() => askSend(one.id)}
                 paired
                 testID={`briefing.row.${one.id}.again`}
               />
@@ -442,6 +471,13 @@ export function useBriefing(
               />
             )}
           </View>
+        )}
+        {stopRefusedAt === one.id && (
+          <StopRefusalLine
+            refusal={refusalOf('briefing')}
+            press={soirelyStop?.refused ?? 0}
+            testID={`briefing.row.${one.id}.soirelyStop.refused`}
+          />
         )}
         {missed === one.id && one.brief === 'changed' && <Missed />}
         {handHeld?.id === one.id && side?.kind !== 'copy' && result == null && (
@@ -1221,6 +1257,7 @@ const styles = StyleSheet.create({
   },
   inline: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, flexWrap: 'wrap' },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
+  wholeRow: { flexBasis: '100%' },
   below: { gap: tokens.spaceXs, paddingTop: tokens.spaceXs },
   rowActs: {
     flexDirection: 'row',

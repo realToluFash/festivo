@@ -45,6 +45,8 @@ import {
   whoOf,
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { DeliveryMark, Legend, ReachBar, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
 import { Field } from '../components/SettingsParts.tsx';
@@ -142,6 +144,7 @@ export function ReachedView({
           : outTitle(first);
   const resend = who.waiting.length;
   const closed = closedOf(state);
+  const resendStop = useSendingStopped('reached', RESEND_AT);
 
   useEffect(() => keepAsked(kept, asked), [kept, asked]);
 
@@ -322,6 +325,8 @@ export function ReachedView({
           ))}
       </div>
       {resend > 0 && to.manage && closed != null && <WhyNot words={closed} />}
+      {resend > 0 && to.manage && <StoppedAbove stop={resendStop} />}
+      {resend > 0 && to.manage && <StoppedSlot stop={resendStop} />}
       {resend > 0 && to.manage && (
         <button
           type="button"
@@ -330,6 +335,10 @@ export function ReachedView({
           aria-describedby={whyOff}
           {...offButton(whyOff != null)}
           onClick={() => {
+            if (resendStop.press()) {
+              focus(STOPPED_FOCUS);
+              return;
+            }
             act({ kind: 'open', id: thread });
             act({ kind: 'resend', resend: TICKS });
             focus('check');
@@ -484,8 +493,17 @@ function Person({
   onTold: (told: boolean) => void;
   onSms: (send: boolean) => void;
 }) {
-  const { whyOff, to } = useInbox();
+  const { whyOff, to, focus } = useInbox();
   const lines = fixing?.fix === 'fixEmail' ? person.lines.slice(0, 1) : person.lines;
+  const stop = useSendingStopped('reached', `person:${person.id}`);
+
+  /** sc-156159: Send again and Send by SMS go to the server, which refuses each while stopped. */
+  function unlessStopped(then: () => void): () => void {
+    return () => {
+      if (stop.confirm()) focus(STOPPED_FOCUS);
+      else then();
+    };
+  }
 
   return (
     <li className="mg-person">
@@ -523,7 +541,7 @@ function Person({
         ) : !to.manage ? null : trying && person.phone != null ? (
           <TrySmsCard
             phone={person.phone}
-            onSend={() => onSms(true)}
+            onSend={unlessStopped(() => onSms(true))}
             onCancel={() => onSms(false)}
           />
         ) : asked ? (
@@ -535,7 +553,7 @@ function Person({
               className="button button-primary mg-again"
               data-focus="again"
               aria-describedby={whyOff}
-              onClick={onAgain}
+              onClick={unlessStopped(onAgain)}
               {...offButton(whyOff != null)}
             >
               <Glyph name="send" size={17} weight={2.4} />
@@ -601,6 +619,7 @@ function Person({
             )}
           </div>
         )}
+        <StoppedSlot stop={stop} />
       </div>
     </li>
   );
