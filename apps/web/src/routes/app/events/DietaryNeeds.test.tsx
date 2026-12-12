@@ -310,4 +310,76 @@ describe('Dietary needs on the Menu (sc-3916)', () => {
     await act(() => vi.advanceTimersByTimeAsync(8000));
     await waitFor(() => expect(within(section()).getByText('13 vegetarian')).toBeDefined());
   });
+
+  const FAILED =
+    'Dietary needs did not load. The courses are not checked against them until they do.';
+  const retryButton = () => within(section()).getByRole('button', { name: 'Try again' });
+
+  it('says the first read failed, warns nowhere, and loads without Try again once the API answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let body: unknown = null;
+    await onMenu(() => body);
+
+    expect((await within(section()).findByRole('alert')).textContent).toBe(FAILED);
+    expect(within(section()).queryByText('Loading dietary needs…')).toBeNull();
+    expect(within(section()).queryByText(/^Coming guests/u)).toBeNull();
+    expect(screen.queryByText(/has nothing|have nothing/u)).toBeNull();
+
+    body = needsOf();
+    await act(() => vi.advanceTimersByTimeAsync(8000));
+    expect(await within(section()).findByText('12 vegetarian')).toBeDefined();
+    expect(within(section()).queryByRole('alert')).toBeNull();
+    expect(screen.getByText('2 courses have nothing for someone.')).toBeDefined();
+  });
+
+  it('shows the loading state on Try again, focuses the heading, and says so again when that fails too', async () => {
+    let answer: ((body: unknown) => void) | null = null;
+    let first = true;
+    await onMenu(() => {
+      if (!first) return new Promise((resolve) => (answer = resolve));
+      first = false;
+
+      return null;
+    });
+    await within(section()).findByRole('alert');
+
+    fireEvent.click(retryButton());
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dietary needs' }));
+    expect(within(section()).getByText('Loading dietary needs…')).toBeDefined();
+    expect(within(section()).queryByRole('alert')).toBeNull();
+
+    await waitFor(() => expect(answer).not.toBeNull());
+    await act(async () => answer?.(null));
+    expect((await within(section()).findByRole('alert')).textContent).toBe(FAILED);
+  });
+
+  it('keeps the figures and says when they are from when a later read fails, until one works', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 11, 12, 19, 42, 10) });
+    let read: () => unknown = () => needsOf();
+    await onMenu(() => read());
+    await within(section()).findByText('12 vegetarian');
+    expect(within(section()).queryByText(/^Not up to date/u)).toBeNull();
+
+    read = () => null;
+    await act(() => vi.advanceTimersByTimeAsync(64_000));
+    const line = await within(section()).findByText(
+      'Not up to date. These figures are from 19:42.',
+    );
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    expect(within(section()).getByText('12 vegetarian')).toBeDefined();
+    expect(screen.getByText('2 courses have nothing for someone.')).toBeDefined();
+
+    let answer: ((body: unknown) => void) | null = null;
+    read = () => new Promise((resolve) => (answer = resolve));
+    const button = retryButton() as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dietary needs' }));
+
+    await waitFor(() => expect(answer).not.toBeNull());
+    await act(async () => answer?.(needsOf({ rows: [row('diet', 'vegetarian', 13)] })));
+    expect(await within(section()).findByText('13 vegetarian')).toBeDefined();
+    expect(within(section()).queryByText(/^Not up to date/u)).toBeNull();
+  });
 });

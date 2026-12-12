@@ -1,38 +1,76 @@
 import type { EventMenu, MenuNeeds, MenuNeedRow, NeedCourse, MenuNeed } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../../../api.ts';
+import { useShownLanguage } from '../../../i18n/index.ts';
 
 const POLL_MS = 8000;
 
-/** The figures are read again every 8 seconds, and at once when the menu on screen changes. */
-export function useMenuNeeds(eventId: string, menu: EventMenu): MenuNeeds | null {
-  const [read, setRead] = useState<{ eventId: string; needs: MenuNeeds } | null>(null);
-  const [tick, setTick] = useState(0);
-  const asked = useRef(0);
-  const shown = useRef(0);
+interface NeedsRead {
+  needs: MenuNeeds | null;
+  failed: boolean;
+  staleAt: string | null;
+  retrying: boolean;
+  onRetry: () => void;
+}
 
-  useEffect(() => {
+/** The figures are read again every 8 seconds, and at once when the menu on screen changes. */
+export function useMenuNeeds(eventId: string, menu: EventMenu): NeedsRead {
+  const language = useShownLanguage();
+  const [read, setRead] = useState<{
+    eventId: string;
+    turn: number;
+    needs: MenuNeeds;
+    at: Date;
+  } | null>(null);
+  const [failure, setFailure] = useState<{ eventId: string; turn: number } | null>(null);
+  const [retry, setRetry] = useState(0);
+  const asked = useRef(0);
+
+  const ask = useCallback(() => {
     const turn = ++asked.current;
     api.menuNeeds(eventId).then(
-      (needs) => {
-        if (turn < shown.current) return;
-        shown.current = turn;
-        setRead({ eventId, needs });
-      },
-      () => undefined,
+      (needs) =>
+        setRead((was) =>
+          was != null && turn < was.turn ? was : { eventId, turn, needs, at: new Date() },
+        ),
+      () => setFailure((was) => (was != null && turn < was.turn ? was : { eventId, turn })),
     );
-  }, [eventId, menu, tick]);
+
+    return turn;
+  }, [eventId]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setTick((n) => n + 1), POLL_MS);
+    ask();
+  }, [ask, menu]);
+
+  useEffect(() => {
+    const timer = window.setInterval(ask, POLL_MS);
 
     return () => window.clearInterval(timer);
-  }, []);
+  }, [ask]);
 
-  return read?.eventId === eventId ? read.needs : null;
+  const shown = read?.eventId === eventId ? read : null;
+  const failedTurn = failure?.eventId === eventId ? failure.turn : 0;
+  const failed = failedTurn > (shown?.turn ?? 0);
+
+  return {
+    needs: shown?.needs ?? null,
+    failed,
+    staleAt: failed && shown != null ? readTime(shown.at, language) : null,
+    retrying: retry > Math.max(shown?.turn ?? 0, failedTurn),
+    onRetry: () => setRetry(ask()),
+  };
 }
+
+/** On the viewer's own clock: the read happened on their device, not at the event. */
+const readTime = (at: Date, locale: string): string =>
+  new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(at);
 
 export const needKey = (need: MenuNeed): string => `${need.kind}-${need.code}`;
 

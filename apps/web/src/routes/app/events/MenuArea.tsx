@@ -401,7 +401,8 @@ function Courses({
   const manage = canOn(event, 'menu.manage');
   const outside = outsideOn(session, event.id) != null;
   const courses = menu.courses;
-  const needs = useMenuNeeds(event.id, menu);
+  const dietary = useMenuNeeds(event.id, menu);
+  const needs = dietary.needs;
   const [open, setOpen] = useState<Open | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [refused, setRefused] = useState<Refusal | null>(null);
@@ -1875,13 +1876,7 @@ function Courses({
           </p>
         )}
       </div>
-      <DietarySection
-        needs={needs}
-        failed={false}
-        staleAt={null}
-        retrying={false}
-        onRetry={() => undefined}
-      />
+      <DietarySection {...dietary} />
       <div className={open == null ? 'mn-split mc-split' : 'mn-split mc-split is-open'}>
         <div className="mn-list mc-list">
           {courses.length === 0 ? (
