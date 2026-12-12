@@ -1,0 +1,45 @@
+# sc-110944: event ${B} opened by a link over Your night on ${E}; ‹ reads ${EXPECT} and goes back to Your night, scrolled as it was left. P prefixes the screenshots; SWIPE=1 goes back by the edge swipe instead of ‹.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E}/my-night
+- extendedWaitUntil:
+    visible:
+      id: 'myNight.page'
+    timeout: 30000
+- waitForAnimationToEnd
+- scroll
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'myNight.page'
+- takeScreenshot: ${P}-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-over
+- assertVisible:
+    id: frame.back
+    text: '${EXPECT}'
+- runFlow:
+    when:
+      true: ${typeof SWIPE !== 'undefined' && SWIPE == '1'}
+    commands:
+      - swipe:
+          start: 1%, 50%
+          end: 85%, 50%
+          duration: 400
+- runFlow:
+    when:
+      true: ${typeof SWIPE === 'undefined' || SWIPE != '1'}
+    commands:
+      - tapOn:
+          id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'myNight.page'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-back

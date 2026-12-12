@@ -1,0 +1,14 @@
+# sc-66580 regression: the night open on TRACK sees someone else's Done on ITEM. Takes EV, TRACK, ITEM, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/night?track=${TRACK}
+- extendedWaitUntil:
+    visible: { id: 'night\.done\.${ITEM}' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible: { id: 'night\.done\.${ITEM}' }
+- takeScreenshot: ${SHOT}-before
+- extendedWaitUntil:
+    notVisible: { id: 'night\.done\.${ITEM}' }
+    timeout: 120000
+- takeScreenshot: ${SHOT}-after

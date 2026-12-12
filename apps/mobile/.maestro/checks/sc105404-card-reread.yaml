@@ -1,0 +1,17 @@
+# sc-105404: on Floor for ${EV}, ${TBL}'s requests read afresh: a Change a plate refused at Done keeps its stage or flag line and Decline, with Done withheld. L names the layout.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { text: '${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: floor.requests }, timeout: 30000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests }
+- takeScreenshot: reread-${L}
+- scroll
+- assertVisible: { id: floor.requests }
+- takeScreenshot: reread-b-${L}

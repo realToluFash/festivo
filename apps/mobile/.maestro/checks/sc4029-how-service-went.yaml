@@ -1,0 +1,50 @@
+# sc-4029: How service went opens from its row on Overview, shows its seven cards, and Overview is behind it. Needs ${EVENT}, whose service has ended, and an account holding service.manage or reports.read on it.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil:
+    visible:
+      id: 'events.page|outside.overview'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'events.went'
+    timeout: 30000
+- assertVisible:
+    id: 'events.went'
+    text: '{{t:howServiceWent.title}}.*'
+- takeScreenshot: went-row
+- tapOn:
+    id: 'events.went'
+- extendedWaitUntil:
+    visible:
+      id: 'went.header'
+    timeout: 20000
+- takeScreenshot: went-top
+- scrollUntilVisible:
+    element:
+      id: 'went.sections'
+    timeout: 60000
+- assertVisible:
+    id: 'went.sections'
+- takeScreenshot: went-sections
+- scrollUntilVisible:
+    element:
+      id: 'went.requests'
+    timeout: 60000
+- assertVisible:
+    id: 'went.requests'
+- takeScreenshot: went-requests
+- scrollUntilVisible:
+    element:
+      id: 'went.back'
+    direction: UP
+    timeout: 60000
+- tapOn:
+    id: 'went.back'
+- extendedWaitUntil:
+    visible:
+      id: 'events.went'
+    timeout: 20000
+- takeScreenshot: went-back

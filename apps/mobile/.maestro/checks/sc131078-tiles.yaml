@@ -1,0 +1,27 @@
+# sc-131078: Events' two guest tiles at the device's font size, none chosen, each chosen, then unchosen. Needs a live event with one invited guest; size and density set outside the flow.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- takeScreenshot: tiles-none
+- tapOn: { id: 'events.guests.invited' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.invited.tick' }, timeout: 5000 }
+- takeScreenshot: tiles-invited
+- tapOn: { id: 'events.guests.invited' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.invited' }, timeout: 5000 }
+- assertNotVisible: { id: 'events.guests.invited.tick' }
+- takeScreenshot: tiles-invited-off
+- tapOn: { id: 'events.guests.replied' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.replied.tick' }, timeout: 5000 }
+- takeScreenshot: tiles-replied
+- tapOn: { id: 'events.guests.replied' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- assertNotVisible: { id: 'events.guests.replied.tick' }
+- takeScreenshot: tiles-replied-off

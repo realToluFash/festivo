@@ -1,0 +1,51 @@
+# sc-31228 (qa7): Change consultation CID on ENQ with the keys up. FIELD is consultations.form.link or consultations.form.where; TEXT is typed into it. Screens the field with the keys up, then swipes the sheet up twice to Save and presses it.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry\..*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: consultations.change.${CID}
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: consultations.change.${CID}
+- extendedWaitUntil:
+    visible:
+      id: consultations.form.go
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: ${FIELD}
+    direction: DOWN
+- tapOn:
+    id: ${FIELD}
+- eraseText: 120
+- inputText: ${TEXT}
+- waitForAnimationToEnd
+- assertVisible:
+    id: ${FIELD}
+- takeScreenshot: keys-field
+- swipe:
+    start: 50%, 60%
+    end: 50%, 20%
+    duration: 800
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 60%
+    end: 50%, 20%
+    duration: 800
+- waitForAnimationToEnd
+- assertVisible:
+    id: consultations.form.go
+- takeScreenshot: keys-save
+- tapOn:
+    id: consultations.form.go
+- extendedWaitUntil:
+    notVisible:
+      id: consultations.form.go
+    timeout: 15000
+- takeScreenshot: keys-saved

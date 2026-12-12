@@ -1,0 +1,64 @@
+# sc-66956: with the API and Mercure stopped, Done on ${ITEM1} then Start now on ${ITEM2} on track ${TRACK} of ${E} (titled ${TITLE}); the cover sheet's card counts 1, then 2 presses waiting. ${P} prefixes the screenshots.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${E}/night?track=${TRACK}
+- extendedWaitUntil:
+    visible:
+      id: night.done.${ITEM1}
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- tapOn:
+    id: night.done.${ITEM1}
+- extendedWaitUntil:
+    visible:
+      id: night.start.${ITEM2}
+    timeout: 10000
+- takeScreenshot: ${P}-night-1
+- pressKey: Lock
+- waitForAnimationToEnd
+- pressKey: Home
+- swipe:
+    start: 50%, 2%
+    end: 50%, 70%
+- extendedWaitUntil:
+    visible: '.*${TITLE}.*'
+    timeout: 15000
+- takeScreenshot: ${P}-cover-1
+- swipe:
+    start: 50%, 98%
+    end: 50%, 30%
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: night.start.${ITEM2}
+    timeout: 15000
+- tapOn:
+    id: night.start.${ITEM2}
+- extendedWaitUntil:
+    visible:
+      id: night.done.${ITEM2}
+    timeout: 10000
+- takeScreenshot: ${P}-night-2
+- pressKey: Lock
+- waitForAnimationToEnd
+- pressKey: Home
+- swipe:
+    start: 50%, 2%
+    end: 50%, 70%
+- extendedWaitUntil:
+    visible: '.*${TITLE}.*'
+    timeout: 15000
+- takeScreenshot: ${P}-cover-2
+- swipe:
+    start: 50%, 98%
+    end: 50%, 30%
+- waitForAnimationToEnd

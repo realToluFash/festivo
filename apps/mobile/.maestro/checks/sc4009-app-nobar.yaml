@@ -1,0 +1,12 @@
+# sc-4009: without service.manage (Can work the floor), Floor has no service bar. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'service.tab.service'
+- takeScreenshot: floor-no-bar

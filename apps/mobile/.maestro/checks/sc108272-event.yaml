@@ -1,0 +1,26 @@
+# sc-108272: event ${B} opened by a link over event; ‹ names event's place, not Events, and goes back to event. Needs ${A} and ${B}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}
+- extendedWaitUntil:
+    visible:
+      id: 'events.page'
+    timeout: 30000
+- takeScreenshot: event-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- assertVisible:
+    id: frame.back
+    text: '.*{{t:timeline.backToEvent}}.*'
+- takeScreenshot: event-over
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: 'events.page'
+    timeout: 20000
+- takeScreenshot: event-back
