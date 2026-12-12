@@ -6,7 +6,12 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { pollServiceEnded, seesHowServiceWent, wentWords } from '../kit/howServiceWent.ts';
+import {
+  mayHaveEnded,
+  pollServiceEnded,
+  seesHowServiceWent,
+  wentWords,
+} from '../kit/howServiceWent.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { LineIcon } from './AccountCard.tsx';
 import { usePhaseOf } from './Events.tsx';
@@ -21,13 +26,14 @@ export function useHowServiceWentItem(event: OrganisationEvent) {
   const now = useServerNow();
   const phase = usePhaseOf(event, now);
   const sees = seesHowServiceWent(event);
+  const asks = sees && phase != null && mayHaveEnded(event, phase, now);
   const [seen, setSeen] = useState<{ id: string; ended: ServiceEndedLine } | null>(null);
   const ended = seen?.id === event.id ? seen.ended : null;
   const known = ended != null;
 
   useFocusEffect(
     useCallback(() => {
-      if (!sees || known || phase == null) return undefined;
+      if (!asks || known) return undefined;
 
       return pollServiceEnded(
         () => api.serviceEnded(event.id),
@@ -35,7 +41,7 @@ export function useHowServiceWentItem(event: OrganisationEvent) {
         EVERY_MS,
         (line) => setSeen({ id: event.id, ended: line }),
       );
-    }, [event.id, sees, known, phase]),
+    }, [event.id, asks, known, phase]),
   );
 
   if (!sees || ended == null) return null;

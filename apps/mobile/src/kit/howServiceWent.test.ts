@@ -1,7 +1,14 @@
+import { ApiError } from '@soirely/api-client';
 import type { ServiceEndedLine } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { pairsOf, pollServiceEnded, rowLabel, seesHowServiceWent } from './howServiceWent.ts';
+import {
+  mayHaveEnded,
+  pairsOf,
+  pollServiceEnded,
+  rowLabel,
+  seesHowServiceWent,
+} from './howServiceWent.ts';
 
 const ENDED: ServiceEndedLine = { at: '2026-11-28T22:05:00+01:00', fired: 3, courses: 4 };
 
@@ -34,6 +41,20 @@ describe('who sees the row', () => {
   });
 });
 
+describe('when the row is asked for', () => {
+  const event = { startsAt: '2026-11-28T17:00:00+01:00', timeZone: 'Africa/Lagos' };
+
+  it('is from the first day in the event’s zone, not before', () => {
+    expect(mayHaveEnded(event, 'draft', new Date('2026-05-28T12:00:00Z'))).toBe(false);
+    expect(mayHaveEnded(event, 'live', new Date('2026-11-27T22:59:59Z'))).toBe(false);
+    expect(mayHaveEnded(event, 'live', new Date('2026-11-27T23:00:00Z'))).toBe(true);
+  });
+
+  it('is still once the event is Finished', () => {
+    expect(mayHaveEnded(event, 'finished', new Date('2026-12-28T12:00:00Z'))).toBe(true);
+  });
+});
+
 describe('the read behind the row', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -61,6 +82,16 @@ describe('the read behind the row', () => {
   it('is asked once of a finished event that had no service', async () => {
     const read = vi.fn(() => Promise.resolve(null));
     pollServiceEnded(read, 'finished', 1000, vi.fn());
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it.each([403, 404])('is not asked again after a %i', async (status) => {
+    const read = vi.fn(() =>
+      Promise.reject(new ApiError({ type: 'about:blank', title: 'Refused', status })),
+    );
+    pollServiceEnded(read, 'live', 1000, vi.fn());
     await vi.advanceTimersByTimeAsync(5000);
 
     expect(read).toHaveBeenCalledOnce();

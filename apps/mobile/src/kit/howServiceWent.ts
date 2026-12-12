@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 
 import { blockName } from './blockName.ts';
 import { itemName } from './goingWords.ts';
+import { refused, stationRowShows } from './stationWayIn.ts';
 
 export interface Pair {
   label: string;
@@ -46,7 +47,16 @@ export function seesHowServiceWent(event: Pick<OrganisationEvent, 'permissions'>
   return event.permissions.includes('service.manage') || event.permissions.includes('reports.read');
 }
 
-/** Reads the line now and every `every` ms until service has ended, after which it never changes; a finished event is read once. Returns what stops it. */
+/** Whether service can have ended yet: from 00:00 in the event's zone on its first day, as the rows beside it show, and once Finished. */
+export function mayHaveEnded(
+  event: { startsAt: string; timeZone: string },
+  phase: EventPhase,
+  now: Date,
+): boolean {
+  return phase === 'finished' || stationRowShows(event, phase, now);
+}
+
+/** Reads the line now and every `every` ms until service has ended, after which it never changes; a finished event is read once, and a refusal ends the polling. Returns what stops it. */
 export function pollServiceEnded(
   read: () => Promise<ServiceEndedLine | null>,
   phase: EventPhase,
@@ -68,7 +78,9 @@ export function pollServiceEnded(
           seen(ended);
         } else if (phase === 'finished') stop();
       },
-      () => undefined,
+      (error: unknown) => {
+        if (refused(error)) stop();
+      },
     );
   void load();
   timer = setInterval(() => void load(), every);

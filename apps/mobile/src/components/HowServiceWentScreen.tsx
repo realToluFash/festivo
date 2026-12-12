@@ -1,4 +1,4 @@
-import type { OrganisationEvent } from '@soirely/api-client';
+import { ApiError, type OrganisationEvent } from '@soirely/api-client';
 import {
   type HowServiceWentRead,
   type WentCard,
@@ -17,7 +17,7 @@ import {
   wentColumns,
   wentHeader,
 } from '@soirely/domain';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -51,6 +51,7 @@ export function HowServiceWentScreen({ eventId, onBack }: { eventId: string; onB
   const [tries, setTries] = useState(0);
   const locale = dateLocale();
   const words = event == null ? null : wentWords(t, event.timeZone, locale);
+  const leave = useRef(onBack);
 
   useShownTitle(t('howServiceWent.title'));
   useReadOut(
@@ -63,6 +64,10 @@ export function HowServiceWentScreen({ eventId, onBack }: { eventId: string; onB
   );
 
   useEffect(() => {
+    leave.current = onBack;
+  });
+
+  useEffect(() => {
     let current = true;
     const named = api.event(eventId).then((one) => {
       if (current) setEvent(one);
@@ -70,7 +75,12 @@ export function HowServiceWentScreen({ eventId, onBack }: { eventId: string; onB
 
     Promise.all([api.howServiceWent(eventId), named]).then(
       ([went]) => current && setSeen({ kind: 'shown', went }),
-      () => current && setSeen({ kind: 'failed' }),
+      (error: unknown) => {
+        if (!current) return;
+        // A link opened before service has ended goes to Overview, where the row will be: Try again could not help.
+        if (error instanceof ApiError && error.is('service_not_ended')) leave.current();
+        else setSeen({ kind: 'failed' });
+      },
     );
 
     return () => {
