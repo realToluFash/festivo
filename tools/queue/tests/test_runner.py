@@ -102,6 +102,7 @@ class Run(unittest.TestCase):
                       mock.patch("soirely_queue.update.check", return_value=False),
                       mock.patch("soirely_queue.machine.free_gb", return_value=100.0),
                       mock.patch("soirely_queue.local.build_cache_gb", return_value=1.0),
+                      mock.patch("soirely_queue.local.vm_disk_gb", return_value=None),
                       mock.patch.dict("soirely_queue.desktop.DOCKER_DESKTOP", clear=True)):
             patch.start()
             self.addCleanup(patch.stop)
