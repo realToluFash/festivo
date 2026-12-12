@@ -26,13 +26,16 @@ export interface Collision {
 }
 
 export type MoveStep =
-  | { kind: 'places' }
+  /** `changed`: a 412, a 409 or a live update took the chosen place away, so the places show again under the amber line. */
+  | { kind: 'places'; changed?: boolean }
   | {
       kind: 'changes';
       place: Place;
       changes: Change[];
       collisions: Collision[];
       stale: boolean;
+      /** Move was pressed and the request never reached the API. */
+      offline?: boolean;
     }
   | { kind: 'outside'; place: Place; changes: Change[]; outside: Change[] };
 
@@ -53,6 +56,11 @@ export const MW = {
   cancel: 'Cancel · Esc',
   stale:
     'Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.',
+  placesChanged:
+    'Someone changed the schedule after this list was shown. Nothing was moved. These are the places now.',
+  noPlaceLeft: 'No place is left for it now.',
+  noTimes: 'No times change.',
+  offline: 'Not moved. Check your connection and try again.',
   outside: (n: number) =>
     n === 1
       ? 'Not moved. 1 item would start outside the event’s times:'
@@ -69,6 +77,9 @@ export const MW = {
   undone: 'Move undone. Every time is back as it was.',
   undoRefused: (title: string) =>
     `Not undone. ${title} changed after the move, so the move stands.`,
+  undoDeleted: (title: string) =>
+    `Not undone. ${title} was deleted after the move, so the move stands.`,
+  undoOffline: 'Not undone. Check your connection and try again.',
   placeAfter: 'Move after this',
   placeFirst: 'To the start',
   status: { done: 'Done', running: 'Now', skipped: 'Skipped' },
@@ -169,6 +180,55 @@ export function applied(track: readonly Slot[], changes: readonly Change[]): Slo
       return change == null ? slot : { ...slot, start: change.to };
     })
     .sort((a, b) => a.start - b.start);
+}
+
+/** The toast's count: the moved item counts even when only its place in the order changed. */
+export function movedCount(changes: readonly Change[], id: string): number {
+  return changes.length + (changes.some((one) => one.id === id) ? 0 : 1);
+}
+
+/** What stops an Undo: an item the move changed was edited, started, skipped or marked done since, or deleted, named from the move's own list; or the request never reached the API. */
+export type NotUndone = { title: string; deleted: boolean } | 'offline';
+
+export function notUndoneWords(why: NotUndone): string {
+  return why === 'offline'
+    ? MW.undoOffline
+    : why.deleted
+      ? MW.undoDeleted(why.title)
+      : MW.undoRefused(why.title);
+}
+
+/** The order after a move: the moved item directly after its place, ahead of any item that starts when it does (pm, 12 Dec). Ids not on the track keep their positions. */
+export function reorder<T extends { id: string }>(
+  list: readonly T[],
+  id: string,
+  place: Place,
+  track: readonly Slot[],
+): T[] {
+  const moved = list.find((one) => one.id === id);
+  if (moved == null) return [...list];
+  const rest = list.filter((one) => one.id !== id);
+  const ids = track.map((slot) => slot.id).filter((one) => one !== id);
+  const anchor =
+    place.kind === 'start' ? null : place.kind === 'end' ? (ids.at(-1) ?? null) : place.id;
+  const at =
+    anchor == null
+      ? rest.findIndex((one) => one.id === ids[0])
+      : rest.findIndex((one) => one.id === anchor) + 1;
+
+  return [...rest.slice(0, at), moved, ...rest.slice(at)];
+}
+
+/** Undo's order: every id back where it was before the move. */
+export function restoreOrder<T extends { id: string }>(
+  list: readonly T[],
+  order: readonly string[],
+): T[] {
+  const rank = new Map(order.map((id, at) => [id, at]));
+
+  return [...list].sort(
+    (a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length),
+  );
 }
 
 export function undone(changes: readonly Change[]): Change[] {

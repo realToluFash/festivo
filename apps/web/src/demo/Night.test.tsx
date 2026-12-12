@@ -99,6 +99,60 @@ describe('Move on the night at a desk (sc-3894)', () => {
     );
   });
 
+  it('goes back to the places under the amber line after a 409', SLOW, async () => {
+    await open('move_gone_next');
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    expect(screen.getByRole('alert').textContent).toContain('These are the places now.');
+    expect(screen.queryByRole('button', { name: 'After Speeches' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'To the end' })).toBeDefined();
+  });
+
+  it('says no place is left, with Leave it', SLOW, async () => {
+    await open('move_none_left');
+    expect(screen.getByText('No place is left for it now.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Leave it' })).toBeDefined();
+  });
+
+  it('keeps the list when Move never reaches the API', SLOW, async () => {
+    await open('move_offline_next');
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not moved. Check your connection and try again.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    expect(screen.getByText('2 items moved.')).toBeDefined();
+  });
+
+  it('flags a fixed-time item the move runs into', SLOW, async () => {
+    await open('move_collision');
+    expect(screen.getByText('Cake cutting would run into First dance at 20:30')).toBeDefined();
+  });
+
+  it('moves a cue with no length among cues at its start, no time changing', SLOW, async () => {
+    await open('move_no_times');
+    expect(screen.getByText('No times change.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    expect(screen.getByText('1 item moved.')).toBeDefined();
+  });
+
+  it('says Undo never reached the API, and the second Undo goes through', SLOW, async () => {
+    await open('move_undo_offline');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Not undone. Check your connection and try again.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByText('Not undone. Check your connection and try again.')).toBeNull();
+  });
+
+  it('names a deleted item when Undo is refused', SLOW, async () => {
+    await open('move_undo_deleted');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Not undone. Cake cutting was deleted after the move, so the move stands.',
+    );
+  });
+
   it('has no Move without run_of_show.manage', SLOW, async () => {
     await open('read_only');
     expect(screen.queryAllByRole('button', { name: /^Move/ })).toHaveLength(0);

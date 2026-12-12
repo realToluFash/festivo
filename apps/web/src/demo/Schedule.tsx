@@ -30,7 +30,20 @@ import { Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import { MENU_EVENT, menuAt } from './menuServed.ts';
 import { MoveDialog, MoveSteps } from './RunMove.tsx';
-import { type MoveStep, type Place, MW, choose, placesFor, samePlace, undone } from './runMove.ts';
+import {
+  type MoveStep,
+  type NotUndone,
+  type Place,
+  MW,
+  choose,
+  movedCount,
+  notUndoneWords,
+  placesFor,
+  reorder,
+  restoreOrder,
+  samePlace,
+  undone,
+} from './runMove.ts';
 import {
   type Course,
   type Errors,
@@ -319,9 +332,15 @@ function ScheduleView({
   const [failsNext, setFailsNext] = useState(first.failsNext);
   const [moving, setMoving] = useState(first.moving);
   const [staleNext, setStaleNext] = useState(first.staleNext);
+  const [marksNext, setMarksNext] = useState(first.marksNext);
+  const [offlineNext, setOfflineNext] = useState(first.offlineNext);
   const [moved, setMoved] = useState(first.moved);
+  const [movedId, setMovedId] = useState(first.movedId);
+  const [orderBefore, setOrderBefore] = useState<string[] | null>(null);
   const [changedSince, setChangedSince] = useState(first.changedSince);
-  const [notUndone, setNotUndone] = useState<string | null>(null);
+  const [undoOffline, setUndoOffline] = useState(first.undoOffline);
+  const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
+  const [marks, setMarks] = useState(first.marks);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<string | null>(null);
   const presses = useRef(0);
@@ -373,20 +392,22 @@ function ScheduleView({
   const shownPlace = picked != null && places.includes(picked) ? picked : (places[0] ?? MAIN);
   const line = headingLine(items, day, reader);
   const dayWord = dayName(day, reader);
-  const marks = first.marks;
   const movingItem = moving == null ? null : (items.find((one) => one.id === moving.id) ?? null);
   const movingTrack = movingItem == null ? [] : trackOf(items, movingItem, marks);
   const moveStep: MoveStep | null =
     moving == null || movingItem == null
       ? null
       : moving.place == null
-        ? { kind: 'places' }
-        : choose(
-            movingTrack,
-            moving.id,
-            moving.place,
-            fitsOn(dayOf(movingItem.starts)),
-            moving.stale,
+        ? { kind: 'places', changed: moving.stale }
+        : withOffline(
+            choose(
+              movingTrack,
+              moving.id,
+              moving.place,
+              fitsOn(dayOf(movingItem.starts)),
+              moving.stale,
+            ),
+            moving.offline === true,
           );
   const time = (minutes: number) => timeOf(wallAt(minutes), reader);
 
@@ -422,16 +443,37 @@ function ScheduleView({
     if (id != null) focusAfter.current = `ro-grip-${id}`;
   }
 
+  /** A 412, a 409 or a live update: the list again while its place is still offered, else the places, both under the amber line. */
+  function afterChange(nextItems: Item[], nextMarks: Readonly<Record<string, Mark>>) {
+    if (moving?.place == null || movingItem == null) return;
+    setItems(nextItems);
+    setMarks(nextMarks);
+    const place = moving.place;
+    const still = placesFor(trackOf(nextItems, movingItem, nextMarks), moving.id).some((one) =>
+      samePlace(one, place),
+    );
+    setMoving({ id: moving.id, place: still ? place : null, stale: true });
+  }
+
   function applyMove() {
-    if (moving == null || moveStep?.kind !== 'changes') return;
-    if (staleNext != null) {
-      setItems(staleNext);
-      setStaleNext(null);
-      setMoving({ ...moving, stale: true });
+    if (moving == null || moving.place == null || movingItem == null) return;
+    if (moveStep?.kind !== 'changes') return;
+    if (offlineNext) {
+      setOfflineNext(false);
+      setMoving({ ...moving, offline: true });
       return;
     }
-    setItems((was) => withChanges(was, moveStep.changes));
+    if (staleNext != null || marksNext != null) {
+      afterChange(staleNext ?? items, marksNext ?? marks);
+      setStaleNext(null);
+      setMarksNext(null);
+      return;
+    }
+    const place = moving.place;
+    setOrderBefore(items.map((one) => one.id));
+    setItems((was) => reorder(withChanges(was, moveStep.changes), moving.id, place, movingTrack));
     setMoved(moveStep.changes);
+    setMovedId(moving.id);
     setChangedSince(null);
     setSaid('');
     setMoving(null);
@@ -440,13 +482,24 @@ function ScheduleView({
 
   function undoMove() {
     if (moved == null) return;
+    if (undoOffline) {
+      setUndoOffline(false);
+      setNotUndone('offline');
+      focusAfter.current = 'ro-not-undone';
+      return;
+    }
     if (changedSince != null) {
       setNotUndone(changedSince);
       setChangedSince(null);
       focusAfter.current = 'ro-not-undone';
       return;
     }
-    setItems((was) => withChanges(was, undone(moved)));
+    setNotUndone(null);
+    setItems((was) => {
+      const back = withChanges(was, undone(moved));
+
+      return orderBefore == null ? back : restoreOrder(back, orderBefore);
+    });
     setSaid(MW.undone);
   }
 
@@ -505,7 +558,7 @@ function ScheduleView({
   /** A move's Undo restores nothing once one of its items has changed since (sc-3894). */
   function touch(id: string) {
     const change = moved?.find((one) => one.id === id);
-    if (change != null) setChangedSince((was) => was ?? change.title);
+    if (change != null) setChangedSince((was) => was ?? { title: change.title, deleted: false });
   }
 
   function keep(saved: Item, words: string) {
@@ -720,7 +773,7 @@ function ScheduleView({
         {notUndone != null && (
           <p id="ro-not-undone" className="ro-limit ro-unsaid ro-chrome" role="alert" tabIndex={-1}>
             <Broken />
-            {MW.undoRefused(notUndone)}
+            {notUndoneWords(notUndone)}
           </p>
         )}
         {unrestored != null && (
@@ -928,7 +981,7 @@ function ScheduleView({
       {moved != null && deleted == null && (
         <Toast
           key={moved.map((one) => `${one.id}${one.to}`).join()}
-          words={MW.moved(moved.length)}
+          words={MW.moved(movedCount(moved, movedId ?? ''))}
           counted={{ said: MW.undoOpen }}
           onUndo={undoMove}
           onClose={() => setMoved(null)}
@@ -1831,4 +1884,8 @@ function Switch({
       </button>
     </div>
   );
+}
+
+function withOffline(step: MoveStep, offline: boolean): MoveStep {
+  return step.kind === 'changes' && offline ? { ...step, offline } : step;
 }

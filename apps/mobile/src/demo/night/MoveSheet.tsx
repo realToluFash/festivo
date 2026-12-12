@@ -8,7 +8,7 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type Change, type MoveStep, type Place, MW, placeWords } from './runMove.ts';
 
-/** sc-3894's Move in the night's sheet, dialog or docked panel: the lead line and the places with Leave it, then the changed times with Move and Cancel · Esc, or the refusal with Cancel · Esc only. */
+/** sc-3894's Move in the night's sheet, dialog or docked panel: the lead line and the places with Leave it (under the amber line once a change took the chosen place away), then the changed times, or No times change., with Move and Cancel · Esc, or the refusal with Cancel · Esc only. */
 export function MoveSheet({
   title,
   places,
@@ -36,14 +36,27 @@ export function MoveSheet({
   if (step.kind === 'places')
     return (
       <View style={styles.steps}>
-        <View ref={top} accessible>
-          <Text size={15} style={styles.secondary}>
-            {MW.lead(title)}
-          </Text>
-        </View>
+        {step.changed === true ? (
+          <View ref={top} accessible accessibilityRole="alert" style={styles.flag}>
+            <Text size={14} style={styles.attention}>
+              {MW.placesChanged}
+            </Text>
+          </View>
+        ) : (
+          <View ref={top} accessible>
+            <Text size={15} style={styles.secondary}>
+              {MW.lead(title)}
+            </Text>
+          </View>
+        )}
         <Text size={13} weight="semibold" style={styles.secondary} accessibilityRole="header">
           {MW.places}
         </Text>
+        {places.length === 0 && (
+          <Text size={15} style={styles.secondary} testID="night.move.noPlace">
+            {MW.noPlaceLeft}
+          </Text>
+        )}
         <View>
           {places.map((place) => (
             <Pressable
@@ -94,12 +107,19 @@ export function MoveSheet({
           </Text>
         </View>
       )}
+      {step.offline === true && (
+        <View accessible accessibilityRole="alert" style={styles.failed}>
+          <Text size={14} weight="semibold" style={styles.broken}>
+            {MW.offline}
+          </Text>
+        </View>
+      )}
       <View ref={top} accessible>
         <Text size={17} weight="semibold">
-          {MW.moves(step.changes.length)}
+          {step.changes.length === 0 ? MW.noTimes : MW.moves(step.changes.length)}
         </Text>
       </View>
-      <Changes changes={step.changes} time={time} />
+      {step.changes.length > 0 && <Changes changes={step.changes} time={time} />}
       {step.collisions.map((one) => (
         <View key={`${one.before}-${one.fixed}`} style={styles.flag}>
           <Text size={14} style={styles.attention}>
@@ -186,6 +206,13 @@ const styles = StyleSheet.create({
   refused: {
     gap: tokens.spaceXs,
     padding: tokens.spaceMd,
+    borderWidth: 1,
+    borderColor: tokens.colorBroken,
+    borderRadius: tokens.radiusSmall,
+    backgroundColor: tokens.colorBrokenTint,
+  },
+  failed: {
+    padding: tokens.spaceSm,
     borderWidth: 1,
     borderColor: tokens.colorBroken,
     borderRadius: tokens.radiusSmall,

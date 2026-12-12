@@ -8,10 +8,14 @@ import { MoveSteps } from './RunMove.tsx';
 import {
   type Change,
   type MoveStep,
+  type NotUndone,
   type Place,
   MW,
   choose,
+  movedCount,
+  notUndoneWords,
   placesFor,
+  samePlace,
   useEscape,
 } from './runMove.ts';
 import { EventNotLoaded } from './KeptOffline.tsx';
@@ -177,11 +181,14 @@ function NightBody({
   const [chosen, setChosen] = useState<string | null>(first.chosen);
   const [moving, setMoving] = useState(first.moving);
   const [staleNext, setStaleNext] = useState(first.staleNext);
-  const [moved, setMoved] = useState<{ trackId: string; changes: Change[] } | null>(
-    first.moved == null ? null : { trackId: 'hall', changes: first.moved },
+  const [goneNext, setGoneNext] = useState(first.goneNext);
+  const [offlineNext, setOfflineNext] = useState(first.offlineNext);
+  const [moved, setMoved] = useState<MovedHere | null>(
+    first.moved == null ? null : { trackId: 'hall', id: 'cake', changes: first.moved, order: null },
   );
   const [changedSince, setChangedSince] = useState(first.changedSince);
-  const [notUndone, setNotUndone] = useState<string | null>(null);
+  const [undoOffline, setUndoOffline] = useState(first.undoOffline);
+  const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
   const [menuOpen, setMenuOpen] = useState(first.menuOpen);
   const [rows] = useState(() => new Map<string, HTMLButtonElement>());
   const tracks = pickerTracks(night);
@@ -195,8 +202,11 @@ function NightBody({
     moving == null || chosen == null || track == null
       ? null
       : moving.place == null
-        ? { kind: 'places' }
-        : choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale);
+        ? { kind: 'places', changed: moving.stale }
+        : withOffline(
+            choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
+            moving.offline === true,
+          );
 
   const press = (next: Night) => {
     setNight(next);
@@ -215,31 +225,53 @@ function NightBody({
   };
   useEscape(moveStep != null, leaveMove);
   const applyMove = () => {
-    if (moving == null || moveStep?.kind !== 'changes') return;
-    if (staleNext) {
-      setNight({ ...night, tracks: cakeLonger(night.tracks) });
-      setStaleNext(false);
-      setMoving({ ...moving, stale: true });
+    if (moving?.place == null || chosen == null || moveStep?.kind !== 'changes') return;
+    if (offlineNext) {
+      setOfflineNext(false);
+      setMoving({ ...moving, offline: true });
       return;
     }
-    setMoved({ trackId: id, changes: moveStep.changes });
+    if (staleNext || goneNext != null) {
+      const tracksNow = goneNext ?? cakeLonger(night.tracks);
+      const place = moving.place;
+      const there = tracksNow.find((one) => one.id === id);
+      const still =
+        there != null && placesFor(slotsOf(there), chosen).some((one) => samePlace(one, place));
+      setNight({ ...night, tracks: tracksNow });
+      setStaleNext(false);
+      setGoneNext(null);
+      setMoving({ place: still ? place : null, stale: true });
+      return;
+    }
+    setMoved({
+      trackId: id,
+      id: chosen,
+      changes: moveStep.changes,
+      order: track == null ? null : slotsOf(track).map((one) => one.id),
+    });
     setNotUndone(null);
     setChangedSince(null);
     close();
-    press(pressMove(night, id, moveStep.changes));
+    press(pressMove(night, id, moveStep.changes, chosen, moving.place));
   };
   const undoMove = () => {
     if (moved == null) return;
+    if (undoOffline) {
+      setUndoOffline(false);
+      setNotUndone('offline');
+      return;
+    }
     if (changedSince != null) {
       setNotUndone(changedSince);
       setChangedSince(null);
       return;
     }
-    setNight(pressUndoMove(night, moved.trackId, moved.changes));
+    setNotUndone(null);
+    setNight(pressUndoMove(night, moved.trackId, moved.changes, moved.order));
   };
   const touch = (item: string) => {
     const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
-    if (change != null) setChangedSince((was) => was ?? change.title);
+    if (change != null) setChangedSince((was) => was ?? { title: change.title, deleted: false });
   };
   const acts: Acts = {
     done: (item) => {
@@ -362,7 +394,7 @@ function NightBody({
         )}
         {notUndone != null && (
           <div className="nt-alert" role="alert">
-            <p className="nt-alert-words">{MW.undoRefused(notUndone)}</p>
+            <p className="nt-alert-words">{notUndoneWords(notUndone)}</p>
             <button type="button" className="rv-act" onClick={() => setNotUndone(null)}>
               {NW.dismiss}
             </button>
@@ -409,7 +441,7 @@ function NightBody({
         {moved != null && (
           <Toast
             key={moved.changes.map((one) => `${one.id}${one.to}`).join()}
-            words={MW.moved(moved.changes.length)}
+            words={MW.moved(movedCount(moved.changes, moved.id))}
             counted={{ said: MW.undoOpen }}
             onUndo={undoMove}
             onClose={() => setMoved(null)}
@@ -893,4 +925,16 @@ function CourseTag({ item }: { item: NightItem }) {
       {NW.courseTag(item.course)}
     </span>
   );
+}
+
+/** The move Undo would take back: its times, its item and the track's order before it. */
+interface MovedHere {
+  trackId: string;
+  id: string;
+  changes: Change[];
+  order: string[] | null;
+}
+
+function withOffline(step: MoveStep, offline: boolean): MoveStep {
+  return step.kind === 'changes' && offline ? { ...step, offline } : step;
 }

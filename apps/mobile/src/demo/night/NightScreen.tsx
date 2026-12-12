@@ -15,7 +15,17 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { useModalOpen } from '../../updateRequired.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { MoveSheet } from './MoveSheet.tsx';
-import { type Change, type MoveStep, type Place, MW, choose, placesFor } from './runMove.ts';
+import {
+  type Change,
+  type MoveStep,
+  type NotUndone,
+  type Place,
+  MW,
+  choose,
+  movedCount,
+  notUndoneWords,
+  placesFor,
+} from './runMove.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { BellRow, EventFrame } from '../events/EventFrame.tsx';
@@ -42,12 +52,15 @@ import {
   type TrackView,
   NIGHT_EVENT_NAME,
   NW,
+  afterChange,
   cakeLonger,
+  danceStarted,
   dismiss,
   fitsDay,
   headerWords,
   nextSaid,
   nightAt,
+  orderOf,
   pickerTracks,
   pressDone,
   pressMove,
@@ -116,11 +129,24 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [chosen, setChosen] = useState<string | null>(first.chosen);
   const [moving, setMoving] = useState(first.moving);
   const [staleNext, setStaleNext] = useState(first.staleNext);
-  const [moved, setMoved] = useState<{ trackId: string; changes: Change[] } | null>(
-    first.moved == null ? null : { trackId: 'hall', changes: first.moved },
+  const [goneNext, setGoneNext] = useState(first.goneNext);
+  const [offlineNext, setOfflineNext] = useState(first.offlineNext);
+  const [undoOffline, setUndoOffline] = useState(first.undoOffline);
+  const [moved, setMoved] = useState<{
+    trackId: string;
+    id: string;
+    changes: Change[];
+    order: string[];
+    tries: number;
+  } | null>(
+    first.moved == null
+      ? null
+      : { trackId: 'hall', id: 'cake', changes: first.moved, order: first.movedOrder, tries: 0 },
   );
   const [changedSince, setChangedSince] = useState(first.changedSince);
-  const [notUndone, setNotUndone] = useState<string | null>(null);
+  const [notUndone, setNotUndone] = useState<NotUndone | null>(null);
+  /** The toast closes itself after Undo; an Undo that never reached the API shows it again. */
+  const undoAgain = useRef(false);
   const [menuOpen, setMenuOpen] = useState(first.menuOpen);
   const tracks = pickerTracks(night);
   const track = tracks.find((one) => one.id === trackId) ?? tracks[0];
@@ -162,45 +188,70 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     moving == null || chosen == null || track == null
       ? null
       : moving.place == null
-        ? { kind: 'places' }
-        : choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale);
+        ? { kind: 'places', changed: moving.changed }
+        : withOffline(
+            choose(slots, chosen, moving.place, fitsDay(track.day), moving.stale),
+            moving.offline,
+          );
   const leaveMove = () => setMoving(null);
   const backOut = () => (moveStep == null ? close() : leaveMove());
   const applyMove = () => {
-    if (moving == null || moveStep?.kind !== 'changes') return;
-    if (staleNext) {
-      setNight({ ...night, tracks: cakeLonger(night.tracks) });
-      setStaleNext(false);
-      setMoving({ ...moving, stale: true });
+    if (moving == null || chosen == null || moveStep?.kind !== 'changes') return;
+    if (offlineNext) {
+      setOfflineNext(false);
+      setMoving({ ...moving, offline: true });
       return;
     }
-    setMoved({ trackId: id, changes: moveStep.changes });
+    if (staleNext || goneNext) {
+      const next = staleNext ? { ...night, tracks: cakeLonger(night.tracks) } : danceStarted(night);
+      const now = next.tracks.find((one) => one.id === id);
+      setNight(next);
+      setStaleNext(false);
+      setGoneNext(false);
+      if (now != null) setMoving({ ...afterChange(now, chosen, moveStep.place), offline: false });
+      return;
+    }
+    setMoved({
+      trackId: id,
+      id: chosen,
+      changes: moveStep.changes,
+      order: orderOf(night, id),
+      tries: 0,
+    });
     setNotUndone(null);
     setChangedSince(null);
-    if (chosen != null) setBack({ id: chosen });
-    press(pressMove(night, id, moveStep.changes));
+    setBack({ id: chosen });
+    press(pressMove(night, id, chosen, moveStep.place, moveStep.changes));
   };
   const undoMove = () => {
     if (moved == null) return;
+    if (undoOffline) {
+      setUndoOffline(false);
+      setNotUndone('offline');
+      undoAgain.current = true;
+      setMoved({ ...moved, tries: moved.tries + 1 });
+      return;
+    }
     if (changedSince != null) {
       setNotUndone(changedSince);
       setChangedSince(null);
       return;
     }
-    setNight(pressUndoMove(night, moved.trackId, moved.changes));
+    setNotUndone(null);
+    setNight(pressUndoMove(night, moved.trackId, moved.changes, moved.order));
   };
   const move: ChosenMove = {
     places,
     step: moveStep,
     time: (minutes) => timeIn(locale, minutes),
-    onOpen: () => setMoving({ place: null, stale: false }),
-    onPlace: (place) => setMoving({ place, stale: false }),
+    onOpen: () => setMoving({ place: null, stale: false, changed: false, offline: false }),
+    onPlace: (place) => setMoving({ place, stale: false, changed: false, offline: false }),
     onMove: applyMove,
     onLeave: leaveMove,
   };
   const touch = (item: string) => {
     const change = moved?.trackId === id ? moved.changes.find((one) => one.id === item) : undefined;
-    if (change != null) setChangedSince((was) => was ?? change.title);
+    if (change != null) setChangedSince((was) => was ?? { title: change.title, deleted: false });
   };
   const acts: Acts = {
     done: (item) => {
@@ -319,7 +370,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           {notUndone != null && (
             <View style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
               <Text size={14} weight="semibold" style={[styles.attention, styles.grow]}>
-                {MW.undoRefused(notUndone)}
+                {notUndoneWords(notUndone)}
               </Text>
               <SecondaryButton
                 label={NW.dismiss}
@@ -455,10 +506,13 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
       )}
       {moved != null && (
         <Toast
-          key={moved.changes.map((one) => `${one.id}${one.to}`).join()}
-          words={MW.moved(moved.changes.length)}
+          key={`${moved.changes.map((one) => `${one.id}${one.to}`).join()}-${moved.tries}`}
+          words={MW.moved(movedCount(moved.changes, moved.id))}
           onUndo={undoMove}
-          onClose={() => setMoved(null)}
+          onClose={() => {
+            if (undoAgain.current) undoAgain.current = false;
+            else setMoved(null);
+          }}
         />
       )}
     </EventFrame>
@@ -1387,3 +1441,7 @@ const styles = StyleSheet.create({
   boneShort: { width: '60%' },
   boneDark: { backgroundColor: tokens.colorDarkInset },
 });
+
+function withOffline(step: MoveStep, offline: boolean): MoveStep {
+  return step.kind === 'changes' && offline ? { ...step, offline } : step;
+}

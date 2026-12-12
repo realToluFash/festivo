@@ -7,8 +7,11 @@ import {
   changesFor,
   choose,
   collisionsOf,
+  movedCount,
   placeWords,
   placesFor,
+  reorder,
+  restoreOrder,
   undone,
 } from './runMove.ts';
 
@@ -196,5 +199,39 @@ describe('refusals and Undo', () => {
 
   it('flags nothing on a track with room', () => {
     expect(collisionsOf(night())).toEqual([]);
+  });
+});
+
+describe('a move that changes only the order (pm, 12 Dec)', () => {
+  const track = [
+    slot('dinner', h(19), 60),
+    slot('lights', h(20), 0),
+    slot('sparklers', h(20), 0),
+    slot('speeches', h(20), 30),
+  ];
+  const place = { kind: 'after', id: 'sparklers', title: 'sparklers' } as const;
+
+  it('changes no time, and still counts the moved item', () => {
+    const changes = changesFor(track, 'lights', place);
+
+    expect(changes).toEqual([]);
+    expect(movedCount(changes, 'lights')).toBe(1);
+    expect(movedCount([{ id: 'lights', title: 'lights', from: 1, to: 2 }], 'lights')).toBe(1);
+  });
+
+  it('puts the moved item directly after its place, and Undo puts the order back', () => {
+    const order = track.map((one) => one.id);
+    const moved = reorder(track, 'lights', place, track);
+
+    expect(moved.map((one) => one.id)).toEqual(['dinner', 'sparklers', 'lights', 'speeches']);
+    expect(reorder(track, 'speeches', { kind: 'start' }, track).map((one) => one.id)[0]).toBe(
+      'speeches',
+    );
+    expect(
+      reorder(track, 'dinner', { kind: 'end' }, track)
+        .map((one) => one.id)
+        .at(-1),
+    ).toBe('dinner');
+    expect(restoreOrder(moved, order).map((one) => one.id)).toEqual(order);
   });
 });
