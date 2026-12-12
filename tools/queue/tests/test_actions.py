@@ -196,6 +196,7 @@ class Writes(Base):
         self.assertEqual(self.fake.comments, [(1, "QA claim: qa2")])
         self.assertIn("qa2", self.labels(1))
 
+    @mock.patch.object(actions.R, "MANUAL_TESTING", True)
     def test_a_tester_never_claims_a_story_a_person_owns(self):
         self.fake.add(1, "Ready For QA")
         self.fake.raw[1]["owner_ids"] = ["member-1"]
@@ -204,6 +205,25 @@ class Writes(Base):
             actions.claim(self.as_("qa2"), args(story="sc-1"))
         self.assertEqual(self.state(1), "Ready For QA")
         self.assertEqual(self.fake.comments, [])
+
+    def test_a_tester_claims_a_manual_qa_story_while_manual_testing_is_off(self):
+        self.fake.add(1, "Ready For QA", ["manual qa"])
+        self.fake.raw[1]["owner_ids"] = ["member-1"]
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            actions.claim(self.as_("qa2"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "In QA")
+
+    def test_no_role_adds_manual_qa_while_manual_testing_is_off(self):
+        self.fake.add(1, "In QA")
+        for role in ("qa2", "pm"):
+            with self.assertRaisesRegex(actions.Refused, "no manual tester"):
+                actions.label(self.as_(role), args(story="sc-1", add=["manual qa"], remove=None))
+        self.assertNotIn("manual qa", self.labels(1))
+
+    def test_a_tester_adds_device_owed(self):
+        self.fake.add(1, "In QA")
+        actions.label(self.as_("qa2"), args(story="sc-1", add=["device owed"], remove=None))
+        self.assertIn("device owed", self.labels(1))
 
     def test_a_tester_without_xcode_never_claims_a_story_that_needs_ios(self):
         self.fake.add(1, "Ready For QA", ["needs ios"])
