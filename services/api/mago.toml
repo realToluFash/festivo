@@ -347,11 +347,18 @@ permit = [
 # organisation's removal of a member, above. A consultation's start is resolved
 # in its zone as an event's is, and its leader is told and reminded through the
 # notification registry (sc-31228); the calendar feed reads who sees which.
+# Create event makes the Draft through New event's own creator, gives its Lead
+# through the event's People, answers with the event as Events does, and is told
+# when that event is deleted (sc-31232).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Enquiry\\"
 permit = [
     "App\\Domain\\Organisation\\Regions",
     "App\\Domain\\Event\\LocalTimeResolver",
+    "App\\Domain\\Event\\EventCreator",
+    "App\\Domain\\Event\\People\\EventPeople",
+    "App\\Domain\\Event\\Interfaces\\EventDeletedInterface",
+    "App\\Domain\\Event\\Http\\EventSerialiser",
     "@layer:domain_messaging",
     "@layer:native",
     "@layer:external",
@@ -393,10 +400,12 @@ permit = ["App\\AI\\Interfaces\\DraftMeterInterface", "App\\AI\\Model\\Drafting"
 # Making one live, and a copy's guest list, are held to the plan's hard limits (sc-3930).
 # An organisation that has not paid makes no new event and no draft live (sc-3937).
 # Its assistant tools are declared and loaded through the assistant's (sc-79).
+# The Overview names the enquiry it was made from, to those who see it (sc-31232).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Event\\"
 permit = [
     "App\\Domain\\Enquiry\\EnquiryViewers",
+    "App\\Domain\\Enquiry\\EnquiryOrigin",
     "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "@layer:native",

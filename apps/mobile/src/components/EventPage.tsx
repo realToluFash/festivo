@@ -68,6 +68,7 @@ import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFo
 import type { TextHandle } from './Text.tsx';
 import { RowList, TextAction } from './Summary.tsx';
 import { EventNeeds } from './EventNeeds.tsx';
+import { FromEnquiryLine, useEventEnquiry } from './FromEnquiryParts.tsx';
 import { ComingUp, type Watched, useTimeline } from './Timeline.tsx';
 import { useFloorRowItem } from './FloorWayIn.tsx';
 import { useHowServiceWentItem } from './HowServiceWentWayIn.tsx';
@@ -183,6 +184,7 @@ export function EventPage({
     opener: deleteOpener,
   });
   const mute = useEventMute(event.id);
+  const fromEnquiry = useEventEnquiry(event.id);
   const toastRoom = useOpenerInSight(closedOnto, toast, toastClosed);
 
   // A change of phase on an open page is said politely, never on arrival (WCAG 2.2 §4.1.3).
@@ -321,6 +323,7 @@ export function EventPage({
           title: currencyTitle(event.currency, locale, t),
           line: t('eventPage.currency'),
           opens: edit != null,
+          after: fromEnquiry == null ? undefined : <FromEnquiryLine from={fromEnquiry} />,
         },
       ]}
     />
