@@ -4933,7 +4933,7 @@ function hostLoad() {
 
 export function loadWarning(load = loadavg()[0], count = cpus().length) {
   if (!(load > 0) || !(count > 0) || load <= count) return null;
-  return `Host ${loadLine(load, count).replace('load ', '')}: a timeout in this batch may be the host, not the product.`;
+  return `Host ${load.toFixed(1)} on ${count} CPUs: a timeout in this batch may be the host, not the product.`;
 }
 
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits
@@ -4978,6 +4978,7 @@ export function apiControl({
   };
   const move = (to) =>
     queued(async () => {
+      const deadline = Date.now() + API_BACK_MS;
       const restore = to === 'up' && dbHeld;
       if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
@@ -4986,7 +4987,7 @@ export function apiControl({
       await through(async () => {
         for (const args of moves) {
           // Under load `up --wait` gives up early: the readiness wait below decides.
-          if (!(await run(args)) && args[0] !== 'up') {
+          if (!(await run(args, Math.max(0, deadline - Date.now()))) && args[0] !== 'up') {
             state = undefined;
             throw new Error(`docker compose ${args.join(' ')} failed`);
           }
@@ -5001,7 +5002,7 @@ export function apiControl({
         }
       });
       if ((moves.length || restore) && state === 'up') {
-        const missing = notBack(await healthy());
+        const missing = notBack(await healthy(Math.max(0, deadline - Date.now())));
         if (missing.length) {
           state = undefined;
           const line = `${missing.map((service) => NOT_BACK[service]).join(' and ')} within ${API_BACK_MS / 60_000} min (${load()})`;
@@ -5053,11 +5054,22 @@ export async function bothBack(checks) {
 
 const composeApi = (root, onAndroid) =>
   apiControl({
-    run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
-    healthy: () =>
+    // `up --wait` waits on a healthcheck for minutes: it gets what is left of the move's 10.
+    run: (args, leftMs) =>
+      runAsync(
+        'docker',
+        [
+          'compose',
+          ...(args[0] === 'up' && leftMs !== undefined
+            ? [...args, '--wait-timeout', String(Math.max(1, Math.ceil(leftMs / 1000)))]
+            : args),
+        ],
+        { cwd: root },
+      ),
+    healthy: (ms) =>
       bothBack({
-        api: () => answers(`${CONFIG.urls.api}/api/health`, { ms: API_BACK_MS }),
-        mercure: () => mercureHealthy(root, API_BACK_MS),
+        api: () => answers(`${CONFIG.urls.api}/api/health`, { ms }),
+        mercure: () => mercureHealthy(root, ms),
       }),
     workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
@@ -5223,6 +5235,8 @@ export function startHelper({
   const moves = new Map();
   const apiAsk = async (to) => {
     if (!moves.has(to)) {
+      // A finished move nobody asked after must not answer for a later one.
+      moves.clear();
       const entry = { error: null };
       entry.done = holdClocks(heard, apiState.move(to)).then(
         () => {},

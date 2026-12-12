@@ -3249,6 +3249,31 @@ describe('the API brought back up', () => {
     expect(await notBackFrom([])).toBeUndefined();
   });
 
+  it('takes one deadline: a slow up leaves the health wait what is left of the 10 min', async () => {
+    vi.useFakeTimers();
+    try {
+      const waits = [];
+      const control = apiControl({
+        read: async () => ['stopped', 'exited'],
+        run: async (args, left) => {
+          waits.push([args[0], left]);
+          await new Promise((resolve) => setTimeout(resolve, 4 * 60_000));
+          return true;
+        },
+        healthy: async (ms) => (waits.push(['healthy', ms]), true),
+      });
+      const moving = control.move('up');
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      await moving;
+      expect(waits).toEqual([
+        ['up', API_BACK_MS],
+        ['healthy', API_BACK_MS - 4 * 60_000],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('prints the line before it throws, so no run ends on a bare timeout', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await notBackFrom(['api']);
@@ -3802,6 +3827,23 @@ describe('the batch helper', () => {
       expect(moves).toBe(1);
       release();
       expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('does not let a finished move nobody read answer for a later one', async () => {
+    const { server, ask, control } = await helperFor('paused', undefined, { waitMs: 30 });
+    const asked = [];
+    control.move = async (to) => {
+      asked.push(to);
+      if (to === 'up' && asked.length === 1) throw new Error('earlier run');
+    };
+    try {
+      expect(await ask('/api?to=up')).toEqual({ error: 'earlier run' });
+      await ask('/api?to=paused');
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+      expect(asked).toEqual(['up', 'paused', 'up']);
     } finally {
       server.close();
     }
