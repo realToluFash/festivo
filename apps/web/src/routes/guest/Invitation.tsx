@@ -271,6 +271,7 @@ function sentNeeds(kitchen: Kitchen, page: GuestPage): string {
 
 function sameParty(was: GuestPage, now: GuestPage): boolean {
   return (
+    was.guest.coming === now.guest.coming &&
     JSON.stringify(was.guest.companions) === JSON.stringify(now.guest.companions) &&
     JSON.stringify(was.guest.unnamed) === JSON.stringify(now.guest.unnamed) &&
     JSON.stringify(was.guest.needs) === JSON.stringify(now.guest.needs)

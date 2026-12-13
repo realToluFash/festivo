@@ -250,6 +250,23 @@ describe("a household's Who's coming? (sc-5223)", () => {
     expect(toggle(IFEOMA.fullName).ariaPressed).toBe('true');
   });
 
+  it('reads a change to the named guest’s own toggle alone as saved, not as nothing changed', async () => {
+    api({
+      '/api/guest-links/page': [{ status: 200, body: replied('coming') }],
+      '/api/guest-links/reply': [{ status: 200, body: replied('coming', CHIEF) }],
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change my answer' }));
+    fireEvent.click(toggle(ADAEZE));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByText(`Not coming: ${ADAEZE}`)).toBeDefined();
+    expect(screen.queryByText(/Nothing has changed/)).toBeNull();
+  });
+
   it('reopens a reply the hosts recorded the same way', async () => {
     api({ '/api/guest-links/page': [{ status: 200, body: replied('coming', CHIEF, 'Amara') }] });
     open();
