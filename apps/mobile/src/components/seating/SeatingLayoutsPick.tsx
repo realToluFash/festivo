@@ -314,10 +314,16 @@ export function LayoutPreview({
         width={Math.max(0, chosen.room.widthCm * scale)}
         height={Math.max(0, chosen.room.lengthCm * scale)}
       />
-      <Text size={13} weight="semibold" style={styles.secondary}>
-        {chosen.room.roomName == null
-          ? t('seating.roomLineUnnamed', size)
-          : t('seating.roomLine', { ...size, name: chosen.room.roomName })}
+      <Text
+        size={13}
+        weight="semibold"
+        style={styles.secondary}
+        testID="seating.layouts.preview.name"
+      >
+        {chosen.name}
+      </Text>
+      <Text size={13} weight="medium" style={styles.secondary}>
+        {t('seating.layouts.size', size)}
       </Text>
       <Text size={13} weight="medium" style={styles.secondary}>
         {t('seating.layouts.counts', countsOf(t, chosen))}
