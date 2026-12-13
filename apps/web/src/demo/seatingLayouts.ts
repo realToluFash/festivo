@@ -100,15 +100,14 @@ export interface LayoutUi {
   head: HeadLang;
 }
 
-/** sc-159808: the Room heading and its two links as the web's four locales say them (seating.room, seating.roomSettings, seating.layouts.layouts); Spanish and French are the longest. */
+/** sc-159808: the Room heading and its two links in the other locales (seating.room, seating.roomSettings, seating.layouts.layouts); English is SW and LW themselves. */
 export const HEAD_WORDS = {
-  en: { room: 'Room', settings: 'Room settings', layouts: 'Layouts' },
   es: { room: 'Sala', settings: 'Configuración de la sala', layouts: 'Distribuciones' },
   fr: { room: 'Salle', settings: 'Paramètres de la salle', layouts: 'Dispositions' },
   pt: { room: 'Sala', settings: 'Definições da sala', layouts: 'Disposições' },
 } as const;
 
-export type HeadLang = keyof typeof HEAD_WORDS;
+export type HeadLang = 'en' | keyof typeof HEAD_WORDS;
 
 export function lengthIn(name: string): number {
   return [...name].length;

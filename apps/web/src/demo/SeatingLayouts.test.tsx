@@ -138,7 +138,7 @@ describe('Layouts beside Room settings', () => {
 });
 
 describe('the Room heading in Spanish and French (sc-159808)', () => {
-  it('keeps Salle whole, its two links still opening their panels', SLOW, async () => {
+  it('draws the Room heading in French, its links still opening their panels', SLOW, async () => {
     await seating('layHeadFr');
     const heading = within(panel()).getByRole('heading', { level: 2, name: 'Salle' });
     const head = heading.parentElement!;
