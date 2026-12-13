@@ -67,7 +67,7 @@ export function useRunOutChoice({
 }: {
   eventId: string;
   freshness: Freshness;
-  onRefused: (line: string) => void;
+  onRefused: (line: string, offline: boolean) => void;
   onSaid: (words: string) => void;
   onChanged: () => void;
 }) {
@@ -84,6 +84,7 @@ export function useRunOutChoice({
     if (now !== 'send') {
       onRefused(
         t(now === 'keep' ? 'service.going.failed' : (now.refused ?? 'service.going.failed')),
+        true,
       );
       return;
     }
@@ -92,7 +93,7 @@ export function useRunOutChoice({
       const read = await api.runOutChoices(eventId, courseId, item.key);
       setShown({ courseId, item: item.key, read });
     } catch (error) {
-      onRefused(refusalOf(t, error, { item: item.name, guest: null }).line);
+      onRefused(refusalOf(t, error, { item: item.name, guest: null }).line, false);
     }
   }
 

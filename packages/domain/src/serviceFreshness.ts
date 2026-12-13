@@ -247,13 +247,13 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     },
     message(kind, next) {
       if (!running) return;
-      learnt();
       heard = true;
       dropped = false;
       opening = false;
       lastReadFailed = false;
       // The heartbeat has its own worker, so it says nothing of whether the API answers (sc-34107).
       if (kind !== 'heartbeat') unread = false;
+      if (!unread) learnt();
       attempt = 0;
       if (!unread) clearRefetch();
       if (kind === 'phase' && next != null) enter(next);

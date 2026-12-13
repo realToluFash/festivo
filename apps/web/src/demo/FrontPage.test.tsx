@@ -1,0 +1,250 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { LOCALES } from '@soirely/domain';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
+import { FRONT_WORDS } from './frontPage.ts';
+import { OFFER, foundingLineShows, lastStartDate } from './pricing.ts';
+
+const tested = config();
+const windowHeight = window.innerHeight;
+
+function windowOf(height: number): void {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+}
+
+beforeEach(() => {
+  __setConfig({ ...tested, environment: 'development' });
+  atWideWidth();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  windowOf(windowHeight);
+  __setConfig(tested);
+});
+
+async function open(state: string, headline = FRONT_WORDS.en.headline) {
+  render(
+    <RouterProvider
+      router={createMemoryRouter(routes, {
+        initialEntries: [`/demo/front-page?state=${state}`],
+      })}
+    />,
+  );
+  await screen.findByRole('heading', { level: 1, name: headline });
+}
+
+/** The page's parts in reading order, by the first words of each. */
+function order(): string[] {
+  const main = document.getElementById('content')!;
+  return [...main.querySelectorAll('h1, h2, .fp-ask, ul')].map((one) =>
+    one.classList.contains('fp-ask') ? 'ask' : one.tagName === 'UL' ? 'second' : one.tagName,
+  );
+}
+
+describe('the front page (sc-166422)', () => {
+  it('has one h1, the three supports and the second order as h2 in order, and the tab reads Soirely alone', async () => {
+    await open('en');
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual([
+      ...FRONT_WORDS.en.supports.map((one) => one.heading),
+      FRONT_WORDS.en.secondHeading,
+    ]);
+    expect(document.title).toBe('Soirely');
+  });
+
+  it('on a desk puts the supports above the ask, and the second order under it', async () => {
+    await open('en');
+
+    expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'H2', 'second']);
+  });
+
+  it('at a phone’s width moves the ask under the line, the supports after it', async () => {
+    vi.restoreAllMocks();
+    atPhoneWidth();
+    await open('en');
+
+    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
+  });
+
+  it('moves the ask up at a desk’s width where the supports do not fit (#166522)', async () => {
+    await open('no-room', FRONT_WORDS.fr.headline);
+
+    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
+  });
+
+  it('moves the ask up by itself once the window is too short for the supports above it, and back when it is tall enough', async () => {
+    const heights: Record<string, { bottom: number; height: number }> = {
+      'fp-lead': { bottom: 380, height: 220 },
+      'fp-supports': { bottom: 0, height: 220 },
+      'fp-ask': { bottom: 0, height: 44 },
+    };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const part = Object.keys(heights).find((one) => this.classList.contains(one));
+      return { ...(part == null ? { bottom: 0, height: 0 } : heights[part]) } as DOMRect;
+    });
+    windowOf(800);
+    await open('en');
+
+    expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'H2', 'second']);
+
+    windowOf(600);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
+
+    windowOf(800);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'H2', 'second']);
+  });
+
+  it('keeps watching the ask on the page after it moves up, so a later change in its height is still measured', async () => {
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly mine = new Set<Element>();
+        observe(part: Element) {
+          this.mine.add(part);
+          watched.add(part);
+        }
+        unobserve(part: Element) {
+          this.mine.delete(part);
+          watched.delete(part);
+        }
+        disconnect() {
+          for (const part of this.mine) watched.delete(part);
+          this.mine.clear();
+        }
+      },
+    );
+    const heights: Record<string, { bottom: number; height: number }> = {
+      'fp-lead': { bottom: 380, height: 220 },
+      'fp-supports': { bottom: 0, height: 220 },
+      'fp-ask': { bottom: 0, height: 44 },
+    };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const part = Object.keys(heights).find((one) => this.classList.contains(one));
+      return { ...(part == null ? { bottom: 0, height: 0 } : heights[part]) } as DOMRect;
+    });
+    windowOf(800);
+    try {
+      await open('en');
+      expect(watched.has(document.querySelector('.fp-ask')!)).toBe(true);
+
+      windowOf(600);
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+
+      expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
+      expect(watched.has(document.querySelector('.fp-ask')!)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('has one primary, Get started to register, and Pricing beside it as a secondary', async () => {
+    await open('en');
+    const main = within(document.getElementById('content')!);
+
+    const start = main.getByRole('link', { name: 'Get started' });
+    expect(start.className).toContain('button-primary');
+    expect(start.getAttribute('href')).toBe('/demo/create-account');
+    expect(document.querySelectorAll('.button-primary')).toHaveLength(1);
+    const pricing = main.getByRole('link', { name: 'Pricing' });
+    expect(pricing.className).not.toContain('button-primary');
+    expect(pricing.getAttribute('href')).toBe('/demo/pricing');
+  });
+
+  it('names the founding offer’s last start date in plain text, and is gone from 1 Apr 2027', async () => {
+    await open('en');
+    const line = screen.getByText(
+      /Founding offer for planners whose contract starts on or before/u,
+    );
+    expect(line.tagName).toBe('P');
+    expect(line.closest('a')).toBeNull();
+    expect(line.textContent).toContain('31 March 2027');
+    cleanup();
+
+    await open('after-offer');
+    expect(screen.queryByText(/Founding offer/u)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Get started' })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'Pricing' })).toHaveLength(2);
+  });
+
+  it('writes the last start date as Pricing does for the browser, and drops it with Pricing’s offer', async () => {
+    await open('en&browser=en-US');
+
+    expect(screen.getByText(/Founding offer/u).textContent).toBe(
+      FRONT_WORDS.en.founding(lastStartDate('en-US')),
+    );
+    expect(screen.getByText(/Founding offer/u).textContent).toContain('March 31, 2027');
+    cleanup();
+
+    await open('fr', FRONT_WORDS.fr.headline);
+    expect(screen.getByText(/Offre fondateurs/u).textContent).toContain('31 mars 2027');
+    expect(foundingLineShows(OFFER.endsBefore - 1)).toBe(true);
+    expect(foundingLineShows(OFFER.endsBefore)).toBe(false);
+  });
+
+  it('opens on Automatic, in the browser’s language, and comes back to it from a chosen one', async () => {
+    await open('fr', FRONT_WORDS.fr.headline);
+    const pill = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Langue' });
+
+    expect(pill.value).toBe('');
+    expect([...pill.options].map((one) => one.textContent)).toEqual([
+      'Automatique (fr)',
+      ...LOCALES.map((one) => one.nativeName),
+    ]);
+
+    fireEvent.change(pill, { target: { value: 'en' } });
+    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.en.headline })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+      target: { value: '' },
+    });
+    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.fr.headline })).toBeTruthy();
+  });
+
+  it('switches its words through the language pill', async () => {
+    await open('en');
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+      target: { value: 'pt' },
+    });
+
+    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.pt.headline })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Começar' })).toBeTruthy();
+  });
+
+  it('says nothing the AC rules out, in any language', () => {
+    const said = JSON.stringify(
+      Object.values(FRONT_WORDS).map((w) => ({ ...w, founding: w.founding('31 March 2027') })),
+    );
+
+    expect(said).not.toMatch(/!/u);
+    expect(said).not.toMatch(
+      /\bUK\b|United Kingdom|Nigeria|£|€|\$|%|\btrial|\bessai|\bprueba|\bteste\b|couple|venue|corporate|\bAI\b|assistant|trusted/iu,
+    );
+    for (const w of Object.values(FRONT_WORDS))
+      expect(w.headline.split(/\s+/u).length, w.headline).toBeLessThanOrEqual(12);
+    expect(FRONT_WORDS.en.headline.split(/\s+/u).length).toBeLessThanOrEqual(8);
+    expect(said).not.toMatch(/first|premiers|primeros|primeiros|\btap|\bclick|two presses/iu);
+    expect(JSON.stringify(FRONT_WORDS.en).match(/press/gu)).toHaveLength(1);
+    expect(FRONT_WORDS.en.line.split(/(?<=\.)\s/u)).toHaveLength(2);
+  });
+});

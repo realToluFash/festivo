@@ -13,74 +13,116 @@ const queued = between(thread, 'export function QueuedLine', 'export function se
 const sentMessage = between(thread, 'export function SentMessage', 'function WhoItReached');
 const countingOn = between(page, 'function CountingOn', 'export function EventMessages');
 
-describe('once its ten seconds end, the app says a message is queued (sc-161763)', () => {
+describe('the app says a message is queued once Soirely is sending it (sc-161763, sc-165308)', () => {
   it('draws Message queued with the info mark, as the demo’s StatusLine, with whom it goes to', () => {
     expect(queued).toContain("t('eventMessages.queued', { count })");
     expect(queued).toContain('<StatusLine words={words} />');
+    expect(sentMessage).toContain('count={message.people ?? counts.total}');
   });
 
-  it('says it once, after the bubble that took the focus at 0, without moving the focus', () => {
+  it('draws the line as it is said, once, after the bubble that took the focus at 0, without moving the focus', () => {
+    expect(queued).toMatch(/useState\(\(\) => queuedSaid\(id\)\)/);
     expect(queued).toMatch(
-      /if \(sayQueued\(id\)\)\s*readOut\(words, takesFocus\(id\) \? \{ afterMs: AFTER_THE_MESSAGE_MS \} : undefined\);/,
+      /readOut\(words, \{\s*\.\.\.\(takesFocus\(id\) \? \{ afterMs: AFTER_THE_MESSAGE_MS \} : \{\}\),\s*onSaid: \(\) => \{\s*sayQueued\(id\);\s*setShown\(true\);/,
     );
+    expect(queued).toContain('return shown ? <StatusLine words={words} /> : null;');
     expect(queued).not.toContain('moveScreenReaderFocus');
   });
 
-  it('draws it under Sending… as the countdown reaches 0, for New, a follow-up and Send now alike', () => {
+  it('reads Sending… alone at the screen’s 0, while the message still reads as counting down', () => {
     expect(countdown).toMatch(
-      /if \(counted\)\s*return \(\s*<>\s*<SendingLine words=\{t\('eventMessages\.sending'\)\} \/>\s*\{!cancelOut && <QueuedLine id=\{id\} count=\{people\} \/>\}/,
+      /if \(counted\) return <SendingLine words=\{t\('eventMessages\.sending'\)\} \/>;/,
     );
-    expect(page.match(/<CountingOn\s+message=\{\w+\}\s+people=\{/g)).toHaveLength(4);
-    expect(page).toContain(
-      "const people = draft.step.kind === 'check' ? draft.step.check.people : 0;",
-    );
+    expect(countdown).not.toContain('<QueuedLine');
+    expect(page.match(/<CountingOn\s+message=\{\w+\}\s+missed=\{/g)).toHaveLength(4);
   });
 
-  it('draws none after a Cancel that stops it: a held countdown never reads Sending…, and only Sending… draws it', () => {
-    expect(countdown.match(/<QueuedLine/g)).toHaveLength(1);
-    expect(countdown).toMatch(
-      /if \(!wentOver\.current && now\.sending\) \{[\s\S]*?setCounted\(true\);/,
-    );
-  });
-
-  it('holds it back while a Cancel’s answer is out, so a slow Cancel that stops the message has said none', () => {
-    expect(page).toMatch(/stopping\.current = true;\s*setCancelOut\(id\);/);
-    expect(page).toMatch(/\.finally\(\(\) => \{\s*if \(!stop\) setCancelOut\(null\);/);
-    expect(page.match(/cancelOut=\{cancelOut === (\w+)\.id\}/g)).toHaveLength(4);
-    expect(countingOn).toContain('cancelOut={cancelOut}');
-  });
-
-  it('keeps holding it after a Cancel that stopped the message, until that row is sent now again', () => {
-    expect(page).toMatch(
-      /let stop = true;\s*cancelAnswered\([\s\S]*?\(\) => stopped\(message, id\),/,
-    );
-    expect(page).toContain('stop = after.stopped;');
-    expect(page).toMatch(
-      /\(\) => \{\s*setCancelOut\(\(was\) => \(was === id \? null : was\)\);\s*setSendNow\(null\);/,
-    );
-  });
-
-  it('keeps it under a message that went after a Cancel that did not stop it', () => {
+  it('draws it only under a message that reads as sent, so none after a Cancel that stops it or for one that never goes', () => {
+    expect(page).not.toContain('<QueuedLine');
     expect(countingOn).toMatch(
-      /mine\?\.line === 'went' \? \(\s*<>\s*<SendingLine[^>]*\/>\s*<QueuedLine id=\{message\.id\} count=\{people\} \/>/,
+      /mine\?\.line === 'went' \? \(\s*<SendingLine words=\{t\('eventMessages\.sending'\)\} \/>\s*\) : \(/,
     );
+    expect(page).toMatch(/countingDown\(one\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/);
+    expect(page).toMatch(/unsent\(one\.state\) \? \(\s*<UnsentHere/);
   });
 
   it('draws it under a sending message only when its countdown ran here, between Sending… and a not-cancelled line', () => {
-    expect(countdown).toMatch(/useEffect\(\(\) => \{\s*countdownHere\(id\);/);
+    expect(countdown).toMatch(/useEffect\(\(\) => \{\s*countdownHere\(counting\.current\);/);
     expect(sentMessage).toMatch(
-      /<SendingLine[\s\S]*?\{message\.sending && queuedHere\(id\) && \(?\s*<QueuedLine[\s\S]*?\{message\.sending \? \(\s*notCancelled/,
+      /<SendingLine[\s\S]*?\{sending && queuedHere\(id\) && \(?\s*<QueuedLine[\s\S]*?\{sending \? \(\s*notCancelled/,
     );
+  });
+
+  it('holds a message already done as it reads as sent as sending, its line drawn, until that line is said', () => {
+    expect(sentMessage).toContain(
+      'const [telling, setTelling] = useState(() => heldAsSending(id));',
+    );
+    expect(sentMessage).toContain('const sending = readsAsSending(id, message.sending, telling);');
+    expect(sentMessage).toContain('onSaid={() => setTold(true)}');
+    expect(sentMessage).toContain('return releaseOnceSaid(() => setTelling(false));');
   });
 
   it('forgets it when Messages is left, so coming back says none', () => {
     expect(page).toContain('useEffect(() => forgetQueued, []);');
   });
 
+  it('forgets it when its conversation’s messages leave the screen, whatever replaced them', () => {
+    expect(between(thread, 'export function ConversationOnScreen', '/** Message queued')).toContain(
+      'useEffect(() => forgetQueued, []);',
+    );
+    expect(page).toMatch(
+      /<FootStream phone=\{phone\}>[\s\S]*?<ConversationOnScreen key=\{openId \?\? ''\}>\{conversation\}<\/ConversationOnScreen>\s*<\/FootStream>/,
+    );
+    expect(page.match(/<ConversationOnScreen/g)).toHaveLength(1);
+    expect(page).not.toContain('[lit]');
+  });
+
+  it('keeps a reader’s conversation mounted as its foot comes with the message reading as sent', () => {
+    const last = page.slice(page.indexOf("if (open.kind === 'message' && phone)") - 400);
+    expect(last).toMatch(
+      /else\s*\/\/[^\n]*\n\s*page = \(\s*<KeysClear style=\{styles\.fill\}>\s*\{page\}\s*\{foot != null && <View style=\{phone && styles\.phonePad\}>\{foot\}<\/View>\}\s*<\/KeysClear>\s*\);\s*if \(open\.kind === 'message' && phone\)/,
+    );
+    expect(page).not.toContain('else if (foot != null)');
+  });
+
+  it('forgets it while Who it reached is open, so the way back shows the receipt and says no queued line', () => {
+    expect(page).toMatch(
+      /page =\s*open\.kind === 'reached' \? \(\s*<ScrollView[\s\S]*?\{conversation\}\s*<\/ScrollView>\s*\) : \(\s*<FootStream[^>]*>[^<]*<DayRule[^>]*\/>\}\s*<ConversationOnScreen/,
+    );
+    expect(page).toMatch(/\) : \(\s*<Reached message=\{shown\}/);
+  });
+
+  it('forgets it while a Scheduled follow-up’s Preview replaces the conversation, so going back to editing says none', () => {
+    const previewed = between(
+      page,
+      'if (editingOpen && previewing != null && people != null)',
+      'else if (editingOpen)',
+    );
+    expect(previewed).toContain('<MessagePreview');
+    expect(
+      between(page, "page =\n      open.kind === 'reached'", 'if (editingOpen && previewing'),
+    ).toContain('<ConversationOnScreen');
+    expect(previewed).not.toContain('{page}');
+    expect(
+      between(
+        page,
+        'else if (followingOpen && draft != null && previewing != null',
+        '<KeysClear style={styles.fill}>\n          {page}',
+      ),
+    ).not.toContain('{page}');
+  });
+
+  it('keeps it while New turns into the conversation, so New still says its line', () => {
+    expect(page).toMatch(
+      /const waiting = [\s\S]*?sent\.id === openId && open\?\.kind === 'message' \? \([\s\S]*?<CountingOn/,
+    );
+    expect(page).toMatch(/const conversation =\s*shown == null \? \(\s*waiting/);
+  });
+
   it('draws no Who it reached while a message sends: it comes with the receipt once it reads as sent', () => {
     expect(sentMessage.match(/<WhoItReached/g)).toHaveLength(1);
     expect(sentMessage).toMatch(
-      /\{message\.sending \? \(\s*notCancelled\s*\) : \(\s*<View style=\{styles\.right\}>[\s\S]*?<ReachBar[\s\S]*?<WhoItReached onWho=\{onWho\} \/>/,
+      /\{sending \? \(\s*notCancelled\s*\) : \(\s*<View style=\{styles\.right\}>[\s\S]*?<ReachBar[\s\S]*?<WhoItReached onWho=\{onWho\} \/>/,
     );
   });
 });

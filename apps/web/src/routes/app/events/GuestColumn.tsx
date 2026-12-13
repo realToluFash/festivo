@@ -44,10 +44,12 @@ import {
   CompanionField,
   GreetAsField,
   GuestField,
+  HouseholdSwitch,
   LanguageField,
   PhoneField,
   PlacesStepper,
 } from './GuestFields.tsx';
+import { type HouseholdRefusal, householdRefusalOf, householdRefused } from './guestHousehold.ts';
 import { GroupField } from './GuestGroups.tsx';
 import { ReceiptRows } from './GuestReceipts.tsx';
 import { RecordForm } from './GuestRecord.tsx';
@@ -1345,6 +1347,7 @@ interface Values {
   language: string | null;
   greetAs: string;
   needs: NeedsTyped;
+  household: boolean;
 }
 
 function valuesOf(guest: GuestDetails, country: string): Values {
@@ -1363,7 +1366,20 @@ function valuesOf(guest: GuestDetails, country: string): Values {
     language: guest.language,
     greetAs: guest.greetAs ?? '',
     needs: needsTypedOf(guest.needs),
+    household: guest.invitedAsHousehold === true,
   };
+}
+
+/** What the API would keep of the switch: off with no places (sc-5223). */
+function householdOf(values: Values): boolean {
+  return values.household && values.companions.length > 0;
+}
+
+/** Invited as a household goes off with the last place (sc-5223). */
+function settled(values: Values): Values {
+  return values.companions.length === 0 && values.household
+    ? { ...values, household: false }
+    : values;
 }
 
 function needsOf(values: Values, who: string): NeedsTyped {
@@ -1444,7 +1460,8 @@ function mobileOf(values: Values): string | null {
     : (phoneE164(number, values.country) ?? `${values.country} ${number}`);
 }
 
-type Field = 'fullName' | 'greetAs' | 'email' | 'mobile' | 'language' | 'companions' | 'needs';
+type Field =
+  'fullName' | 'greetAs' | 'email' | 'mobile' | 'language' | 'companions' | 'household' | 'needs';
 
 const FIELDS: readonly Field[] = [
   'fullName',
@@ -1453,6 +1470,7 @@ const FIELDS: readonly Field[] = [
   'mobile',
   'language',
   'companions',
+  'household',
   'needs',
 ];
 
@@ -1469,6 +1487,7 @@ function keptOf(values: Values): Record<Field, string> {
     companions: JSON.stringify(
       values.companions.map((one, at) => [one.id, sent.companions?.[at]?.fullName ?? null]),
     ),
+    household: JSON.stringify(householdOf(values)),
     needs: JSON.stringify([
       needsInputOf(values.needs),
       ...values.companions.map((one) => needsInputOf(one.needs)),
@@ -1509,6 +1528,7 @@ function mergedOf(values: Values, theirs: Values, changed: readonly Field[]): Va
             : one.needs,
         })),
     needs: mine('needs') ? values.needs : theirs.needs,
+    household: mine('household') ? values.household : theirs.household,
   };
 }
 
@@ -1556,6 +1576,7 @@ function EditForm({
   const [failed, setFailed] = useState<boolean | string>(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [household, setHousehold] = useState<{ at: HouseholdRefusal; words: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLDivElement>(null);
   const typed = typedOf(values);
@@ -1590,10 +1611,23 @@ function EditForm({
   });
 
   function change(next: Partial<Values>): void {
-    setValues((was) => ({ ...was, ...next }));
+    setValues((was) => settled({ ...was, ...next }));
     setRefused({});
     setNeedsRefused({});
+    setHousehold(null);
     if (next.fullName != null && duplicate === 'asked') setDuplicate(null);
+  }
+
+  /** Refuses a change that would leave the Chief case untrue (sc-5223), under the control pressed. */
+  function householdRefuses(
+    next: { household: boolean; companions: readonly { id: string | null }[] },
+    at: HouseholdRefusal,
+  ): boolean {
+    setHousehold(null);
+    if (!householdRefused(host, next)) return false;
+    setHousehold({ at, words: t('guestList.householdWithout', { name: host.fullName }) });
+    focus(at);
+    return true;
   }
 
   function words(key: string): string | undefined {
@@ -1677,6 +1711,18 @@ function EditForm({
         theirs: theirNames.join(', ') || none,
         yours: myNames.join(', ') || none,
       },
+      {
+        key: 'household',
+        field: t('guestList.invitedAsHousehold'),
+        theirs:
+          theirs.invitedAsHousehold === true
+            ? t('guestList.householdOn')
+            : t('guestList.householdOff'),
+        yours:
+          sent.household && sent.companions.length > 0
+            ? t('guestList.householdOn')
+            : t('guestList.householdOff'),
+      },
     ];
     const their = valuesOf(theirs, country);
     const needs: Differs = changed.includes('needs')
@@ -1722,6 +1768,9 @@ function EditForm({
             fullName: sent.companions?.[at]?.fullName ?? null,
             needs: needsInputOf(one.needs),
           })),
+          ...(householdOf(sending) === (host.invitedAsHousehold === true)
+            ? {}
+            : { invitedAsHousehold: householdOf(sending) }),
         },
         against,
       );
@@ -1751,6 +1800,17 @@ function EditForm({
       } else if (error instanceof ApiError && error.code === 'guest_already_listed') {
         setDuplicate('asked');
         focus('duplicate');
+      } else if (
+        error instanceof ApiError &&
+        error.status === 422 &&
+        householdRefusalOf(error.problem.violations ?? []) != null
+      ) {
+        const refusal = householdRefusalOf(error.problem.violations ?? []);
+
+        if (refusal != null) {
+          setHousehold({ at: refusal.at, words: refusal.message });
+          focus(refusal.at);
+        }
       } else if (error instanceof ApiError && error.status === 422) {
         const violations = error.problem.violations ?? [];
         const found = violationProblems(violations, typedOf(sending));
@@ -1999,8 +2059,11 @@ function EditForm({
           words={words}
           needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
           focus={focus}
+          household={values.household}
+          householdAt={household}
+          householdRefuses={householdRefuses}
           onSaid={setSaid}
-          onChange={(companions) => change({ companions })}
+          onChange={(next) => change(next)}
         />
       </div>
       {limited != null && (
@@ -2045,6 +2108,9 @@ function EditCompanions({
   words,
   needs,
   focus,
+  household,
+  householdAt,
+  householdRefuses,
   onSaid,
   onChange,
 }: {
@@ -2056,8 +2122,14 @@ function EditCompanions({
   words: (key: string) => string | undefined;
   needs: CompanionNeeds;
   focus: (...keys: string[]) => void;
+  household: boolean;
+  householdAt: { at: HouseholdRefusal; words: string } | null;
+  householdRefuses: (
+    next: { household: boolean; companions: readonly { id: string | null }[] },
+    at: HouseholdRefusal,
+  ) => boolean;
   onSaid: (said: string) => void;
-  onChange: (companions: Values['companions']) => void;
+  onChange: (next: Partial<Values>) => void;
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
@@ -2085,6 +2157,18 @@ function EditCompanions({
         host={host}
         names={companions.map((one) => one.name)}
         arrived={companions.map((one) => arrivedOf(one.id))}
+        refusal={householdAt?.at === 'places' ? householdAt.words : undefined}
+        refuses={(kept, added) => {
+          const after = [
+            ...kept.flatMap((at) => companions[at] ?? []),
+            ...Array.from({ length: added }, () => ({ id: null })),
+          ];
+
+          return householdRefuses(
+            { household: household && after.length > 0, companions: after },
+            'places',
+          );
+        }}
         onStep={(kept, added) => {
           const after = [
             ...kept.flatMap((at) => companions[at] ?? []),
@@ -2097,9 +2181,19 @@ function EditCompanions({
           });
 
           if (asks.length > 0) setAsking({ asks, after, at: null });
-          else onChange(after);
+          else onChange({ companions: after });
         }}
       />
+      {count > 0 && (
+        <HouseholdSwitch
+          on={household}
+          refusal={householdAt?.at === 'household' ? householdAt.words : undefined}
+          onPress={() => {
+            if (householdRefuses({ household: !household, companions }, 'household')) return;
+            onChange({ household: !household });
+          }}
+        />
+      )}
       {companions.map((companion, at) => {
         if (!seen(at)) return null;
         const label = t('guestList.companionName', { nth: at + 1, total: count });
@@ -2115,18 +2209,31 @@ function EditCompanions({
               placeholder={placeholder(at)}
               error={words(`companion-${at}`)}
               arrived={arrivedOf(companion.id)}
+              refusal={householdAt?.at === `remove-${at}` ? householdAt.words : undefined}
               onChange={(name) =>
-                onChange(companions.map((each, index) => (index === at ? { ...each, name } : each)))
+                onChange({
+                  companions: companions.map((each, index) =>
+                    index === at ? { ...each, name } : each,
+                  ),
+                })
               }
               onRemove={() => {
                 const after = companions.filter((_, index) => index !== at);
                 const goes = goesWith(companion.id);
 
+                if (
+                  householdRefuses(
+                    { household: household && after.length > 0, companions: after },
+                    `remove-${at}`,
+                  )
+                )
+                  return;
+
                 if (goes != null) {
                   setAsking({ asks: [{ name: shown, ...goes }], after, at });
                   return;
                 }
-                onChange(after);
+                onChange({ companions: after });
                 onSaid(t('guestList.removed', { name: shown }));
                 focus(`companion-${at + 1 < count ? at : at - 1}`, 'places');
               }}
@@ -2136,9 +2243,11 @@ function EditCompanions({
               typed={companion.needs}
               needs={needs}
               onChange={(next) =>
-                onChange(
-                  companions.map((each, index) => (index === at ? { ...each, needs: next } : each)),
-                )
+                onChange({
+                  companions: companions.map((each, index) =>
+                    index === at ? { ...each, needs: next } : each,
+                  ),
+                })
               }
             />
           </div>
@@ -2174,7 +2283,7 @@ function EditCompanions({
               return;
             }
             setAsking(null);
-            onChange(after);
+            onChange({ companions: after });
             if (at == null) {
               focus('places');
               return;

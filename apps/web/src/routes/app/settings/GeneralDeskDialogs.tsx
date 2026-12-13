@@ -242,7 +242,7 @@ export function DetailsDialog({
             error={errors.name ?? null}
             onChange={(value) => typed('name', value)}
           />
-          {pickerRow('countryCode')}
+          <div>{pickerRow('countryCode')}</div>
           <Field
             label={t('orgGeneral.contact')}
             value={values.contactAddress}

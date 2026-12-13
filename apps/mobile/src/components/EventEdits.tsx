@@ -196,7 +196,8 @@ export function EditShell({
       open={open}
       title={title}
       verb={{
-        label: busy ? t('eventEdit.saving') : (verb ?? t('eventEdit.savePart')),
+        label: verb ?? t('eventEdit.savePart'),
+        busyLabel: t('eventEdit.saving'),
         on: changed && !busy,
         onPress: onSave,
         busy,

@@ -24,9 +24,9 @@ export function CreditsBanners() {
   if (credits == null) return null;
 
   return (
-    <div className="cw-top">
+    <div className="cwn-top">
       {credits.warnings.length > 0 && (
-        <div className={credits.leaving ? 'cw-stack is-leaving' : 'cw-stack'}>
+        <div className={credits.leaving ? 'cwn-stack is-leaving' : 'cwn-stack'}>
           {credits.warnings.map((warning) => (
             <Banner key={warning.key} warning={warning} credits={credits} />
           ))}
@@ -38,23 +38,23 @@ export function CreditsBanners() {
 }
 
 function Banner({ warning, credits }: { warning: Warning; credits: CreditsWarnings }) {
-  const id = `cw-title-${warning.key}`;
+  const id = `cwn-title-${warning.key}`;
   const arriving = credits.arrived.includes(warning.key);
 
   return (
     <section
-      className={arriving ? 'cw-banner is-arriving' : 'cw-banner'}
+      className={arriving ? 'cwn-banner is-arriving' : 'cwn-banner'}
       aria-labelledby={id}
       data-cw={warning.key}
     >
       <Glyph name="warn" size={20} weight={2.2} />
-      <div className="cw-words">
-        <h2 id={id} className="cw-title" tabIndex={-1} data-cw-title={warning.key}>
+      <div className="cwn-words">
+        <h2 id={id} className="cwn-title" tabIndex={-1} data-cwn-title={warning.key}>
           {titleOf(warning)}
         </h2>
-        <p className="cw-text">{textOf(warning)}</p>
+        <p className="cwn-text">{textOf(warning)}</p>
         {credits.way === 'add' ? (
-          <Link className="desk-text cw-add" to="/demo/settings/plan-and-billing">
+          <Link className="desk-text cwn-add" to="/demo/settings/plan-and-billing">
             {CW.addCredits}
           </Link>
         ) : (
@@ -72,10 +72,10 @@ function AskPart({ warning, credits }: { warning: Warning; credits: CreditsWarni
   if (shown.kind === 'sent')
     return (
       <p
-        className="cw-asked"
+        className="cwn-asked"
         role={shown.announced ? 'status' : undefined}
         tabIndex={-1}
-        data-cw-asked={warning.key}
+        data-cwn-asked={warning.key}
       >
         <Glyph name="tick" size={15} weight={2.8} />
         {askedOf(credits.owners)}
@@ -83,22 +83,22 @@ function AskPart({ warning, credits }: { warning: Warning; credits: CreditsWarni
     );
 
   return (
-    <div className="cw-ask">
-      <span className="cw-ask-row">
+    <div className="cwn-ask">
+      <span className="cwn-ask-row">
         <button
           type="button"
-          className="desk-text cw-ask-button"
+          className="desk-text cwn-ask-button"
           aria-busy={shown.busy}
-          data-cw-ask={warning.key}
+          data-cwn-ask={warning.key}
           {...offButton(shown.busy || shown.inert, { dim: false })}
           onClick={() => credits.onAsk(warning.key)}
         >
           {CW.askOwner}
         </button>
-        {shown.busy && <span className="cw-ring" aria-hidden="true" />}
+        {shown.busy && <span className="cwn-ring" aria-hidden="true" />}
       </span>
       {shown.failed && (
-        <p className="desk-error cw-failed" role="alert">
+        <p className="desk-error cwn-failed" role="alert">
           <Glyph name="alert" size={15} weight={2.3} />
           {CW.askFailed}
         </p>
@@ -117,7 +117,7 @@ function LiveControls({ credits }: { credits: CreditsWarnings }) {
         ms and is not read out; cleared, every banner, row mark and bell item goes, fading over 120
         ms. Reduce motion makes both instant.
       </p>
-      <span className="cw-live">
+      <span className="cwn-live">
         <button
           type="button"
           className="desk-text"
@@ -147,7 +147,7 @@ export function RowMark({ k, id }: { k: AutoKey; id: string }) {
   if (warning == null || credits?.leaving === true) return null;
 
   return (
-    <p id={id} className="cw-row-mark">
+    <p id={id} className="cwn-row-mark">
       <Glyph name="warn" size={16} weight={2.2} />
       {rowMarkOf(warning)}
     </p>

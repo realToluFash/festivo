@@ -41,10 +41,34 @@ final readonly class WithoutSeat
         );
 
         /** @var list<non-empty-list<Guest>> */
-        return Vec\values(Dict\group_by(
+        return Vec\map(Dict\group_by(
             Vec\sort($without, static fn (Guest $a, Guest $b): int => [$leadOf($a)->getPosition(), null === $a->getHost() ? 0 : 1, $a->getPosition()] <=> [$leadOf($b)->getPosition(), null === $b->getHost() ? 0 : 1, $b->getPosition()]),
             static fn (Guest $guest): string => $leadOf($guest)->getId()->toRfc4122(),
-        ));
+        ), self::ledInStead(...));
+    }
+
+    /**
+     * A household coming without its named guest is led by its first named companion, or by its unnamed place once none is left, as the clients lead it (sc-5223).
+     *
+     * @param list<Guest> $party
+     *
+     * @return list<Guest>
+     */
+    private static function ledInStead(array $party): array
+    {
+        $first = $party[0] ?? null;
+
+        if (null === $first || null === GuestSeater::householdOf($first)) {
+            return $party;
+        }
+
+        $named = Vec\filter($party, static fn (Guest $guest): bool => null !== $guest->getFullName());
+
+        if ([] === $named) {
+            return $party;
+        }
+
+        return [$named[0], ...Vec\filter($party, static fn (Guest $guest): bool => $guest !== $named[0])];
     }
 
     /**
