@@ -32,6 +32,8 @@ export interface FocusVerb {
   busy?: boolean;
   /** Its words while busy, read out once as the press is sent (sc-149967). */
   busyLabel?: string | undefined;
+  /** False draws it busy as an idle verb that is off, with no turning mark, as Organisation details' Save. */
+  marked?: boolean;
   testID?: string;
 }
 
@@ -65,6 +67,7 @@ export function FocusNav({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const verbLabel = verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label;
+  const turning = verb?.busy === true && verb.marked !== false;
   useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
   const size = HEADER_TEXT * fontScale;
   const bold = useBoldText();
@@ -105,8 +108,7 @@ export function FocusNav({
     verb == null
       ? 0
       : buttonWidth(
-          widthOf('s', verbLabel ?? verb.label) +
-            (verb.busy === true ? BUSY_MARK + tokens.spaceXs : 0),
+          widthOf('s', verbLabel ?? verb.label) + (turning ? BUSY_MARK + tokens.spaceXs : 0),
         );
   const { form, at } = known
     ? headerForm({ width, lefts, verb: verbWidth, words, space })
@@ -157,7 +159,7 @@ export function FocusNav({
         disabled={!verb.on}
         style={({ pressed }) => [
           styles.button,
-          verb.busy === true && styles.buttonBusy,
+          turning && styles.buttonBusy,
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
@@ -169,21 +171,20 @@ export function FocusNav({
         accessibilityState={{ disabled: !verb.on, busy: verb.busy === true }}
         testID={verb.testID}
       >
-        {verb.busy === true && <TurningMark side={BUSY_MARK} />}
+        {turning && <TurningMark side={BUSY_MARK} />}
         <Text
           size={size}
           weight="semibold"
           allowFontScaling={false}
           accessible={false}
           style={{
-            color:
-              verb.busy === true
-                ? tokens.colorInkSecondary
-                : !verb.on
-                  ? tokens.colorInkTertiary
-                  : verb.removes === true
-                    ? tokens.colorBroken
-                    : tokens.colorAccentText,
+            color: turning
+              ? tokens.colorInkSecondary
+              : !verb.on
+                ? tokens.colorInkTertiary
+                : verb.removes === true
+                  ? tokens.colorBroken
+                  : tokens.colorAccentText,
           }}
         >
           {verbLabel}

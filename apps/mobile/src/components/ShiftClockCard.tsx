@@ -8,6 +8,7 @@ import { type ClockLine, hoursWords, lineWords, timeWords } from '../kit/shiftCl
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton } from './Buttons.tsx';
 import { Notice } from './Notice.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { ShapeMark } from './StatusMark.tsx';
 import { Text } from './Text.tsx';
 
@@ -39,6 +40,13 @@ export function ShiftClockCard({
     <TapLine line={line} words={lineWords(t, line, clock, now, timeZone, locale)} said={said} />
   );
   let body;
+  useSendingWords(
+    busy && clock.phase === 'ready'
+      ? t('shiftClock.clockingIn')
+      : busy && clock.phase === 'on'
+        ? t('shiftClock.clockingOut')
+        : undefined,
+  );
 
   if (clock.phase === 'before')
     body = (
@@ -59,7 +67,8 @@ export function ShiftClockCard({
       <>
         {tapLine}
         <PrimaryButton
-          label={busy ? t('shiftClock.clockingIn') : t('shiftClock.clockIn')}
+          label={t('shiftClock.clockIn')}
+          busyLabel={t('shiftClock.clockingIn')}
           busy={busy}
           onPress={onPress}
           testID="myNight.clockIn"
@@ -75,7 +84,8 @@ export function ShiftClockCard({
         <StatusLine words={t('shiftClock.clockedInAt', { time: at(clock.clockedInAt) })} done />
         {tapLine}
         <PrimaryButton
-          label={busy ? t('shiftClock.clockingOut') : t('shiftClock.clockOut')}
+          label={t('shiftClock.clockOut')}
+          busyLabel={t('shiftClock.clockingOut')}
           busy={busy}
           onPress={onPress}
           testID="myNight.clockOut"

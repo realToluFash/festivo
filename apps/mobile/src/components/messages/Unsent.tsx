@@ -1,4 +1,4 @@
-import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
+import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
   countdownNow,
@@ -7,6 +7,7 @@ import {
   formatEventClock,
   formatEventDate,
   holdCountdown,
+  NO_ANSWER_MS,
 } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +16,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
 import { cancelWent } from '../../kit/focusAtZero.ts';
+import { HEARD_AGAIN_AT, countdownHeard } from '../../kit/countdownHeard.ts';
 import { countdownHere } from '../../kit/queuedAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { caughtWholeLines } from '../../kit/messagesStop.ts';
@@ -35,7 +37,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
-import { Bubble, QueuedLine, SendingLine } from './Thread.tsx';
+import { Bubble, SendingLine } from './Thread.tsx';
 import { gate } from './messagesGate.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -58,14 +60,11 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
-  people,
   cancelOut = false,
 }: {
   eventId: string;
   message: Counting;
-  /** Whom it goes to, said as it is queued at 0 (sc-161763). */
-  people: number;
-  /** A Cancel's answer is still out: Sending… alone until it says the message went (sc-161763). */
+  /** A Cancel's answer is still out: the countdown says nothing until it is answered (sc-166073). */
   cancelOut?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
@@ -91,6 +90,7 @@ export function CountdownLine({
   const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
   const [counted, setCounted] = useState(false);
   const wentOver = useRef(false);
+  const [hearing] = useState(() => countdownHeard(seconds));
 
   useEffect(() => {
     counting.current = message;
@@ -98,7 +98,7 @@ export function CountdownLine({
   });
 
   useEffect(() => {
-    countdownHere(id);
+    countdownHere(counting.current);
     gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
   }, [eventId, id]);
 
@@ -154,6 +154,10 @@ export function CountdownLine({
   }, [id, t]);
 
   useEffect(() => {
+    if (hearing(shown, cancelOut)) readOut(t('eventMessages.sendingIn', { count: HEARD_AGAIN_AT }));
+  }, [hearing, shown, cancelOut, t]);
+
+  useEffect(() => {
     if (reduced) {
       left.setValue(seconds / 10);
 
@@ -170,13 +174,8 @@ export function CountdownLine({
     return () => run.stop();
   }, [seconds, reduced, left]);
 
-  if (counted)
-    return (
-      <>
-        <SendingLine words={t('eventMessages.sending')} />
-        {!cancelOut && <QueuedLine id={id} count={people} />}
-      </>
-    );
+  // Soirely may yet record it as never going: its queued line waits for it to read as sent (sc-165308).
+  if (counted) return <SendingLine words={t('eventMessages.sending')} />;
 
   return (
     <View style={styles.countdown} testID="messages.countdown">
@@ -225,7 +224,7 @@ export function CountdownLine({
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
         onPress={() => {
-          holdCountdown(message, shown, CANCEL_ANSWER_MS);
+          holdCountdown(message, shown, NO_ANSWER_MS);
           onCancel();
         }}
         testID="messages.countdown.cancel"

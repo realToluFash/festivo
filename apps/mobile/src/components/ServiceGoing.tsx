@@ -36,6 +36,12 @@ export type PausedAlert = Extract<RoomAlertRead, { kind: 'paused' }>;
 
 export type RunOutAlert = Extract<RoomAlertRead, { kind: 'runOut' }>;
 
+/** An offline refusal leaves once the strip reads Connected again; a 409's line stays. */
+interface Refused {
+  line: string;
+  offline: boolean;
+}
+
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'request',
   behind: 'behind',
@@ -86,18 +92,20 @@ export function ServiceGoing({
 }) {
   const { t } = useTranslation();
   const { seen, readAgain } = useHowItsGoing(eventId);
-  const [refused, setRefused] = useState('');
+  const [refused, setRefused] = useState<Refused | null>(null);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
   const [give, setGive] = useState<PausedAlert | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const heard = useRef<Set<string> | null>(null);
-  const [runOutRefused, setRunOutRefused] = useState('');
+  const [runOutRefused, setRunOutRefused] = useState<Refused | null>(null);
   const online = freshness.state !== 'noConnection';
+  if (online && refused?.offline === true) setRefused(null);
+  if (online && runOutRefused?.offline === true) setRunOutRefused(null);
   const choice = useRunOutChoice({
     eventId,
     freshness,
-    onRefused: (line) => {
-      setRunOutRefused(line);
+    onRefused: (line, offline) => {
+      setRunOutRefused({ line, offline });
       announce(line);
     },
     onSaid: announce,
@@ -153,7 +161,7 @@ export function ServiceGoing({
 
   function refuseOffline(): boolean {
     if (online) return false;
-    setRefused(t('service.going.offline'));
+    setRefused({ line: t('service.going.offline'), offline: true });
     announce(t('service.going.offline'));
 
     return true;
@@ -161,12 +169,18 @@ export function ServiceGoing({
 
   async function pause(waiter: GoingWaiter, tray: GoingTray): Promise<void> {
     if (refuseOffline()) return;
-    setRefused('');
+    setRefused(null);
     try {
-      await api.leadPauseTray(eventId, tray.id, { plates: tray.expected }, randomUUID());
+      await api.leadPauseTray(
+        eventId,
+        tray.id,
+        tray.waiter.id,
+        { plates: tray.expected },
+        randomUUID(),
+      );
       announce(t('service.going.saidPaused', { name: waiter.name, table: nameOf(tray.table) }));
     } catch (error) {
-      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+      setRefused({ line: givenLine(t, error) ?? t('service.going.failed'), offline: false });
     }
     await readAgain();
   }
@@ -176,7 +190,7 @@ export function ServiceGoing({
     course: string,
     from: ViewInstance | null,
   ) {
-    setRunOutRefused('');
+    setRunOutRefused(null);
     void choice.open(course, { key: item.key, name: itemName(t, item.name) }, from);
   }
 
@@ -243,7 +257,7 @@ export function ServiceGoing({
               nameOf={nameOf}
               onGive={(paused, ref) => {
                 if (refuseOffline()) return;
-                setRefused('');
+                setRefused(null);
                 opener.current = ref;
                 setGive(paused);
               }}
@@ -281,15 +295,15 @@ export function ServiceGoing({
 
   return (
     <View style={styles.going} testID="going">
-      {refused !== '' && (
+      {refused != null && (
         <View accessibilityRole="alert" style={styles.refused} testID="going.refused">
           <Glyph name={online ? 'info' : 'wifiOff'} ink={tokens.colorInk} />
           <Text size={15} weight="semibold" style={styles.grow}>
-            {refused}
+            {refused.line}
           </Text>
         </View>
       )}
-      <Refusal words={runOutRefused} offline={!online} />
+      <Refusal words={runOutRefused?.line ?? ''} offline={!online} />
       {wide ? (
         <>
           {parts.course}
@@ -857,8 +871,9 @@ function GiveSheet({
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
-  const [refused, setRefused] = useState('');
+  const [refused, setRefused] = useState<Refused | null>(null);
   const [busy, setBusy] = useState(false);
+  if (online && refused?.offline === true) setRefused(null);
   const section = paused == null ? null : goingSectionOf(read, paused.table);
   const sectionWord = section?.name ?? t('service.room.noSection');
   const candidates =
@@ -866,23 +881,23 @@ function GiveSheet({
   const table = paused == null ? '' : nameOf(paused.table);
 
   const close = () => {
-    setRefused('');
+    setRefused(null);
     onClose();
   };
 
   async function giveTo(user: string, name: string): Promise<void> {
     if (paused == null) return;
     if (!online) {
-      setRefused(t('service.going.offline'));
+      setRefused({ line: t('service.going.offline'), offline: true });
       return;
     }
     setBusy(true);
     try {
       await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
-      setRefused('');
+      setRefused(null);
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
-      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+      setRefused({ line: givenLine(t, error) ?? t('service.going.failed'), offline: false });
     } finally {
       setBusy(false);
     }
@@ -909,11 +924,11 @@ function GiveSheet({
               lead: paused.pausedBy.name,
             })}
           </Text>
-          {refused !== '' && (
+          {refused != null && (
             <View accessibilityRole="alert" style={styles.refused} testID="going.give.refused">
               <Glyph name={online ? 'info' : 'wifiOff'} ink={tokens.colorInk} />
               <Text size={15} weight="semibold" style={styles.grow}>
-                {refused}
+                {refused.line}
               </Text>
             </View>
           )}
@@ -926,7 +941,7 @@ function GiveSheet({
                 <SecondaryButton
                   label={t('service.team.title')}
                   onPress={() => {
-                    setRefused('');
+                    setRefused(null);
                     onTeam(section.id);
                   }}
                   testID="going.give.team"

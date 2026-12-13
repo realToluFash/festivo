@@ -121,7 +121,13 @@ final readonly class GuestAnswers
                 throw new ApiException(ErrorCode::ReplyIsTheirs, 'guest.reply_is_theirs');
             }
 
-            [$placed, $unnamed] = $this->chosen($this->guestRepository->findCompanionsOf($guest), $page);
+            if (false === $page->coming && !$guest->isInvitedAsHousehold()) {
+                throw new ApiException(ErrorCode::GuestNotHousehold, 'guest.not_household');
+            }
+
+            $places = $this->guestRepository->findCompanionsOf($guest);
+            [$placed, $unnamed] = $this->chosen($places, $page);
+            $reply = self::householdReply($guest, $reply, $page, $places);
             $needs = GuestReply::Coming === $reply ? $this->needs($guest, $page, $placed, $unnamed) : [];
 
             $previous = $guest->getReply();
@@ -129,6 +135,12 @@ final readonly class GuestAnswers
                 ? $guest->reply($reply, $this->clock->now(), $source)
                 : $guest->reply($reply, $this->clock->now(), GuestReplySource::Host, $recorded->by->getName(), $recorded->how);
             $chose = false;
+
+            if ($guest->isInvitedAsHousehold() && (GuestReply::Coming === $reply || null !== $page->coming)) {
+                $was = $guest->isNotComingByGuest();
+                $guest->markComingByGuest($page->coming ?? true);
+                $chose = $was !== $guest->isNotComingByGuest();
+            }
 
             foreach ($placed as [$place, $choice]) {
                 $was = self::state($place);
@@ -323,6 +335,26 @@ final readonly class GuestAnswers
         }
 
         return $needs;
+    }
+
+    /**
+     * A household is Coming while anybody in it is (sc-5223): Coming with every toggle off is Not coming. A toggle not sent keeps the one saved.
+     *
+     * @param list<Guest> $places
+     */
+    private static function householdReply(Guest $guest, GuestReply $reply, PageReply $page, array $places): GuestReply
+    {
+        if (GuestReply::Coming !== $reply || !$guest->isInvitedAsHousehold() || false !== $page->coming) {
+            return $reply;
+        }
+
+        $sent = Dict\from_entries([
+            ...Vec\map($page->companions, static fn (CompanionChoice $choice): array => [$choice->id, $choice->coming]),
+            ...Vec\map($page->unnamed, static fn (PlaceChoice $one): array => [$one->id, $one->coming]),
+        ]);
+        $anybody = Iter\any($places, static fn (Guest $place): bool => $sent[$place->getId()->toRfc4122()] ?? !$place->isNotComingByGuest());
+
+        return $anybody ? $reply : GuestReply::NotComing;
     }
 
     /** @return array{?string, bool} */

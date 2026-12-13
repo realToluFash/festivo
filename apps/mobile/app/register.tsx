@@ -14,7 +14,7 @@ import { AboveKeyboardView } from '../src/components/Screen.tsx';
 import { Notice } from '../src/components/Notice.tsx';
 import { dateLocale } from '../src/i18n/index.ts';
 import { emailMessage } from '../src/kit/formChecks.ts';
-import { useReadOut } from '../src/components/ReadOut.tsx';
+import { useReadOut, useSendingWords } from '../src/components/ReadOut.tsx';
 import { holdRegistration } from '../src/pendingRegistration.ts';
 import {
   type RegistrationFieldError,
@@ -49,6 +49,7 @@ export default function Register() {
   const opensOnEmail = params.email != null && params.timedOut == null;
   const long = meetsPasswordLength(password);
   const busy = status.kind === 'submitting';
+  useSendingWords(busy ? t('register.submitting') : undefined);
   const locked = status.kind === 'rateLimited';
   const liftsAt = locked ? status.liftsAt : null;
   const refused = status.kind === 'refused' ? status.fields : {};
@@ -151,7 +152,8 @@ export default function Register() {
       foot={
         <View>
           <PrimaryButton
-            label={busy ? t('register.submitting') : t('register.submit')}
+            label={t('register.submit')}
+            busyLabel={t('register.submitting')}
             onPress={() => void submit()}
             busy={busy}
             off={locked}

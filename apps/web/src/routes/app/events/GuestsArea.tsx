@@ -160,6 +160,7 @@ import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
 import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
   CompanionField,
+  HouseholdSwitch,
   GreetAsField,
   GuestField,
   LanguageField,
@@ -2259,6 +2260,7 @@ function fieldOf(key: string, problems: Problems): string {
 interface AddTyped extends Omit<Typed, 'country' | 'companions'> {
   companions: readonly { name: string; needs: NeedsTyped }[];
   needs: NeedsTyped;
+  household: boolean;
 }
 
 const EMPTY: AddTyped = {
@@ -2269,6 +2271,7 @@ const EMPTY: AddTyped = {
   language: null,
   greetAs: '',
   needs: NO_NEEDS,
+  household: false,
 };
 
 function needsByWho(typed: AddTyped): Record<string, NeedsProblems> {
@@ -2326,7 +2329,11 @@ function AddForm({
   };
 
   function change(next: Partial<AddTyped>): void {
-    setTyped((was) => ({ ...was, ...next }));
+    setTyped((was) => {
+      const now = { ...was, ...next };
+
+      return now.companions.length === 0 ? { ...now, household: false } : now;
+    });
     setRefused({});
     setNeedsRefused({});
     if (next.fullName != null) setDuplicate(false);
@@ -2392,6 +2399,7 @@ function AddForm({
           ...one,
           needs: needsInputOf(typed.companions[at]?.needs ?? NO_NEEDS),
         })),
+        ...(typed.household && typed.companions.length > 0 ? { invitedAsHousehold: true } : {}),
       });
 
       onAdded(guest);
@@ -2568,9 +2576,11 @@ function AddForm({
         <CompanionFields
           host={values.fullName.trim()}
           companions={typed.companions}
+          household={typed.household}
           words={words}
           needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
           focus={focus}
+          onHousehold={(household) => change({ household })}
           onChange={(companions) => change({ companions })}
         />
       </div>
@@ -2602,16 +2612,20 @@ function AddForm({
 function CompanionFields({
   host,
   companions,
+  household,
   words,
   needs,
   focus,
+  onHousehold,
   onChange,
 }: {
   host: string;
   companions: AddTyped['companions'];
+  household: boolean;
   words: (key: string) => string | undefined;
   needs: CompanionNeeds;
   focus: (...keys: string[]) => void;
+  onHousehold: (household: boolean) => void;
   onChange: (companions: AddTyped['companions']) => void;
 }) {
   const { t } = useTranslation();
@@ -2630,6 +2644,7 @@ function CompanionFields({
           ])
         }
       />
+      {count > 0 && <HouseholdSwitch on={household} onPress={() => onHousehold(!household)} />}
       {companions.map(({ name, needs: theirs }, at) => {
         const placeholder =
           host === ''

@@ -70,24 +70,9 @@ final readonly class EnquiryEventMaker implements EventDeletedInterface
             $lead = null === $leadId ? null : $this->lead($enquiry->getOrganisation(), $leadId);
             $event = $this->eventCreator->create($enquiry->getOrganisation(), $viewer->user, $fields);
 
-            if (null !== $lead) {
-                $this->eventPeople->add($event, $lead->getId()->toRfc4122(), EventRole::Lead, null, $viewer->user);
-            }
-
-            $now = $this->clock->now();
-            $event->setMadeFromEnquiryId($enquiry->getId());
-            $enquiry->setStatus(EnquiryStatus::Won);
-            $enquiry->setEvent($event);
-            $enquiry->setEventDeletedAt(null);
-            $enquiry->setClosedAt($now);
-            $enquiry->setChangedAt($now);
-            $this->auditor->record(self::MADE_FROM_ENQUIRY, 'Event', $event->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), [
-                'enquiry' => [null, $enquiry->getId()->toRfc4122()],
-            ]);
-            $this->auditor->record(self::WON, 'Enquiry', $enquiry->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), [
-                'status' => [EnquiryStatus::Open->value, EnquiryStatus::Won->value],
-                'event' => [null, $event->getId()->toRfc4122()],
-            ]);
+            $this->auditor->byHand(function () use ($enquiry, $viewer, $event, $lead): void {
+                $this->madeFromEnquiry($enquiry, $viewer, $event, $lead);
+            });
             $this->entityManager->flush();
 
             return $event;
@@ -140,5 +125,28 @@ final readonly class EnquiryEventMaker implements EventDeletedInterface
         return null !== $membership && self::mayLead($membership)
             ? $membership
             : throw ApiException::validation([$this->enquiryRules->violation('lead', 'validation.enquiry_lead_invalid')]);
+    }
+
+    /** Making it from this enquiry, its Won and its Lead are what the person chose, whatever the assistant proposed for the event (sc-166062). */
+    private function madeFromEnquiry(Enquiry $enquiry, EnquiryViewer $viewer, Event $event, ?Membership $lead): void
+    {
+        if (null !== $lead) {
+            $this->eventPeople->add($event, $lead->getId()->toRfc4122(), EventRole::Lead, null, $viewer->user);
+        }
+
+        $now = $this->clock->now();
+        $event->setMadeFromEnquiryId($enquiry->getId());
+        $enquiry->setStatus(EnquiryStatus::Won);
+        $enquiry->setEvent($event);
+        $enquiry->setEventDeletedAt(null);
+        $enquiry->setClosedAt($now);
+        $enquiry->setChangedAt($now);
+        $this->auditor->record(self::MADE_FROM_ENQUIRY, 'Event', $event->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), [
+            'enquiry' => [null, $enquiry->getId()->toRfc4122()],
+        ]);
+        $this->auditor->record(self::WON, 'Enquiry', $enquiry->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), [
+            'status' => [EnquiryStatus::Open->value, EnquiryStatus::Won->value],
+            'event' => [null, $event->getId()->toRfc4122()],
+        ]);
     }
 }

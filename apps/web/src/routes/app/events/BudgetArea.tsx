@@ -138,6 +138,7 @@ import {
   SaveTemplateDialog,
   StartFromArea,
 } from './TemplatesArea.tsx';
+import { TemplateListArea } from './TemplateListArea.tsx';
 import { ShareArea } from './ShareArea.tsx';
 import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
@@ -186,6 +187,7 @@ export function BudgetArea({ event }: { event: OrganisationEvent }) {
   if (kind === 'plan') return <AgainstPlanArea event={event} />;
   if (kind === 'start') return <StartFromArea event={event} />;
   if (kind === 'calibration') return <CalibrationArea event={event} />;
+  if (kind === 'templates') return <TemplateListArea event={event} />;
   if (kind === 'share') return <ShareArea event={event} />;
 
   return <BudgetHome event={event} />;
