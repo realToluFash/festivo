@@ -1,6 +1,5 @@
 import type {
   AssistantAnswer,
-  AssistantDrafting,
   AssistantSeatsTable,
   AssistantTools,
   ProposalOutcome,
@@ -111,19 +110,6 @@ export function chipsOf(group: string | null): Chip[] {
 export function chipWords(t: TFunction, chip: Chip, group: string | null): string {
   if (chip === 'group') return t('seatAssist.chipGroup', { group: group ?? '' });
   return t(chip === 'everyone' ? 'seatAssist.chipEveryone' : 'seatAssist.chipFill');
-}
-
-export function costWords(t: TFunction, drafting: AssistantDrafting): string | null {
-  const { includedLeft, includedTotal } = drafting;
-
-  if (includedTotal === 'unlimited' || includedLeft === 'unlimited') return null;
-  if (includedLeft > 0)
-    return t('assistant.draftsLeft', { left: includedLeft, count: includedTotal });
-
-  return t('assistant.draftCosts', {
-    cost: t('assistant.credits', { count: drafting.creditsPerDraft }),
-    balance: t('assistant.creditsLeft', { count: drafting.creditsLeft }),
-  });
 }
 
 interface Part {
@@ -351,15 +337,4 @@ export function planLine(t: TFunction, card: SeatCard): string {
   const planned = card.rows.reduce((sum, row) => sum + row.seats.length, 0);
 
   return t('seatAssist.planFor', { n: planned, count: card.sent });
-}
-
-export function backOnWords(backOn: string, locale: string, today: Date = new Date()): string {
-  const day = new Date(`${backOn}T00:00:00Z`);
-
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'long',
-    ...(day.getUTCFullYear() === today.getUTCFullYear() ? {} : { year: 'numeric' }),
-    timeZone: 'UTC',
-  }).format(day);
 }

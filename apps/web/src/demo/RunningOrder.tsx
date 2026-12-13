@@ -37,7 +37,7 @@ import {
 } from './runningOrder.ts';
 import { type Item, type Reader, MOST_ITEMS, RW, atLimit } from './schedule.ts';
 import './assistantPanel.css';
-import './runningOrder.css';
+import '../routes/app/events/runningOrder.css';
 
 const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
