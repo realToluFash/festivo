@@ -1,4 +1,4 @@
-import { LOCALE_CODES, type LocaleCode } from '@soirely/domain';
+import { DEFAULT_LOCALE, type LocaleCode, isSupported, narrowLocale } from '@soirely/domain';
 
 import { LANGUAGE_KEY, RESOURCES } from './i18n/index.ts';
 
@@ -15,13 +15,6 @@ export function startWords(language: LocaleCode): StartWords {
   return (CATALOGUES[language] ?? RESOURCES.en).startFailed;
 }
 
-/** A tag Soirely offers, by its language: `pt-BR` is Portuguese; `de` is none. */
-export function offered(tag: string | null | undefined): LocaleCode | null {
-  const language = tag?.trim().toLowerCase().split(/[-_]/)[0] ?? '';
-
-  return LOCALE_CODES.find((code) => code === language) ?? null;
-}
-
 /** The AC's order: `lang` in the address on /terms and /privacy, Soirely's own choice on this browser, the browser's, then English. */
 export function startLanguage({
   path,
@@ -35,10 +28,10 @@ export function startLanguage({
   browser: readonly string[];
 }): LocaleCode {
   const legal = /^\/(terms|privacy)\/?$/.test(path);
-  const fromAddress = legal ? offered(new URLSearchParams(search).get('lang')) : null;
-  const fromBrowser = browser.map(offered).find((code) => code != null) ?? null;
+  const fromAddress = legal ? new URLSearchParams(search).get('lang') : null;
+  const first = [fromAddress, chosen, ...browser].find(isSupported);
 
-  return fromAddress ?? offered(chosen) ?? fromBrowser ?? 'en';
+  return narrowLocale(first ?? DEFAULT_LOCALE);
 }
 
 /** This page's, read before i18n exists. */

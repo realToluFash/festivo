@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { offered, startLanguage, startWords } from './startLanguage.ts';
+import { startLanguage, startWords } from './startLanguage.ts';
 
 const open = (path: string, search = '', chosen: string | null = null, browser: string[] = []) =>
   startLanguage({ path, search, chosen, browser });
@@ -27,11 +27,10 @@ describe('the language the start-up failure shows in (sc-162066)', () => {
   });
 
   it('counts a regional variant as its language', () => {
-    expect(offered('pt-BR')).toBe('pt');
-    expect(offered('es_419')).toBe('es');
-    expect(offered('FR-ca')).toBe('fr');
-    expect(offered('')).toBeNull();
-    expect(offered(null)).toBeNull();
+    expect(open('/', '', null, ['pt-BR'])).toBe('pt');
+    expect(open('/', '', 'es_419', [])).toBe('es');
+    expect(open('/terms', '?lang=FR-ca', null, [])).toBe('fr');
+    expect(open('/', '', '', [''])).toBe('en');
   });
 });
 
