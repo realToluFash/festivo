@@ -4,35 +4,63 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const source = (...path: string[]) => readFileSync(join('src', 'components', ...path), 'utf8');
+const NAMED =
+  /accessibilityLabel=\{(?:accessibilityLabel \?\? )?sendingName\(Platform\.OS, label, sending\)\}/gu;
 
 describe('Sending words heard once with TalkBack (sc-162335)', () => {
-  it('Delete hands the header its press, and the keys’ Done is not one', () => {
-    const remove = source('DeleteEvent.tsx');
-
-    expect(remove).toMatch(/busyLabel: t\('eventDelete\.deleting'\),\s*pressed,/u);
-    expect(remove).toContain('onPress: () => void submit(true),');
-    expect(remove).toContain('onSubmitEditing={() => void submit(false)}');
-    expect(remove).toContain('setPressed(byPress);');
+  it('the buttons keep their name while they show the words', () => {
+    expect(source('Buttons.tsx').match(NAMED)).toHaveLength(2);
+    expect(source('Summary.tsx').match(NAMED)).toHaveLength(2);
+    expect(source('CreateWalkParts.tsx').match(NAMED)).toHaveLength(1);
+    expect(source('FocusNav.tsx')).toMatch(
+      /accessibilityLabel=\{sendingName\(\s*Platform\.OS,\s*verb\.label,\s*verb\.busy === true \? verb\.busyLabel : undefined,\s*\)\}/u,
+    );
   });
 
-  it('Mark paid’s buttons send as a press, and their sending words know it', () => {
-    const mark = source('budget', 'MarkPaid.tsx');
-    const due = source('budget', 'DueNow.tsx');
+  it('Delete hands the header its words, read out from the keys’ Done as from a press', () => {
+    const remove = source('DeleteEvent.tsx');
 
-    expect(mark).toContain('const press = () => send(true);');
-    expect(mark).toContain('const submit = () => send(false);');
-    for (const screen of [mark, due]) {
-      expect(screen.match(/onPress=\{hook\.press\}/gu)).toHaveLength(1);
-      expect(screen.match(/pressedInPlace: hook\.pressed,/gu)).toHaveLength(2);
+    expect(remove).toMatch(
+      /label: t\('eventDelete\.delete'\),\s*busyLabel: t\('eventDelete\.deleting'\),/u,
+    );
+    expect(remove).toContain('onPress: () => void submit(),');
+    expect(remove).toContain('onSubmitEditing={() => void submit()}');
+    expect(source('FocusNav.tsx')).toContain(
+      'useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);',
+    );
+  });
+
+  it('Mark paid’s sheet button keeps its name, and its words are read out', () => {
+    for (const screen of [source('budget', 'MarkPaid.tsx'), source('budget', 'DueNow.tsx')]) {
+      expect(screen).toMatch(
+        /label=\{t\('eventBudget\.markPaid'\)\}\s*busyLabel=\{t\('eventBudget\.mark\.marking'\)\}/u,
+      );
+      expect(
+        screen.match(
+          /useSendingWords\(sending \? t\('eventBudget\.mark\.marking'\) : undefined\);/gu,
+        ),
+      ).toHaveLength(2);
     }
   });
 
-  it('Resume’s sending words come from a press on Resume', () => {
-    const pause = source('PauseEvent.tsx');
-    const resume = pause.slice(pause.indexOf('export function useResume'));
+  it('Resume’s step keeps its name, and its words are read out', () => {
+    const resume = source('PauseEvent.tsx');
 
-    expect(resume.slice(0, resume.indexOf('const resume'))).toMatch(
-      /useSendingWords\(state === 'pending' \? t\('eventPause\.resuming'\) : undefined, \{\s*pressedInPlace: true,\s*\}\);/u,
+    expect(source('EventCard.tsx')).toMatch(/label=\{step\.label\}\s*busyLabel=\{sending\}/u);
+    expect(resume).toContain(
+      "useSendingWords(state === 'pending' ? t('eventPause.resuming') : undefined);",
+    );
+    expect(resume).toMatch(
+      /label=\{t\('eventPause\.resume'\)\}\s*busyLabel=\{t\('eventPause\.resuming'\)\}/u,
+    );
+  });
+
+  it('a lifecycle sheet’s button keeps its name, and its words are read out', () => {
+    const sheet = source('LifecycleSheet.tsx');
+
+    expect(sheet.match(/label=\{label\}\s*busyLabel=\{confirm\.sending\}/gu)).toHaveLength(2);
+    expect(sheet).toContain(
+      'useSendingWords(confirm?.pending === true ? confirm.sending : undefined);',
     );
   });
 });
