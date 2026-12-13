@@ -59,11 +59,14 @@ export function CountdownLine({
   onOver,
   cancelRef,
   people,
+  cancelOut = false,
 }: {
   eventId: string;
   message: Counting;
   /** Whom it goes to, said as it is queued at 0 (sc-161763). */
   people: number;
+  /** A Cancel's answer is still out: Sending… alone until it says the message went (sc-161763). */
+  cancelOut?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
@@ -171,7 +174,7 @@ export function CountdownLine({
     return (
       <>
         <SendingLine words={t('eventMessages.sending')} />
-        <QueuedLine id={id} count={people} />
+        {!cancelOut && <QueuedLine id={id} count={people} />}
       </>
     );
 

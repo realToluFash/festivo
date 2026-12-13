@@ -28,7 +28,7 @@ describe('once its ten seconds end, the app says a message is queued (sc-161763)
 
   it('draws it under Sending… as the countdown reaches 0, for New, a follow-up and Send now alike', () => {
     expect(countdown).toMatch(
-      /if \(counted\)\s*return \(\s*<>\s*<SendingLine words=\{t\('eventMessages\.sending'\)\} \/>\s*<QueuedLine id=\{id\} count=\{people\} \/>/,
+      /if \(counted\)\s*return \(\s*<>\s*<SendingLine words=\{t\('eventMessages\.sending'\)\} \/>\s*\{!cancelOut && <QueuedLine id=\{id\} count=\{people\} \/>\}/,
     );
     expect(page.match(/<CountingOn\s+message=\{\w+\}\s+people=\{/g)).toHaveLength(4);
     expect(page).toContain(
@@ -41,6 +41,13 @@ describe('once its ten seconds end, the app says a message is queued (sc-161763)
     expect(countdown).toMatch(
       /if \(!wentOver\.current && now\.sending\) \{[\s\S]*?setCounted\(true\);/,
     );
+  });
+
+  it('holds it back while a Cancel’s answer is out, so a slow Cancel that stops the message has said none', () => {
+    expect(page).toMatch(/stopping\.current = true;\s*setCancelOut\(id\);/);
+    expect(page).toMatch(/else \{\s*setCancelOut\(null\);\s*setMissed\(after\.missed\);/);
+    expect(page.match(/cancelOut=\{cancelOut === (\w+)\.id\}/g)).toHaveLength(4);
+    expect(countingOn).toContain('cancelOut={cancelOut}');
   });
 
   it('keeps it under a message that went after a Cancel that did not stop it', () => {
