@@ -51,6 +51,7 @@ import {
   sendOutcome,
 } from '../kit/eventForm.ts';
 import { markCoverRefused } from '../kit/eventSaved.ts';
+import { type FilledFromEnquiry, createFrom, createRefusalOf } from '../kit/enquiryEvent.ts';
 import { pickedBytes } from '../kit/pickedBytes.ts';
 import { tokens } from '../theme/tokens.ts';
 import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
@@ -83,6 +84,7 @@ import {
 } from './EventEdits.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { focusChecked } from './Field.tsx';
+import { useFromEnquiry } from './FromEnquiryParts.tsx';
 import { DoneLine, Legend, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { BoxField, type Picking, pick } from './MomentPick.tsx';
 import { ReadOut, useReadOut } from './ReadOut.tsx';
@@ -114,19 +116,25 @@ export function NewEventScreen({
   opener,
   onClose,
   onCreated,
+  filled = null,
+  onNotOpen,
 }: {
   open: boolean;
   organisation: Membership;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
   onCreated: (eventId: string) => void;
+  /** Opened by an enquiry's Create event, filled from it (sc-31232). */
+  filled?: FilledFromEnquiry | null;
+  /** The enquiry was closed meanwhile and nothing was created. */
+  onNotOpen?: () => void;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const gap = useEditGap();
   const locale = currentLocale();
   const wallLocale = dateLocale();
-  const [from] = useState<EventTyped>(() => blankEvent(organisation));
+  const [from] = useState<EventTyped>(() => filled?.typed ?? blankEvent(organisation));
   const [readOnly, setReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const [typed, setTyped] = useState(from);
   const [endChosen, setEndChosen] = useState(false);
@@ -136,6 +144,7 @@ export function NewEventScreen({
   const [hostsChecked, setHostsChecked] = useState(false);
   const [unsent, setUnsent] = useState<{ count: number; keysGoDown: boolean } | null>(null);
   const [status, setStatus] = useState<Status>('editing');
+  const [failedKey, setFailedKey] = useState('eventForm.notCreated');
   const [opening, setOpening] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [list, setList] = useState<ListOpen | null>(null);
@@ -203,6 +212,7 @@ export function NewEventScreen({
   }, [opening]);
   const { draft, venue, timeZone, currency, hosts } = typed;
   const zoneTitle = useZoneTitle(timeZone);
+  const enquiry = useFromEnquiry(filled, { busy, currency, organisationId: organisation.id });
   const quietAfter = quietOn?.field ?? null;
   const dirty = isDirty(typed, from) || photo.kind !== 'none';
   const leaves = useLeaveAsk(dirty && status !== 'created', () => setLeaving(true), onClose);
@@ -411,7 +421,12 @@ export function NewEventScreen({
     setStatus('sending');
 
     try {
-      const created = await api.createEvent(organisation.id, body);
+      const created = await createFrom(
+        api,
+        organisation.id,
+        body,
+        filled == null ? null : { enquiryId: filled.enquiryId, lead: enquiry.leadShown },
+      );
       const upload = photo.kind === 'chosen' ? await photo.upload : null;
       staged.current = null;
 
@@ -438,6 +453,14 @@ export function NewEventScreen({
         return;
       }
 
+      const enquiryRefused = filled == null ? null : createRefusalOf(error);
+
+      if (enquiryRefused === 'notOpen') {
+        setStatus('editing');
+        onNotOpen?.();
+        return;
+      }
+
       const outcome = sendOutcome(error, t, newEventHosts(hosts));
 
       if (outcome.kind === 'refused') {
@@ -446,6 +469,9 @@ export function NewEventScreen({
         return;
       }
 
+      setFailedKey(
+        enquiryRefused === 'forbidden' ? 'enquiries.event.forbidden' : 'eventForm.notCreated',
+      );
       setStatus('failed');
     }
   }
@@ -557,6 +583,7 @@ export function NewEventScreen({
             }
           : null;
   const over =
+    enquiry.over ??
     (readOnly == null
       ? null
       : {
@@ -621,7 +648,7 @@ export function NewEventScreen({
 
   const skipped = skippedLine(draft.startDate, draft.startTime, timeZone, wallLocale, t);
   const problems = unsent == null ? null : t('eventForm.problems', { count: unsent.count });
-  const failed = t('eventForm.notCreated');
+  const failed = t(failedKey);
   const shownCover: Cover | null =
     photo.kind === 'chosen'
       ? {
@@ -655,6 +682,7 @@ export function NewEventScreen({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {enquiry.notice}
         <Part
           head={t('eventForm.aboutHeading')}
           quiet={landing != null && landing !== 'type'}
@@ -714,6 +742,7 @@ export function NewEventScreen({
             testID="eventForm.hosts"
           />
         </Part>
+        {enquiry.lead}
 
         <Part head={t('eventForm.coverHeading')} quiet={quiet('cover') || landing != null}>
           <CoverPreview
@@ -867,7 +896,9 @@ export function NewEventScreen({
               error={errors.currency ?? null}
               linesQuiet={quietAfter === 'currency'}
               held={landing === 'currency'}
-              help={t('eventForm.defaultsHint', { name: organisation.name })}
+              help={
+                enquiry.currencyHelp ?? t('eventForm.defaultsHint', { name: organisation.name })
+              }
             >
               <SelectBox
                 key={listFocusBack.openerKey}

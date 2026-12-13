@@ -165,10 +165,7 @@ export const NO_BUDGET_ACCESS: Access = { ...OWNER_ACCESS, budget: false };
 
 export type Target = Area | 'dates';
 
-export type Bit =
-  | { kind: 'text'; text: string }
-  | { kind: 'label'; text: string }
-  | { kind: 'link'; to: Target; text: string };
+export type Bit = { kind: 'text'; text: string } | { kind: 'link'; to: Target; text: string };
 
 export type Block =
   | { kind: 'status'; bits: readonly Bit[] }
@@ -222,13 +219,10 @@ function needsWords(needs: Fixture['guests']['needs']): string {
   return needs.map((one) => `${count(one.count)} ${NEED_WORDS[one.code](one.count)}`).join(', ');
 }
 
-const notShown = (subject: Subject): Bit[] => [
-  { kind: 'label', text: `${OA.subjects[subject]}:` },
-  text(` ${OA.notShown}`),
-];
+const notShown = (subject: Subject): Bit[] => [text(`${OA.subjects[subject]}: ${OA.notShown}`)];
 
 function line(subject: Subject, bits: readonly Bit[]): Bit[] {
-  return [{ kind: 'label', text: `${OA.subjects[subject]}:` }, text(' '), ...bits];
+  return [text(`${OA.subjects[subject]}: `), ...bits];
 }
 
 function overdueOf(fixture: Fixture): Milestone[] {

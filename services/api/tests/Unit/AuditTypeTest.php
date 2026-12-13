@@ -48,7 +48,7 @@ final class AuditTypeTest extends TestCase
         'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left', 'membership.work_handed_over',
         'owner_claim.found', 'owner_claim.stopped', 'owner_claim.withdrawn', 'owner_claim.lapsed', 'owner_claim.passed', 'owner_claim.ended',
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
-        'enquiry.updated', 'enquiry.assigned', 'enquiry.closed_as_lost', 'enquiry.reopened', 'enquiry.consultation_booked', 'enquiry.consultation_changed', 'enquiry.consultation_cancelled',
+        'enquiry.updated', 'enquiry.assigned', 'enquiry.closed_as_lost', 'enquiry.reopened', 'enquiry.consultation_booked', 'enquiry.consultation_changed', 'enquiry.consultation_cancelled', 'enquiry.won', 'enquiry.event_deleted', 'event.made_from_enquiry',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
         'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',

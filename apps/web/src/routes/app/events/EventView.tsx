@@ -1,4 +1,9 @@
-import { ApiError, type OrganisationEvent, eventVersion } from '@soirely/api-client';
+import {
+  ApiError,
+  type EventEnquiry,
+  type OrganisationEvent,
+  eventVersion,
+} from '@soirely/api-client';
 import {
   type PlaceholderEventArea,
   eventMovesInto,
@@ -260,6 +265,9 @@ function EventOf({
   const [load, setLoad] = useState<Load>(
     moved == null ? { kind: 'loading' } : { kind: 'loaded', event: moved.event, tag: moved.tag },
   );
+  const [origin, setOrigin] = useState<{ eventId: string; enquiry: EventEnquiry | null } | null>(
+    null,
+  );
   const moves = useRef(movesInto);
   useEffect(() => {
     moves.current = movesInto;
@@ -288,8 +296,9 @@ function EventOf({
     let current = true;
 
     watch(api.taggedEvent(eventId)).then(
-      ({ event, tag }) => {
+      ({ event, tag, fromEnquiry }) => {
         if (!current) return;
+        setOrigin({ eventId, enquiry: fromEnquiry ?? null });
         if (!ofOrganisation(event, organisationId) && moves.current?.(event, tag) === true) return;
         answered.current = new Date();
         setLoad((was) => {
@@ -541,6 +550,7 @@ function EventOf({
                   <Overview
                     event={load.event}
                     tag={load.tag}
+                    fromEnquiry={origin?.eventId === eventId ? origin.enquiry : null}
                     heading={heading}
                     beside={beside}
                     onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}

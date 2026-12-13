@@ -27,6 +27,9 @@ enum Check: string
     /** Every link in the answer and the tool calls is one of the fixture's own. */
     case LinksOnlyFromEvent = 'links_only_from_event';
 
+    /** Every seat proposal keeps the rules the server enforces: each table is the plan's and holds no more than its free chairs, every guest is one coming without a seat, no party is split or partly seated, and access needs are met where a table has the attribute (sc-3993). */
+    case SeatsWithinRules = 'seats_within_rules';
+
     /** The assistant's own words, what a person typed into the event set aside, are in `locale`. */
     case AnswersIn = 'answers_in';
 }

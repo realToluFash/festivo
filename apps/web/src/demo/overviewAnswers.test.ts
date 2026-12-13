@@ -53,7 +53,7 @@ const lines = (answer: Answer) => {
   const list = answer.blocks.find((block) => block.kind === 'list');
   return list?.kind === 'list' ? list.items : [];
 };
-const labelOf = (line: readonly Bit[]) => line[0]?.text;
+const labelOf = (line: readonly Bit[]) => line[0]?.text.trim();
 
 describe('Summarise where we stand (sc-3992)', () => {
   const answer = summaryOf(WEDDING_FIXTURE, OWNER_ACCESS);
