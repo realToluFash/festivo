@@ -8705,6 +8705,7 @@
       "title": "Not enough credits for {{message}}",
       "text_one": "It sends on {{date}}. This send needs about {{count, number}} credit. Email goes either way.",
       "text_other": "It sends on {{date}}. This send needs about {{count, number}} credits. Email goes either way.",
+      "text_many": "It sends on {{date}}. This send needs about {{count, number}} credits. Email goes either way.",
       "rowMark": "Not enough credits to send on {{date}}",
       "when": "{{day}} at {{time}}",
       "message": {

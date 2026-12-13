@@ -77,7 +77,7 @@ final readonly class CreditsWarningChecker
 
         foreach ($this->sends($organisationId, $now) as $send) {
             $taken += $send['credits'];
-            $key = self::key($send['event']->getId()->toRfc4122(), $send['message'], $send['send']);
+            $key = self::key($send['event']->getId()->toRfc4122(), $send['row'], $send['send']);
             $short = $send['credits'] > 0 && $free < $taken;
             $warning = $standing[$key] ?? null;
 
@@ -89,7 +89,7 @@ final readonly class CreditsWarningChecker
 
             if (null === $warning) {
                 if ($short && $send['at'] <= $until) {
-                    $this->raise($send['event'], $send['message'], $send['send'], $send['at'], $send['credits'], $now);
+                    $this->raise($send['event'], $send['row'], $send['send'], $send['at'], $send['credits'], $now);
                 }
 
                 continue;
@@ -118,7 +118,7 @@ final readonly class CreditsWarningChecker
         }
     }
 
-    /** @return list<array{event: Event, message: string, send: string, at: DateTimeImmutable, credits: int}> in the order they go */
+    /** @return list<array{event: Event, row: string, send: string, at: DateTimeImmutable, credits: int}> in the order they go */
     private function sends(Uuid $organisationId, DateTimeImmutable $now): array
     {
         $ids = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
@@ -139,7 +139,7 @@ final readonly class CreditsWarningChecker
             $reminder = 0;
 
             foreach ($this->automaticCredits->sends($event) as $send) {
-                $reminders = AnswerReminders::REMINDERS === $send['message'];
+                $reminders = AnswerReminders::REMINDERS === $send['row'];
                 $trigger = $reminders ? AnswerReminderDates::trigger($send['day']) : BeforeYouComes::trigger($send['day']);
                 $at = $trigger->dueAt($times);
                 $ordinal = $reminders ? $went + ++$reminder : 0;
@@ -148,11 +148,11 @@ final readonly class CreditsWarningChecker
                     continue;
                 }
 
-                $sends[] = ['event' => $event, 'message' => $send['message'], 'send' => $reminders ? 'send-' . $ordinal : 'day', 'at' => $at, 'credits' => $send['credits']];
+                $sends[] = ['event' => $event, 'row' => $send['row'], 'send' => $reminders ? 'send-' . $ordinal : 'day', 'at' => $at, 'credits' => $send['credits']];
             }
         }
 
-        return Vec\sort($sends, static fn (array $a, array $b): int => [$a['at'], $a['event']->getId()->toRfc4122(), $a['message']] <=> [$b['at'], $b['event']->getId()->toRfc4122(), $b['message']]);
+        return Vec\sort($sends, static fn (array $a, array $b): int => [$a['at'], $a['event']->getId()->toRfc4122(), $a['row']] <=> [$b['at'], $b['event']->getId()->toRfc4122(), $b['row']]);
     }
 
     /** A send keeps its place among the days gone when its day moves. */
@@ -210,14 +210,14 @@ final readonly class CreditsWarningChecker
         $raised = $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO credits_warnings (id, organisation_id, event_id, message, send, sends_at, credits, raised_at)
-                VALUES (:id, :organisation, :event, :message, :send, :sends_at, :credits, :now)
+                VALUES (:id, :organisation, :event, :row, :send, :sends_at, :credits, :now)
                 ON CONFLICT (event_id, message, send) DO NOTHING
                 SQL,
             [
                 'id' => $id->toRfc4122(),
                 'organisation' => $organisationId->toRfc4122(),
                 'event' => $event->getId()->toRfc4122(),
-                'message' => $message,
+                'row' => $message,
                 'send' => $send,
                 'sends_at' => $at->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME),
                 'credits' => $credits,

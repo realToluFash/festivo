@@ -16,6 +16,7 @@ use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
 use App\Entity\Enquiry;
 use App\Entity\EnquiryNote;
+use App\Entity\Event;
 use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
@@ -128,6 +129,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Enquiry::class . '::assignedTo' => self::UNASSIGNED,
         Enquiry::class . '::createdBy' => self::HISTORY,
         EnquiryNote::class . '::author' => self::HISTORY,
+        Event::class . '::madeLiveBy' => self::HISTORY,
         EventChange::class . '::actor' => self::HISTORY,
         EventMute::class . '::user' => self::ACCOUNT,
         EventPerson::class . '::grantedBy' => self::HISTORY,

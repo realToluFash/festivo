@@ -77,7 +77,7 @@ class CreditsWarning
         return $this->event;
     }
 
-    public function getMessage(): string
+    public function getAutomaticMessage(): string
     {
         return $this->message;
     }

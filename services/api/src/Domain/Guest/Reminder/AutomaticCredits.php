@@ -115,17 +115,17 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     /**
      * Each scheduled send still to go, with what its texts and WhatsApp messages would take, each counted as `reminders()` and `beforeYouCome()` count them (sc-163882). A send that goes at once is not among them.
      *
-     * @return list<array{message: string, day: string, credits: int}>
+     * @return list<array{row: string, day: string, credits: int}>
      */
     public function sends(Event $event): array
     {
         $sends = Vec\map(
             $this->remindersBySend($event, $this->beforeYouComeTexts($event)),
-            static fn (array $send): array => ['message' => AnswerReminders::REMINDERS, 'day' => $send['day'], 'credits' => $send['credits']],
+            static fn (array $send): array => ['row' => AnswerReminders::REMINDERS, 'day' => $send['day'], 'credits' => $send['credits']],
         );
 
         if ($this->beforeYouComeTexts($event)) {
-            $sends[] = ['message' => BeforeYouComes::ROW, 'day' => BeforeYouComes::day($event), 'credits' => $this->beforeYouComeCredits($event, false)];
+            $sends[] = ['row' => BeforeYouComes::ROW, 'day' => BeforeYouComes::day($event), 'credits' => $this->beforeYouComeCredits($event, false)];
         }
 
         return $sends;

@@ -89,7 +89,7 @@ final readonly class AutomaticMessagesController
             [...$this->beforeYouComes->row($event), 'textsCredits' => $this->automaticCredits->beforeYouCome($event)],
         ], 'creditsWarnings' => Vec\map($this->creditsWarningRepository->findStandingOn($event), static fn (CreditsWarning $warning): array => [
             'id' => $warning->getId()->toRfc4122(),
-            'message' => $warning->getMessage(),
+            'message' => $warning->getAutomaticMessage(),
             'sendsAt' => $warning->getSendsAt()->format(\DATE_ATOM),
             'timeZone' => $event->getTimeZone(),
             'credits' => $warning->getCredits(),

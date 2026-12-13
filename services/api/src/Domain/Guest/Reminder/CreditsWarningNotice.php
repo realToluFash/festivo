@@ -132,7 +132,7 @@ final readonly class CreditsWarningNotice implements NotificationTypeInterface
         $warning = $this->warning($shape['warningId']) ?? throw new LogicException('A credits warning rendered after it was removed.');
         $event = $warning->getEvent();
         $locale = $recipient->locale;
-        $message = $this->trans('credits_warning.message.' . $warning->getMessage(), [], $locale);
+        $message = $this->trans(BeforeYouComes::ROW === $warning->getAutomaticMessage() ? 'credits_warning.message.before_you_come' : 'credits_warning.message.reminders', [], $locale);
         $date = $this->sendDate->words($warning->getSendsAt(), $event->getTimeZone(), $locale);
         $title = $this->trans('credits_warning.title', ['message' => $message], $locale);
         $messages = '/app/events/' . $event->getId()->toRfc4122() . '/messages';

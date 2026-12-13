@@ -155,6 +155,7 @@ final class OrganisationExportTest extends ApiTestCase
         'contracts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'credit_ledger_entries' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'credit_corrections' => "billing: Soirely's own records of support's corrections, which reach the organisation as ledger lines (sc-147455)",
+        'credits_warnings' => 'notifications: a warning that an automatic send is short of credits (sc-163882)',
         'credit_pack_purchases' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_saves' => "billing: Soirely's own bookkeeping of a contract save in flight, settled within hours (sc-121152)",
         'cue_text_codes' => 'the codes texted for a cue link, kept with no number for its caps and charges (sc-14611)',
