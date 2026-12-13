@@ -26,16 +26,22 @@ final readonly class ChooseByMover implements EventStartMovedInterface
     ) {
     }
 
-    public function startMoved(Event $event, User $by): void
+    public function startMoved(Event $event, DateTimeZone $zoneBefore, User $by): void
     {
         $startDay = $event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('Y-m-d');
         $dayBefore = new DateTimeImmutable($startDay, new DateTimeZone('UTC'))->sub(new DateInterval('P1D'));
         $now = $this->clock->now();
 
         foreach ($this->menuCourseRepository->findOnEvent($event) as $course) {
-            $was = $course->getChooseBy()?->format('Y-m-d');
+            $chooseBy = $course->getChooseBy();
 
-            if (null === $was || $was < $startDay || PicksClose::of($event, $course)->passedAt($now)) {
+            if (null === $chooseBy) {
+                continue;
+            }
+
+            $was = $chooseBy->format('Y-m-d');
+
+            if ($was < $startDay || PicksClose::ofChooseBy($chooseBy, $zoneBefore)->passedAt($now)) {
                 continue;
             }
 

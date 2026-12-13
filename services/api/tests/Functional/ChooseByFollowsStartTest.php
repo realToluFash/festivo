@@ -129,6 +129,18 @@ final class ChooseByFollowsStartTest extends ApiTestCase
     }
 
     #[Test]
+    public function whetherThePicksHaveClosedIsReadInTheZoneTheyClosedInWhenTheSameSaveChangesTheZone(): void
+    {
+        self::service(Connection::class)->executeStatement('UPDATE menu_courses SET choose_by = :day WHERE id = :id', ['day' => '2026-10-05', 'id' => $this->id($this->main)]);
+        self::mockTime(new DateTimeImmutable('2026-10-05T23:30:00+00:00'));
+
+        $this->patch(['startsAt' => '2026-10-05T20:00', 'endsAt' => '2026-10-06T02:00', 'timeZone' => 'America/New_York']);
+
+        self::assertSame('2026-10-05', Type\shape(['chooseBy' => Type\string()], true)->coerce($this->courseOf($this->menu(), $this->main)['default'])['chooseBy']);
+        self::assertSame([$this->id($this->starter)], Vec\map($this->courseChanges(), static fn (array $one): string => $one['subject']));
+    }
+
+    #[Test]
     public function aDayBeforeTheNewStartAlreadyPassedClosesThePicksAndGivesTheDefaultAtOnce(): void
     {
         $this->coming('Bisi Adewale');

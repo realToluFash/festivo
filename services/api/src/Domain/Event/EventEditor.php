@@ -172,7 +172,7 @@ final readonly class EventEditor
 
             if (Iter\contains_key($changes, 'startsAt')) {
                 foreach ($this->startMovedListeners as $listener) {
-                    $listener->startMoved($event, $by);
+                    $listener->startMoved($event, new DateTimeZone($before['timeZone']), $by);
                 }
             }
 
