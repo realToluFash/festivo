@@ -437,7 +437,7 @@ class MergedPullRequests(unittest.TestCase):
         self.assertEqual(self.run_at(NOW + sync.DEMO_SEARCH_SECONDS,
                                      github.GitHubError("rate")), [36])
 
-    def test_only_a_story_waiting_on_its_hand_over_with_none_of_its_own_stored_is_searched(self):
+    def test_only_a_story_in_passed_code_review_with_none_of_its_own_stored_is_searched(self):
         self.story(1, state="Ready For QA")
         self.story(2, state="In Progress")
         self.story(3, done=True, state="Done")
@@ -446,7 +446,7 @@ class MergedPullRequests(unittest.TestCase):
         self.story(6, labels=("translation",))
         self.story(7)
         self.story(8, state="In Review")
-        store.put_prs(self.db, [self.merged(70, 7), self.merged(80, 8, state="open")])
+        store.put_prs(self.db, [self.merged(70, 7)])
         self.run_at(NOW)
         self.assertEqual(self.asked, [])
 
