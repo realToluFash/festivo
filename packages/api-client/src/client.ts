@@ -6520,10 +6520,11 @@ export class ApiClient {
     return asServiceRead(body.service);
   }
 
-  /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
+  /** A lead's Pause the tray (sc-34107): `waiter` is the user the lead saw on the tray; sent at once and never kept, as it needs a connection. */
   async leadPauseTray(
     eventId: string,
     trayId: string,
+    waiter: string,
     expected: TapExpected,
     key: string,
   ): Promise<void> {
@@ -6531,7 +6532,7 @@ export class ApiClient {
       `${this.servicePath(eventId)}/trays/${encodeURIComponent(trayId)}/pause`,
       {
         method: 'POST',
-        body: { expected },
+        body: { expected, waiter },
         headers: { 'Idempotency-Key': key },
       },
     );

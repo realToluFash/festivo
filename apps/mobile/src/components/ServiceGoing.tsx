@@ -163,7 +163,13 @@ export function ServiceGoing({
     if (refuseOffline()) return;
     setRefused('');
     try {
-      await api.leadPauseTray(eventId, tray.id, { plates: tray.expected }, randomUUID());
+      await api.leadPauseTray(
+        eventId,
+        tray.id,
+        tray.waiter.id,
+        { plates: tray.expected },
+        randomUUID(),
+      );
       announce(t('service.going.saidPaused', { name: waiter.name, table: nameOf(tray.table) }));
     } catch (error) {
       setRefused(givenLine(t, error) ?? t('service.going.failed'));

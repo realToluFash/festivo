@@ -191,7 +191,7 @@ describe('How it’s going (sc-34107)', () => {
     expect(onGoToTable).toHaveBeenCalledWith(expect.objectContaining({ table: 'table:12' }));
   });
 
-  it('pauses a tray at once, with every plate on it as the lead saw it', async () => {
+  it('pauses a tray at once, with its waiter and every plate on it as the lead saw them', async () => {
     const pause = vi.spyOn(api, 'leadPauseTray').mockResolvedValue();
     show();
 
@@ -201,6 +201,7 @@ describe('How it’s going (sc-34107)', () => {
       expect(pause).toHaveBeenCalledWith(
         'e1',
         't9',
+        'u1',
         { plates: { p1: 'checked', p2: 'checked' } },
         expect.any(String),
       ),
