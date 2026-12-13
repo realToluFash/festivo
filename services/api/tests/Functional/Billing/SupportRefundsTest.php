@@ -314,19 +314,25 @@ final class SupportRefundsTest extends ApiTestCase
     #[Test]
     public function aRefundIsRefusedWithoutTheBillingPermission(): void
     {
-        $this->paid('october', 6000);
+        $this->paid('october', 24900);
         $invoice = $this->invoiceId('october');
+        $this->signIn($this->ana);
+        $id = Type\string()->coerce($this->refund('october', ['how' => 'full', 'reason' => 'Goodwill'])['id']);
         $kemi = $this->account('kemi@soirely.test', 'Kemi Bello');
         self::onboard($kemi, withOrganisation: false);
 
         foreach ([$this->ownerOf(), $kemi] as $who) {
             $this->signIn($who);
-            $this->client->jsonRequest('POST', $this->path('/invoices/' . $invoice . '/refunds'), ['how' => 'full', 'reason' => 'Goodwill']);
-            self::assertResponseStatusCodeSame(404);
-            self::assertArrayNotHasKey('organisation', $this->body());
+
+            foreach (['/invoices/' . $invoice . '/refunds', '/refunds/' . $id . '/approve', '/refunds/' . $id . '/decline', '/refunds/' . $id . '/withdraw'] as $route) {
+                $this->client->jsonRequest('POST', $this->path($route), ['how' => 'full', 'reason' => 'Goodwill']);
+                self::assertResponseStatusCodeSame(404, $route);
+                self::assertArrayNotHasKey('organisation', $this->body());
+            }
         }
 
-        self::assertSame(0, $this->rows('SELECT COUNT(*) FROM payment_refunds'));
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM payment_refunds'));
+        self::assertSame('awaiting', $this->payment('october')['refund']['status'] ?? null);
         self::assertSame([], $this->adjustmentsAsked());
     }
 
