@@ -18,7 +18,6 @@ const LIMIT_NAMES: Record<OverrideLimit, string> = {
   email: 'email',
   ai_requests: 'assistantDrafts',
   storage_bytes: 'storageBytes',
-  credits: 'credits',
 };
 
 /** Storage is entered and read in whole gigabytes; the API keeps bytes. */

@@ -1,12 +1,6 @@
 /** sc-147454: the Overrides card on support's Billing page (SupportOverrideController). */
 export type OverrideLimit =
-  | 'live_events'
-  | 'guests_per_event'
-  | 'team_seats'
-  | 'email'
-  | 'ai_requests'
-  | 'storage_bytes'
-  | 'credits';
+  'live_events' | 'guests_per_event' | 'team_seats' | 'email' | 'ai_requests' | 'storage_bytes';
 
 export type OverrideTarget =
   { kind: 'limit'; key: OverrideLimit } | { kind: 'feature'; key: string };
@@ -49,7 +43,6 @@ const LIMITS: readonly OverrideLimit[] = [
   'email',
   'ai_requests',
   'storage_bytes',
-  'credits',
 ];
 
 const record = (value: unknown): Record<string, unknown> =>
