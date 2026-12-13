@@ -256,7 +256,6 @@ final readonly class CreditsWarningChecker
 
         $madeLiveBy = $event->getMadeLiveBy();
 
-        // A member who made the event live and manages billing is told once, as a billing manager.
         if (null !== $madeLiveBy && true !== $this->membershipDirectory->grantsIn($madeLiveBy, $organisationId)?->holds(Permission::BillingManage)) {
             $this->notificationScheduler->schedule(
                 CreditsWarningNotice::NAME,
@@ -368,8 +367,6 @@ final readonly class CreditsWarningChecker
     }
 
     /**
-     * A warning is a send's while they share a rule, the send still on the warned day first (sc-163882).
-     *
      * @param list<Warning>    $standing
      * @param array<int, Send> $sends
      *
