@@ -134,7 +134,16 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
-import { type AssistantAnswer, type AssistantAsk, asAssistantAnswer } from './assistantChat.ts';
+import {
+  type AssistantAnswer,
+  type AssistantAsk,
+  type AssistantSeatsTable,
+  type AssistantToolRun,
+  type AssistantTools,
+  type ProposalOutcome,
+  asAssistantAnswer,
+  asAssistantTools,
+} from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -3450,6 +3459,56 @@ export class ApiClient {
     }
 
     return answer;
+  }
+
+  /** The tools a turn in this context is offered, and the drafting meter (sc-79, sc-3989). */
+  async assistantTools(eventId: string, context: string): Promise<AssistantTools> {
+    const tools = asAssistantTools(
+      await this.get<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/tools`, {
+        query: { context },
+      }),
+    );
+
+    if (tools == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+    }
+
+    return tools;
+  }
+
+  /** Runs the tool a chat answer asked for: `drafting_off` when a propose call finds no draft left. */
+  async callAssistantTool(eventId: string, run: AssistantToolRun): Promise<unknown> {
+    const body = await this.post<{ data?: { result?: unknown } }>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/tools/call`,
+      run,
+    );
+
+    return body.data?.result ?? null;
+  }
+
+  /** The assistant's seats, table by table, all or none each (sc-3993): `seating_proposal_changed` when the one table named changed. */
+  async acceptAssistantSeats(
+    eventId: string,
+    callId: string,
+    tables: readonly AssistantSeatsTable[],
+  ): Promise<ProposalAccepted> {
+    return this.movedOf(
+      await this.post(
+        `${this.seatingPath(eventId)}/assistant/accept`,
+        { tables },
+        { headers: { 'Assistant-Call-Id': callId } },
+      ),
+      asProposalAccepted,
+    );
+  }
+
+  async recordProposalOutcome(interactionId: string, outcome: ProposalOutcome): Promise<void> {
+    await this.put<unknown>(
+      `/api/assistant/interactions/${encodeURIComponent(interactionId)}/outcome`,
+      { outcome },
+    );
   }
 
   /** Data and control › Assistant (sc-3991): any member reads it. */
