@@ -3,7 +3,7 @@ import type { LeftOut } from './guestsRemind.ts';
 import { MESSAGES_AT, changed, draftOf, freshId, keepInbox, keptInbox } from './messages.ts';
 import { type Pickable, adopt, choseAudience, idOf } from './messagesChoose.ts';
 
-function pickableOf(guest: Guest): Pickable {
+export function pickableOf(guest: Guest): Pickable {
   return {
     id: `list-${guest.id}`,
     name: guest.name,

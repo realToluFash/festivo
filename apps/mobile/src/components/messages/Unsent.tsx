@@ -1,4 +1,4 @@
-import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
+import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
   countdownNow,
@@ -7,6 +7,7 @@ import {
   formatEventClock,
   formatEventDate,
   holdCountdown,
+  NO_ANSWER_MS,
 } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -59,9 +60,12 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
+  cancelOut = false,
 }: {
   eventId: string;
   message: Counting;
+  /** A Cancel's answer is still out, or it stopped the message and its row still counts: the countdown says nothing more (sc-166073). */
+  cancelOut?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
@@ -220,7 +224,7 @@ export function CountdownLine({
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
         onPress={() => {
-          holdCountdown(message, shown, CANCEL_ANSWER_MS);
+          holdCountdown(message, shown, NO_ANSWER_MS);
           onCancel();
         }}
         testID="messages.countdown.cancel"

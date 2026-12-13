@@ -67,7 +67,7 @@
   }
 
   .gb:has(.gm-bar, .gm-said:not(:empty)) .gm-list {
-    padding-bottom: 240px;
+    padding-bottom: max(240px, 50dvh);
   }
 
   .gb .gm-bar,
@@ -75,8 +75,31 @@
     padding: var(--spaceMd);
   }
 
+  /* sc-166734: six pills and Clear in French or Portuguese would stand taller than a 320 px screen, so the dock keeps to half of it and scrolls within. */
+  .gb .gm-bar {
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+
+  /* Two to a row, the primary across both, each pill's words wrapping inside it rather than past the screen's edge. */
   .gb .gm-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+  }
+
+  .gb .gm-actions .gs-pill {
+    align-self: stretch;
+    height: auto;
+    min-height: var(--sizeHit);
+    padding: var(--spaceXs) var(--spaceSm);
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .gb .gm-actions .gs-pill.is-primary {
+    grid-column: 1 / -1;
   }
 
   .gb .gm-actions .desk-text {
