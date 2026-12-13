@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+
+import { Brand } from '../components/Brand.tsx';
+import { usePageTitle } from '../pageTitle.ts';
+import { usePhoneWidth } from '../phoneWidth.ts';
+import {
+  FRONT_LANGS,
+  FRONT_WORDS,
+  type FrontLang,
+  type FrontState,
+  type FrontWords,
+  foundingUntil,
+  frontStateOf,
+} from './frontPage.ts';
+import { PRICING_PATH } from './pricing.ts';
+import { foundingLineShows } from './rules.ts';
+import './frontPage.css';
+
+/** / as sc-166422 draws it: the guest list that keeps up, three supports, the ask, the second order. Signed in it is the same page. */
+export function FrontPage() {
+  const [params] = useSearchParams();
+  const state = frontStateOf(params.get('state'));
+
+  return <FrontPageBoard key={state.key} state={state} />;
+}
+
+function FrontPageBoard({ state }: { state: FrontState }) {
+  const [lang, setLang] = useState<FrontLang>(state.lang);
+  const phone = usePhoneWidth();
+  const w = FRONT_WORDS[lang];
+  usePageTitle('Soirely');
+
+  const askFirst = phone || state.askUp === true;
+  const ask = <Ask w={w} lang={lang} today={state.today} />;
+
+  return (
+    <div className="front fp" lang={lang}>
+      <header className="front-header">
+        <Brand />
+        <label className="button language-pill">
+          <span className="visually-hidden">{w.language}</span>
+          <span className="language-pill-face" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor">
+              <circle cx="8" cy="8" r="6.25" />
+              <path d="M1.75 8h12.5M8 1.75c1.75 1.9 2.5 4 2.5 6.25S9.75 12.35 8 14.25C6.25 12.35 5.5 10.25 5.5 8S6.25 3.65 8 1.75Z" />
+            </svg>
+            <span className="language-pill-name">
+              {FRONT_LANGS.find((one) => one.code === lang)?.name}
+            </span>
+            <span className="language-pill-code">{lang.toUpperCase()}</span>
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor">
+              <path d="m4 6 4 4 4-4" strokeWidth="1.5" />
+            </svg>
+          </span>
+          <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value as FrontLang)}
+            aria-label={w.language}
+          >
+            {FRONT_LANGS.map((one) => (
+              <option key={one.code} value={one.code} lang={one.code}>
+                {one.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Link className="link-button" to={PRICING_PATH}>
+          {w.pricing}
+        </Link>
+        <Link className="button" to="/demo/sign-in">
+          {w.signIn}
+        </Link>
+      </header>
+      <main id="content" className="fp-main">
+        <div className="fp-lead fp-working">
+          <h1 className="fp-headline">{w.headline}</h1>
+          <p className="fp-line">{w.line}</p>
+        </div>
+        {askFirst && ask}
+        <div className="fp-supports fp-working">
+          {w.supports.map((one) => (
+            <section key={one.heading} className="fp-support">
+              <h2>{one.heading}</h2>
+              <p>{one.proof}</p>
+            </section>
+          ))}
+        </div>
+        {!askFirst && ask}
+        <ul className="fp-second fp-working">
+          {w.secondOrder.map((one) => (
+            <li key={one}>{one}</li>
+          ))}
+        </ul>
+      </main>
+      <footer className="front-footer">
+        <Link className="link-button link-button-quiet" to="/status">
+          {w.status}
+        </Link>
+      </footer>
+      <div className="fp-demo-only">
+        <p>
+          Demo only. Every dashed block is working copy, not the Words section: l10n writes the
+          English from mkt’s #166400, legal reads it, and pm records it on sc-166422.
+        </p>
+        <Link className="link-button" to="/demo">
+          All states in the demo
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Ask({ w, lang, today }: { w: FrontWords; lang: FrontLang; today: number }) {
+  return (
+    <div className="fp-ask">
+      <div className="fp-ask-buttons">
+        <Link className="button button-primary fp-ask-button" to="/demo/create-account">
+          {w.getStarted}
+        </Link>
+        <Link className="button fp-ask-button" to={PRICING_PATH}>
+          {w.pricing}
+        </Link>
+      </div>
+      {foundingLineShows(today) && (
+        <p className="fp-founding fp-working">{w.founding(foundingUntil(lang))}</p>
+      )}
+    </div>
+  );
+}
