@@ -49,12 +49,19 @@ export function refusedByStop(error: unknown): boolean {
   return true;
 }
 
-/** Above the send it concerns, for as long as the stop lasts; it cannot be dismissed. */
-export function MessagesStopNotice({ testID }: { testID: string }) {
+/** Above the send it concerns, for as long as the stop lasts; it cannot be dismissed. Its time is in the event's zone, as the cancelled lines beside it are, and in the reader's only until the event is read. */
+export function MessagesStopNotice({
+  timeZone,
+  testID,
+}: {
+  timeZone: string | null;
+  testID: string;
+}) {
   const { t } = useTranslation();
   const stop = useMessagesStop();
-  const zone = readerZoneOf(useSignedIn().account?.timezone);
+  const readerZone = readerZoneOf(useSignedIn().account?.timezone);
   if (stop == null) return null;
+  const zone = timeZone ?? readerZone;
   const notice = stopNotice(t, stop.organisation, stop.stoppedAt, dateLocale(), zone);
 
   return (
