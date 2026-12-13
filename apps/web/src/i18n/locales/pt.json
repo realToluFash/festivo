@@ -8700,7 +8700,18 @@
     "leftOutNotInvited_one": "{{count, number}} convidado que nunca recebeu um convite ficou de fora.",
     "leftOutNotInvited_other": "{{count, number}} convidados que nunca receberam um convite ficaram de fora.",
     "leftOutNotInvited_many": "{{count, number}} de convidados que nunca receberam um convite ficaram de fora.",
-    "leftOutChange": "Alterar"
+    "leftOutChange": "Alterar",
+    "creditsWarning": {
+      "title": "Not enough credits for {{message}}",
+      "text_one": "It sends on {{date}}. This send needs about {{count, number}} credit. Email goes either way.",
+      "text_other": "It sends on {{date}}. This send needs about {{count, number}} credits. Email goes either way.",
+      "rowMark": "Not enough credits to send on {{date}}",
+      "when": "{{day}} at {{time}}",
+      "message": {
+        "reminders": "Reminders to answer",
+        "beforeYouCome": "Before you come"
+      }
+    }
   },
   "service": {
     "stage": {

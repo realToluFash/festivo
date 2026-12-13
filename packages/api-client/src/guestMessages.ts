@@ -347,7 +347,20 @@ export interface BeforeYouComeRow {
   textsCredits?: number | null;
 }
 
+/** A scheduled automatic send the free credits cannot cover, warned about once (sc-163882). */
+export interface CreditsWarning {
+  id: string;
+  message: 'reminders' | 'beforeYouCome';
+  /** When the send goes, ISO 8601. */
+  sendsAt: string;
+  timeZone: string;
+  /** That one send's credits: not the message's other sends, nor the sends before it. */
+  credits: number;
+}
+
 export interface AutomaticMessages {
   published: boolean;
   rows: (AutomaticMessageRow | BeforeYouComeRow)[];
+  /** In the order the sends go. */
+  creditsWarnings?: CreditsWarning[];
 }

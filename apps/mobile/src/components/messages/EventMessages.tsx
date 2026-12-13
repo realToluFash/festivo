@@ -205,6 +205,7 @@ import {
   useLimitWords,
   useTokenNames,
 } from './Composer.tsx';
+import { CreditsBanners } from './CreditsBanners.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
@@ -2064,6 +2065,15 @@ export function EventMessages({
       {!besideBell && <PaneBell />}
     </View>
   );
+  const creditsBanners = (
+    <CreditsBanners
+      warnings={auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? []) : []}
+      loaded={auto.kind === 'loaded'}
+      event={event}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+    />
+  );
+  const bannersAcross = kind === 'tabletLandscape';
   const listColumn = (
     <View style={styles.list}>
       {besideBell ? (
@@ -2077,6 +2087,7 @@ export function EventMessages({
       ) : (
         titleRow
       )}
+      {!bannersAcross && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
       {phone && notice}
       <View style={styles.bleed}>
@@ -3023,6 +3034,9 @@ export function EventMessages({
       {insertMenu}
       {whenItGoes}
       {kind === 'tabletPortrait' && notice != null && <View style={styles.across}>{notice}</View>}
+      {bannersAcross && auto.kind === 'loaded' && (auto.card.creditsWarnings ?? []).length > 0 && (
+        <View style={styles.across}>{creditsBanners}</View>
+      )}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
