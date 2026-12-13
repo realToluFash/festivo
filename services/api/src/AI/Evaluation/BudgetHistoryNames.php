@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Evaluation;
 
+use App\Domain\Budget\Assistant\PastRates;
 use App\Enum\CostBasis;
 use App\Enum\CostCategory;
 use App\Locale\NameNormaliser;
@@ -76,7 +77,7 @@ final class BudgetHistoryNames
             $name = NameNormaliser::name($one['name']);
 
             if (null !== $category && null !== $basis && '' !== $name) {
-                $keys[] = $category->value . "\u{1F}" . $basis->value . "\u{1F}" . NameNormaliser::key($name);
+                $keys[] = PastRates::key($category, $basis, $name);
             }
         }
 
