@@ -44,7 +44,11 @@ export function TrySmsCard({
         setCheck(found);
         focus('sms-send');
       },
-      () => current && setCheck('failed'),
+      () => {
+        if (!current) return;
+        setCheck('failed');
+        focus('sms-again');
+      },
     );
 
     return () => {
@@ -65,6 +69,7 @@ export function TrySmsCard({
           <button
             type="button"
             className="desk-text"
+            data-focus="sms-again"
             onClick={() => {
               setCheck(null);
               setAsk((was) => was + 1);

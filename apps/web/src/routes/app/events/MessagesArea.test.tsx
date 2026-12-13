@@ -6164,6 +6164,26 @@ describe('Who it reached, per person (sc-3966)', () => {
     ).toBe(false);
   });
 
+  it('moves focus to Try again when the text’s cost does not load, and Try again asks once more', async () => {
+    let asked = 0;
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), textable: ['g_olu'] } }),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () =>
+        (asked += 1) === 1 ? json({}, 500) : json(trySmsCheck({})),
+    });
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Try SMS instead' }));
+
+    const again = await within(olu).findByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(document.activeElement).toBe(again));
+
+    fireEvent.click(again);
+    const send = await within(olu).findByRole('button', { name: 'Send by SMS' });
+    await waitFor(() => expect(document.activeElement).toBe(send));
+    expect(asked).toBe(2);
+  });
+
   it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {
     await openWho(
       {
