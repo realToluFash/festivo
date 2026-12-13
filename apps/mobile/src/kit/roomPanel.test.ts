@@ -7,6 +7,7 @@ import {
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
+  focusOnOpen,
   keysLeft,
   keysOn,
   openedPanel,
@@ -153,5 +154,42 @@ describe('the room holds the panel in one place (sc-157591)', () => {
     expect(room).not.toMatch(/onFocus=\{keysAt\}/u);
     expect(room.match(/onFocus=\{tileFocused\}/gu)).toHaveLength(3);
     expect(room).toMatch(/gate\(PLAN_END, planEndOpen\(drawnStops\(\), key\)\);\s*keysAt\(key\);/u);
+  });
+});
+
+describe('Go to table on its side puts the keys on the docked panel’s Close (sc-164578)', () => {
+  const effect = room.slice(
+    room.indexOf('const to = focusTo.current;'),
+    room.indexOf('kept.current = tablePanel;'),
+  );
+
+  it('moves the keys to Close only for Go to table on its side, and TalkBack to the heading for every opening', () => {
+    expect(focusOnOpen(true, false)).toBe('panelKeys');
+    expect(focusOnOpen(true, true)).toBe('panel');
+    expect(focusOnOpen(false, false)).toBe('panel');
+    expect(effect).toMatch(
+      /if \(to === 'panel' \|\| to === 'panelKeys'\) \{\s*moveScreenReaderFocus\(heading\.current\);\s*if \(to === 'panelKeys'\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
+    );
+    expect(effect).not.toMatch(/moveKeysBack\(tiles\.current\.get\(PANEL_CLOSE\)/u);
+  });
+
+  it('opens the panel from Alerts’ Go to table with the keys for Close, beside Plan or List alike', () => {
+    expect(room).toMatch(
+      /onGo=\{\(alert\) =>\s*openPanel\(\s*alert\.table,\s*alert\.kind === 'request' \? alert\.request : null,\s*focusOnOpen\(true, column\),/u,
+    );
+    expect(room).toMatch(/\{openTable == null && read\.manage && alertsCard\}/u);
+    expect(room).not.toMatch(/onGo=\{[^}]*\bview\b/u);
+  });
+
+  it('leaves the keys on a table, or a row in List, that docks its panel on its side', () => {
+    expect(room.match(/onOpen=\{\(key\) => openPanel\(key\)\}/gu)).toHaveLength(2);
+    expect(room).toMatch(/focus: OpenedFocus = 'panel',/u);
+  });
+
+  it('closes a panel docked from Go to table to its table, as one docked from the table', () => {
+    const opened = openedPanel('Table 22', 'request-1', 'go.alert-1');
+
+    expect(closedPanel(opened, false).keys).toBe('Table 22');
+    expect(focusAfterTurn(opened)).toBe('panel');
   });
 });
