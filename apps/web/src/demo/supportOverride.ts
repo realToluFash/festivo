@@ -89,7 +89,7 @@ export function targetFrom(id: string): Target | null {
 /** What Add override offers (pm, 11 Dec): the limits the plan caps and the features it has Off; an override only lifts. Never on Enterprise, guests are already erased at 365 days, so Guest data deletion has nothing to lift (sc-150569, pm 13 Dec). */
 export function liftable(
   plan: PlanKey,
-  neverEnterprise = false,
+  neverEnterprise: boolean,
 ): {
   limits: readonly Target[];
   features: readonly Target[];
@@ -179,7 +179,7 @@ export function checkOverride(
   plan: PlanKey,
   today: string,
   active: readonly Override[],
-  neverEnterprise = false,
+  neverEnterprise: boolean,
 ): OverrideErrors {
   const errors: OverrideErrors = {};
   const target = liftableFrom(form.target, plan, neverEnterprise);
@@ -211,7 +211,7 @@ export function overrideOf(
   form: OverrideForm,
   plan: PlanKey,
   id: string,
-  neverEnterprise = false,
+  neverEnterprise: boolean,
 ): Override | null {
   const target = liftableFrom(form.target, plan, neverEnterprise);
   if (target == null) return null;
