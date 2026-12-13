@@ -421,6 +421,26 @@ export function sampleTray(day: boolean): Party[] {
   ];
 }
 
+/** sc-5223's Chief case: a household coming without its named guest waits led by its first named companion; with Ifeoma and Kamsi seated, its unnamed place alone reads as the named guest's. */
+export const CHIEF_HOUSEHOLD = party(
+  'okonkwo',
+  'Ifeoma Okonkwo-Williams',
+  ['Kamsi Okonkwo-Williams', 'Guest of Chief Okonkwo-Williams'],
+  'Adaeze’s family',
+);
+export const CHIEF_NAMED = party(
+  'okonkwo-named',
+  'Ifeoma Okonkwo-Williams',
+  ['Kamsi Okonkwo-Williams'],
+  'Adaeze’s family',
+);
+export const CHIEF_PLACE_LEFT = party(
+  'okonkwo-place',
+  'Guest of Chief Okonkwo-Williams',
+  [],
+  'Adaeze’s family',
+);
+
 /** With Show Not sure yet and no reply too: two of the 31, each with their reply in their own words. */
 export const NOT_YET: readonly Party[] = [
   { ...party('hugo', 'Hugo Lambert', [], 'Work'), reply: 'Not sure yet' },

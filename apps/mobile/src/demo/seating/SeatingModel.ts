@@ -160,6 +160,8 @@ export const SEATING_STATES = [
   'arriving',
   'tapChooses',
   'seat',
+  'householdWithout',
+  'householdPlaceLeft',
   'picked',
   'seated',
   'apart',

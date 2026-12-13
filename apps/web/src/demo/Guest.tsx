@@ -826,7 +826,13 @@ function Shown({
                 <PartyCheckRow visit={visit} words={words} busy={view.busy} onChange={party.edit} />
               )
             }
-            changed={<HouseholdChanged words={words} onReload={party.reload} />}
+            changed={
+              <HouseholdChanged
+                words={words}
+                failed={view.reloadFailed === true}
+                onReload={party.reload}
+              />
+            }
           />
         );
       if (asksWho(visit.party))
@@ -837,6 +843,7 @@ function Shown({
             busy={view.busy}
             failed={view.failed}
             changed={view.changed === true}
+            reloadFailed={view.reloadFailed === true}
             onBack={onBack}
             onSend={onSend}
             onReload={party.reload}

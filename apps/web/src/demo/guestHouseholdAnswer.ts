@@ -65,6 +65,7 @@ const ENGLISH = {
   changed:
     'Your answer wasn’t sent. {{hosts}} changed this invitation while you were answering. Reload it to see it as it is now.',
   reload: 'Reload the invitation',
+  reloadFailed: 'The invitation didn’t load. Check your connection and try again.',
   change: 'Change who is coming',
 };
 
@@ -88,6 +89,7 @@ export function householdWords() {
     nobodyLine: ENGLISH.nobodyLine,
     changed: (hosts: string) => filled(ENGLISH.changed, { hosts }),
     reload: ENGLISH.reload,
+    reloadFailed: ENGLISH.reloadFailed,
     change: ENGLISH.change,
   };
 }
@@ -173,6 +175,16 @@ export const GUEST_HOUSEHOLD_STATES = {
     name: 'The invitation changed while answering (422): Reload the invitation',
     starts: {
       view: CHECK,
+      party: CHIEF_CASE,
+      kitchen: { ...firstKitchen(CHIEF_CASE, {}, CHIEF_CASE.own), alert: 'changed', refuses: true },
+      companionsComing: 3,
+      want: 'reload',
+    },
+  },
+  householdReloadFailed: {
+    name: 'After the 422, Reload the invitation didn’t load: the line, and the button to press again',
+    starts: {
+      view: { ...CHECK, reloadFailed: true },
       party: CHIEF_CASE,
       kitchen: { ...firstKitchen(CHIEF_CASE, {}, CHIEF_CASE.own), alert: 'changed', refuses: true },
       companionsComing: 3,

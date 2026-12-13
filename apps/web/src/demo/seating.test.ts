@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHIEF_HOUSEHOLD,
+  partyTitle,
+  restOf,
   chairMarksOf,
   chairSaid,
   chosenWords,
@@ -734,5 +737,33 @@ describe('countryName (sc-127585)', () => {
     ['not a code', 'en-US', 'not a code'],
   ])('%s reads %s in %s', (country, locale, name) => {
     expect(countryName(country, locale)).toBe(name);
+  });
+});
+
+describe('a household coming without its named guest in Without a seat (sc-5223)', () => {
+  it('waits led by its first named companion, the named guest neither named nor counted', () => {
+    expect(partyTitle(CHIEF_HOUSEHOLD)).toBe('Ifeoma Okonkwo-Williams + 2');
+    expect(peopleIn(CHIEF_HOUSEHOLD)).toBe(3);
+  });
+
+  it('passes to its next named companion, then reads its unnamed place as the named guest’s', () => {
+    const kamsi = restOf(CHIEF_HOUSEHOLD);
+    const place = restOf(kamsi);
+
+    expect(partyTitle(kamsi)).toBe('Kamsi Okonkwo-Williams + 1');
+    expect(partyTitle(place)).toBe('Guest of Chief Okonkwo-Williams');
+    expect(peopleIn(place)).toBe(1);
+  });
+
+  it('opens both states with the household first in Without a seat', () => {
+    expect(partyTitle(seedOf('householdWithout').tray[0]!)).toBe('Ifeoma Okonkwo-Williams + 2');
+
+    const left = seedOf('householdPlaceLeft');
+    expect(partyTitle(left.tray[0]!)).toBe('Guest of Chief Okonkwo-Williams');
+    expect(
+      left.plan.items
+        .flatMap((item) => item.chairs)
+        .filter((chair) => chair.who?.includes('Okonkwo')),
+    ).toHaveLength(2);
   });
 });
