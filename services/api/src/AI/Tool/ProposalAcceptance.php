@@ -19,7 +19,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * A change sent through the area's own route with `Assistant-Call-Id` accepts what that propose call proposed: once the route's access has passed, the call must be one answered to this person in this event or its organisation, or the request is refused before anything changes, as it is while the organisation has the assistant off (sc-3991); the audit entry then names the interaction (sc-3985).
+ * A change sent through the area's own route with `Assistant-Call-Id` accepts what that propose call proposed: once the route's access has passed, the call must be one answered to this person in this event or its organisation, or the request is refused before anything changes, as it is while the organisation has the assistant off (sc-3991) or its country is not served (sc-159250); the audit entry then names the interaction (sc-3985).
  */
 #[AsEventListener(event: KernelEvents::CONTROLLER, priority: -16)]
 final readonly class ProposalAcceptance
@@ -47,6 +47,10 @@ final readonly class ProposalAcceptance
 
         $user = $this->security->getUser();
         [$organisationId, $eventId] = $this->where($request);
+
+        if (null !== $organisationId && null !== $this->assistantSwitch->notOfferedIn($organisationId)) {
+            throw new ApiException(ErrorCode::AssistantNotOffered, 'assistant.not_offered');
+        }
 
         if (null !== $organisationId && !$this->assistantSwitch->isOn($organisationId)) {
             throw new ApiException(ErrorCode::AssistantOff, 'assistant.off');

@@ -360,6 +360,8 @@ services:
     App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
     App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
     App\AI\Interfaces\AssistantSwitchInterface: '@App\Domain\Organisation\Assistant\AssistantSwitch'
+    App\AI\Interfaces\AskerConnectionInterface:
+        class: App\AI\Stream\PhpConnection
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'

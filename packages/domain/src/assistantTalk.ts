@@ -5,12 +5,16 @@ export const MAX_MESSAGES = 200;
 
 export const WORKING_FROM_S = 3;
 
+/** sc-3988: a turn stopped or cut off keeps the text already shown, and no Looked at, which comes after the text. */
+export type TurnEnd = 'stopped' | 'cutOff';
+
 export interface AssistantTurn {
   question: string;
   /** As the model wrote it, guest references and all, so it goes back to the chat unchanged. */
   answer: string;
   lookedAt: readonly string[];
   names: Readonly<Record<string, string>>;
+  end?: TurnEnd;
 }
 
 export interface Conversation {
@@ -58,7 +62,7 @@ export function messagesOf(
   return [
     ...turns.flatMap((turn): AssistantTalkMessage[] => [
       { role: 'user', content: turn.question },
-      { role: 'assistant', content: turn.answer },
+      ...(turn.answer === '' ? [] : [{ role: 'assistant' as const, content: turn.answer }]),
     ]),
     ...(question == null ? [] : [{ role: 'user' as const, content: question }]),
   ];
@@ -132,7 +136,7 @@ export function retryAfterMs(error: unknown, now = Date.now()): number {
 /** A 429 is Busy held until Retry-After (RFC 6585 §4); a 500 or any error the AC does not name is Could not answer. */
 export function refusalOf(error: unknown, now = Date.now()): Refusal {
   if (!isRefusal(error)) return { kind: 'notice', notice: 'failed', holdMs: 0 };
-  if (error.is('assistant_off')) return { kind: 'off' };
+  if (error.is('assistant_not_offered') || error.is('assistant_off')) return { kind: 'off' };
   if (error.is('assistant_unavailable')) return { kind: 'unavailable' };
   if (error.status === 429)
     return { kind: 'notice', notice: 'busy429', holdMs: retryAfterMs(error, now) };

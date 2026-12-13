@@ -98,6 +98,7 @@
     "assistant_busy": "El asistente está ocupado. Inténtelo de nuevo en un momento.",
     "assistant_refused": "El asistente no ha querido responder a eso.",
     "assistant_off": "Su organización ha desactivado el asistente.",
+    "assistant_not_offered": "El asistente no se ofrece en el país de su organización, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.",
     "two_factor_challenge_invalid": "Vuelva a iniciar sesión.",
     "two_factor_code_invalid": "Ese código no ha funcionado.",
     "recovery_code_used": "Ese código de recuperación ya se ha usado.",

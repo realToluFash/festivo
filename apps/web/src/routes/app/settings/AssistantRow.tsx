@@ -1,16 +1,55 @@
 import { ApiError, type AssistantSwitch } from '@soirely/api-client';
+import { countryChoices } from '@soirely/domain';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import { currentLocale } from '../../../i18n/index.ts';
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { StatusLine } from '../../../components/DataControlParts.tsx';
 import { Switch } from '../../../components/GeneralParts.tsx';
 import { savingSwitch, switchPressed, switchSettled } from '../../../components/savingSwitch.ts';
 import { RowWords, Tag } from '../../../components/SettingsParts.tsx';
 
-/** Control › Assistant (sc-3991), on every plan: an Owner's switch, saved at once and usable while it saves, the last flip the one saved; anyone else reads it. The row opens nothing. */
+/** Control › Assistant (sc-3991), on every plan; where Anthropic does not serve the organisation's country (sc-159250), Off with the reason and no switch, for everyone. */
 export function AssistantRow({
+  organisationId,
+  page,
+}: {
+  organisationId: string;
+  page: AssistantSwitch;
+}) {
+  return page.notOfferedIn == null ? (
+    <AssistantSwitchRow organisationId={organisationId} page={page} />
+  ) : (
+    <NotOfferedRow country={page.notOfferedIn} />
+  );
+}
+
+/** The saved switch is not shown: it comes back as the owner left it once the country is served. */
+function NotOfferedRow({ country }: { country: string }) {
+  const { t } = useTranslation();
+  const name =
+    countryChoices(currentLocale()).find(({ code }) => code === country)?.name ?? country;
+
+  return (
+    <li>
+      <div className="desk-row">
+        <span className="dc-lead" aria-hidden="true">
+          <AssistantMark size={22} />
+        </span>
+        <RowWords
+          title={t('dataControl.assistantTitle')}
+          lines={[t('dataControl.assistantNotOffered', { country: name })]}
+        />
+        <Tag kind="ended" word={t('dataControl.assistantOff')} />
+      </div>
+    </li>
+  );
+}
+
+/** An Owner's switch, saved at once and usable while it saves, the last flip the one saved; anyone else reads it. The row opens nothing. */
+function AssistantSwitchRow({
   organisationId,
   page,
 }: {

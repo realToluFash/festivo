@@ -449,6 +449,7 @@
     "assistant.tool_unknown": "There is no tool called \"{tool}\" here.",
     "assistant.call_unknown": "No answer in this conversation asked for the call \"{callId}\".",
     "assistant.off": "Your organisation has turned the assistant off.",
+    "assistant.not_offered": "The assistant isn’t offered in your organisation’s country, because Anthropic, the AI provider it runs on, doesn’t serve it there.",
     "assistant.owner_required": "Only an owner can turn the assistant on or off.",
     "assistant.drafting_off": "Drafting is off until {date}, or sooner if credits are added.",
     "assistant.left_out.incomplete": "it was incomplete",
