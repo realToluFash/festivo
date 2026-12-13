@@ -188,6 +188,7 @@ import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './Message
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
+import { gate } from './messagesGate.ts';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -354,7 +355,10 @@ export function MessagesArea({
   useEffect(() => {
     let current = true;
 
-    api.guestMessages(event.id).then(
+    gate(
+      (signal) => api.guestMessages(event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setList({ kind: 'loaded', ...found }),
       () => current && setList((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
@@ -367,7 +371,10 @@ export function MessagesArea({
   useEffect(() => {
     let current = true;
 
-    api.waitingForCredits(event.id).then(
+    gate(
+      (signal) => api.waitingForCredits(event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setHeld(found),
       () => undefined,
     );
@@ -384,7 +391,10 @@ export function MessagesArea({
   useEffect(() => {
     let current = true;
 
-    api.automaticMessages(event.id).then(
+    gate(
+      (signal) => api.automaticMessages(event.id, { signal }),
+      () => !current,
+    ).then(
       (shown) => current && setCard({ kind: 'loaded', card: shown }),
       () => current && setCard((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
@@ -398,7 +408,10 @@ export function MessagesArea({
     if (!manage) return;
     let current = true;
 
-    api.guestMessageGuests(event.id).then(
+    gate(
+      (signal) => api.guestMessageGuests(event.id, { signal }),
+      () => !current,
+    ).then(
       (all) => {
         if (!current) return;
         setGuests(all);
@@ -1406,7 +1419,10 @@ function ComposePane({
   useEffect(() => {
     let current = true;
 
-    api.audienceBook(desk.event.id).then(
+    gate(
+      (signal) => api.audienceBook(desk.event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setBook(found),
       () => undefined,
     );
@@ -1516,17 +1532,19 @@ function ComposePane({
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
     setStep({ kind: 'sending', check });
-    api
-      .sendGuestMessage(desk.event.id, {
-        ...audienceOf(who),
-        subject: subject.trim() === '' ? null : subject,
-        message,
-        follows: first.follows?.id ?? null,
-        channels,
-        ...(without.length > 0 ? { without } : {}),
-        ...(check.rates == null ? {} : { rates: check.rates }),
-        goes: 'countdown',
-      })
+    gate
+      .write(() =>
+        api.sendGuestMessage(desk.event.id, {
+          ...audienceOf(who),
+          subject: subject.trim() === '' ? null : subject,
+          message,
+          follows: first.follows?.id ?? null,
+          channels,
+          ...(without.length > 0 ? { without } : {}),
+          ...(check.rates == null ? {} : { rates: check.rates }),
+          goes: 'countdown',
+        }),
+      )
       .then((sent) =>
         knownOf(desk.event.id, sent.id).then((known) =>
           onSent({
@@ -2034,7 +2052,10 @@ function InviteCompose({
   useEffect(() => {
     let current = true;
 
-    api.audienceBook(desk.event.id).then(
+    gate(
+      (signal) => api.audienceBook(desk.event.id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setBook(found),
       () => undefined,
     );
@@ -2166,17 +2187,19 @@ function InviteCompose({
 
   function go(check: GuestMessageCheck): void {
     setStep({ kind: 'sending', check });
-    api
-      .sendGuestMessage(desk.event.id, {
-        ...audienceOf(who),
-        message: '',
-        note: note.trim() === '' ? null : note,
-        channels,
-        goes: 'countdown',
-        kind: 'invitation',
-        again,
-        ...(check.rates == null ? {} : { rates: check.rates }),
-      })
+    gate
+      .write(() =>
+        api.sendGuestMessage(desk.event.id, {
+          ...audienceOf(who),
+          message: '',
+          note: note.trim() === '' ? null : note,
+          channels,
+          goes: 'countdown',
+          kind: 'invitation',
+          again,
+          ...(check.rates == null ? {} : { rates: check.rates }),
+        }),
+      )
       .then((sent) =>
         onSent({
           id: sent.id,
@@ -3290,7 +3313,10 @@ function useMessage(
   useEffect(() => {
     let current = true;
 
-    api.guestMessage(eventId, id).then(
+    gate(
+      (signal) => api.guestMessage(eventId, id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setMessage(found),
       () => current && setMessage((was) => (was == null || was === 'failed' ? 'failed' : was)),
     );
@@ -3343,7 +3369,10 @@ function useMessages(
     void readFewAtATime(
       order,
       (id) =>
-        api.guestMessage(eventId, id).then(
+        gate(
+          (signal) => api.guestMessage(eventId, id, { signal }),
+          () => !current,
+        ).then(
           (found) => {
             if (!current) return;
             shown.current.add(id);
@@ -3384,12 +3413,14 @@ function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
   );
 }
 
-/** The message just sent, read before its conversation opens so the conversation shows it before its row in the list does (sc-131925). */
+/** The message just sent, read before its conversation opens so the conversation shows it before its row in the list does (sc-131925). Its countdown shows once this is answered, so it waits behind no read (sc-134137). */
 function knownOf(eventId: string, id: string): Promise<GuestMessageDetails | undefined> {
-  return api.guestMessage(eventId, id).then(
-    (found) => found,
-    () => undefined,
-  );
+  return gate
+    .write(() => api.guestMessage(eventId, id))
+    .then(
+      (found) => found,
+      () => undefined,
+    );
 }
 
 /** A follow-up just sent or scheduled is in its conversation from its first second, before the list has it (sc-131925). */
@@ -3482,7 +3513,7 @@ function MessagePane({
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
     desk.miss(null);
     holdCountdown(one, countdownReads(one));
-    cancelAnswered(api.stopGuestMessageCountdown(desk.event.id, one.id))
+    cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(desk.event.id, one.id)))
       .then(
         () => {
           if (one.goes !== 'later') holdCountdown(one, null);
@@ -4513,7 +4544,10 @@ function AutomaticSentPane({
   useEffect(() => {
     let current = true;
 
-    api.automaticSend(event.id, row.id).then(
+    gate(
+      (signal) => api.automaticSend(event.id, row.id, { signal }),
+      () => !current,
+    ).then(
       (found) => current && setSend(found),
       () => current && setSend((was) => (was == null || was === 'failed' ? 'failed' : was)),
     );
