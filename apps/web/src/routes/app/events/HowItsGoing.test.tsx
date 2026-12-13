@@ -275,6 +275,37 @@ describe('How it’s going (sc-34107)', () => {
     expect(container.querySelector('.hg-refused')).toBeNull();
   });
 
+  it('asks the floor to read again when a pause or give goes unanswered, and not when it is answered', async () => {
+    vi.spyOn(api, 'leadPauseTray').mockRejectedValue(new Error('down'));
+    vi.spyOn(api, 'giveServiceTray').mockRejectedValue(
+      new ApiError({
+        type: 'https://soirely.com/errors/tray_given',
+        title: 'Grace Udo has this tray now.',
+        status: 409,
+        waiter: { id: 'u3', name: 'Grace Udo' },
+        givenBy: null,
+      } as never),
+    );
+    const onUnanswered = vi.fn();
+    render(
+      <HowItsGoing
+        eventId="e1"
+        online
+        onGoToTable={vi.fn()}
+        onChoose={vi.fn()}
+        onUnanswered={onUnanswered}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Kunle Ajayi’s tray for Table 9' }));
+    await waitFor(() => expect(onUnanswered).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+
+    expect(await within(screen.getByRole('dialog')).findByText(/Grace Udo/u)).toBeTruthy();
+    expect(onUnanswered).toHaveBeenCalledTimes(1);
+  });
+
   it('says nobody else is on the section, and moves nobody', () => {
     const now = going();
     now.sections[1]!.waiters = now.sections[1]!.waiters.slice(0, 1);

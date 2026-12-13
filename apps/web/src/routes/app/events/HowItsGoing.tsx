@@ -53,6 +53,7 @@ export function HowItsGoing({
   queue,
   onChoose,
   changed = 0,
+  onUnanswered,
 }: {
   eventId: string;
   online: boolean;
@@ -67,6 +68,8 @@ export function HowItsGoing({
   onChoose: (target: RunOutTarget, opener: string) => void;
   /** Counts the writes made on the choice panel, each one read again here. */
   changed?: number;
+  /** A pause or give that went unanswered asks the floor to read again, so its strip turns. */
+  onUnanswered?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, readAgain } = useHowItsGoing(eventId);
@@ -133,6 +136,12 @@ export function HowItsGoing({
     return true;
   }
 
+  function refuse(error: unknown, show: (line: string) => void): void {
+    const line = givenLine(t, error);
+    show(line ?? t('service.going.failed'));
+    if (line == null) onUnanswered?.();
+  }
+
   async function pause(waiter: GoingWaiter, tray: GoingTray): Promise<void> {
     if (refuseOffline()) return;
     setRefused('');
@@ -140,7 +149,7 @@ export function HowItsGoing({
       await api.leadPauseTray(eventId, tray.id, { plates: tray.expected }, crypto.randomUUID());
       setSay(t('service.going.saidPaused', { name: waiter.name, table: nameOf(tray.table) }));
     } catch (error) {
-      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+      refuse(error, setRefused);
     }
     await readAgain();
   }
@@ -248,6 +257,7 @@ export function HowItsGoing({
           online={online}
           refused={refused}
           onRefused={setRefused}
+          onFailed={(error) => refuse(error, setRefused)}
           onClose={() => {
             closeGive();
             focusTo.current = `[data-give="${giving.id}"]`;
@@ -700,6 +710,7 @@ function GiveDialog({
   online,
   refused,
   onRefused,
+  onFailed,
   onClose,
   onTeam,
   onGiven,
@@ -712,6 +723,7 @@ function GiveDialog({
   /** Shown in the dialog and under the page's header alike, as the demo has it. */
   refused: string;
   onRefused: (line: string) => void;
+  onFailed: (error: unknown) => void;
   onClose: () => void;
   onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
@@ -737,7 +749,7 @@ function GiveDialog({
       await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
-      onRefused(givenLine(t, error) ?? t('service.going.failed'));
+      onFailed(error);
     } finally {
       setBusy(false);
     }
