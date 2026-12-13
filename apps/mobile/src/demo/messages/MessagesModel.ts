@@ -2182,6 +2182,28 @@ export function resultOf(draft: Draft): {
   };
 }
 
+/** Under the last message while Soirely sends it, a follow-up's as much as a new one's (sc-161763); never once it reads as sent. */
+export function queuedLine(draft: Draft, last: boolean): string | null {
+  return last && draft.step === 'sending' ? say.queued(resultOf(draft).count) : null;
+}
+
+export type UnderLine =
+  | { kind: 'sending' }
+  | { kind: 'queued'; text: string }
+  | { kind: 'notCancelled'; line: NotCancelled };
+
+/** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
+export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
+  const queued = queuedLine(draft, last);
+  const lines: UnderLine[] = [];
+  if (draft.step === 'sending') lines.push({ kind: 'sending' });
+  if (queued != null) lines.push({ kind: 'queued', text: queued });
+  if (draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step))
+    lines.push({ kind: 'notCancelled', line: draft.notCancelled });
+
+  return lines;
+}
+
 /** The countdown is said only at 10, 5 and 0, never every second (WCAG 2.2 SC 4.1.3); at 0 it says the message is queued. */
 export function spokenAt(seconds: number, count: number): string | null {
   if (seconds === COUNTDOWN_SECONDS || seconds === 5) return say.sendingIn(seconds);
