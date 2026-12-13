@@ -1,7 +1,16 @@
 import { changeTitle } from './TellKinds.ts';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Animated,
+  Easing,
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -19,6 +28,11 @@ import {
   TextAction,
 } from '../../components/Summary.tsx';
 import { TopPrimary, usePrimaryLabel } from '../../components/TopPrimary.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
+import { actionsUnder } from '../../layout/titleFit.ts';
+import { titleSize } from '../../layout/textSize.ts';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import { usePaneAssistant } from '../events/EventFrame.tsx';
 import { WhyNot } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import {
@@ -431,9 +445,19 @@ export function MessagesList({
 }) {
   const { i18n } = useTranslation();
   const french = useMemo(() => i18n.getFixedT('fr'), [i18n]);
+  const portuguese = useMemo(() => i18n.getFixedT('pt'), [i18n]);
   const inFrench = m.titleIn === 'fr';
-  const heading = inFrench ? french('eventNav.messages') : W.messages;
-  const newWord = inFrench ? french('eventMessages.new') : W.newButton;
+  const inPortuguese = useAssistant()?.titleIn === 'pt';
+  const heading = inFrench
+    ? french('eventNav.messages')
+    : inPortuguese
+      ? portuguese('eventNav.messages')
+      : W.messages;
+  const newWord = inFrench
+    ? french('eventMessages.new')
+    : inPortuguese
+      ? portuguese('eventMessages.new')
+      : W.newButton;
   const why =
     closed == null || !inFrench
       ? closed
@@ -449,6 +473,30 @@ export function MessagesList({
     gap: tokens.spaceMd,
     labelled: wide,
   });
+  // With the assistant on, an iPad on its side: Assistant counts in the row's fit, and where Messages, the round +, Assistant and the bell cannot share a line, the + and Assistant go under the title, the bell staying at its end (sc-3983, Decided 13 Dec; sc-68417's rule). While Now working in shows, the bell stands alone beside the notice and the row fits without it.
+  const pane = usePaneAssistant();
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState(0);
+  const [titleWidth, setTitleWidth] = useState(0);
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  const besideAssistant = pane != null && head != null;
+  const bellInRow = said == null;
+  const actionsBelow =
+    besideAssistant &&
+    actionsUnder({
+      room,
+      title: titleWidth,
+      extra: 0,
+      plus: writes ? tokens.sizeHit : 0,
+      bell: bellInRow ? tokens.sizeHit + tokens.spaceSm + assistantWidth : assistantWidth,
+      gap: tokens.spaceMd,
+    });
+  const labelWide = label.wide && !actionsBelow;
+  const widthOf = (set: (width: number) => void) => (event: LayoutChangeEvent) =>
+    set(Math.ceil(event.nativeEvent.layout.width));
+  const assistant = besideAssistant && (
+    <View onLayout={widthOf(setAssistantWidth)}>{pane.assistant}</View>
+  );
   const newName = why == null ? newWord : `${newWord}, ${why}`;
   const sections = sectionsOf(m);
   const auto = (
@@ -491,15 +539,17 @@ export function MessagesList({
         id.kind === 'guest' && id.key === 'lucia' && m.arrived ? <Arriving>{row}</Arriving> : row,
     };
   };
-  const titleRow = (
-    <View style={styles.titleRow}>
-      <View style={styles.grow} onLayout={label.onSlot}>
-        {label.measure}
-        <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
-          {heading}
-        </Text>
-      </View>
-      {writes && label.wide && (
+  const titleSlot = (
+    <View style={styles.grow} onLayout={label.onSlot}>
+      {label.measure}
+      <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
+        {heading}
+      </Text>
+    </View>
+  );
+  const newAction = (
+    <>
+      {writes && labelWide && (
         <Pill
           label={newWord}
           glyph="plus"
@@ -511,11 +561,53 @@ export function MessagesList({
           testID="messages.new"
         />
       )}
-      {writes && !label.wide && why == null && (
+      {writes && !labelWide && why == null && (
         <TopPrimary label={newWord} onPress={onNew} wide={false} testID="messages.new" />
       )}
-      {writes && !label.wide && why != null && <OffRound name={newName} />}
+      {writes && !labelWide && why != null && <OffRound name={newName} />}
+    </>
+  );
+  const titleRow = !besideAssistant ? (
+    <View style={styles.titleRow}>
+      {titleSlot}
+      {newAction}
       {said == null && head}
+    </View>
+  ) : (
+    <View
+      style={actionsBelow ? styles.titleStack : styles.titleRow}
+      onLayout={widthOf(setRoom)}
+      testID="messages.titleRow"
+    >
+      <MeasuredWords
+        words={[heading]}
+        size={size}
+        weight="bold"
+        style={styles.title}
+        maxFontSizeMultiplier={titleSize(size, fontScale) / size}
+        onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
+      />
+      {actionsBelow ? (
+        <>
+          <View style={styles.titleRow}>
+            {titleSlot}
+            {bellInRow && head}
+          </View>
+          <View style={styles.actionsRow} testID="messages.actionsRow">
+            {newAction}
+            {assistant}
+          </View>
+        </>
+      ) : (
+        <>
+          {titleSlot}
+          {newAction}
+          <View style={styles.ends}>
+            {assistant}
+            {bellInRow && head}
+          </View>
+        </>
+      )}
     </View>
   );
   const title = (
@@ -644,6 +736,14 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   title: { letterSpacing: -0.6 },
+  titleStack: { gap: tokens.spaceSm },
+  actionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   round: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,

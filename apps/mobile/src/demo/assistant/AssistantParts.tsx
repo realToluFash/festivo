@@ -1,4 +1,5 @@
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
@@ -70,14 +71,17 @@ export interface Areas {
 
 export function AssistantButton({
   assistant,
-  label = AA.assistant,
+  label: given,
 }: {
   assistant: Assistant;
   /** sc-147449: Assistant · proposal, in Seating on a tablet on its side while a row is pending. */
   label?: string;
 }) {
   const opener = useAssistantOpener();
+  const { i18n } = useTranslation();
   if (assistant.off) return null;
+  const label =
+    given ?? (assistant.titleIn === 'pt' ? i18n.getFixedT('pt')('assistant.title') : AA.assistant);
 
   return (
     <Pill
