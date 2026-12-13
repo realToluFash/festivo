@@ -3776,7 +3776,7 @@
     "tableNameNotes": "{{name}}. {{notes}}",
     "layouts": {
       "layouts": "Dispositions",
-      "line_one": "1 sur {{limit, number}} · partagée avec toutes les personnes de votre organisation qui gèrent le plan de table",
+      "line_one": "{{count, number}} sur {{limit, number}} · partagée avec toutes les personnes de votre organisation qui gèrent le plan de table",
       "line_other": "{{count, number}} sur {{limit, number}} · partagées avec toutes les personnes de votre organisation qui gèrent le plan de table",
       "line_many": "{{count, number}} of {{limit, number}} · shared with everyone in your organisation who manages seating",
       "noLayouts": "Aucune disposition enregistrée pour le moment.",

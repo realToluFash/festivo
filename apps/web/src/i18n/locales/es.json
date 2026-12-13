@@ -3776,7 +3776,7 @@
     "tableNameNotes": "{{name}}. {{notes}}",
     "layouts": {
       "layouts": "Distribuciones",
-      "line_one": "1 de {{limit, number}} · compartida con todas las personas de su organización que gestionan las mesas",
+      "line_one": "{{count, number}} de {{limit, number}} · compartida con todas las personas de su organización que gestionan las mesas",
       "line_other": "{{count, number}} de {{limit, number}} · compartidas con todas las personas de su organización que gestionan las mesas",
       "line_many": "{{count, number}} of {{limit, number}} · shared with everyone in your organisation who manages seating",
       "noLayouts": "Aún no hay distribuciones guardadas.",

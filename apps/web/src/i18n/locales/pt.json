@@ -3776,7 +3776,7 @@
     "tableNameNotes": "{{name}}. {{notes}}",
     "layouts": {
       "layouts": "Disposições",
-      "line_one": "1 de {{limit, number}} · partilhada com todas as pessoas da sua organização que gerem as mesas",
+      "line_one": "{{count, number}} de {{limit, number}} · partilhada com todas as pessoas da sua organização que gerem as mesas",
       "line_other": "{{count, number}} de {{limit, number}} · partilhadas com todas as pessoas da sua organização que gerem as mesas",
       "line_many": "{{count, number}} of {{limit, number}} · shared with everyone in your organisation who manages seating",
       "noLayouts": "Ainda não há disposições guardadas.",
