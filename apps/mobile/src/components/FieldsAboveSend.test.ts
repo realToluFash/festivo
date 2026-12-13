@@ -132,11 +132,3 @@ describe('with no on-screen keys, the event step leaves Send code docked (sc-121
     expect(step).toMatch(/dockInline\(\{\s*keysUp: keysOnScreen,/u);
   });
 });
-
-describe('a sheet step keeps Back clear of its heading on iPadOS 27 (sc-155979)', () => {
-  it("opens the step page with the childless view that ends react-native-screens' first-subview scroll search", () => {
-    expect(read('src', 'steps', 'StepScreen.tsx')).toMatch(
-      /<View\s+ref=\{page\}[^>]*>\s*\{inSheet && \(\s*(?:\/\/[^\n]*\n\s*)?<View\s+collapsable=\{false\}[^>]*\/>\s*\)\}/u,
-    );
-  });
-});

@@ -91,11 +91,13 @@ final readonly class NotificationScheduler
      * To one person, fixed now (sc-4332): the delivery is written with the row, so nothing resolves the audience later. A type that supersedes replaces the person's earlier one that has not gone.
      *
      * @param array<string, mixed> $payload
-     * @param ?DateTimeImmutable   $sendBy  a code's expiry, after which it is never sent
+     * @param ?DateTimeImmutable   $sendBy          a code's expiry, or the moment after which it would say something no longer true; past it, it is never sent
+     * @param ?DateTimeImmutable   $dueAt           a moment ahead, for an email due later; now otherwise
+     * @param ?string              $cancellationKey shared by one send's rows, one per person, so `cancel` takes back all of them while they wait; scheduling under it again is the caller's after a cancel
      *
      * @return bool false when the same send was already queued
      */
-    public function scheduleForPerson(string $type, string $sourceId, Audience $audience, array $payload, ?DateTimeImmutable $sendBy = null, ?Uuid $organisationId = null): bool
+    public function scheduleForPerson(string $type, string $sourceId, Audience $audience, array $payload, ?DateTimeImmutable $sendBy = null, ?Uuid $organisationId = null, ?DateTimeImmutable $dueAt = null, ?string $cancellationKey = null): bool
     {
         $definition = $this->notificationRegistry->type($type);
         $recipient = $audience->only[0] ?? null;
@@ -109,10 +111,11 @@ final readonly class NotificationScheduler
         }
 
         $now = $this->clock->now();
+        $due = null === $dueAt || $dueAt < $now ? $now : $dueAt->setTimezone(new DateTimeZone('UTC'));
         $id = Uuid::v7();
         $types = ['due' => Types::DATETIME_IMMUTABLE, 'sendBy' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE];
 
-        return $this->connection->transactional(function () use ($id, $type, $sourceId, $audience, $payload, $sendBy, $organisationId, $definition, $recipient, $now, $types): bool {
+        return $this->connection->transactional(function () use ($id, $type, $sourceId, $audience, $payload, $sendBy, $organisationId, $definition, $recipient, $now, $due, $cancellationKey, $types): bool {
             if ($definition->supersedesEarlier()) {
                 $this->connection->executeStatement(
                     <<<'SQL'
@@ -153,12 +156,12 @@ final readonly class NotificationScheduler
                 [
                     'id' => $id->toRfc4122(),
                     'type' => $type,
-                    'key' => 'person:' . $id->toRfc4122(),
+                    'key' => $cancellationKey ?? 'person:' . $id->toRfc4122(),
                     'source' => $sourceId,
                     'organisation' => $organisationId?->toRfc4122(),
-                    'trigger' => Json\encode(Trigger::at($now)->toArray()),
-                    'due' => $now,
-                    'sendBy' => $sendBy,
+                    'trigger' => Json\encode(Trigger::at($due)->toArray()),
+                    'due' => $due,
+                    'sendBy' => $sendBy?->setTimezone(new DateTimeZone('UTC')),
                     'audience' => Json\encode($audience->toArray()),
                     'payload' => Json\encode([] === $payload ? new stdClass() : $payload),
                     'priority' => $definition->priority()->value,
@@ -189,8 +192,8 @@ final readonly class NotificationScheduler
                     'channel' => NotificationChannel::Email->value,
                     'priority' => $definition->priority()->value,
                     'pending' => NotificationDeliveryStatus::Pending->value,
-                    'due' => $now,
-                    'sendBy' => $sendBy,
+                    'due' => $due,
+                    'sendBy' => $sendBy?->setTimezone(new DateTimeZone('UTC')),
                     'now' => $now,
                 ],
                 $types,

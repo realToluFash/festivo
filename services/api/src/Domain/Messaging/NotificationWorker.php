@@ -747,7 +747,7 @@ final class NotificationWorker implements StopsReleasedInterface
         $added = self::moment($row['created_at']) ?? $now;
 
         if ($now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $added < $event->startsAt && $now >= $event->startsAt)) {
-            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::TooLate);
+            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
 
             return;
         }
@@ -838,7 +838,7 @@ final class NotificationWorker implements StopsReleasedInterface
         if (null !== $sendBy && $sendBy < $now) {
             $type->carriesCode()
                 ? $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'code expired')
-                : $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late');
+                : $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: NotificationHold::Credits->value === ($row['held'] ?? null) ? DeliveryNotSentReason::WaitedForCredits : null);
 
             return EventVerdict::Cancel;
         }

@@ -22,6 +22,7 @@ import {
   reachedOf,
   reduceMakeLive,
 } from './MakeLive.ts';
+import { offerRemindersLine } from './MakeLiveReminders.ts';
 
 /** Make live's run: the answers come back after a beat, and `onLive` turns the page Live, with Host 1 when it was asked. */
 export function useMakeLive(
@@ -102,6 +103,7 @@ function waitsView(reach: Reach, waiting: number): WaitsCheck {
 export function MakeLiveAsk({
   live,
   reach,
+  reminders,
   name,
   hosts,
   opener,
@@ -113,6 +115,7 @@ export function MakeLiveAsk({
 }: {
   live: MakeLive;
   reach: Reach;
+  reminders: number;
   name: string;
   hosts: readonly string[];
   opener: RefObject<ScreenReaderTarget | null>;
@@ -134,6 +137,7 @@ export function MakeLiveAsk({
   };
   const credits = alert?.credits;
   const offer = alert?.turn === 'offer';
+  const remindersWords = offer && credits != null ? offerRemindersLine(credits, reminders) : null;
   const extra = [
     offer && live.soirelyStop != null && (
       <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
@@ -157,6 +161,17 @@ export function MakeLiveAsk({
         onWithout={() => {}}
         linesOnly
       />
+    ),
+    remindersWords != null && (
+      <Text
+        key="reminders"
+        size={13.5}
+        weight="medium"
+        style={styles.small}
+        testID="event.makeLive.reminders"
+      >
+        {remindersWords}
+      </Text>
     ),
     offer && (live.soirelyStop?.refused ?? 0) > 0 && (
       <StopRefusalLine

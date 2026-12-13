@@ -50,6 +50,7 @@ import {
 } from './assistantModel.ts';
 import { BA, type CostCard, changeOf, headlineOf, movedWords, movesNothing } from './budgetAsk.ts';
 import { RunChips, RunDemo, RunTalk, RunToast, useRun } from './RunningOrder.tsx';
+import { SeatDemo, SeatOffer, SeatTalk, seatDrafts, useSeatAssist } from './SeatProposal.tsx';
 
 const LOCALE = 'en-GB';
 const BODY = 16;
@@ -60,20 +61,28 @@ export const FOCUS_AFTER_MS = 250;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
 
-/** Where an answer's area actions go, and which areas the person's navigation shows. */
+/** Where an answer's area actions go, and which areas the person's navigation shows. All dates is a page, not an area, so it has its own way there. */
 export interface Areas {
   shown: readonly AreaKey[];
   onArea: (area: AreaKey) => void;
+  onDates: () => void;
 }
 
-export function AssistantButton({ assistant }: { assistant: Assistant }) {
+export function AssistantButton({
+  assistant,
+  label = AA.assistant,
+}: {
+  assistant: Assistant;
+  /** sc-147449: Assistant · proposal, in Seating on a tablet on its side while a row is pending. */
+  label?: string;
+}) {
   const opener = useAssistantOpener();
   if (assistant.off) return null;
 
   return (
     <Pill
       ref={opener}
-      label={AA.assistant}
+      label={label}
       glyph="sparkle"
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
@@ -113,7 +122,7 @@ function Prose({ parts, areas }: { parts: readonly Part[]; areas: Areas }) {
               key={link.area}
               label={link.label}
               after="arrow"
-              onPress={() => areas.onArea(link.area)}
+              onPress={() => (link.area === 'dates' ? areas.onDates() : areas.onArea(link.area))}
               testID={`assistant.link.${link.area}`}
             />
           ))}
@@ -244,7 +253,7 @@ function CostChips({ assistant }: { assistant: Assistant }) {
           full={false}
           grows
           height={tokens.sizeHit}
-          onPress={() => assistant.ask(chip)}
+          onPress={() => assistant.ask(chip, 'budget')}
           testID={`assistant.costChip.${at}`}
         />
       ))}
@@ -334,7 +343,7 @@ function TurnView({
   );
 }
 
-function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
+function Notice({ assistant, line, area }: { assistant: Assistant; line: string; area: AreaKey }) {
   return (
     <View style={styles.notice} testID="assistant.notice">
       <View style={styles.noticeLine}>
@@ -354,7 +363,7 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
           kind={assistant.retryFor > 0 ? 'off' : 'secondary'}
           full={false}
           height={tokens.sizeHit}
-          onPress={assistant.retry}
+          onPress={() => assistant.retry(area)}
           testID="assistant.tryAgain"
         />
       )}
@@ -366,8 +375,9 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
   const only = assistant.questionsOnly;
   const sentRef = useOwnerSentRef();
   const run = useRun();
+  const seat = useSeatAssist();
   if (only == null)
-    return run?.drafting === true ? null : (
+    return run?.drafting === true || seatDrafts(seat) ? null : (
       <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
         {AA.explainsOnly}
       </Text>
@@ -464,21 +474,25 @@ export function AssistantBody({
   const shared = useDraftMessage();
   const draft = shared != null && (area === 'messages' || area === 'overview') ? shared : null;
   const run = useRun();
+  const seat = useSeatAssist();
   const [footHeight, setFootHeight] = useState(0);
   const restartable =
     showsStartAgain(assistant.turns, assistant.pending) ||
     draft?.asked != null ||
-    (run != null && run.asked != null);
+    (run != null && run.asked != null) ||
+    (seat != null && seat.asked != null);
   const restart = () => {
     assistant.restart();
     draft?.restart();
     run?.restart();
+    seat?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
 
   const send = () => {
-    if (run?.typedAsk(assistant.typed) === true) assistant.type('');
-    else assistant.send();
+    if (run?.typedAsk(assistant.typed) === true || seat?.typedAsk(assistant.typed) === true)
+      assistant.type('');
+    else assistant.send(area);
   };
 
   useEffect(() => {
@@ -498,7 +512,7 @@ export function AssistantBody({
   };
 
   const askAgain = (question: string) => {
-    assistant.askAgain(question);
+    assistant.askAgain(question, area);
     toInput();
   };
 
@@ -539,6 +553,8 @@ export function AssistantBody({
     line,
     draft?.card,
     draft?.working,
+    seat?.card,
+    seat?.said,
   ]);
 
   const head = (
@@ -598,6 +614,7 @@ export function AssistantBody({
         </View>
         {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {run != null && <RunTalk run={run} />}
+        {seat != null && <SeatTalk seat={seat} />}
         {draft != null && <DraftTurn draft={draft} />}
         {assistant.turns.map((turn, at) => (
           <TurnView
@@ -634,6 +651,7 @@ export function AssistantBody({
           </View>
         )}
         {run != null && <RunDemo run={run} />}
+        {seat != null && <SeatDemo seat={seat} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
       </ScrollView>
       {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
@@ -661,11 +679,13 @@ export function AssistantBody({
               <DraftChips
                 draft={draft}
                 talked={assistant.turns.length > 0 || assistant.pending != null}
+                offline={assistant.offline}
               />
             )}
-            {line != null && <Notice assistant={assistant} line={line} />}
+            {line != null && <Notice assistant={assistant} line={line} area={area} />}
             {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
             {run != null && <RunChips run={run} />}
+            {seat != null && <SeatOffer seat={seat} />}
             <View style={styles.form}>
               <TextField
                 ref={input}

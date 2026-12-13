@@ -83,9 +83,11 @@ import {
 } from '../kit/serviceUpright.ts';
 import {
   NO_PANEL,
+  type OpenedFocus,
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
+  focusOnOpen,
   keysLeft,
   keysOn,
   openedPanel,
@@ -399,7 +401,7 @@ function Room({
   const [said, setSaid] = useState(0);
   const tiles = useRef(new Map<string, ViewInstance | null>());
   const heading = useRef<ViewInstance | null>(null);
-  const focusTo = useRef<'panel' | string | null>(null);
+  const focusTo = useRef<OpenedFocus | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
   const kept = useRef(tablePanel);
   const cardBack = useRef<ViewInstance | null>(null);
@@ -432,8 +434,10 @@ function Room({
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    if (to === 'panel') moveScreenReaderFocus(heading.current);
-    else moveKeysBack(tiles.current.get(to) ?? null);
+    if (to === 'panel' || to === 'panelKeys') {
+      moveScreenReaderFocus(heading.current);
+      if (to === 'panelKeys') moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+    } else moveKeysBack(tiles.current.get(to) ?? null);
   });
 
   useEffect(() => {
@@ -480,10 +484,15 @@ function Room({
     setSaid((n) => n + 1);
   }
 
-  function openPanel(key: string, top: string | null = null, from: string = key): void {
+  function openPanel(
+    key: string,
+    top: string | null = null,
+    focus: OpenedFocus = 'panel',
+    from: string = key,
+  ): void {
     setPanel(openedPanel(key, top, from));
     setRefusedInCard(false);
-    focusTo.current = 'panel';
+    focusTo.current = focus;
   }
 
   function closePanel(): void {
@@ -562,6 +571,13 @@ function Room({
     [],
   );
   const drawnStops = () => stops.filter((stop) => stopNode(stop)?.isConnected === true);
+  const focusedStop = useRef<string | null>(null);
+  // Docking a panel takes Alerts out of the run under a table that keeps focus, so its plan end opens without a focus event (qa6, #164156).
+  const runKey = stops.join(' ');
+  useEffect(() => {
+    if (focusedStop.current != null) gate(PLAN_END, planEndOpen(drawnStops(), focusedStop.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runKey]);
 
   // Set on the view itself rather than through a render, which two quick Tabs outrun (qa, #160561).
   function gate(stop: string, open: boolean): void {
@@ -580,6 +596,7 @@ function Room({
 
   function tileFocused(key: string): void {
     clearTimeout(keysGoing.current ?? undefined);
+    focusedStop.current = key;
     gate(PLAN_END, planEndOpen(drawnStops(), key));
     keysAt(key);
   }
@@ -587,6 +604,7 @@ function Room({
   function tileBlurred(key: string): void {
     left.current = { stop: key, at: Date.now() };
     shutSoon(PLAN_END);
+    focusedStop.current = null;
     // A turn drops the keys too, and those it puts back; a stop the room does not hear keeps them.
     const at = Date.now();
     clearTimeout(keysGoing.current ?? undefined);
@@ -741,7 +759,12 @@ function Room({
       onFocus={tileFocused}
       onBlur={tileBlurred}
       onGo={(alert) =>
-        openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
+        openPanel(
+          alert.table,
+          alert.kind === 'request' ? alert.request : null,
+          focusOnOpen(true, column),
+          `go.${alert.id}`,
+        )
       }
       onGive={(alert) => {
         setGiveFirst(alert.id);
@@ -1783,8 +1806,8 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   /** One point tall, and its margin takes back the room's gap above it, so the page ends where List's does (lead, PR #6339). */
   planEnd: { height: 1, marginTop: -(tokens.spaceMd + 1) },
-  /** At the head's top start, so Android's own order puts it before Close and a Tab from Close goes on into the panel (lead, PR #6520). */
-  panelBack: { position: 'absolute', top: 0, start: 0, width: 1, height: 1 },
+  /** Between the heading and Close, its margin taking back the row's gap: Android keeps a chain where its head sorts, so at the head's start Close came before the heading and Tab from Close looped on it (qa6, #164156). */
+  panelBack: { width: 1, height: 1, marginStart: -(tokens.spaceMd + 1) },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },

@@ -331,6 +331,7 @@ import {
   type BudgetCeilingTyped,
   type BudgetLineTyped,
   type EventBudget,
+  asBudgetLine,
   asEventBudget,
 } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
@@ -385,21 +386,34 @@ import {
 import {
   type SupportBillingAccount,
   type SupportBillingOrganisation,
+  type SupportCorrected,
   type SupportCredits,
   type SupportHeld,
   type SupportInvoices,
   type SupportPaymentRail,
+  type SupportPlansVersion,
   type SupportSubscription,
+  type SupportTrialAnswer,
   type SupportUsage,
   asSupportBillingAccount,
+  asSupportCorrected,
   asSupportCredits,
   asSupportHeld,
   asSupportInvoices,
   asSupportOrganisation,
   asSupportPaymentRail,
+  asSupportPlansVersions,
   asSupportSubscription,
+  asSupportTrialAnswer,
   asSupportUsage,
 } from './supportBilling.ts';
+import {
+  type SupportOverride,
+  type SupportOverrideAdd,
+  type SupportOverrides,
+  asSupportOverride,
+  asSupportOverrides,
+} from './supportOverrides.ts';
 import {
   type PlanComparison,
   type PlanEnquiryAnswer,
@@ -2787,8 +2801,109 @@ export class ApiClient {
     );
   }
 
+  /** Support's grant (sc-147455): applied at once, or above the catalogue's amount saved as awaiting a second agent. A field's refusal is a 422. */
+  async supportGrantCredits(
+    organisationId: string,
+    grant: { credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/credits/grants'), grant),
+    );
+  }
+
+  /** A credit back against one WhatsApp or SMS use line, named by its key; more than is left on it is a 422. */
+  async supportCreditBack(
+    organisationId: string,
+    creditBack: { line: string; credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, '/credits/credit-backs'),
+        creditBack,
+      ),
+    );
+  }
+
+  /** Another agent approves a waiting correction: a 409 with `left` when earlier credit backs left its line too little, and it still waits. */
+  async supportApproveCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'approve'), {}),
+    );
+  }
+
+  async supportDeclineCredits(
+    organisationId: string,
+    id: string,
+    reason: string,
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'decline'), {
+        reason,
+      }),
+    );
+  }
+
+  async supportWithdrawCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'withdraw'), {}),
+    );
+  }
+
+  private supportCorrectionPath(organisationId: string, id: string, how: string): string {
+    return this.supportBillingPath(
+      organisationId,
+      `/credits/corrections/${encodeURIComponent(id)}/${how}`,
+    );
+  }
+
   async supportHeld(organisationId: string): Promise<SupportHeld[]> {
     return asSupportHeld(await this.get<unknown>(this.supportBillingPath(organisationId, '/held')));
+  }
+
+  /** The Overrides card (sc-147454): what the plan can lift, and the active and ended overrides. */
+  async supportOverrides(organisationId: string): Promise<SupportOverrides> {
+    return asSupportOverrides(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/overrides')),
+    );
+  }
+
+  /** A field's refusal is a 422 under `what`, `value`, `endsOn` or `reason`. */
+  async addSupportOverride(
+    organisationId: string,
+    override: SupportOverrideAdd,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/overrides'), override),
+    );
+  }
+
+  /** A missing reason is a 422 under `reason`; one already ended a 409. */
+  async endSupportOverride(
+    organisationId: string,
+    overrideId: string,
+    reason: string,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, `/overrides/${encodeURIComponent(overrideId)}/end`),
+        { reason },
+      ),
+    );
+  }
+
+  /** Every published plans version, newest first, marking the one in force and the one this subscription is on (sc-147458). */
+  async supportPlansVersions(organisationId: string): Promise<SupportPlansVersion[]> {
+    return asSupportPlansVersions(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/plans-versions')),
+    );
+  }
+
+  /** Moves this subscription alone onto `to` at once. A 409 with `plansVersion: 'withdrawn'` is a version withdrawn since the list loaded, `plansVersion: 'already_on'` the one it is on; a missing reason a 422. Nothing changes on any of them. */
+  async moveSupportPlansVersion(organisationId: string, to: string, reason: string): Promise<void> {
+    await this.post<unknown>(this.supportBillingPath(organisationId, '/plans-version'), {
+      to,
+      reason,
+    });
   }
 
   private supportBillingPath(organisationId: string, card: string): string {
@@ -2801,6 +2916,30 @@ export class ApiClient {
       `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
       contract,
       { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** sc-147457: starts the organisation's Enterprise trial; a refusal is a 409 whose detail says why, a missing reason a 422 on `reason`. */
+  async startSupportTrial(organisationId: string, reason: string): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial`,
+        { reason },
+      ),
+    );
+  }
+
+  /** sc-147457: extends the running trial by `days`; a second extension is a 409, days or a reason the API refuses a 422 on the field. */
+  async extendSupportTrial(
+    organisationId: string,
+    days: number,
+    reason: string,
+  ): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial/extension`,
+        { days, reason },
+      ),
     );
   }
 
@@ -7470,9 +7609,15 @@ export class ApiClient {
     return asCalibration(await this.get<unknown>(`${this.budgetPath(eventId)}/calibration`));
   }
 
-  /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. */
-  async addBudgetLine(eventId: string, typed: BudgetLineTyped): Promise<void> {
-    await this.post<unknown>(`${this.budgetPath(eventId)}/lines`, typed);
+  /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. With `callId`, the assistant's draft line this accepts (sc-108): 409 `budget_changed_since_draft`, naming the costs `added` since, once the budget changed after it. Answers the new line's id. */
+  async addBudgetLine(eventId: string, typed: BudgetLineTyped, callId?: string): Promise<string> {
+    const body = await this.post<{ line?: unknown }>(
+      `${this.budgetPath(eventId)}/lines`,
+      typed,
+      callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+    );
+
+    return asBudgetLine(body.line)?.id ?? '';
   }
 
   /** The whole line, checked as Add checks it. */
@@ -7480,9 +7625,12 @@ export class ApiClient {
     await this.put<unknown>(this.budgetLinePath(eventId, lineId), typed);
   }
 
-  /** Kept a day for `putBackBudgetLine`, and out of every figure meanwhile. */
-  async removeBudgetLine(eventId: string, lineId: string): Promise<void> {
-    await this.delete<unknown>(this.budgetLinePath(eventId, lineId));
+  /** Kept a day for `putBackBudgetLine`, and out of every figure meanwhile. With `callId`, an Undo of that draft's own Accept, which stales nothing (sc-108). */
+  async removeBudgetLine(eventId: string, lineId: string, callId?: string): Promise<void> {
+    await this.delete<unknown>(
+      this.budgetLinePath(eventId, lineId),
+      callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+    );
   }
 
   /** Undo: the same line in its place. 404 once erased, a day after its removal; 410 `budget_line_currency_changed` once the event's currency changed; `basis` refused when another staff-time line holds it. */

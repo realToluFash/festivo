@@ -142,18 +142,19 @@ function typed(question: string): string {
     .toLocaleLowerCase(LOCALE);
 }
 
-/** The app's answers in sc-108: no draft (sc-93), and a cost question answered by sc-86, never by the model. */
+/** The app's answers in sc-108: no draft (sc-93), and a cost question answered by sc-86, never by the model. The app sends the budget with every Budget turn it may read, so each of those turns looked at it. */
 export function budgetReplyOf(
   question: string,
   seesBudget: boolean,
   lines: readonly Line[] = LINES,
 ): BudgetReply | null {
-  if (/draft/iu.test(question)) return { words: [BA.onComputer], cost: null, lookedAt: [] };
+  if (/draft/iu.test(question))
+    return { words: [BA.onComputer], cost: null, lookedAt: seesBudget ? ['the budget'] : [] };
   const asked = typed(question);
   const known = [...BA.costChips, Q_REMOVE, Q_HUGE].find((one) => typed(one) === asked);
   if (known == null) return null;
   if (!seesBudget) return { words: [BA.cannotSee], cost: null, lookedAt: [] };
-  if (known === Q_REMOVE) return { words: [BA.unmatched], cost: null, lookedAt: [] };
+  if (known === Q_REMOVE) return { words: [BA.unmatched], cost: null, lookedAt: ['the budget'] };
   if (known === Q_HUGE)
     return { words: [BA.couldNotCost, BA.overLimit], cost: null, lookedAt: ['the budget'] };
   const card =

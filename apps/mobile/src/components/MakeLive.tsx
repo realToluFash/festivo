@@ -344,7 +344,7 @@ export function useMakeLive({
         extra={
           asking?.kind === 'offer' ? (
             <>
-              <MessagesStopNotice testID="events.makeLive.stop.notice" />
+              <MessagesStopNotice timeZone={event.timeZone} testID="events.makeLive.stop.notice" />
               <OfferCost offer={asking} />
               <StopRefusalLine
                 refusal={stopRefusal}

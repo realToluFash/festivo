@@ -31,7 +31,11 @@ import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { CardBackdrop } from '../../components/EventCard.tsx';
-import { EventFrame } from '../events/EventFrame.tsx';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { EventFrame, PaneBell } from '../events/EventFrame.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import { SEAT_BAR_ROOM, SeatBanner, SeatBar, useSeatBar } from '../assistant/SeatProposal.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { Bell } from '../settings/Frame.tsx';
@@ -780,6 +784,7 @@ function NoPlanCard({ m, go, event }: { m: Seating; go: Go; event: EventShown })
 
 function HeadParts({ m, go }: { m: Seating; go: Go }) {
   const shell = useShell();
+  const assistant = useAssistant();
   const quiet =
     m.load === 'noPlan' ||
     m.load === 'loading' ||
@@ -801,7 +806,8 @@ function HeadParts({ m, go }: { m: Seating; go: Go }) {
         <SaveLineView save={m.save} onTryAgain={() => go({ type: 'tryAgain' })} />
       )}
       {m.spoken != null && <ReadOut words={m.spoken} />}
-      {shell.layout === 'landscape' && <Bell tell={shell.tell} />}
+      {shell.layout === 'landscape' &&
+        (assistant == null ? <Bell tell={shell.tell} /> : <PaneBell />)}
     </>
   );
 }
@@ -925,6 +931,8 @@ export function SeatingTablet({
   onArea: (area: AreaKey) => void;
 }) {
   const { layout } = useShell();
+  const insets = useSafeAreaInsets();
+  const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
@@ -975,6 +983,7 @@ export function SeatingTablet({
             </Title>
             <HeadParts m={m} go={go} />
           </View>
+          <SeatBanner />
           <View style={styles.body}>
             {out ? (
               <ScrollView
@@ -1055,13 +1064,18 @@ export function SeatingTablet({
         <>
           <Overlays m={m} go={go} />
           <Sheets m={m} go={go} />
+          <SeatBar bottom={Math.max(insets.bottom, tokens.spaceLg)} side={tokens.space5xl} />
         </>
       }
     >
       {out ? (
         <ScrollView
           style={styles.upright}
-          contentContainerStyle={[styles.uprightAll, styles.uprightPanel]}
+          contentContainerStyle={[
+            styles.uprightAll,
+            styles.uprightPanel,
+            { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+          ]}
           scrollEnabled={!held}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
@@ -1077,7 +1091,10 @@ export function SeatingTablet({
             <ScrollView
               ref={panelScroll}
               style={styles.grow}
-              contentContainerStyle={styles.uprightPanel}
+              contentContainerStyle={[
+                styles.uprightPanel,
+                { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+              ]}
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets
               onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}

@@ -145,7 +145,7 @@ final readonly class GuestMessageSerialiser
                 'channel' => $channel,
                 'state' => $state,
                 'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
-                'held' => Type\nullable(Type\string())->coerce($row['held']),
+                'held' => DeliveryNotSentReason::WaitedForCredits->value === $row['not_sent_reason'] ? NotificationHold::Credits->value : Type\nullable(Type\string())->coerce($row['held']),
                 'waitsForMorning' => self::waitsForMorning($row, $channel, $now),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),
                 'at' => self::moment($row['provider_reported_at'] ?? $row['finished_at'] ?? $row['created_at']),

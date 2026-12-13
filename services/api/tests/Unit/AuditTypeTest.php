@@ -29,9 +29,9 @@ final class AuditTypeTest extends TestCase
     private const array NOT_AN_ORGANISATION = ['catalogue', 'support', 'whatsapp_rate_card'];
 
     /** Codes and areas the scan finds that name something other than an audited action. */
-    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
+    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'billing.support_override', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
         'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'guests.reply_receipt', 'guests.before_you_come', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'run_of_show.cue_later', 'seating.share_tables',
-        'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event',
+        'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.clock_out_reminder', 'staff.removed_from_event',
         'enquiries.consultation_notice', 'enquiries.consultation_reminder', 'c.where', 'c.link', 'c.sequence'];
 
     /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
@@ -52,7 +52,7 @@ final class AuditTypeTest extends TestCase
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
         'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
-        'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded', 'organisation.messages_stopped', 'organisation.messages_resumed',
+        'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.trial_started', 'organisation.trial_extended', 'organisation.plans_version_changed', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded', 'organisation.messages_stopped', 'organisation.messages_resumed', 'organisation.credits_granted', 'organisation.credits_grant_asked', 'organisation.credits_grant_approved', 'organisation.credits_grant_declined', 'organisation.credits_grant_withdrawn', 'organisation.credits_credited_back', 'organisation.credits_credit_back_asked', 'organisation.credits_credit_back_approved', 'organisation.credits_credit_back_declined', 'organisation.credits_credit_back_withdrawn',
         'guest_data.period_changed',
         'assistant.turned_on', 'assistant.turned_off',
         AuditType::VIEWED, AuditType::EXPORTED,
@@ -151,6 +151,8 @@ final class AuditTypeTest extends TestCase
         'scheduled_payment.marked_paid',
         'scheduled_payment.unmarked',
         'scheduled_payment.cancelled',
+        'organisation.override_added',
+        'organisation.override_ended',
     ];
 
     #[Test]

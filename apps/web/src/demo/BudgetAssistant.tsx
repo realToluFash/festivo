@@ -124,7 +124,7 @@ function costTurn(
   if (!seesBudget)
     return { question, answer: { kind: 'words', words: [BD.cannotSee] }, looked: [] };
   if (next === 'unmatched')
-    return { question, answer: { kind: 'words', words: [BD.unmatched] }, looked: [] };
+    return { question, answer: { kind: 'words', words: [BD.unmatched] }, looked: ['the budget'] };
   if (next === 'refused')
     return {
       question,

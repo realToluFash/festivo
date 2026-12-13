@@ -97,10 +97,12 @@ framework:
             # Lower than the geocoder's and burstier than it looks: one thing an
             # organiser asks for is several turns of an agent loop, each a
             # request, so the burst has to cover a loop while the sustained rate
-            # does not cover a script. Per IP until there are accounts.
+            # does not cover a script. Per IP until there are accounts. One
+            # token every 6 seconds keeps 10 a minute without making a caller
+            # who spent the burst wait for the minute to turn (sc-3982).
             policy: token_bucket
             limit: 20
-            rate: { interval: '1 minute', amount: 10 }
+            rate: { interval: '6 seconds', amount: 1 }
 
         assistant_tool_call:
             # Per person, since a call needs an account. Twice the chat's, because one

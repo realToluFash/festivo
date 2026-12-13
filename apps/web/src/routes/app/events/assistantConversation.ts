@@ -2,10 +2,11 @@ import {
   type AssistantTurn as TalkTurn,
   type Conversation as TalkConversation,
   readConversation,
+  type SeatCard,
 } from '@soirely/domain';
-import type { MessageCard } from '@soirely/api-client';
+import { type MessageCard, type CostCard } from '@soirely/api-client';
+import type { BudgetCard } from './budgetAssist.ts';
 import type { RunCard } from './runningOrder.ts';
-import type { SeatCard } from './seatAssist.ts';
 
 const PREFIX = 'soirely:assistant:';
 
@@ -16,6 +17,10 @@ export interface AssistantTurn extends TalkTurn {
   message?: MessageCard;
   /** A running order the turn delivered (sc-3995), kept the same way. */
   run?: RunCard;
+  /** A budget draft (sc-108), kept the same way. */
+  budget?: BudgetCard;
+  /** sc-86's answer to a cost question (sc-108), as it came back. */
+  cost?: CostCard;
 }
 
 export interface Conversation extends TalkConversation {

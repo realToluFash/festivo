@@ -3310,8 +3310,7 @@ span {
   text-align: right;
 }
 
-.tz-option-active,
-.tz-option:hover {
+.tz-option-active {
   background: var(--colorInset);
 }
 
@@ -4886,7 +4885,8 @@ button.members-row {
   display: flex;
   flex-wrap: wrap;
   grid-area: marks;
-  justify-content: flex-end;
+  place-content: flex-start flex-end;
+  align-items: flex-start;
   gap: var(--spaceXs);
 }
 

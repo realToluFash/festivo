@@ -12,9 +12,20 @@
   color: var(--colorInk);
 }
 
+/* The shell is not a .desk page, so the panel resets its own buttons as :where(.desk) button does for the demo's. */
+:where(.ap, .ap-top) button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 @media (width > 40rem) {
   .shell.is-bandless:has(> .ap) {
-    grid-template-columns: var(--todaySide) minmax(0, 1fr) 420px;
+    grid-template-columns: var(--todaySide) minmax(0, 1fr) calc(420px + var(--spaceMd));
   }
 
   .shell > .ap {
@@ -80,18 +91,6 @@
     border-top: var(--borderCard);
     border-radius: 0;
     box-shadow: none;
-  }
-
-  .ap-head {
-    flex-wrap: wrap;
-  }
-
-  .ap-titles {
-    flex-basis: 8rem;
-  }
-
-  .ap-head > .ap-text {
-    order: 1;
   }
 }
 
@@ -519,6 +518,7 @@
 
 .ap-button-line {
   margin: 0;
+  outline: none;
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
 }
@@ -592,4 +592,18 @@
   margin: 0;
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
+}
+
+@media (width <= 40rem) {
+  .ap-head {
+    flex-wrap: wrap;
+  }
+
+  .ap-titles {
+    flex-basis: 8rem;
+  }
+
+  .ap-head > .ap-text {
+    order: 1;
+  }
 }

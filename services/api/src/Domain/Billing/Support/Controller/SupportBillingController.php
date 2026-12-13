@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Support\Controller;
 
+use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Credits\CreditBackLines;
+use App\Domain\Billing\Credits\CreditCorrections;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Interfaces\ProviderDashboardInterface;
 use App\Domain\Billing\Meter\CreditLineReader;
@@ -11,7 +14,9 @@ use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
 use App\Domain\Billing\Meter\Model\UsageReading;
 use App\Domain\Billing\Meter\UsageReader;
 use App\Domain\Billing\Model\CreditLine;
+use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Messaging\Credits\WaitingForCredits;
+use App\Entity\CreditCorrection;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
 use App\Entity\Subscription;
@@ -24,19 +29,24 @@ use App\Enum\SupportPermission;
 use App\Enum\UsageKind;
 use App\Http\Access\Policy\SupportStaff;
 use App\Http\Exception\ApiException;
+use App\Http\Input;
+use App\Repository\CreditCorrectionRepository;
 use App\Repository\InvoiceRepository;
 use App\Repository\SubscriptionRepository;
 use DateInterval;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Psl\Math;
+use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** An organisation's billing for support (sc-3952), one read per card so a card fails alone; it writes nothing. An unknown organisation is a 404 carrying `organisation: unknown`, which only staff the access layer let through can reach. */
+/** An organisation's billing for support (sc-3952), one read per card so a card fails alone, and the Credits card's grants and credit backs (sc-147455). An unknown organisation is a 404 carrying `organisation: unknown`, which only staff the access layer let through can reach. */
 final readonly class SupportBillingController
 {
     private const string PATH = '/api/support/organisations/{organisationId}/billing';
@@ -52,6 +62,11 @@ final readonly class SupportBillingController
         private CreditLineReader $creditLineReader,
         private WaitingForCredits $waitingForCredits,
         private ProviderDashboardInterface $providerDashboard,
+        private EnterpriseTrials $enterpriseTrials,
+        private CreditCorrections $creditCorrections,
+        private CreditBackLines $creditBackLines,
+        private CreditCorrectionRepository $creditCorrectionRepository,
+        private Catalogue $catalogue,
         private Security $security,
     ) {
     }
@@ -87,6 +102,7 @@ final readonly class SupportBillingController
             'source' => $subscription->getSource()->value,
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
             'history' => Vec\map($this->subscriptionRepository->findChangesOf($subscription), self::change(...)),
+            'trial' => $this->enterpriseTrials->standing($subscription),
         ]);
     }
 
@@ -201,6 +217,7 @@ final readonly class SupportBillingController
         ]);
     }
 
+    /** The ledger as the customer's Credits card groups it, each WhatsApp and SMS use line with what is left to credit back, each credit back naming its line, and what waits for a second agent. */
     #[Route(self::PATH . '/credits', name: 'support_billing_credits', methods: ['GET'])]
     #[SupportStaff(SupportPermission::Billing)]
     public function credits(string $organisationId): JsonResponse
@@ -209,11 +226,16 @@ final readonly class SupportBillingController
         $account = $subscription->getBillingAccount();
         $timeZone = $subscription->getOrganisation()->getTimezone();
         $lines = $this->creditLineReader->read($account->getId(), $timeZone, self::EVERY_CREDIT_LINE);
+        $returned = $this->creditBackLines->returned($account->getId());
+        $corrected = $this->creditCorrectionRepository->linesCorrectedOn($account);
+        $awaiting = $this->creditCorrectionRepository->findAwaitingOn($account);
+        $staff = $this->staff();
 
         return new JsonResponse([
             // Never below 0 on any screen (owner, 5 Dec, sc-3932 #127562).
             'balance' => Math\maxva(0, $account->getCreditBalance()),
             'timeZone' => $timeZone,
+            'approvalAbove' => $this->catalogue->unitCosts()->supportApprovalAbove,
             'lines' => Vec\map($lines->lines, static fn (CreditLine $line): array => [
                 'key' => $line->key,
                 'kind' => $line->kind,
@@ -221,8 +243,72 @@ final readonly class SupportBillingController
                 'at' => $line->at->format(\DATE_ATOM),
                 'channel' => $line->channel,
                 'units' => $line->units,
+                'creditBack' => null === CreditBackLines::named($line->key) ? null : [
+                    'used' => -$line->credits,
+                    'returned' => $returned[$line->key] ?? 0,
+                    'left' => Math\maxva(0, -$line->credits - ($returned[$line->key] ?? 0)),
+                ],
+                'corrects' => $corrected[$line->key] ?? null,
+            ]),
+            'awaiting' => Vec\map($awaiting, static fn (CreditCorrection $correction): array => [
+                'id' => $correction->getId()->toRfc4122(),
+                'kind' => $correction->getKind()->value,
+                'credits' => $correction->getCredits(),
+                'line' => self::lineOf($correction),
+                'askedBy' => $correction->getAskedByName(),
+                'askedAt' => $correction->getAskedAt()->format(\DATE_ATOM),
+                'reason' => $correction->getReason(),
+                'mine' => $correction->isAskedBy($staff),
             ]),
         ]);
+    }
+
+    #[Route(self::PATH . '/credits/grants', name: 'support_billing_credits_grant', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function grant(Request $request, string $organisationId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+        $body = Input::body($request, Type\shape(['credits' => Type\string(), 'reason' => Type\string()]));
+
+        return $this->corrected($this->creditCorrections->grant($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $body['credits'], $body['reason']));
+    }
+
+    #[Route(self::PATH . '/credits/credit-backs', name: 'support_billing_credits_credit_back', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function creditBack(Request $request, string $organisationId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+        $body = Input::body($request, Type\shape(['line' => Type\string(), 'credits' => Type\string(), 'reason' => Type\string()]));
+
+        return $this->corrected($this->creditCorrections->creditBack($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $body['line'], $body['credits'], $body['reason']));
+    }
+
+    #[Route(self::PATH . '/credits/corrections/{correctionId}/approve', name: 'support_billing_credits_approve', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function approve(string $organisationId, string $correctionId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+
+        return $this->corrected($this->creditCorrections->approve($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $correctionId));
+    }
+
+    #[Route(self::PATH . '/credits/corrections/{correctionId}/decline', name: 'support_billing_credits_decline', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function decline(Request $request, string $organisationId, string $correctionId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+        $body = Input::body($request, Type\shape(['reason' => Type\string()]));
+
+        return $this->corrected($this->creditCorrections->decline($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $correctionId, $body['reason']));
+    }
+
+    #[Route(self::PATH . '/credits/corrections/{correctionId}/withdraw', name: 'support_billing_credits_withdraw', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function withdraw(string $organisationId, string $correctionId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+
+        return $this->corrected($this->creditCorrections->withdraw($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $correctionId));
     }
 
     #[Route(self::PATH . '/held', name: 'support_billing_held', methods: ['GET'])]
@@ -253,6 +339,36 @@ final readonly class SupportBillingController
             'to' => $change->getToValue(),
             'agent' => null === $agent ? null : ['name' => $agent, 'reason' => $change->getReason() ?? ''],
         ];
+    }
+
+    /** What happened to it and the balance after, read again past the ledger's trigger. */
+    private function corrected(CreditCorrection $correction): JsonResponse
+    {
+        $account = $correction->getBillingAccount();
+        $this->entityManager->refresh($account);
+
+        return new JsonResponse([
+            'id' => $correction->getId()->toRfc4122(),
+            'status' => $correction->getStatus()->value,
+            'credits' => $correction->getCredits(),
+            'balance' => Math\maxva(0, $account->getCreditBalance()),
+        ]);
+    }
+
+    /** @return ?array{channel: string, date: string, units: int} */
+    private static function lineOf(CreditCorrection $correction): ?array
+    {
+        $channel = $correction->getChannel();
+        $date = $correction->getLineDate();
+
+        return null === $channel || null === $date ? null : ['channel' => $channel->value, 'date' => $date->format('Y-m-d'), 'units' => $correction->getLineUnits() ?? 0];
+    }
+
+    private function staff(): User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : throw new LogicException('The access layer lets only an account through.');
     }
 
     private function subscriptionOf(string $organisationId): Subscription

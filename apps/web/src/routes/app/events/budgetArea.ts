@@ -27,6 +27,33 @@ export function budgetWords(t: TFunction): Translate {
   return (key: string, values: Record<string, string | number> = {}) => t(`budget.${key}`, values);
 }
 
+export interface Pair {
+  label: string;
+  figure: string;
+  sub: string;
+}
+
+/** The card's two per-head figures, Budget's on its card and Reports' on What it costs (sc-106). */
+export function perHeadPairs(
+  t: TFunction,
+  budget: Pick<EventBudget, 'perHead' | 'currency'>,
+  locale: string,
+): Pair[] {
+  const pair = (label: string, perHead: EventBudget['perHead']['confirmed']): Pair =>
+    perHead.amount == null
+      ? { label, figure: t('budget.noFigure'), sub: t('budget.nobodyYes') }
+      : {
+          label,
+          figure: wholeMoney(perHead.amount, budget.currency, locale),
+          sub: t('budget.coming', { count: perHead.heads }),
+        };
+
+  return [
+    pair(t('budget.perHeadSettled'), budget.perHead.confirmed),
+    pair(t('budget.perHeadIfAll'), budget.perHead.potential),
+  ];
+}
+
 /** The card's figure and the sentence under it, both from the figures as printed: one figure says replies do not change it, two say which end is which (sc-149071). */
 export function cardFigure(
   t: TFunction,

@@ -29,6 +29,14 @@ describe('An answer tapped offline says so under the strip (sc-59426)', () => {
     );
   });
 
+  it("draws it under the strip on the phone's open-ask page too", () => {
+    const page = /testID="next\.askPage">[\s\S]*?<\/ScrollView>/u.exec(next)?.[0] ?? '';
+
+    expect(page).toMatch(
+      /<Strip freshness=\{floor\.freshness\} \/>\s+<Offline line=\{answering\.offline\} testID="next\.askOffline" \/>\s+\{askPane\}/u,
+    );
+  });
+
   it('keeps the notice out of the open ask', () => {
     const open = /\nexport function AskOpen\([\s\S]*?\n\}\n/u.exec(ask)?.[0] ?? '';
 

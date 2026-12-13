@@ -1,5 +1,8 @@
 import {
   type AssistantTools,
+  type SeatingPlan,
+  BUDGET_CONTEXT,
+  COST_TOOL,
   type DraftChip,
   type GuestCondition,
   type MessageCard,
@@ -16,10 +19,14 @@ import {
 import {
   type AnswerLinkScope,
   type Notice,
+  OVERVIEW_CONTEXT,
+  SEATING_RESOURCES,
+  seatPlanLine,
   askable,
   canAsk,
   connection,
   isFull,
+  overviewResources,
   retryable,
 } from '@soirely/domain';
 import {
@@ -44,6 +51,7 @@ import { dateLocale } from '../../i18n/index.ts';
 import { keptConversation, talks } from '../../kit/assistantStore.ts';
 import {
   ASSISTANT_CONTEXT,
+  type AnswerPlace,
   type AssistantForm,
   OFF_CHECK_MS,
   conversationKey,
@@ -69,15 +77,27 @@ import {
 import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
 import { useAudienceMatch } from '../messages/useAudienceMatch.ts';
+import { type CostTurn, budgetResources, costTurnOf, costTurnWords } from './costAnswer.ts';
 import { chipWords, cardWords, costWords } from './draftWords.ts';
 import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import type { QuestionsOnlyState } from './QuestionsOnly.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { type RunningOrder, useRunningOrder } from './useRunningOrder.ts';
+import {
+  type HeldSeatCard,
+  type SeatCardActs,
+  type SeatingAssist,
+  SEATING_CONTEXT,
+  useSeatProposal,
+} from './useSeatProposal.ts';
 
 export interface AssistantTurn extends RunTurn {
   /** A drafted message (sc-3994), kept with the conversation on this device. */
   message?: MessageCard;
+  /** sc-86's answer to a cost question (sc-108), as it came back, with the rates of the lines it moved. */
+  cost?: CostTurn;
+  /** The assistant's seat proposal (sc-147449), kept with the conversation on this device. */
+  seats?: HeldSeatCard;
 }
 
 export interface Conversation extends RunConversation {
@@ -144,8 +164,10 @@ export interface EventAssistantShared {
   /** The areas this person's navigation shows: only these take an area link. */
   shown: readonly EventPlace[];
   /** Where an answer's links may go (OWASP LLM05). */
-  scope: AnswerLinkScope<EventPlace>;
+  scope: AnswerLinkScope<AnswerPlace>;
   onArea: (area: EventPlace) => void;
+  /** All dates is not an area and has no assistant, so going there closes the sheet or the panel; the conversation is kept (sc-147479). */
+  onDates: () => void;
   form: AssistantForm;
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -158,6 +180,23 @@ export interface EventAssistantShared {
   talk: AssistantTalk;
   /** In Schedule only (sc-3995). */
   schedule: ScheduleAssist | null;
+  /** In Budget, for a person who holds budget.read (sc-108): the two cost questions over the input. Budgets are drafted on the web (sc-93). */
+  costChips: boolean;
+  /** In Seating only, for a person who holds seating.manage (sc-147449). */
+  seating: SeatingAssist | null;
+  /** The seat card shows, and works, wherever the conversation opens. */
+  seats: SeatCards;
+}
+
+export interface SeatCards {
+  plan: SeatingPlan | null;
+  off: boolean;
+  acts: (card: HeldSeatCard) => SeatCardActs;
+  people: number;
+  /** Review on the bar: the sheet opens scrolled to the card. */
+  review: () => void;
+  toCard: boolean;
+  atCard: () => void;
 }
 
 export interface ScheduleAssist {
@@ -211,10 +250,12 @@ export function EventAssistant({
   area,
   shown,
   onArea,
-  readsGuests,
+  onDates,
+  permissions,
   drafting,
   readsSchedule,
   managesSchedule,
+  readsBudget,
   billing,
   children,
 }: {
@@ -227,11 +268,14 @@ export function EventAssistant({
   area: EventPlace;
   shown: readonly EventPlace[];
   onArea: (area: EventPlace) => void;
-  readsGuests: boolean;
+  onDates: () => void;
+  /** The person's permissions on the event: Overview reads each resource only with its own (sc-3992). */
+  permissions: readonly string[];
   /** On Messages and Overview for a person who holds messages.manage; null elsewhere. */
   drafting: DraftingEvent | null;
   readsSchedule: boolean;
   managesSchedule: boolean;
+  readsBudget: boolean;
   /** billing.manage in the event's organisation. */
   billing: boolean;
   children: ReactNode;
@@ -239,6 +283,7 @@ export function EventAssistant({
   const { t } = useTranslation();
   const { kind } = useLayout();
   const [open, setOpen] = useState(false);
+  const [toCard, setToCard] = useState(false);
   const [off, setOff] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [questionsOnly, setQuestionsOnly] = useState<QuestionsOnlyState | null>(null);
@@ -267,6 +312,9 @@ export function EventAssistant({
   const draftOutcome = draft == null ? null : outcomeOf(draft.at);
   const draftRecording = useRef<string | null>(null);
   const inSchedule = area === 'schedule';
+  const inBudget = area === 'budget' && readsBudget;
+  const inSeating = area === 'seating';
+  const managesSeating = permissions.includes('seating.manage');
   const [tools, setTools] = useState<AssistantTools | null>(null);
   const [toolsAgain, setToolsAgain] = useState(0);
   const setConversation = useCallback(
@@ -275,6 +323,17 @@ export function EventAssistant({
     [key],
   );
   const run = useRunningOrder({ eventId, conversation, setConversation });
+  const seat = useSeatProposal({
+    on,
+    eventId,
+    conversationKey: key,
+    turns,
+    online,
+    inSeating,
+    manage: managesSeating,
+    empty: turns.length === 0 && pending == null,
+    billing,
+  });
   const offer = offerOf({ manage: managesSchedule, tools });
 
   useEffect(() => {
@@ -401,7 +460,11 @@ export function EventAssistant({
   }, [open, full, t]);
 
   const scope = useMemo(
-    (): AnswerLinkScope<EventPlace> => ({ eventId, areas: shown, origin: config.webBaseUrl }),
+    (): AnswerLinkScope<AnswerPlace> => ({
+      eventId,
+      areas: [...shown, 'dates'],
+      origin: config.webBaseUrl,
+    }),
     [eventId, shown],
   );
 
@@ -411,15 +474,19 @@ export function EventAssistant({
         if (end.kind === 'answered') {
           const turn: AssistantTurn = end.turn;
           readOut(
-            turn.schedule != null
-              ? landedWords(t, turn.schedule)
-              : turn.message != null
-                ? cardWords(t, turn.message, dateLocale())
-                : spokenAnswer(turn, scope, {
-                    unseen: t('assistant.unseen'),
-                    lookedAt: t('assistant.lookedAt'),
-                    nothing: t('assistant.lookedAtNothing'),
-                  }),
+            turn.seats != null
+              ? seatPlanLine(t, turn.seats)
+              : turn.schedule != null
+                ? landedWords(t, turn.schedule)
+                : turn.cost != null
+                  ? costTurnWords(t, turn.cost, dateLocale())
+                  : turn.message != null
+                    ? cardWords(t, turn.message, dateLocale())
+                    : spokenAnswer(turn, scope, {
+                        unseen: t('assistant.unseen'),
+                        lookedAt: t('assistant.lookedAt'),
+                        nothing: t('assistant.lookedAtNothing'),
+                      }),
           );
         } else if (end.kind === 'stopped') {
           readOut(t('assistant.stopped'));
@@ -441,9 +508,15 @@ export function EventAssistant({
     keepTyped = false,
     asked: string = inSchedule
       ? SCHEDULE_CONTEXT
-      : drafts && area === 'messages'
-        ? MESSAGES
-        : ASSISTANT_CONTEXT,
+      : inSeating && managesSeating
+        ? SEATING_CONTEXT
+        : inBudget
+          ? BUDGET_CONTEXT
+          : drafts && area === 'messages'
+            ? MESSAGES
+            : area === 'overview'
+              ? OVERVIEW_CONTEXT
+              : ASSISTANT_CONTEXT,
   ) => {
     const runs = inSchedule && managesSchedule;
     talks.ask(
@@ -460,10 +533,18 @@ export function EventAssistant({
                 ? [`soirely://events/${eventId}`]
                 : asked === SCHEDULE_CONTEXT
                   ? scheduleResources(eventId, readsSchedule)
-                  : [
-                      `soirely://events/${eventId}`,
-                      ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
-                    ],
+                  : asked === SEATING_CONTEXT
+                    ? SEATING_RESOURCES(eventId)
+                    : asked === BUDGET_CONTEXT
+                      ? budgetResources(eventId)
+                      : asked === OVERVIEW_CONTEXT
+                        ? overviewResources(eventId, permissions)
+                        : [
+                            `soirely://events/${eventId}`,
+                            ...(permissions.includes('guests.read')
+                              ? [`soirely://events/${eventId}/guests`]
+                              : []),
+                          ],
             sessionId,
           },
           onText,
@@ -473,6 +554,26 @@ export function EventAssistant({
         keepTyped,
         follow: (answer, sessionId) => {
           const call = answer.toolCall;
+          const seated = call == null ? null : seat.follow(answer, call, sessionId);
+          if (seated != null) return seated;
+          if (call?.name === COST_TOOL) {
+            const costed = api.callAssistantTool(eventId, {
+              sessionId,
+              callId: call.callId,
+              name: call.name,
+              args: call.args,
+            });
+            const lines = readsBudget
+              ? api.budget(eventId).then(
+                  (budget) => budget.lines,
+                  () => [],
+                )
+              : Promise.resolve([]);
+
+            return Promise.all([costed, lines]).then(([result, read]) => ({
+              cost: costTurnOf(result, read),
+            }));
+          }
           const message = drafts && call?.name === MESSAGE_TOOL;
           if (!message && !runs) return null;
           if (!message && call?.name !== RUN_TOOL) {
@@ -529,6 +630,7 @@ export function EventAssistant({
       talks.restart(key);
       run.forget();
       setToolsAgain((n) => n + 1);
+      seat.toolsAgain();
     },
   };
   const empty = turns.length === 0 && pending == null;
@@ -604,6 +706,10 @@ export function EventAssistant({
     shown,
     scope,
     onArea,
+    onDates: () => {
+      setOpen(false);
+      onDates();
+    },
     form: formOf(kind),
     open: open && !off && !unavailable,
     setOpen,
@@ -611,9 +717,11 @@ export function EventAssistant({
     unavailable,
     questionsOnly: inSchedule
       ? scheduleOnly
-      : backOn == null
-        ? questionsOnly
-        : { back: new Date(backOn), billing },
+      : inSeating && managesSeating
+        ? seat.questionsOnly
+        : backOn == null
+          ? questionsOnly
+          : { back: new Date(backOn), billing },
     setQuestionsOnly,
     drafts: drafts
       ? {
@@ -629,6 +737,20 @@ export function EventAssistant({
       : null,
     talk,
     schedule,
+    costChips: on && inBudget,
+    seating: seat.assist,
+    seats: {
+      plan: seat.plan,
+      off: seat.off,
+      acts: seat.acts,
+      people: seat.people,
+      review: () => {
+        setToCard(true);
+        setOpen(true);
+      },
+      toCard,
+      atCard: () => setToCard(false),
+    },
   };
 
   return (

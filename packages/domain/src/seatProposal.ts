@@ -7,26 +7,27 @@ import type {
   SeatingGuest,
   SeatingPlan,
 } from '@soirely/api-client';
-import { listFormat } from '@soirely/domain';
-import type { TFunction } from 'i18next';
-import { peopleIn, unseatedComing, waitingParties } from './seatingGuests.ts';
+import { type Translate } from './eventWords.ts';
+import { listFormat } from './locales.ts';
+import { peopleInParty as peopleIn, unseatedComing, waitingParties } from './seatingGuests.ts';
 
 export const SEATS_TOOL = 'propose_seats';
 
 /** sc-3984's bound on a turn: past it, Guests without a seat sends the first 500 as rows. */
-export const SENT_MAX = 500;
+export const SEATS_SENT_MAX = 500;
 
 export const SEATING_RESOURCES = (eventId: string): string[] => [
   `soirely://events/${eventId}/seating-plan`,
   `soirely://events/${eventId}/seating-plan/without-seat`,
 ];
 
-export type Chip = 'everyone' | 'group' | 'fill';
+export type SeatChip = 'everyone' | 'group' | 'fill';
 
-export type Offer = 'loading' | 'chips' | 'nobody' | 'autoHas' | 'questionsOnly' | 'explainsOnly';
+export type SeatOffer =
+  'loading' | 'chips' | 'nobody' | 'autoHas' | 'questionsOnly' | 'explainsOnly';
 
 /** `cleared` is a row the card's Discard cleared: it leaves the card, and the card's one line takes its place. */
-export type RowAt = 'pending' | 'accepted' | 'stale' | 'discarded' | 'cleared';
+export type SeatRowAt = 'pending' | 'accepted' | 'stale' | 'discarded' | 'cleared';
 
 export interface SeatAt {
   guestId: string;
@@ -39,12 +40,12 @@ export interface SeatRow {
   why: string;
   stamp: string;
   seats: readonly SeatAt[];
-  at: RowAt;
+  at: SeatRowAt;
   people: number;
   refused?: boolean;
 }
 
-export interface NamedOut {
+export interface SeatOut {
   guestIds: readonly string[];
   names: readonly string[];
   reason: string;
@@ -57,8 +58,8 @@ export interface SeatCard {
   sent: number;
   over: boolean;
   rows: readonly SeatRow[];
-  notPlaced: readonly NamedOut[];
-  leftOut: readonly NamedOut[];
+  notPlaced: readonly SeatOut[];
+  leftOut: readonly SeatOut[];
   said: string | null;
   ended: boolean;
   recorded: ProposalOutcome | null;
@@ -68,19 +69,19 @@ export interface SeatCard {
 
 const fromAssistant = new WeakSet<SeatProposal>();
 
-export function isAssistants(proposal: SeatProposal | null | undefined): boolean {
+export function isAssistantsProposal(proposal: SeatProposal | null | undefined): boolean {
   return proposal != null && fromAssistant.has(proposal);
 }
 
 export function autoProposalOn(plan: SeatingPlan | null): boolean {
-  return plan?.proposal != null && !isAssistants(plan.proposal);
+  return plan?.proposal != null && !isAssistantsProposal(plan.proposal);
 }
 
-export function offerOf(said: {
+export function seatOfferOf(said: {
   manage: boolean;
   tools: AssistantTools | null;
   plan: SeatingPlan | null;
-}): Offer {
+}): SeatOffer {
   if (!said.manage) return 'explainsOnly';
   if (said.tools == null || said.plan == null) return 'loading';
   if (!said.tools.drafting.on) return 'questionsOnly';
@@ -90,7 +91,7 @@ export function offerOf(said: {
   return 'chips';
 }
 
-export function groupChip(guests: readonly SeatingGuest[], locale: string): string | null {
+export function seatGroupChip(guests: readonly SeatingGuest[], locale: string): string | null {
   const counts = new Map<string, number>();
 
   for (const party of waitingParties(guests))
@@ -103,11 +104,11 @@ export function groupChip(guests: readonly SeatingGuest[], locale: string): stri
   return ranked[0]?.[0] ?? null;
 }
 
-export function chipsOf(group: string | null): Chip[] {
+export function seatChipsOf(group: string | null): SeatChip[] {
   return group == null ? ['everyone', 'fill'] : ['everyone', 'group', 'fill'];
 }
 
-export function chipWords(t: TFunction, chip: Chip, group: string | null): string {
+export function seatChipWords(t: Translate, chip: SeatChip, group: string | null): string {
   if (chip === 'group') return t('seatAssist.chipGroup', { group: group ?? '' });
   return t(chip === 'everyone' ? 'seatAssist.chipEveryone' : 'seatAssist.chipFill');
 }
@@ -143,13 +144,26 @@ function partOf(raw: unknown): Part | null {
     : null;
 }
 
-export function cardOf(
+/** The server names every guest its parts seat, unnamed companions the answer's references leave out among them. */
+function guestsIn(raw: unknown): Record<string, { guestId: string; name: string }> {
+  return Object.fromEntries(
+    Object.entries(record(raw)).flatMap(([ref, one]) => {
+      const { guestId, name } = record(one);
+
+      return typeof guestId === 'string'
+        ? [[ref, { guestId, name: typeof name === 'string' ? name : '' }]]
+        : [];
+    }),
+  );
+}
+
+export function seatCardOf(
   answer: Pick<AssistantAnswer, 'interactionId' | 'references'>,
   call: { callId: string; args: Readonly<Record<string, unknown>> },
   result: unknown,
   plan: SeatingPlan | null,
 ): SeatCard {
-  const refs = answer.references;
+  const refs = { ...answer.references, ...guestsIn(record(record(result).about).guests) };
   const guestOf = (ref: string) => refs[ref]?.guestId ?? null;
   const parts = list(record(result).parts).flatMap((raw) => partOf(raw) ?? []);
   const rows: SeatRow[] = [];
@@ -202,8 +216,8 @@ export function cardOf(
   return {
     interactionId: answer.interactionId,
     callId: call.callId,
-    sent: Math.min(without, SENT_MAX),
-    over: without > SENT_MAX,
+    sent: Math.min(without, SEATS_SENT_MAX),
+    over: without > SEATS_SENT_MAX,
     rows,
     notPlaced,
     leftOut,
@@ -219,7 +233,7 @@ function open(row: SeatRow): boolean {
 }
 
 /** A pending or refused row as the plan has it now: a guest seated since, removed or no longer coming has left it (AC, A guest who leaves the proposal). */
-export function liveRow(plan: SeatingPlan | null, row: SeatRow): SeatRow {
+export function liveSeatRow(plan: SeatingPlan | null, row: SeatRow): SeatRow {
   if (!open(row) || plan == null) return row;
   const waiting = new Set(unseatedComing(plan.guests).map((guest) => guest.id));
   const seats = row.seats.filter((one) => waiting.has(one.guestId));
@@ -227,19 +241,19 @@ export function liveRow(plan: SeatingPlan | null, row: SeatRow): SeatRow {
   return { ...row, seats, people: seats.length };
 }
 
-export function shownRows(card: SeatCard, plan: SeatingPlan | null): SeatRow[] {
+export function shownSeatRows(card: SeatCard, plan: SeatingPlan | null): SeatRow[] {
   return card.rows
-    .map((row) => liveRow(plan, row))
+    .map((row) => liveSeatRow(plan, row))
     .filter((row) => row.at !== 'cleared' && !(open(row) && row.people === 0));
 }
 
-export function pendingRows(card: SeatCard | null, plan: SeatingPlan | null): SeatRow[] {
-  return card == null || card.ended ? [] : shownRows(card, plan).filter(open);
+export function pendingSeatRows(card: SeatCard | null, plan: SeatingPlan | null): SeatRow[] {
+  return card == null || card.ended ? [] : shownSeatRows(card, plan).filter(open);
 }
 
 /** The asker's dashed seats drawn as sc-4019's Proposed look, while the event has no Auto-seat proposal of its own. */
 export function withAssistSeats(plan: SeatingPlan, card: SeatCard | null): SeatingPlan {
-  const rows = pendingRows(card, plan);
+  const rows = pendingSeatRows(card, plan);
 
   if (plan.proposal != null || rows.length === 0) return plan;
   const proposal: SeatProposal = {
@@ -261,12 +275,77 @@ export function acceptedTables(rows: readonly SeatRow[]): AssistantSeatsTable[] 
   return rows.map((row) => ({ tableId: row.tableId, stamp: row.stamp, seats: row.seats }));
 }
 
-export function withRows(card: SeatCard, change: (row: SeatRow) => SeatRow): SeatCard {
+export function withSeatRows(card: SeatCard, change: (row: SeatRow) => SeatRow): SeatCard {
   return { ...card, rows: card.rows.map(change) };
 }
 
-export function settledOutcome(card: SeatCard, plan: SeatingPlan | null): ProposalOutcome | null {
-  if (!card.ended && pendingRows(card, plan).length > 0) return null;
+/** What an Accept sends: the pending rows as the plan has them now, one table's or, with null, every one (Accept all). A refused row is not sent again. */
+export function acceptableSeatRows(
+  card: SeatCard,
+  plan: SeatingPlan | null,
+  tableIds: readonly string[] | null,
+): SeatRow[] {
+  return pendingSeatRows(card, plan).filter(
+    (row) => row.at === 'pending' && (tableIds == null || tableIds.includes(row.tableId)),
+  );
+}
+
+/** The server's answer to an Accept: an accepted row keeps the seats it was sent with, a refused one turns stale and stays on the card with its Discard. */
+export function settledSeatRows(
+  card: SeatCard,
+  sent: readonly SeatRow[],
+  accepted: readonly string[],
+  refused: readonly string[],
+): SeatCard {
+  return withSeatRows(card, (row) => {
+    const one = sent.find((each) => each.tableId === row.tableId);
+    if (one == null || row.at !== 'pending') return row;
+    if (accepted.includes(row.tableId))
+      return { ...row, at: 'accepted', seats: one.seats, people: one.people };
+    return refused.includes(row.tableId) ? { ...row, at: 'stale', refused: true } : row;
+  });
+}
+
+/** A row's own Discard, keeping the count it was shown with. */
+export function discardedSeatRow(card: SeatCard, shown: SeatRow): SeatCard {
+  return withSeatRows(card, (row) =>
+    row.tableId === shown.tableId ? { ...row, at: 'discarded', people: shown.people } : row,
+  );
+}
+
+/** The card's Discard: every pending or refused row leaves the card, and its one line takes their place. */
+export function clearedSeatRows(card: SeatCard, shown: readonly SeatRow[], said: string): SeatCard {
+  return {
+    ...withSeatRows(card, (row) =>
+      open(row)
+        ? {
+            ...row,
+            at: 'cleared',
+            people: shown.find((one) => one.tableId === row.tableId)?.people ?? 0,
+          }
+        : row,
+    ),
+    said,
+  };
+}
+
+/** Whether the card's Discard clears the rest of a card that was partly handled, or the whole card. */
+export function seatCardHandled(card: SeatCard): boolean {
+  return card.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
+}
+
+/** Undo after an Accept: the tables it seated are pending again. */
+export function undoneSeatRows(card: SeatCard, tables: readonly string[]): SeatCard {
+  return withSeatRows(card, (row) =>
+    tables.includes(row.tableId) && row.at === 'accepted' ? { ...row, at: 'pending' } : row,
+  );
+}
+
+export function settledSeatOutcome(
+  card: SeatCard,
+  plan: SeatingPlan | null,
+): ProposalOutcome | null {
+  if (!card.ended && pendingSeatRows(card, plan).length > 0) return null;
   const accepted = card.rows.filter((row) => row.at === 'accepted').length;
   const refused = card.rows.some((row) => row.refused === true);
   const rest = card.rows.filter(
@@ -279,12 +358,12 @@ export function settledOutcome(card: SeatCard, plan: SeatingPlan | null): Propos
   return 'discarded';
 }
 
-export function firstName(name: string): string {
+export function guestFirstName(name: string): string {
   return name.trim().split(/\s+/u)[0] ?? name;
 }
 
-export function namesAt(
-  t: TFunction,
+export function seatNamesAt(
+  t: Translate,
   locale: string,
   plan: SeatingPlan | null,
   card: SeatCard,
@@ -297,7 +376,7 @@ export function namesAt(
     const guest = plan?.guests.find((each) => each.id === one.guestId);
     const name = guest == null ? (card.names[one.guestId] ?? null) : guest.fullName;
     if (name == null || name.trim() === '') unnamed += 1;
-    else named.push(firstName(name));
+    else named.push(guestFirstName(name));
   }
   const names = listFormat(locale, { type: 'conjunction' }).format(named);
 
@@ -305,11 +384,11 @@ export function namesAt(
   return t('seatAssist.plusUnnamed', { names, count: unnamed });
 }
 
-export function outNames(
-  t: TFunction,
+export function seatOutNames(
+  t: Translate,
   locale: string,
   plan: SeatingPlan | null,
-  out: NamedOut,
+  out: SeatOut,
 ): string {
   const guests = out.guestIds.flatMap((id) => plan?.guests.find((guest) => guest.id === id) ?? []);
   const ids = new Set(guests.map((guest) => guest.id));
@@ -327,13 +406,13 @@ export function outNames(
   return listFormat(locale, { type: 'conjunction' }).format(titles);
 }
 
-export function changedLine(t: TFunction, locale: string, names: readonly string[]): string {
+export function seatChangedLine(t: Translate, locale: string, names: readonly string[]): string {
   const tables = listFormat(locale, { type: 'conjunction' }).format(names);
 
   return t('seatAssist.changed', { table: tables, count: names.length });
 }
 
-export function planLine(t: TFunction, card: SeatCard): string {
+export function seatPlanLine(t: Translate, card: SeatCard): string {
   const planned = card.rows.reduce((sum, row) => sum + row.seats.length, 0);
 
   return t('seatAssist.planFor', { n: planned, count: card.sent });

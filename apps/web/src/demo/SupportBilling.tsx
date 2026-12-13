@@ -31,6 +31,7 @@ import {
   heldCount,
   lastCell,
   meterCell,
+  neverOnEnterprise,
   paddleLink,
   sampleFor,
   supportBillingStateOf,
@@ -195,6 +196,7 @@ function BillingPage({
             key={section}
             org={billing.organisation.name}
             plan={billing.plan}
+            neverEnterprise={neverOnEnterprise(billing)}
             start={overrides}
             fallback={fallback(section)}
           />

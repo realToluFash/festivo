@@ -201,6 +201,20 @@ describe('a request with no stream, or an error part way', () => {
     expect(h.now().typed).toBe('Who?');
   });
 
+  it('holds no Try again after Busy or Could not answer', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.fail(h.refused(503, 'assistant_busy'));
+    await h.settle();
+    expect(h.now().heldUntil).toBe(0);
+
+    h.ask('Who?');
+    h.calls[1]!.fail(new Error('500'));
+    await h.settle();
+    expect(h.now().notice).toBe('failed');
+    expect(h.now().heldUntil).toBe(0);
+  });
+
   it('removes the partial text of an error part way, and shows its notice', async () => {
     const h = harness();
     h.ask('Who?');

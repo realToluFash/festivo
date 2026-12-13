@@ -92,6 +92,8 @@ import { MW, menuAt } from './menuServed.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { BUDGET_EVENT } from './budget.ts';
 import { BudgetEntry } from './BudgetRoutes.tsx';
+import { WhatItCosts } from './WhatItCosts.tsx';
+import { costsViewOf, showsCard } from './whatItCosts.ts';
 import {
   type NumbersState,
   guestsAt,
@@ -137,6 +139,7 @@ import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
 import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
 import { isHeldState } from './messagesHeld.ts';
+import { isCreditsWarningState } from './creditsWarning.ts';
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 function autoInboxState(auto: AutoStateName): string | null {
@@ -278,7 +281,7 @@ export function EventPage({
   const { id } = useParams();
   const [params] = useSearchParams();
   const asked = params.get('state');
-  const heldBeside = automatic && isHeldState(asked);
+  const heldBeside = automatic && (isHeldState(asked) || isCreditsWarningState(asked));
   const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
   const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
   const tabStart = params.get('tab');
@@ -852,6 +855,13 @@ function EventView({
                   now={now}
                   name={AREAS.find((one) => one.area === area)?.name ?? ''}
                   line={COMING[area]}
+                  panel={
+                    area === 'reports' &&
+                    event.id === BUDGET_EVENT &&
+                    showsCard(params.get('as')) ? (
+                      <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                    ) : null
+                  }
                 />
                 {area === 'menu' && event.id === KITCHEN_EVENT && (
                   <>
@@ -1394,11 +1404,13 @@ function AreaPage({
   now,
   name,
   line,
+  panel = null,
 }: {
   event: SampleEvent;
   now: Date;
   name: string;
   line: string;
+  panel?: ReactNode;
 }) {
   return (
     <>
@@ -1409,10 +1421,12 @@ function AreaPage({
         <Thumb event={event} size={40} />
         <RowWords title={event.name} lines={[lineOf(event, now)]} />
       </div>
-      <div className="ev-coming">
-        <h2>{name}</h2>
-        <p className="desk-line">{line}</p>
-      </div>
+      {panel ?? (
+        <div className="ev-coming">
+          <h2>{name}</h2>
+          <p className="desk-line">{line}</p>
+        </div>
+      )}
     </>
   );
 }

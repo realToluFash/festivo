@@ -194,11 +194,11 @@ function useDemoList(
         <SettingsSignOut
           height={height}
           onSignOut={onSignOut}
-          under={beside ? undefined : <LegalLinks style={styles.legal} />}
+          under={beside ? undefined : <LegalLinks appWords style={styles.legal} />}
         />
       </>
     ),
-    under: <LegalLinks style={styles.legalUnder} />,
+    under: <LegalLinks appWords style={styles.legalUnder} />,
   };
 }
 

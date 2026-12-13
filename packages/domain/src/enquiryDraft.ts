@@ -266,6 +266,11 @@ export function draftFailed(state: DraftState, off: boolean): DraftState {
   return { ...state, phase: off ? 'off' : 'failed', changing: [] };
 }
 
+/** A read that finds drafting allowed again brings back what a refusal turned off. */
+export function draftAllowedAgain(state: DraftState): DraftState {
+  return state.phase === 'off' ? { ...state, phase: 'failed' } : state;
+}
+
 export function draftAccepted(state: DraftState, field: DraftField): DraftState {
   return { ...state, marks: { ...state.marks, [field]: 'accepted' } };
 }

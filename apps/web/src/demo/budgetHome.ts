@@ -14,7 +14,18 @@ import { type DemoGroup } from './budgetSample.ts';
 import { type CeilingState } from './BudgetParts.tsx';
 import { type Category } from './vendors.ts';
 import { NO_COSTS_STATES, exampleIn, typedMinor } from './quotes.ts';
+import {
+  ADD_MENU_STATES,
+  MENU_LINE_PAGES,
+  MENU_STATES,
+  MW,
+  figuresOf,
+  menuHeads,
+  menuLineOf,
+  sampleOf,
+} from './menuLine.ts';
 import { headlineOf, ratesSample } from './staffRates.ts';
+import { SWITCH_PAGES, isSwitchState, switchLinesOf } from './switchToMenu.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
 
 /** The Budget home's states (spec §9: the Web board, the Ceiling board, and the margin and templates states drawn on the home). */
@@ -129,8 +140,19 @@ export const DUE_NOW_STATES = [
   'due_failed',
 ] as const;
 
+/** sc-164881: the Staff line opened in place, removed, put back or refused, and Add a cost after. */
+export const STAFF_LINE_STATES = [
+  'staff_opened',
+  'staff_removed',
+  'staff_removed_taken',
+  'staff_undo_refused',
+  'staff_add_cost',
+  'staff_add_cost_picked',
+] as const;
+
 export const HOME_STATES: readonly string[] = [
   ...WEB_STATES,
+  ...STAFF_LINE_STATES,
   ...CEILING_STATES,
   ...MARGIN_STATES,
   ...HOME_TEMPLATE_STATES,
@@ -156,6 +178,11 @@ export function lineAmounts(line: CostLine, heads: Heads): { settled: number; if
 
       return { settled: staff, ifAll: staff };
     }
+    case 'fromMenu': {
+      const menu = figuresOf(sampleOf(line));
+
+      return { settled: menu.confirmed, ifAll: menu.potential };
+    }
     default:
       return { settled: line.rate, ifAll: line.rate };
   }
@@ -180,6 +207,8 @@ export function sumLines(
 }
 
 export function headsOf(state: string): Heads {
+  if (Object.hasOwn(MENU_STATES, state) || ADD_MENU_STATES.includes(state) || isSwitchState(state))
+    return menuHeads(state);
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
   if (state === 'one_figure' || state === 'live_upper_down')
@@ -234,7 +263,16 @@ export function linesOf(state: string): CostLine[] {
   )
     return [];
   if (state === 'add_cost_added') return [...lines, { ...WELCOME_DRINKS }];
-  if (state === 'staff_line') return [...lines, { ...STAFF_LINE }];
+  if (state === 'staff_line' || state === 'staff_opened') return [...lines, { ...STAFF_LINE }];
+  if (state === 'add_cost_menu_one') return lines.filter((one) => one.id !== 'drinks');
+  if (isSwitchState(state)) return switchLinesOf(state, lines);
+  const menu = MENU_STATES[state];
+  if (menu != null) {
+    const name = state === 'menu_undo_refused' ? 'Catering' : undefined;
+    const withMenu = lines.map((one) => (one.id === 'dinner' ? menuLineOf(menu, name) : one));
+
+    return state === 'menu_removed' ? withMenu.filter((one) => one.basis !== 'fromMenu') : withMenu;
+  }
 
   return lines;
 }
@@ -351,8 +389,9 @@ export const STAFF_LINE: CostLine = {
   rate: 0,
 };
 
-export const STAFF_REFUSED =
-  'The budget already has a staff-time cost. Choose another way it is counted.';
+export const STAFF_TAKEN = 'The budget already has a staff-time cost.';
+
+export const STAFF_REFUSED = `${STAFF_TAKEN} Choose another way it is counted.`;
 
 export function ceilingProblem(typed: string, currency = CURRENCY): string | null {
   const text = typed.trim();
@@ -417,13 +456,24 @@ export const LAST_REMOVED: readonly string[] = [
   'undo_refused_expired',
 ];
 
-export type UndoRefusal = 'currency' | 'expired';
+export type UndoRefusal = 'currency' | 'expired' | 'staff' | 'menu';
 
 /** Why Undo cannot put a removed line back (sc-85, decided 19 Nov, #72349 and #72668). */
 export const UNDO_REFUSED: Readonly<Record<UndoRefusal, string>> = {
   currency: 'Not put back. The event’s currency has changed since it was removed.',
   expired: 'Not put back. It was removed more than a day ago.',
+  staff: `Not put back. ${STAFF_TAKEN}`,
+  menu: MW.notBack,
 };
+
+/** The states where the Staff line has just been removed; in staff_removed_taken one was added since in another tab. */
+export const STAFF_REMOVED: readonly string[] = [
+  'staff_removed',
+  'staff_removed_taken',
+  'staff_undo_refused',
+  'staff_add_cost',
+  'staff_add_cost_picked',
+];
 
 export function undoRefusalOf(state: string): UndoRefusal | null {
   if (state.endsWith('_currency') && LAST_REMOVED.includes(state)) return 'currency';
@@ -498,6 +548,27 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       },
       { to: at('undo_refused_currency'), name: 'Undo refused: the currency has changed' },
       { to: at('undo_refused_expired'), name: 'Undo refused: removed more than a day ago' },
+    ],
+  },
+  {
+    name: 'The Staff line, opened and removed (sc-164881)',
+    states: [
+      {
+        to: at('staff_line'),
+        name: 'The Staff line: its name opens it, Staff rates is its own link',
+      },
+      { to: at('staff_opened'), name: 'Opened in place: Cancel and Remove, no rate' },
+      { to: at('staff_removed'), name: 'Removed: the range down by Staff rates’ total, with Undo' },
+      {
+        to: at('staff_removed_taken'),
+        name: 'Removed, a staff-time cost since added in another tab: press Undo',
+      },
+      { to: at('staff_undo_refused'), name: 'Undo refused: the budget already has one' },
+      { to: at('staff_add_cost'), name: 'Add a cost after the removal: Per staff hour offered' },
+      {
+        to: at('staff_add_cost_picked'),
+        name: 'Add a cost after the removal: Per staff hour picked',
+      },
     ],
   },
   {
@@ -613,6 +684,8 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
     name: 'Templates on the Budget page (Budget-A-Templates)',
     states: [{ to: at('nothing_to_start'), name: 'First time with nothing to start from' }],
   },
+  MENU_LINE_PAGES,
+  SWITCH_PAGES,
 ];
 
 export interface Markups {
@@ -651,7 +724,10 @@ export const FEE_MARKUPS: Markups = { ...MARKUPS, prices: { [FEE_LINE.id]: PLANN
 /** The plain face's lines (sc-75696): a line at 0 is priced only with a client price of its own above 0. */
 export function plainLines(lines: readonly CostLine[], markups: Markups): CostLine[] {
   return lines.map((line) =>
-    line.rate === 0 && line.basis !== 'perStaffHour' && !((markups.prices[line.id] ?? 0) > 0)
+    line.rate === 0 &&
+    line.basis !== 'perStaffHour' &&
+    line.basis !== 'fromMenu' &&
+    !((markups.prices[line.id] ?? 0) > 0)
       ? { ...line, rate: null }
       : line,
   );

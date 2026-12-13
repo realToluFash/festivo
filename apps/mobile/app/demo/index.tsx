@@ -1,5 +1,8 @@
 import { BRIEFING_BOARDS, BRIEFING_STOP_BOARDS } from '../../src/demo/briefing/briefingModel.ts';
-import { SHIFT_MESSAGE_BOARDS } from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
+import {
+  END_OF_SHIFT_MESSAGE_BOARDS,
+  SHIFT_MESSAGE_BOARDS,
+} from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
 import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -13,6 +16,7 @@ import { LIMIT_BOARDS } from '../../src/demo/limitReached/LimitReachedBoards.ts'
 import { READ_ONLY_BOARDS } from '../../src/demo/readOnly/ReadOnlyBoards.ts';
 import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
+import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
@@ -40,8 +44,10 @@ import {
   ASSISTANT_BOARDS,
   BUDGET_ASSISTANT_BOARDS,
   DRAFT_BOARDS,
+  OVERVIEW_BOARDS,
 } from '../../src/demo/assistant/AssistantBoards.ts';
 import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
+import { SEAT_STATE_NAMES, seatHref, seatStart } from '../../src/demo/assistant/seatProposal.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -201,6 +207,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: DRAFT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: '38 · AI assistance · Where the event stands, asked on Overview (sc-147479)',
+    boards: OVERVIEW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: '38 · AI assistance · The assistant costs a question in the app, over Budget (sc-108)',
     boards: BUDGET_ASSISTANT_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -214,6 +224,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       title: state,
       what: runStart(state).name,
       href: runHref(state) as Href,
+    })),
+  },
+  {
+    page: '38 · AI assistance · The assistant’s seating proposal in the app, over Seating (sc-147449)',
+    boards: SEAT_STATE_NAMES.map((state) => ({
+      title: state,
+      what: seatStart(state).name,
+      href: seatHref(state) as Href,
     })),
   },
   {
@@ -3158,6 +3176,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: BUDGET_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Reports · What it costs · sc-106 · tablet landscape',
+    boards: COSTS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Messages · B Conversations',
     boards: MESSAGES_BOARDS.filter(
       ({ state }) =>
@@ -3285,6 +3307,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · ShiftMessages-Phone, the change and reminder messages as a person on the staff gets them (sc-4333) · phone',
     boards: SHIFT_MESSAGE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · the end-of-shift reminder, by push on iOS and Android and by SMS, to a person still clocked in (sc-12923) · phone',
+    boards: END_OF_SHIFT_MESSAGE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

@@ -42,6 +42,7 @@ import {
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
+import { offerRemindersOf } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
 import { EventNeedsYou } from './EventNeedsYou.tsx';
 import { needsStateOf, readerOf } from './NeedsYouModel.ts';
@@ -164,6 +165,9 @@ import {
 import { GUESTS as TALKS, type GuestKey } from '../messages/MessagesSample.ts';
 import type { BudgetState } from '../budget/BudgetModel.ts';
 import { BudgetScreen } from '../budget/BudgetScreen.tsx';
+import { WEDDING } from '../budget/BudgetSample.ts';
+import { CostsCard } from '../costs/CostsCard.tsx';
+import type { CostsState } from '../costs/CostsModel.ts';
 import type { BriefingState } from '../briefing/briefingModel.ts';
 import type { ShiftState } from '../shiftNotices/shiftNoticesModel.ts';
 import { StaffRoster } from '../staffLink/StaffRoster.tsx';
@@ -253,6 +257,7 @@ export function EventScreen({
   seating = null,
   guests = null,
   budget = null,
+  costs = null,
   staff = null,
   briefing = null,
   shift = null,
@@ -281,6 +286,8 @@ export function EventScreen({
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
   budget?: BudgetState | null;
+  /** Reports' What it costs on tablet landscape (sc-106); none keeps the coming panel. */
+  costs?: CostsState | null;
   /** The Staff area's roster state (sc-77903). */
   staff?: RosterState | null;
   /** sc-3917: the briefing above the roster, on every layout (sc-138190). */
@@ -327,6 +334,7 @@ export function EventScreen({
       : draftFromEnquiry(startEvent(id, state, messages, now)),
   );
   const reach = useMemo(() => reachOf(state, event), [state, event]);
+  const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
   const live = useMakeLive(state, reach, (host) =>
     setEvent((now) => ({ ...now, hosts: host == null ? now.hosts : [host], status: 'live' })),
   );
@@ -777,6 +785,7 @@ export function EventScreen({
     <MakeLiveAsk
       live={live.s}
       reach={reach}
+      reminders={reminders}
       name={event.name}
       hosts={event.hosts}
       opener={opener}
@@ -971,7 +980,11 @@ export function EventScreen({
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',
-          bell: isBellState(messages) ? messages : 'bell',
+          bell: isBellState(messages)
+            ? messages
+            : messages === 'creditsWarningBellMuted'
+              ? 'bellMuted'
+              : 'bell',
           keys:
             messages === 'write' ||
             messages === 'cancelled' ||
@@ -993,6 +1006,17 @@ export function EventScreen({
     page = (
       <AreaPage area={at} event={shown} locale={dateLocale()}>
         <RunSchedule run={run} />
+      </AreaPage>
+    );
+  else if (
+    at === 'reports' &&
+    costs != null &&
+    shown.id === WEDDING &&
+    shell.layout === 'landscape'
+  )
+    page = (
+      <AreaPage area={at} event={shown} locale={dateLocale()}>
+        <CostsCard state={costs} event={shown} locale={dateLocale()} />
       </AreaPage>
     );
   else if (at !== 'overview') page = <AreaPage area={at} event={shown} locale={dateLocale()} />;

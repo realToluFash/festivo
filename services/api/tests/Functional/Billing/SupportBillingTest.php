@@ -25,6 +25,7 @@ use App\Integrations\Paddle\PaddleApi;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPaymentProvider;
+use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -42,6 +43,7 @@ use Symfony\Component\Uid\Uuid;
 final class SupportBillingTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use OffersEnterpriseTrials;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
@@ -83,6 +85,7 @@ final class SupportBillingTest extends ApiTestCase
         $this->total('2026-11-01 12:00:00', 'storage_bytes', 18_400_000_000);
         $this->total('2026-11-01 12:00:00', 'email', 12_480);
         self::mockTime(new DateTimeImmutable('2026-11-15T09:00:00Z'));
+        self::offerEnterpriseTrialsNow();
         $audited = $this->audited();
         $this->signIn($this->staff);
 
@@ -120,7 +123,7 @@ final class SupportBillingTest extends ApiTestCase
         self::assertSame([null, null], [$kinds['sms']['nowLimit'], $kinds['whatsapp']['lastLimit']], 'paid in credits');
 
         $credits = $this->read('/credits');
-        self::assertSame([['key' => Type\string()->coerce(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($credits['lines'])[0]['key']), 'kind' => 'bought', 'credits' => 5000, 'at' => '2026-11-10T10:00:00+00:00', 'channel' => null, 'units' => null]], $credits['lines']);
+        self::assertSame([['key' => Type\string()->coerce(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($credits['lines'])[0]['key']), 'kind' => 'bought', 'credits' => 5000, 'at' => '2026-11-10T10:00:00+00:00', 'channel' => null, 'units' => null, 'creditBack' => null, 'corrects' => null]], $credits['lines']);
 
         self::assertSame(['held' => []], $this->read('/held'));
         self::assertSame($audited, $this->audited(), 'reading the page adds nothing to the Audit log');
@@ -133,6 +136,7 @@ final class SupportBillingTest extends ApiTestCase
         $account->setProviderCustomerRef('ctm_02');
         self::em()->flush();
         self::mockTime(new DateTimeImmutable('2026-10-20T09:00:00Z'));
+        self::offerEnterpriseTrialsNow();
         $this->signIn($this->staff);
 
         $card = $this->read('/subscription');
@@ -146,7 +150,7 @@ final class SupportBillingTest extends ApiTestCase
         self::assertNull($kinds['storage_bytes']['last'], 'Not measured');
         self::assertSame(0, $kinds['email']['last']);
 
-        self::assertSame(['balance' => 0, 'timeZone' => 'UTC', 'lines' => []], $this->read('/credits'));
+        self::assertSame(['balance' => 0, 'timeZone' => 'UTC', 'approvalAbove' => 10_000, 'lines' => [], 'awaiting' => []], $this->read('/credits'));
     }
 
     #[Test]

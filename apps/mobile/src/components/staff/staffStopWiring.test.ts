@@ -8,6 +8,7 @@ const link = read('StaffLinkScreen.tsx');
 const roster = read('StaffRosterList.tsx');
 const card = read('BriefingCard.tsx');
 const live = read('../MakeLive.tsx');
+const page = read('../messages/EventMessages.tsx');
 
 const between = (source: string, from: string, to: string) =>
   source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
@@ -74,7 +75,9 @@ describe('the roster and the briefing while messages are stopped (sc-156159)', (
   });
 
   it('draws the notice above the send buttons and the refusal between them and Copy link', () => {
-    const notice = card.indexOf('<MessagesStopNotice testID="briefing.stop.notice" />');
+    const notice = card.indexOf(
+      '<MessagesStopNotice timeZone={timeZone} testID="briefing.stop.notice" />',
+    );
     const send = card.indexOf('testID="briefing.send"');
     const changed = card.indexOf('testID="briefing.changed"');
     const refused = card.indexOf('{stopRefused}');
@@ -84,6 +87,15 @@ describe('the roster and the briefing while messages are stopped (sc-156159)', (
     expect(refused).toBeGreaterThan(changed);
     expect(refused).toBeLessThan(copy);
     expect(roster).toContain("useStopRefusal('copyWorks')");
+    expect(roster).toContain('timeZone={when.timeZone}');
+  });
+
+  it("writes every notice's time in the event's zone, as the cancelled lines beside it are", () => {
+    for (const source of [page, link, card, live])
+      expect(source).not.toMatch(/<MessagesStopNotice\s+testID/);
+    expect(link).toContain('setZone(event.timeZone);');
+    expect(link).toContain('timeZone={zone}');
+    expect(live).toContain('timeZone={event.timeZone}');
   });
 });
 

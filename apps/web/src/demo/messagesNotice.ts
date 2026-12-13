@@ -4,6 +4,7 @@ import type { GuestLanguage } from './guests.ts';
 import { type InviteSms, THEIR_LINK, asSent } from './inviteSms.ts';
 import type { Channel, Delivery, GuestId, SampleGuest } from './messages.ts';
 import { NW } from './messagesNoticeWords.ts';
+import { warnStartOf } from './creditsWarning.ts';
 import { MW } from './messagesWords.ts';
 
 export { NW };
@@ -184,6 +185,9 @@ export interface Reader {
 
 /** Who reads the state, when it isn't the owner: Ask an owner's member without billing.manage, and the built-in Read-only role. */
 export function readerOf(state: string | null): Reader | undefined {
+  if (warnStartOf(state)?.way === 'ask')
+    return { name: 'Bisi Okafor', initials: 'BO', role: 'Admin' };
+
   switch (state) {
     case 'noticeAskOwner':
     case 'noticeAskSent':

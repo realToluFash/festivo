@@ -375,6 +375,14 @@ describe('How service went (sc-4029)', () => {
       'overflow-wrap: break-word;',
     );
   });
+
+  it('keeps Not fired whole beside its ring, a flex item never narrower than its longest word', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howServiceWent.css');
+    const word = cssRule('.went-not-fired-word', sheet);
+
+    expect(word).toContain('min-width: min-content;');
+    expect(word).toContain('overflow-wrap: normal;');
+  });
 });
 
 describe('the row on Overview', () => {

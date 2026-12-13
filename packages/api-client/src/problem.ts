@@ -41,6 +41,8 @@ export interface Problem {
   /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */
   organisationId?: string;
   onContract?: boolean;
+  /** On a refused approval of a credit back (sc-147455): the credits earlier credit backs have left on its line. */
+  left?: number;
   /** On `plan_limit_reached`: the plan's key, such as `free` (sc-3930). */
   plan?: string;
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */
@@ -59,6 +61,8 @@ export interface Problem {
   providerEmail?: string;
   /** On `oauth_only`, `session_timed_out`, `provider_kept_by_rule` or `two_factor_kept_by_rule`: the organisation whose rule it is (sc-69, sc-609). */
   organisation?: string;
+  /** On a support plans version move (sc-147458): `withdrawn` for a version gone since the list loaded, `already_on` for the one the subscription is on. */
+  plansVersion?: 'withdrawn' | 'already_on';
   /** On `domain_managed` (sc-563), with `organisation` naming the home organisation: the managed address's domain. */
   domain?: string;
   /** On `oauth_only`: the providers this account may sign in with instead. */
@@ -119,6 +123,8 @@ export interface Problem {
   page?: unknown;
   /** On `terms_not_accepted` (sc-158263): the effective date of the Terms in force, YYYY-MM-DD, which a press accepts by sending it back. */
   termsInForce?: string;
+  /** On `budget_changed_since_draft` (sc-108): each cost added after the draft was made, `at` an ISO 8601 instant. */
+  added?: { lineId: string; label: string; at: string }[];
   /** On `payer_covers_costs` (sc-91): the costs the payer covers, in the budget's order, and how many. */
   lineIds?: string[];
   /** And on `menu_change_asks` (sc-3913): how many people the change asks again, for `course`, `whom` they are, and on `allergen` the added allergens they have recorded. */
