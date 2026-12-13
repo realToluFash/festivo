@@ -7513,7 +7513,7 @@
     "notPlaced": "Sans place",
     "notPlacedLine": "Sans place :",
     "leftOut": "Laissés de côté",
-    "leftOutLine": "Laissés de côté :",
+    "leftOutLine": "Hors proposition :",
     "seatedRow_one": "Placés · {{count, number}} personne",
     "seatedRow_other": "Placés · {{count, number}} personnes",
     "seatedRow_many": "Placés · {{count, number}} de personnes",
