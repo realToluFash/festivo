@@ -11,6 +11,7 @@ const sheet = frame.slice(
 );
 const panel = frame.slice(frame.indexOf('export function AssistantPanel('));
 const parts = read('AssistantParts.tsx');
+const onLine = parts.slice(parts.indexOf('const onLine = () => {'), parts.indexOf('const toEnd ='));
 const draft = read('DraftParts.tsx');
 const card = draft.slice(
   draft.indexOf('export function DraftCard('),
@@ -33,6 +34,12 @@ describe("the half sheet ends on the draft card's line (sc-3994)", () => {
     expect(parts).toContain('if (halfSheet && onLine()) return;');
     expect(parts).toContain('<DraftTurn draft={draft} line={cardLine} />');
     expect(parts).not.toContain('draft?.overComposer === true) scroll.current?.scrollToEnd');
+  });
+
+  it('settles with an animated scroll, which on Android cancels the scroll to the end', () => {
+    expect(onLine).toContain('scroll.current?.scrollTo({');
+    expect(onLine).toContain('animated: true,');
+    expect(onLine).not.toMatch(/animated(?!: true,)/u);
   });
 
   it('marks the line after Use it, Use this draft, Undo and Keep mine', () => {
