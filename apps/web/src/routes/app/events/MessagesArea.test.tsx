@@ -8,6 +8,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { ONE_PANE } from '../../../phoneWidth.ts';
+import { forgetGate } from './messagesGate.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
@@ -287,6 +288,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   forgetCountdowns();
+  forgetGate();
   signedInTo = IRE;
 });
 
@@ -1113,6 +1115,46 @@ describe('Messages at a desk (sc-3942)', () => {
           'POST /api/events/ev_1/messages/m_late/countdown',
         ),
       );
+    });
+
+    it('reads two at a time, and lets every read out go when a countdown starts, so its start waits behind none (qa7’s #161653)', async () => {
+      const { sent, press } = sendNew(
+        counting('m_queued', new Date(Date.now() + 9_000).toISOString()),
+      );
+      const answer = vi.mocked(globalThis.fetch).getMockImplementation();
+      const out = new Set<string>();
+      let most = 0;
+      let outAtStart: number | null = null;
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname;
+        const method = init?.method ?? 'GET';
+        if (method === 'POST' && path.endsWith('/m_queued/countdown')) outAtStart = out.size;
+        const read =
+          method === 'GET' && path.startsWith('/api/events/ev_1/') && !path.endsWith('/m_queued');
+        if (!read) return (answer as typeof fetch)(input, init);
+        const key = `${path} ${sent.length}`;
+        out.add(key);
+        most = Math.max(most, out.size);
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(resolve, 40);
+            init?.signal?.addEventListener('abort', () => {
+              clearTimeout(timer);
+              reject(new DOMException('aborted', 'AbortError'));
+            });
+          });
+        } finally {
+          out.delete(key);
+        }
+
+        return (answer as typeof fetch)(input, init);
+      });
+
+      await press();
+
+      await waitFor(() => expect(outAtStart).not.toBeNull());
+      expect(outAtStart).toBe(0);
+      expect(most).toBeLessThanOrEqual(2);
     });
 
     it('reads Sending in 10… when Soirely’s time for it is sooner, before any page showed it (Decided, 12 Dec)', async () => {

@@ -5437,9 +5437,13 @@ export class ApiClient {
   }
 
   /** Choose guests (sc-3942): every guest a message can go to, A to Z, each flagged with why email can't tell them. */
-  async guestMessageGuests(eventId: string): Promise<PickableGuest[]> {
+  async guestMessageGuests(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<PickableGuest[]> {
     const body = await this.get<{ guests?: PickableGuest[] }>(
       `${this.messagesPath(eventId)}/guests`,
+      signal == null ? undefined : { signal },
     );
 
     return body.guests ?? [];
@@ -5490,8 +5494,14 @@ export class ApiClient {
     return this.post<AudienceMatch>(`${this.messagesPath(eventId)}/audience`, { conditions });
   }
 
-  audienceBook(eventId: string): Promise<AudienceBook> {
-    return this.get<AudienceBook>(`${this.messagesPath(eventId)}/audiences`);
+  audienceBook(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AudienceBook> {
+    return this.get<AudienceBook>(
+      `${this.messagesPath(eventId)}/audiences`,
+      signal == null ? undefined : { signal },
+    );
   }
 
   /** 422 on a blank or too long name, 409 on a used one or a 21st. */
