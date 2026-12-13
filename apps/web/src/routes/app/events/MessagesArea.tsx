@@ -3660,8 +3660,10 @@ function MessagePane({
       const queued = was.current.get(one.id) === 'countdown' && one.state === 'sent';
       if (queued) desk.say(queuedWords(one, t), () => told(one.id, !one.sending));
       if (one.state === 'countdown') countedDown.current.add(one.id);
-      else if (one.state !== 'sent') countedDown.current.delete(one.id);
-      else if (!one.sending && countedDown.current.delete(one.id)) {
+      else if (one.state !== 'sent') {
+        countedDown.current.delete(one.id);
+        if (was.current.get(one.id) === 'countdown') setUntold((ids) => without(ids, one.id));
+      } else if (!one.sending && countedDown.current.delete(one.id)) {
         const { reached, of } = reachedOf(one);
         const words = t('eventMessages.reached', { count: reached, total: of });
         window.clearTimeout(reachedLater.current);
