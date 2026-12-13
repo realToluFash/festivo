@@ -16,12 +16,14 @@ use App\Entity\GuestMessage;
 use App\Enum\AnswerDue;
 use App\Enum\EventStatus;
 use App\Enum\GuestConditionType;
+use App\Enum\GuestReply;
 use App\Enum\NotificationChannel;
 use App\Locale\GuestLanguage;
 use App\Repository\GuestRepository;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Math;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -47,7 +49,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         return $this->remindersWith($event, $this->beforeYouComeTexts($event));
     }
 
-    /** Off, what switching its texts on would add; after the day's send, only the guests it missed for want of an email. */
+    /** Off, what switching its texts on would add; after the day's send, only the guests it missed for want of an email, and that no text or WhatsApp message of it reached. */
     public function beforeYouCome(Event $event): ?int
     {
         if (EventStatus::Draft === $event->getStatus() || !$event->sendsBeforeYouCome() || $this->clock->now() >= $event->getStartsAt()) {
@@ -66,24 +68,44 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         return $credits > 0 ? $credits : null;
     }
 
+    /** A guest the event has invited is reminded as `ahead` has them, by what they still owe and the days already sent them; one it has not yet invited owes the reply, on each reply day still to go. */
     public function credits(Event $event, array $texts): int
     {
-        $days = $this->answerReminders->replyDaysAhead($event);
         $queued = Vec\filter($texts, static fn (PlannedDelivery $text): bool => $text->isQueued() && null !== $text->address);
 
-        if (0 === $days || [] === $queued) {
+        if ([] === $queued) {
             return 0;
         }
 
+        $sends = $this->answerReminders->ahead($event);
+        $owedBy = [];
+
+        foreach ($sends as $send) {
+            foreach ($send['owed'] as $id => $owed) {
+                $owedBy[$id][] = $owed;
+            }
+        }
+
+        $days = $this->answerReminders->replyDaysAhead($event);
         $guests = $this->guests(Vec\map($queued, static fn (PlannedDelivery $text): Uuid => $text->recipientId));
         $messages = [];
 
         foreach ($queued as $text) {
-            $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
-            $number = Type\string()->coerce($text->address);
+            $id = $text->recipientId->toRfc4122();
+            $guest = $guests[$id] ?? null;
 
-            if (null !== $guest) {
-                $messages = [...$messages, ...Vec\fill(Math\maxva($days, 0), $this->reminderText($event, $guest, [AnswerDue::Reply], $number))];
+            if (null === $guest) {
+                continue;
+            }
+
+            $number = Type\string()->coerce($text->address);
+            $reminders = $owedBy[$id] ?? ($guest->isInvited() || !Iter\contains([null, GuestReply::NoReply], $guest->getReply()) ? [] : Vec\fill(Math\maxva($days, 0), [AnswerDue::Reply]));
+            $rendered = [];
+
+            foreach ($reminders as $owed) {
+                $key = Str\join(Vec\map($owed, static fn (AnswerDue $due): string => $due->value), ',');
+                $rendered[$key] ??= $this->reminderText($event, $guest, $owed, $number);
+                $messages[] = $rendered[$key];
             }
         }
 
@@ -138,6 +160,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     {
         $rows = $this->beforeYouComeTexted($event, $noEmail);
         $guests = $this->guests(Vec\map($rows, static fn (array $row): Uuid => $row[1]->recipientId));
+        $first = $this->firstTexts->among($event->getOrganisation()->getId(), Vec\map($rows, static fn (array $row): string => Type\string()->coerce($row[1]->address)));
         $messages = [];
 
         foreach ($rows as [$channel, $delivery]) {
@@ -148,7 +171,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
                 continue;
             }
 
-            $messages[] = ['number' => $number, 'text' => NotificationChannel::WhatsApp === $channel ? null : $this->beforeYouCome->smsText($event, $guest, $number, GuestLanguage::forMessage($guest), $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number))];
+            $messages[] = ['number' => $number, 'text' => NotificationChannel::WhatsApp === $channel ? null : $this->beforeYouCome->smsText($event, $guest, $number, GuestLanguage::forMessage($guest), $first[$number] ?? true)];
         }
 
         return $this->textsEstimate->credits($messages);
@@ -159,7 +182,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     {
         $coming = GuestAudienceResolver::audience($event->getId(), GuestMessage::CONDITIONS, [], [['type' => GuestConditionType::Coming->value]]);
         $ids = Vec\map($this->guestReach->plan($event, $coming), static fn (PlannedDelivery $email): Uuid => $email->recipientId);
-        $only = $noEmail ? $this->beforeYouComes->noEmail($event) : null;
+        $only = $noEmail ? Vec\values(Dict\diff($this->beforeYouComes->noEmail($event), $this->beforeYouCome->textedBeforeCatchUp($event))) : null;
         $ids = null === $only ? $ids : Vec\filter($ids, static fn (Uuid $id): bool => Iter\contains($only, $id->toRfc4122()));
 
         return Vec\filter(

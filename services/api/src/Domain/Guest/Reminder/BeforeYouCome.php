@@ -386,6 +386,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return new RenderedNotification('', $this->trans('before_you_come.whatsapp', $words, $locale), whatsApp: $template);
     }
 
+    /** @return list<string> the guests the texts' catch-up passes over for a text or WhatsApp message of the day's send already gone or going to them, read as `isStillDue` reads it */
+    public function textedBeforeCatchUp(Event $event): array
+    {
+        return $this->went($event, null, $event->getId()->toRfc4122() . ':' . self::TEXTS, [NotificationChannel::Sms, NotificationChannel::WhatsApp]);
+    }
+
     /**
      * A guest's own send ignores the texts' catch-up while it waits; the catch-up still gives way to it, so one of the two always goes.
      *
@@ -393,24 +399,33 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
      */
     private function wentTo(Event $event, Uuid $recipient, string $notSource, array $channels, ?string $notWaitingOn = null): bool
     {
-        return false !== $this->connection->fetchOne(
+        return [] !== $this->went($event, $recipient, $notSource, $channels, $notWaitingOn);
+    }
+
+    /**
+     * @param list<NotificationChannel> $channels
+     *
+     * @return list<string>
+     */
+    private function went(Event $event, ?Uuid $recipient, string $notSource, array $channels, ?string $notWaitingOn = null): array
+    {
+        return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             <<<'SQL'
-                SELECT 1
+                SELECT DISTINCT recipient_id
                 FROM notification_deliveries
                 WHERE type = :type
                   AND event_id = :event
                   AND recipient_kind = :kind
-                  AND recipient_id = :recipient
+                  AND (CAST(:recipient AS uuid) IS NULL OR recipient_id = CAST(:recipient AS uuid))
                   AND channel IN (:channels)
                   AND (status = :sent OR (status = :pending AND source_id <> :waiting))
                   AND source_id <> :source
-                LIMIT 1
                 SQL,
             [
                 'type' => self::NAME,
                 'event' => $event->getId()->toRfc4122(),
                 'kind' => NotificationAudienceKind::Guest->value,
-                'recipient' => $recipient->toRfc4122(),
+                'recipient' => $recipient?->toRfc4122(),
                 'channels' => Vec\map($channels, static fn (NotificationChannel $channel): string => $channel->value),
                 'sent' => NotificationDeliveryStatus::Sent->value,
                 'pending' => NotificationDeliveryStatus::Pending->value,
@@ -418,7 +433,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
                 'source' => $notSource,
             ],
             ['channels' => ArrayParameterType::STRING],
-        );
+        ));
     }
 
     /** @param array<string, mixed> $payload */
