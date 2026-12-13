@@ -42,7 +42,6 @@ export interface DraftLine {
   low: string;
   high: string;
   fate: Fate;
-  /** The budget line an Accept made, for Undo and for "Proposed by the assistant". */
   lineId: string | null;
 }
 
@@ -172,7 +171,6 @@ export function draftOfferOf(said: {
   return pendingOf(said.card).length > 0 ? 'pending' : 'chip';
 }
 
-/** The price shown before anyone asks, never on a card: the included drafts or the credits, then that questions are free. */
 export function priceLine(t: TFunction, cost: string | null): string | null {
   return cost == null ? null : `${cost} ${t('budgetAssist.andFree')}`;
 }
@@ -265,7 +263,6 @@ export function staleWords(
   return after == null ? t('budgetAssist.stale') : `${t('budgetAssist.stale')} ${after}`;
 }
 
-/** sc-86's answer to a cost question as it came back, or why it was not costed. */
 export type CostCard =
   | {
       kind: 'costed';
@@ -316,7 +313,6 @@ export function costCardOf(result: unknown): CostCard {
   };
 }
 
-/** What a change that moves nothing says in place of the lines it used. */
 export function stillWords(
   t: TFunction,
   card: Extract<CostCard, { kind: 'costed' }>,
@@ -327,7 +323,6 @@ export function stillWords(
   return null;
 }
 
-/** The words a cost question gets with no card: an unmatched change, or one sc-86 refused, each with no figure. */
 export function costRefusalWords(t: TFunction, card: CostCard): string | null {
   if (card.kind === 'costed') return null;
   if (card.kind === 'unmatched') return t('budgetAssist.unmatched');
@@ -341,7 +336,6 @@ export function costRefusalWords(t: TFunction, card: CostCard): string | null {
 
 const isZero = (amount: string): boolean => Number(amount) === 0;
 
-/** A change in money with its sign, whole when it is whole, as decide's headline is. */
 export function signed(amount: string, currency: string, locale: string): string {
   const digits = Number.isInteger(Number(amount)) ? 0 : minorDigits(currency);
 
@@ -354,7 +348,6 @@ export function signed(amount: string, currency: string, locale: string): string
   }).format(amount as unknown as number);
 }
 
-/** Which of the budget's two figures a change lands on, and by how much; `up` is `null` when it moves nothing. */
 export function headlineWords(
   t: TFunction,
   whatIf: WhatIf,
@@ -385,7 +378,6 @@ export function headlineWords(
   };
 }
 
-/** The change as it was sent, so a misread question shows. */
 export function askedAsWords(t: TFunction, card: Extract<CostCard, { kind: 'costed' }>): string {
   return CHANGES.filter((change) => card.changes[change] !== 0)
     .map((change) => {
@@ -411,7 +403,6 @@ const COUNTED: Readonly<Record<string, string>> = {
   per_day: 'days',
 };
 
-/** One moved line: its count change on the figure that moved, its rate, and its change in money. */
 export function movedWords(
   t: TFunction,
   line: MovedLine,
