@@ -13,7 +13,6 @@ use App\Domain\Budget\Template\Calibration;
 use App\Domain\Budget\Template\StartFrom;
 use App\Domain\Budget\Template\TemplateChanges;
 use App\Domain\Budget\Template\TemplateSaver;
-use App\Entity\BudgetTemplate;
 use App\Entity\Event;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -112,7 +111,7 @@ final readonly class BudgetTemplatesController
         return new JsonResponse($this->serialiser->templates(
             $this->templateChanges->administers($event, $user),
             $this->templateLineRepository->countsOf($templates),
-            fn (BudgetTemplate $template): bool => $this->templateChanges->mayChange($event, $user, $template),
+            $this->templateChanges->mayChange($event, $user),
             ...$templates,
         ));
     }

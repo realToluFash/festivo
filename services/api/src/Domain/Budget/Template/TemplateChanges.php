@@ -13,6 +13,7 @@ use App\Http\Access\Grants;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Exception\ApiException;
 use App\Repository\BudgetTemplateRepository;
+use Closure;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -35,11 +36,17 @@ final readonly class TemplateChanges
         return null !== $grants && null === $grants->eventRole();
     }
 
-    public function mayChange(Event $event, User $caller, BudgetTemplate $template): bool
+    /**
+     * The caller's grants read once, for deciding a whole list of templates.
+     *
+     * @return Closure(BudgetTemplate): bool
+     */
+    public function mayChange(Event $event, User $caller): Closure
     {
         $grants = $this->managing($event, $caller);
 
-        return null !== $grants && (null === $grants->eventRole() || (EventRole::Lead === $grants->eventRole() && $template->wasSavedBy($caller)));
+        return static fn (BudgetTemplate $template): bool => null !== $grants
+            && (null === $grants->eventRole() || (EventRole::Lead === $grants->eventRole() && $template->wasSavedBy($caller)));
     }
 
     /** Renaming to its own name, in any case, is saved; the rule is Save as template's. */
@@ -71,7 +78,7 @@ final readonly class TemplateChanges
     {
         $template = $this->templateRepository->findOneIn($event->getOrganisation(), $id) ?? throw ApiException::notFound('access.not_found');
 
-        if (!$this->mayChange($event, $caller, $template)) {
+        if (!$this->mayChange($event, $caller)($template)) {
             throw ApiException::permissionRequired(Permission::BudgetManage);
         }
 
