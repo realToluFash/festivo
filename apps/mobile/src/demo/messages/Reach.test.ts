@@ -384,6 +384,20 @@ describe('the resend', () => {
     }
   });
 
+  it('still texts someone whose email was fixed, when their mobile has not stopped texts', () => {
+    const m = run(
+      startOf('reasons', false),
+      { type: 'fixed', key: 'yuki', address: 'yuki.tanaka@gmail.com' },
+      { type: 'notNowFor', key: 'yuki' },
+    );
+    const smsOnly = { email: false, sms: true, wa: false };
+    const check = resendOf(m, 'parking', smsOnly);
+
+    expect(check).toMatchObject({ count: 5, texts: 5 });
+    expect(check.names.join()).not.toContain('Yuki Tanaka');
+    expect(resendOf(m, 'parking', { ...smsOnly, email: true })).toMatchObject({ texts: 5 });
+  });
+
   it('counts the credits of every text, and of WhatsApp in place of a text', () => {
     const m = startOf('reasons', false);
     const sms = { email: true, sms: true, wa: false };

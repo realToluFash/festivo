@@ -534,25 +534,26 @@ export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
 /** The channels the parking message went on, which the check opens with. */
 export const RESEND_TICKS: ResendTicks = { email: true, sms: true, wa: false };
 
-/** The channel a resend would tell them on: a fix's own, else their mobile, else the text not confirmed, else email. */
-function tellBy(m: Messages, group: GroupKey, person: NotReached): 'email' | 'sms' | null {
-  if (person.tellable !== true) return null;
-  if (m.fixed[person.key] != null) return m.how[person.key] === 'addPhone' ? 'sms' : 'email';
-  if (person.mobile != null) return person.mobile.stopped === true ? null : 'sms';
+/** Every channel a resend could tell them on: a fix's own, their mobile unless it stopped texts, else the text not confirmed or email, and WhatsApp for whoever agreed to it. */
+function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly ChannelKey[] {
+  const wa: ChannelKey[] = WHATSAPP_NUMBERS[person.key] != null ? ['wa'] : [];
+  if (person.tellable !== true) return wa;
+  const texts = person.mobile != null && person.mobile.stopped !== true;
+  if (m.fixed[person.key] != null) {
+    const fix: ChannelKey = m.how[person.key] === 'addPhone' ? 'sms' : 'email';
 
-  return group === 'notConfirmed' ? 'sms' : 'email';
+    return [...wa, fix, ...(texts && fix !== 'sms' ? (['sms'] as const) : [])];
+  }
+  if (person.mobile != null) return texts ? [...wa, 'sms'] : wa;
+
+  return [...wa, group === 'notConfirmed' ? 'sms' : 'email'];
 }
 
-/** WhatsApp, when ticked, for whoever agreed to it; they are then not texted too (sc-3954). */
-function channelOf(
-  m: Messages,
-  group: GroupKey,
-  person: NotReached,
-  ticks: ResendTicks,
-): ChannelKey | null {
-  if (ticks.wa && WHATSAPP_NUMBERS[person.key] != null) return 'wa';
+/** The ticked channels that reach them; whoever WhatsApp tells is not texted too (sc-3954). */
+function tickedOf(channels: readonly ChannelKey[], ticks: ResendTicks): readonly ChannelKey[] {
+  const ticked = channels.filter((channel) => ticks[channel]);
 
-  return tellBy(m, group, person);
+  return ticked.includes('wa') ? ticked.filter((channel) => channel !== 'sms') : ticked;
 }
 
 function whyNot(person: NotReached): string {
@@ -576,13 +577,13 @@ export function resendOf(
       group.people.map((person) => ({
         person,
         group: group.key,
-        on: channelOf(m, group.key, person, ticks),
+        on: tickedOf(channelsOf(m, group.key, person), ticks),
       })),
     );
   const n = resendCount(c);
-  const told = by.filter((one) => one.on != null && ticks[one.on]);
-  const texted = told.filter((one) => one.on === 'sms');
-  const whatsApped = told.filter((one) => one.on === 'wa').map((one) => one.person.key);
+  const told = by.filter((one) => one.on.length > 0);
+  const texted = told.filter((one) => one.on.includes('sms'));
+  const whatsApped = told.filter((one) => one.on.includes('wa')).map((one) => one.person.key);
   const whatsAppCredits = whatsAppCreditsFor(whatsApped);
   const count = told.length;
   const cant = by.filter((one) => !told.includes(one)).map((one) => one.person);
