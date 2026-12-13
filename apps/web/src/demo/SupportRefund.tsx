@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
+import { Notice } from '../components/Notice.tsx';
 import { Ask, AskAlert, Choices, Dialog, Field } from '../components/SettingsParts.tsx';
 import type { SupportBilling as Billing } from './supportBilling.ts';
 import { NONE_YET, day } from './supportBilling.ts';
@@ -13,6 +14,7 @@ import {
   type RefundErrors,
   type RefundField,
   type RefundForm,
+  REFUND_REASONS,
   REFUND_WORDS as W,
   SAMPLE_ECB,
   type SupportRefundState,
@@ -28,10 +30,12 @@ import {
   leftOf,
   lookOf,
   openingOn,
+  paddleSilentNotice,
   refundAuditLine,
   refusalAt,
   sampleRefundAsked,
   samplePayments,
+  soirelySilentLine,
   statusWords,
   waitsForApproval,
 } from './supportRefund.ts';
@@ -41,6 +45,7 @@ import './supportCredits.css';
 import './supportRefund.css';
 
 interface Told {
+  kind: 'done' | 'attention';
   words: string;
   audit: string;
   emailed: boolean;
@@ -61,6 +66,7 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
   requested: 'clock',
   awaiting: 'hourglass',
   declined: 'warn',
+  unmade: 'slash',
 };
 
 /** sc-147456: Payments and invoices on sc-3952's Billing page, with Refund…, its states, and Awaiting approval above USD 100 (SupportRefund.dc.html). */
@@ -83,13 +89,32 @@ export function PaymentsCard({
   const [acting, setActing] = useState<string | null>(() => openingOn(start));
   const [deciding, setDeciding] = useState<Deciding | null>(() => {
     const first = asked[0];
-    if (start !== 'refundApproveRefused' || first == null) return null;
+    if (first == null) return null;
+    if (start === 'refundApproveSoirelySilent')
+      return { asked: first, how: 'approve', refused: soirelySilentLine(true) };
+    if (start !== 'refundApproveRefused') return null;
 
     return { asked: first, how: 'approve', refused: refusalAt(start, 'approving', first.number) };
   });
   const [told, setTold] = useState<Told | null>(() => {
+    const october = { currency: 'USD' as const, number: '2026-10-0291' };
+    if (start === 'refundPaddleSilent')
+      return {
+        kind: 'attention',
+        words: paddleSilentNotice(cash(6000, 'USD'), october.number),
+        audit: refundAuditLine('asked', { ...october, cents: 6000 }, REFUND_REASONS.part),
+        emailed: false,
+      };
+    if (start === 'refundApprovePaddleSilent')
+      return {
+        kind: 'attention',
+        words: paddleSilentNotice(cash(24_900, 'USD'), october.number),
+        audit: refundAuditLine('approved', { ...october, cents: 24_900 }, REFUND_REASONS.big),
+        emailed: false,
+      };
     if (start === 'refundRequested')
       return {
+        kind: 'done',
         words: W.asked(cash(6000, 'USD'), '2026-10-0291'),
         audit: refundAuditLine(
           'asked',
@@ -117,6 +142,8 @@ export function PaymentsCard({
   const send = (payment: Payment, cents: number, reason: string): string | null => {
     const what = { cents, currency: payment.currency, number: payment.invoice.number };
     const sample = payment.invoice.id === openingOn(start) ? start : null;
+    const askedBefore = cents === 6000 && reason === REFUND_REASONS.part;
+    if (sample === 'refundSoirelySilent' && !askedBefore) return W.inFlight(what.number);
     const conflict = refusalAt(sample, 'saving', what.number);
     if (conflict != null) return conflict;
     if (waitsForApproval(cents, payment.currency, SAMPLE_ECB)) {
@@ -134,6 +161,7 @@ export function PaymentsCard({
         ...now,
       ]);
       setTold({
+        kind: 'done',
         words: W.saved(cash(cents, payment.currency), upTo),
         audit: refundAuditLine('waits', what, reason),
         emailed: true,
@@ -145,6 +173,7 @@ export function PaymentsCard({
     setActing(null);
     change(payment.invoice.id, (one) => ({ ...one, open: { look: 'requested', cents } }));
     setTold({
+      kind: 'done',
       words: W.asked(cash(cents, payment.currency), payment.invoice.number),
       audit: refundAuditLine('asked', what, reason),
       emailed: false,
@@ -167,6 +196,7 @@ export function PaymentsCard({
     if (how === 'approve') {
       change(one.invoiceId, (pay) => ({ ...pay, open: { look: 'requested', cents: one.cents } }));
       setTold({
+        kind: 'done',
         words: W.approved(cash(one.cents, one.currency), one.number),
         audit: refundAuditLine('approved', one, one.reason),
         emailed: false,
@@ -175,6 +205,7 @@ export function PaymentsCard({
     }
     change(one.invoiceId, (pay) => ({ ...pay, open: null }));
     setTold({
+      kind: 'done',
       words: how === 'decline' ? W.declined : W.withdrawn,
       audit:
         how === 'decline'
@@ -194,6 +225,16 @@ export function PaymentsCard({
     setTold(null);
   };
 
+  const settle = (payment: Payment, made: boolean) => {
+    const cents = payment.open?.cents ?? 0;
+    change(payment.invoice.id, (one) =>
+      made
+        ? { ...one, refunded: one.refunded + cents, open: null }
+        : { ...one, open: { look: 'unmade', cents } },
+    );
+    setTold(null);
+  };
+
   return (
     <section ref={card} className="sb-card" aria-labelledby="sb-invoices">
       <div className="sb-head">
@@ -203,14 +244,7 @@ export function PaymentsCard({
       </div>
       {fallback ?? (
         <>
-          {told != null && (
-            <div className="sw-notice is-done" role="status">
-              <span className="sw-notice-mark" aria-hidden="true">
-                <Glyph name="tick" size={15} weight={3} />
-              </span>
-              <p className="sw-notice-words">{told.words}</p>
-            </div>
-          )}
+          {told != null && <Notice kind={told.kind}>{told.words}</Notice>}
           {asked.length > 0 && (
             <>
               <h3 className="sb-sub">{W.awaiting}</h3>
@@ -240,7 +274,24 @@ export function PaymentsCard({
               ))}
             </ul>
           )}
-          {requested != null && (
+          {requested?.open?.unheard === true && (
+            <div className="bl-demo-only sr-webhook">
+              <p>{W.settleStandIn(requested.invoice.number)}</p>
+              <div className="sr-webhook-acts">
+                <button type="button" className="desk-text" onClick={() => settle(requested, true)}>
+                  {W.settleMade}
+                </button>
+                <button
+                  type="button"
+                  className="desk-text"
+                  onClick={() => settle(requested, false)}
+                >
+                  {W.settleNone}
+                </button>
+              </div>
+            </div>
+          )}
+          {requested != null && requested.open?.unheard !== true && (
             <div className="bl-demo-only sr-webhook">
               <p>{W.webhookStandIn(requested.invoice.number)}</p>
               <div className="sr-webhook-acts">
@@ -420,7 +471,11 @@ function RefundDialog({
       : {},
   );
   const [refused, setRefused] = useState<string | null>(() =>
-    start === 'refundRefused' ? refusalAt(start, 'asking', payment.invoice.number) : null,
+    start === 'refundRefused'
+      ? refusalAt(start, 'asking', payment.invoice.number)
+      : start === 'refundSoirelySilent'
+        ? soirelySilentLine(false)
+        : null,
   );
   const [focusFirst, setFocusFirst] = useState(0);
   const first = useRef<HTMLInputElement>(null);

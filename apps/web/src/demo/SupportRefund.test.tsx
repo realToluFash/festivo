@@ -173,3 +173,83 @@ describe('Refunds on Billing in the support console (sc-147456)', () => {
     expect(screen.queryByRole('heading', { level: 1, name: 'Billing' })).toBeNull();
   });
 });
+
+describe('A refund whose answer is lost (sc-166197)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  const NOTICE_REST =
+    'The payment shows Refund requested until Soirely has checked with Paddle. Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not. Do not refund this payment in Paddle’s dashboard meanwhile.';
+
+  it('keeps a refund whose answer from Paddle is lost as Refund requested, with no Refund', async () => {
+    await open('refundPaddleSilent');
+
+    const card = payments();
+    expect(card.getByText('Refund requested · $60')).toBeDefined();
+    expect(card.queryByRole('button', { name: 'Refund invoice 2026-10-0291…' })).toBeNull();
+    const notice = card.getByRole('alert');
+    expect(notice.textContent).toBe(
+      `!Paddle did not answer, so Soirely cannot yet tell whether it refunded $60 of invoice 2026-10-0291. ${NOTICE_REST}`,
+    );
+    expect(notice.textContent).not.toMatch(/Nothing changed|Try again/u);
+
+    fireEvent.click(card.getByRole('button', { name: 'Paddle holds none' }));
+    expect(payments().getByText('Refund not made · $60')).toBeDefined();
+    expect(payments().getByRole('button', { name: 'Refund invoice 2026-10-0291…' })).toBeDefined();
+    expect(payments().queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the refund Paddle made once the settling run finds it', async () => {
+    await open('refundPaddleSilent');
+
+    fireEvent.click(payments().getByRole('button', { name: 'Paddle made it' }));
+    expect(payments().getByText('Partly refunded · $60')).toBeDefined();
+  });
+
+  it('takes an approval whose answer is lost off Awaiting approval, with the same notice', async () => {
+    await open('refundApprovePaddleSilent');
+
+    const card = payments();
+    expect(card.queryByRole('heading', { name: 'Awaiting approval' })).toBeNull();
+    expect(card.getByText('Refund requested · $249')).toBeDefined();
+    expect(card.getByRole('alert').textContent).toBe(
+      `!Paddle did not answer, so Soirely cannot yet tell whether it refunded $249 of invoice 2026-10-0291. ${NOTICE_REST}`,
+    );
+  });
+
+  it('offers Refund again on Refund not made', async () => {
+    await open('refundNotMade');
+
+    expect(payments().getByText('Refund not made · $60')).toBeDefined();
+    fireEvent.click(payments().getByRole('button', { name: 'Refund invoice 2026-10-0291…' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' }),
+    ).toBeDefined();
+  });
+
+  it('keeps the dialog open when Soirely’s answer is lost, and the same ask again asks once', async () => {
+    await open('refundSoirelySilent');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+    expect(
+      within(dialog).getByText(
+        'Soirely did not answer, so it cannot tell whether the refund was asked. Reload the page to see where it stands.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(payments().getByText('Refund requested · $60')).toBeDefined();
+  });
+
+  it('keeps Approve’s confirm open when Soirely’s answer is lost', async () => {
+    await open('refundApproveSoirelySilent');
+
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve a refund of $249?' });
+    expect(
+      within(ask).getByText(
+        'Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle. Reload the page to see where it stands.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+    expect(payments().getByText('Refund requested · $249')).toBeDefined();
+  });
+});
