@@ -21,7 +21,15 @@ import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
-import { queuedHere, sayQueued } from '../../kit/queuedAtZero.ts';
+import {
+  forgetQueued,
+  heldAsSending,
+  queuedHere,
+  queuedSaid,
+  readsAsSending,
+  releaseOnceSaid,
+  sayQueued,
+} from '../../kit/queuedAtZero.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -283,17 +291,46 @@ export function NotCancelledLine({
   );
 }
 
-/** Message queued, under a message from its 0 until it reads as sent, said once as its ten seconds end (sc-161763). */
-export function QueuedLine({ id, count }: { id: string; count: number }) {
+/** A conversation's messages on the screen: once they leave it, whatever replaced them, none of them claims its queued line (sc-165308). */
+export function ConversationOnScreen({ children }: { children: ReactNode }) {
+  useEffect(() => forgetQueued, []);
+
+  return children;
+}
+
+/** Message queued, under a message Soirely is sending (sc-161763), drawn as it is said, once (sc-165308). */
+export function QueuedLine({
+  id,
+  count,
+  onSaid,
+}: {
+  id: string;
+  count: number;
+  onSaid?: () => void;
+}) {
   const { t } = useTranslation();
   const words = t('eventMessages.queued', { count });
+  const [shown, setShown] = useState(() => queuedSaid(id));
+  const said = useRef(onSaid);
 
   useEffect(() => {
-    if (sayQueued(id))
-      readOut(words, takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : undefined);
-  }, [id, words]);
+    said.current = onSaid;
+  });
 
-  return <StatusLine words={words} />;
+  useEffect(() => {
+    if (shown) return undefined;
+
+    return readOut(words, {
+      ...(takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : {}),
+      onSaid: () => {
+        sayQueued(id);
+        setShown(true);
+        said.current?.();
+      },
+    });
+  }, [id, words, shown]);
+
+  return shown ? <StatusLine words={words} /> : null;
 }
 
 /** The line under a sent message's words: who sent it, and when. */
@@ -338,7 +375,17 @@ export function SentMessage({
 }) {
   const { t } = useTranslation();
   const counts = { count: message.reached, total: byGuest(message.deliveries).length };
-  const { id, sending } = message;
+  const { id } = message;
+  // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
+  const [telling, setTelling] = useState(() => heldAsSending(id));
+  const [told, setTold] = useState(false);
+  const sending = readsAsSending(id, message.sending, telling);
+
+  useEffect(() => {
+    if (!told) return undefined;
+
+    return releaseOnceSaid(() => setTelling(false));
+  }, [told]);
 
   useEffect(() => {
     if (!sending) focusSettled(id);
@@ -346,7 +393,7 @@ export function SentMessage({
 
   return (
     <>
-      {message.sending ? (
+      {sending ? (
         <SendingLine
           words={
             message.reached === 0
@@ -357,10 +404,10 @@ export function SentMessage({
       ) : (
         notCancelled
       )}
-      {message.sending && queuedHere(id) && (
-        <QueuedLine id={id} count={message.people ?? counts.total} />
+      {sending && queuedHere(id) && (
+        <QueuedLine id={id} count={message.people ?? counts.total} onSaid={() => setTold(true)} />
       )}
-      {message.sending ? (
+      {sending ? (
         notCancelled
       ) : (
         <View style={styles.right}>
@@ -376,7 +423,7 @@ export function SentMessage({
           <WhoItReached onWho={onWho} />
         </View>
       )}
-      {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+      {!sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
     </>
   );
 }
