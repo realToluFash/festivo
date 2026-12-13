@@ -565,9 +565,10 @@ def give_back(c, a, story):
     """A developer that cannot build a story it holds gives it back to Ready For Dev without
     its label, so another developer can claim it. One that needs a simulator this machine
     lacks is labelled needs xcode with `--mac`, so only a developer on the Mac claims it
-    next. A story is held as its wake routes it, so developer 1 holds an unlabelled one."""
+    next. A story is held as its wake routes it: developer 1 holds an unlabelled one, and
+    ops one labelled ops."""
     mine = R.DEVELOPERS[c.role]
-    if story["state"] != "In Progress" or R.developer_of(story["labels"]) != c.role:
+    if story["state"] != "In Progress" or R.builder_of(story["labels"]) != c.role:
         raise Refused(f"sc-{story['id']} is {story['state']} and not under your claim")
     if not a.text.strip():
         raise Refused("say why you give it back, with --text")
