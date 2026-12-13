@@ -50,8 +50,8 @@ final readonly class SupportOverrides
 
     public const int REASON_MAXIMUM = 2000;
 
-    /** A text or WhatsApp message is paid for in credits, so the plan caps neither and there is nothing to lift; credits are lifted instead. */
-    private const array PAID_BY_CREDITS = [CatalogueLimit::Sms, CatalogueLimit::WhatsApp];
+    /** A text or WhatsApp message is paid for in credits, and credits are a balance granted once a period rather than a cap, so none of the three has anything to lift; giving credits is sc-147455's grant (pm, 13 Dec). */
+    private const array NEVER_OFFERED = [CatalogueLimit::Sms, CatalogueLimit::WhatsApp, CatalogueLimit::Credits];
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -82,7 +82,7 @@ final readonly class SupportOverrides
         }
 
         return [
-            'limits' => Vec\filter(CatalogueLimit::cases(), static fn (CatalogueLimit $limit): bool => !Iter\contains(self::PAID_BY_CREDITS, $limit) && !$terms->limit($limit)->allowance->isUnlimited()),
+            'limits' => Vec\filter(CatalogueLimit::cases(), static fn (CatalogueLimit $limit): bool => !Iter\contains(self::NEVER_OFFERED, $limit) && !$terms->limit($limit)->allowance->isUnlimited()),
             'features' => Vec\filter(PlanFeature::cases(), static fn (PlanFeature $feature): bool => !$terms->unlocks($feature)),
         ];
     }

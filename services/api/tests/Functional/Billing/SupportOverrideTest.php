@@ -180,6 +180,20 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     #[Test]
+    public function creditsAreABalanceNotACapSoTheyAreNeverOffered(): void
+    {
+        $form = $this->as($this->staff, 'GET', $this->path());
+        $limits = Type\vec(Type\shape(['key' => Type\string()], true))->coerce(Type\dict(Type\string(), Type\mixed())->coerce($form['offered'])['limits']);
+        self::assertNotContains('credits', Vec\map($limits, static fn (array $limit): string => $limit['key']));
+
+        $refused = $this->as($this->staff, 'POST', $this->path(), $this->form(['limit' => 'credits', 'value' => '100000']));
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['what' => 'Pick what to override.'], $this->violations($refused));
+        self::assertSame(0, $this->audited('organisation.override_added'));
+        self::assertSame(0, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM support_overrides')));
+    }
+
+    #[Test]
     public function storageReadsInBytesNowhereTheOwnersOrSupportReadIt(): void
     {
         $plan = $this->planValue(CatalogueLimit::StorageBytes);
