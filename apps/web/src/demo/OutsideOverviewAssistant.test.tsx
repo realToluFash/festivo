@@ -57,6 +57,20 @@ describe('Assistant on the Overview of an event held from outside (sc-3982, #163
     expect(within(panel()).getByText('Knows: Joana & Rui’s wedding › Overview')).toBeDefined();
   });
 
+  it.each([
+    [
+      'with no organisation',
+      '/demo/events/evt-joana-rui-2?state=no-org&assistant=off',
+      'Joana & Rui’s wedding',
+    ],
+    ['from another organisation', `/demo/events/${E2.id}?state=outside-one&assistant=off`, E2.name],
+  ])('%s: Off keeps no empty top row', async (_, at, name) => {
+    await open(at, name);
+
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+    expect(document.querySelector('.ev-crumb-row')).toBeNull();
+  });
+
   it('has no Assistant on a not-found', async () => {
     await open(`/demo/events/${E4.id}?state=outside-gone-page`, OUTSIDE.notFound);
 

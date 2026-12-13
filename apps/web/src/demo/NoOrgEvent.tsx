@@ -15,7 +15,12 @@ import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { Avatar, Chevron, RowWords, type Tell } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
-import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import {
+  AssistantAside,
+  AssistantButton,
+  AssistantProvider,
+  useAssistantShared,
+} from './AssistantPanel.tsx';
 import { AREA_NAMES, panelStateOf, startOf } from './assistantPanel.ts';
 import { DOOR_EVENT, DOOR_EVENT_ID, DOOR_PLACE } from './doorCode.ts';
 import {
@@ -428,11 +433,14 @@ function EventMain({
   onEvent: number;
   tell: Tell;
 }) {
+  const assistant = useAssistantShared();
   return (
     <>
-      <div className="ev-crumb-row">
-        <AssistantButton />
-      </div>
+      {assistant != null && !assistant.off && (
+        <div className="ev-crumb-row">
+          <AssistantButton />
+        </div>
+      )}
       <section className={`ev-card today-cover is-${cover}`} aria-labelledby="no-org-event">
         {PIECES.map((piece) => (
           <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
