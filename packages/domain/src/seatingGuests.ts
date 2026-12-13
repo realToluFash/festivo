@@ -89,7 +89,9 @@ export function shownParties(parties: readonly WaitingParty[], filter: TrayFilte
       (filter.unsure || party.lead.reply === 'coming') &&
       (filter.groups.length === 0 || filter.groups.includes(groupOf(party) ?? '')) &&
       (q === '' ||
-        [party.lead, ...party.companions].some((one) => plain(one.fullName ?? '').includes(q))),
+        [party.lead, ...party.companions].some((one) =>
+          [one.fullName, one.household].some((name) => plain(name ?? '').includes(q)),
+        )),
   );
 }
 

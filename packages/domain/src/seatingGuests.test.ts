@@ -1,7 +1,13 @@
 import type { SeatingGuest } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { partyTitle, seatingName, unseatedComing, waitingParties } from './seatingGuests.ts';
+import {
+  partyTitle,
+  seatingName,
+  shownParties,
+  unseatedComing,
+  waitingParties,
+} from './seatingGuests.ts';
 
 function guest(id: string, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -103,5 +109,23 @@ describe('partyTitle', () => {
     );
 
     expect(titles(guests)).toEqual(['Guest of Chief Okonkwo-Williams + 2']);
+  });
+});
+
+describe('shownParties', () => {
+  it('finds a household coming without its named guest by that guest’s name', () => {
+    const household = { leadId: 'chief', household: 'Chief Okonkwo-Williams' };
+    const parties = waitingParties([
+      guest('place', { ...household, fullName: null, position: 1 }),
+      guest('Amaka Eze', { position: 2 }),
+    ]);
+    const search = (text: string) =>
+      shownParties(parties, { unsure: false, search: text, groups: [] }).map(
+        (party) => party.lead.id,
+      );
+
+    expect(search('chief')).toEqual(['place']);
+    expect(search('Okonkwo')).toEqual(['place']);
+    expect(search('amaka')).toEqual(['Amaka Eze']);
   });
 });
