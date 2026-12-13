@@ -181,7 +181,9 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       title: 'm.dubois@orange.fr',
       tag: { word: 'Not matched' },
     });
-    expect(sections.needs[4]?.line).toBe('To all guests · 11 people didn’t get it');
+    expect(sections.needs[4]?.line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 131 of 142',
+    );
     expect(sections.done[0]?.line).toBe(
       'On their page · Thank you, see you Thursday! · Done by Folake Adeyemi',
     );

@@ -4108,7 +4108,15 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
     return manyRow(
       id,
       PARKING.subject,
-      `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(TICKS).map(channelWord),
+        filled(MW.reached, {
+          count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
+          total: PARKING_OF,
+        }),
+      ),
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
         ? null
@@ -4118,7 +4126,12 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
     return manyRow(
       id,
       PARKING.subject,
-      `${MW.toAll} · ${many('didntGetIt', RECEIPTS.cant)}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(RECEIPTS.ticks).map(channelWord),
+        filled(MW.reached, { count: RECEIPTS_REACH.reached, total: RECEIPTS_REACH.of }),
+      ),
       PARKING.row,
       { kind: 'waiting', word: filled(MW.notReached, { count: RECEIPTS.cant }) },
     );
@@ -4157,18 +4170,10 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
     reach == null ? figuresOf(last.to, last.ticks).cantTell : reach.count - reach.reached;
 
   if (last.stage === 'sent' && (litOf(inbox) !== id || last.change != null) && missed > 0)
-    return manyRow(
-      id,
-      title,
-      last.change == null
-        ? `${toLine(last.to, groups)} · ${many('didntGetIt', missed)}`
-        : many('didntGetIt', missed),
-      last.at,
-      {
-        kind: 'waiting',
-        word: filled(MW.notReached, { count: missed }),
-      },
-    );
+    return manyRow(id, title, outLine(last, groups, first.to), last.at, {
+      kind: 'waiting',
+      word: filled(MW.notReached, { count: missed }),
+    });
 
   const line =
     outs.length > 1 && busy(last)
