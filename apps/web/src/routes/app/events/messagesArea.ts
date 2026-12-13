@@ -216,7 +216,9 @@ export function withStream(
   const listed = new Set(rows.map((row) => row.id));
 
   return [
-    ...[...newer.values()].filter((row) => !listed.has(row.id)),
+    ...[...newer.values()]
+      .filter((row) => !listed.has(row.id))
+      .sort((one, other) => Date.parse(other.sentAt) - Date.parse(one.sentAt)),
     ...rows.map((row) => newer.get(row.id) ?? row),
   ];
 }

@@ -1287,6 +1287,80 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(screen.queryByText(/It went|Not cancelled/u)).toBeNull();
     });
 
+    it('counts a follow-up down with its Cancel when the list holds neither it nor its first message (lead on #6741)', async () => {
+      const firstGoes = new Date(Date.now() + 2_000).toISOString();
+      let firstState = 'countdown';
+      let posts = 0;
+      let lists = 0;
+      const { press } = sendNew({
+        'GET /api/events/ev_1/messages': () =>
+          lists++ === 0 ? json({ messages: [] }) : new Response(null, { status: 500 }),
+        'POST /api/events/ev_1/messages': () =>
+          posts++ === 0
+            ? json({ id: 'm_first', queued: {}, notSent: {}, goesAt: firstGoes }, 202)
+            : json(
+                {
+                  id: 'm_follow',
+                  queued: {},
+                  notSent: {},
+                  goesAt: new Date(Date.now() + 14_000).toISOString(),
+                },
+                202,
+              ),
+        'GET /api/events/ev_1/messages/m_first': () =>
+          json({
+            message: {
+              ...SENT,
+              id: 'm_first',
+              follows: null,
+              deliveries: [],
+              sentAt: new Date(Date.now() - 60_000).toISOString(),
+              state: firstState,
+              sendsAt: firstState === 'countdown' ? firstGoes : null,
+            },
+          }),
+        'GET /api/events/ev_1/messages/m_follow': () =>
+          json({
+            message: {
+              ...SENT,
+              id: 'm_follow',
+              follows: 'm_first',
+              firstLine: 'Gates open at six',
+              message: 'Gates open at six',
+              deliveries: [],
+              sentAt: new Date().toISOString(),
+              state: 'countdown',
+              sendsAt: new Date(Date.now() + 14_000).toISOString(),
+            },
+          }),
+      });
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+        shouldAdvanceTime: true,
+      });
+      await press();
+      await screen.findByRole('button', { name: 'Cancel' });
+      firstState = 'sent';
+      while (screen.queryByRole('button', { name: 'Cancel' }) != null)
+        await vi.advanceTimersByTimeAsync(500);
+      vi.useRealTimers();
+
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'G' },
+      });
+      writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Send to 1 person',
+        }),
+      );
+
+      expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+      expect(reads()).toMatch(/^Sending in (10|9)…$/u);
+      expect(lists).toBeGreaterThan(1);
+    });
+
     it('counts down on a first message’s row while the list’s own read of it waits (lead on #6741)', async () => {
       let lists = 0;
       const { press } = sendNew({

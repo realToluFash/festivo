@@ -107,6 +107,21 @@ describe('withStream (qa2 #166521 and the lead on #6741, sc-134137)', () => {
     expect(row).not.toHaveProperty('message');
   });
 
+  it('puts the messages the list has yet to hold newest first, whatever order they were read in', () => {
+    const older: GuestMessageDetails = {
+      ...followUp,
+      id: 'first',
+      follows: null,
+      sentAt: '2026-12-13T17:59:00Z',
+    };
+    const stream = new Map([
+      ['first', { message: older, at: 2 }],
+      ['follow', { message: followUp, at: 3 }],
+    ]);
+
+    expect(withStream([], 1, stream).map((row) => row.id)).toEqual(['follow', 'first']);
+  });
+
   it("stands in for the list's row when read after the list was", () => {
     const scheduled: GuestMessageRow = { ...first, id: 'follow', state: 'scheduled' };
 
