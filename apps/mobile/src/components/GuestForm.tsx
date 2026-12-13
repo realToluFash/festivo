@@ -294,7 +294,7 @@ export function GuestForm({
         const tagged = await api.updateGuest(
           eventId,
           editing.guest.id,
-          editOf(values, allowDuplicate, editing.guest.group),
+          editOf(values, allowDuplicate, stored?.group ?? null),
           over ?? editing.tag,
         );
         leaves.release();

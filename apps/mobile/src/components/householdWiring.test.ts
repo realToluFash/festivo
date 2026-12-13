@@ -58,6 +58,10 @@ describe('a household on the app’s host screens (sc-164526)', () => {
     );
   });
 
+  it('sends the group judged against their record after Use theirs', () => {
+    expect(form).toContain('editOf(values, allowDuplicate, stored?.group ?? null)');
+  });
+
   it('lets the refusal under Remove go on any change to the form', () => {
     const set = form.slice(form.indexOf('function set(next: Partial<Values>)'));
 
