@@ -32,8 +32,10 @@ use App\AI\SystemPrompt;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
+use App\Domain\User\Device\DeviceIdentity;
 use App\Entity\User;
 use App\Enum\AssistantContext;
+use App\Enum\ClientKind;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\ToolAccess;
@@ -303,7 +305,7 @@ final class AssistantController
         return [new Ask(
             context: $context,
             conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
-            tools: Vec\map($this->offered($scope, $context), static fn (Tool $tool): ToolDefinition => new ToolDefinition(
+            tools: Vec\map($this->offered($scope, $context, DeviceIdentity::clientOf($request)), static fn (Tool $tool): ToolDefinition => new ToolDefinition(
                 name: $tool->name(),
                 description: $tool->declaration->description,
                 inputSchema: $tool->inputSchema(),
@@ -318,16 +320,16 @@ final class AssistantController
     }
 
     /**
-     * What the tools list answers for this person and context (sc-77); with no included draft left and too few credits for one, its read tools only, and questions still answer (sc-3989).
+     * What the tools list answers for this person and context (sc-77); with no included draft left and too few credits for one, its read tools only, and questions still answer (sc-3989). The apps do not draft, so they are offered read tools only (sc-108).
      *
      * @return list<Tool>
      */
-    private function offered(ToolScope $scope, AssistantContext $context): array
+    private function offered(ToolScope $scope, AssistantContext $context, ClientKind $client): array
     {
         $tools = Vec\values($this->toolRunner->available($scope, $context));
         $proposes = static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access;
 
-        if (!Iter\any($tools, $proposes) || $this->draftMeter->drafting($scope->organisationId)->on) {
+        if (!Iter\any($tools, $proposes) || (ClientKind::App !== $client && $this->draftMeter->drafting($scope->organisationId)->on)) {
             return $tools;
         }
 

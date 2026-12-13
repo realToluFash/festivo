@@ -12,6 +12,7 @@ use Psl\Vec;
 enum AssistantContext: string
 {
     case Organiser = 'organiser';
+    case Budget = 'budget';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
 
@@ -48,6 +49,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => ['soirely://events/{eventId}', 'soirely://events/{eventId}/guests'],
+            self::Budget => ['soirely://events/{eventId}', 'soirely://events/{eventId}/budget', 'soirely://events/{eventId}/budget/history'],
         };
     }
 
@@ -56,6 +58,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => true,
+            self::Budget => false,
         };
     }
 
@@ -69,6 +72,8 @@ enum AssistantContext: string
         return match ($this) {
             // sc-141594's report: #153143, recomputed in #154324 (sc-3987, "Decided, 12 Dec").
             self::Organiser => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            // sc-3987's table, its Decided 21 Oct (sc-108).
+            self::Budget => ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
         };
     }
 
@@ -82,6 +87,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => 'assistant.organiser',
+            self::Budget => 'assistant.budget',
         };
     }
 }

@@ -163,6 +163,7 @@ domain_service = ["App\\Domain\\Service\\**"]
 domain_run_of_show = ["App\\Domain\\RunOfShow\\**"]
 domain_budget = [
     "App\\Domain\\Budget\\*",
+    "App\\Domain\\Budget\\Assistant\\**",
     "App\\Domain\\Budget\\Command\\**",
     "App\\Domain\\Budget\\Controller\\**",
     "App\\Domain\\Budget\\Model\\**",
@@ -210,9 +211,10 @@ tests = ["App\\Tests\\**"]
 
 # ── Capabilities ────────────────────────────────────────────────────────────────
 
+# A draft is proposed on the web only, so the assistant asks which client called it (sc-108).
 [[guard.perimeter.rules]]
 namespace = "App\\AI\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:ai", "@layer:audit", "@layer:locale"]
+permit = ["App\\Domain\\User\\Device\\DeviceIdentity", "@layer:native", "@layer:external", "@layer:shared", "@layer:ai", "@layer:audit", "@layer:locale"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Address\\"
@@ -575,10 +577,13 @@ permit = [
 # asked of billing's one entitlement answer (sc-92). A payment falling due is a message
 # scheduled and sent through messaging (sc-95). Staff rates price the scheduled hours
 # of Staffing's shifts, read on the event's clock through Staff's ShiftClock (sc-101).
+# The Budget area's assistant resources and tools are declared and loaded through the
+# assistant's, and an accepted draft is refused once the budget changed (sc-108).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Budget\\"
 permit = [
     "@layer:native",
+    "@layer:ai",
     "@layer:external",
     "@layer:shared",
     "@layer:domain_budget",

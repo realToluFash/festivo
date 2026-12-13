@@ -28,6 +28,7 @@
     "enquiry_has_event": "This enquiry became an event, so it stays Won while the event exists.",
     "enquiry_not_open": "This enquiry is no longer open, so no event was made from it.",
     "budget_line_currency_changed": "The event’s currency has changed since this cost was removed.",
+    "budget_changed_since_draft": "The budget changed after this was drafted.",
     "budget_has_costs": "This budget already has costs, so nothing was brought across. A budget starts from an earlier one only while it has none.",
     "budget_has_no_costs": "This budget has no costs yet, so there is nothing to save as a template.",
     "vendor_already_quoted": "That vendor already has a quote on this event, so this quote was not saved. To give a new price, revise that quote.",

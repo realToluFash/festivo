@@ -15,6 +15,7 @@ use DAMA\DoctrineTestBundle\Doctrine\DBAL\StaticDriver;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Async;
@@ -62,10 +63,18 @@ final class AssistantWorstCaseTest extends ApiTestCase
         parent::tearDown();
     }
 
-    #[Test]
-    public function aPrimaryThatTimesOutIsAnsweredByTheFallbackWithinTheWorstCase(): void
+    /** @return iterable<string, array{AssistantContext}> */
+    public static function contexts(): iterable
     {
-        $context = AssistantContext::Organiser;
+        foreach (AssistantContext::cases() as $context) {
+            yield $context->value => [$context];
+        }
+    }
+
+    #[Test]
+    #[DataProvider('contexts')]
+    public function aPrimaryThatTimesOutIsAnsweredByTheFallbackWithinTheWorstCase(AssistantContext $context): void
+    {
         $token = $this->committedAccount();
         $organisation = $this->organisationId ?? self::fail('no organisation');
         $port = $this->serve();

@@ -34,17 +34,8 @@ final class AssistantContextTest extends TestCase
     /** A prompt file changed is a change to every organisation's cached prefix: pin the new hash in the same commit once it is meant (sc-3986). */
     private const array PINNED = [
         'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
+        'budget' => '952800c146e9627e6f0e0cf18b2150f9dbeefc91bab61d4cf53f47fc07bade48',
     ];
-
-    #[Test]
-    public function organiserIsTheOnlyContextUntilTheSecondWritesTheTestsOneCannot(): void
-    {
-        self::assertSame(
-            [AssistantContext::Organiser],
-            AssistantContext::cases(),
-            'A second context owes the two tests sc-77 could not write with one: a tool declared in one context only is neither listed, offered nor run in the other (its call there refused 400 assistant.tool_unknown), and a method naming the second context beside its class\'s is listed in both. Write them, aimed at the context filter in ToolRunner::available, and remove this test.',
-        );
-    }
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
     #[Test]
@@ -55,6 +46,18 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Organiser->models(),
         );
         self::assertSame(40, AssistantContext::Organiser->worstCaseSeconds());
+    }
+
+    /** sc-108: sc-3987's table, its Decided 21 Oct; a turn's worst case is a minute. */
+    #[Test]
+    public function theBudgetRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
+            AssistantContext::Budget->models(),
+        );
+        self::assertSame(60, AssistantContext::Budget->worstCaseSeconds());
+        self::assertFalse(AssistantContext::Budget->readsNeedCodes());
     }
 
     /** One model's overload must not take both attempts down. */

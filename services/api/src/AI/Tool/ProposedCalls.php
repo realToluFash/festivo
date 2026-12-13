@@ -66,6 +66,6 @@ final readonly class ProposedCalls
 
         $interactionId = $this->callTracer->issuer($user, $organisationId, $call->getSessionId(), $callId);
 
-        return null === $interactionId ? null : new AcceptedProposal($callId, $interactionId);
+        return null === $interactionId ? null : new AcceptedProposal($callId, $interactionId, $call->getOccurredAt());
     }
 }

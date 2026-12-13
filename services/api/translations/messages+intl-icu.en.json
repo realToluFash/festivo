@@ -39,6 +39,8 @@
     "assistant.looked_at.event_named": "details of {name}",
     "assistant.looked_at.guests": "{count, plural, one {{count, number, ::group-auto} guest} other {{count, number, ::group-auto} guests}}",
     "assistant.looked_at.guests_counted": "counts only: {count, plural, one {{count, number, ::group-auto} guest} other {{count, number, ::group-auto} guests}}",
+    "assistant.looked_at.budget": "the budget",
+    "assistant.looked_at.budget_history": "{count, plural, =0 {no past budgets} one {{count, number, ::group-auto} past budget} other {{count, number, ::group-auto} past budgets}}",
     "sign_in.idle_timeout": "{organisation} signs people out after {days, number, ::group-auto} days without use. Sign in again to carry on.",
     "sign_in.sso_required": "{organisation} signs you in through {provider}.",
     "validation.cover_description_too_long": "Shorten the description to {count, number, ::group-auto} characters or fewer.",
