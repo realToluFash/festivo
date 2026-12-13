@@ -13,6 +13,7 @@ import { routes } from '../../index.tsx';
 import { deletePlanWords, sectionDeleteWords } from './SeatingArea.tsx';
 import { KeysStrip, Overlaps } from './SeatingArrange.tsx';
 import { pressedHandle } from './seatingItems.ts';
+import { keepStep, keptSteps } from './floorKept.ts';
 
 /** The status line's Undo, not the history's Undo button beside the save line (sc-5029). */
 function lineUndoOrNull(): HTMLElement | null {
@@ -33,6 +34,8 @@ function lineUndo(): HTMLElement {
 function findLineUndo(): Promise<HTMLElement> {
   return waitFor(lineUndo);
 }
+
+afterEach(() => localStorage.removeItem('soirely:floorKept:ev_1:u_folake'));
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -10969,7 +10972,214 @@ describe('Undo and Redo on the Floor plan (sc-5029)', () => {
       OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage'),
     );
 
-    await screen.findByRole('button', { name: /Table 1/ });
+    await waitFor(() => expect(document.querySelector('[data-table="t1"]')).not.toBeNull());
     expect(document.querySelector('.st-history')).toBeNull();
   });
+});
+
+describe('Changes not saved, kept on this device (sc-5029)', () => {
+  const historyButton = (name: 'Undo' | 'Redo') =>
+    screen
+      .getAllByRole('button', { name })
+      .find((button) => button.closest('.st-history') != null)!;
+  const moved = (id: string, xCm: number) => ({
+    kind: 'table' as const,
+    id,
+    xCm,
+    yCm: 900,
+    version: 1,
+  });
+  const two = () => [table(), table({ id: 't2', name: 'Table 2', xCm: 600 })];
+
+  function room(start: ReturnType<typeof table>[]) {
+    let now = start;
+
+    return {
+      get: () => seating(withTables(...now)),
+      patch: (body: unknown) => {
+        const items = (body as { items: { id: string; xCm: number; yCm: number }[] }).items;
+
+        now = now.map((one) => {
+          const to = items.find((item) => item.id === one.id);
+
+          return to == null ? one : { ...one, xCm: to.xCm, yCm: to.yCm, version: one.version + 1 };
+        });
+        return seating(withTables(...now));
+      },
+    };
+  }
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('keeps a step that ran out of tries across a reload, and a step that saved is not kept', async () => {
+    signedIn();
+    let fails = 3;
+    const live = room([table()]);
+    const first = await onSeatingMounted({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': (body) => {
+        if (fails > 0) {
+          fails -= 1;
+          return problem('internal', 500);
+        }
+        return live.patch(body);
+      },
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await screen.findByText('This change was not saved.', {}, { timeout: 6000 });
+    expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
+    expect(keptSteps('ev_1', 'u_folake')[0]!.items).toEqual([moved('t1', 1210)]);
+    first.unmount();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+    expect(await screen.findByText('1 change was not saved.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeDefined();
+  }, 15_000);
+
+  it('holds the plan until Restore or Discard: nothing can be chosen, moved, added or undone', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
+    const live = room([table()]);
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    await screen.findByText('1 change was not saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' }));
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(screen.queryByRole('heading', { level: 2, name: 'Table 1' })).toBeNull();
+    expect(historyButton('Undo').getAttribute('aria-disabled')).toBe('true');
+    expect(historyButton('Redo').getAttribute('aria-disabled')).toBe('true');
+    expect(furniture(sent)).toEqual([]);
+  });
+
+  it('restores the kept steps in order with their versions, then Undo takes back only what it saved', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
+    keepStep('ev_1', 'u_folake', { token: 'b', items: [moved('t2', 700)] });
+    const live = room(two());
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('2 changes restored.')).toBeDefined();
+    expect(furniture(sent)).toEqual([[moved('t1', 1300)], [moved('t2', 700)]]);
+    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+
+    fireEvent.click(lineUndo());
+    await waitFor(() => expect(furniture(sent)).toHaveLength(3));
+    expect(furniture(sent)[2]).toEqual([
+      { kind: 'table', id: 't1', xCm: 1200, yCm: 900, version: 2 },
+      { kind: 'table', id: 't2', xCm: 600, yCm: 900, version: 2 },
+    ]);
+    expect(await screen.findByText('Undone. Everything is back as it was.')).toBeDefined();
+  });
+
+  it('drops a kept step a colleague got to first, and one whose item was deleted since', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
+    keepStep('ev_1', 'u_folake', { token: 'b', items: [moved('t2', 700)] });
+    keepStep('ev_1', 'u_folake', { token: 'c', items: [moved('t9', 100)] });
+    const live = room(two());
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': (body) =>
+        (body as { items: { id: string }[] }).items[0]!.id === 't2'
+          ? problem('stale', 412, { stale: ['t2'], changedBy: 'Bola' })
+          : live.patch(body),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(
+      await screen.findByText('1 change restored. 2 were not saved: those items changed since.'),
+    ).toBeDefined();
+    expect(furniture(sent)).toEqual([[moved('t1', 1300)], [moved('t2', 700)]]);
+    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+  });
+
+  it('drops a kept step that would now sit outside the room', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 9900)] });
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () =>
+        problem('validation', 422, { errors: [{ field: 'items', message: 'Outside the room.' }] }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(
+      await screen.findByText('0 changes restored. 1 was not saved: that item changed since.'),
+    ).toBeDefined();
+    expect(furniture(sent)).toHaveLength(1);
+    expect(lineUndoOrNull()).toBeNull();
+  });
+
+  it('discards the kept steps, sends nothing and lets the plan be changed', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+    expect(screen.queryByText('1 change was not saved.')).toBeNull();
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    expect(furniture(sent)).toEqual([]);
+  });
+
+  it('never offers another person’s kept steps', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_bola', { token: 'a', items: [moved('t1', 1300)] });
+    await onSeating({ 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+    expect(keptSteps('ev_1', 'u_bola')).toHaveLength(1);
+  });
+
+  it('drops kept steps without asking once the person no longer has seating.manage', async () => {
+    signedIn();
+    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
+    await onSeating(
+      { 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) },
+      OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage'),
+    );
+
+    await screen.findByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' });
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+  });
+
+  it('takes a step never saved off this device when it is undone', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () => problem('internal', 500),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await screen.findByText('This change was not saved.', {}, { timeout: 6000 });
+    expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
+    const tries = furniture(sent).length;
+
+    fireEvent.click(historyButton('Undo'));
+    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+    expect(furniture(sent)).toHaveLength(tries);
+  }, 15_000);
 });
