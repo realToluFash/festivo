@@ -395,7 +395,9 @@ function FormBody({
   const { t } = useTranslation();
   const hook = useMarkForm(form.payment, common);
   const sending = form.phase === 'sending';
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
+  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined, {
+    pressedInPlace: hook.pressed,
+  });
 
   return (
     <>
@@ -411,7 +413,7 @@ function FormBody({
         <PrimaryButton
           label={sending ? t('eventBudget.mark.marking') : t('eventBudget.markPaid')}
           busy={sending}
-          onPress={hook.submit}
+          onPress={hook.press}
           testID="budget.mark.send"
         />
       )}
@@ -437,7 +439,9 @@ function PadForm({
   const hook = useMarkForm(form.payment, common);
   const sending = form.phase === 'sending';
   const refused = form.phase === 'refused';
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
+  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined, {
+    pressedInPlace: hook.pressed,
+  });
 
   return (
     <FocusedScreen

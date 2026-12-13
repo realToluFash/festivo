@@ -210,7 +210,9 @@ export function CreateWalkWindow<Made>({
   useOpenSheet(open, onCancel, creating);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
-  useSendingWords(creating ? t('createOrganisation.creating') : undefined);
+  useSendingWords(creating ? t('createOrganisation.creating') : undefined, {
+    pressedInPlace: true,
+  });
 
   useEffect(() => {
     if (open && !here && !landed) onCancel();
