@@ -297,7 +297,6 @@ export function assistantTalks({
       }, refused);
     },
 
-    /** A change to the conversation from outside a turn, such as a running order's line accepted. */
     update: (key: string, change: (conversation: RunConversation) => RunConversation) =>
       set(key, (talk) => ({ ...talk, conversation: change(talk.conversation) })),
 
