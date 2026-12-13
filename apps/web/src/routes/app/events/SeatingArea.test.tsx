@@ -11379,3 +11379,347 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
     expect(furniture(sent)).toHaveLength(tries);
   }, 15_000);
 });
+
+describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
+  beforeAll(standInPointerEvents);
+
+  const measure = Element.prototype.getBoundingClientRect;
+  const historyButton = (name: 'Undo' | 'Redo') =>
+    screen
+      .getAllByRole('button', { name })
+      .find((button) => button.closest('.st-history') != null)!;
+  const disabled = (name: 'Undo' | 'Redo') => historyButton(name).getAttribute('aria-disabled');
+  const long = { shape: 'rectangular', seats: 6, widthCm: 180, lengthCm: 76 };
+
+  function posted(sent: { line: string; body: unknown }[], path: string) {
+    return sent
+      .filter((one) => one.line === `POST /api/events/ev_1/seating-plan/furniture/${path}`)
+      .map((one) => one.body as { items: Record<string, unknown>[]; emptyOnly?: boolean });
+  }
+
+  function room(start: ReturnType<typeof table>[]) {
+    let now = start;
+
+    return {
+      get: () => seating(withTables(...now)),
+      patch: (body: unknown) => {
+        const items = (body as { items: ({ id: string } & Record<string, unknown>)[] }).items;
+
+        now = now.map((one) => {
+          const to = items.find((item) => item.id === one.id);
+
+          if (to == null) return one;
+          const { kind: _kind, version: _version, ...spot } = to;
+
+          return { ...one, ...spot, version: one.version + 1 };
+        });
+        return seating(withTables(...now));
+      },
+    };
+  }
+
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.matches('[data-table], [data-row], [data-seat]')
+        ? new DOMRect(340, 340, 40, 40)
+        : measure.call(this);
+    });
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('undoes and redoes a turn by R from the buttons', async () => {
+    signedIn();
+    const live = room([table(long)]);
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    await chooseTable('Table 1, rectangular, 0 of 6 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'r' });
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+
+    fireEvent.click(historyButton('Undo'));
+    await waitFor(() => expect(furniture(sent)).toHaveLength(2));
+    expect(furniture(sent)[1]).toEqual([
+      expect.objectContaining({ id: 't1', rotation: 0, version: 2 }),
+    ]);
+    await screen.findByText('Undone. Everything is back as it was.');
+
+    fireEvent.click(historyButton('Redo'));
+    await waitFor(() => expect(furniture(sent)).toHaveLength(3));
+    expect(furniture(sent)[2]).toEqual([
+      expect.objectContaining({ id: 't1', rotation: 15, version: 3 }),
+    ]);
+    await waitFor(() => expect(disabled('Redo')).toBe('true'));
+  });
+
+  it('undoes and redoes a resize from a handle with the buttons', async () => {
+    signedIn();
+    const live = room([table()]);
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    const hits = document.querySelectorAll('.st-handle-hit');
+    const floor = document.querySelector('.st-room')!;
+    const at = { pointerId: 2, button: 0 };
+
+    fireEvent.pointerDown(hits[2]!, { ...at, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(floor, { ...at, clientX: 400, clientY: 300 });
+    fireEvent.pointerUp(floor, { ...at, clientX: 400, clientY: 300 });
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+    const [sized] = furniture(sent)[0] as { widthCm: number }[];
+
+    expect(sized!.widthCm).not.toBe(180);
+    fireEvent.click(historyButton('Undo'));
+    await waitFor(() => expect(furniture(sent)).toHaveLength(2));
+    expect(furniture(sent)[1]).toEqual([
+      expect.objectContaining({ id: 't1', widthCm: 180, lengthCm: 180, version: 2 }),
+    ]);
+
+    fireEvent.click(historyButton('Redo'));
+    await waitFor(() => expect(furniture(sent)).toHaveLength(3));
+    expect(furniture(sent)[2]).toEqual([
+      expect.objectContaining({ id: 't1', widthCm: sized!.widthCm, version: 3 }),
+    ]);
+  });
+
+  it('undoes an added table by deleting it while empty, and Redo puts it back', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(plan()),
+      'POST /api/events/ev_1/seating-plan/tables': () => seating(withTables(table()), 't1'),
+      'POST /api/events/ev_1/seating-plan/furniture/delete': () => moved(withTables(), []),
+      'POST /api/events/ev_1/seating-plan/furniture/restore': () =>
+        json(
+          {
+            seating: { measurementSystem: 'metric', plan: withTables(table({ id: 't5' })) },
+            chosen: ['t5'],
+          },
+          201,
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add table' }));
+    fireEvent.click(
+      within(screen.getByRole('menu', { name: 'Add table' })).getAllByRole('menuitem')[0]!,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+
+    fireEvent.click(historyButton('Undo'));
+    await waitFor(() => expect(posted(sent, 'delete')).toHaveLength(1));
+    expect(posted(sent, 'delete')[0]).toEqual({
+      items: [{ kind: 'table', id: 't1', version: 1 }],
+      emptyOnly: true,
+    });
+    await waitFor(() => expect(disabled('Redo')).toBe('false'));
+
+    fireEvent.click(historyButton('Redo'));
+    await waitFor(() => expect(posted(sent, 'restore')).toHaveLength(1));
+    expect(posted(sent, 'restore')[0]!.items).toEqual([
+      expect.objectContaining({ kind: 'table', name: 'Table 1', xCm: 1200, yCm: 900 }),
+    ]);
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+  });
+
+  it('undoes a duplicate by Ctrl+D by deleting the copy while empty', async () => {
+    signedIn();
+    const copy = table({ ...long, id: 't2', name: 'Table 2', yCm: 1320 });
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(long))),
+      'POST /api/events/ev_1/seating-plan/tables/t1/duplicate': () =>
+        seating(withTables(table(long), copy), 't2'),
+      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
+        moved(withTables(table(long)), []),
+    });
+
+    await chooseTable('Table 1, rectangular, 0 of 6 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'd', ctrlKey: true });
+    await screen.findByText('Table 2 added, a copy of Table 1 with nobody seated.');
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+
+    fireEvent.click(historyButton('Undo'));
+    await waitFor(() => expect(posted(sent, 'delete')).toHaveLength(1));
+    expect(posted(sent, 'delete')[0]).toEqual({
+      items: [{ kind: 'table', id: 't2', version: 1 }],
+      emptyOnly: true,
+    });
+    await waitFor(() => expect(disabled('Undo')).toBe('true'));
+    expect(disabled('Redo')).toBe('false');
+  });
+
+  it('undoes a deletion that freed a guest from the buttons, seating them back, and Redo deletes it again', async () => {
+    signedIn();
+    const there = table({ seated: [{ seat: 1, guestId: 'g_ada' }] });
+    const ada = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests([ada], there)),
+      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => seating(withGuests([guest()])),
+      'POST /api/events/ev_1/seating-plan/furniture/restore': () =>
+        json(
+          {
+            seating: {
+              measurementSystem: 'metric',
+              plan: withGuests([{ ...ada, seat: { kind: 'table', id: 't5', seat: 1 } }], {
+                ...there,
+                id: 't5',
+              }),
+            },
+            chosen: ['t5'],
+          },
+          201,
+        ),
+      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
+        moved(withGuests([guest()]), [
+          { guestId: 'g_ada', from: { kind: 'table', id: 't5', seat: 1 }, to: null },
+        ]),
+    });
+
+    await chooseTable('Table 1, round, 1 of 10 seats taken');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete table' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete Table 1',
+      }),
+    );
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+
+    fireEvent.click(historyButton('Undo'));
+    await waitFor(() => expect(posted(sent, 'restore')).toHaveLength(1));
+    expect(posted(sent, 'restore')[0]!.items).toEqual([
+      expect.objectContaining({
+        kind: 'table',
+        name: 'Table 1',
+        guests: [{ guestId: 'g_ada', seat: 1 }],
+      }),
+    ]);
+    await waitFor(() => expect(disabled('Redo')).toBe('false'));
+
+    fireEvent.click(historyButton('Redo'));
+    await waitFor(() => expect(posted(sent, 'delete')).toHaveLength(1));
+    expect(posted(sent, 'delete')[0]!.items).toEqual([
+      expect.objectContaining({ kind: 'table', id: 't5' }),
+    ]);
+  });
+
+  it.each(['seating_undo_stale', 'seating_guests_seated'])(
+    'takes a deletion out of the history when its Undo is refused with %s, saying nothing was undone',
+    async (code) => {
+      signedIn();
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+        'DELETE /api/events/ev_1/seating-plan/tables/t1': () => seating(plan()),
+        'POST /api/events/ev_1/seating-plan/furniture/restore': () => problem(code, 409),
+      });
+
+      await chooseTable('Table 1, round, 0 of 10 seats taken');
+      fireEvent.click(screen.getByRole('button', { name: 'Delete table' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Delete Table 1',
+        }),
+      );
+      await waitFor(() => expect(disabled('Undo')).toBe('false'));
+
+      fireEvent.click(historyButton('Undo'));
+      await screen.findByText('These seats changed since. Nothing was undone.');
+      expect(posted(sent, 'restore')).toHaveLength(1);
+      expect(disabled('Undo')).toBe('true');
+      expect(disabled('Redo')).toBe('true');
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+      expect(posted(sent, 'restore')).toHaveLength(1);
+    },
+  );
+
+  it('empties the history when the plan is deleted', async () => {
+    signedIn();
+    const live = room([table()]);
+    let deleted = false;
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        deleted ? json({ seating: { measurementSystem: 'metric', plan: null } }) : live.get(),
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+      'DELETE /api/events/ev_1/seating-plan': () => {
+        deleted = true;
+        return json({ seating: { measurementSystem: 'metric', plan: null } });
+      },
+      'POST /api/events/ev_1/seating-plan': () =>
+        json(
+          {
+            seating: {
+              measurementSystem: 'metric',
+              plan: { ...withTables(table()), id: 'plan_2' },
+            },
+          },
+          201,
+        ),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Room settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete the plan' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete the plan',
+      }),
+    );
+    await screen.findByText('No seating plan yet');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start the plan' }));
+    fireEvent.change(screen.getByLabelText('Width'), { target: { value: '24' } });
+    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '18' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start the plan' }));
+    await screen.findByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' });
+
+    expect(disabled('Undo')).toBe('true');
+    expect(disabled('Redo')).toBe('true');
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(furniture(sent)).toHaveLength(1);
+  });
+
+  it('presses a seating’s Undo by Ctrl+Z before the room’s history', async () => {
+    signedIn();
+    const seated = ADA_PARTY.map((one, index) =>
+      index < 3 ? { ...one, seat: { kind: 'table', id: 't1', seat: index + 1 } } : one,
+    );
+    const moves = [0, 1, 2].map((index) => ({
+      guestId: ADA_PARTY[index]!.id,
+      from: null,
+      to: { kind: 'table', id: 't1', seat: index + 1 },
+    }));
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, table())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': () =>
+        seating(withGuests(ADA_PARTY, table({ xCm: 1210, version: 2 }))),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(withGuests(seated, table({ xCm: 1210, version: 2 })), moves),
+      'POST /api/events/ev_1/seating-plan/guests/undo': () =>
+        moved(withGuests(ADA_PARTY, table({ xCm: 1210, version: 2 })), []),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Ada Obi \+ 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+    await screen.findAllByText('Ada Obi and 2 guests are at Table 1.');
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    await waitFor(() =>
+      expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves }),
+    );
+    expect(furniture(sent)).toHaveLength(1);
+  });
+});
