@@ -277,10 +277,15 @@ export function waitingLine(waiting: number): string | null {
     : `${waiting} companions waiting on their guest’s answer: not in this figure, counted in the upper one at each course’s average.`;
 }
 
+/** The priced Per head lines in Catering that the hint names, and the switch reads. */
+export function perHeadNamed(lines: readonly CostLine[]): CostLine[] {
+  return lines.filter(
+    (one) => one.category === 'catering' && one.basis === 'perHead' && one.rate != null,
+  );
+}
+
 export function perHeadHint(lines: readonly CostLine[]): string | null {
-  const named = lines
-    .filter((one) => one.category === 'catering' && one.basis === 'perHead' && one.rate != null)
-    .map((one) => `${one.name}, ${money(one.rate ?? 0)} a head`);
+  const named = perHeadNamed(lines).map((one) => `${one.name}, ${money(one.rate ?? 0)} a head`);
   if (named.length === 0) return null;
 
   // Each "name, rate" is set off by commas, so the list's own comma is not doubled.
