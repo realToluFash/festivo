@@ -67,6 +67,7 @@ import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
 import { type Picking, PickerLayer, pick } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
 import { PhoneCountryRow } from './PhoneCountryRow.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
@@ -154,6 +155,7 @@ export function EnquiryFormScreen({
   }, [assigns, organisation.id, editing]);
 
   const busy = status === 'saving';
+  useSendingWords(busy ? t('enquiries.form.saving') : undefined);
   const today = enquiryToday(account?.timezone ?? null);
   const countryName = (code: string) =>
     countryChoices(currentLocale()).find((one) => one.code === code)?.name ?? code;
@@ -636,12 +638,9 @@ export function EnquiryFormScreen({
       <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
         <Pill
           label={
-            busy
-              ? t('enquiries.form.saving')
-              : editing == null
-                ? t('enquiries.form.saveEnquiry')
-                : t('enquiries.form.saveChanges')
+            editing == null ? t('enquiries.form.saveEnquiry') : t('enquiries.form.saveChanges')
           }
+          busyLabel={t('enquiries.form.saving')}
           busy={busy}
           onPress={save}
           testID="enquiry.form.save"

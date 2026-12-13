@@ -65,7 +65,8 @@ export function ColoursScreen({
       open={open}
       title={t('personalisation.colours')}
       verb={{
-        label: saving ? t('personalisation.saving') : t('personalisation.save'),
+        label: t('personalisation.save'),
+        busyLabel: t('personalisation.saving'),
         on: saveOn(colours, current),
         busy: saving,
         onPress: onSave,

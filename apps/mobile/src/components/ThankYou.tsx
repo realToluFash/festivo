@@ -254,7 +254,8 @@ export function ThankYouScreen({
       open={open}
       title={t(line === '' ? 'thankYou.add' : 'thankYou.edit')}
       verb={{
-        label: busy ? t('eventEdit.saving') : t('thankYou.save'),
+        label: t('thankYou.save'),
+        busyLabel: t('eventEdit.saving'),
         on: changed,
         busy,
         onPress: save,

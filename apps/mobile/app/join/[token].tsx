@@ -21,7 +21,7 @@ import { Notice } from '../../src/components/Notice.tsx';
 import { OneHeight } from '../../src/components/OneHeight.tsx';
 import { OrgTile } from '../../src/components/OrgTile.tsx';
 import { ProviderButtons } from '../../src/components/ProviderSignIn.tsx';
-import { ReadOut } from '../../src/components/ReadOut.tsx';
+import { ReadOut, useSendingWords } from '../../src/components/ReadOut.tsx';
 import { AnswerInView } from '../../src/components/Screen.tsx';
 import { Text, TitleCap } from '../../src/components/Text.tsx';
 import { Title, useTitleCap } from '../../src/components/Title.tsx';
@@ -358,6 +358,7 @@ function Ask({
   const organisation = preview.organisation.name;
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  useSendingWords(busy ? t('requestToJoin.asking') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const input = useRef<TextInputInstance>(null);
@@ -461,7 +462,8 @@ function Ask({
       nav={nav}
       foot={
         <PrimaryButton
-          label={busy ? t('requestToJoin.asking') : t('requestToJoin.ask')}
+          label={t('requestToJoin.ask')}
+          busyLabel={t('requestToJoin.asking')}
           busy={busy}
           onPress={() => void ask()}
           testID="requestToJoin.ask"

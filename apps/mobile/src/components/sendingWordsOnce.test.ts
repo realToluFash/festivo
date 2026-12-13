@@ -95,3 +95,72 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
     );
   });
 });
+
+const app = (...path: string[]) => readFileSync(join('app', ...path), 'utf8');
+
+describe('Every other button’s sending words heard once (sc-166076)', () => {
+  it('the pill keeps its name while it shows its words', () => {
+    const parts = source('SettingsParts.tsx');
+
+    expect(parts.match(NAMED)).toHaveLength(1);
+    expect(parts).toContain('const sending = busy ? busyLabel : undefined;');
+    expect(parts).toContain('{shown}');
+  });
+
+  it.each([
+    [source('ShiftClockCard.tsx'), ["t('shiftClock.clockingIn')", "t('shiftClock.clockingOut')"]],
+    [source('GuestExport.tsx'), ["t('guestExport.preparing')"]],
+    [source('CoverField.tsx'), ["t('eventCover.saving')"]],
+    [source('CodeForm.tsx'), ['t(`${copy}.submitting`)']],
+    [source('StaffHoursScreen.tsx'), ["t('staffHours.saving')"]],
+    [source('EnquiryFormScreen.tsx'), ["t('enquiries.form.saving')"]],
+    [source('budget', 'PayerSend.tsx'), ["t('eventBudget.payers.sending')"]],
+    [app('phone.tsx'), ["t('verifyPhone.sending')"]],
+    [app('reset-password.tsx'), ["t('recovery.saving')", "t('session.retrying')"]],
+    [app('(sign-in)', 'forgot-password.tsx'), ["t('recovery.sending')"]],
+    [app('(sign-in)', 'sign-in.tsx'), ["t('signIn.submitting')"]],
+    [app('register.tsx'), ["t('register.submitting')"]],
+    [app('complete-profile.tsx'), ["t('completeProfile.saving')"]],
+    [app('lost-two-factor.tsx'), ["t('lostTwoFactor.asking')"]],
+    [app('join', '[token].tsx'), ["t('requestToJoin.asking')"]],
+    [app('unreachable.tsx'), ["t('session.retrying')"]],
+  ])('a button shows its words as busyLabel and reads them out', (screen, words) => {
+    expect(screen).toContain('useSendingWords(');
+    for (const said of words) {
+      expect(screen).toContain(`busyLabel={${said}}`);
+      expect(screen).not.toMatch(new RegExp(`label=\\{\\w[\\w.]* \\? ${escape(said)} :`, 'u'));
+    }
+  });
+
+  it('Create shows Creating… only while it sends, not once the event is made', () => {
+    const form = source('NewEvent.tsx');
+
+    expect(form).toContain(
+      "busyLabel={status === 'sending' ? t('eventForm.creating') : undefined}",
+    );
+    expect(form).toContain(
+      "useSendingWords(status === 'sending' ? t('eventForm.creating') : undefined);",
+    );
+  });
+
+  it.each([
+    ['EventEdits.tsx', "t('eventEdit.saving')"],
+    ['ThankYou.tsx', "t('eventEdit.saving')"],
+    ['ColoursScreen.tsx', "t('personalisation.saving')"],
+    ['EmailDomainsScreens.tsx', "t('emailDomains.record.verifying')"],
+    ['MakeDoorCode.tsx', "t('doorCodes.making')"],
+  ])('%s hands the header its words, which reads them out', (file, said) => {
+    expect(source(file)).toContain(`busyLabel: ${said},`);
+  });
+
+  it('the invitations without an organisation keep their names, with the words they show', () => {
+    const rows = source('NoOrgInvitations.tsx');
+
+    expect(rows).toContain('useSendingWords(pressed == null ? undefined : t(pressed.busyLabel));');
+    expect(rows.match(/busyLabel=\{t\(row\.(?:accept|decline)\.busyLabel\)\}/gu)).toHaveLength(2);
+  });
+});
+
+function escape(words: string): string {
+  return words.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}

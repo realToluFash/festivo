@@ -26,6 +26,7 @@ import {
   nameOrBack,
   pillBack,
 } from '../layout/focusedHeader.ts';
+import { sendingName } from '../kit/readOut.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
@@ -130,6 +131,7 @@ const PILL: Record<PillKind, { fill: string; ink: string; ring?: string }> = {
 /** B's buttons: a pill, filled for the one thing to do, outlined in red to open something that cannot be undone. */
 export function Pill({
   label,
+  busyLabel,
   kind = 'primary',
   onPress,
   glyph,
@@ -142,6 +144,8 @@ export function Pill({
   ref,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   kind?: PillKind;
   onPress?: () => void;
   glyph?: GlyphName;
@@ -155,12 +159,14 @@ export function Pill({
   ref?: Ref<ViewInstance> | undefined;
 }) {
   const look = PILL[busy ? 'off' : kind];
+  const sending = busy ? busyLabel : undefined;
+  const shown = sending ?? label;
   const off = busy || kind === 'off';
   const textSize = height >= tokens.sizeHitPhonePrimary ? 16 : TYPE.body;
   const ring = look.ring == null ? 0 : 1.5;
   const grown = useGrownLabel({
     on: grows,
-    label,
+    label: shown,
     size: textSize,
     glyph: busy || glyph == null ? 0 : PILL_GLYPH_SIZE / textSize,
     beside: busy ? TURNING_SIDE + tokens.spaceSm : glyph == null ? 0 : tokens.spaceSm,
@@ -190,7 +196,7 @@ export function Pill({
       ]}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}
       testID={testID}
     >
       {grown.measure}
@@ -206,7 +212,7 @@ export function Pill({
         accessible={false}
         style={[{ color: look.ink }, grows && styles.pillWords]}
       >
-        {label}
+        {shown}
       </Text>
     </Pressable>
   );

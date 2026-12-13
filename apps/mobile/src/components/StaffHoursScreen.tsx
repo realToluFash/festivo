@@ -38,7 +38,7 @@ import { Field, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
-import { readOut } from './ReadOut.tsx';
+import { readOut, useSendingWords } from './ReadOut.tsx';
 import { Sheet, SheetActions } from './Sheet.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { ShapeMark } from './StatusMark.tsx';
@@ -430,6 +430,7 @@ function CorrectForm({
 }) {
   const { t } = useTranslation();
   const [first] = useState(open.draft);
+  useSendingWords(saving ? t('staffHours.saving') : undefined);
   const [picking, setPicking] = useState<Picking | null>(null);
   const outField = useRef<TextInputInstance>(null);
   const { draft } = open;
@@ -476,7 +477,8 @@ function CorrectForm({
 
   const go = (
     <PrimaryButton
-      label={saving ? t('staffHours.saving') : t('staffHours.save')}
+      label={t('staffHours.save')}
+      busyLabel={t('staffHours.saving')}
       busy={saving}
       onPress={onSave}
       paired={!phone}
