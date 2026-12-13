@@ -50,6 +50,11 @@ class Merge(unittest.TestCase):
         self.assertIn("sc-9 stays In Progress and no tester is told", said)
         self.assertNotIn("moves the story to Ready For QA", said)
 
+    def test_the_designer_merging_a_demo_only_story_s_demo_is_told_to_hand_it_on(self):
+        drawn = dict(ticket(labels=("demo only",)), state="Needs Design")
+        said = self.render("ux", drawn, pr("ux/sc-9-sign-in"))
+        self.assertIn("once its demo is whole, move it to Ready For Dev", said)
+
     def test_a_conflicting_linguist_pr_is_told_of_no_lead_review(self):
         said = self.render("l10n", ticket(), pr("l10n/sc-9"), mergeable="CONFLICTING")
         self.assertIn("Merge origin/main into the branch and push", said)
@@ -192,6 +197,21 @@ class BlockingLoop(unittest.TestCase):
         with mock.patch.object(payloads.store, "stories", return_value=stories):
             payloads.loop(p, None, {"id": 5, "story_id": 3966})
         self.assertIn("The loop is broken already", "\n".join(p.lines))
+
+
+class DemoMerged(unittest.TestCase):
+    def render(self, role):
+        p = Lines(role)
+        story = {"id": 9, "state": "Needs Design", "labels": ["demo only"]}
+        with mock.patch.object(payloads.V, "header", return_value=["sc-9"]):
+            payloads.demo_merged(p, None, {"id": 5}, story, None)
+        return "\n".join(p.lines)
+
+    def test_the_designer_hands_the_story_to_ready_for_dev(self):
+        self.assertIn('sq ux move sc-9 "Ready For Dev"', self.render("ux"))
+
+    def test_the_product_manager_sends_it_to_qa(self):
+        self.assertIn('sq pm move sc-9 "Ready For QA"', self.render("pm"))
 
 
 class Plan(unittest.TestCase):

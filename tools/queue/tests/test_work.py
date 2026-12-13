@@ -1354,6 +1354,17 @@ class DemoOnlyStories(unittest.TestCase):
         items = self.pm_items([failed], [before, after])
         self.assertEqual([(i["roles"], i["pr"]) for i in items], [(["pm"], 41)])
 
+    def test_in_needs_design_the_designer_is_told_to_hand_it_on(self):
+        drawn = self.on("Needs Design", moved_at=self.FAILED)
+        before = self.demo(merged_at="2026-10-18T09:00:00Z")
+        self.assertEqual(self.pm_items([drawn], [before]), [])
+        after = self.demo(41, merged_at="2026-10-18T11:00:00Z")
+        self.assertEqual(self.pm_items([drawn], [after, self.demo(42, state="open")]), [])
+        items = self.pm_items([drawn], [before, after])
+        self.assertEqual([(i["roles"], i["pr"]) for i in items], [(["ux"], 41)])
+        self.assertTrue(items[0]["reason"].endswith("move it to Ready For Dev once the demo "
+                                                    "is whole"))
+
     def test_it_is_gone_from_ready_for_qa_on_and_once_archived(self):
         self.assertEqual(len(self.pm_items([self.on("In Review")], [self.demo()])), 1)
         for state in self.LATER:
