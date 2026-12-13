@@ -76,7 +76,7 @@ export function SheetsScrollView({ on }: { on: boolean }) {
     <ScrollView
       pointerEvents="none"
       scrollEnabled={false}
-      style={styles.sheetsScroll}
+      style={styles.offstage}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     />
@@ -399,7 +399,7 @@ export function StepScreen({
         <View
           collapsable={false}
           pointerEvents="none"
-          style={styles.chainStop}
+          style={styles.offstage}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         />
@@ -451,8 +451,7 @@ export function StepScreen({
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
-  chainStop: { position: 'absolute', width: 0, height: 0 },
-  sheetsScroll: { position: 'absolute', width: 0, height: 0 },
+  offstage: { position: 'absolute', width: 0, height: 0 },
   grow: { flex: 1 },
   edge: { alignItems: 'center' },
   column: { width: '100%', maxWidth: 480 },
