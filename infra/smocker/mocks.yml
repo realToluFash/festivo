@@ -498,7 +498,9 @@
                body = { data = { currency_code = b.currency_code, details = details }, meta = { request_id = "development" } } }
 
 # The invoice PDF: Paddle answers with a short-lived URL, which the API fetches for an email and which Download
-# hands to the browser or the app. The host is `smocker`, which only the API's container resolves (sc-118997).
+# hands to the browser. The host is `smocker.localhost`, which a browser on this machine resolves to itself and the
+# API's containers resolve to the host (`extra_hosts`), both on Smocker's published port. The loaders put the stack's
+# port in place of SMOCKER_MOCK_PORT (sc-118997).
 - request:
     method: GET
     path:
@@ -509,7 +511,7 @@
     headers:
       Content-Type: [application/json]
     body: >
-      {"data": {"url": "http://smocker:8080/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
+      {"data": {"url": "http://smocker.localhost:SMOCKER_MOCK_PORT/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
 
 - request:
     method: GET

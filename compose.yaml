@@ -85,6 +85,10 @@ services:
     # One tag for every service built from this Dockerfile. Left to compose, each gets a tag of
     # its own, and a build that misses the cache stores the same 1.8 GB again under each.
     image: &api-image ${COMPOSE_PROJECT_NAME:-soirely}-api
+    # The mocked invoice PDF is served at smocker.localhost on Smocker's published port, which a browser on this
+    # machine resolves to itself. The containers that fetch it reach the same address through the host.
+    extra_hosts: &smocker-host
+      - 'smocker.localhost:host-gateway'
     # Shared with the notification worker by anchor, so the two cannot drift.
     environment: &api-environment
       APP_ENV: ${APP_ENV:-dev}
@@ -233,6 +237,7 @@ services:
   notification-worker:
     build: *api-build
     image: *api-image
+    extra_hosts: *smocker-host
     environment: *api-environment
     volumes: *api-volumes
     command:
@@ -307,6 +312,7 @@ services:
   scheduler:
     build: *api-build
     image: *api-image
+    extra_hosts: *smocker-host
     environment: *api-environment
     volumes: *api-volumes
     profiles: [scheduler]
@@ -482,14 +488,17 @@ services:
     image: thiht/smocker:0.18.5
     # The mocks live in memory and `smocker-init` does not run again when Docker
     # restarts, so every start loads them here.
+    environment:
+      SMOCKER_MOCK_PORT: ${SMOCKER_MOCK_PORT:-8086}
     command:
       - sh
       - -c
       - |
+        sed "s/SMOCKER_MOCK_PORT/$$SMOCKER_MOCK_PORT/g" /mocks/mocks.yml > /tmp/mocks.yml
         (
           until wget -q --spider http://localhost:8081/version 2>/dev/null; do sleep 1; done
           wget -q -O /dev/null --header 'Content-Type: application/x-yaml' \
-            --post-file /mocks/mocks.yml 'http://localhost:8081/mocks?reset=true' \
+            --post-file /tmp/mocks.yml 'http://localhost:8081/mocks?reset=true' \
             && echo 'Mocks loaded'
         ) &
         exec /opt/smocker
@@ -516,11 +525,14 @@ services:
         condition: service_healthy
     volumes:
       - ./infra/smocker:/mocks:ro
+    environment:
+      SMOCKER_MOCK_PORT: ${SMOCKER_MOCK_PORT:-8086}
     entrypoint:
       - sh
       - -c
-      - 'curl -fsS -XPOST --header "Content-Type: application/x-yaml"
-        --data-binary "@/mocks/mocks.yml"
+      - 'sed "s/SMOCKER_MOCK_PORT/$$SMOCKER_MOCK_PORT/g" /mocks/mocks.yml > /tmp/mocks.yml
+        && curl -fsS -XPOST --header "Content-Type: application/x-yaml"
+        --data-binary "@/tmp/mocks.yml"
         "http://smocker:8081/mocks?reset=true" && echo "Mocks loaded"'
     restart: 'no'
 
