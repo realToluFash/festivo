@@ -6241,7 +6241,6 @@ export function paddleEvent(
   const ends = new Date(now);
   if (interval === 'year') ends.setUTCFullYear(ends.getUTCFullYear() + 1);
   else ends.setUTCMonth(ends.getUTCMonth() + 1);
-  const at = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const customData = { organisation_id: organisationId, plan };
   const canceled = event === 'subscription.canceled';
   const data = event.startsWith('subscription.')
@@ -6252,9 +6251,11 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         billing_cycle: { interval, frequency: 1 },
-        current_billing_period: canceled ? null : { starts_at: at(now), ends_at: at(ends) },
+        current_billing_period: canceled
+          ? null
+          : { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         scheduled_change: null,
-        canceled_at: canceled ? at(now) : null,
+        canceled_at: canceled ? paddleTime(now) : null,
       }
     : {
         id: `txn_qa_${randomBytes(8).toString('hex')}`,
@@ -6265,9 +6266,9 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         invoice_number: `QA-${now.getTime()}`,
-        billed_at: at(now),
-        updated_at: at(now),
-        billing_period: { starts_at: at(now), ends_at: at(ends) },
+        billed_at: paddleTime(now),
+        updated_at: paddleTime(now),
+        billing_period: { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         items: [
           {
             price: {
@@ -6294,7 +6295,18 @@ export function paddleEvent(
           },
         ],
       };
-  return { event_id: eventId, event_type: event, occurred_at: at(now), data };
+  return paddleEnvelope(event, data, now, eventId);
+}
+
+const paddleTime = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function paddleEnvelope(
+  eventType,
+  data,
+  now,
+  eventId = `evt_qa_${randomBytes(12).toString('hex')}`,
+) {
+  return { event_id: eventId, event_type: eventType, occurred_at: paddleTime(now), data };
 }
 
 function organisationIdOf(root, asked) {
@@ -6415,20 +6427,23 @@ export function paddleStubScript(origin) {
 }
 
 export function packTransactionEvent(transactionId, organisationId, credits, now = new Date()) {
-  const at = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
-  return {
-    event_id: `evt_qa_${randomBytes(12).toString('hex')}`,
-    event_type: 'transaction.completed',
-    occurred_at: at,
-    data: {
+  return paddleEnvelope(
+    'transaction.completed',
+    {
       id: transactionId,
       status: 'completed',
       custom_data: { organisation_id: organisationId, credits },
     },
-  };
+    now,
+  );
 }
 
 async function paddleStub() {
+  if (!CONFIG.simulated) {
+    throw new Error(
+      'paddle-stub is not for the lan stack: the web is served over https and the stub is http on this machine, which a phone or another laptop cannot reach. Use a numbered QA stack.',
+    );
+  }
   const root = qaWorktree();
   const port = paddleStubPort(CONFIG.ports);
   const origin = `http://127.0.0.1:${port}`;
