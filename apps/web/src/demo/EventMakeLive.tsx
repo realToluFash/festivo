@@ -156,6 +156,7 @@ export function MakeLiveAsk({
                   {cost.waits}
                 </p>
               )}
+              {cost.reminders != null && <p className="ml-credits">{cost.reminders}</p>}
             </div>
           )
         ))}

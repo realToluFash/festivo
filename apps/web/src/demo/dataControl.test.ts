@@ -294,3 +294,46 @@ describe('Control › Assistant, the country not served (sc-159250)', () => {
     ]);
   });
 });
+
+describe('the hub, never on Enterprise at 365 days (sc-150569)', () => {
+  const tags = (state: string) => {
+    const rows = hubRows(view(state), VIEWERS.folake, LOCALE);
+
+    return [...rows.control, ...rows.data].map((row) => [row.page, row.tag]);
+  };
+
+  it('locks only Email domains and Audit log', () => {
+    for (const state of ['fixed', 'fixed_run'])
+      expect(tags(state)).toEqual([
+        ['emailDomains', 'locked'],
+        ['auditLog', 'locked'],
+        ['export', null],
+        ['deleteGuestData', null],
+        ['guestRequest', null],
+      ]);
+  });
+
+  it('reads the row as Enterprise’s does when on, at 365 days, and opens the page in step', () => {
+    expect(hubRows(view('fixed_run'), VIEWERS.folake, LOCALE).data[1]).toMatchObject({
+      line: 'After 365 days · next run Saturday, Oct 24 at 14:20 BST, 2 events',
+      state: 'rt_fixed',
+    });
+    expect(hubRows(view('fixed'), VIEWERS.julien, LOCALE).data[1]).toMatchObject({
+      line: 'After 365 days · next run Saturday, Oct 24 at 15:20 CEST, no events',
+      state: 'rt_fixed_empty',
+    });
+  });
+
+  it('shows the next run’s card when it has events, and else what Enterprise adds', () => {
+    expect(hubCard(view('fixed_run'), VIEWERS.julien, LOCALE)).toEqual({
+      says: 'Next run · Saturday, Oct 24 at 15:20 CEST',
+      line: '2 events are in the next run.',
+      step: 'checkRun',
+    });
+    expect(hubCard(view('fixed'), VIEWERS.folake, LOCALE)).toEqual({
+      says: 'Email domains and the audit log come with Enterprise',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
+      step: 'contact',
+    });
+  });
+});

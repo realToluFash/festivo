@@ -40,17 +40,19 @@ describe('a household in the details', () => {
   it('shows everyone Not coming for a household that is Not coming: 0 of 4', () => {
     const g = asHouseholdReply(CHIEF, 'notcoming');
     expect(householdRows(g).every((row) => row.kind === 'notcoming')).toBe(true);
+    expect(g.notComingByGuest).toBeUndefined();
     expect(householdCount(g)).toEqual({ coming: 0, people: 4 });
   });
 
   it('shows the named guest Not sure yet and the companions Held while the household is Not sure yet', () => {
     const g = asHouseholdReply(CHIEF, 'maybe');
-    expect(g.ownReply).toBeNull();
+    expect(g.notComingByGuest).toBeUndefined();
     expect(householdRows(g).map((row) => row.kind)).toEqual(['maybe', 'held', 'held', 'held']);
   });
 
-  it('reads the named guest as Coming in a Coming household with no own reply stored', () => {
-    expect(ownState({ ...CHIEF, ownReply: null })).toBe('coming');
+  it('reads the named guest as Coming in a Coming household with no mark stored', () => {
+    const { notComingByGuest: _, ...unmarked } = CHIEF;
+    expect(ownState(unmarked)).toBe('coming');
   });
 });
 
@@ -88,7 +90,7 @@ describe('Record a reply on a household', () => {
 
   it('records the Chief case: the named guest Not coming in a Coming household', () => {
     const g = recordedHousehold(CHIEF, 'coming', 'In person', [false, true, true, true], TODAY);
-    expect(g.ownReply).toBe('notcoming');
+    expect(g.notComingByGuest).toBe(true);
     expect(householdCount(g)).toEqual({ coming: 3, people: 4 });
   });
 

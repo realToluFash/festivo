@@ -135,4 +135,14 @@ describe('the assistant drafts a budget (sc-108)', () => {
     expect(within(panel()).getByText('No change')).toBeDefined();
     expect(within(panel()).getByText('Nothing in this budget is counted per day.')).toBeDefined();
   });
+
+  it('says it looked at the budget for a change it cannot cost, as the app does', async () => {
+    open('cost_unmatched');
+    await screen.findByRole('heading', { name: 'Budget', level: 1 });
+
+    const looked = within(panel()).getByText(
+      (_, node) => node?.classList.contains('ap-looked') ?? false,
+    );
+    expect(looked.textContent).toBe('Looked at: the budget');
+  });
 });

@@ -56,13 +56,13 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
   it('offers only what the plan caps or has Off', () => {
     const free = liftable('free');
     expect(free.limits.map(targetId)).toContain('limit:liveEvents');
+    expect(free.limits.map(targetId)).not.toContain('limit:credits');
     expect(free.features.map(targetId)).toContain('feature:audit_log');
     const enterprise = liftable('enterprise');
     expect(enterprise.limits.map(targetId)).toEqual([
       'limit:emails',
       'limit:assistant',
       'limit:storageGb',
-      'limit:credits',
     ]);
     expect(enterprise.features).toEqual([]);
     for (const plan of ['free', 'enterprise'] as const) {
@@ -78,6 +78,12 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     expect(overrideOf(seats, 'enterprise', 'o5')).toBeNull();
     const branding = { ...ADD_FORM, target: 'feature:branding', amount: '' };
     expect(checkOverride(branding, 'enterprise', TODAY, []).target).toBe(R.target);
+  });
+
+  it('refuses an override of Credits each month and saves nothing', () => {
+    const credits = { ...ADD_FORM, target: 'limit:credits', amount: '500' };
+    expect(checkOverride(credits, 'free', TODAY, []).target).toBe(R.target);
+    expect(overrideOf(credits, 'free', 'o5')).toBeNull();
   });
 
   it('turns a feature On with nothing to choose', () => {

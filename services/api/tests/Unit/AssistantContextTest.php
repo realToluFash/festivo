@@ -33,12 +33,12 @@ final class AssistantContextTest extends TestCase
 {
     /** A prompt file changed is a change to every organisation's cached prefix: pin the new hash in the same commit once it is meant (sc-3986). */
     private const array PINNED = [
-        'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
-        'overview' => 'b321533654af1fcc47ce3e8cbe7e4da4b92bd529d71806bb8e149b6147aeb158',
-        'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
-        'messages' => 'caf50a3cf123aa9c9bb6acc46778bb4c75d4037221c6941427e68ca73aafb63c',
-        'schedule' => 'f1353e44f214fd7fe7362845776374e9fff930a08f10032bb11b52f02d101610',
-        'budget' => '28eebafd27148b9b4855dd14a4b54abd3cae42922fb78969f890a7383f70a444',
+        'organiser' => '534b33d16cf70be6e2c7dc5cc636bd7f50cd37ba357bb5a22727f6586427e1ed',
+        'overview' => '2e71f01582aede791a9a4e869d7e5a45829f1173e1deb13d3501078707d4382f',
+        'seating' => 'f1eb43878bb093c45ea3e70462be334b51f9b64cd7e4490d720f9aba10f85e30',
+        'messages' => 'ebe6f22f0d9cea47a15b1d57c56b879942a832785f9cb4a16b36dd1885fce398',
+        'schedule' => '478353bea25885b5b0848e137be12e50235a459ff613066fe83a7a475173df80',
+        'budget' => '6905ea84460fe73341bae49e28bb5e81c85dc598ec04dda69995147650d3966c',
         'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
     ];
 

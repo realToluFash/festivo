@@ -34,7 +34,7 @@ const FREE: Record<string, unknown> = {
   },
   rail: { source: 'manual', customerRef: null, subscriptionRef: null, paddleUrl: null },
   invoices: { timeZone: 'UTC', invoices: [] },
-  credits: { balance: 0, timeZone: 'UTC', lines: [] },
+  credits: { balance: 0, timeZone: 'UTC', approvalAbove: 10_000, lines: [], awaiting: [] },
   held: { held: [] },
 };
 
@@ -73,17 +73,28 @@ const NOT_FOUND = {
   status: 404,
 };
 
-/** Answers each card from `cards`; a card named in `failing` fails until `failing` drops it. */
+type Answer = (body: unknown) => Response;
+
+const NO_OVERRIDES = {
+  offered: { limits: [], features: [] },
+  window: { first: '2026-12-12', last: '2027-01-10', days: 30 },
+  active: [],
+  ended: [],
+};
+
+/** Answers each card from `cards`, and a change with its function; a card named in `failing` fails until `failing` drops it. */
 function answering(cards: Record<string, unknown>, failing = new Set<string>()) {
   const asked: string[] = [];
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname;
     asked.push(path);
     const prefix = `/api/support/organisations/${ORG}/billing`;
     if (!path.startsWith(prefix)) throw new TypeError('Failed to fetch');
     const card = path.slice(prefix.length).replace(/^\//u, '') || 'organisation';
     if (failing.has(card)) return json({ status: 500 }, 500);
-    const body = cards[card];
+    const body = cards[card] ?? (card === 'overrides' ? NO_OVERRIDES : undefined);
+    if (typeof body === 'function')
+      return (body as Answer)(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'));
 
     return body === undefined ? json(NOT_FOUND, 404) : json(body);
   });
@@ -244,5 +255,225 @@ describe('Billing in the support console (sc-3952)', () => {
     const router = open();
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
+  });
+});
+
+describe('Credits in the support console (sc-147455)', () => {
+  const CREDITS = ENTERPRISE.credits as Record<string, unknown>;
+  const ADA = (CREDITS.awaiting as { id: string }[])[0]!.id;
+
+  async function credits(cards: Record<string, unknown>) {
+    signedIn();
+    const asked = answering({ ...ENTERPRISE, ...cards });
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
+    await within(card('Credits')).findByText('96 credits');
+
+    return asked;
+  }
+
+  it('grants credits under the amount at once, says so, and reads the card again', async () => {
+    const sent: unknown[] = [];
+    const asked = await credits({
+      'credits/grants': (body: unknown) => {
+        sent.push(body);
+
+        return json({ id: 'c1', status: 'applied', credits: 500, balance: 596 });
+      },
+    });
+
+    fireEvent.click(within(card('Credits')).getByRole('button', { name: 'Grant credits…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Grant credits' });
+    expect(
+      within(dialog).getByText(
+        'A whole number from 1. Above 10,000 waits for a second agent’s approval.',
+      ),
+    ).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {
+      target: { value: '500' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Goodwill for the 3 Dec delivery delay, ticket 4244' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant' }));
+
+    expect(
+      await within(card('Credits')).findByText('500 credits added. The balance is 596 credits.'),
+    ).toBeTruthy();
+    expect(sent).toEqual([
+      { credits: '500', reason: 'Goodwill for the 3 Dec delivery delay, ticket 4244' },
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() =>
+      expect(asked.filter((path) => path.endsWith('/billing/credits'))).toHaveLength(2),
+    );
+  });
+
+  it('refuses an amount that is not a whole number and a blank reason before sending', async () => {
+    const sent: unknown[] = [];
+    await credits({
+      'credits/grants': (body: unknown) => {
+        sent.push(body);
+
+        return json({});
+      },
+    });
+
+    fireEvent.click(within(card('Credits')).getByRole('button', { name: 'Grant credits…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Grant credits' });
+    fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {
+      target: { value: '2.5' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant' }));
+
+    expect(within(dialog).getByText('Enter a whole number from 1.')).toBeTruthy();
+    expect(within(dialog).getByText('Enter the reason.')).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  it('credits back a WhatsApp line with its facts, and refuses more than is left on it', async () => {
+    await credits({});
+    const credit = card('Credits');
+    expect(within(credit).getAllByText(/^For WhatsApp · 312 messages, /u)).toHaveLength(2);
+
+    fireEvent.click(
+      within(credit).getByRole('button', {
+        name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
+    expect(within(dialog).getByText('524 credits')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {
+      target: { value: '600' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Failed with 131026' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Credit back' }));
+
+    expect(
+      within(dialog).getByText('Enter 524 or less: that is what is left on this line.'),
+    ).toBeTruthy();
+  });
+
+  it('lists another agent’s request outside the balance, and keeps it waiting when Approve finds too little left', async () => {
+    await credits({
+      [`credits/corrections/${ADA}/approve`]: () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            title: 'Only 524 credits are left on this line.',
+            status: 409,
+            left: 524,
+          },
+          409,
+        ),
+    });
+    const credit = card('Credits');
+    expect(
+      within(credit).getByText('15,000 credits awaiting approval are not in the balance.'),
+    ).toBeTruthy();
+    expect(
+      within(credit).getByRole('heading', { level: 3, name: 'Awaiting approval' }),
+    ).toBeTruthy();
+    expect(within(credit).queryByRole('button', { name: /^Withdraw/u })).toBeNull();
+
+    fireEvent.click(
+      within(credit).getByRole('button', { name: 'Approve: Credit back · 15,000 credits…' }),
+    );
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve 15,000 credits?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+    expect(await within(ask).findByText('Only 524 credits are left on this line.')).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Approve 15,000 credits?' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Keep it waiting'));
+    expect(within(credit).queryByRole('status')).toBeNull();
+  });
+
+  it('holds Grant on Granting… while it sends, and keeps what was typed when it does not go through', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await credits({
+      'credits/grants': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+
+    fireEvent.click(within(card('Credits')).getByRole('button', { name: 'Grant credits…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Grant credits' });
+    fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {
+      target: { value: '500' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Goodwill' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant' }));
+
+    const busy = await within(dialog).findByRole('button', { name: 'Granting…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Grant credits' })).toBeTruthy();
+
+    answer(json({ status: 500 }, 500));
+    expect(
+      await within(dialog).findByText(
+        'That did not go through. Nothing changed. Try again in a moment.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Grant' })).toBeTruthy();
+    expect((within(dialog).getByLabelText('Amount, in credits') as HTMLInputElement).value).toBe(
+      '500',
+    );
+  });
+
+  it('holds Approve on Approving… while it sends, and keeps the request waiting when it does not go through', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await credits({
+      [`credits/corrections/${ADA}/approve`]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const credit = card('Credits');
+
+    fireEvent.click(
+      within(credit).getByRole('button', { name: 'Approve: Credit back · 15,000 credits…' }),
+    );
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve 15,000 credits?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+    const busy = await within(ask).findByRole('button', { name: 'Approving…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+
+    answer(json({ status: 503 }, 503));
+    expect(
+      await within(ask).findByText(
+        'That did not go through. Nothing changed. Try again in a moment.',
+      ),
+    ).toBeTruthy();
+    expect(within(ask).getByRole('button', { name: 'Approve it' })).toBeTruthy();
+    expect(
+      within(credit).getByRole('heading', { level: 3, name: 'Awaiting approval' }),
+    ).toBeTruthy();
+  });
+
+  it('offers only Withdraw on the agent’s own request', async () => {
+    await credits({
+      credits: {
+        ...CREDITS,
+        awaiting: [{ ...(CREDITS.awaiting as object[])[0], mine: true }],
+      },
+    });
+    const credit = card('Credits');
+
+    expect(
+      within(credit).getByRole('button', { name: 'Withdraw: Credit back · 15,000 credits…' }),
+    ).toBeTruthy();
+    expect(within(credit).queryByRole('button', { name: /^Approve/u })).toBeNull();
+    expect(
+      within(credit).getByText(
+        'Yours: another agent with the billing permission approves or declines it.',
+      ),
+    ).toBeTruthy();
   });
 });

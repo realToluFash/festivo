@@ -8,6 +8,10 @@ import {
   ApiError,
   MESSAGE_TOOL,
   AssistantCutOff,
+  type CostCard,
+  BUDGET_CONTEXT,
+  COST_TOOL,
+  costCardOf,
 } from '@soirely/api-client';
 import {
   type AnswerBlock,
@@ -25,6 +29,8 @@ import {
   messagesOf,
   noticeAfterTyping,
   offersTryAgain,
+  OVERVIEW_CONTEXT,
+  overviewResources,
   refusalOf,
   retryable,
   showsWorking,
@@ -132,14 +138,10 @@ import {
 import { type BudgetCardActs, BudgetCardView, BudgetChips, CostCardView } from './BudgetAssist.tsx';
 import {
   type BudgetCard,
-  type CostCard,
   type DraftLine,
-  BUDGET_CONTEXT,
   BUDGET_TOOL,
-  COST_TOOL,
   budgetCardOf,
   budgetResources,
-  costCardOf,
   draftOfferOf,
   everyDiscarded,
   pendingOf,
@@ -158,7 +160,6 @@ const OFF_CHECK_MS = 45_000;
 
 /** Every area but Seating, Schedule, Messages and Budget is Explains only until its flow lands (sc-3996); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';
-const OVERVIEW_CONTEXT = 'overview';
 
 /** Overview's two questions, shown while the conversation is empty (sc-3992). */
 const OVERVIEW_CHIPS = ['assistant.summarise', 'assistant.whatsLate'] as const;
@@ -172,20 +173,12 @@ function linkPath(eventId: string, area: LinkArea): string {
     : eventAreaPath(eventId, area);
 }
 
-/** Overview reads its event in numbers, each resource only for whoever may read it (sc-3992); every other area the event and its guests. */
+/** Overview reads its event in numbers (sc-3992); every other area the event and its guests. */
 function resourcesOf(event: OrganisationEvent, eventId: string, area: NavArea): string[] {
+  if (area === 'overview') return overviewResources(eventId, event.permissions);
   const at = `soirely://events/${eventId}`;
 
-  if (area !== 'overview') return [at, ...(canOn(event, 'guests.read') ? [`${at}/guests`] : [])];
-
-  return [
-    at,
-    ...(canOn(event, 'guests.read') ? [`${at}/guests/counts`] : []),
-    ...(canOn(event, 'seating.read') ? [`${at}/seating-numbers`] : []),
-    `${at}/timeline`,
-    ...(canOn(event, 'messages.read') ? [`${at}/messages/counts`] : []),
-    ...(canOn(event, 'budget.read') ? [`${at}/budget/totals`] : []),
-  ];
+  return [at, ...(canOn(event, 'guests.read') ? [`${at}/guests`] : [])];
 }
 
 /** Messages' context drafts a message (sc-3994); Overview asks it only through its drafting chips. */

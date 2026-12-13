@@ -1,4 +1,4 @@
-/* sc-147454: Overrides on sc-3952's Billing page, its Add override dialog and End now. At 40rem and under each row stacks. */
+/* sc-147454: Overrides on Billing in the support console, its Add override dialog and End now. At 40rem and under each row stacks. */
 
 .so-row {
   grid-template-columns: minmax(0, 1fr) auto;

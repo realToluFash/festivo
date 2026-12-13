@@ -5,12 +5,12 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StatusLine } from '../../components/EnquiryParts.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Back, Card, Pill } from '../../components/SettingsParts.tsx';
-import { StatusMark } from '../../components/StatusMark.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { useShell } from '../../components/settingsShell.ts';
@@ -221,9 +221,9 @@ function Page({
             >
               {enquiry.client}
             </Text>
-            <StatusMark
-              tone={shown === 'won' ? 'done' : shown === 'lost' ? 'skipped' : 'progress'}
-              word={shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
+            <StatusLine
+              status={shown}
+              words={shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
             />
           </View>
           {landscape && creates && (

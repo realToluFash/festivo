@@ -125,6 +125,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       balance: 250,
       whatsApp: 0,
       whatsAppCredits: 0,
+      reminders: 292,
     });
     expect(lw.many('offerTitle', offer.count)).toBe('Send invitations to 11 guests now?');
     expect(lw.many('queued', offer.reached)).toBe('Invitations queued. Sending to 10 guests now.');
@@ -132,6 +133,8 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       credits: 'Texts use 146 credits. Credits after sending: 104.',
       either: null,
       waits: null,
+      reminders:
+        'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
     });
   });
 
@@ -141,7 +144,10 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
 
     if (wedding == null) throw new Error('no wedding');
 
-    expect(smsAboutOf(draft)).toMatchObject({ date: 'January 9, 2027', replyBy: null });
+    expect(smsAboutOf(draft)).toMatchObject({
+      date: 'January 9, 2027',
+      replyBy: 'December 18, 2026',
+    });
     expect(smsAboutOf(wedding)).toMatchObject({
       date: 'November 5, 2026',
       replyBy: 'November 4, 2026',
@@ -163,11 +169,15 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       credits: 'Texts use 22 credits.',
       either: 'Email goes either way.',
       waits: '1 SMS message will wait for credits.',
+      reminders:
+        'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
     });
     expect(costOf(offered('makeLiveOfferWaits'))).toEqual({
       credits: null,
       either: 'Email goes either way.',
       waits: '3 SMS messages will wait for credits.',
+      reminders:
+        'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
     });
     expect(
       costOf({
@@ -178,11 +188,13 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
         balance: 0,
         whatsApp: 0,
         whatsAppCredits: 0,
+        reminders: 12,
       }),
     ).toEqual({
       credits: null,
       either: null,
       waits: null,
+      reminders: null,
     });
   });
 
@@ -197,8 +209,9 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       balance: 250,
       whatsApp: 0,
       whatsAppCredits: 0,
+      reminders: 0,
     });
-    expect(costOf(email)).toEqual({ credits: null, either: null, waits: null });
+    expect(costOf(email)).toEqual({ credits: null, either: null, waits: null, reminders: null });
     expect(phaseOf('makeLiveOfferEmail')).toEqual({ at: 'offer', failed: false });
   });
 
@@ -266,6 +279,45 @@ describe('Make live sends WhatsApp in place of the text (sc-45251)', () => {
       credits: null,
       either: 'Email goes either way.',
       waits: '2 WhatsApp messages will wait for credits. 1 SMS message will wait for credits.',
+      reminders:
+        'Reminders to answer then go the same way, using up to about 22 credits if nobody answers.',
     });
+  });
+});
+
+describe('The offer says what Reminders to answer will then take (sc-5937)', () => {
+  it('counts both reminders before the reply-by for each texted guest, by text at its parts: 2 × (124 + 18 + 4)', () => {
+    expect(offered('makeLiveOffer').reminders).toBe(292);
+  });
+
+  it('counts WhatsApp reminders at each country’s rate and the US guest by text: 2 × (2 + 5) + 2 × 4', () => {
+    expect(offered('makeLiveOfferWhatsApp').reminders).toBe(22);
+    expect(offered('makeLiveOfferWhatsAppOnly').reminders).toBe(16);
+    expect(costOf(offered('makeLiveOfferWhatsAppOnly')).reminders).toBe(
+      'Reminders to answer then go the same way, using up to about 16 credits if nobody answers.',
+    );
+  });
+
+  it('shows the line with the credit lines, whether they price the send or say what waits', () => {
+    for (const state of [
+      'makeLiveOffer',
+      'makeLiveOfferWaits',
+      'makeLiveOfferPart',
+      'makeLiveOfferWhatsApp',
+      'makeLiveOfferWhatsAppOnly',
+    ] as const)
+      expect(costOf(offered(state)).reminders, state).not.toBeNull();
+  });
+
+  it('leaves it out with Reminders to answer off, at 0, and when nobody is texted', () => {
+    expect(costOf(offered('makeLiveOffer'), false).reminders).toBeNull();
+    expect(costOf({ ...offered('makeLiveOffer'), reminders: 0 }).reminders).toBeNull();
+    expect(costOf(offered('makeLiveOfferEmail')).reminders).toBeNull();
+  });
+
+  it('says 1 credit in the singular', () => {
+    expect(costOf({ ...offered('makeLiveOffer'), reminders: 1 }).reminders).toBe(
+      'Reminders to answer then go the same way, using up to about 1 credit if nobody answers.',
+    );
   });
 });
