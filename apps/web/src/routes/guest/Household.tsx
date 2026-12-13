@@ -254,6 +254,7 @@ export function HouseholdCheck({
   onBack,
   onSend,
   onReload,
+  reloadFailed,
 }: {
   party: Party;
   fullName: string;
@@ -261,6 +262,7 @@ export function HouseholdCheck({
   busy: boolean;
   failed: boolean;
   changed: boolean;
+  reloadFailed: boolean;
   onBack: () => void;
   onSend: () => void;
   onReload: () => void;
@@ -295,7 +297,7 @@ export function HouseholdCheck({
         </div>
       </div>
       {changed ? (
-        <HouseholdChanged hosts={hosts} onReload={onReload} />
+        <HouseholdChanged hosts={hosts} failed={reloadFailed} onReload={onReload} />
       ) : (
         <>
           {failed && <Notice kind="broken">{t('guest.notSent')}</Notice>}
@@ -309,13 +311,24 @@ export function HouseholdCheck({
   );
 }
 
-/** The 422 on Check and send: the hosts changed the invitation, so the answer can only be reloaded. */
-export function HouseholdChanged({ hosts, onReload }: { hosts: string; onReload: () => void }) {
+/** The 422 on Check and send: the hosts changed the invitation, so the answer can only be reloaded; a reload that failed says so above the button, which stays pressable. */
+export function HouseholdChanged({
+  hosts,
+  failed,
+  onReload,
+}: {
+  hosts: string;
+  failed: boolean;
+  onReload: () => void;
+}) {
   const { t } = useTranslation();
 
   return (
     <>
-      <Notice kind="broken">{t('guestHousehold.changed', { hosts })}</Notice>
+      <Notice kind="broken" alert={!failed}>
+        {t('guestHousehold.changed', { hosts })}
+      </Notice>
+      {failed && <Notice kind="broken">{t('guestHousehold.reloadFailed')}</Notice>}
       <Filled busy={false} focus="reload" onClick={onReload}>
         {t('guestHousehold.reload')}
       </Filled>

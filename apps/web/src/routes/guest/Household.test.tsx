@@ -292,6 +292,43 @@ describe("a household's Who's coming? (sc-5223)", () => {
     expect(await screen.findByRole('button', { name: 'Yes, I’ll be there' })).toBeDefined();
   });
 
+  it('says a failed Reload the invitation didn’t load, and a press that works reopens the invitation without it', async () => {
+    const plain = { ...PAGE, guest: { ...PAGE.guest, household: false } };
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: PAGE },
+        { status: 500, body: {} },
+        { status: 200, body: plain },
+      ],
+      '/api/guest-links/reply': [{ status: 422, body: NOT_A_HOUSEHOLD }],
+    });
+    open();
+
+    await screen.findByRole('heading', { name: 'Who’s coming?' });
+    fireEvent.click(toggle(ADAEZE));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload the invitation' }));
+
+    await screen.findByText('The invitation didn’t load. Check your connection and try again.');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The invitation didn’t load. Check your connection and try again.',
+    );
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((one) =>
+          /changed this invitation while you were answering/.test(one.textContent ?? ''),
+        ),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload the invitation' }));
+
+    expect(await screen.findByRole('button', { name: 'Yes, I’ll be there' })).toBeDefined();
+    expect(screen.queryByText(/didn’t load/)).toBeNull();
+  });
+
   it('says the same on Check and send with nobody coming when a place is no longer theirs', async () => {
     const gone = {
       type: 'https://soirely.com/errors/validation_failed',

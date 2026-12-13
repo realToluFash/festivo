@@ -162,6 +162,8 @@ type View =
       unsaved?: boolean;
       /** sc-5223: a household's answer refused (422) because the hosts changed the invitation meanwhile. */
       changed?: boolean;
+      /** sc-5223: Reload the invitation, after that 422, didn't load. */
+      reloadFailed?: boolean;
       from: StepFrom;
     }
   | { kind: 'recorded'; same: boolean; downAs?: true }
@@ -687,6 +689,7 @@ export function Card({
       },
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) setGone(true);
+        else if (view.kind === 'check') setView({ ...view, reloadFailed: true });
       },
     );
   }
@@ -2072,6 +2075,7 @@ function Shown({
             busy={view.busy}
             failed={view.failed}
             changed={view.changed === true}
+            reloadFailed={view.reloadFailed === true}
             onBack={onBack}
             onSend={onSendNobody}
             onReload={onReload}
@@ -2093,7 +2097,11 @@ function Shown({
             household={household ? <HouseholdLines party={party} fullName={fullName} /> : undefined}
             changed={
               view.changed === true ? (
-                <HouseholdChanged hosts={hosts} onReload={onReload} />
+                <HouseholdChanged
+                  hosts={hosts}
+                  failed={view.reloadFailed === true}
+                  onReload={onReload}
+                />
               ) : undefined
             }
             onBack={onCheckBack}
