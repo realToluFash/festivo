@@ -16,7 +16,9 @@ describe('Assistant counts in the title row’s fit on an iPad on its side (sc-3
   });
 
   it('adds Assistant to the bell’s end in Messages’ sum', () => {
-    expect(messages).toMatch(/bell: tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth,/u);
+    expect(messages).toMatch(
+      /bell: bellInRow \? tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth : assistantWidth,/u,
+    );
     expect(messages).toMatch(/onLayout=\{widthOf\(setAssistantWidth\)\}>\{pane\.assistant\}/u);
   });
 
@@ -26,13 +28,14 @@ describe('Assistant counts in the title row’s fit on an iPad on its side (sc-3
     );
     expect(guests).toMatch(/\{extra != null && \([\s\S]*?\{plus && \(/u);
     expect(messages).toMatch(
-      /\{titleSlot\}\s*\{head\}\s*<\/View>\s*<View[^>]*testID="messages\.actionsRow">\s*\{newAction\}\s*\{assistant\}/u,
+      /\{titleSlot\}\s*\{bellInRow && head\}\s*<\/View>\s*<View[^>]*testID="messages\.actionsRow">\s*\{newAction\}\s*\{assistant\}/u,
     );
   });
 
-  it('keeps Assistant beside the bell while Now working in shows', () => {
-    expect(messages).toMatch(
-      /\{said\}\s*\{titleRow\}\s*<\/View>\s*\{pane == null \? \(\s*head\s*\) : \(\s*<View style=\{styles\.ends\} testID="messages\.ends">\s*\{pane\.assistant\}\s*\{head\}/u,
-    );
+  it('fits Messages beside Assistant while Now working in shows, the bell alone beside the notice', () => {
+    expect(messages).toMatch(/const besideAssistant = pane != null && head != null;/u);
+    expect(messages).toMatch(/const bellInRow = said == null;/u);
+    expect(messages).toMatch(/\{said\}\s*\{titleRow\}\s*<\/View>\s*\{head\}\s*<\/View>/u);
+    expect(messages).not.toMatch(/testID="messages\.ends"/u);
   });
 });

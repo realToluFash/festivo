@@ -473,13 +473,14 @@ export function MessagesList({
     gap: tokens.spaceMd,
     labelled: wide,
   });
-  // With the assistant on, an iPad on its side: Assistant counts in the row's fit, and where Messages, the round +, Assistant and the bell cannot share a line, the + and Assistant go under the title, the bell staying at its end (sc-3983, Decided 13 Dec; sc-68417's rule).
+  // With the assistant on, an iPad on its side: Assistant counts in the row's fit, and where Messages, the round +, Assistant and the bell cannot share a line, the + and Assistant go under the title, the bell staying at its end (sc-3983, Decided 13 Dec; sc-68417's rule). While Now working in shows, the bell stands alone beside the notice and the row fits without it.
   const pane = usePaneAssistant();
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState(0);
   const [titleWidth, setTitleWidth] = useState(0);
   const [assistantWidth, setAssistantWidth] = useState(0);
-  const besideAssistant = pane != null && said == null && head != null;
+  const besideAssistant = pane != null && head != null;
+  const bellInRow = said == null;
   const actionsBelow =
     besideAssistant &&
     actionsUnder({
@@ -487,7 +488,7 @@ export function MessagesList({
       title: titleWidth,
       extra: 0,
       plus: writes ? tokens.sizeHit : 0,
-      bell: tokens.sizeHit + tokens.spaceSm + assistantWidth,
+      bell: bellInRow ? tokens.sizeHit + tokens.spaceSm + assistantWidth : assistantWidth,
       gap: tokens.spaceMd,
     });
   const labelWide = label.wide && !actionsBelow;
@@ -590,7 +591,7 @@ export function MessagesList({
         <>
           <View style={styles.titleRow}>
             {titleSlot}
-            {head}
+            {bellInRow && head}
           </View>
           <View style={styles.actionsRow} testID="messages.actionsRow">
             {newAction}
@@ -603,7 +604,7 @@ export function MessagesList({
           {newAction}
           <View style={styles.ends}>
             {assistant}
-            {head}
+            {bellInRow && head}
           </View>
         </>
       )}
@@ -617,14 +618,7 @@ export function MessagesList({
             {said}
             {titleRow}
           </View>
-          {pane == null ? (
-            head
-          ) : (
-            <View style={styles.ends} testID="messages.ends">
-              {pane.assistant}
-              {head}
-            </View>
-          )}
+          {head}
         </View>
       ) : (
         titleRow
