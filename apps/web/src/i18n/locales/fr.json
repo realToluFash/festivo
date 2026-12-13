@@ -10490,7 +10490,7 @@
         },
         "amountHelp": "Plus de 0, jusqu’à {{remaining}}, soit ce qui reste à rembourser.",
         "reason": "Motif",
-        "reasonHelp": "Conservé avec votre nom pour le personnel de Soirely. Le journal d’audit de l’organisation affiche l’assistance Soirely.",
+        "reasonHelp": "Conservé avec votre nom pour le personnel de Soirely. Le journal d’audit de l’organisation affiche Assistance Soirely.",
         "approvalHelp": "Au-delà de {{upTo}}, un autre agent l’approuve avant que Paddle soit sollicité.",
         "approvalHelpRate": "Au-delà de {{upTo}} ({{usd}} au taux de la BCE du {{day}}), un autre agent l’approuve avant que Paddle soit sollicité.",
         "approvalHelpAlways": "Un autre agent l’approuve avant que Paddle soit sollicité.",
