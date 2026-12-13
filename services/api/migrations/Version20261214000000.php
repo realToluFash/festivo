@@ -30,7 +30,6 @@ final class Version20261214000000 extends AbstractMigration
                 PRIMARY KEY (id)
             )
             SQL);
-        $this->addSql('CREATE UNIQUE INDEX uniq_credits_warning_send ON credits_warnings (event_id, message, sends_at) WHERE cleared_at IS NULL');
         $this->addSql('CREATE INDEX idx_credits_warning_organisation ON credits_warnings (organisation_id)');
         $this->addSql('CREATE INDEX idx_credits_warning_event ON credits_warnings (event_id)');
         $this->addSql('CREATE INDEX idx_credits_warning_open ON credits_warnings (organisation_id) WHERE cleared_at IS NULL');

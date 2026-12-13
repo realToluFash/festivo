@@ -74,16 +74,33 @@ final readonly class CreditsWarningChecker
         ));
     }
 
+    /** One check per organisation at a time, so two never raise the same send's warning; a busy one is left to the next run. */
     public function check(Uuid $organisationId): void
+    {
+        $hold = 'credits-warnings:' . $organisationId->toRfc4122();
+
+        if (true !== $this->connection->fetchOne('SELECT pg_try_advisory_lock(hashtextextended(:hold, 0))', ['hold' => $hold])) {
+            return;
+        }
+
+        try {
+            $this->checkHeld($organisationId);
+        } finally {
+            $this->connection->executeStatement('SELECT pg_advisory_unlock(hashtextextended(:hold, 0))', ['hold' => $hold]);
+        }
+    }
+
+    private function checkHeld(Uuid $organisationId): void
     {
         $now = $this->clock->now();
         $until = $now->add(new DateInterval(self::AHEAD));
         $free = $this->free($organisationId);
-        $standing = $this->standing($organisationId);
+        $standing = $this->standing($organisationId, $now);
         $sends = Vec\filter($this->sends($organisationId, $now), static fn (array $send): bool => $send['credits'] > 0);
         $matched = self::matching($standing, $sends);
         $kept = [];
         $updates = [];
+        $follows = [];
         $raises = [];
         $taken = 0;
 
@@ -100,18 +117,31 @@ final readonly class CreditsWarningChecker
                 continue;
             }
 
-            if (null !== $warning['cleared_at'] || !$short) {
+            $moved = $warning['sends_at'] !== self::utc($send['at']) || $warning['credits'] !== $send['credits'] || Json\encode($warning['sends']) !== Json\encode($send['rules']);
+
+            if (null !== $warning['cleared_at']) {
+                if ($moved) {
+                    $follows[] = [$warning, $send];
+                }
+
+                continue;
+            }
+
+            if (!$short) {
                 continue;
             }
 
             $kept[$warning['id']] = true;
 
-            if ($warning['sends_at'] !== self::utc($send['at']) || $warning['credits'] !== $send['credits'] || Json\encode($warning['sends']) !== Json\encode($send['rules'])) {
+            if ($moved) {
                 $updates[] = [$warning, $send];
             }
         }
 
-        // Clearing first frees the send's time for a warning moving onto it.
+        foreach ($follows as [$warning, $send]) {
+            $this->connection->update('credits_warnings', ['sends_at' => self::utc($send['at']), 'credits' => $send['credits'], 'sends' => Json\encode($send['rules'])], ['id' => $warning['id']]);
+        }
+
         foreach ($standing as $warning) {
             if (null === $warning['cleared_at'] && !isset($kept[$warning['id']])) {
                 $this->clear($warning, $now);
@@ -178,16 +208,16 @@ final readonly class CreditsWarningChecker
         return $row['credit_balance'] - $row['credits_held'];
     }
 
-    /** @return list<Warning> a warning cleared once its send had gone is spent, so it is left out: a later send under the same rule is a new one */
-    private function standing(Uuid $organisationId): array
+    /** @return list<Warning> a cleared warning whose send has gone is spent, so it is left out: a later send under the same rule is a new one */
+    private function standing(Uuid $organisationId, DateTimeImmutable $now): array
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT id, event_id, message, sends, sends_at, credits, cleared_at FROM credits_warnings
-                WHERE organisation_id = :organisation AND (cleared_at IS NULL OR cleared_at < sends_at)
+                WHERE organisation_id = :organisation AND (cleared_at IS NULL OR sends_at > :now)
                 ORDER BY cleared_at IS NOT NULL, sends_at
                 SQL,
-            ['organisation' => $organisationId->toRfc4122()],
+            ['organisation' => $organisationId->toRfc4122(), 'now' => self::utc($now)],
         );
 
         return Vec\map($rows, static function (array $row): array {
@@ -208,23 +238,18 @@ final readonly class CreditsWarningChecker
     private function raise(Event $event, string $message, string $rules, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): void
     {
         $id = Uuid::v7();
-        $organisationId = $event->getOrganisation()->getId();
-        $raised = $this->connection->transactional(fn (): bool => $this->raiseIn($id, $event, $message, $rules, $at, $credits, $now));
-
-        if ($raised) {
-            $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $event->getId()->toRfc4122(), []);
-        }
+        $this->connection->transactional(fn () => $this->raiseIn($id, $event, $message, $rules, $at, $credits, $now));
+        $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $event->getId()->toRfc4122(), []);
     }
 
     /** The row and the notices it causes commit together, so a failure between them leaves no warning that tells nobody. */
-    private function raiseIn(Uuid $id, Event $event, string $message, string $rules, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): bool
+    private function raiseIn(Uuid $id, Event $event, string $message, string $rules, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): void
     {
         $organisationId = $event->getOrganisation()->getId();
-        $raised = $this->connection->executeStatement(
+        $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO credits_warnings (id, organisation_id, event_id, message, sends, sends_at, credits, raised_at)
                 VALUES (:id, :organisation, :event, :row, :sends, :sends_at, :credits, :now)
-                ON CONFLICT (event_id, message, sends_at) WHERE cleared_at IS NULL DO NOTHING
                 SQL,
             [
                 'id' => $id->toRfc4122(),
@@ -237,10 +262,6 @@ final readonly class CreditsWarningChecker
                 'now' => self::utc($now),
             ],
         );
-
-        if (0 === $raised) {
-            return false;
-        }
 
         $this->notificationScheduler->schedule(
             CreditsWarningNotice::NAME,
@@ -265,8 +286,6 @@ final readonly class CreditsWarningChecker
                 $event,
             );
         }
-
-        return true;
     }
 
     /** @param Warning $warning */

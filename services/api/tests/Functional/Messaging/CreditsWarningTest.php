@@ -31,6 +31,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\SecureRandom;
@@ -341,6 +342,89 @@ final class CreditsWarningTest extends ApiTestCase
     }
 
     #[Test]
+    public function twoWarnedSendsBothMovingADayLaterKeepTheirWarnings(): void
+    {
+        $ids = $this->twoCoursesWarned('2026-12-13', '2026-12-14');
+
+        $this->chooseBy($ids['event'], $ids['main'], '2026-12-15');
+        $this->chooseBy($ids['event'], $ids['starter'], '2026-12-14');
+        $this->checkAt('2026-12-05T11:05:00Z');
+
+        self::assertEquals([
+            $ids['warnings']['2026-12-06T10:00:00+00:00'] => '2026-12-07T10:00:00+00:00',
+            $ids['warnings']['2026-12-07T10:00:00+00:00'] => '2026-12-08T10:00:00+00:00',
+        ], $this->sendsAtById($ids['event']));
+        self::assertSame([], $this->emails());
+        self::assertSame(2, $this->bellItems());
+    }
+
+    #[Test]
+    public function twoWarnedSendsSwappingDaysKeepTheirWarnings(): void
+    {
+        $ids = $this->twoCoursesWarned('2026-12-13', '2026-12-14');
+
+        $this->chooseBy($ids['event'], $ids['starter'], '2026-12-14');
+        $this->chooseBy($ids['event'], $ids['main'], '2026-12-13');
+        $this->checkAt('2026-12-05T11:05:00Z');
+
+        self::assertEquals([
+            $ids['warnings']['2026-12-07T10:00:00+00:00'] => '2026-12-06T10:00:00+00:00',
+            $ids['warnings']['2026-12-06T10:00:00+00:00'] => '2026-12-07T10:00:00+00:00',
+        ], $this->sendsAtById($ids['event']), "each warning follows its course's send");
+        self::assertSame([], $this->emails());
+        self::assertSame(2, $this->bellItems());
+    }
+
+    #[Test]
+    public function aTopUpBeforeAWarnedSendThenAnExtendedReplyByWarnsTheNewSend(): void
+    {
+        $event = $this->live('2026-12-12');
+        $this->guests($event, 1);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T09:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        $this->setCredits(100000);
+        $this->checkAt('2026-12-04T09:05:00Z');
+        self::assertSame([], $this->warnings($event), 'the top-up clears it before the 5 Dec send');
+        $this->checkAt('2026-12-05T10:30:00Z');
+
+        $this->setCredits(0);
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-20', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-11T11:00:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertCount(1, $warnings, 'the 13 Dec send is a new send');
+        self::assertNotSame($id, $warnings[0]['id']);
+        self::assertSame('2026-12-13T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertCount(1, $this->emails());
+    }
+
+    #[Test]
+    public function aClearedWarningWhoseSendMovesLaterAndRunsShortAgainIsNotRaisedAgain(): void
+    {
+        $event = $this->live('2026-12-12');
+        $this->guests($event, 1);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T09:00:00Z');
+        $this->setCredits(100000);
+        $this->checkAt('2026-12-04T09:05:00Z');
+        self::assertSame([], $this->warnings($event));
+
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-14', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-04T09:10:00Z');
+
+        $this->setCredits(0);
+        $this->checkAt('2026-12-06T11:00:00Z');
+
+        self::assertSame([], $this->warnings($event), 'the 5 Dec send moved to 7 Dec, and its warning was cleared');
+        self::assertSame([], $this->emails());
+        self::assertSame(0, $this->bellItems());
+    }
+
+    #[Test]
     public function aSendScheduledWithin48HoursIsCheckedWhenItIsScheduled(): void
     {
         self::mockTime(new DateTimeImmutable('2026-12-04T09:00:00Z'));
@@ -501,6 +585,36 @@ final class CreditsWarningTest extends ApiTestCase
         }
 
         $this->work();
+    }
+
+    /** @return array{event: string, starter: string, main: string, warnings: array<string, string>} the warnings' ids by their send's time */
+    private function twoCoursesWarned(string $starterBy, string $mainBy): array
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-02T09:00:00Z'));
+        $event = $this->live('2026-12-01');
+        $starter = $this->choosing($event, $starterBy);
+        $main = $this->choosing($event, $mainBy, 'Main');
+        [$guest] = $this->guests($event, 1);
+        $this->coming($guest);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-05T11:00:00Z');
+        $warnings = Dict\flip($this->sendsAtById($event));
+        self::assertSame(['2026-12-06T10:00:00+00:00', '2026-12-07T10:00:00+00:00'], Vec\sort(Vec\keys($warnings)));
+        self::assertSame(2, $this->bellItems());
+
+        return ['event' => $event, 'starter' => $starter, 'main' => $main, 'warnings' => $warnings];
+    }
+
+    /** @return array<string, string> each warning's send time by its id */
+    private function sendsAtById(string $eventId): array
+    {
+        $byId = [];
+
+        foreach ($this->warnings($eventId) as $warning) {
+            $byId[Type\string()->coerce($warning['id'])] = Type\string()->coerce($warning['sendsAt']);
+        }
+
+        return $byId;
     }
 
     /** @return list<array<string, mixed>> */
