@@ -26,9 +26,11 @@ describe('Seating offline (sc-5034, qa6’s #149554)', () => {
     expect(panel).not.toContain('seating.readOnly');
   });
 
-  it('says the read-only line only to someone who cannot manage the plan', () => {
+  it('says the read-only line only once there is a plan someone cannot manage', () => {
     expect(tablet).toMatch(/\) : tab === 'arrange' && manages \? \(\s+<SeatingArrangePanel/u);
-    expect(tablet).toContain("t(manages ? 'seating.noPlanLine' : 'seating.readOnly')");
+    expect(tablet).toContain("{manages && <OnCard text={t('seating.noPlanLine')} />}");
+    expect(tablet).not.toContain("t(manages ? 'seating.noPlanLine' : 'seating.readOnly')");
+    expect(seating).toContain('manages || plan == null ? null : (');
   });
 
   it('keeps Add table, Add row and Add seat on the plan offline, off (qa’s #159577)', () => {
