@@ -223,16 +223,26 @@ final class CheckInSeatsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aHouseholdComingWithoutItsNamedGuestIsGivenATableFromAnyOfIt(): void
+    public function aHouseholdComingWithoutItsNamedGuestIsGivenATableFromAnyOfItOrAllOfItOnce(): void
     {
         $this->startPlan();
         $table = $this->addTable();
         $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
         $this->namedGuestNotComing($ada);
-        $obi = Type\string()->coerce($this->companions($ada)[0]['id']);
+        $companions = Vec\map($this->companions($ada), static fn (array $one): string => Type\string()->coerce($one['id']));
 
-        $this->as($this->owner, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => [$obi], 'tableId' => $table]);
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => [$companions[0]], 'tableId' => $table]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(
+            [$table, $table],
+            Vec\map($this->planList('guests'), static fn (array $one): mixed => Type\shape(['id' => Type\string()], true)->coerce($one['seat'])['id']),
+        );
+
+        $other = $this->addTable();
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => $companions, 'tableId' => $other]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $table = $other;
 
         self::assertSame(
             [$table, $table],

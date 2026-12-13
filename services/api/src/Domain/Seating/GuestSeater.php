@@ -167,11 +167,16 @@ final readonly class GuestSeater
             $moves = [];
             $claimed = [];
             $apart = false;
+            $households = [];
 
             foreach ($selected as $lead) {
-                if (null !== $lead->getRemovedAt()) {
+                $household = (self::householdOf($lead) ?? $lead)->getId()->toRfc4122();
+
+                if (null !== $lead->getRemovedAt() || Iter\contains_key($households, $household)) {
                     continue;
                 }
+
+                $households[$household] = true;
 
                 $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf(self::householdOf($lead) ?? $lead), static fn (Guest $one): bool => null === $one->getRemovedAt() && $one !== $lead)];
                 $going = Vec\filter($party, self::mayBeSeated(...));
