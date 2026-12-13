@@ -48,6 +48,21 @@ final readonly class GuestConditions
         );
     }
 
+    /** @param list<string> $groupIds each a live group of this event: none deleted, none another event's */
+    public function groupsLiveIn(Event $event, array $groupIds): bool
+    {
+        if (!Iter\all($groupIds, Uuid::isValid(...))) {
+            return false;
+        }
+
+        $found = Vec\map(
+            Vec\filter($this->guestGroupRepository->findEverIn($event, Vec\unique($groupIds)), static fn (GuestGroup $group): bool => !$group->isDeleted()),
+            static fn (GuestGroup $group): string => $group->getId()->toRfc4122(),
+        );
+
+        return Iter\all($groupIds, static fn (string $id): bool => Iter\contains($found, Uuid::fromString($id)->toRfc4122()));
+    }
+
     /** @return list<Condition> */
     public function read(Event $event, mixed $raw): array
     {

@@ -24,6 +24,12 @@ use Psl\Vec;
 
 final readonly class ScriptedAssistant implements AssistantInterface
 {
+    private const array REMINDER = [
+        'conditions' => [['type' => 'notReplied']],
+        'subject' => 'A reminder',
+        'message' => "{greeting}, we would love to know if you can come to {event} on {date}.\n\n{hosts}",
+    ];
+
     public function __construct(private Availability $availability)
     {
     }
@@ -186,7 +192,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
         }
 
         $args = null === $argument
-            ? ['conditions' => [['type' => 'notReplied']], 'subject' => 'A reminder', 'message' => "{greeting}, we would love to know if you can come to {event} on {date}.\n\n{hosts}"]
+            ? self::REMINDER
             : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($argument));
 
         return Answer::call(new ToolCall(name: 'propose_message', args: ['eventId' => $event['event'], ...$args], callId: 'scripted_call_1'));

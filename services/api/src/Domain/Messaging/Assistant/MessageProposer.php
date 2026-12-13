@@ -15,7 +15,6 @@ use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\GuestMessages\MessageTokens;
 use App\Entity\Event;
-use App\Entity\GuestGroup;
 use App\Entity\GuestMessage;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
@@ -26,7 +25,6 @@ use App\Enum\ProposalField;
 use App\Enum\ToolAccess;
 use App\Http\Exception\ApiException;
 use App\Locale\VisibleText;
-use App\Repository\GuestGroupRepository;
 use DateInterval;
 use Psl\Iter;
 use Psl\Regex;
@@ -46,7 +44,6 @@ final readonly class MessageProposer
     public function __construct(
         private ToolReach $toolReach,
         private GuestConditions $guestConditions,
-        private GuestGroupRepository $guestGroupRepository,
         private ClockInterface $clock,
     ) {
     }
@@ -173,18 +170,7 @@ final readonly class MessageProposer
     /** @param list<array{type: string, groupId?: ?string}> $audience */
     private function reachesGroups(Event $event, array $audience): bool
     {
-        $named = Vec\filter_nulls(Vec\map($audience, static fn (array $condition): ?string => $condition['groupId'] ?? null));
-
-        if (!Iter\all($named, Uuid::isValid(...))) {
-            return false;
-        }
-
-        $found = Vec\map(
-            Vec\filter($this->guestGroupRepository->findEverIn($event, Vec\unique($named)), static fn (GuestGroup $group): bool => !$group->isDeleted()),
-            static fn (GuestGroup $group): string => $group->getId()->toRfc4122(),
-        );
-
-        return Iter\all($named, static fn (string $id): bool => Iter\contains($found, Uuid::fromString($id)->toRfc4122()));
+        return $this->guestConditions->groupsLiveIn($event, Vec\filter_nulls(Vec\map($audience, static fn (array $condition): ?string => $condition['groupId'] ?? null)));
     }
 
     /** The message with each of Insert's tokens marked as Insert marks it; null when it holds any other braces, a mark of its own, or a guest's reference. */
