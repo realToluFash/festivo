@@ -813,7 +813,13 @@ function EnquiryLoaded({
       titleRef={titleRef}
       offline={stale}
       back={{ ...back, overTop: true }}
-      underTitle={<StatusLine lost={enquiry.status === 'lost'} words={status} />}
+      underTitle={
+        <StatusLine
+          lost={enquiry.status === 'lost'}
+          won={enquiry.status === 'won'}
+          words={status}
+        />
+      }
       listUnderTabs
     >
       {docked && panel !== false ? (

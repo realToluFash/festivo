@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PrimaryButton } from './Buttons.tsx';
 import { Glyph } from './Glyph.tsx';
+import { ShapeMark } from './StatusMark.tsx';
 import { Text } from './Text.tsx';
 import { tokens } from '../theme/tokens.ts';
 
@@ -26,10 +27,18 @@ export function StatusShape({ lost, ink = tokens.colorInk }: { lost: boolean; in
   );
 }
 
-export function StatusLine({ lost, words }: { lost: boolean; words: string }) {
+export function StatusLine({
+  lost,
+  won = false,
+  words,
+}: {
+  lost: boolean;
+  won?: boolean;
+  words: string;
+}) {
   return (
     <View style={styles.status} accessible accessibilityLabel={words} testID="enquiry.status">
-      <StatusShape lost={lost} />
+      {won ? <ShapeMark kind="yes" side={16} ink={tokens.colorInk} /> : <StatusShape lost={lost} />}
       <Text size={16} weight="semibold" accessible={false}>
         {words}
       </Text>
