@@ -7,7 +7,11 @@ appId: host.exp.Exponent
 - runFlow: ../developer-menu-close.yaml
 - waitForAnimationToEnd
 - scrollUntilVisible:
-    { element: { text: '{{t:any:todayScreen.allEvents}}.*|See all.*' }, direction: DOWN }
+    {
+      element:
+        { text: '{{t:any:todayScreen.allEvents}}.*|See all.*|Ver los.*|Voir les.*|Ver os.*' },
+      direction: DOWN,
+    }
 - swipe: { start: '80%, 85%', end: '80%, 15%', duration: 1200 }
 - waitForAnimationToEnd
 - takeScreenshot: t0

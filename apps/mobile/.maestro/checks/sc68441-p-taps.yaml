@@ -13,7 +13,7 @@ appId: host.exp.Exponent
 - tapOn: { text: 'Ire Events', index: 0 }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: tap-event
-- tapOn: { text: '{{t:todayScreen.tab.events}}', index: 0 }
+- tapOn: { text: '{{t:eventsScreen.backToEvents}}', index: 0 }
 - waitForAnimationToEnd
 - takeScreenshot: tap-back
 - swipe: { start: '10%, 85%', end: '10%, 15%', duration: 600 }

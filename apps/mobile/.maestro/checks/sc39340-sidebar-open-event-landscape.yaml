@@ -18,7 +18,7 @@ appId: host.exp.Exponent
 - takeScreenshot: event-page
 - assertNotVisible: '{{t:todayScreen.yourEvents}}'
 - tapOn:
-    text: '.*Events.*'
+    text: '{{t:eventsScreen.backToEvents}}'
     index: 0
 - extendedWaitUntil:
     visible:

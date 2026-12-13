@@ -105,7 +105,6 @@ sc30138-add
 sc30138-general-readonly
 sc30302-offline
 sc30328-calendar-taps
-sc30410-tablet
 sc30413-agenda-year
 sc30413-calendar-month
 sc30413-first-and-ask
@@ -150,7 +149,6 @@ sc3930-accept-refusal-upright
 sc3931-app-bell-tablet
 sc3931-app-bell-tablet-land
 sc3931-app-bell-upright
-sc39340-sidebar-open-event-landscape
 sc39534-search-invited-app
 sc39534-search-offline
 sc39534-search-tablet-band
@@ -171,7 +169,6 @@ sc4027-demo
 sc4027-demo-states
 sc4027-demos
 sc4027-readonly
-sc40401-row
 sc4235-app-cap
 sc4235-app-cap-new
 sc4331-bell
@@ -254,7 +251,6 @@ sc67708-side-swipe-edge
 sc68438-gone-member
 sc68438-more-strip-closes
 sc68607-p-current
-sc68607-p-ipad-current
 sc71-sign-out-no-org
 sc71986-demo-filter_type
 sc73668-noorg
