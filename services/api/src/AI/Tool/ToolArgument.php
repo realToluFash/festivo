@@ -9,7 +9,10 @@ use Attribute;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 final readonly class ToolArgument
 {
-    public function __construct(public string $description)
-    {
+    /** @param ?array<string, mixed> $items the JSON Schema of each item, which a list argument must give */
+    public function __construct(
+        public string $description,
+        public ?array $items = null,
+    ) {
     }
 }

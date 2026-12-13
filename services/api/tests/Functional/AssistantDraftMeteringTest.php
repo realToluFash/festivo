@@ -26,6 +26,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\AssistantContext;
 use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
@@ -298,7 +299,7 @@ final class AssistantDraftMeteringTest extends ApiTestCase
     {
         $assistant = new RecordingAssistant('Forty guests.');
         $this->assistantAnswers($assistant);
-        $proposing = Vec\keys(Dict\filter(self::service(ToolRegistry::class)->all(), static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access));
+        $proposing = Vec\keys(Dict\filter(self::service(ToolRegistry::class)->all(), static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access && $tool->isIn(AssistantContext::Organiser)));
         self::assertNotEmpty($proposing);
 
         $this->ask('How many guests?');

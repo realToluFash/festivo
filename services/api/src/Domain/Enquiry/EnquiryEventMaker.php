@@ -75,6 +75,7 @@ final readonly class EnquiryEventMaker implements EventDeletedInterface
             }
 
             $now = $this->clock->now();
+            $event->setMadeFromEnquiryId($enquiry->getId());
             $enquiry->setStatus(EnquiryStatus::Won);
             $enquiry->setEvent($event);
             $enquiry->setEventDeletedAt(null);

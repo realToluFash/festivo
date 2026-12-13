@@ -109,11 +109,27 @@ describe('the rate history gives', () => {
 });
 
 describe('what the server leaves out', () => {
-  it('leaves out a cost the budget has and a rate finer than a penny, with their reasons', () => {
+  it('leaves out a cost the budget has, a rate finer than a penny and staff hours, with their reasons', () => {
     expect(mixed().leftOut).toEqual([
       { name: 'Photographer', reason: REASONS.inBudget },
       { name: 'Late-night snacks', reason: REASONS.incomplete },
+      { name: 'Bar staff', reason: REASONS.staffHours },
     ]);
+  });
+
+  it('leaves out a Per staff hour line before any other check, and keeps a Staffing cost on another basis', () => {
+    const staff = { name: 'Bar staff', category: 'staffing', basis: 'perStaffHour' } as const;
+    const found = proposalsOf([{ ...staff, rate: 0 }], [{ ...staff }], WEDDING_EVENT, PAST);
+    expect(found.leftOut).toEqual([{ name: 'Bar staff', reason: REASONS.staffHours }]);
+    expect(line('Security')).toMatchObject({ category: 'staffing', basis: 'fixed', rate: 45000 });
+    expect(proposalsOf(RAW_COLD, [], WEDDING_EVENT, []).leftOut).toEqual([]);
+  });
+
+  it('proposes no Per staff hour line, and history has no staff-hour rate to give', () => {
+    expect(mixed().lines.some((one) => one.basis === 'perStaffHour')).toBe(false);
+    expect(PAST.flatMap((one) => one.costs).some((one) => one.basis === 'perStaffHour')).toBe(
+      false,
+    );
   });
 
   it('leaves out a rate of 0', () => {

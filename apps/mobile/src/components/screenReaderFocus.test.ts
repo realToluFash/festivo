@@ -22,8 +22,14 @@ vi.mock('react-native', () => ({
   findNodeHandle: () => 7,
 }));
 
-const { focusField, moveFocusBack, moveKeysBack, moveScreenReaderFocus, screenReaderHolds } =
-  await import('./screenReaderFocus.ts');
+const {
+  focusField,
+  moveFocusBack,
+  moveKeys,
+  moveKeysBack,
+  moveScreenReaderFocus,
+  screenReaderHolds,
+} = await import('./screenReaderFocus.ts');
 
 type Target = Parameters<typeof moveScreenReaderFocus>[0];
 const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =>
@@ -75,6 +81,17 @@ describe('focus handed back once a panel or card closes (sc-146603)', () => {
     expect(setNativeProps).toHaveBeenCalledExactlyOnceWith({ hasTVPreferredFocus: true });
     vi.runAllTimers();
     expect(setNativeProps).toHaveBeenLastCalledWith({ hasTVPreferredFocus: false });
+    vi.useRealTimers();
+  });
+
+  it('on android, moving only the keys leaves TalkBack where it is (sc-157591)', () => {
+    vi.useFakeTimers();
+    native.platform.OS = 'android';
+    const setNativeProps = vi.fn();
+    moveKeys(view(true, vi.fn(), setNativeProps));
+    expect(native.sendAccessibilityEvent).not.toHaveBeenCalled();
+    expect(setNativeProps).toHaveBeenCalledWith({ hasTVPreferredFocus: true });
+    vi.runAllTimers();
     vi.useRealTimers();
   });
 
