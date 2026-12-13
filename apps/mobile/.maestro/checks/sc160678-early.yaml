@@ -1,0 +1,28 @@
+appId: host.exp.Exponent
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!slow-primary'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.working
+    timeout: 8000
+- assertVisible:
+    id: assistant.stop
+- assertNotVisible:
+    id: assistant.writing
+- takeScreenshot: early-working
+- tapOn:
+    id: assistant.stop
+- extendedWaitUntil:
+    visible:
+      id: assistant.stopped
+    timeout: 5000
+- assertVisible:
+    id: assistant.ask
+- assertNotVisible:
+    id: assistant.working
+- takeScreenshot: early-stopped

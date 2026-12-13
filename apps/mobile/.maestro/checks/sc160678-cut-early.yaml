@@ -1,0 +1,28 @@
+appId: host.exp.Exponent
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!slow-primary'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.working
+    timeout: 8000
+- runScript:
+    file: ../scripts/sc160678-api-ctl.js
+    env:
+      P: stop
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff
+    timeout: 30000
+- takeScreenshot: cutearly
+- runScript:
+    file: ../scripts/sc160678-api-ctl.js
+    env:
+      P: start
+- assertVisible:
+    id: assistant.cutOff
+- takeScreenshot: cutearly-input

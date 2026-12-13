@@ -1,0 +1,56 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=working
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-working
+- openLink: ${METRO_URL}/--/demo/assistant?state=writing
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-writing
+- openLink: ${METRO_URL}/--/demo/assistant?state=stopped
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-stopped
+- openLink: ${METRO_URL}/--/demo/assistant?state=stoppedEarly
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-stoppedEarly
+- openLink: ${METRO_URL}/--/demo/assistant?state=cutOff
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-cutOff
+- openLink: ${METRO_URL}/--/demo/assistant?state=cutOffOffline
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-cutOffOffline

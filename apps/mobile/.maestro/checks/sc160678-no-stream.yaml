@@ -1,0 +1,23 @@
+appId: host.exp.Exponent
+---
+- runFlow: _sc160678-fresh.yaml
+- runScript:
+    file: ../scripts/sc160678-api-ctl.js
+    env:
+      P: stop
+- tapOn:
+    id: assistant.input
+- inputText: 'Who is coming?'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.notice
+    timeout: 30000
+- assertNotVisible:
+    id: assistant.cutOff
+- takeScreenshot: nostream
+- runScript:
+    file: ../scripts/sc160678-api-ctl.js
+    env:
+      P: start
