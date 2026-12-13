@@ -369,18 +369,21 @@ describe('the assistant beside an event area (sc-3982)', () => {
     Element.prototype.scrollIntoView = function (this: Element) {
       shown.push(this);
     };
-    const latest = () => panel().querySelector('.ap-talk')?.lastElementChild;
-    guests('full');
-    await screen.findByText('This conversation is full. Start again to ask more.');
-    expect(shown.at(-1)).toBe(latest());
-    expect(shown.at(-1)?.textContent).toContain('Who has a nut allergy?');
+    try {
+      const latest = () => panel().querySelector('.ap-talk')?.lastElementChild;
+      guests('full');
+      await screen.findByText('This conversation is full. Start again to ask more.');
+      expect(shown.at(-1)).toBe(latest());
+      expect(shown.at(-1)?.textContent).toContain('Who has a nut allergy?');
 
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Close the assistant' }));
-    shown.length = 0;
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
-    expect(shown.at(-1)).toBe(latest());
-    expect(shown.at(-1)?.textContent).toContain('Who has a nut allergy?');
-    Element.prototype.scrollIntoView = before;
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Close the assistant' }));
+      shown.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+      expect(shown.at(-1)).toBe(latest());
+      expect(shown.at(-1)?.textContent).toContain('Who has a nut allergy?');
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
   });
 
   it('offers Ask an owner when drafting is off, then says the owner was sent the link', async () => {
