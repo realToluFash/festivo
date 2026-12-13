@@ -299,12 +299,14 @@ function pickedCountryOf(id: string): string | undefined {
   return PICKED_COUNTRIES[sum % PICKED_COUNTRIES.length];
 }
 
-/** A guest Choose guests added who did not come from the bar: their Invitation as the sample has it. */
+/** A guest Choose guests added who did not come from the bar: their Invitation as the guest list, or else the sample, has it. */
 function inviteeOf(picked: Pickable): OneGuest {
   const sample = POPULATION.find((guest) => guest.name === picked.name);
+  const listed = WEDDING_GUESTS.find((guest) => guest.name === picked.name);
 
   return (
-    invitees.get(picked.name) ?? {
+    invitees.get(picked.name) ??
+    (listed == null ? null : oneGuestOf(listed)) ?? {
       id: picked.id,
       name: picked.name,
       greetAs: null,
