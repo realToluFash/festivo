@@ -168,7 +168,7 @@ final class AssistantScheduleResourceTest extends ApiTestCase
         $scope = new ToolScope($user, $this->organisation->getId(), $this->event->getId());
         $references = self::service(GuestReferences::class)->open($user, $this->organisation->getId(), null);
 
-        return $resolver->read($scope, new Reading($references, readsNeedCodes: false), ['eventId' => $this->event->getId()]);
+        return $resolver->read($scope, new Reading($references, readsNeedCodes: false, locale: 'en'), ['eventId' => $this->event->getId()]);
     }
 
     /** @return array{ErrorCode, string} what it was refused as, and the key */
@@ -178,7 +178,7 @@ final class AssistantScheduleResourceTest extends ApiTestCase
         $references = self::service(GuestReferences::class)->open($user, $this->organisation->getId(), null);
 
         try {
-            $this->resolver()->read($scope, new Reading($references, readsNeedCodes: false), ['eventId' => $eventId]);
+            $this->resolver()->read($scope, new Reading($references, readsNeedCodes: false, locale: 'en'), ['eventId' => $eventId]);
         } catch (ApiException $e) {
             return [$e->errorCode, $e->getMessage()];
         }
