@@ -163,6 +163,7 @@ import {
   useFocusLater,
 } from './MessagesTo.tsx';
 import { useDeskFocus } from './useDeskFocus.ts';
+import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import {
   type FieldHandle,
@@ -421,7 +422,8 @@ export function MessagesArea({
     setList({ kind: 'loading' });
     again();
   }, [again]);
-  useHubTopics(topics, () => api.guestMessagesSubscription(event.id), again, again);
+  const hubbed = useAtMostEvery(again, HUB_READS_APART);
+  useHubTopics(topics, () => api.guestMessagesSubscription(event.id), hubbed, hubbed);
 
   const say = useCallback((words: string) => {
     setSaid('');
@@ -3300,6 +3302,9 @@ function useMessage(
 
   return message;
 }
+
+/** A large send's deliveries each reach the hub, and a read started on every one cancels the last before it lands, so nothing shows until they stop (sc-144027). */
+const HUB_READS_APART = 2_000;
 
 /** How long to wait before each read of a message the server has yet to send; the hub re-reads it when it goes, so after these it waits for the hub alone. */
 const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
