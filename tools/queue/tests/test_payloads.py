@@ -167,6 +167,33 @@ class StrandedList(unittest.TestCase):
         self.assertIn("sq ops pr-close <n>", said)
 
 
+class BlockingLoop(unittest.TestCase):
+    def stories(self, *links):
+        found = []
+        for id_, blocker in ((3966, 3978), (3978, 3976), (3976, 3966)):
+            found.append({"id": id_, "name": f"story {id_}", "state": "Ready For Dev",
+                          "labels": [], "done": False,
+                          "links": [{"verb": "blocks", "subject": blocker, "object": id_}]})
+        return found
+
+    def test_the_loop_is_named_with_each_link_and_the_command_that_removes_one(self):
+        p = Lines("pm")
+        with mock.patch.object(payloads.store, "stories", return_value=self.stories()):
+            payloads.loop(p, None, {"id": 5, "story_id": 3966})
+        said = "\n".join(p.lines)
+        self.assertIn("sc-3966 [Ready For Dev] story 3966 · blocked by sc-3978", said)
+        self.assertIn("sc-3976 [Ready For Dev] story 3976 · blocked by sc-3966", said)
+        self.assertIn("sq pm relate sc-3978 sc-3966 --verb blocks --remove", said)
+
+    def test_a_loop_broken_since_the_item_was_made_says_so(self):
+        stories = self.stories()
+        stories[0]["links"] = []
+        p = Lines("pm")
+        with mock.patch.object(payloads.store, "stories", return_value=stories):
+            payloads.loop(p, None, {"id": 5, "story_id": 3966})
+        self.assertIn("The loop is broken already", "\n".join(p.lines))
+
+
 class Plan(unittest.TestCase):
     def test_the_person_comes_from_the_fingerprint_and_the_claim_is_the_body_s_last_line(self):
         story = {"id": 9, "state": "Ready For QA", "labels": [],

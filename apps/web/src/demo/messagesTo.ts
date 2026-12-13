@@ -406,6 +406,13 @@ export function without(book: Book, id: string): Book {
 }
 
 export const LONG_NAME = 'Everyone on the bride’s side who hasn’t replied, with mobiles';
+/** The most Name this audience takes, 60 characters, for the To row at 1024 px (sc-162660). */
+export const LONGEST_NAME = 'Everyone on the bride’s side who hasn’t replied, with mobile';
+const LONGEST: Saved = {
+  id: 'longest',
+  name: LONGEST_NAME,
+  conditions: ['notReplied', 'hasMobile'],
+};
 export const TAKEN_NAME = 'élodie’s friends';
 export const NEW_NAME = 'Reminder: Family, no reply';
 
@@ -450,6 +457,8 @@ export function bookOf(state: MessagesState | null): Book {
       return { ...BOOK, saved: [...SAVED, ...MORE_SAVED] };
     case 'saved':
       return { ...BOOK, saved: [...SAVED, FAMILY_REMINDER] };
+    case 'toRowSaved':
+      return { ...BOOK, saved: [...SAVED, LONGEST] };
     case 'renamed':
       return withName(BOOK, 'elodie', 'Élodie’s friends');
     case 'deletedPicked':
@@ -501,6 +510,10 @@ export function toSeedOf(state: MessagesState | null): ToSeed | null {
       return writing(WHO_MANY, 'saved:familyReminder');
     case 'savedChanged':
       return writing(['coming', 'hasEmail'], 'saved:comingMobile');
+    case 'toRowAll':
+      return { kind: 'compose', to: { kind: 'all' }, open: false };
+    case 'toRowSaved':
+      return writing(LONGEST.conditions, 'saved:longest', false);
     case 'audienceMenu':
     case 'rename':
     case 'renamed':

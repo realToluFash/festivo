@@ -68,6 +68,21 @@ export function useStepsInSheet(): boolean {
   return Platform.OS === 'ios' && kind !== 'phone';
 }
 
+/** react-native-screens sizes the first scroll view it finds directly in a sheet to the whole sheet, and keeps resizing it there: this one is found first, so a step's own is never held over Back (sc-155979). */
+export function SheetsScrollView({ on }: { on: boolean }) {
+  if (!on) return null;
+
+  return (
+    <ScrollView
+      pointerEvents="none"
+      scrollEnabled={false}
+      style={styles.offstage}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
+}
+
 export type NavLeft = 'back' | 'close' | { label: string; onPress: () => void } | null;
 
 export function NavBar({
@@ -384,7 +399,7 @@ export function StepScreen({
         <View
           collapsable={false}
           pointerEvents="none"
-          style={styles.chainStop}
+          style={styles.offstage}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         />
@@ -436,7 +451,7 @@ export function StepScreen({
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
-  chainStop: { position: 'absolute', width: 0, height: 0 },
+  offstage: { position: 'absolute', width: 0, height: 0 },
   grow: { flex: 1 },
   edge: { alignItems: 'center' },
   column: { width: '100%', maxWidth: 480 },

@@ -65,7 +65,7 @@ import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
-import { AssistantButton, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
+import { AssistantAside, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
 import { DraftAside } from './DraftMessage.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
 import { draftStartOf, draftStateOf, usedChipOf } from './draftMessage.ts';
@@ -232,6 +232,8 @@ export function MessagesPage({
 }) {
   const [params] = useSearchParams();
   const drafting = draftStateOf(params.get('assistant'));
+  /** sc-162660: any other `?assistant=` is the panel's own state, as on Guests, so New message's To row has Assistant before its bell. */
+  const panel = drafting == null ? params.get('assistant') : null;
   const [draftStart] = useState(() =>
     drafting == null ? null : draftStartOf(drafting, usedChipOf(params.get('chip'))),
   );
@@ -258,7 +260,18 @@ export function MessagesPage({
     <EventsShell
       renderAside={
         draftStart == null
-          ? undefined
+          ? panel == null
+            ? undefined
+            : (tell, covered) => (
+                <AssistantAside
+                  start={startOf(panelStateOf(panel))}
+                  eventId={event.id}
+                  eventName={event.name}
+                  areaName={MESSAGES_WORD}
+                  tell={tell}
+                  inert={covered}
+                />
+              )
           : (tell, covered) => (
               <DraftAside
                 start={draftStart}
@@ -302,10 +315,13 @@ export function MessagesPage({
     </EventsShell>
   );
 
-  return draftStart == null ? (
+  if (draftStart != null)
+    return <AssistantProvider start={startOf(panelStateOf('empty'))}>{shell}</AssistantProvider>;
+
+  return panel == null ? (
     shell
   ) : (
-    <AssistantProvider start={startOf(panelStateOf('empty'))}>{shell}</AssistantProvider>
+    <AssistantProvider start={startOf(panelStateOf(panel))}>{shell}</AssistantProvider>
   );
 }
 
@@ -671,7 +687,6 @@ function Messages({
               {MW.new}
             </button>
           )}
-          <AssistantButton />
           {onePane && !open && <MessagesBell top />}
         </div>
         {closed != null && <WhyNot id={whyId} words={closed} />}

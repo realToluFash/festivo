@@ -378,6 +378,22 @@
   min-height: 200px;
 }
 
+.st-card-mesh,
+.st-card-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.st-card-scrim {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--deskDeep) 50%, transparent) 0%,
+    color-mix(in srgb, var(--deskDeep) 30%, transparent) 55%,
+    transparent 85%
+  );
+}
+
 .st-canvas {
   container-type: size;
 

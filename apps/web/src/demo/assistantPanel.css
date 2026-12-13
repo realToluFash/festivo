@@ -448,6 +448,17 @@
   cursor: not-allowed;
 }
 
+/* Assistant before the bell at a row's end, as the product's `AssistantTop` (sc-162660). */
+.ap-top {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceMd);
+  margin-inline-start: auto;
+}
+
 .ap-button-row {
   display: flex;
   align-items: center;

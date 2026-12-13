@@ -36,7 +36,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { ageWords, asOfTime } from '../../kit/budgetAge.ts';
+import { budgetAsOf } from '../../kit/budgetAge.ts';
 import { type Moved, movedOf } from '../../kit/budgetLive.ts';
 import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import {
@@ -480,10 +480,7 @@ export function EventBudget({
           live={seen.kind === 'shown' && seen.live}
           getting={seen.kind === 'shown' && seen.getting}
           failed={notUpdated}
-          asOf={t(notUpdated ? 'eventBudget.dueNow.notUpdated' : 'eventBudget.dueNow.asOf', {
-            time: asOfTime(new Date(figures.at), event.timeZone, locale),
-            age: ageWords(new Date(figures.at), now, locale),
-          })}
+          asOf={budgetAsOf(t, figures.at, now, locale, { notUpdated, of: 'payments' })}
           currency={currency}
           today={today}
           locale={locale}
@@ -558,9 +555,9 @@ function Body({
   const notices = stale != null && (
     <>
       <Strip
-        words={t(stale.notUpdated ? 'eventBudget.notUpdated' : 'eventBudget.asOf', {
-          time: asOfTime(new Date(figures.at), event.timeZone, locale),
-          age: ageWords(new Date(figures.at), now, locale),
+        words={budgetAsOf(t, figures.at, now, locale, {
+          notUpdated: stale.notUpdated,
+          of: 'figures',
         })}
       />
       {stale.tryAgain && (

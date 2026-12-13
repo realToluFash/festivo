@@ -144,7 +144,7 @@ import {
 } from './guestRemove.ts';
 import { removedLine } from './guestRemoveRows.ts';
 import { eventSends } from './guestsRemind.ts';
-import { openReminder } from './guestsRemindOpen.ts';
+import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import './guests.css';
 
 const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
@@ -315,6 +315,7 @@ function GuestsPage({
     their.state === 'erasing' || their.state === 'erased' ? their.state : null,
   );
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const root = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
   const pending = useRef<string[]>(firstFocus(start));
@@ -602,7 +603,7 @@ function GuestsPage({
     onSendReminder: () => {
       const one = list.find((guest) => guest.id === id);
 
-      if (one != null) void navigate(openReminder([one]));
+      if (one != null) void navigate(carriedTo(openReminder([one]), params));
     },
     onReplace: () => setAsking('replace'),
     onInvite: (next) => invite(id, next),
