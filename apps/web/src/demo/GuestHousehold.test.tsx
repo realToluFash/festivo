@@ -41,7 +41,7 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     expect(screen.queryByRole('heading', { name: 'Your answer' })).toBeNull();
     expect(within(step()).getByText('Invitation holder')).toBeDefined();
     expect(within(step()).queryByText('That’s you')).toBeNull();
-    expect(within(step()).queryByText('Named on your invitation', { exact: true })).not.toBeNull();
+    expect(within(step()).getAllByText('Named on your invitation')).toHaveLength(2);
     expect(button('Your guest 4 is coming').getAttribute('aria-pressed')).toBe('true');
     expect(within(step()).getByText('4 of 4 coming')).toBeDefined();
 
@@ -57,7 +57,7 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     const check = screen.getByRole('heading', { name: 'Check and send' }).closest('section')!;
     expect(
       within(check).getByText(
-        'Coming: Ifeoma Okonkwo-Williams, Kamsi Okonkwo-Williams, and Your guest 4',
+        'Coming: Ifeoma Okonkwo-Williams, Kamsi Okonkwo-Williams and Your guest 4',
       ),
     ).toBeDefined();
     expect(within(check).getByText('Not coming: Maria Fernanda Albuquerque Santos')).toBeDefined();
