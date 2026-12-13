@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Field, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -13,7 +13,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import type { Bar, SaveLine } from './SeatingModel.ts';
-import type { ChairState, Kind, Person } from './SeatingSample.ts';
+import type { Chair, ChairState, Kind, Person } from './SeatingSample.ts';
 import { PROPOSED } from './SeatingTokens.ts';
 import { W, say } from './SeatingWords.ts';
 
@@ -128,13 +128,42 @@ export function SeatIcon({
   );
 }
 
+/** The mark a chair draws: the assistant's Proposed look on a chair still free (sc-147449, sc-4019). */
+export function markOf(chair: Chair | undefined): ChairState | 'proposed' {
+  if (chair == null) return 'empty';
+  return chair.state === 'empty' && chair.proposed != null ? 'proposed' : chair.state;
+}
+
 /** A seat's state as a shape (sc-4013): Taken filled, Held half, Empty an outline, Unusable crossed; always beside its word. */
-export function StateMark({ state, side = 22 }: { state: ChairState; side?: number }) {
+export function StateMark({ state, side = 22 }: { state: ChairState | 'proposed'; side?: number }) {
   const r = side / 2 - 1.5;
   const c = side / 2;
   const k = r * 0.45;
   return (
     <Svg width={side} height={side} {...hidden}>
+      {state === 'proposed' && (
+        <>
+          <Circle
+            cx={c}
+            cy={c}
+            r={r}
+            fill={tokens.colorAttentionWash}
+            stroke={tokens.colorAttention}
+            strokeWidth={2}
+            strokeDasharray="3 2"
+          />
+          <SvgText
+            x={c}
+            y={c + side * 0.2}
+            fontSize={Math.max(12, side * 0.6)}
+            fontWeight="700"
+            fill={tokens.colorAttentionText}
+            textAnchor="middle"
+          >
+            ?
+          </SvgText>
+        </>
+      )}
       {state === 'taken' && <Circle cx={c} cy={c} r={r} fill={TAKEN_FILL} />}
       {state === 'held' && (
         <>

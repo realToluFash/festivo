@@ -455,7 +455,7 @@
     "assistant.left_out.incomplete": "faltaban datos",
     "assistant.left_out.out_of_reach": "menciona algo que no puede ver aquí",
     "assistant.left_out.already_in_budget": "ya está en el presupuesto",
-    "assistant.left_out.already_in_draft": "it is already in this draft",
+    "assistant.left_out.already_in_draft": "ya está en este borrador",
     "assistant.left_out.staff_rates": "las horas del personal se calculan en «Tarifas del personal»",
     "assistant.drafted_on_web": "Los presupuestos se redactan en la web.",
     "budget.changed_since_draft": "El presupuesto cambió después de redactar esta propuesta.",
@@ -833,5 +833,10 @@
     "guest_data.owner_required": "Solo un propietario puede cambiar esto.",
     "guest_data.period_unknown": "Elija Desactivado, 30 días, 90 días, 180 días o 365 días.",
     "guest_data.not_in_next_run": "Ese evento no está en la próxima ejecución.",
-    "guest_data.not_held": "Ese evento no está retenido."
+    "guest_data.not_held": "Ese evento no está retenido.",
+    "billing.trial_had": "This organisation has had its trial.",
+    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
+    "billing.trial_extended_once": "This trial has been extended once already.",
+    "billing.trial_none": "This organisation is not on a trial.",
+    "validation.trial_reason_blank": "Enter a reason."
 }

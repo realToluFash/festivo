@@ -82,6 +82,7 @@ import {
   removedWords,
   sentPrice,
   minorMoney,
+  perHeadPairs,
   WASH_MS,
   wholeMoney,
 } from './budgetArea.ts';
@@ -94,7 +95,7 @@ import {
   type MarkupOpening,
 } from './BudgetMargin.tsx';
 import { listedOnMarginFace } from './budgetMargin.ts';
-import { MoneyField } from './BudgetParts.tsx';
+import { MoneyField, Pairs } from './BudgetParts.tsx';
 import {
   CategoryCeiling,
   CeilingBlock,
@@ -1197,21 +1198,8 @@ function SummaryCard({
 }) {
   const { t, i18n } = useTranslation();
   const locale = dateLocale();
-  const money = (amount: string) => wholeMoney(amount, budget.currency, locale);
-  const pair = (label: string, perHead: EventBudget['perHead']['confirmed']) =>
-    perHead.amount == null
-      ? { label, figure: t('budget.noFigure'), sub: t('budget.nobodyYes') }
-      : {
-          label,
-          figure: money(perHead.amount),
-          sub: t('budget.coming', { count: perHead.heads }),
-        };
   const figure = cardFigure(t, budget, locale);
   const whole = budget.ceiling.whole;
-  const pairs = [
-    pair(t('budget.perHeadSettled'), budget.perHead.confirmed),
-    pair(t('budget.perHeadIfAll'), budget.perHead.potential),
-  ];
 
   return (
     <CoverCard event={event}>
@@ -1234,15 +1222,7 @@ function SummaryCard({
       <p className="bt-head">{t('budget.willCost')}</p>
       <p className={washed ? 'bt-figure is-washed' : 'bt-figure'}>{figure.figure}</p>
       <OnCard>{figure.line}</OnCard>
-      <dl className={washed ? 'bt-pairs is-washed' : 'bt-pairs'}>
-        {pairs.map((one) => (
-          <div key={one.label} className="bt-pair">
-            <dt>{one.label}</dt>
-            <dd className="bt-pair-figure">{one.figure}</dd>
-            <dd className="bt-pair-sub">{one.sub}</dd>
-          </div>
-        ))}
-      </dl>
+      <Pairs pairs={perHeadPairs(t, budget, locale)} washed={washed} />
       {step && next != null && quotes != null ? (
         <div className="bt-card-foot bt-card-foot-stack">
           <p className="bt-card-strong">

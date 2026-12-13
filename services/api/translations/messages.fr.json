@@ -455,7 +455,7 @@
     "assistant.left_out.incomplete": "informations incomplètes",
     "assistant.left_out.out_of_reach": "concerne un élément que vous ne voyez pas ici",
     "assistant.left_out.already_in_budget": "il figure déjà au budget",
-    "assistant.left_out.already_in_draft": "it is already in this draft",
+    "assistant.left_out.already_in_draft": "il figure déjà dans ce brouillon",
     "assistant.left_out.staff_rates": "les heures du personnel se calculent dans « Tarifs du personnel »",
     "assistant.drafted_on_web": "Les budgets se rédigent sur le web.",
     "budget.changed_since_draft": "Le budget a changé depuis la rédaction de cette proposition.",
@@ -833,5 +833,10 @@
     "guest_data.owner_required": "Seul un propriétaire peut modifier ce réglage.",
     "guest_data.period_unknown": "Choisissez Désactivé, 30 jours, 90 jours, 180 jours ou 365 jours.",
     "guest_data.not_in_next_run": "Cet événement n’est pas dans la prochaine exécution.",
-    "guest_data.not_held": "Cet événement n’est pas en attente."
+    "guest_data.not_held": "Cet événement n’est pas en attente.",
+    "billing.trial_had": "This organisation has had its trial.",
+    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
+    "billing.trial_extended_once": "This trial has been extended once already.",
+    "billing.trial_none": "This organisation is not on a trial.",
+    "validation.trial_reason_blank": "Enter a reason."
 }

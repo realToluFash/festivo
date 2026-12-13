@@ -74,6 +74,10 @@
   color: var(--colorAttention);
 }
 
+.pb-status.is-trial svg {
+  color: var(--colorInkSecondary);
+}
+
 .pb-over {
   background: var(--colorAttentionTint);
   color: var(--colorAttentionText);

@@ -261,6 +261,12 @@ const WHATSAPP: Partial<Record<MakeLiveState, WhatsAppAgreed>> = {
   },
 };
 
+export function whatsAppAgreedOf(state: string | null): WhatsAppAgreed | null {
+  const live = makeLiveStateOf(state);
+
+  return live == null ? null : (WHATSAPP[live] ?? null);
+}
+
 /** The engagement's offer: Guests' Not yet invited less the companions, those no channel reaches, and the three mobiles in the order they are taken, each by WhatsApp in place of the text where they agreed. */
 export function sampleReach(event: Invited, wa: WhatsAppAgreed | null = null): Reach {
   const companions = DRAFT_GUESTS.reduce((sum, one) => sum + one.companions.length, 0);
