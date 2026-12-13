@@ -6556,7 +6556,6 @@ export function paddleEvent(
   const ends = new Date(now);
   if (interval === 'year') ends.setUTCFullYear(ends.getUTCFullYear() + 1);
   else ends.setUTCMonth(ends.getUTCMonth() + 1);
-  const at = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const customData = { organisation_id: organisationId, plan };
   const canceled = event === 'subscription.canceled';
   const data = event.startsWith('subscription.')
@@ -6567,9 +6566,11 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         billing_cycle: { interval, frequency: 1 },
-        current_billing_period: canceled ? null : { starts_at: at(now), ends_at: at(ends) },
+        current_billing_period: canceled
+          ? null
+          : { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         scheduled_change: null,
-        canceled_at: canceled ? at(now) : null,
+        canceled_at: canceled ? paddleTime(now) : null,
       }
     : {
         id: `txn_qa_${randomBytes(8).toString('hex')}`,
@@ -6580,9 +6581,9 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         invoice_number: `QA-${now.getTime()}`,
-        billed_at: at(now),
-        updated_at: at(now),
-        billing_period: { starts_at: at(now), ends_at: at(ends) },
+        billed_at: paddleTime(now),
+        updated_at: paddleTime(now),
+        billing_period: { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         items: [
           {
             price: {
@@ -6609,7 +6610,18 @@ export function paddleEvent(
           },
         ],
       };
-  return { event_id: eventId, event_type: event, occurred_at: at(now), data };
+  return paddleEnvelope(event, data, now, eventId);
+}
+
+const paddleTime = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function paddleEnvelope(
+  eventType,
+  data,
+  now,
+  eventId = `evt_qa_${randomBytes(12).toString('hex')}`,
+) {
+  return { event_id: eventId, event_type: eventType, occurred_at: paddleTime(now), data };
 }
 
 function organisationIdOf(root, asked) {
@@ -6694,6 +6706,124 @@ async function paddle(args) {
   console.log(
     `${payload.event_type} ${payload.event_id} taken: ${asked.plan} ${asked.interval}, ${priced.amount} ${priced.currency}, subscription ${paddleSubscriptionId(organisationId, asked.declined)}`,
   );
+}
+
+// The stub of Paddle.js a QA stack's web loads instead of Paddle's CDN (sc-135113). Paying in it
+// posts the signed transaction.completed to the API, as Paddle would, so the credits arrive the
+// way they do for real. No Paddle token is involved: the client token is a made-up one.
+export const PADDLE_STUB_TOKEN = 'test_qa_stub';
+
+export function paddleStubPort(ports) {
+  return ports.AGENT_GATEWAY_PORT + 2;
+}
+
+export function paddleStubScript(origin) {
+  return `(() => {
+  let callback = () => {};
+  window.Paddle = {
+    Environment: { set() {} },
+    Initialize(options) { callback = options.eventCallback ?? callback; },
+    Checkout: {
+      async open({ transactionId }) {
+        const event = (name) => callback({ name });
+        const answer = await fetch(${JSON.stringify(origin)} + '/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: transactionId,
+        });
+        if (answer.ok) event('checkout.completed');
+        else console.error('QA Paddle stub:', await answer.text());
+        event('checkout.closed');
+      },
+    },
+  };
+})();
+`;
+}
+
+export function packTransactionEvent(transactionId, organisationId, credits, now = new Date()) {
+  return paddleEnvelope(
+    'transaction.completed',
+    {
+      id: transactionId,
+      status: 'completed',
+      custom_data: { organisation_id: organisationId, credits },
+    },
+    now,
+  );
+}
+
+async function paddleStub() {
+  if (!CONFIG.simulated) {
+    throw new Error(
+      'paddle-stub is not for the lan stack: the web is served over https and the stub is http on this machine, which a phone or another laptop cannot reach. Use a numbered QA stack.',
+    );
+  }
+  const root = qaWorktree();
+  const port = paddleStubPort(CONFIG.ports);
+  const origin = `http://127.0.0.1:${port}`;
+  const secret = capture(
+    'docker',
+    ['compose', 'exec', '-T', 'api', 'printenv', 'PADDLE_WEBHOOK_SECRET'],
+    { cwd: root },
+  );
+  if (!secret) throw new Error('the api container has no PADDLE_WEBHOOK_SECRET');
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'POST, GET',
+  };
+  const server = createServer(async (request, response) => {
+    const send = (status, type, text) => {
+      response.writeHead(status, { ...cors, 'Content-Type': type });
+      response.end(text);
+    };
+    try {
+      const path = new URL(request.url, origin).pathname;
+      if (request.method === 'OPTIONS') return send(204, 'text/plain', '');
+      if (request.method === 'GET' && path === '/paddle.js') {
+        return send(200, 'text/javascript', paddleStubScript(origin));
+      }
+      if (request.method === 'POST' && path === '/complete') {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const id = body.trim();
+        if (!/^[\w-]{1,64}$/.test(id)) return send(400, 'text/plain', 'not a transaction id');
+        const rows = stackSql(
+          root,
+          `SELECT organisation_id || ' ' || credits FROM credit_pack_purchases WHERE transaction_ref = '${id}'`,
+        );
+        if (!rows) return send(404, 'text/plain', `no credit pack purchase ${id} on this stack`);
+        const [organisationId, credits] = rows.split(' ');
+        const payload = JSON.stringify(packTransactionEvent(id, organisationId, Number(credits)));
+        const taken = await fetch(`${CONFIG.urls.api}/api/webhooks/paddle`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Paddle-Signature': paddleSignature(secret, payload, Math.floor(Date.now() / 1000)),
+          },
+          body: payload,
+        });
+        console.log(`${id}: ${credits} credits, the API answered ${taken.status}`);
+        return taken.ok
+          ? send(200, 'text/plain', 'paid')
+          : send(502, 'text/plain', `API ${taken.status}`);
+      }
+      return send(404, 'text/plain', 'not found');
+    } catch (error) {
+      return send(500, 'text/plain', error instanceof Error ? error.message : String(error));
+    }
+  });
+  await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
+  step('The web, on the stub');
+  run('docker', ['compose', 'up', '-d', 'web'], {
+    cwd: root,
+    env: { PADDLE_CLIENT_TOKEN: PADDLE_STUB_TOKEN, PADDLE_SCRIPT_URL: `${origin}/paddle.js` },
+  });
+  console.log(
+    `\nAdd credits on ${CONFIG.urls.web} now pays in the stub (${origin}). Ctrl-C ends it; \`docker compose up -d web\` puts the web back without it.`,
+  );
+  await new Promise(() => {});
 }
 
 export const GOOGLE_ACCOUNT_VARIABLES = [
@@ -6910,6 +7040,7 @@ const COMMANDS = {
   'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
+  'paddle-stub': paddleStub,
   plans,
 };
 

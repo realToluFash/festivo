@@ -261,7 +261,14 @@ node .qa/bin/qa-env.mjs checkout sc-55       # or by story, when one remote bran
 node .qa/bin/qa-env.mjs checkout e58c423     # or a commit, such as main before a merge
 node .qa/bin/qa-env.mjs status               # what is checked out, and whether it answers
 node .qa/bin/qa-env.mjs account --json       # a throwaway account, on this stack
+node .qa/bin/qa-env.mjs paddle-stub          # Add credits pays in a stub of Paddle.js; keep it running (sc-135113)
 ```
+
+`paddle-stub` stands in for Paddle's checkout on the web, so a credit pack can be bought with no
+Paddle account: it points your stack's web at a stub `paddle.js`, and finishing the checkout posts
+the signed `transaction.completed` to your API, so the balance moves as it does for real. Packs
+only; a plan still goes through `paddle subscription.created …`. Ctrl-C stops it, and
+`docker compose up -d web` puts the web back as it was.
 
 The harness is `.qa/bin/qa-env.mjs`, not `scripts/`, on purpose: `checkout` moves the code
 to the commit under test, which may predate the harness. `checkout` starts the database from
