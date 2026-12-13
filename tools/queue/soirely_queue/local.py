@@ -91,11 +91,27 @@ def docker_df():
     return rows or None
 
 
+GAUGE_IMAGE = re.compile(r"^\s*image:\s*(postgres:\S+)", re.M)
+COMPOSE = pathlib.Path(__file__).resolve().parents[3] / "compose.yaml"
+
+
+def gauge_image():
+    """An image the stacks already hold, taken from compose.yaml, to run `df` in."""
+    try:
+        return GAUGE_IMAGE.search(COMPOSE.read_text()).group(1)
+    except (OSError, AttributeError):
+        return None
+
+
 def vm_disk_gb():
     """`(free, total)` in GB of the disk the Docker daemon writes to, which on Docker Desktop is
-    its VM's disk and not the host's; None when it cannot be read (no daemon, no local alpine)."""
+    its VM's disk and not the host's; None when it cannot be read."""
+    image = gauge_image()
+    if not image:
+        return None
     try:
-        out = subprocess.run(["docker", "run", "--rm", "--pull=never", "alpine", "df", "-Pk", "/"],
+        out = subprocess.run(["docker", "run", "--rm", "--pull=never", "--entrypoint", "df",
+                              image, "-Pk", "/"],
                              capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
         fields = out.strip().splitlines()[-1].split()
         return int(fields[3]) / 1e6, int(fields[1]) / 1e6
@@ -104,32 +120,37 @@ def vm_disk_gb():
 
 
 def prune_build_cache():
-    """Clears Docker's build cache and nothing else: no image, container or volume."""
+    """Starts clearing Docker's build cache and nothing else: no image, container or volume.
+    It is not waited on, so a slow daemon does not hold the tick; the space shows at the next
+    measure."""
     try:
-        subprocess.run(["docker", "builder", "prune", "-af"], capture_output=True, text=True,
-                       timeout=600)
-    except (OSError, subprocess.TimeoutExpired):
+        subprocess.Popen(["docker", "builder", "prune", "-af"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
         pass
 
 
 def docker_disk_finding(name, floor, disk, usage, prune):
-    """The item for a nearly full Docker VM disk, after clearing the build cache; None while
-    it has room."""
+    """The item for a nearly full Docker disk, after starting to clear the build cache; one
+    saying so when Docker answers but the disk cannot be read; None while it has room or
+    Docker does not answer."""
     measured = disk()
     if not measured:
+        if usage():
+            return (f"Docker's disk on {name} could not be read, so its space is not watched: "
+                    "`docker run` of the postgres image from compose.yaml failed. Pull the "
+                    "stack's images, or fix the daemon")
         return None
     free, total = measured
     if free >= max(floor or 0, total * DOCKER_FULL_SHARE):
         return None
     before = usage() or {}
     prune()
-    now_free = (disk() or (free, total))[0]
-    held = usage() or {}
     taken = ", ".join(f"{kind.lower()} {size} ({back} reclaimable)"
-                      for kind, (size, back) in held.items()) or "not read"
-    cleared = f"the build cache was cleared ({before.get('Build Cache', ('?',))[0]} before)"
-    return (f"Docker Desktop's VM disk on {name} has {now_free:.0f} GB free of "
-            f"{total:.0f} GB (it had {free:.0f} GB); {cleared}. It holds: {taken}. "
+                      for kind, (size, back) in before.items()) or "not read"
+    cached = before.get("Build Cache", ("?",))[0]
+    return (f"Docker's disk on {name} has {free:.0f} GB free of {total:.0f} GB; clearing the "
+            f"build cache ({cached}) has started. It holds: {taken}. "
             "Images, containers and volumes are never removed without the owner")
 
 
