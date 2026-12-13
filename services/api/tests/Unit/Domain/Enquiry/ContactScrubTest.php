@@ -34,6 +34,8 @@ final class ContactScrubTest extends TestCase
         yield 'local grouped by a space' => ['Call 123 4567', 'Call [phone]'];
         yield 'month first' => ['On 06/19/2027', 'On [phone]'];
         yield 'month first, spaced' => ['On 06 19 2027', 'On [phone]'];
+        yield 'before a slashed date' => ['Kemi 0803 123 4567 / 19/06/2027', 'Kemi [phone] / 19/06/2027'];
+        yield 'after a slashed date' => ['19/06/2027 0803/123/4567', '[phone]'];
         yield 'slashed beside an email' => ['0803/1234567/ada@example.com', '[phone]/[email]'];
         yield 'email' => ['Write to ada@example.com', 'Write to [email]'];
     }
@@ -74,6 +76,13 @@ final class ContactScrubTest extends TestCase
         yield 'a span of days, slashed' => ['19-21/06/2027'];
         yield 'a slashed date and time' => ['19/06/2027 18:00'];
         yield 'a slashed date and a span of times' => ['19/06/2027, 18.00 - 23.00'];
+        yield 'a span of slashed days and months' => ['They stay 19/06 - 21/06, then leave'];
+        yield 'a span of slashed days and months, unspaced' => ['19/06-21/06'];
+        yield 'a slashed day and month and a time' => ['19/06 18.00'];
+        yield 'two slashed days and months, slashed' => ['19/06 / 20/06'];
+        yield 'a slashed day and month above another' => ["19/06\n21/06"];
+        yield 'two times, slashed' => ['Doors 18.00/19.00'];
+        yield 'two times, slashed, short hours' => ['Setup 10.30/16.30'];
         yield 'a dashed date' => ['12-06-2027'];
         yield 'a dotted date, short year' => ['12.06.27'];
     }
