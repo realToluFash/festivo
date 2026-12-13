@@ -222,7 +222,7 @@ export function useEnquiryDraft({
         ? t('enquiryDraft.includedLeft', { left: cost.left, count: cost.total })
         : t('enquiryDraft.costs', {
             credits: t('enquiryDraft.credits', { count: cost.credits }),
-            left: t('enquiryDraft.creditsLeft', { count: cost.left }),
+            remaining: t('enquiryDraft.creditsLeft', { count: cost.left }),
           });
 
   const panel = (

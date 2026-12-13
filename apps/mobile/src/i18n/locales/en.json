@@ -6902,7 +6902,7 @@
     "ask": "Draft the event from this enquiry.",
     "includedLeft_one": "{{left, number}} of {{count, number}} included draft left this month",
     "includedLeft_other": "{{left, number}} of {{count, number}} included drafts left this month",
-    "costs": "A draft costs {{credits}} · {{left}}",
+    "costs": "A draft costs {{credits}} · {{remaining}}",
     "credits_one": "{{count, number}} credit",
     "credits_other": "{{count, number}} credits",
     "creditsLeft_one": "{{count, number}} credit left",
