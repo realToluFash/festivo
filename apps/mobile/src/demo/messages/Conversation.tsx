@@ -28,6 +28,7 @@ import {
   messageName,
   noticeCostOf,
   noticeCreditsOf,
+  queuedLine,
   resultOf,
   tellNowBy,
   tellingBy,
@@ -609,6 +610,7 @@ function SentMessage({
   follow?: boolean;
 }) {
   const result = resultOf(draft);
+  const queued = queuedLine(draft, last);
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
   const reach =
     last || draft.step === 'sending'
@@ -639,9 +641,7 @@ function SentMessage({
       {draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step) && (
         <NotCancelledLine line={draft.notCancelled} />
       )}
-      {last && !follow && draft.step === 'sending' && (
-        <StatusLine text={say.queued(result.count)} />
-      )}
+      {queued != null && <StatusLine text={queued} />}
       {last && draft.step === 'sent' && (
         <Receipt
           reached={result.reached}
