@@ -1,12 +1,13 @@
 import { hostsLine } from '@soirely/domain';
 
+import { invitedGuest, invitedPlan, remindersCredits, remindersLine } from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
-import type { SampleEvent } from './events.ts';
-import { type Guest, notYetInvited, replyByOf, sampleGuests } from './guests.ts';
+import { CLOCKS, type SampleEvent } from './events.ts';
+import { DRAFT, type Guest, notYetInvited, replyByOf, sampleGuests } from './guests.ts';
 import { LW } from './makeLiveWords.ts';
 import { type Category, creditsLine, whatsAppCreditsIn } from './messages.ts';
 import { MW } from './messagesWords.ts';
-import { type SmsAbout, inviteSmsOf, oneGuestOf, smsDateOf } from './inviteSms.ts';
+import { type SmsAbout, greetingOf, inviteSmsOf, oneGuestOf, smsDateOf } from './inviteSms.ts';
 import { WW } from './messagesWaitsWords.ts';
 import { textCredits } from './smsCredits.ts';
 import { type MakeLiveState, MAKE_LIVE_EVENTS, MAKE_LIVE_STATES } from './makeLiveStates.ts';
@@ -140,6 +141,8 @@ export interface Offer {
   /** WhatsApp invitations in place of texts (sc-45251), and their credits at each guest's own country's rate. */
   whatsApp: number;
   whatsAppCredits: number;
+  /** What Reminders to answer's sends still to go would then take for these guests, by the channel the invitation reaches each by, if nobody answers (sc-5937). */
+  reminders: number;
 }
 
 /** Who has agreed to WhatsApp in the states that send it, and the category Meta approved the template in. */
@@ -171,9 +174,16 @@ const BALANCES: Partial<Record<MakeLiveState, number>> = {
 };
 const BALANCE = 250;
 
+/** The engagement's replies close on 18 Dec once it is live: with no reply-by, Reminders to answer has nothing to ask a guest who has not answered, and the offer would have no reminders line to show (sc-5937). */
+const OFFER_REPLY_BY: Readonly<Record<string, string>> = { [DRAFT]: '2026-12-18' };
+
+function replyByIn(event: SampleEvent): string | null {
+  return replyByOf(event.id) ?? OFFER_REPLY_BY[event.id] ?? null;
+}
+
 /** The event as its invitation's text names it: the day in the event's own zone, and the reply-by, both without a weekday. */
 export function smsAboutOf(event: SampleEvent): SmsAbout {
-  const replyBy = replyByOf(event.id);
+  const replyBy = replyByIn(event);
 
   return {
     hosts: hostsLine(event.hosts, 'en-US'),
@@ -198,6 +208,14 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
     wa.agreed.includes(one.id) &&
     !(wa.category === 'marketing' && one.phone.country === 'US');
   const sentWhatsApp = guests.filter(byWhatsApp);
+  const reminded = guests.flatMap((one, at) =>
+    invitedGuest(
+      at,
+      greetingOf(oneGuestOf(one)),
+      one.phone?.country,
+      byWhatsApp(one) ? 'whatsApp' : 'sms',
+    ),
+  );
 
   return {
     count: guests.length,
@@ -222,6 +240,10 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
             (sum, one) => sum + whatsAppCreditsIn(one.phone?.country ?? '', wa.category),
             0,
           ),
+    reminders: remindersCredits(
+      invitedPlan(CLOCKS.rest, event.startsAt.slice(0, 10), replyByIn(event), reminded),
+      about,
+    ),
   };
 }
 
@@ -229,10 +251,19 @@ export interface Cost {
   credits: string | null;
   either: string | null;
   waits: string | null;
+  /** Under the credit lines, and only with them: never while they load or cannot be worked out. */
+  reminders: string | null;
 }
 
 /** Messaging B's credits line when the balance covers every text; sc-3963's wait lines in Credits after sending's place when it does not, a text going only when its whole cost is covered. */
-export function costOf(offer: Offer): Cost {
+export function costOf(offer: Offer, remindersOn = true): Cost {
+  const cost = linesOf(offer);
+  const shown = cost.credits != null || cost.waits != null;
+
+  return { ...cost, reminders: shown ? remindersLine(offer.reminders, remindersOn) : null };
+}
+
+function linesOf(offer: Offer): Omit<Cost, 'reminders'> {
   const { texts, balance, whatsAppCredits } = offer;
   const textCost = texts.reduce((sum, credits) => sum + credits, 0);
   const needs = textCost + whatsAppCredits;
