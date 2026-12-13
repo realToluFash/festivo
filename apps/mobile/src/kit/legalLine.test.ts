@@ -14,6 +14,10 @@ describe('Terms · Privacy at the largest text sizes (sc-74249, sc-167966)', () 
     expect(legalStacks(french, 0)).toBe(false);
   });
 
+  it('stacks French at AX2 where its line is wider than its room', () => {
+    expect(legalStacks({ terms: 166, dot: 3.5, privacy: 217 }, 354)).toBe(true);
+  });
+
   it('keeps each word whole, stepping it down in the room its link leaves it, in the app and its demo', () => {
     expect(legalWordRoom(280)).toBe(256);
     expect(legalWordRoom(0)).toBe(0);
