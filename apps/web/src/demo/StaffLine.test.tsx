@@ -24,6 +24,16 @@ const staffRow = () => main().querySelector<HTMLElement>('[data-line="staff"]');
 const name = () => within(main()).getByRole('button', { name: 'Staff' });
 const staffing = () => within(main()).queryByRole('heading', { name: 'Staffing' });
 const REMOVED = 'Staff removed. The settled total fell by £1,502.';
+const REFUSED = 'Not put back. The budget already has a staff-time cost.';
+
+function range(): [number, number] {
+  const figure = main().querySelector('.bud-figure')?.textContent ?? '';
+  const ends = (figure.match(/£[\d,]+/g) ?? []).map((one) => Number(one.replace(/[£,]/g, '')));
+  const [settled, upper = settled] = ends;
+  if (settled == null || upper == null) throw new Error(`no range in "${figure}"`);
+
+  return [settled, upper];
+}
 
 describe('The budget’s Staff line opens and is removed (sc-164881)', () => {
   beforeEach(() => {
@@ -66,9 +76,11 @@ describe('The budget’s Staff line opens and is removed (sc-164881)', () => {
 
   it('is removed with every line’s words, Undo focused, and put back by Undo', SLOW, async () => {
     await open('staff_opened');
+    const [settled, upper] = range();
 
     fireEvent.click(within(main()).getByRole('button', { name: 'Remove' }));
 
+    expect(range()).toEqual([settled - 1502, upper - 1502]);
     expect(staffRow()).toBeNull();
     expect(staffing()).toBeNull();
     expect(main().textContent).toContain(REMOVED);
@@ -79,6 +91,7 @@ describe('The budget’s Staff line opens and is removed (sc-164881)', () => {
 
     expect(staffRow()?.textContent).toContain('£1,502.00');
     expect(main().textContent).not.toContain(REMOVED);
+    expect(range()).toEqual([settled, upper]);
   });
 
   it('refuses Undo once a staff-time cost has been added since', SLOW, async () => {
@@ -86,10 +99,26 @@ describe('The budget’s Staff line opens and is removed (sc-164881)', () => {
 
     fireEvent.click(within(main()).getByRole('button', { name: 'Undo' }));
 
-    expect(main().textContent).toContain('Not put back. The budget already has a staff-time cost.');
+    expect(main().textContent).toContain(REFUSED);
     expect(within(main()).queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(staffRow()).toBeNull();
+    const bar = main().querySelector('.bud-undo');
+    await waitFor(() => expect(document.activeElement).toBe(bar));
   });
+
+  it.each(['staff_add_cost', 'staff_add_cost_picked'])(
+    'puts the line back when Add a cost is cancelled from %s',
+    SLOW,
+    async (state) => {
+      await open(state);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(within(main()).getByRole('button', { name: 'Undo' }));
+
+      expect(main().textContent).not.toContain(REFUSED);
+      expect(staffRow()?.textContent).toContain('£1,502.00');
+    },
+  );
 
   it('offers Per staff hour in Add a cost once the line is removed', SLOW, async () => {
     await open('staff_line');

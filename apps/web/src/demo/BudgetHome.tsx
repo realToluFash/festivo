@@ -94,8 +94,8 @@ import {
   MENU_SAMPLES,
   perHeadHint,
 } from './menuLine.ts';
-import { MenuLine, OpenedMenuLine } from './MenuLine.tsx';
-import { OpenedStaffLine, StaffLine } from './StaffLine.tsx';
+import { MenuLine } from './MenuLine.tsx';
+import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
 import { STAFF_RATES_WORDS as SW } from './staffRatesWords.ts';
 import {
   AlertInset,
@@ -120,6 +120,7 @@ import {
   NotLiveStrip,
   OpenMark,
   Opened,
+  OpenedFixedLine,
   PageTitle,
   ReadOnlyLine,
   RingMark,
@@ -222,7 +223,7 @@ function removedOf(state: string, heads: Heads): Removed | null {
       words: refused
         ? UNDO_REFUSED.staff
         : removedWords(STAFF_LINE, lineAmounts(STAFF_LINE, heads).settled),
-      ...(state === 'staff_removed' ? {} : { refuse: 'staff' as const }),
+      ...(refused || state === 'staff_removed_taken' ? { refuse: 'staff' as const } : {}),
       ...(refused ? { refused } : {}),
       fresh: state === 'staff_removed' || state === 'staff_removed_taken',
     };
@@ -1022,9 +1023,11 @@ function Costs({
               .filter((one) => one.category === category)
               .map((one) => (
                 <li key={one.id} data-line={one.id}>
-                  {one.basis === 'perStaffHour' && opened === one.id ? (
-                    <OpenedStaffLine
-                      line={one}
+                  {(one.basis === 'perStaffHour' || one.basis === 'fromMenu') &&
+                  opened === one.id ? (
+                    <OpenedFixedLine
+                      name={one.name}
+                      sentence={one.basis === 'fromMenu' ? MW.opened : STAFF_OPENED}
                       onCancel={() => {
                         setBackTo(one.id);
                         onClose();
@@ -1040,15 +1043,6 @@ function Costs({
                         setBackTo(null);
                         onOpen(one.id);
                       }}
-                    />
-                  ) : one.basis === 'fromMenu' && opened === one.id ? (
-                    <OpenedMenuLine
-                      line={one}
-                      onCancel={() => {
-                        setBackTo(one.id);
-                        onClose();
-                      }}
-                      onRemove={removeOf(one)}
                     />
                   ) : one.basis === 'fromMenu' ? (
                     <MenuLine

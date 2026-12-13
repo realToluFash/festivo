@@ -386,8 +386,9 @@ export const STAFF_LINE: CostLine = {
   rate: 0,
 };
 
-export const STAFF_REFUSED =
-  'The budget already has a staff-time cost. Choose another way it is counted.';
+export const STAFF_TAKEN = 'The budget already has a staff-time cost.';
+
+export const STAFF_REFUSED = `${STAFF_TAKEN} Choose another way it is counted.`;
 
 export function ceilingProblem(typed: string, currency = CURRENCY): string | null {
   const text = typed.trim();
@@ -458,7 +459,7 @@ export type UndoRefusal = 'currency' | 'expired' | 'staff' | 'menu';
 export const UNDO_REFUSED: Readonly<Record<UndoRefusal, string>> = {
   currency: 'Not put back. The event’s currency has changed since it was removed.',
   expired: 'Not put back. It was removed more than a day ago.',
-  staff: 'Not put back. The budget already has a staff-time cost.',
+  staff: `Not put back. ${STAFF_TAKEN}`,
   menu: MW.notBack,
 };
 
