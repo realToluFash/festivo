@@ -72,6 +72,7 @@
     "meal_pick_ruled_out": "Su ficha lo descarta. Confirme para elegirlo de todos modos.",
     "replies_closed": "El plazo para responder ha terminado.",
     "replies_open": "Las respuestas siguen abiertas.",
+    "guest_not_household": "Esta invitación cambió mientras respondía. Vuelva a cargarla para verla como está ahora.",
     "reply_is_theirs": "Esta persona ya ha respondido por su cuenta. Confirme que quiere sustituir esa respuesta.",
     "reply_changed": "Su respuesta ha cambiado desde que abrió esta página.",
     "whatsapp_opted_out": "Solo la persona invitada puede volver a aceptar WhatsApp después de haberlo desactivado.",

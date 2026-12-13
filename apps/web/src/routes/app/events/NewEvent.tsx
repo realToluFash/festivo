@@ -818,7 +818,11 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
 
       <FormBlock title={t('eventForm.zoneHeading')}>
         <div className="ev-new-pair">
-          <Proposable assistant={assistant} field="timeZone">
+          <Proposable
+            assistant={assistant}
+            field="timeZone"
+            controls={() => [document.getElementById('event-time-zone')]}
+          >
             <ZoneField
               id="event-time-zone"
               label={t('eventForm.timeZone')}
