@@ -534,12 +534,14 @@ function EventOf({
       <EventDesk>
         {(covered) => (
           <div className="event-page ev-wide" inert={covered}>
-            {looking != null ? (
-              <OutsideTop refreshing={refreshing} />
-            ) : (
+            {looking == null ? (
               <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
                 {refreshing && <Refreshing />}
               </EventCrumb>
+            ) : load.kind === 'notFound' ? (
+              refreshing && <Refreshing />
+            ) : (
+              <OutsideTop refreshing={refreshing} />
             )}
             {switched}
             {states}
@@ -761,8 +763,6 @@ function AreaComing({ event, area }: { event: OrganisationEvent; area: Placehold
   );
 }
 
-/** A desk for the event's page and its All dates: the dialogs its edits ask in, over the page they make inert, and the desk's variables and list reset the demo draws both under. */
-/** An outside holder's Overview has no crumb, as the `no-org` demo draws it; its top carries the shell's Assistant button, as every other area held from outside has it (sc-3982). */
 function OutsideTop({ refreshing }: { refreshing: boolean }) {
   const { bell } = useDeskTop();
 
@@ -774,6 +774,7 @@ function OutsideTop({ refreshing }: { refreshing: boolean }) {
   );
 }
 
+/** A desk for the event's page and its All dates: the dialogs its edits ask in, over the page they make inert, and the desk's variables and list reset the demo draws both under. */
 function EventDesk({ children }: { children: (covered: boolean) => ReactNode }) {
   const { layers, covered, setHost } = useDeskLayers();
 
