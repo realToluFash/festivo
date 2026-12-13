@@ -461,7 +461,6 @@ export type Open =
       mode: VariantMode;
       variantId: string | null;
       forms: VariantForm[];
-      /** sc-100: the event's currency now, once a Cost was refused for the old one. */
       stale: string | null;
       pressed: boolean;
       failed: string | null;
