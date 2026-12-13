@@ -1255,6 +1255,7 @@ export function EventMessages({
     setCancelOut(id);
     const was = missed;
     setMissed(null);
+    let stop = true;
 
     cancelAnswered(
       gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
@@ -1264,12 +1265,13 @@ export function EventMessages({
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
+          stop = after.stopped;
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
       )
       .finally(() => {
-        setCancelOut(null);
+        if (!stop) setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -1370,6 +1372,7 @@ export function EventMessages({
       () => new NotReached(),
     ).then(
       () => {
+        setCancelOut((was) => (was === id ? null : was));
         setSendNow(null);
         again();
         setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);

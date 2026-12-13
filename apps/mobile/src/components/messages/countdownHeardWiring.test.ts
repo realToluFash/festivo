@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const countdown = readFileSync(join('src', 'components', 'messages', 'Unsent.tsx'), 'utf8');
+const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
 
 describe('the countdown heard again at 5, in the app (sc-166073)', () => {
   it('keeps one hearing for the countdown, from the second it first shows', () => {
@@ -14,5 +15,13 @@ describe('the countdown heard again at 5, in the app (sc-166073)', () => {
     expect(countdown).toMatch(
       /useEffect\(\(\) => \{\s*if \(hearing\(shown, cancelOut\)\)\s*readOut\(t\('eventMessages\.sendingIn', \{ count: HEARD_AGAIN_AT \}\)\);\s*\}, \[hearing, shown, cancelOut, t\]\);/,
     );
+  });
+
+  it('keeps a Cancel out once it stopped the message, so a row still counting says nothing more, and lets it go only on a refusal', () => {
+    expect(messages).toMatch(/let stop = true;\s*cancelAnswered\(/);
+    expect(messages).toMatch(
+      /const after = afterRefusal\(was, counting, error\);\s*stop = after\.stopped;/,
+    );
+    expect(messages).toMatch(/\.finally\(\(\) => \{\s*if \(!stop\) setCancelOut\(null\);/);
   });
 });
