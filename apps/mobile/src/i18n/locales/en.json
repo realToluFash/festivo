@@ -6191,9 +6191,6 @@
     "appliesOnLeaveOrPick": "Each change applies when you leave the field or pick a colour.",
     "arrangeTab": "Arrange",
     "back": "Back",
-    "changedRow": "{{name}} just changed this row. Your change was not saved.",
-    "changedSeat": "{{name}} just changed this seat. Your change was not saved.",
-    "changedTable": "{{name}} just changed this table. Your change was not saved.",
     "colour": "Colour",
     "colours": {
       "blue": "Blue",
@@ -6289,6 +6286,7 @@
     "spacing": "Spacing",
     "spacingRange": "Enter a spacing from {{min}} to {{max}}.",
     "startPlan": "Start the plan",
+    "stepRefused": "{{name}} just moved {{item}}. Your change was not saved.",
     "stopPlacing": "Stop placing",
     "tableBlank": "Enter a name for the table.",
     "tables": "Tables",

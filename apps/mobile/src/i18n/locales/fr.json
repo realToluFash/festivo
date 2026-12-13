@@ -6572,9 +6572,6 @@
     "appliesOnLeaveOrPick": "Chaque modification s’applique dès que vous quittez le champ ou choisissez une couleur.",
     "arrangeTab": "Aménager",
     "back": "Retour",
-    "changedRow": "{{name}} vient de modifier cette rangée. Votre modification n’a pas été enregistrée.",
-    "changedSeat": "{{name}} vient de modifier cette place. Votre modification n’a pas été enregistrée.",
-    "changedTable": "{{name}} vient de modifier cette table. Votre modification n’a pas été enregistrée.",
     "colour": "Couleur",
     "colours": {
       "blue": "Bleu",
@@ -6674,6 +6671,7 @@
     "spacing": "Espacement",
     "spacingRange": "Indiquez un espacement compris entre {{min}} et {{max}}.",
     "startPlan": "Créer le plan",
+    "stepRefused": "{{name}} vient de déplacer {{item}}. Votre modification n’a pas été enregistrée.",
     "stopPlacing": "Arrêter de placer",
     "tableBlank": "Indiquez un nom pour la table.",
     "tables": "Tables",

@@ -6572,9 +6572,6 @@
     "appliesOnLeaveOrPick": "Cada cambio se aplica al salir del campo o al elegir un color.",
     "arrangeTab": "Organizar",
     "back": "Volver",
-    "changedRow": "{{name}} acaba de cambiar esta fila. Su cambio no se ha guardado.",
-    "changedSeat": "{{name}} acaba de cambiar este asiento. Su cambio no se ha guardado.",
-    "changedTable": "{{name}} acaba de cambiar esta mesa. Su cambio no se ha guardado.",
     "colour": "Color",
     "colours": {
       "blue": "Azul",
@@ -6674,6 +6671,7 @@
     "spacing": "Separación",
     "spacingRange": "Indique una separación entre {{min}} y {{max}}.",
     "startPlan": "Crear el plano",
+    "stepRefused": "{{name}} acaba de mover {{item}}. Este cambio no se ha guardado.",
     "stopPlacing": "Dejar de colocar",
     "tableBlank": "Indique un nombre para la mesa.",
     "tables": "Mesas",
