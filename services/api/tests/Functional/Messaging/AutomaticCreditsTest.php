@@ -306,11 +306,8 @@ final class AutomaticCreditsTest extends ApiTestCase
         self::assertSame($remindersOff + $beforeOff, $remindersOn + $beforeOn, 'the rows add up to what the messages will take, either way');
     }
 
-    /**
-     * @param list<string> $guestIds
-     *
-     * @return array<string, mixed>
-     */
+    /** @param list<string> $guestIds
+     * @return array<string, mixed> */
     private function again(array $guestIds): array
     {
         $check = $this->as('POST', '/api/events/' . $this->eventId . '/messages/check', ['kind' => 'invitation', 'audience' => 'chosen', 'guestIds' => $guestIds, 'channels' => ['email', 'sms'], 'again' => true]);
@@ -340,11 +337,8 @@ final class AutomaticCreditsTest extends ApiTestCase
         self::fail('no name gives those parts');
     }
 
-    /**
-     * @param list<string> $channels
-     *
-     * @return array<string, mixed>
-     */
+    /** @param list<string> $channels
+     * @return array<string, mixed> */
     private function check(array $channels): array
     {
         $check = $this->as('POST', '/api/events/' . $this->eventId . '/messages/check', ['kind' => 'invitation', 'audience' => 'conditions', 'conditions' => [['type' => 'notInvited']], 'channels' => $channels]);
@@ -462,11 +456,8 @@ final class AutomaticCreditsTest extends ApiTestCase
         return self::service(Connection::class);
     }
 
-    /**
-     * @param array<string, mixed>|null $body
-     *
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed>|null $body
+     * @return array<string, mixed> */
     private function as(string $method, string $path, ?array $body = null): array
     {
         $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
