@@ -185,14 +185,20 @@ describe('Staff rates at a desk (sc-101)', () => {
     expect(screen.getByRole('link', { name: 'Open Jobs and shifts' })).toBeTruthy();
   });
 
-  it('puts the same figure on the Budget’s Staff line, which opens Staff rates', SLOW, async () => {
-    await open('staff_line');
+  it(
+    'puts the same figure on the Budget’s Staff line, whose link opens Staff rates',
+    SLOW,
+    async () => {
+      await open('staff_line');
 
-    const staff = within(main()).getByRole('link', { name: 'Staff, Staff rates' });
-    expect(staff.textContent).toContain('£1,502.00');
-    expect(staff.textContent).toContain('91 h 30 min of 102 h 15 min scheduled');
-    expect(staff.getAttribute('href')).toContain('state=staff_rates');
-  });
+      const row = main().querySelector<HTMLElement>('[data-line="staff"]');
+      if (row == null) throw new Error('no Staff line');
+      expect(row.textContent).toContain('£1,502.00');
+      expect(row.textContent).toContain('91 h 30 min of 102 h 15 min scheduled');
+      const link = within(row).getByRole('link', { name: 'Staff rates' });
+      expect(link.getAttribute('href')).toContain('state=staff_rates');
+    },
+  );
 });
 
 describe('Staff rates after the event (sc-234)', () => {

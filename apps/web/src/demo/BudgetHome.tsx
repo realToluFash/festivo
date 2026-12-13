@@ -59,7 +59,9 @@ import {
   noteProblem,
   priceProblem,
   rateProblem,
+  STAFF_LINE,
   STAFF_REFUSED,
+  STAFF_REMOVED,
   whatProblem,
   removedWords,
   LAST_REMOVED,
@@ -92,7 +94,8 @@ import {
   MENU_SAMPLES,
   perHeadHint,
 } from './menuLine.ts';
-import { MenuLine, OpenedMenuLine } from './MenuLine.tsx';
+import { MenuLine } from './MenuLine.tsx';
+import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
 import {
   type SwitchRefusal,
   SWITCH_DONE,
@@ -105,7 +108,6 @@ import {
   switchedOf,
 } from './switchToMenu.ts';
 import { SwitchAction, SwitchFromAdd } from './SwitchToMenu.tsx';
-import { headlineOf, hoursWords, ratesSample, unratedLine } from './staffRates.ts';
 import { STAFF_RATES_WORDS as SW } from './staffRatesWords.ts';
 import {
   AlertInset,
@@ -130,6 +132,7 @@ import {
   NotLiveStrip,
   OpenMark,
   Opened,
+  OpenedFixedLine,
   PageTitle,
   ReadOnlyLine,
   RingMark,
@@ -184,6 +187,7 @@ interface Removed {
 }
 
 function dialogOf(state: string): Dialog {
+  if (state === 'staff_add_cost' || state === 'staff_add_cost_picked') return 'addCost';
   if (state.startsWith('add_cost') && state !== 'add_cost_added') return 'addCost';
   if (state.startsWith('markup')) return 'markup';
   if (state.startsWith('due_')) return 'dueNow';
@@ -205,6 +209,7 @@ function openedOf(state: string): string | null {
     return 'dinner';
   if (state === 'add_price' || state === 'rate_first_price') return 'arch';
   if (state === 'margin') return 'dj';
+  if (state === 'staff_opened') return STAFF_LINE.id;
   if (state === 'menu_opened') return MENU_LINE_ID;
   if (Object.hasOwn(SWITCH_OPENED, state)) return SWITCH_OPENED[state] ?? null;
 
@@ -223,6 +228,20 @@ const LISTED = ['ceiling_saved', 'ceiling_categories_only', 'ceiling_cleared_one
 const MARGIN_HOME = ['margin', 'margin_zero_price', 'price_negative', 'price_decimals'];
 
 function removedOf(state: string, heads: Heads): Removed | null {
+  if (STAFF_REMOVED.includes(state)) {
+    const refused = state === 'staff_undo_refused';
+
+    return {
+      line: { ...STAFF_LINE },
+      index: linesOf('populated').length,
+      words: refused
+        ? UNDO_REFUSED.staff
+        : removedWords(STAFF_LINE, lineAmounts(STAFF_LINE, heads).settled),
+      ...(refused || state === 'staff_removed_taken' ? { refuse: 'staff' as const } : {}),
+      ...(refused ? { refused } : {}),
+      fresh: state === 'staff_removed' || state === 'staff_removed_taken',
+    };
+  }
   if (Object.hasOwn(SWITCH_DONE, state)) {
     const before = switchLinesOf('switch_opened', linesOf('populated')).find(
       (one) => one.id === SWITCH_OPENED.switch_opened,
@@ -491,6 +510,7 @@ export function BudgetHomeContent({
     });
     setLit(removed.line.id);
     setRemoved(null);
+    tell(`${removed.line.name} is back.`);
   };
   const plain = plainLines(lines, markups);
   const sum = sumLines(plain, heads);
@@ -1085,16 +1105,26 @@ function Costs({
               .filter((one) => one.category === category)
               .map((one) => (
                 <li key={one.id} data-line={one.id}>
-                  {one.basis === 'perStaffHour' ? (
-                    <StaffLine name={one.name} />
-                  ) : one.basis === 'fromMenu' && opened === one.id ? (
-                    <OpenedMenuLine
-                      line={one}
+                  {(one.basis === 'perStaffHour' || one.basis === 'fromMenu') &&
+                  opened === one.id ? (
+                    <OpenedFixedLine
+                      name={one.name}
+                      sentence={one.basis === 'fromMenu' ? MW.opened : STAFF_OPENED}
                       onCancel={() => {
                         setBackTo(one.id);
                         onClose();
                       }}
                       onRemove={removeOf(one)}
+                    />
+                  ) : one.basis === 'perStaffHour' ? (
+                    <StaffLine
+                      line={one}
+                      lit={lit === one.id}
+                      focusName={backTo === one.id}
+                      onOpen={() => {
+                        setBackTo(null);
+                        onOpen(one.id);
+                      }}
                     />
                   ) : one.basis === 'fromMenu' ? (
                     <MenuLine
@@ -1142,26 +1172,6 @@ function Costs({
         </div>
       ))}
     </Block>
-  );
-}
-
-/** sc-101: the staff-time line takes no rate; it reads Staff rates' headline and opens it. */
-function StaffLine({ name }: { name: string }) {
-  const sample = ratesSample();
-  const head = headlineOf(sample);
-  const unrated = unratedLine(sample, head);
-
-  return (
-    <BudgetRow
-      title={name}
-      lines={[
-        SW.staffHours(hoursWords(head.counted), hoursWords(head.scheduled)),
-        ...(unrated == null ? [] : [unrated]),
-      ]}
-      end={<Amount value={money(head.total)} />}
-      to={budgetAt('staff_rates')}
-      label={`${name}, ${SW.staffRatesLink}`}
-    />
   );
 }
 
@@ -1877,18 +1887,21 @@ function AddCostDialog({
   const fixedStart = first === 'add_cost_fixed';
   const staff = first === 'add_cost_staff';
   const refused = first === 'add_cost_refused';
+  const staffBack = first === 'staff_add_cost' || first === 'staff_add_cost_picked';
   const [what, setWhat] = useState(
     blank || first === 'add_cost_menu_blank'
       ? ''
-      : menuStart
-        ? 'Wedding breakfast'
-        : fixedStart
-          ? 'Aisle arch'
-          : staff || refused
-            ? 'Service staff'
-            : first === 'add_cost_long_name'
-              ? LONG_WHAT
-              : 'Welcome drinks',
+      : staffBack
+        ? 'Staff'
+        : menuStart
+          ? 'Wedding breakfast'
+          : fixedStart
+            ? 'Aisle arch'
+            : staff || refused
+              ? 'Service staff'
+              : first === 'add_cost_long_name'
+                ? LONG_WHAT
+                : 'Welcome drinks',
   );
   const [category, setCategory] = useState<Category | ''>(
     menuStart
@@ -1899,19 +1912,21 @@ function AddCostDialog({
         ? ''
         : fixedStart
           ? 'flowers'
-          : staff || refused
+          : staff || refused || staffBack
             ? 'staffing'
             : 'catering',
   );
   const [note, setNote] = useState(first === 'add_cost_long_note' ? LONG_NOTE : '');
   const [basis, setBasis] = useState<CostLine['basis'] | null>(
-    menuPicked
-      ? 'fromMenu'
-      : blank || refused || menuStart
-        ? null
-        : fixedStart
-          ? 'fixed'
-          : 'perHead',
+    first === 'staff_add_cost_picked'
+      ? 'perStaffHour'
+      : menuPicked
+        ? 'fromMenu'
+        : blank || refused || menuStart || staffBack
+          ? null
+          : fixedStart
+            ? 'fixed'
+            : 'perHead',
   );
   const wrongRate = {
     add_cost_negative: '−12',
@@ -1919,7 +1934,7 @@ function AddCostDialog({
     add_cost_decimals: '12.505',
   }[first as 'add_cost_nan'];
   const [rate, setRate] = useState(
-    fixedStart ? '450' : blank || refused || menuStart ? '' : (wrongRate ?? '12'),
+    fixedStart ? '450' : blank || refused || menuStart || staffBack ? '' : (wrongRate ?? '12'),
   );
   const [tried, setTried] = useState(
     blank ||
@@ -1939,7 +1954,7 @@ function AddCostDialog({
   const basisRef = useRef<HTMLInputElement>(null);
   const rateRef = useRef<HTMLInputElement>(null);
   const id = useId();
-  const taken = staff || refused;
+  const taken = staff || refused || lines.some((one) => one.basis === 'perStaffHour');
   const problems = {
     what: whatProblem(what),
     category: category === '' ? 'Choose a category.' : null,

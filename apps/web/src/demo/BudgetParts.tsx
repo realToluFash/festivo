@@ -442,6 +442,54 @@ export function OpenedActions({
   );
 }
 
+/** A line whose cost comes from elsewhere, opened by its name: its sentence, no rate, no Save; Cancel and Remove, Escape cancels. */
+export function OpenedFixedLine({
+  name,
+  sentence,
+  onCancel,
+  onRemove,
+}: {
+  name: string;
+  sentence: string;
+  onCancel: () => void;
+  onRemove: () => void;
+}) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const escape = useRef(onCancel);
+
+  useEffect(() => {
+    escape.current = onCancel;
+  });
+
+  useEffect(() => {
+    cancel.current?.focus();
+    const node = box.current;
+    if (node == null) return;
+    const keys = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      escape.current();
+    };
+    node.addEventListener('keydown', keys);
+
+    return () => node.removeEventListener('keydown', keys);
+  }, []);
+
+  return (
+    <Opened>
+      <div ref={box} className="bud-opened-cost" role="group" aria-label={name}>
+        <p className="bud-opened-name">{name}</p>
+        <p className="desk-note">{sentence}</p>
+        <div className="bud-opened-actions">
+          <TextAction ref={cancel} label={W.cancel} onClick={onCancel} />
+          <TextAction label={W.remove} onClick={onRemove} />
+        </div>
+      </div>
+    </Opened>
+  );
+}
+
 /** What left and what it changed, with Undo; no timer (WCAG 2.2 2.2.1). */
 export function UndoBar({
   words,
