@@ -246,6 +246,7 @@ function BillingPage({
   const [dropped, setDropped] = useState<string | null>(null);
   const [rates, setRates] = useState(start.rates);
   const ratesButton = useRef<HTMLButtonElement | null>(null);
+  const packsRates = useRef<HTMLButtonElement>(null);
   const openRates = (event: { currentTarget: HTMLButtonElement }) => {
     ratesButton.current = event.currentTarget;
     setRates(true);
@@ -445,7 +446,7 @@ function BillingPage({
                   <p className="desk-line">{cw.included50}</p>
                   <div className="mr-on-card">
                     <button type="button" className="desk-text" onClick={openRates}>
-                      {RATES_WORDS.en.open}
+                      {RATES_WORDS[lang].open}
                     </button>
                   </div>
                   {refused && (
@@ -516,7 +517,12 @@ function BillingPage({
                           <p className="bl-note mr-note">
                             {W.packsNote} {RATES_WORDS.en.packsCountry}
                           </p>
-                          <button type="button" className="desk-text" onClick={openRates}>
+                          <button
+                            ref={packsRates}
+                            type="button"
+                            className="desk-text"
+                            onClick={openRates}
+                          >
                             {RATES_WORDS.en.open}
                           </button>
                         </div>
@@ -571,7 +577,7 @@ function BillingPage({
           locale={locale}
           onClose={() => {
             setRates(false);
-            focusLater(() => ratesButton.current);
+            focusLater(() => ratesButton.current ?? packsRates.current);
           }}
         />
       )}
