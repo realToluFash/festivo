@@ -11348,12 +11348,12 @@
       "deleteTitle": "Supprimer le modèle",
       "deleteVerb": "Supprimer le modèle",
       "deleting": "Suppression…",
-      "deleteAsk": "Supprimer le modèle « {{name}} » ? Les budgets déjà créés à partir de lui conservent leurs coûts. Cette action est irréversible.",
+      "deleteAsk": "Supprimer le modèle « {{name}} » ? Les budgets déjà créés à partir de lui conservent leurs coûts. Cette action est irréversible.",
       "notDeleted": "Le modèle n’a pas été supprimé. Vérifiez votre connexion et réessayez.",
-      "deleted": "« {{name}} » a été supprimé.",
+      "deleted": "« {{name}} » a été supprimé.",
       "alreadyDeleted": "Ce modèle a déjà été supprimé.",
       "noLonger": "Vous ne pouvez plus modifier ce modèle.",
-      "startDeleted": "Ce modèle a été supprimé : rien n’a été repris."
+      "startDeleted": "Ce modèle a été supprimé : rien n’a été repris."
     }
   },
   "pricing": {
