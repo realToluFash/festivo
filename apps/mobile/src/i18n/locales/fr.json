@@ -5508,7 +5508,7 @@
     "on": "Activé",
     "off": "Désactivé",
     "does": "Envoyé à chaque personne la veille de son service, à {{time}} (heure de l’événement). Il indique son heure de début, le lieu, sa fonction et son lien.",
-    "doesAtEnd": "Toute personne qui n’a pas pointé son départ 15 minutes après la fin de son service reçoit aussi un rappel, une seule fois : par notification push ou, à défaut, par SMS ou WhatsApp.",
+    "doesAtEnd": "Toute personne qui n’a pas pointé son départ 15 minutes après la fin de son service reçoit aussi un rappel, une seule fois : par notification push ou, à défaut, par SMS ou WhatsApp.",
     "ceiling_one": "Jusqu’à 1 rappel par SMS ou WhatsApp à la fin d’un service, seulement si la personne n’a pas pointé son départ.",
     "ceiling_other": "Jusqu’à {{count, number}} rappels par SMS ou WhatsApp à la fin des services, uniquement aux personnes qui n’ont pas pointé leur départ.",
     "ceiling_many": "Jusqu’à {{count, number}} de rappels par SMS ou WhatsApp à la fin des services, uniquement aux personnes qui n’ont pas pointé leur départ.",
