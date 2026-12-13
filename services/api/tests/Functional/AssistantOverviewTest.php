@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Event\Timeline\Model\Milestone;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
@@ -20,8 +21,11 @@ use App\Enum\GuestInvitationMethod;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\MembershipStatus;
+use App\Enum\MilestoneOwner;
+use App\Enum\PermissionArea;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\ScriptedMilestones;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -193,17 +197,65 @@ final class AssistantOverviewTest extends ApiTestCase
     #[Test]
     public function theTimelineSendsEachDateMarkedAndNoNote(): void
     {
+        $this->milestone('seating.sent', '2020-01-05T09:00:00+01:00', MilestoneOwner::You, PermissionArea::Seating, done: true);
+        $this->milestone('messages.saved', '2020-01-08T09:00:00+01:00', MilestoneOwner::Automatic, PermissionArea::Messages);
+        $this->milestone('menu.confirm', '2020-01-10T09:00:00+01:00', MilestoneOwner::You, PermissionArea::Menu);
+        $this->milestone('vendors.deposit', '2020-01-12T09:00:00+01:00', MilestoneOwner::You, PermissionArea::Vendors);
+        $this->milestone('run_of_show.draft', '2030-01-14T18:00:00+01:00', MilestoneOwner::You, PermissionArea::RunOfShow);
+
         $this->chat($this->event, self::uris($this->event, ['/timeline']));
 
         self::assertResponseIsSuccessful();
         $read = $this->read('/timeline');
         self::assertSame(['timeZone', 'overdue', 'dates'], Vec\keys($read));
-        self::assertNotSame([], $read['dates'], 'the event’s own start and end are dates');
+        $dates = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($read['dates']);
 
-        foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($read['dates']) as $date) {
-            self::assertSame(['at', 'title', 'owner', 'area', 'link', 'mark'], Vec\keys($date));
-            self::assertStringStartsWith('/app/events/' . $this->event->getId()->toRfc4122() . '/', Type\string()->coerce($date['link']));
+        foreach ($dates as $date) {
+            self::assertSame(['at', 'title', 'owner', 'area', 'link', 'standing', 'nextUp'], Vec\keys($date));
         }
+
+        $events = '/app/events/' . $this->event->getId()->toRfc4122();
+        self::assertSame([
+            ['seating', 'passed', false, $events . '/seating'],
+            ['messages', 'passed', false, $events . '/messages'],
+            ['menu', 'overdue', true, $events . '/menu'],
+            ['vendors', 'overdue', false, $events . '/dates'],
+            ['events', 'upcoming', false, $events . '/dates'],
+            ['events', 'upcoming', false, $events . '/dates'],
+            ['run_of_show', 'upcoming', false, $events . '/schedule'],
+        ], self::marks($dates));
+        self::assertSame(2, $read['overdue']);
+        self::assertStringNotContainsString('a note', $this->section());
+    }
+
+    #[Test]
+    public function withNothingOverdueTheFirstUpcomingDateIsNextUp(): void
+    {
+        $this->milestone('messages.saved', '2020-01-08T09:00:00+01:00', MilestoneOwner::Automatic, PermissionArea::Messages);
+
+        $this->chat($this->event, self::uris($this->event, ['/timeline']));
+
+        $read = $this->read('/timeline');
+        self::assertSame(0, $read['overdue']);
+        self::assertSame([false, true, false], Vec\map(Type\vec(Type\shape(['nextUp' => Type\bool()], true))->coerce($read['dates']), static fn (array $date): bool => $date['nextUp']));
+    }
+
+    #[Test]
+    public function anEndedEventsOwnDatesHavePassed(): void
+    {
+        $this->milestone('run_of_show.draft', '2030-01-14T18:00:00+01:00', MilestoneOwner::You, PermissionArea::RunOfShow);
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $event->end(new DateTimeImmutable());
+        self::em()->flush();
+
+        $this->chat($this->event, self::uris($this->event, ['/timeline']));
+
+        $events = '/app/events/' . $this->event->getId()->toRfc4122();
+        self::assertSame([
+            ['events', 'passed', false, $events . '/dates'],
+            ['events', 'passed', false, $events . '/dates'],
+            ['run_of_show', 'upcoming', true, $events . '/schedule'],
+        ], self::marks(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->read('/timeline')['dates'])));
     }
 
     #[Test]
@@ -314,6 +366,21 @@ final class AssistantOverviewTest extends ApiTestCase
         self::em()->persist($guest);
 
         return $guest;
+    }
+
+    private function milestone(string $key, string $at, MilestoneOwner $owner, PermissionArea $area, bool $done = false): void
+    {
+        self::service(ScriptedMilestones::class)->add($this->event->getId()->toRfc4122(), new Milestone($key, new DateTimeImmutable($at), $key, 'a note', $owner, $area, done: $done));
+    }
+
+    /**
+     * @param list<array<string, mixed>> $dates
+     *
+     * @return list<list<mixed>>
+     */
+    private static function marks(array $dates): array
+    {
+        return Vec\map($dates, static fn (array $date): array => [$date['area'], $date['standing'], $date['nextUp'], $date['link']]);
     }
 
     private function anEvent(Organisation $organisation): Event

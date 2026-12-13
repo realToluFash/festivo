@@ -26,7 +26,6 @@ use Symfony\Component\Uid\Uuid;
 final readonly class TimelineLookup
 {
     public const string OVERDUE = 'overdue';
-    public const string NEXT_UP = 'nextUp';
     public const string PASSED = 'passed';
     public const string UPCOMING = 'upcoming';
 
@@ -37,7 +36,7 @@ final readonly class TimelineLookup
     ) {
     }
 
-    /** The dates the timeline shows this person (sc-3624), earliest first, each marked as All dates marks it and with the event's page it lives on, and how many are overdue, so no answer counts them itself; no milestone's note (sc-3992). */
+    /** The dates the timeline shows this person (sc-3624), earliest first, each with its standing and whether it is next up, as All dates marks them and with the event's page it lives on, and how many are overdue, so no answer counts them itself; no milestone's note (sc-3992). */
     #[AssistantResource(uriTemplate: 'soirely://events/{eventId}/timeline', permission: Permission::EventsRead, lookedAt: 'assistant.looked_at.timeline')]
     public function readTimeline(ToolScope $scope, Uuid $eventId): ResourceContent
     {
@@ -61,11 +60,8 @@ final readonly class TimelineLookup
                 'owner' => $milestone->owner->value,
                 'area' => $milestone->area->value,
                 'link' => self::linkOf($event, $milestone->area),
-                'mark' => match (true) {
-                    self::OVERDUE === $standings[$at] => self::OVERDUE,
-                    $next === $at => self::NEXT_UP,
-                    default => $standings[$at],
-                },
+                'standing' => $standings[$at],
+                'nextUp' => $next === $at,
             ]),
         ], null, ['count' => Iter\count($milestones)]);
     }
