@@ -23,6 +23,17 @@ describe('Reply received under the answer row (sc-4328)', () => {
     expect(lines('receiptFailed')).toEqual([['Failed · Nov 3, 09:36', null]]);
   });
 
+  it('words the provider’s reports with Who it reached’s shapes', () => {
+    expect(lines('receiptSent')).toEqual([['Sent · Nov 3, 09:36', null]]);
+    expect(lines('receiptRead')).toEqual([['Read · Nov 3, 09:38', null]]);
+    expect(lines('receiptSpam')).toEqual([['Reported as spam · Nov 3, 09:39', null]]);
+    const marks = (state: Parameters<typeof guestsAt>[0]) =>
+      receiptLines(at(state, 'kwame').receipts ?? []).map((one) => one.mark);
+    expect(marks('receiptSent')).toEqual(['sent']);
+    expect(marks('receiptRead')).toEqual(['delivered']);
+    expect(marks('receiptSpam')).toEqual(['delivered']);
+  });
+
   it('keeps a row for a receipt not sent, with the reason Who it reached gives', () => {
     expect(lines('receiptOptedOut')).toEqual([['Not sent · Nov 3, 09:36', 'Unsubscribed']]);
     expect(at('receiptOptedOut', 'kwame').optOuts?.email).not.toBeNull();

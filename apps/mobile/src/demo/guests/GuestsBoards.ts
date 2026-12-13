@@ -172,9 +172,15 @@ const GUESTS: Record<GuestsState, Board> = {
     'Reply received: Sending…',
     'sc-4328: the row under Kwame Mensah’s answer as the receipt goes, at 09:41',
   ],
+  receiptSent: ['Reply received: Sent', 'sc-4328: Sent, accepted with no report yet, its own tick'],
   receiptDelivered: [
     'Reply received: Delivered',
     'sc-4328: Delivered · Nov 3, 09:36, with no action and no answer',
+  ],
+  receiptRead: ['Reply received: Read', 'sc-4328: Read, the provider’s report, Delivered’s shape'],
+  receiptSpam: [
+    'Reply received: Reported as spam',
+    'sc-4328: Reported as spam, the provider’s report, Delivered’s shape',
   ],
   receiptBounced: [
     'Reply received: Bounced',

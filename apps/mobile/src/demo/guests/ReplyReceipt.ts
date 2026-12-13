@@ -1,6 +1,7 @@
 /** sc-4328: the "Reply received" rows under a guest's answer row, one per receipt that fell due, newest first. Their state and time are sc-3942's delivery record, which this story's AC adds: AC, not yet built. */
 
-export type ReceiptState = 'sending' | 'delivered' | 'bounced' | 'failed' | 'notSent';
+export type ReceiptState =
+  'sending' | 'sent' | 'delivered' | 'read' | 'reportedSpam' | 'bounced' | 'failed' | 'notSent';
 
 /** sc-3942's reasons, the words Who it reached already gives (eventMessages). */
 export type ReceiptWhy = 'doesntExist' | 'unsubscribed' | 'noEmail' | 'addressBouncing';
@@ -17,8 +18,8 @@ export interface Receipt {
 
 export type RowLang = 'en' | 'fr' | 'pt';
 
-/** sc-3942's shapes (sc-3966), DeliveryMark's keys: Failed takes Bounced's shape, as in Who it reached. */
-export type ReceiptMark = 'sending' | 'delivered' | 'bounced' | 'notsent';
+/** sc-3942's shapes (sc-3966), DeliveryMark's keys, as Who it reached maps them: Read and Reported as spam take Delivered's, Failed takes Bounced's. */
+export type ReceiptMark = 'sending' | 'sent' | 'delivered' | 'bounced' | 'notsent';
 
 interface RowWords {
   title: string;
@@ -33,7 +34,10 @@ export const RECEIPT_WORDS: Record<RowLang, RowWords> = {
     title: 'Reply received',
     state: {
       sending: 'Sending…',
+      sent: 'Sent',
       delivered: 'Delivered',
+      read: 'Read',
+      reportedSpam: 'Reported as spam',
       bounced: 'Bounced',
       failed: 'Failed',
       notSent: 'Not sent',
@@ -50,7 +54,10 @@ export const RECEIPT_WORDS: Record<RowLang, RowWords> = {
     title: 'Réponse reçue',
     state: {
       sending: 'Envoi en cours…',
+      sent: 'Envoyé',
       delivered: 'Remis',
+      read: 'Lu',
+      reportedSpam: 'Signalé comme spam',
       bounced: 'Rejeté',
       failed: 'Échec',
       notSent: 'Non envoyé',
@@ -67,7 +74,10 @@ export const RECEIPT_WORDS: Record<RowLang, RowWords> = {
     title: 'Resposta recebida',
     state: {
       sending: 'A enviar…',
+      sent: 'Enviado',
       delivered: 'Entregue',
+      read: 'Lido',
+      reportedSpam: 'Marcado como spam',
       bounced: 'Devolvido',
       failed: 'Falhou',
       notSent: 'Não enviado',
@@ -85,9 +95,13 @@ export const RECEIPT_WORDS: Record<RowLang, RowWords> = {
 export function markOf(state: ReceiptState): ReceiptMark {
   switch (state) {
     case 'sending':
+    case 'sent':
     case 'delivered':
     case 'bounced':
       return state;
+    case 'read':
+    case 'reportedSpam':
+      return 'delivered';
     case 'failed':
       return 'bounced';
     case 'notSent':
