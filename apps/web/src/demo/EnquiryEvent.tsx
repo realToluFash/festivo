@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router';
+import { Link, useLocation, useOutletContext, useParams } from 'react-router';
 
-import { Broken, Quiet } from '../components/EventPageParts.tsx';
+import { Broken, Crumb, Quiet } from '../components/EventPageParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Mark, type Tell } from '../components/SettingsParts.tsx';
 import { usePhoneWidth } from '../phoneWidth.ts';
 import { ENQUIRY_WORDS } from './enquiries.ts';
+import { listPath } from './enquiryPage.ts';
 import {
   ENQUIRY_EVENT_WORDS as W,
   type EnquiryEventState,
@@ -48,7 +49,6 @@ function statusOf(state: EnquiryEventState, stale: boolean): Status {
 /** An enquiry's page with sc-31232's parts: Create event in the head, or what it became once Won. Close as lost stays at the foot, where sc-31226 has it. */
 export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   const { id } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const { tell } = useOutletContext<{ tell: Tell }>();
   const phone = usePhoneWidth();
@@ -114,18 +114,7 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   return (
     <div className="desk-page">
       <div className={phone ? 'ev-column enq-made is-phone' : 'ev-column enq-made'}>
-        <div className="desk-top">
-          <button
-            type="button"
-            className="desk-back"
-            onClick={() =>
-              location.key === 'default' ? void navigate('/demo/enquiries') : void navigate(-1)
-            }
-          >
-            <Glyph name="back" size={17} weight={2.4} />
-            {ENQUIRY_WORDS.enquiries}
-          </button>
-        </div>
+        <Crumb to={listPath(location.search)} back={ENQUIRY_WORDS.enquiries} name={source.client} />
         <div className="enq-made-head">
           <div className="enq-made-words">
             <h1 ref={title} className="desk-title enq-made-title" tabIndex={-1}>

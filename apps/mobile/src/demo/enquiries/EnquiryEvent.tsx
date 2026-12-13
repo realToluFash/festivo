@@ -10,7 +10,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Back, Card, Pill } from '../../components/SettingsParts.tsx';
-import { StatusMark } from '../../components/StatusMark.tsx';
+import { ShapeMark } from '../../components/StatusMark.tsx';
 import { TextAction } from '../../components/Summary.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { useShell } from '../../components/settingsShell.ts';
@@ -221,10 +221,20 @@ function Page({
             >
               {enquiry.client}
             </Text>
-            <StatusMark
-              tone={shown === 'won' ? 'done' : shown === 'lost' ? 'skipped' : 'progress'}
-              word={shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
-            />
+            <View
+              style={styles.status}
+              accessible
+              accessibilityLabel={shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
+            >
+              <ShapeMark
+                kind={shown === 'won' ? 'yes' : shown === 'lost' ? 'ended' : 'notyet'}
+                side={16}
+                ink={tokens.colorInk}
+              />
+              <Text size={16} weight="semibold" accessible={false}>
+                {shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
+              </Text>
+            </View>
           </View>
           {landscape && creates && (
             <View style={styles.headActions}>{createButton(tokens.sizeHit, false)}</View>
@@ -288,5 +298,6 @@ const styles = StyleSheet.create({
   memberLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary, lineHeight: 15 * 1.4 },
   glyph: { paddingTop: 1.5 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
 });
