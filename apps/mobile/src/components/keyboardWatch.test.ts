@@ -38,15 +38,21 @@ const layout = vi.hoisted(() => ({
 const react = vi.hoisted(() => ({
   values: [] as unknown[],
   effects: [] as (() => (() => void) | undefined)[],
+  again: null as number | null,
 }));
 
-// One render, no renderer: state writes land in `values` in the order the hook declares them.
+// No renderer: state writes land in `values` in the order the hook declares them. A render again, with `again` at 0, reads them back and keeps the first render's effects.
 vi.mock('react', () => ({
   useCallback: (callback: unknown) => callback,
-  useEffect: (effect: () => (() => void) | undefined) => react.effects.push(effect),
+  useEffect: (effect: () => (() => void) | undefined) => {
+    if (react.again == null) react.effects.push(effect);
+  },
   useRef: (current: unknown) => ({ current }),
   useState: (initial: unknown) => {
-    const at = react.values.push(typeof initial === 'function' ? initial() : initial) - 1;
+    const at =
+      react.again == null
+        ? react.values.push(typeof initial === 'function' ? initial() : initial) - 1
+        : react.again++;
 
     return [react.values[at], (next: unknown) => (react.values[at] = next)];
   },
@@ -99,7 +105,7 @@ describe('watchKeyboardTop on an iPad (sc-67886)', () => {
     expect(cover(changed.mock.lastCall![0])).toBe(164);
 
     send('keyboardDidChangeFrame', BAR_TOP);
-    expect(changed).toHaveBeenLastCalledWith(BAR_TOP);
+    expect(changed.mock.lastCall![0]).toBe(BAR_TOP);
     expect(cover(changed.mock.lastCall![0])).toBe(0);
   });
 
@@ -203,37 +209,40 @@ describe('useWindowKeysCover on an iPad upright (sc-149666)', () => {
       );
   }
 
-  function useCover(): () => number {
-    useWindowKeysCover(WINDOW);
+  function useMounted(height: number | null = WINDOW): void {
+    useWindowKeysCover(height);
     react.effects.forEach((effect) => effect());
+  }
 
-    return () => {
-      const top = react.values[0] as number | null;
-
-      return top == null ? 0 : Math.max(0, WINDOW - top);
-    };
+  function useCoverAgain(height: number | null = WINDOW): number {
+    react.again = 0;
+    try {
+      return useWindowKeysCover(height);
+    } finally {
+      react.again = null;
+    }
   }
 
   it('lets the keys go at once as they start down, so nothing left over pads the window', () => {
-    const cover = useCover();
+    useMounted();
 
     eased('keyboardWillShow', IPAD_KEYS_TOP);
-    expect(cover()).toBe(366);
+    expect(useCoverAgain()).toBe(366);
 
     eased('keyboardWillHide');
-    expect(cover()).toBe(0);
+    expect(useCoverAgain()).toBe(0);
   });
 
   it('pads nothing for keys reported at the top of the screen', () => {
-    const cover = useCover();
+    useMounted();
 
     eased('keyboardWillShow', 0);
-    expect(cover()).toBe(0);
+    expect(useCoverAgain()).toBe(0);
     expect(layout.configureNext).not.toHaveBeenCalled();
   });
 
   it('eases the padding with the keys as they rise', () => {
-    useCover();
+    useMounted();
 
     eased('keyboardWillShow', IPAD_KEYS_TOP);
     expect(layout.configureNext).toHaveBeenCalledWith({
@@ -242,10 +251,42 @@ describe('useWindowKeysCover on an iPad upright (sc-149666)', () => {
     });
   });
 
-  it("pads the tablet walk's window by it, not by KeyboardAvoidingView", () => {
+  it('hears nothing and animates nothing for a walk not on screen', () => {
+    useMounted(null);
+
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(useCoverAgain(null)).toBe(0);
+    expect(layout.configureNext).not.toHaveBeenCalled();
+    expect(native.listeners.get('keyboardWillShow')?.size ?? 0).toBe(0);
+  });
+
+  it('reads where the keys are now when the walk is shown again, not where they were', () => {
+    useMounted();
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(useCoverAgain()).toBe(366);
+
+    expect(useCoverAgain(null)).toBe(0);
+    useCoverAgain();
+    expect(useCoverAgain()).toBe(0);
+  });
+
+  it('stops easing once unsubscribed, as the walk closes', () => {
+    useWindowKeysCover(WINDOW);
+    const stops = react.effects.map((effect) => effect());
+    stops.forEach((stop) => stop?.());
+
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(layout.configureNext).not.toHaveBeenCalled();
+  });
+
+  it("pads the tablet walk's measured window by it, only while the walk is shown", () => {
     const walk = readFileSync(join('src', 'components', 'CreateWalkWindow.tsx'), 'utf8');
+    expect(walk).toMatch(/useWindowKeysCover\(shown && !phone \? windowHeight : null\)/u);
     const tablet = walk.slice(walk.indexOf('testID="createWalk.scrim"'));
     expect(tablet).toMatch(/paddingBottom: keysCover/u);
+    expect(tablet).toMatch(
+      /onLayout=\{\(event\) => setWindowHeight\(event\.nativeEvent\.layout\.height\)\}/u,
+    );
     expect(tablet).not.toMatch(/<KeyboardAvoidingView/u);
   });
 });

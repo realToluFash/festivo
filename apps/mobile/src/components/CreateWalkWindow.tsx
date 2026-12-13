@@ -141,7 +141,6 @@ export function CreateWalkWindow<Made>({
   const phone = kind === 'phone';
   const keysUp = useKeysUp();
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
-  const keysCover = useWindowKeysCover(windowHeight);
   const sideways = onItsSideTyping({ phone, width, height, keysUp });
   const look = useMemo<Look>(
     () => ({ phone, large: phone && accessibilitySizes, sideways }),
@@ -171,6 +170,7 @@ export function CreateWalkWindow<Made>({
   if (open && !present) setPresent(true);
   const wanted = phone ? open : present;
   const { shown, gone } = useWindowTurn(useModalOpen(wanted && here));
+  const keysCover = useWindowKeysCover(shown && !phone ? windowHeight : null);
   const [onScreen, setOnScreen] = useState(false);
   if (!shown && onScreen) setOnScreen(false);
   const readerOn = useScreenReaderOn();
