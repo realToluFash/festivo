@@ -261,7 +261,7 @@ describe('The invitation in New message (sc-3971)', () => {
 
     const check = await screen.findByRole('alertdialog');
     expect(within(check).getByTestId('invite-reminders').textContent).toBe(
-      'Reminders to answer then go the same way, using up to about 8 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 8 credits if nobody answers.',
     );
   });
 

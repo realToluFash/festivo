@@ -7245,7 +7245,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
       name: 'Send invitations to 11 guests now?',
     });
     expect(within(offer).getByTestId('make-live-reminders').textContent).toBe(
-      'Reminders to answer then go the same way, using up to about 12 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 12 credits if nobody answers.',
     );
     expect(within(offer).getByTestId('make-live-cost').lastElementChild?.textContent).toMatch(
       /^Reminders to answer/u,
@@ -7256,7 +7256,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     signedIn();
     await madeLive(json(figures({ reminders: 1 })));
     expect((await screen.findByTestId('make-live-reminders')).textContent).toBe(
-      'Reminders to answer then go the same way, using up to about 1 credit if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
     );
     cleanup();
     vi.restoreAllMocks();
