@@ -207,7 +207,7 @@ export function AssistantProvider({
   const panelId = useId();
   const session = useSession();
   const event = useShownEvent(eventId ?? undefined);
-  const organisationId = event?.organisationId ?? session.organisation?.id ?? null;
+  const organisationId = event?.organisationId ?? null;
   // The switch is read by its members; someone holding the event from outside learns Off from the chat's refusal.
   const member = session.organisations.some((one) => one.id === organisationId);
 
