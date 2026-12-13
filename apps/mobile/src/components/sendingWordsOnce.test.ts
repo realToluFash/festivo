@@ -243,9 +243,8 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
   it('Kitchen sheet keeps its name while it shows Downloading', () => {
     const pill = source('MenuPicksParts.tsx');
 
-    expect(sendingWordsCalls(pill)).toEqual([
-      "downloading ? t('menuPicks.downloading') : undefined",
-    ]);
+    expect(sendingWordsCalls(pill)).toEqual(['sending']);
+    expect(pill).toContain("const sending = downloading ? t('menuPicks.downloading') : undefined;");
     expect(pill.match(NAMED)).toHaveLength(1);
     expect(pill.match(SHOWN)).toHaveLength(1);
     expect(pill).toContain("const label = t('menuPicks.kitchenSheet');");
