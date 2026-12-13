@@ -42,7 +42,7 @@ function StartFailedBoard({ state }: { state: string | null }) {
       words={words}
       lang={opening.lang}
       tryAgain={tryAgain}
-      className={fallback ? 'stf-fallback' : undefined}
+      className={fallback ? 'stf-fallback' : ''}
       still={{
         trying: opening.trying,
         said: opening.trying ? words.trying : opening.again ? words.line : '',
