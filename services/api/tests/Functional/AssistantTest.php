@@ -865,6 +865,17 @@ final class AssistantTest extends ApiTestCase
         }
 
         self::assertSame(20, $accepted);
+        self::assertLessThanOrEqual(\time() + 7, $limiter->consume()->getRetryAfter()->getTimestamp());
+    }
+
+    /** sc-3982: the sustained rate stays ten a minute, refilled one at a time. */
+    #[Test]
+    public function theBudgetRefillsTenAMinute(): void
+    {
+        $limiter = self::serviceById('limiter.assistant_chat', RateLimiterFactory::class)->create('a-steady-caller');
+        $limiter->consume(20);
+
+        self::assertEqualsWithDelta(60.0, $limiter->reserve(10)->getWaitDuration(), 1.0);
     }
 
     /** sc-79: a call to the server's tools is traced to the answer by its call id, and to the person who asked. */
