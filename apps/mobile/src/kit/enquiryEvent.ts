@@ -101,7 +101,8 @@ export async function createFrom(
   client: Pick<ApiClient, 'createEvent' | 'createEventFromEnquiry'>,
   organisationId: string,
   body: NewEvent,
-  from: { enquiryId: string; lead: LeadShown | null } | null,
+  /** `callId` names the assistant's draft a saved field holds unedited (sc-31233). */
+  from: { enquiryId: string; lead: LeadShown | null; callId?: string | null } | null,
 ): Promise<OrganisationEvent> {
   if (from == null) return client.createEvent(organisationId, body);
 
@@ -110,6 +111,7 @@ export async function createFrom(
     from.enquiryId,
     body,
     from.lead?.chosen?.membershipId ?? null,
+    from.callId ?? null,
   );
 
   return made.event;

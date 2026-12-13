@@ -316,3 +316,56 @@ export async function readAssistantStream(
 
   throw new AssistantCutOff();
 }
+
+/** One part of `propose_event`'s checked answer (sc-31233). */
+export interface ProposedEventPart {
+  field: string;
+  value: string;
+  noteId: string;
+  writtenAt: string;
+  quote: string;
+}
+
+export interface ProposedEvent {
+  parts: ProposedEventPart[];
+  notesRead: number;
+  notesNotRead: number;
+  stillToSettle: string[];
+}
+
+export function asProposedEvent(raw: unknown): ProposedEvent | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const data = (raw as Record<string, unknown>).data;
+  if (typeof data !== 'object' || data == null) return null;
+  const result = (data as Record<string, unknown>).result;
+  if (typeof result !== 'object' || result == null) return null;
+  const { parts, about } = result as Record<string, unknown>;
+  if (!Array.isArray(parts) || typeof about !== 'object' || about == null) return null;
+  const { notesRead, notesNotRead, stillToSettle } = about as Record<string, unknown>;
+  const text = (one: Record<string, unknown>, key: string) =>
+    typeof one[key] === 'string' ? (one[key] as string) : null;
+  const read: ProposedEventPart[] = [];
+  for (const part of parts) {
+    if (typeof part !== 'object' || part == null) return null;
+    const one = part as Record<string, unknown>;
+    const [field, value, noteId, writtenAt, quote] = [
+      'field',
+      'value',
+      'noteId',
+      'writtenAt',
+      'quote',
+    ].map((key) => text(one, key));
+    if (field == null || value == null || noteId == null || writtenAt == null || quote == null)
+      return null;
+    read.push({ field, value, noteId, writtenAt, quote });
+  }
+  if (
+    typeof notesRead !== 'number' ||
+    typeof notesNotRead !== 'number' ||
+    !Array.isArray(stillToSettle) ||
+    !stillToSettle.every((one) => typeof one === 'string')
+  )
+    return null;
+
+  return { parts: read, notesRead, notesNotRead, stillToSettle: stillToSettle as string[] };
+}

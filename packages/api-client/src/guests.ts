@@ -1,4 +1,5 @@
 import type { EventCover } from './client.ts';
+import type { DeliveryState, NotSentReason } from './guestMessages.ts';
 
 /** An event's guest list as the API answers it (sc-1468). A companion is a guest of their own, listed under their host. */
 
@@ -455,6 +456,17 @@ export interface GuestDetails extends Guest {
   optOuts?: GuestOptOuts;
   /** The WhatsApp agreement in force on the mobile number now on the row (sc-3950), null for none; absent without guests.manage. */
   whatsAppConsent?: WhatsAppConsent | null;
+  /** The guest's reply receipts (sc-4328), one per receipt that fell due, newest first; absent without guests.manage. */
+  replyReceipts?: ReplyReceipt[];
+}
+
+/** One reply receipt's delivery, in sc-3942's states; `code` is the receiving server's on a bounce. */
+export interface ReplyReceipt {
+  id: string;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  code: string | null;
+  at: string | null;
 }
 
 export const WHATSAPP_CONSENT_HOWS = ['inPerson', 'byPhone', 'inWriting'] as const;
@@ -1176,6 +1188,30 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     organisationLanguage: text((value as { organisationLanguage?: unknown }).organisationLanguage),
     ...optOutsOf((value as { optOuts?: unknown }).optOuts),
     ...whatsAppConsentOf(value as { whatsAppConsent?: unknown }),
+    ...replyReceiptsOf((value as { replyReceipts?: unknown }).replyReceipts),
+  };
+}
+
+function replyReceiptsOf(value: unknown): { replyReceipts?: ReplyReceipt[] } {
+  if (!Array.isArray(value)) return {};
+
+  return {
+    replyReceipts: value.flatMap((one: Record<string, unknown> | null) => {
+      const id = text(one?.id);
+      const state = text(one?.state);
+
+      return id == null || state == null
+        ? []
+        : [
+            {
+              id,
+              state: state as DeliveryState,
+              reason: text(one?.reason) as NotSentReason | null,
+              code: text(one?.code),
+              at: text(one?.at),
+            },
+          ];
+    }),
   };
 }
 
