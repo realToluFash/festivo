@@ -362,18 +362,25 @@ def queue_items(stories, moves=None, now=None, epics=None, ios=None, released=No
     unlinked = unlinked or {}
     merged = {}
     build_order = {s["id"]: i for i, s in enumerate(sorted(stories, key=epic_order(epics)))}
+    by_id = {s["id"]: s for s in stories}
     for role, config in R.ROLES.items():
         for story in queued(role, stories, epics, ios, testers, prs):
+            # The product manager takes a story up into To Do, then grooms it there. Its own
+            # move parks a story only while a blocker holds it, and the last one merging
+            # wakes it as a builder's is woken.
+            grooming = role == "pm" and story["state"] == "To Do" \
+                and not holding(story, by_id)
             # A merge with tasks left is the builder's own move, and still its next work.
             if moves.get((story["id"], story["state"], story["moved_at"])) == role \
-                    and (story["id"], HELD_AT_MERGE, story["moved_at"]) not in moves:
+                    and (story["id"], HELD_AT_MERGE, story["moved_at"]) not in moves \
+                    and not grooming:
                 continue
             pool = R.pool(role, story["state"], story["labels"])
             fingerprint = f"{pool}:story:sc-{story['id']}:{story['state']}:{story['moved_at']}"
             # Offered once its last blocker merges, as new work, though it was offered before
             # the link was made.
             after = sorted({*blockers(story), *unlinked.get(str(story["id"]), [])})
-            if builds(role) and story["state"] in HOLDABLE and after:
+            if (builds(role) and story["state"] in HOLDABLE or grooming) and after:
                 fingerprint += ":after:" + ",".join(f"sc-{b}" for b in after)
             # Or once the link that last held it is removed, though merged blockers stay linked.
             if builds(role) and story["state"] in HOLDABLE and str(story["id"]) in released:
