@@ -1,5 +1,5 @@
 # sc-137714: on a phone, New message's check opened with the keys still up scrolls its last action (Change it, messages.check.change) whole above the composer and the keys, and a tap on it reaches it. Opened again with the keys up, it scrolls until Later… (messages.check.later) is in view, and a tap on it opens When it goes (messages.when). Needs EV, a live event with guests who agreed to WhatsApp. Run on the iPhone SE and on the Android phone with Gboard up, in en and with --lang pt, where the card is tallest.
-# Maestro counts a view as visible even when the composer or the keys cover it on iOS, so scrollUntilVisible stops at once on the iPhone SE with Change it still under them: there the check is dragged to its foot by hand from 40% of the screen, which is on the check. On Android with Gboard up 40% is on the composer, so each drag starts from the check itself, whose bounds there are what shows between the To line and the composer. Where the room cannot hold both rows (Decided, 12 Dec), the foot leaves Later… part hidden and the drag towards it stops with Later… in view; that each row is whole when tapped is read from the screenshots check-change-reached-keys-up and check-later-reached-keys-up.
+# Maestro counts a view as visible even when the composer or the keys cover it on iOS, so scrollUntilVisible stops at once on the iPhone SE with Change it still under them: there the check is dragged to its foot by hand from 40% of the screen, which is on the check. On Android with Gboard up 40% is on the composer, so each drag starts from the check itself, whose bounds there are what shows between the To line and the composer. Where the room cannot hold both rows (Decided, 12 Dec), the foot leaves Later… part hidden and the drag towards it stops with Later… in view; at each foot the body must still be focused and, on iOS, the keys' own shift, delete or return must show, so a drag that drops the keys fails the flow; that each row is whole when tapped is read from the screenshots check-change-reached-keys-up and check-later-reached-keys-up.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
@@ -57,6 +57,13 @@ appId: host.exp.Exponent
                 duration: 600
 - waitForAnimationToEnd
 - assertVisible:
+    id: messages.body
+    focused: true
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - assertVisible: '(?i)(shift|delete|return)'
+- assertVisible:
     id: messages.check.change
 - takeScreenshot: check-change-reached-keys-up
 - tapOn:
@@ -107,6 +114,13 @@ appId: host.exp.Exponent
                 duration: 600
             - waitForAnimationToEnd
 - waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+    focused: true
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - assertVisible: '(?i)(shift|delete|return)'
 - assertVisible:
     id: messages.check.later
 - takeScreenshot: check-later-reached-keys-up
