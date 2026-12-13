@@ -22,6 +22,9 @@ final class ContactScrubTest extends TestCase
         yield 'after a date and a comma' => ['On 19.06.2027, call 0803 123 4567', 'On 19.06.2027, call [phone]'];
         yield 'dotted' => ['Office 0803.123.4567', 'Office [phone]'];
         yield 'bracketed area code' => ['Office (020) 7946 0958', 'Office [phone]'];
+        yield 'above a date' => ["0803 123 4567\n19.06.2027", "[phone]\n19.06.2027"];
+        yield 'wrapped over two lines' => ["Call 0803 123\n4567", 'Call [phone]'];
+        yield 'after a dashed date and a slash' => ['19-06-2027 / 0803 123 4567', '19-06-2027 / [phone]'];
         yield 'email' => ['Write to ada@example.com', 'Write to [email]'];
     }
 
@@ -47,6 +50,8 @@ final class ContactScrubTest extends TestCase
         yield 'an ISO date in brackets' => ['(2027-06-19)'];
         yield 'a date above a guest count' => ["New date 19.06.2027\n150 guests now"];
         yield 'a span of times above a guest count' => ["18.00 - 23.00\n150 guests"];
+        yield 'a date below a guest count' => ["Guests: 150\n19.06.2027"];
+        yield 'two dashed dates, slashed' => ['19-06-2027 / 20-06-2027, she will confirm'];
         yield 'a date above a date' => ["19.06.2027\n26.06.2027"];
     }
 

@@ -15,8 +15,6 @@ final class ContactScrub
 
     private const string EMAILS = '/[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+/u';
 
-    private const string NUMBERS = '(?<![\p{L}\p{N}])\+?[\d(][\d\s().\-]{4,}\d(?![\p{L}\p{N}])';
-
     private const string TIME = '(?:[01]?\d|2[0-4])[.:][0-5]\d';
 
     private const string DAY = '(?:0?[1-9]|[12]\d|3[01])';
@@ -29,7 +27,7 @@ final class ContactScrub
 
         return Regex\replace_with(
             $text,
-            '/(?<when>' . self::when() . ')|' . self::NUMBERS . '/u',
+            '/(?<when>' . self::when() . ')|' . self::numbers() . '/u',
             static fn (array $match): string => ($match['when'] ?? '') === '' && self::isPhone($match[0]) ? self::PHONE : $match[0],
         );
     }
@@ -44,6 +42,12 @@ final class ContactScrub
         return $digits >= 10 || (($dialled || $grouped) && $digits >= 7);
     }
 
+    /** A run of digits stops at a line that starts with a date or a time, so a number above one does not take it along. */
+    private static function numbers(): string
+    {
+        return '(?<![\p{L}\p{N}])\+?[\d(](?:(?!\R' . self::when() . ')[\d\s().\-]){4,}\d(?![\p{L}\p{N}])';
+    }
+
     /** Starts and Ends are proposed from these, so a date, a time or a span of either is sent as written; one run on into further digits may be a number someone calls, and is not. */
     private static function when(): string
     {
@@ -51,6 +55,6 @@ final class ContactScrub
         $point = '(?:' . $date . '(?:,?\s+' . self::TIME . ')?|' . self::TIME . ')';
         $span = '(?:' . self::DAY . '(?:[.\/]' . self::MONTH . ')?\s*[\-–]\s*' . $date . '|' . $point . '(?:\s*[\-–]\s*' . $point . ')?)';
 
-        return '(?<![\p{L}\p{N}+(.\-\/])\(?(?<!\d\h)' . $span . '(?![\p{L}\p{N}]|[\h.\-\/]+\d)';
+        return '(?<![\p{L}\p{N}+(.\-\/])\(?(?<!\d\h)' . $span . '(?![\p{L}\p{N}]|(?!\h+\/\h)[\h.\-\/]+\d)';
     }
 }
