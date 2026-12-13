@@ -342,7 +342,7 @@ function CountingOn({
   message: Counting;
   /** Whom it goes to: its check's count (sc-161763). */
   people: number;
-  /** A Cancel's answer is still out, so a stop may yet come: no queued line until it says it went (sc-161763). */
+  /** A Cancel's answer is still out, or it stopped the message and its row may still count: no queued line (sc-161763). */
   cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
@@ -1255,17 +1255,23 @@ export function EventMessages({
     const was = missed;
     setMissed(null);
 
+    let stop = false;
+
     cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
       .then(
-        () => stopped(message, id),
+        () => {
+          stop = true;
+          stopped(message, id);
+        },
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
+          stop = after.stopped;
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
       )
       .finally(() => {
-        setCancelOut(null);
+        if (!stop) setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -1366,6 +1372,7 @@ export function EventMessages({
       () => new NotReached(),
     ).then(
       () => {
+        setCancelOut((was) => (was === id ? null : was));
         setSendNow(null);
         again();
         setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
