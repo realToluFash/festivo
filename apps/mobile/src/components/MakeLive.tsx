@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { creditLines } from '../kit/checkCredits.ts';
+import { creditLines, remindersFigure } from '../kit/checkCredits.ts';
 import { type EditPart } from '../kit/eventNav.ts';
 import { useSignedIn } from '../signedIn.ts';
 import {
@@ -392,6 +392,8 @@ function OfferCost({ offer }: { offer: LiveOffer }) {
     (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
   );
 
+  const reminders = remindersFigure(offer.check, lines);
+
   if (lines.length === 0) return null;
 
   return (
@@ -422,6 +424,11 @@ function OfferCost({ offer }: { offer: LiveOffer }) {
             </Text>
           </View>
         ) : null,
+      )}
+      {reminders != null && (
+        <Text size={13.5} weight="medium" style={styles.small} testID="events.makeLive.reminders">
+          {t('eventMessages.remindersLine', { count: reminders })}
+        </Text>
       )}
     </View>
   );

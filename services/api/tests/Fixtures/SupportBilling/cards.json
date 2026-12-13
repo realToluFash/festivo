@@ -67,7 +67,43 @@
                     "amount": 24900,
                     "currency": "USD"
                 },
-                "status": "paid"
+                "status": "paid",
+                "refunded": 0,
+                "refund": null
+            },
+            {
+                "id": "019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b32",
+                "number": "2026-11-0318",
+                "issuedAt": "2026-11-14T00:00:00+00:00",
+                "total": {
+                    "amount": 6000,
+                    "currency": "USD"
+                },
+                "status": "paid",
+                "refunded": 2500,
+                "refund": {
+                    "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5a17",
+                    "status": "requested",
+                    "amount": 3500
+                }
+            }
+        ],
+        "refundAtOnceUpTo": [{ "currency": "USD", "amount": 10000 }],
+        "refundApprovalAboveUsd": 10000,
+        "refundRateDay": "2026-12-11",
+        "awaitingRefunds": [
+            {
+                "id": "019b1a7e-4c21-7d10-9f3e-2b8c6d0e5a18",
+                "invoiceId": "019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b31",
+                "number": "2026-10-0291",
+                "amount": 24900,
+                "currency": "USD",
+                "usdCents": null,
+                "rateDay": null,
+                "askedBy": "Ana Lima",
+                "askedAt": "2026-12-11T10:00:00+00:00",
+                "reason": "October billed after they asked to pause, ticket 4255",
+                "mine": true
             }
         ]
     },

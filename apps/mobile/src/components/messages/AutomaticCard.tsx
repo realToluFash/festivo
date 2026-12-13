@@ -321,6 +321,14 @@ function Row({
       <Text size={14} style={styles.secondary}>
         {view.time}
       </Text>
+      {view.credits != null && (
+        <View style={styles.coinLine} testID="auto.credits.reminders">
+          <Glyph name="coin" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {view.credits}
+          </Text>
+        </View>
+      )}
       {view.next != null && (
         <View style={styles.inset} testID="auto.next.reminders">
           <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
@@ -406,19 +414,29 @@ function BeforeRow({
       </Text>
       {view.texts != null && (
         <View style={[styles.inset, styles.paid]} testID="auto.paid">
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {view.texts.name}
-          </Text>
-          <OnOffSwitch
-            on={view.texts.on}
-            words={words}
-            label={view.texts.name}
-            {...(manages ? {} : { hint: t(`${KEY}.noSwitch`) })}
-            disabled={view.disabled}
-            busy={busy}
-            onChange={onTexts}
-            testID="auto.switch.paid"
-          />
+          <View style={styles.paidTop}>
+            <Text size={15} weight="semibold" style={styles.grow}>
+              {view.texts.name}
+            </Text>
+            <OnOffSwitch
+              on={view.texts.on}
+              words={words}
+              label={view.texts.name}
+              {...(view.texts.hint == null ? {} : { hint: view.texts.hint })}
+              disabled={view.disabled}
+              busy={busy}
+              onChange={onTexts}
+              testID="auto.switch.paid"
+            />
+          </View>
+          {view.texts.credits != null && (
+            <View style={styles.coinLine} testID="auto.paid.credits">
+              <Glyph name="coin" size={16} ink={tokens.colorInk} weight={2.2} />
+              <Text size={14} weight="semibold" style={styles.figures}>
+                {view.texts.credits}
+              </Text>
+            </View>
+          )}
         </View>
       )}
       {view.gone != null && (
@@ -569,7 +587,16 @@ const styles = StyleSheet.create({
   boneLine: { width: '80%', height: 14 },
   boneInset: { width: '100%', height: 44 },
   sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
-  paid: { flexWrap: 'wrap', justifyContent: 'space-between' },
+  paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
+  paidTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
+  },
+  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 1 },

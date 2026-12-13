@@ -203,6 +203,11 @@ services:
         arguments:
             $apiBase: '%env(PADDLE_API_BASE)%'
     App\Domain\Billing\Interfaces\PaymentProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    # The ECB's euro reference rates, for a euro or pound refund against the catalogue's USD (sc-147456).
+    App\Integrations\Ecb\EcbEuroRates:
+        arguments:
+            $ratesUrl: 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml'
+    App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Integrations\Ecb\EcbEuroRates'
     App\Domain\Billing\Interfaces\ProviderDashboardInterface: '@App\Integrations\Paddle\PaddleDashboard'
     App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface: '@App\Integrations\Paddle\PaddleApi'
     App\Integrations\Paddle\PaddleWebhookController:
@@ -402,6 +407,9 @@ when@dev:
 
 when@test:
     services:
+        App\Tests\Double\Billing\ScriptedEuroRates:
+            public: true
+        App\Domain\Billing\Refund\Interfaces\EuroRatesInterface: '@App\Tests\Double\Billing\ScriptedEuroRates'
         App\Tests\Double\Billing\ScriptedSmsPriceList:
             public: true
         App\Domain\Billing\Meter\Interfaces\SmsPriceListInterface: '@App\Tests\Double\Billing\ScriptedSmsPriceList'

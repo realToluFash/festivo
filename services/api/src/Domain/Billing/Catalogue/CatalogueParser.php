@@ -61,6 +61,7 @@ final readonly class CatalogueParser
             $terms['whatsapp'],
             Vec\map($terms['packs'] ?? [], static fn (array $pack): CreditPack => new CreditPack($pack['credits'], $pack['prices'])),
             $terms['support_approval_above'] ?? null,
+            $terms['refund_approval_above_usd_cents'] ?? null,
         );
     }
 
@@ -170,7 +171,7 @@ final readonly class CatalogueParser
         return $read;
     }
 
-    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>, packs?: list<array{credits: int<1, max>, prices: array<string, int<1, max>>}>, support_approval_above?: int<0, max>} */
+    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>, packs?: list<array{credits: int<1, max>, prices: array<string, int<1, max>>}>, support_approval_above?: int<0, max>, refund_approval_above_usd_cents?: int<0, max>} */
     private static function unitCostTerms(mixed $terms): array
     {
         try {
@@ -190,6 +191,7 @@ final readonly class CatalogueParser
                     'prices' => Type\dict(Type\string(), Type\positive_int()),
                 ]))),
                 'support_approval_above' => Type\optional(Type\uint()),
+                'refund_approval_above_usd_cents' => Type\optional(Type\uint()),
             ])->coerce($terms);
         } catch (CoercionException $e) {
             throw self::unreadable($e);

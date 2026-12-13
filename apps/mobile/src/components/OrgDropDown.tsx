@@ -36,6 +36,7 @@ import {
   tilesOf,
   untilIn,
 } from '../kit/orgSwitcher.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { answersStack, answerWidth } from '../layout/pillFit.ts';
 import { dotKept, labelStart } from '../layout/textSize.ts';
@@ -929,7 +930,6 @@ function InvitationPanel({
     busy == null
       ? undefined
       : t(busy === 'accept' ? 'invitations.joining' : 'invitations.declining'),
-    { pressedInPlace: true },
   );
 
   if (joined)
@@ -1026,9 +1026,11 @@ function InvitationPanel({
             {answer(
               <Pill
                 label={busy === 'accept' ? words.joining : words.accept}
-                accessibilityLabel={
-                  busy === 'accept' ? words.joining : t('invitations.acceptLabel', { organisation })
-                }
+                accessibilityLabel={sendingName(
+                  Platform.OS,
+                  t('invitations.acceptLabel', { organisation }),
+                  busy === 'accept' ? words.joining : undefined,
+                )}
                 kind={busy == null ? 'primary' : 'off'}
                 busy={busy === 'accept'}
                 full
@@ -1041,11 +1043,11 @@ function InvitationPanel({
             {answer(
               <Pill
                 label={busy === 'decline' ? words.declining : words.decline}
-                accessibilityLabel={
-                  busy === 'decline'
-                    ? words.declining
-                    : t('invitations.declineLabel', { organisation })
-                }
+                accessibilityLabel={sendingName(
+                  Platform.OS,
+                  t('invitations.declineLabel', { organisation }),
+                  busy === 'decline' ? words.declining : undefined,
+                )}
                 kind={busy == null ? 'secondary' : 'off'}
                 busy={busy === 'decline'}
                 full

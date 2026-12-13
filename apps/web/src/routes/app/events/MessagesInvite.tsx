@@ -15,6 +15,7 @@ import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
 import { WholeWords } from './WholeWords.tsx';
+import { remindersFigure } from './makeLiveOffer.ts';
 import { INVITE_CHANNELS, type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
 
@@ -271,6 +272,10 @@ export function InviteCard({
   const goesTo = check.people - cant.length;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
+  const reminders = remindersFigure(
+    check,
+    sms && check.credits != null && (check.credits.used > 0 || check.textsHeld > 0),
+  );
   const open = step.kind === 'check' ? step.seeAll : null;
   const number = numberFormat(currentLocale());
 
@@ -410,6 +415,11 @@ export function InviteCard({
             whatsApp={false}
             wait={<SmsWait check={check} sms={sms} whatsApp={false} />}
           />
+          {reminders != null && (
+            <p className="mg-credits" data-testid="invite-reminders">
+              {t('eventMessages.remindersLine', { count: reminders })}
+            </p>
+          )}
         </>
       )}
       <div className="mg-check-acts">

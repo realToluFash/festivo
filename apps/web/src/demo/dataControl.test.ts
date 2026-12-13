@@ -332,7 +332,7 @@ describe('the hub, never on Enterprise at 365 days (sc-150569)', () => {
     });
     expect(hubCard(view('fixed'), VIEWERS.folake, LOCALE)).toEqual({
       says: 'Email domains and the audit log come with Enterprise',
-      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
       step: 'contact',
     });
   });

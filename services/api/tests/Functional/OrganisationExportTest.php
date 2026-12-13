@@ -206,6 +206,7 @@ final class OrganisationExportTest extends ApiTestCase
         'owner_claims' => 'change history',
         'password_reset_tokens' => "sign-in credentials (sc-611's rule)",
         'password_set_codes' => "sign-in credentials (sc-611's rule)",
+        'payment_refunds' => "billing: Soirely's own records of support's refunds, which Paddle carries out and the invoice shows (sc-147456)",
         'payment_reminder_send_rows' => "notifications: one person's, or deliveries",
         'payment_reminder_sends' => "notifications: one person's, or deliveries",
         'pending_registrations' => "a person's own account (sc-611's rule)",

@@ -276,6 +276,7 @@ import {
 import {
   type Dish,
   type DishDetails,
+  type DishPrice,
   type DishLibrary,
   type VariantDetails,
   asDish,
@@ -392,6 +393,7 @@ import {
   type SupportInvoices,
   type SupportPaymentRail,
   type SupportPlansVersion,
+  type SupportRefunded,
   type SupportSubscription,
   type SupportTrialAnswer,
   type SupportUsage,
@@ -403,6 +405,7 @@ import {
   asSupportOrganisation,
   asSupportPaymentRail,
   asSupportPlansVersions,
+  asSupportRefunded,
   asSupportSubscription,
   asSupportTrialAnswer,
   asSupportUsage,
@@ -2787,6 +2790,50 @@ export class ApiClient {
       throw new Error('The invoice came back with no PDF.');
 
     return body.url;
+  }
+
+  /** Support's refund of a paid invoice (sc-147456): asked of Paddle at once, or above USD 100 saved as awaiting a second agent. A field's refusal is a 422; Paddle's refusal, or another refund in flight, a 409. */
+  async supportRefund(
+    organisationId: string,
+    invoiceId: string,
+    refund: { how: 'full' | 'part'; amount: string; reason: string },
+  ): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(
+        this.supportBillingPath(
+          organisationId,
+          `/invoices/${encodeURIComponent(invoiceId)}/refunds`,
+        ),
+        refund,
+      ),
+    );
+  }
+
+  /** Another agent approves a waiting refund, and Paddle is asked for it: Paddle's refusal is a 409, and it still waits. */
+  async supportApproveRefund(organisationId: string, id: string): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(this.supportRefundPath(organisationId, id, 'approve'), {}),
+    );
+  }
+
+  async supportDeclineRefund(
+    organisationId: string,
+    id: string,
+    reason: string,
+  ): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(this.supportRefundPath(organisationId, id, 'decline'), { reason }),
+    );
+  }
+
+  async supportWithdrawRefund(organisationId: string, id: string): Promise<SupportRefunded> {
+    return asSupportRefunded(
+      await this.post<unknown>(this.supportRefundPath(organisationId, id, 'withdraw'), {}),
+    );
+  }
+
+  private supportRefundPath(organisationId: string, id: string, how: string): string {
+    return this.supportBillingPath(organisationId, `/refunds/${encodeURIComponent(id)}/${how}`);
   }
 
   async supportUsage(organisationId: string): Promise<SupportUsage> {
@@ -5558,11 +5605,15 @@ export class ApiClient {
     );
   }
 
-  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. */
+  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. Without `cost` the Cost per cover stays as it was; one in another currency is refused 422 naming the event's `currency` (sc-100). */
   async changeMenuDish(
     eventId: string,
     dishId: string,
-    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & { items?: MenuItem[] },
+    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & {
+      items?: MenuItem[];
+      cost?: DishPrice | null;
+      toLibrary?: boolean;
+    },
     askAgain = false,
   ): Promise<MenuChange> {
     return this.menuOf(

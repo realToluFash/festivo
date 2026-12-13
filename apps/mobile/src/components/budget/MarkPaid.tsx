@@ -71,7 +71,6 @@ export function useMarkForm(payment: DuePayment, { currency, today, locale, onMa
     draftToMark(payment, language, currency, today),
   );
   const [problems, setProblems] = useState<MarkProblems>({});
-  const [pressed, setPressed] = useState(false);
   const amountRef = useRef<TextInputInstance>(null);
   const referenceRef = useRef<TextInputInstance>(null);
   const at = { language, currency, today };
@@ -84,25 +83,20 @@ export function useMarkForm(payment: DuePayment, { currency, today, locale, onMa
       return kept;
     });
   };
-  const send = (byPress: boolean) => {
+  const submit = () => {
     const found = markProblems(markWords(t), draft, at);
     setProblems(found);
     if (found.amount != null) focusChecked(amountRef);
     else if (found.reference != null) focusChecked(referenceRef);
-    else if (found.paidOn == null) {
-      setPressed(byPress);
+    else if (found.paidOn == null)
       onMark({
         amount: sentAmount(draft.amount, language, currency) ?? '',
         paidOn: draft.paidOn,
         reference: draft.reference.trim(),
       });
-    }
   };
-  const submit = () => send(false);
-  /** A press on the sheet's button, whose label turns into the sending words (sc-162335). */
-  const press = () => send(true);
 
-  return { draft, problems, set, submit, press, pressed, amountRef, referenceRef, language };
+  return { draft, problems, set, submit, amountRef, referenceRef, language };
 }
 
 type FormHook = ReturnType<typeof useMarkForm>;
@@ -325,9 +319,7 @@ function OpenForm({
   const sending = open?.phase === 'sending';
   const refused = showing.phase === 'refused';
   const { onClose } = common;
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined, {
-    pressedInPlace: hook.pressed,
-  });
+  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
 
   if (kind === 'phone')
     return (
@@ -355,9 +347,10 @@ function OpenForm({
             />
           ) : (
             <PrimaryButton
-              label={sending ? t('eventBudget.mark.marking') : t('eventBudget.markPaid')}
+              label={t('eventBudget.markPaid')}
+              busyLabel={t('eventBudget.mark.marking')}
               busy={sending}
-              onPress={hook.press}
+              onPress={hook.submit}
               testID="budget.mark.send"
             />
           )}
@@ -441,9 +434,7 @@ function Docked({ open, common }: { open: MarkOpen; common: MarkCommon }) {
   const sending = open.phase === 'sending';
   const refused = open.phase === 'refused';
   const { onClose } = common;
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined, {
-    pressedInPlace: hook.pressed,
-  });
+  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
   useEffect(() => {
     const timer = setTimeout(() => moveScreenReaderFocus(head.current), 300);
     return () => clearTimeout(timer);
