@@ -1,4 +1,4 @@
-# sc-59426 landscape: Change and Cancel without centring
+# sc-59426 landscape: Change and Cancel without centring. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE}, ${GUEST}, ${ITEM}, ${L}, ${ORIENT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
