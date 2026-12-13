@@ -11,11 +11,13 @@ use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\SupportOverride;
 use App\Entity\User;
+use App\Enum\CatalogueLimit;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -34,9 +36,12 @@ final readonly class SupportOverrideNotice implements NotificationTypeInterface
 
     public const string ENDED = 'ended';
 
+    private const string STORAGE = 'limit.' . CatalogueLimit::StorageBytes->value;
+
     public function __construct(
         private UserMailer $userMailer,
         private EntityManagerInterface $entityManager,
+        private LocaleNumbers $localeNumbers,
         private string $webOrigin,
     ) {
     }
@@ -160,9 +165,11 @@ final readonly class SupportOverrideNotice implements NotificationTypeInterface
             '{what}' => $this->userMailer->line('supportOverride.what.' . $notice['what'], $locale),
         ];
         $lastMinute = new DateTimeImmutable($notice['endsAt'])->modify('-1 minute');
-        $value = null === $notice['value']
-            ? $this->userMailer->line('supportOverride.on', $locale)
-            : $this->userMailer->line('supportOverride.amount', $locale, ['amount' => $notice['value']]);
+        $value = match (true) {
+            null === $notice['value'] => $this->userMailer->line('supportOverride.on', $locale),
+            self::STORAGE === $notice['what'] => $this->localeNumbers->size($notice['value'], $locale),
+            default => $this->userMailer->line('supportOverride.amount', $locale, ['amount' => $notice['value']]),
+        };
 
         return new RenderedNotification($this->userMailer->line($prefix . '.subject', $locale, $named), Str\join([
             $this->userMailer->line($prefix . '.body', $locale, [...$named, '{value}' => $value, '{ends}' => $this->userMailer->deadline($lastMinute, $owner, $locale)]),

@@ -21,6 +21,7 @@ use App\Enum\CatalogueLimit;
 use App\Enum\ErrorCode;
 use App\Enum\PlanFeature;
 use App\Http\Exception\ApiException;
+use App\Locale\LocaleNumbers;
 use App\Locale\SupportedLocales;
 use App\Repository\MembershipRepository;
 use App\Repository\SubscriptionRepository;
@@ -62,6 +63,7 @@ final readonly class SupportOverrides
         private NotificationScheduler $notificationScheduler,
         private Auditor $auditor,
         private ClockInterface $clock,
+        private LocaleNumbers $localeNumbers,
     ) {
     }
 
@@ -144,7 +146,7 @@ final readonly class SupportOverrides
                 } elseif (null === $value) {
                     $violations[] = self::violation('value', 'validation.override_value_whole');
                 } elseif ($value <= $planAmount) {
-                    $violations[] = self::violation('value', 'validation.override_value_above', ['plan' => $planAmount]);
+                    $violations[] = self::violation('value', 'validation.override_value_above', ['plan' => CatalogueLimit::StorageBytes === $limit ? $this->localeNumbers->size($planAmount, $locale) : $this->localeNumbers->decimal($planAmount, locale: $locale)]);
                 }
             }
 

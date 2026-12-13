@@ -19,6 +19,7 @@ use App\Entity\AuditEntry;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AuditType;
+use App\Enum\CatalogueLimit;
 use App\Enum\SeededRole;
 use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
@@ -83,6 +84,8 @@ final readonly class AuditEntryView
     private const array DAYS_FIELDS = ['periodDays'];
 
     private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith', 'askAgain'];
+
+    private const string STORAGE_FIELD = 'override.limit.' . CatalogueLimit::StorageBytes->value;
 
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
@@ -394,6 +397,7 @@ final readonly class AuditEntryView
             null === $value, '' === $value, [] === $value => $this->translator->trans('audit.value.none', [], 'messages', $locale),
             true === $value => $this->translator->trans('audit.value.on', [], 'messages', $locale),
             false === $value => $this->translator->trans('audit.value.off', [], 'messages', $locale),
+            self::STORAGE_FIELD === $field && \is_int($value) => $this->localeNumbers->size($value, $locale),
             \is_int($value), \is_float($value) => (string) $value,
             ServiceQueues::BUILT === $action && 'order' === $field && \is_array($value) => Str\join(Vec\map($value, fn (mixed $place): string => $this->servingPlaceNames->named($place, $locale) ?? ''), ', '),
             \is_string($value) && Regex\matches($value, self::UUID) && $isRole => $this->role($roles[$value] ?? null, $locale),

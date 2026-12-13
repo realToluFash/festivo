@@ -1168,7 +1168,7 @@
     "validation.override_taken": "End the active override first.",
     "validation.override_value_blank": "Enter the new value.",
     "validation.override_value_whole": "Enter a whole number.",
-    "validation.override_value_above": "Enter more than the plan’s {plan, number, ::group-auto}.",
+    "validation.override_value_above": "Enter more than the plan’s {plan}.",
     "validation.override_ends_blank": "Enter the date it ends.",
     "validation.override_ends_early": "Pick a date from tomorrow, {first}.",
     "validation.override_ends_late": "Pick a date up to {last}, {days, plural, one {{days, number, ::group-auto} day} other {{days, number, ::group-auto} days}} from today.",

@@ -11,12 +11,18 @@ use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Support\Mail\SupportOverrideNotice;
 use App\Domain\Billing\Support\SupportOverrides;
+use App\Domain\Messaging\Model\Recipient;
+use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\AuditEntry;
 use App\Entity\Organisation;
 use App\Entity\SupportGrant;
+use App\Entity\SupportOverride;
 use App\Entity\User;
 use App\Enum\CatalogueLimit;
+use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationChannel;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\SubscriptionSource;
@@ -171,6 +177,28 @@ final class SupportOverrideTest extends ApiTestCase
 
         self::assertSame(0, $this->audited('organisation.override_added'));
         self::assertSame(0, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM support_overrides')));
+    }
+
+    #[Test]
+    public function storageReadsInBytesNowhereTheOwnersOrSupportReadIt(): void
+    {
+        $plan = $this->planValue(CatalogueLimit::StorageBytes);
+        $storage = ['limit' => 'storage_bytes', 'value' => (string) $plan];
+        self::assertSame(['value' => 'Enter more than the plan’s 2 GB.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form($storage))));
+
+        $this->as($this->staff, 'POST', $this->path(), $this->form([...$storage, 'value' => '10000000000']));
+        self::assertResponseStatusCodeSame(201);
+
+        $override = self::em()->getRepository(SupportOverride::class)->findOneBy([]) ?? self::fail('no override');
+        $email = self::service(SupportOverrideNotice::class)->render(
+            NotificationChannel::Email,
+            new Recipient(NotificationAudienceKind::Member, $this->owner->getId(), 'Funmi Adeyemi', 'en', 'owner@casa.lumen'),
+            [SupportOverrideNotice::payload(SupportOverrideNotice::STARTED, $override)],
+        );
+        self::assertStringContainsString('set Storage for Casa Lumen to 10 GB, until', $email->body);
+
+        $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => 'organisation.override_added']) ?? self::fail('not audited');
+        self::assertContains('Storage: 2 GB → 10 GB', self::service(AuditEntryView::class)->shown($this->owner, 'en', $entry)[0]['changes']);
     }
 
     #[Test]
