@@ -215,6 +215,7 @@ import { DECIDE_PAGES } from './decide.ts';
 import { PAYERS_PAGES } from './payers.ts';
 import { PAYMENTS_PAGES } from './payments.ts';
 import { PLAN_PAGES } from './plan.ts';
+import { COSTS_PAGES } from './whatItCosts.ts';
 import { SHARE_PAGES } from './share.ts';
 import { ShareRecipient } from './ShareRecipient.tsx';
 import { STAFF_RATES_PAGES } from './staffRates.ts';
@@ -833,6 +834,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={PAYERS_PAGES} />
           <h3>Against plan · desktop and A4</h3>
           <BoardPages pages={PLAN_PAGES} />
+          <h3>What it costs, on the event’s Reports (sc-106) · desktop</h3>
+          <BoardPages pages={COSTS_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
           <h3>Staff rates · desktop</h3>

@@ -82,6 +82,7 @@ export * from './hosts.ts';
 export * from './thankYou.ts';
 export * from './hostWords.ts';
 export * from './enterpriseAsk.ts';
+export * from './beforeYouCome.ts';
 export * from './heldForCredits.ts';
 export * from './limitRefusal.ts';
 export * from './readOnlyRefusal.ts';
