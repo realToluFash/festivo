@@ -187,7 +187,7 @@ export function CreditsCard({
           {t('planAndBilling.rates.open')}
         </button>
       </div>
-      <div role="status">
+      <div className="pb-waits" role="status">
         {waits.map((wait) => {
           const slow = now - wait.paidAt >= SLOW_AFTER_MS;
 

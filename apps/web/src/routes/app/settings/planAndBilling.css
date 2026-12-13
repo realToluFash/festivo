@@ -345,6 +345,10 @@
   transform: rotate(180deg);
 }
 
+.pb-waits {
+  display: contents;
+}
+
 .pb-packs {
   display: flex;
   flex-direction: column;
