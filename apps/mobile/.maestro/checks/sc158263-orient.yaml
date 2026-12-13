@@ -1,5 +1,0 @@
-# sc-158263: turn the device to ORIENT (LANDSCAPE_LEFT or PORTRAIT), no relaunch.
-appId: host.exp.Exponent
----
-- setOrientation: ${ORIENT}
-- waitForAnimationToEnd: { timeout: 3000 }
