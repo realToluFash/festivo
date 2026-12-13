@@ -29,7 +29,7 @@ describe("Android's Back over a sheet drawn on a page closes only the sheet (sc-
 
   it('closes an open Time zone list over Book a consultation before the sheet', () => {
     expect(read('EnquiryConsultations.tsx')).toContain(
-      'useSystemBack(zonesOpen && !docked, () => setZonesOpen(false));',
+      'useSystemBack(zonesOpen, () => setZonesOpen(false));',
     );
   });
 });

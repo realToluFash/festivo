@@ -3909,7 +3909,7 @@
     "notPlaced": "Sans place",
     "notPlacedLine": "Sans place :",
     "leftOut": "Laissés de côté",
-    "leftOutLine": "Laissés de côté :",
+    "leftOutLine": "Hors proposition :",
     "seatedRow_one": "Placés · {{count, number}} personne",
     "seatedRow_other": "Placés · {{count, number}} personnes",
     "seatedRow_many": "Placés · {{count, number}} de personnes",
@@ -6211,6 +6211,8 @@
     "newLine": "Commencez par vérifier le domaine de messagerie de l’organisation {{organisation}}.",
     "lockedSays": "Disponibles avec le forfait Enterprise",
     "lockedLine": "Domaines de messagerie, journal d’audit et suppression des données des invités après chaque événement. L’exportation de toutes les données, la réponse à la demande d’un invité et l’assistant sont inclus dans tous les forfaits.",
+    "fixedSays": "Email domains and the audit log come with Enterprise",
+    "fixedLine": "Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.",
     "leftSays": "L’organisation {{organisation}} n’a plus le forfait Enterprise",
     "leftLine": "Les domaines de messagerie, le journal d’audit et la suppression des données des invités sont désactivés et conservés tels quels. Ils seront réactivés avec le forfait Enterprise.",
     "exportIdle": "Tout ce que détient {{organisation}}, dans une seule archive",
@@ -9692,7 +9694,8 @@
     "status": {
       "failed": "Échec du paiement",
       "overdue": "Paiement en retard",
-      "readOnly": "Lecture seule"
+      "readOnly": "Lecture seule",
+      "trial": "Trial"
     },
     "usage": "Utilisation sur la période",
     "rows": {
@@ -10167,6 +10170,12 @@
       "failed": "Les tarifs des messages n’ont pas pu être chargés.",
       "whatsAppRise": "Les tarifs WhatsApp de certains pays changent le {{date}}.",
       "packsCountry": "Le prix d’un message dépend du pays."
+    },
+    "trial": {
+      "ends": "Your Enterprise trial ends on {{date}}",
+      "after": "Then the organisation returns to Free. Nothing is deleted.",
+      "talk": "To keep Enterprise after the trial, talk to us.",
+      "needsNone": "The trial does not need a payment method."
     }
   },
   "readOnly": {
@@ -10287,7 +10296,8 @@
         "periodLine": "Du {{start}} au {{end}}",
         "periodOpen": "Depuis le {{start}}, sans date de fin",
         "source": "Origine",
-        "history": "Historique"
+        "history": "Historique",
+        "trial": "Trial"
       },
       "status": {
         "active": "Actif",
@@ -10453,6 +10463,45 @@
         "count_one": "{{count, number}} message",
         "count_other": "{{count, number}} messages",
         "count_many": "{{count, number}} de messages"
+      },
+      "trial": {
+        "start": "Start Enterprise trial…",
+        "extend": "Extend trial…",
+        "never": "Never had one. It can have one {{days, number}}-day Enterprise trial.",
+        "had": "This organisation has had its trial.",
+        "paid": "Only an organisation on Free can start a trial.",
+        "onEnds": "Enterprise trial, ends {{at}}",
+        "notExtended": "Not extended. It can be extended once, by up to {{most, number}} days.",
+        "extendedLine_one": "Extended by {{count, number}} day. This trial has been extended once already.",
+        "extendedLine_other": "Extended by {{count, number}} days. This trial has been extended once already.",
+        "extendedLine_many": "Extended by {{count, number}} days. This trial has been extended once already.",
+        "at": "{{day}}, {{time}} UTC",
+        "startTitle": "Start Enterprise trial",
+        "startVerb": "Start trial",
+        "extendTitle": "Extend trial",
+        "extendVerb": "Extend",
+        "organisation": "Organisation",
+        "plan": "Plan",
+        "planChange": "Free to Enterprise",
+        "source": "Source",
+        "sourceLine": "Manual, no card",
+        "ends": "Ends",
+        "endsIn": "{{at}} · {{days, number}} days from now",
+        "endsNow": "Ends now",
+        "days": "Days to add",
+        "daysHelp": "From 1 to {{most, number}}. A trial can be extended once.",
+        "newEnd": "New end: {{at}}",
+        "newEndNone": "New end: shown once the days are from 1 to {{most, number}}.",
+        "reason": "Reason",
+        "reasonHelp": "Kept with your name for Soirely staff. The organisation’s Audit log shows Soirely support.",
+        "startLine": "Enterprise’s settings unlock at once. {{organisation}}’s owners are emailed now, with the end date, and 3 days before it ends. At the end it returns to Free, and nothing is deleted.",
+        "extendLine": "The 3-days email moves to 3 days before the new end.",
+        "startedNotice": "{{organisation}} is on an Enterprise trial until {{day}}.",
+        "extendedNotice": "The trial now ends on {{day}}.",
+        "reasonBlank": "Enter a reason.",
+        "daysBlank": "Enter the number of days, from 1 to {{most, number}}.",
+        "daysRange": "Enter a whole number of days from 1 to {{most, number}}.",
+        "failed": "The trial was not saved. Try again."
       },
       "overrides": {
         "add": "Add override…",
@@ -11659,6 +11708,8 @@
     "emptyRun": "Aucun événement dans cette exécution.",
     "emptyRunLine": "Elle n’envoie aucun avis et ne supprime rien.",
     "holdFoot": "Mettre un événement en attente l’écarte de toutes les exécutions jusqu’à ce qu’un propriétaire ou un administrateur le libère.",
+    "fixedFoot": "On Enterprise, an owner chooses how long and can hold an event back.",
+    "exportFirst": "To keep a guest list first, use Export on the event’s Guests page.",
     "holdBack": "Mettre en attente",
     "holdBackLabel": "Mettre {{event}} en attente",
     "held": "En attente",

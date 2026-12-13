@@ -14,6 +14,7 @@ import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { SEAT_BAR_ROOM, SeatBar, useSeatBar } from '../assistant/SeatProposal.tsx';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -317,6 +318,7 @@ export function SeatingPhone({
   const insets = useSafeAreaInsets();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
+  const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
   const refresh = (
     <RefreshControl
       refreshing={m.refreshing}
@@ -338,6 +340,12 @@ export function SeatingPhone({
         <>
           <Sheets m={m} go={go} />
           <Overlays m={m} go={go} />
+          {!guest && (
+            <SeatBar
+              bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + (m.bar == null ? 0 : SEAT_BAR_ROOM)}
+              side={tokens.spaceXxl}
+            />
+          )}
           {m.bar != null && !guest && (
             <View style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}>
               <MessageBar
@@ -356,7 +364,7 @@ export function SeatingPhone({
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 },
+          { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom },
         ]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets

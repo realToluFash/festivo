@@ -65,6 +65,11 @@ final readonly class CheckoutController
             throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_not_sold_here');
         }
 
+        // A contract or a trial is refused as such, whatever the catalogue says of how the plan asked for is sold (sc-147457).
+        if ($this->contracts->covers($subscription)) {
+            throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
+        }
+
         if (PlanSales::SelfServe !== $terms->sales) {
             throw new ApiException(ErrorCode::PlanSoldByContract, 'billing.plan_sold_by_contract');
         }
@@ -78,7 +83,7 @@ final readonly class CheckoutController
         }
 
         // A checkout starts a subscription: one already billed is changed in place, or it would be billed twice (sc-3935).
-        if ($this->contracts->covers($subscription) || $this->contracts->isSelfServe($subscription) && SubscriptionStatus::Cancelled !== $subscription->getStatus()) {
+        if ($this->contracts->isSelfServe($subscription) && SubscriptionStatus::Cancelled !== $subscription->getStatus()) {
             throw new ApiException(ErrorCode::PlanChangeUnavailable, 'billing.plan_change_unavailable');
         }
 

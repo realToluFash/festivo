@@ -5881,6 +5881,8 @@
     "newLine": "Start by proving the email domain of {{organisation}}.",
     "lockedSays": "These come with Enterprise",
     "lockedLine": "Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.",
+    "fixedSays": "Email domains and the audit log come with Enterprise",
+    "fixedLine": "Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.",
     "leftSays": "{{organisation}} left Enterprise",
     "leftLine": "Email domains, the audit log and deleting guest data are switched off and kept as they were. They come back on with Enterprise.",
     "exportIdle": "Everything {{organisation}} holds, in one archive",
@@ -9104,7 +9106,8 @@
     "status": {
       "failed": "Payment failed",
       "overdue": "Payment overdue",
-      "readOnly": "Read-only"
+      "readOnly": "Read-only",
+      "trial": "Trial"
     },
     "usage": "Usage this period",
     "rows": {
@@ -9544,6 +9547,12 @@
       "failed": "Message rates did not load.",
       "whatsAppRise": "WhatsApp rates for some countries change on {{date}}.",
       "packsCountry": "What a message costs depends on the country."
+    },
+    "trial": {
+      "ends": "Your Enterprise trial ends on {{date}}",
+      "after": "Then the organisation returns to Free. Nothing is deleted.",
+      "talk": "To keep Enterprise after the trial, talk to us.",
+      "needsNone": "The trial does not need a payment method."
     }
   },
   "readOnly": {
@@ -9663,7 +9672,8 @@
         "periodLine": "{{start}} to {{end}}",
         "periodOpen": "From {{start}}, no end date",
         "source": "Source",
-        "history": "History"
+        "history": "History",
+        "trial": "Trial"
       },
       "status": {
         "active": "Active",
@@ -9820,6 +9830,44 @@
         },
         "count_one": "{{count, number}} message",
         "count_other": "{{count, number}} messages"
+      },
+      "trial": {
+        "start": "Start Enterprise trial…",
+        "extend": "Extend trial…",
+        "never": "Never had one. It can have one {{days, number}}-day Enterprise trial.",
+        "had": "This organisation has had its trial.",
+        "paid": "Only an organisation on Free can start a trial.",
+        "onEnds": "Enterprise trial, ends {{at}}",
+        "notExtended": "Not extended. It can be extended once, by up to {{most, number}} days.",
+        "extendedLine_one": "Extended by {{count, number}} day. This trial has been extended once already.",
+        "extendedLine_other": "Extended by {{count, number}} days. This trial has been extended once already.",
+        "at": "{{day}}, {{time}} UTC",
+        "startTitle": "Start Enterprise trial",
+        "startVerb": "Start trial",
+        "extendTitle": "Extend trial",
+        "extendVerb": "Extend",
+        "organisation": "Organisation",
+        "plan": "Plan",
+        "planChange": "Free to Enterprise",
+        "source": "Source",
+        "sourceLine": "Manual, no card",
+        "ends": "Ends",
+        "endsIn": "{{at}} · {{days, number}} days from now",
+        "endsNow": "Ends now",
+        "days": "Days to add",
+        "daysHelp": "From 1 to {{most, number}}. A trial can be extended once.",
+        "newEnd": "New end: {{at}}",
+        "newEndNone": "New end: shown once the days are from 1 to {{most, number}}.",
+        "reason": "Reason",
+        "reasonHelp": "Kept with your name for Soirely staff. The organisation’s Audit log shows Soirely support.",
+        "startLine": "Enterprise’s settings unlock at once. {{organisation}}’s owners are emailed now, with the end date, and 3 days before it ends. At the end it returns to Free, and nothing is deleted.",
+        "extendLine": "The 3-days email moves to 3 days before the new end.",
+        "startedNotice": "{{organisation}} is on an Enterprise trial until {{day}}.",
+        "extendedNotice": "The trial now ends on {{day}}.",
+        "reasonBlank": "Enter a reason.",
+        "daysBlank": "Enter the number of days, from 1 to {{most, number}}.",
+        "daysRange": "Enter a whole number of days from 1 to {{most, number}}.",
+        "failed": "The trial was not saved. Try again."
       },
       "overrides": {
         "add": "Add override…",
@@ -10933,6 +10981,8 @@
     "emptyRun": "No event is in this run.",
     "emptyRunLine": "It sends no notice and erases nothing.",
     "holdFoot": "Holding an event back keeps it out of every run until an owner or an admin releases it.",
+    "fixedFoot": "On Enterprise, an owner chooses how long and can hold an event back.",
+    "exportFirst": "To keep a guest list first, use Export on the event’s Guests page.",
     "holdBack": "Hold back",
     "holdBackLabel": "Hold back {{event}}",
     "held": "Held back",

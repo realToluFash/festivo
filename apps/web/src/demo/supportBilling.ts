@@ -428,6 +428,16 @@ export function changeValue(kind: ChangeKind, raw: string | null): string {
   }
 }
 
+/** Never on Enterprise (sc-150569): not on it now, and no plan change in its history moved onto or off it. */
+export function neverOnEnterprise(billing: SupportBilling): boolean {
+  return (
+    billing.plan !== 'enterprise' &&
+    !billing.history.some(
+      (one) => one.kind === 'plan' && (one.to === 'enterprise' || one.from === 'enterprise'),
+    )
+  );
+}
+
 /** A plan's limit for a meter kind, where it has one: SMS and WhatsApp have none, being paid in credits (sc-3928's catalogue, 0 included). */
 export function limitOf(plan: PlanKey, kind: MeterKind): number | null {
   const limits = CATALOGUE[plan].limits;

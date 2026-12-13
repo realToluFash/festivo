@@ -12,6 +12,7 @@ use App\Domain\Billing\Support\Mail\SupportOverrideNotice;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
+use App\Domain\Organisation\Plan\EnterpriseSettings;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\SupportOverride;
@@ -64,6 +65,7 @@ final readonly class SupportOverrides
         private Auditor $auditor,
         private ClockInterface $clock,
         private LocaleNumbers $localeNumbers,
+        private EnterpriseSettings $enterpriseSettings,
     ) {
     }
 
@@ -75,7 +77,7 @@ final readonly class SupportOverrides
     }
 
     /** @return array{limits: list<CatalogueLimit>, features: list<PlanFeature>} */
-    public static function offered(PlanTerms $terms): array
+    public function offered(Organisation $organisation, PlanTerms $terms): array
     {
         if (null === $terms->supportOverrideDays) {
             return ['limits' => [], 'features' => []];
@@ -83,7 +85,7 @@ final readonly class SupportOverrides
 
         return [
             'limits' => Vec\filter(CatalogueLimit::cases(), static fn (CatalogueLimit $limit): bool => !Iter\contains(self::NEVER_OFFERED, $limit) && !$terms->limit($limit)->allowance->isUnlimited()),
-            'features' => Vec\filter(PlanFeature::cases(), static fn (PlanFeature $feature): bool => !$terms->unlocks($feature)),
+            'features' => Vec\filter(PlanFeature::cases(), fn (PlanFeature $feature): bool => !$terms->unlocks($feature) && $this->enterpriseSettings->canBeOverridden($organisation, $feature)),
         ];
     }
 
@@ -113,7 +115,7 @@ final readonly class SupportOverrides
         return $this->entityManager->wrapInTransaction(function () use ($organisation, $staff, $body, $locale): SupportOverride {
             $this->entityManager->refresh($organisation, LockMode::PESSIMISTIC_WRITE);
             $terms = $this->planTermsOf($organisation);
-            $offered = self::offered($terms);
+            $offered = $this->offered($organisation, $terms);
             $window = $this->window($terms);
             $violations = [];
 
