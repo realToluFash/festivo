@@ -338,6 +338,7 @@ export const REFUND_WORDS = {
   soirelySilentApprove:
     'Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.',
   reload: 'Reload the page to see where it stands.',
+  declineApproved: 'This refund was already approved, so it was not declined.',
   settleStandIn: (number: string) =>
     `Stand-in, in the demo only: Soirely’s settling run for the refund requested on invoice ${number}, 5 minutes or more after it was asked.`,
   settleMade: 'Paddle made it',
@@ -357,6 +358,11 @@ export function paddleSilentNotice(amount: string, number: string): string {
 /** sc-166197: the line in the dialog or the confirm when Soirely's own answer was lost. */
 export function soirelySilentLine(approving: boolean): string {
   return `${approving ? REFUND_WORDS.soirelySilentApprove : REFUND_WORDS.soirelySilent} ${REFUND_WORDS.reload}`;
+}
+
+/** sc-166197: Decline refused on a request whose approval Soirely kept, though its answer was lost. */
+export function declineApprovedLine(): string {
+  return `${REFUND_WORDS.declineApproved} ${REFUND_WORDS.reload}`;
 }
 
 /** Where a refund can be refused: saving it (the API's 409 while another is in flight), asking Paddle at once, and asking Paddle on approval. */

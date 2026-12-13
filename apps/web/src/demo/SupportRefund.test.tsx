@@ -336,4 +336,66 @@ describe('A refund whose answer is lost (sc-166197)', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
     expect(payments().getByText('Refund requested · $249')).toBeDefined();
   });
+
+  it.each(['refundSoirelySilent', 'refundInFlight'])(
+    'keeps the 409 on %s after a refund of another payment is asked',
+    async (state) => {
+      await open(state);
+
+      const dialog = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      fireEvent.click(payments().getByRole('button', { name: 'Refund invoice 2026-11-0377…' }));
+      const pack = await screen.findByRole('dialog', { name: 'Refund invoice 2026-11-0377' });
+      fireEvent.click(within(pack).getByRole('radio', { name: /^Part/u }));
+      fireEvent.change(within(pack).getByLabelText('Amount, in US dollars'), {
+        target: { value: '5' },
+      });
+      fireEvent.change(within(pack).getByLabelText('Reason'), {
+        target: { value: 'Pack bought twice, ticket 4291' },
+      });
+      fireEvent.click(within(pack).getByRole('button', { name: 'Refund' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(payments().getByText('Refund requested · $5')).toBeDefined();
+
+      fireEvent.click(payments().getByRole('button', { name: 'Refund invoice 2026-10-0291…' }));
+      const october = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+      fireEvent.click(within(october).getByRole('radio', { name: /^Part/u }));
+      fireEvent.change(within(october).getByLabelText('Amount, in US dollars'), {
+        target: { value: '50' },
+      });
+      fireEvent.change(within(october).getByLabelText('Reason'), {
+        target: { value: 'Second double charge, ticket 4290' },
+      });
+      fireEvent.click(within(october).getByRole('button', { name: 'Refund' }));
+
+      const still = screen.getByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+      expect(within(still).getByRole('alert').textContent).toContain(
+        'A refund of invoice 2026-10-0291 is already asked for and not yet settled, so this one was not saved.',
+      );
+      expect(payments().queryByText('Refund requested · $50')).toBeNull();
+    },
+  );
+
+  it('refuses Decline once Soirely kept the approval it lost the answer to', async () => {
+    await open('refundApproveSoirelySilent');
+
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve a refund of $249?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep it waiting' }));
+    fireEvent.click(
+      payments().getByRole('button', { name: 'Decline: Refund · $249 · invoice 2026-10-0291…' }),
+    );
+    const decline = await screen.findByRole('alertdialog', { name: 'Decline a refund of $249?' });
+    fireEvent.change(within(decline).getByLabelText('Reason'), {
+      target: { value: 'Pause was never asked for, ticket 4255' },
+    });
+    fireEvent.click(within(decline).getByRole('button', { name: 'Decline it' }));
+
+    const still = screen.getByRole('alertdialog', { name: 'Decline a refund of $249?' });
+    expect(within(still).getByRole('alert').textContent).toContain(
+      'This refund was already approved, so it was not declined. Reload the page to see where it stands.',
+    );
+    expect(payments().queryByText('Declined. Nothing was asked of Paddle.')).toBeNull();
+    expect(payments().queryByRole('button', { name: 'Refund invoice 2026-10-0291…' })).toBeNull();
+  });
 });

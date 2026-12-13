@@ -25,6 +25,7 @@ import {
   cash,
   centsOf,
   checkRefund,
+  declineApprovedLine,
   formFor,
   inUsdLine,
   leftOf,
@@ -141,10 +142,10 @@ export function PaymentsCard({
   const change = (id: string, next: (one: Payment) => Payment) =>
     setPayments((now) => now.map((one) => (one.invoice.id === id ? next(one) : one)));
 
-  const kept = () => {
+  const kept = (payment: Payment) => {
     setActing(null);
     setSample(null);
-    setAnswering(null);
+    if (payment.invoice.id === openingOn(answering)) setAnswering(null);
   };
 
   const send = (payment: Payment, cents: number, reason: string): string | null => {
@@ -155,7 +156,7 @@ export function PaymentsCard({
     const conflict = refusalAt(here, 'saving', what.number);
     if (conflict != null) return conflict;
     if (waitsForApproval(cents, payment.currency, SAMPLE_ECB)) {
-      kept();
+      kept(payment);
       change(payment.invoice.id, (one) => ({ ...one, open: { look: 'awaiting', cents } }));
       setAsked((now) => [
         {
@@ -178,7 +179,7 @@ export function PaymentsCard({
     }
     const refused = refusalAt(here, 'asking', what.number);
     if (refused != null) return refused;
-    kept();
+    kept(payment);
     change(payment.invoice.id, (one) => ({ ...one, open: { look: 'requested', cents } }));
     setTold({
       kind: 'done',
@@ -192,6 +193,14 @@ export function PaymentsCard({
   const decide = (reason: string) => {
     if (deciding == null) return;
     const { asked: one, how } = deciding;
+    if (
+      how === 'decline' &&
+      start === 'refundApproveSoirelySilent' &&
+      one.id === sampleRefundAsked(start)[0]?.id
+    ) {
+      setDeciding({ ...deciding, refused: declineApprovedLine() });
+      return;
+    }
     if (how === 'approve') {
       const refused = refusalAt(start, 'approving', one.number);
       if (refused != null) {
