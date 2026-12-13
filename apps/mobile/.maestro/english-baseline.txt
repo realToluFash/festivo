@@ -248,7 +248,6 @@ sc67665-s-addPartial
 sc67665-s-populated
 sc67708-side-swipe
 sc67708-side-swipe-edge
-sc68438-gone-member
 sc68438-more-strip-closes
 sc68607-p-current
 sc71-sign-out-no-org
