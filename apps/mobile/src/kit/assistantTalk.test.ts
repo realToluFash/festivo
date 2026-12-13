@@ -9,9 +9,11 @@ import {
   lookedAtLabels,
   noticeKey,
   partsWords,
+  questionChips,
   showsStartAgain,
   spokenAnswer,
 } from './assistantTalk.ts';
+import type { AnswerPlace } from './assistantTalk.ts';
 import type { EventPlace } from './eventNav.ts';
 
 const SCOPE = {
@@ -116,6 +118,44 @@ describe('an answer', () => {
         { unseen: 'x', lookedAt: 'Looked at:', nothing: 'nothing from this event' },
       ),
     ).toBe('Bimpe Adeyemi has. Looked at: nothing from this event');
+  });
+});
+
+describe('Overview’s questions (sc-147479)', () => {
+  const OVERVIEW: { eventId: string; areas: AnswerPlace[]; origin: string } = {
+    ...SCOPE,
+    areas: [...SCOPE.areas, 'dates'],
+  };
+  const places = (answer: string) =>
+    answerBlocks(answer, OVERVIEW).flatMap((block) =>
+      block.kind === 'para' ? [areaActions(block.parts)] : block.items.map(areaActions),
+    );
+
+  it('offers Summarise where we stand and What’s late? on Overview while the conversation is empty, and in no other area', () => {
+    expect(questionChips('overview', true)).toEqual(['assistant.summarise', 'assistant.whatsLate']);
+    expect(questionChips('overview', false)).toEqual([]);
+    for (const area of ['guests', 'messages', 'budget', 'schedule', 'seating'] as EventPlace[])
+      expect(questionChips(area, true)).toEqual([]);
+  });
+
+  it('gives a link to All dates its own action, keeping its words', () => {
+    const answer = 'Two dates are coming, in [All dates](/app/events/e1/dates).';
+
+    expect(places(answer)).toEqual([['dates']]);
+    expect(answerBlocks(answer, OVERVIEW)[0]).toMatchObject({
+      parts: [
+        { kind: 'text' },
+        { kind: 'area', area: 'dates', text: 'All dates' },
+        { kind: 'text' },
+      ],
+    });
+  });
+
+  it('opens Guests from a link to Guests, and leaves a link anywhere else as plain words', () => {
+    expect(places('- 41 replied, in [Guests](/app/events/e1/guests).')).toEqual([['guests']]);
+    expect(places('See [the blog](https://example.com/dates).')).toEqual([[]]);
+    expect(places('Another event’s [dates](/app/events/e2/dates).')).toEqual([[]]);
+    expect(places('The [budget](/app/events/e1/budget).')).toEqual([[]]);
   });
 });
 

@@ -7241,6 +7241,8 @@
     "offline": "Está sem ligação à Internet. A sua pergunta foi guardada.",
     "full": "Esta conversa está cheia. Comece de novo para perguntar mais.",
     "startAgain": "Começar de novo",
+    "summarise": "Resumir o ponto de situação",
+    "whatsLate": "O que está atrasado?",
     "draftingOff": "A redação está desativada até {{date}}, ou mais cedo se forem adicionados créditos.",
     "draftsLeft_one": "{{left, number}} de {{count, number}} rascunho do assistente incluído restante este mês",
     "draftsLeft_other": "{{left, number}} de {{count, number}} rascunhos do assistente incluídos restantes este mês",
