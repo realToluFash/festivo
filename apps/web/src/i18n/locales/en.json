@@ -10794,6 +10794,8 @@
     "offline": "You are offline. Your question has been kept.",
     "full": "This conversation is full. Start again to ask more.",
     "startAgain": "Start again",
+    "summarise": "Summarise where we stand",
+    "whatsLate": "What’s late?",
     "draftsLeft_one": "{{left, number}} of {{count, number}} included draft left this month",
     "draftsLeft_other": "{{left, number}} of {{count, number}} included drafts left this month",
     "draftCosts": "A draft costs {{cost}} · {{balance}}",

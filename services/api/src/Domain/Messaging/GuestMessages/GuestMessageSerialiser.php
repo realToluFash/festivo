@@ -149,6 +149,45 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
+     * How many of these messages' deliveries are in each state the deliveries list shows, in one query (sc-3992).
+     *
+     * @param list<string>                     $sourceIds
+     * @param list<NotificationDeliveryStatus> $only
+     *
+     * @return array<string, int>
+     */
+    public function states(string $type, array $sourceIds, array $only): array
+    {
+        if ([] === $sourceIds) {
+            return [];
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT status, provider_report, channel, not_sent_reason, COUNT(*) AS deliveries
+                FROM notification_deliveries
+                WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
+                GROUP BY status, provider_report, channel, not_sent_reason
+                SQL,
+            [
+                'type' => $type,
+                'ids' => $sourceIds,
+                'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
+            ],
+            ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING],
+        );
+
+        $states = [];
+
+        foreach ($rows as $row) {
+            $state = self::state($row)[0];
+            $states[$state] = ($states[$state] ?? 0) + Type\int()->coerce($row['deliveries']);
+        }
+
+        return $states;
+    }
+
+    /**
      * @param list<string>                     $sourceIds
      * @param list<NotificationDeliveryStatus> $only
      *
