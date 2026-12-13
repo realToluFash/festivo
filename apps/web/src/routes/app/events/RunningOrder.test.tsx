@@ -525,6 +525,24 @@ describe('the running order card (sc-3995)', () => {
     expect(screen.getByText('Photos saved.')).toBeTruthy();
   });
 
+  it('reads the schedule again when the page holds an older version than the line', async () => {
+    const spied = spies();
+    open();
+    await proposed(spied);
+    const older = { ...PHOTOS, version: 2, note: 'Couple first', fixedTime: true };
+    shareSchedule('e1', schedule([older, SPEECHES]));
+
+    fireEvent.click(button('Accept Photos, 15:05'));
+    await waitFor(() => expect(within(lineOf('Photos')).getByText('Saved')));
+    expect(spied.change).toHaveBeenCalledWith(
+      'e1',
+      'photos',
+      expect.objectContaining({ note: 'Family first', fixedTime: false }),
+      3,
+      'c1',
+    );
+  });
+
   it.each([
     [
       412,

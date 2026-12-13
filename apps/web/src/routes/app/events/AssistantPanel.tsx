@@ -774,7 +774,11 @@ function Panel({
       }
     }
     const itemId = line.itemId ?? '';
-    const item = (await scheduleNow()).items.find((one) => one.id === itemId);
+    const shared = sharedNow(eventId).schedule?.items.find((one) => one.id === itemId);
+    const item =
+      shared?.version === line.version
+        ? shared
+        : (await api.schedule(eventId)).items.find((one) => one.id === itemId);
     if (item == null) return { ...line, at: 'deleted', refused: true };
     try {
       const done = await api.changeScheduleItem(
