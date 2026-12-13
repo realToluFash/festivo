@@ -221,6 +221,7 @@ import { COSTS_PAGES } from './whatItCosts.ts';
 import { SHARE_PAGES } from './share.ts';
 import { ShareRecipient } from './ShareRecipient.tsx';
 import { STAFF_RATES_PAGES } from './staffRates.ts';
+import { TEMPLATE_LIST_PAGES } from './templateList.ts';
 import { TEMPLATES_PAGES } from './templates.ts';
 import { Today } from './Today.tsx';
 import { SEARCH_PAGES, searchStart, searchStateOf } from './search.ts';
@@ -846,6 +847,7 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={COSTS_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
+          <BoardPages pages={TEMPLATE_LIST_PAGES} />
           <h3>Staff rates · desktop</h3>
           <BoardPages pages={STAFF_RATES_PAGES} />
           <h3>What a decision costs, in Add guest · desktop</h3>

@@ -2,10 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { TextAction } from '../components/SettingsParts.tsx';
 import { type CostLine, money } from './budget.ts';
-import { Amount, MarkWord, OpenMark, Opened } from './BudgetParts.tsx';
-import { BUDGET_WORDS as W } from './budgetWords.ts';
+import { Amount, MarkWord, OpenMark } from './BudgetParts.tsx';
 import { coursesAt } from './menuCourses.ts';
 import {
   type CourseTable,
@@ -52,11 +50,11 @@ export function MenuLine({
   }, [focusName]);
 
   return (
-    <div className={lit ? 'mnl is-on' : 'mnl'}>
-      <div className="desk-row bud-row mnl-row">
+    <div className={lit ? 'bud-named is-on' : 'bud-named'}>
+      <div className="desk-row bud-row bud-named-row">
         <span className="desk-row-words">
           <span className="desk-row-title">
-            <button ref={name} type="button" className="mnl-name" onClick={onOpen}>
+            <button ref={name} type="button" className="bud-named-name" onClick={onOpen}>
               {line.name}
             </button>
           </span>
@@ -86,15 +84,15 @@ export function MenuLine({
           <span>{leftOut}</span>
         </p>
       )}
-      <div className="mnl-actions">
-        <Link className="desk-text mnl-action" to={MENU}>
+      <div className="bud-named-actions">
+        <Link className="desk-text bud-named-action" to={MENU}>
           {MW.openMenu}
           <Glyph name="chevron" size={16} weight={2.4} />
         </Link>
         {!noMenu && !nobody && (
           <button
             type="button"
-            className="desk-text mnl-action"
+            className="desk-text bud-named-action"
             aria-expanded={open}
             aria-controls={tablesId}
             onClick={() => setOpen((now) => !now)}
@@ -139,7 +137,7 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
           <span className="mnl-why">
             {why}
             {children && (
-              <Link className="desk-text mnl-action" to={MENU}>
+              <Link className="desk-text bud-named-action" to={MENU}>
                 {MW.openMenu}
                 <Glyph name="chevron" size={16} weight={2.4} />
               </Link>
@@ -204,7 +202,7 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
         <td colSpan={2} className="mnl-quiet">
           {atAverage ? MW.noAverage : MW.noCostYet}
           {!atAverage && canSet && (
-            <Link className="desk-text mnl-action" to={MENU}>
+            <Link className="desk-text bud-named-action" to={MENU}>
               {MW.setCost}
             </Link>
           )}
@@ -219,51 +217,5 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
         </>
       )}
     </tr>
-  );
-}
-
-/** Opened by its name (Decided, 13 Dec: how the line is removed): no rate, no Save; Cancel and Remove. */
-export function OpenedMenuLine({
-  line,
-  onCancel,
-  onRemove,
-}: {
-  line: CostLine;
-  onCancel: () => void;
-  onRemove: () => void;
-}) {
-  const cancel = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const escape = useRef(onCancel);
-
-  useEffect(() => {
-    escape.current = onCancel;
-  });
-
-  useEffect(() => {
-    cancel.current?.focus();
-    const node = box.current;
-    if (node == null) return;
-    const keys = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      escape.current();
-    };
-    node.addEventListener('keydown', keys);
-
-    return () => node.removeEventListener('keydown', keys);
-  }, []);
-
-  return (
-    <Opened>
-      <div ref={box} className="bud-opened-cost" role="group" aria-label={line.name}>
-        <p className="bud-opened-name">{line.name}</p>
-        <p className="desk-note">{MW.opened}</p>
-        <div className="bud-opened-actions">
-          <TextAction ref={cancel} label={W.cancel} onClick={onCancel} />
-          <TextAction label={W.remove} onClick={onRemove} />
-        </div>
-      </div>
-    </Opened>
   );
 }
