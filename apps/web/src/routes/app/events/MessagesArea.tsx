@@ -3434,8 +3434,8 @@ function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
 }
 
 /** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
-function going(message: GuestMessageDetails, ended: string | null): boolean {
-  return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
+function going(message: GuestMessageDetails, ended: ReadonlyMap<string, string>): boolean {
+  return message.state === 'countdown' && ended.get(message.id) === countdownDeadline(message);
 }
 
 /** A conversation's messages, each as it loads, in the order given. They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
@@ -3570,7 +3570,7 @@ function MessagePane({
   const [end, setEnd] = useState<HTMLLIElement | null>(null);
   const [cover, setCover] = useState(false);
   const covered = follow != null && cover;
-  const [ended, setEnded] = useState<string | null>(null);
+  const [ended, setEnded] = useState<ReadonlyMap<string, string>>(new Map());
   /** From its 0 until its queued line is said, a message draws no queued line; one already done by then reads as sending, its line drawn, until who it reached is said (sc-165308). */
   const [untold, setUntold] = useState<ReadonlySet<string>>(new Set());
   const [telling, setTelling] = useState<ReadonlySet<string>>(new Set());
@@ -3649,7 +3649,9 @@ function MessagePane({
 
   const was = useRef(new Map<string, GuestMessageState>());
   const countedDown = useRef(new Set<string>());
-  const reachedLater = useRef(0);
+  /** The one message whose Reached is still to be said; a later one takes its place. */
+  const toSay = useRef<string | null>(null);
+  const releases = useRef(new Map<string, number>());
   const states = read
     .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}:${one.sending}`))
     .join(' ');
@@ -3666,12 +3668,8 @@ function MessagePane({
       } else if (!one.sending && countedDown.current.delete(one.id)) {
         const { reached, of } = reachedOf(one);
         const words = t('eventMessages.reached', { count: reached, total: of });
-        window.clearTimeout(reachedLater.current);
-        if (queued)
-          reachedLater.current = window.setTimeout(
-            () => desk.say(words, () => setTelling((ids) => without(ids, one.id))),
-            SAID_APART,
-          );
+        toSay.current = queued ? one.id : null;
+        if (queued) release(one.id, words);
         else desk.say(words);
       }
       was.current.set(one.id, one.state);
@@ -3684,7 +3682,26 @@ function MessagePane({
   }
 
   useEffect(() => saySending(), [states]);
-  useEffect(() => () => window.clearTimeout(reachedLater.current), []);
+  /** Each message leaves `telling` on its own timer, so a later message's words never hold its receipt back. */
+  function release(id: string, words: string): void {
+    window.clearTimeout(releases.current.get(id));
+    releases.current.set(
+      id,
+      window.setTimeout(() => {
+        releases.current.delete(id);
+        const drawn = () => setTelling((ids) => without(ids, id));
+        if (toSay.current !== id) return drawn();
+        toSay.current = null;
+        desk.say(words, drawn);
+      }, SAID_APART),
+    );
+  }
+
+  useEffect(() => {
+    const timers = releases.current;
+
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
@@ -3696,7 +3713,13 @@ function MessagePane({
         onShown={desk.shown}
         onCancel={() => cancel(last)}
         onOver={(until, hadFocus) => {
-          setEnded(until);
+          setEnded((ends) => {
+            const now = new Map(ends);
+            if (until == null) now.delete(last.id);
+            else now.set(last.id, until);
+
+            return now;
+          });
           setUntold((ids) => new Set(ids).add(last.id));
           if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
         }}
