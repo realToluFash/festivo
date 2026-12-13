@@ -70,6 +70,16 @@ final readonly class CostRules
             : [new LastPrice($minor, $eventCurrency), []];
     }
 
+    /**
+     * A Cost sent for a dish or variant not on the menu, or for a dish priced by its variants (sc-164045).
+     *
+     * @return Violation
+     */
+    public function gone(string $path): array
+    {
+        return [...$this->violation($path, 'validation.cost_row_gone'), 'code' => ErrorCode::NotFound->value];
+    }
+
     public function refuseStale(string $checkedIn, string $eventCurrency, string $path): void
     {
         if ($checkedIn !== $eventCurrency) {

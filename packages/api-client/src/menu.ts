@@ -163,6 +163,13 @@ export interface MenuChange {
   choiceId: string | null;
 }
 
+/** One row Costs saves (sc-164045): a dish without variants, or one variant of a dish, with its Cost; null leaves it unpriced. */
+export interface MenuCostSent {
+  dish: string;
+  variant: string | null;
+  cost: DishPrice | null;
+}
+
 /** sc-3904: MenuDishChoice's limits on the API, in visible characters. */
 export const CHOICES_PER_DISH_MAXIMUM = 3;
 export const CHOICE_QUESTION_MAXIMUM = 80;

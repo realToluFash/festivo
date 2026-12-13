@@ -24,7 +24,7 @@ final readonly class SharedSeats
     }
 
     /**
-     * Null before sharing, after Stop sharing, and for a guest who is not Coming or has no seat, so the page's answer carries no seating field. `seat` is null for a household Coming without its named guest, and the clients drop such a seating until sc-166645 builds the page's and the email's.
+     * Null before sharing, after Stop sharing, and for a guest who is not Coming or has no seat, so the page's answer carries no seating field. `seat` is null for a household Coming without its named guest, and the page and Before you come list its seated companions in its place (sc-166645), named ones first as the invitation lists them, then unnamed places.
      *
      * @return ?array{seat: ?array<string, mixed>, elsewhere: list<array{name: ?string, seat: array<string, mixed>}>}
      */
@@ -54,12 +54,20 @@ final readonly class SharedSeats
             $theirs = $assignments[$companion->getId()->toRfc4122()] ?? null;
 
             if (null !== $theirs && !(null !== $own && $theirs->getPlaceId()->equals($own->getPlaceId()))) {
-                $elsewhere[] = ['name' => $companion->getFullName(), 'seat' => SeatPlace::of($theirs)];
+                $name = $companion->getFullName();
+                $elsewhere[] = ['name' => '' === $name ? null : $name, 'seat' => SeatPlace::of($theirs)];
             }
         }
 
         if (null === $own && [] === $elsewhere) {
             return null;
+        }
+
+        if (null === $own) {
+            $elsewhere = [
+                ...Vec\filter($elsewhere, static fn (array $one): bool => null !== $one['name']),
+                ...Vec\filter($elsewhere, static fn (array $one): bool => null === $one['name']),
+            ];
         }
 
         return ['seat' => null === $own ? null : SeatPlace::of($own), 'elsewhere' => $elsewhere];

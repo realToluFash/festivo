@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -459,5 +459,128 @@ describe("a household's Who's coming? (sc-5223)", () => {
     ).toBeDefined();
     expect(screen.getByText(`Not coming: ${ADAEZE}`)).toBeDefined();
     expect(screen.queryByText(/4 people/)).toBeNull();
+  });
+});
+
+describe('where a household coming without its named guest sits (sc-166645)', () => {
+  const MAIN = (name: string) => ({ kind: 'table', name, section: 'Main hall' });
+  const SEATED = {
+    seat: null,
+    elsewhere: [
+      { name: IFEOMA.fullName, seat: MAIN('Table 4') },
+      { name: KAMSI.fullName, seat: MAIN('Table 4') },
+      { name: null, seat: MAIN('Table 6') },
+    ],
+  };
+  const LINES = [
+    'Ifeoma Okonkwo-Williams: Table 4 · Main hall',
+    'Kamsi Okonkwo-Williams: Table 4 · Main hall',
+    'Your guest: Table 6 · Main hall',
+  ];
+  const lines = () =>
+    within(screen.getByRole('region', { name: 'Where your household sits' }))
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+
+  it('lists every seated companion under the answer, those sharing a table included, and no Your table', async () => {
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...replied('coming', CHIEF), seating: SEATED } },
+      ],
+    });
+    open();
+
+    expect(await screen.findByText('Where your household sits')).toBeDefined();
+    expect(lines()).toEqual(LINES);
+    expect(screen.queryByText(/^Your (table|seat)/u)).toBeNull();
+    expect(
+      screen
+        .getByRole('region', { name: 'Where your household sits' })
+        .querySelector('.is-lead svg'),
+    ).not.toBeNull();
+  });
+
+  it('sits between Where and The day on the event’s day', async () => {
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...replied('coming', CHIEF),
+            seating: SEATED,
+            onTheDay: true,
+            started: true,
+            programme: [
+              {
+                title: 'Ceremony',
+                startsAt: '2030-11-14T16:00:00+01:00',
+                day: '2030-11-14',
+                place: null,
+              },
+            ],
+          },
+        },
+      ],
+    });
+    open();
+
+    const heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Where your household sits',
+    });
+    const order = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
+
+    expect(order.indexOf('Where your household sits')).toBe(order.indexOf('Where') + 1);
+    expect(heading).toBeDefined();
+    expect(lines()).toEqual(LINES);
+  });
+
+  it('shows nothing about seating with nobody seated, before sharing, or after Stop sharing', async () => {
+    for (const seating of [{ seat: null, elsewhere: [] }, null, undefined]) {
+      vi.restoreAllMocks();
+      api({
+        '/api/guest-links/page': [{ status: 200, body: { ...replied('coming', CHIEF), seating } }],
+      });
+      const { unmount } = open();
+
+      expect(await screen.findByText(`Not coming: ${ADAEZE}`)).toBeDefined();
+      expect(screen.queryByText('Where your household sits')).toBeNull();
+      expect(screen.queryByText(/^Your (table|seat)/u)).toBeNull();
+      unmount();
+    }
+  });
+
+  it('drops a companion marked Not coming once Send my answer succeeds', async () => {
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...replied('coming', CHIEF), seating: SEATED } },
+      ],
+      '/api/guest-links/reply': [
+        {
+          status: 200,
+          body: {
+            ...replied('coming', { ...CHIEF, companions: [IFEOMA, { ...KAMSI, coming: false }] }),
+            seating: { seat: null, elsewhere: [SEATED.elsewhere[0], SEATED.elsewhere[2]] },
+          },
+        },
+      ],
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change my answer' }));
+    fireEvent.click(toggle(KAMSI.fullName));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    while (screen.queryByRole('button', { name: 'Send my answer' }) == null) {
+      fireEvent.click(
+        screen.queryByRole('button', { name: 'Nothing to add' }) ??
+          screen.getByRole('button', { name: 'Next' }),
+      );
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(
+      await screen.findByText(`Not coming: ${ADAEZE} and Kamsi Okonkwo-Williams`),
+    ).toBeDefined();
+    expect(lines()).toEqual([LINES[0], LINES[2]]);
   });
 });

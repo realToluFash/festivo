@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { actionsUnder } from '../../layout/titleFit.ts';
+
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const state = read('./EventAssistant.tsx');
 const parts = read('./AssistantParts.tsx');
@@ -299,5 +301,100 @@ describe('the answer as it is written (sc-160678)', () => {
 
   it('shows no cost, credit or token figure', () => {
     expect(parts).not.toMatch(/usage|credit/iu);
+  });
+});
+
+describe('a title row on its side that counts Assistant (sc-3983, Decided 13 Dec)', () => {
+  const guests = read('../GuestsHeading.tsx');
+  const messages = read('../messages/EventMessages.tsx');
+
+  it('hands a title row the pane’s Assistant and its bell apart, only on its side with the assistant on', () => {
+    const pane = block(bell, 'usePaneAssistant');
+    expect(pane).toMatch(
+      /if \(!inPane \|\| fromNone != null \|\| assistant == null \|\| assistant\.off\) return null;/u,
+    );
+    expect(pane).toMatch(/\{ assistant: <AssistantButton \/>, bell: <OpensBell \/> \}/u);
+  });
+
+  it('counts Assistant beside the bell in Guests’ fit, and sends it under the title last, the bell staying at the row’s end', () => {
+    expect(guests).toMatch(/: tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth;/u);
+    expect(guests).toMatch(/bell: ends,/u);
+    expect(guests).toMatch(
+      /\{heading\}\s*\{pane == null \? <PaneBell \/> : pane\.bell\}\s*<\/View>\s*<View[^>]*testID="guests\.actionsRow"\s*>\s*\{actions\}\s*\{assistant\}/u,
+    );
+  });
+
+  it('counts Assistant in Messages’ fit, sending the + and Assistant under the title, and fits without the bell while Now working in holds it', () => {
+    expect(messages).toMatch(
+      /bell: bellInRow \? tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth : assistantWidth,/u,
+    );
+    expect(messages).toMatch(/const bellInRow = !besideBell;/u);
+    expect(messages).toMatch(
+      /\{titleSlot\}\s*\{bellInRow && pane\.bell\}\s*<\/View>\s*<View[^>]*testID="messages\.actionsRow"\s*>\s*\{newAction\}\s*\{assistant\}/u,
+    );
+    expect(messages).toMatch(/\{pane == null \? <PaneBell \/> : pane\.bell\}/u);
+  });
+});
+
+describe('Seating’s and Budget’s title rows on their side count Assistant (sc-3983, Decided 13 Dec)', () => {
+  const row = read('../PaneTitleRow.tsx');
+  const seating = read('../seating/SeatingTablet.tsx');
+  const budget = read('../budget/EventBudget.tsx');
+  const assistantAndBell = 140 + 8 + 44;
+  const fit = (room: number, title: number, extra: number) =>
+    actionsUnder({ room, title, extra, plus: 0, bell: assistantAndBell, gap: 14 });
+
+  it('counts the title, what sits beside it, Assistant and the bell, and puts the rest then Assistant under the title, the bell staying', () => {
+    expect(row).toMatch(/extra: beside == null \|\| beside === false \? 0 : besideWidth,/u);
+    expect(row).toMatch(/bell: tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth,/u);
+    expect(row).toMatch(
+      /\{under \? \(\s*<View style=\{styles\.stack\}>\s*<View style=\{rowStyle\}>\s*\{title\}\s*\{pane\.bell\}\s*<\/View>\s*<View[^>]*>\s*\{drawn\}\s*\{assistant\}/u,
+    );
+    expect(row.match(/\{beside\}/gu)).toHaveLength(2);
+    expect(row).toMatch(
+      /if \(pane == null\)\s*return \(\s*<View[^>]*>\s*\{title\}\s*\{beside\}\s*<PaneBell \/>/u,
+    );
+  });
+
+  it('gives Seating the row with the assistant on, saying its save line once outside it, and Budget the row with its Live mark', () => {
+    expect(seating).toMatch(
+      /<PaneTitleRow[\s\S]*?beside=\{headBeside\}[\s\S]*?testID="seating\.titleRow"/u,
+    );
+    expect(seating).toMatch(
+      /testID="seating\.titleRow"\s*\/>\s*\{plan != null && editable && <ReadOut words=\{saveWords\(t, arrange\.save\)\} \/>\}/u,
+    );
+    expect(seating).toMatch(
+      /paneAssistant == null \? \(\s*<View style=\{styles\.head\}>\s*\{headTitle\}\s*\{headBeside\}\s*<PaneBell \/>/u,
+    );
+    expect(budget).toMatch(
+      /<PaneTitleRow[\s\S]*?beside=\{[\s\S]*?<LiveMark[\s\S]*?testID="budget\.titleRow"/u,
+    );
+  });
+
+  it('sends Seating’s line under the title on an 11-inch iPad and a mini, in English and French, and with Assistant · proposal', () => {
+    const onPlan = 182 + 14 + 61;
+    expect(fit(512, 90, onPlan)).toBe(true);
+    expect(fit(451, 90, onPlan)).toBe(true);
+    expect(fit(512, 148, onPlan)).toBe(true);
+    expect(
+      actionsUnder({ room: 512, title: 90, extra: onPlan, plus: 0, bell: 230 + 8 + 44, gap: 14 }),
+    ).toBe(true);
+    expect(fit(512, 90, 0)).toBe(false);
+  });
+
+  it('sends Budget’s Live mark under Presupuesto on a mini, and keeps Budget beside it in English', () => {
+    expect(
+      actionsUnder({
+        room: 145 + 12 + 60 + 12 + assistantAndBell,
+        title: 176,
+        extra: 60,
+        plus: 0,
+        bell: assistantAndBell,
+        gap: 12,
+      }),
+    ).toBe(true);
+    expect(
+      actionsUnder({ room: 451, title: 110, extra: 60, plus: 0, bell: assistantAndBell, gap: 12 }),
+    ).toBe(false);
   });
 });
