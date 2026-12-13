@@ -8,5 +8,5 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'events.deleteName' }, timeout: 15000 }
 - tapOn: { id: 'events.deleteName' }
 - inputText: ${NAME}
-- assertVisible: { id: 'events.deleteGo' }
+- assertVisible: { id: 'events.deleteGo', enabled: true }
 - takeScreenshot: delete-typed
