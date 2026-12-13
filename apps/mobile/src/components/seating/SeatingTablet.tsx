@@ -257,7 +257,7 @@ export function SeatingTablet({
     },
   });
   const [overtaken, setOvertaken] = useState(0);
-  if (plan != null && picking) {
+  if (plan != null && picking && !pick.busy) {
     setPicking(false);
     setOvertaken((n) => n + 1);
   }

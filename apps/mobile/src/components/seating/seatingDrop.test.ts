@@ -30,7 +30,9 @@ const seen = vi.hoisted(() => ({
   stale: null as { at: Date } | null,
   kind: 'phone',
   seating: null as unknown,
-  live: null as { heard: (heard: { kind: 'reread' }) => void } | null,
+  live: null as {
+    heard: (heard: { kind: 'reread' } | { kind: 'seating'; seating: unknown }) => void;
+  } | null,
 }));
 
 /** A host that keeps the props it was last drawn with under its testID, and shows its words. */
@@ -877,6 +879,23 @@ describe('Start from a layout on a tablet (sc-158852)', () => {
     await call('seating.layout.lay-garden', 'onPress');
     await call('seating.layouts.use', 'onPress');
     await arrivesLive();
+    expect(shown('seating.bar')?.textContent).toBe(
+      'seating.layouts.used Garden room, Hotel Lumière',
+    );
+  });
+
+  it('the plan heard live before its own Use this layout answers says only the copied words', async () => {
+    listed(garden);
+    let answer: (seating: unknown) => void = () => undefined;
+    seen.fromLayout.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await openList();
+    await call('seating.layout.lay-garden', 'onPress');
+    await call('seating.layouts.use', 'onPress');
+    await act(async () => seen.live?.heard({ kind: 'seating', seating: seatingOf(plan) }));
+    expect(shown('seating.bar')).toBeNull();
+
+    await act(async () => answer(seatingOf(plan)));
+    expect(shown('seating.layouts')).toBeNull();
     expect(shown('seating.bar')?.textContent).toBe(
       'seating.layouts.used Garden room, Hotel Lumière',
     );
