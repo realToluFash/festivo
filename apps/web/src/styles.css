@@ -4849,8 +4849,10 @@ button.members-row {
 
 /* Beside the assistant panel the card is about 210 px wide (sc-161863): a word breaks only when it alone is wider than its column, and the tags take at most half the row, so the date never shrinks to a letter a line. */
 .timeline-when,
+.timeline-when span,
 .timeline-title,
-.timeline-note {
+.timeline-note,
+.timeline-marks > .pill-quiet {
   overflow-wrap: break-word;
 }
 
@@ -4894,6 +4896,7 @@ button.members-row {
   height: auto;
   min-height: var(--sizePill);
   padding-block: var(--spaceXxs);
+  font: var(--typePillWrapped);
   white-space: normal;
 }
 
