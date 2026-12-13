@@ -18,16 +18,18 @@ import { Link, useParams } from 'react-router';
 import { api } from '../../api.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
+import { LayersContext, useDeskLayers } from '../../layers.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
+import { OverridesCard } from './SupportOverrides.tsx';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
 import '../app/settings/contract.css';
 import './staffContract.css';
 import './supportBilling.css';
 
-/** The cards that read; Overrides has nothing to read until sc-147458. */
-type Card = 'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held';
+type Card =
+  'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held' | 'overrides';
 
 type Read<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; value: T };
 
@@ -79,6 +81,7 @@ export function SupportBilling() {
   const { organisationId = '' } = useParams();
   const { t } = useTranslation();
   const [page, setPage] = useState<Page>({ kind: 'loading' });
+  const { layers, covered, setHost } = useDeskLayers();
 
   useEffect(() => {
     let live = true;
@@ -103,36 +106,50 @@ export function SupportBilling() {
   if (page.kind === 'loading') return <div className="ct-staff-page" aria-busy="true" />;
 
   return (
-    <div className="ct-staff-page">
-      <header className="ct-staff-header">
-        <p className="ct-strong">{t('support.contract.console')}</p>
-        {page.kind === 'loaded' && (
-          <p className="desk-line">{t('support.contract.staffLine', { name: page.value.staff })}</p>
+    <LayersContext value={layers}>
+      <div className="ct-staff-page">
+        <header className="ct-staff-header" inert={covered}>
+          <p className="ct-strong">{t('support.contract.console')}</p>
+          {page.kind === 'loaded' && (
+            <p className="desk-line">
+              {t('support.contract.staffLine', { name: page.value.staff })}
+            </p>
+          )}
+        </header>
+        {page.kind === 'unknown' ? (
+          <main className="sb-page" id="content">
+            <h1 className="ct-staff-title">{t('support.billing.notFound')}</h1>
+          </main>
+        ) : page.kind === 'failed' ? (
+          <main className="sb-page" id="content">
+            <h1 className="ct-staff-title">{t('support.billing.title')}</h1>
+            <p className="sb-failed-line" role="alert">
+              {t('support.billing.failedLine')}
+            </p>
+          </main>
+        ) : (
+          <BillingPage
+            key={organisationId}
+            organisationId={organisationId}
+            name={page.value.organisation.name}
+            covered={covered}
+          />
         )}
-      </header>
-      {page.kind === 'unknown' ? (
-        <main className="sb-page" id="content">
-          <h1 className="ct-staff-title">{t('support.billing.notFound')}</h1>
-        </main>
-      ) : page.kind === 'failed' ? (
-        <main className="sb-page" id="content">
-          <h1 className="ct-staff-title">{t('support.billing.title')}</h1>
-          <p className="sb-failed-line" role="alert">
-            {t('support.billing.failedLine')}
-          </p>
-        </main>
-      ) : (
-        <BillingPage
-          key={organisationId}
-          organisationId={organisationId}
-          name={page.value.organisation.name}
-        />
-      )}
-    </div>
+      </div>
+      <div ref={setHost} className="desk desk-layers" />
+    </LayersContext>
   );
 }
 
-function BillingPage({ organisationId, name }: { organisationId: string; name: string }) {
+function BillingPage({
+  organisationId,
+  name,
+  covered,
+}: {
+  organisationId: string;
+  name: string;
+  covered: boolean;
+}) {
   const { t } = useTranslation();
   const subscription = useCard(
     useCallback(() => api.supportBillingSubscription(organisationId), [organisationId]),
@@ -147,9 +164,12 @@ function BillingPage({ organisationId, name }: { organisationId: string; name: s
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
   const credits = useCard(useCallback(() => api.supportCredits(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
+  const overrides = useCard(
+    useCallback(() => api.supportOverrides(organisationId), [organisationId]),
+  );
 
   return (
-    <main className="sb-page" id="content">
+    <main className="sb-page" id="content" inert={covered}>
       <div className="sb-top">
         <p className="sb-org">{name}</p>
         <h1 className="ct-staff-title">{t('support.billing.title')}</h1>
@@ -175,14 +195,17 @@ function BillingPage({ organisationId, name }: { organisationId: string; name: s
       <CardOf card="held" read={held}>
         {(value) => <HeldList held={value} />}
       </CardOf>
-      <Section card="overrides">
-        <p className="sb-none">{t('support.billing.none.overrides')}</p>
-      </Section>
+      <OverridesCard
+        organisationId={organisationId}
+        organisation={name}
+        overrides={overrides[0].kind === 'loaded' ? overrides[0].value : null}
+        fallback={<CardState card="overrides" read={overrides} />}
+      />
     </main>
   );
 }
 
-function Section({ card, children }: { card: Card | 'overrides'; children: ReactNode }) {
+function Section({ card, children }: { card: Card; children: ReactNode }) {
   const { t } = useTranslation();
 
   return (
@@ -206,10 +229,24 @@ function CardOf<T>({
   read: [Read<T>, () => void];
   children: (value: T) => ReactNode;
 }) {
-  const { t } = useTranslation();
-
   return (
     <Section card={card}>
+      {state.kind === 'loaded' ? (
+        children(state.value)
+      ) : (
+        <CardState card={card} read={[state, retry]} />
+      )}
+    </Section>
+  );
+}
+
+/** A card's read while it loads, or once it failed with Try again; nothing once it has loaded. */
+function CardState<T>({ card, read: [state, retry] }: { card: Card; read: [Read<T>, () => void] }) {
+  const { t } = useTranslation();
+  if (state.kind === 'loaded') return null;
+
+  return (
+    <>
       {state.kind === 'loading' ? (
         <p className="sb-none" role="status">
           {t(`support.billing.loading.${card}`)}
@@ -224,10 +261,8 @@ function CardOf<T>({
             {t('planAndBilling.tryAgain')}
           </button>
         </div>
-      ) : (
-        children(state.value)
-      )}
-    </Section>
+      ) : null}
+    </>
   );
 }
 
