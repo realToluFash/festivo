@@ -146,7 +146,7 @@
   font: 600 13px/1.4 var(--fontFamily);
 }
 
-.mcost-none-yet .mc-ring {
+.mcost-none-yet .mcost-ring {
   width: 16px;
   height: 16px;
 }
@@ -160,7 +160,7 @@
   width: 16rem;
 }
 
-.mcost-field .vr-cost {
+.mcost-field .mcost-cost {
   justify-content: flex-end;
   width: 100%;
 }
@@ -230,7 +230,7 @@
     width: 100%;
   }
 
-  .mcost-field .vr-cost .desk-box {
+  .mcost-field .mcost-cost .mcost-box {
     max-width: none;
   }
 

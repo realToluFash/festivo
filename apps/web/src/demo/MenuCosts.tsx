@@ -507,7 +507,7 @@ function CostLine({
             {row.children && <span className="mcost-chip">{CSW.childrenOnly}</span>}
             {blank && (
               <span id={`${id}-none`} className="mcost-none-yet">
-                <span className="mc-ring is-empty" aria-hidden="true" />
+                <span className="mc-ring is-empty mcost-ring" aria-hidden="true" />
                 {CSW.noCostYet}
               </span>
             )}
@@ -518,11 +518,11 @@ function CostLine({
         <span id={`${id}-cap`} className="mcost-caption">
           {row.variant == null ? CSW.costPerCover : CSW.cost}
         </span>
-        <div className="vr-cost">
+        <div className="vr-cost mcost-cost">
           <span id={`${id}-code`} className="vr-currency">
             {currency}
           </span>
-          <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
+          <div className={error == null ? 'desk-box mcost-box' : 'desk-box mcost-box is-wrong'}>
             <input
               id={id}
               type="text"
