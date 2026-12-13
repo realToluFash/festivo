@@ -78,6 +78,9 @@ import { offButton } from '../offButton.ts';
 import { Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { AutomaticPane } from './AutomaticMessages.tsx';
+import { CreditsBanners } from './CreditsWarning.tsx';
+import { CreditsWarningContext, useCreditsWarningState } from './creditsWarningState.ts';
+import { cardOf, isCreditsWarningState } from './creditsWarning.ts';
 import { HeldPane, HeldRow } from './MessagesHeld.tsx';
 import { Switched } from './OrgSwitcher.tsx';
 import { heldOf, heldOpenOf, isHeldState } from './messagesHeld.ts';
@@ -359,7 +362,7 @@ function Messages({
   const [keys, setKeys] = useState(singleKeys);
   const [keysSaid, setKeysSaid] = useState('');
   const [bellRead, setBellRead] = useState(false);
-  const bellFirst = useRef(isBellState(state));
+  const bellFirst = useRef(isBellState(state) || state === 'creditsWarningBell');
   const takeFirst = useCallback(() => {
     const first = bellFirst.current;
 
@@ -372,7 +375,7 @@ function Messages({
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
   const [automatic, setAutomatic] = useState<AutoState>(() =>
-    autoSeed(auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
+    autoSeed(cardOf(state) ?? auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
   );
   const [autoOpen, setAutoOpen] = useState(auto != null);
   const navigate = useNavigate();
@@ -382,6 +385,7 @@ function Messages({
     setAutoOpen(auto != null);
   }
   const [notLoaded, setNotLoaded] = useState(state === 'notLoaded');
+  const credits = useCreditsWarningState(state);
   const held = heldOf(state);
   const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
   const lit = autoOpen || heldOn ? null : litOf(inbox);
@@ -842,20 +846,32 @@ function Messages({
     </div>
   );
 
+  const page =
+    credits == null ? (
+      panes
+    ) : (
+      <div className="cw-page">
+        <CreditsBanners />
+        {panes}
+      </div>
+    );
+
   return (
     <InboxContext value={api}>
-      {linked ? (
-        <div className="mg-linked">
-          {linkSaid && !onePane && (
-            <div className="mg-linked-said">
-              <Switched />
-            </div>
-          )}
-          {panes}
-        </div>
-      ) : (
-        panes
-      )}
+      <CreditsWarningContext value={credits}>
+        {linked ? (
+          <div className="mg-linked">
+            {linkSaid && !onePane && (
+              <div className="mg-linked-said">
+                <Switched />
+              </div>
+            )}
+            {page}
+          </div>
+        ) : (
+          page
+        )}
+      </CreditsWarningContext>
     </InboxContext>
   );
 }
@@ -888,7 +904,8 @@ const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
 };
 
 function automaticAt(state: MessagesState | null): string {
-  if (isHeldState(state)) return `${MESSAGES_AT}/automatic?state=${state}`;
+  if (isHeldState(state) || isCreditsWarningState(state))
+    return `${MESSAGES_AT}/automatic?state=${state}`;
   const card = state == null ? undefined : CARD_FOR[state];
 
   return card == null ? `${MESSAGES_AT}/automatic` : `${MESSAGES_AT}/automatic?state=${card}`;
