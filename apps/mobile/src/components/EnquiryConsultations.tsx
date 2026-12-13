@@ -334,6 +334,7 @@ export function ConsultationForm({
   organisationId,
   enquiry,
   change,
+  docked,
   onClose,
   onDone,
   onNotOpen,
@@ -341,6 +342,7 @@ export function ConsultationForm({
   organisationId: string;
   enquiry: Enquiry;
   change: Consultation | null;
+  docked: boolean;
   onClose: () => void;
   onDone: (next: Enquiry) => void;
   onNotOpen: () => void;
@@ -361,7 +363,7 @@ export function ConsultationForm({
   const [picking, setPicking] = useState<Picking | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
   const [people, setPeople] = useState<EnquiryPerson[]>([]);
-  useSystemBack(zonesOpen, () => setZonesOpen(false));
+  useSystemBack(zonesOpen && !docked, () => setZonesOpen(false));
   const local: Problems = pressed
     ? wordsOf(consultationProblems(draft, touched, now, chooses))
     : {};
