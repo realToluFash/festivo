@@ -388,6 +388,12 @@ describe("iPad Sign in's scroll view stays out of the sheet's reach (sc-67589)",
       /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
     );
   });
+
+  it('puts the demo steps sheet’s scroll view before its Stack, as sign-in does (sc-155979)', () => {
+    expect(source(join(APP, 'demo', '(steps)', '_layout.tsx'))).toMatch(
+      /<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
+    );
+  });
 });
 
 describe('iPad Reset your password is pushed inside the Sign in sheet, as the demo draws it (sc-82164)', () => {
