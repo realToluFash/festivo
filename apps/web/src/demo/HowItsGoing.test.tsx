@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
+import { OFFLINE_LINE } from './howItsGoing.ts';
 
 const tested = config();
 
@@ -154,10 +155,19 @@ describe('/demo/how-its-going (sc-34107)', () => {
     expect(screen.getByText('No connection · as of 20:22')).toBeTruthy();
     fireEvent.click(button('Pause Kunle Ajayi’s tray for Table 4') as HTMLElement);
     expect(
-      screen.getAllByText('Pausing a tray and Give to… need a connection.').length,
+      screen.getAllByText(
+        'Pausing a tray and Give to… need a connection. Nothing is kept to send later.',
+      ).length,
     ).toBeGreaterThan(0);
     expect(button('Pause Kunle Ajayi’s tray for Table 4')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '108 of 194 guests have had Mains' })).toBeTruthy();
+  });
+
+  it('opens offline with no refusal until Pause is pressed', async () => {
+    await open('offline');
+    expect(screen.queryByText(OFFLINE_LINE)).toBeNull();
+    fireEvent.click(button('Pause Kunle Ajayi’s tray for Table 4') as HTMLElement);
+    expect(screen.getAllByText(OFFLINE_LINE).length).toBeGreaterThan(0);
   });
 });
 
