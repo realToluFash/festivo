@@ -140,10 +140,9 @@ vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
 vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing }));
 vi.mock('../assistant/SeatCard.tsx', () => ({
-  SEAT_BAR_ROOM: 0,
   SeatBar: nothing,
   SeatBanner: nothing,
-  useSeatBar: () => false,
+  useSeatBarRoom: () => ({ room: 0, measured: () => undefined }),
 }));
 vi.mock('../Glyph.tsx', () => ({ Glyph: nothing }));
 vi.mock('../Summary.tsx', () => ({

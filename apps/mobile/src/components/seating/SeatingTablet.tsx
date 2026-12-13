@@ -49,7 +49,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PaneBell } from '../BellButton.tsx';
-import { SEAT_BAR_ROOM, SeatBanner, SeatBar, useSeatBar } from '../assistant/SeatCard.tsx';
+import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { putKeysAway, useKeyboardTop } from '../keyboardWatch.ts';
@@ -170,7 +170,8 @@ export function SeatingTablet({
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
+  const seatBar = useSeatBarRoom();
+  const barRoom = seatBar.room;
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const plan = seating.plan;
   const offline = offlineAt != null;
@@ -621,7 +622,11 @@ export function SeatingTablet({
       )}
       {deleteAsk}
       {sheets(presence.rings)}
-      <SeatBar bottom={Math.max(insets.bottom, tokens.spaceLg)} side={tokens.space5xl} />
+      <SeatBar
+        bottom={Math.max(insets.bottom, tokens.spaceLg)}
+        side={tokens.space5xl}
+        measured={seatBar.measured}
+      />
     </View>
   );
 }

@@ -25,12 +25,19 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     expect(block(card, 'SeatBar')).toMatch(/onPress=\{assistant\.seats\.review\}/u);
   });
 
-  it('floats the bar above Seating’s own bar and the tab bar, and leaves room for it at the foot', () => {
+  it('floats the bar above Seating’s own bar and the tab bar, and leaves the room it measures at the foot', () => {
     expect(seating).toMatch(
       /<SeatBar\s+bottom=\{\s*phoneTabBarClearance\(insets\.bottom\) \+\s*tokens\.spaceSm \+\s*\(bar == null \? 0/u,
     );
-    expect(seating).toMatch(/\{seatBar && <View style=\{\{ height: SEAT_BAR_ROOM \}\} \/>\}/u);
+    expect(seating).toMatch(
+      /\{seatBar\.room > 0 && <View style=\{\{ height: seatBar\.room \}\} \/>\}/u,
+    );
+    expect(seating).toMatch(/measured=\{seatBar\.measured\}/u);
     expect(tablet).toMatch(/paddingBottom: UPRIGHT_PANEL_END \+ barRoom/u);
+    expect(tablet).toMatch(/measured=\{seatBar\.measured\}/u);
+    expect(block(card, 'SeatBar')).toMatch(
+      /onLayout=\{\(e\) => measured\(e\.nativeEvent\.layout\.height\)\}/u,
+    );
   });
 
   it('opens the sheet on Review and scrolls it to the card', () => {

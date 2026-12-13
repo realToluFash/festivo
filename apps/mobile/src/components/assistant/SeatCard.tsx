@@ -7,7 +7,7 @@ import {
   seatPlanLine,
   shownSeatRows,
 } from '@soirely/domain';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
@@ -387,8 +387,19 @@ export function SeatInstead({ seating }: { seating: SeatingAssist }) {
   );
 }
 
-/** The bar's height and the gap above it, which the List and the room scroll clear of. */
-export const SEAT_BAR_ROOM = 96;
+/** The least room the bar takes with the gap above it, which the List and the room scroll clear of. */
+const SEAT_BAR_LEAST = 96;
+
+/** The room to leave for the bar, measured, so it covers nothing at the largest text size (AC, Everywhere). */
+export function useSeatBarRoom(): { room: number; measured: (height: number) => void } {
+  const shown = useSeatBar();
+  const [height, setHeight] = useState(0);
+
+  return {
+    room: shown ? Math.max(SEAT_BAR_LEAST, height + tokens.spaceLg) : 0,
+    measured: setHeight,
+  };
+}
 
 /** On a phone and an upright tablet, with the sheet closed and a row pending: the bar above the tab bar, with Review. */
 export function useSeatBar(): boolean {
@@ -403,14 +414,26 @@ export function useSeatBar(): boolean {
   );
 }
 
-export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
+export function SeatBar({
+  bottom,
+  side,
+  measured,
+}: {
+  bottom: number;
+  side: number;
+  measured: (height: number) => void;
+}) {
   const { t } = useTranslation();
   const assistant = useEventAssistant();
   const shown = useSeatBar();
   if (!shown || assistant == null) return null;
 
   return (
-    <View style={[styles.bar, { bottom, left: side, right: side }]} testID="seat.bar">
+    <View
+      style={[styles.bar, { bottom, left: side, right: side }]}
+      onLayout={(e) => measured(e.nativeEvent.layout.height)}
+      testID="seat.bar"
+    >
       <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
       <View style={styles.grow}>
         <Text size={15} weight="semibold" style={styles.ink}>

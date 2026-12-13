@@ -69,7 +69,7 @@ import { EventsFailed } from '../Events.tsx';
 import { OverTabs } from '../FrameOverlay.tsx';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
 import { useOfflineAsOf } from '../useOfflineAsOf.ts';
-import { SEAT_BAR_ROOM, SeatBar, useSeatBar } from '../assistant/SeatCard.tsx';
+import { SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { shareSeating, useSeatProposalShared } from '../assistant/seatProposalStore.ts';
 import { proposedSeatsOf } from '../../kit/seatingProposed.ts';
 import { ProposedSeatsContext } from './proposedSeats.ts';
@@ -186,7 +186,7 @@ export function EventSeating({
   const printOpener = useRef<ViewInstance>(null);
   const [printing, setPrinting] = useState(false);
   const organisation = useSignedIn().organisation;
-  const seatBar = useSeatBar();
+  const seatBar = useSeatBarRoom();
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const { watch, freshen, keep, stale, refreshing } = useOffline({
@@ -1032,7 +1032,7 @@ export function EventSeating({
               style={[styles.barSpace, { height: Math.max(BAR_SPACE, barHeight + tokens.spaceSm) }]}
             />
           )}
-          {seatBar && <View style={{ height: SEAT_BAR_ROOM }} />}
+          {seatBar.room > 0 && <View style={{ height: seatBar.room }} />}
         </Screen>
         <OverTabs>
           {bar != null && (
@@ -1055,6 +1055,7 @@ export function EventSeating({
               (bar == null ? 0 : Math.max(BAR_SPACE, barHeight + tokens.spaceSm))
             }
             side={tokens.spaceXl}
+            measured={seatBar.measured}
           />
         </OverTabs>
         {sheetsWith(NO_ROOM_RINGS)}
