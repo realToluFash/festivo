@@ -13,7 +13,7 @@ use App\Repository\TableSharingRepository;
 use Psl\Dict;
 use Psl\Vec;
 
-/** What a guest's own page shows of the plan once the tables are shared (sc-4022): their place, and each companion's who sits somewhere else. Never who else is at the table. */
+/** What a guest's own page shows of the plan once the tables are shared (sc-4022): their place, and each companion's who sits somewhere else. Never who else is at the table. A household Coming without its named guest (sc-5223) has no place of its own, so every companion's is listed. */
 final readonly class SharedSeats
 {
     public function __construct(
@@ -26,7 +26,7 @@ final readonly class SharedSeats
     /**
      * Null before sharing, after Stop sharing, and for a guest who is not Coming or has no seat, so the page's answer carries no seating field.
      *
-     * @return ?array{seat: array<string, mixed>, elsewhere: list<array{name: ?string, seat: array<string, mixed>}>}
+     * @return ?array{seat: ?array<string, mixed>, elsewhere: list<array{name: ?string, seat: array<string, mixed>}>}
      */
     public function of(Guest $guest): ?array
     {
@@ -42,9 +42,9 @@ final readonly class SharedSeats
             $this->seatAssignmentRepository->findOfGuests([$guest, ...$companions]),
             static fn (SeatAssignment $assignment): array => [$assignment->getGuest()->getId()->toRfc4122(), $assignment],
         ));
-        $own = $assignments[$guest->getId()->toRfc4122()] ?? null;
+        $own = $guest->isComingWithoutHolder() ? null : $assignments[$guest->getId()->toRfc4122()] ?? null;
 
-        if (null === $own) {
+        if (null === $own && !$guest->isComingWithoutHolder()) {
             return null;
         }
 
@@ -53,11 +53,15 @@ final readonly class SharedSeats
         foreach ($companions as $companion) {
             $theirs = $assignments[$companion->getId()->toRfc4122()] ?? null;
 
-            if (null !== $theirs && !$theirs->getPlaceId()->equals($own->getPlaceId())) {
+            if (null !== $theirs && !(null !== $own && $theirs->getPlaceId()->equals($own->getPlaceId()))) {
                 $elsewhere[] = ['name' => $companion->getFullName(), 'seat' => SeatPlace::of($theirs)];
             }
         }
 
-        return ['seat' => SeatPlace::of($own), 'elsewhere' => $elsewhere];
+        if (null === $own && [] === $elsewhere) {
+            return null;
+        }
+
+        return ['seat' => null === $own ? null : SeatPlace::of($own), 'elsewhere' => $elsewhere];
     }
 }
