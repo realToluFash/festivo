@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { NotSentReason } from '@soirely/api-client';
-import { guestGroupOf, legendOrder, receiptGroupOf, receiptGroups } from './receipt.ts';
+import {
+  guestGroupOf,
+  legendOrder,
+  receiptGroupOf,
+  receiptGroups,
+  showAfter,
+  showItems,
+  shownGroups,
+  whoItReached,
+} from './receipt.ts';
 
 describe('receiptGroups', () => {
   it('puts each guest in their group, in Who it reached order, keeping the order within each', () => {
@@ -159,5 +168,71 @@ describe('Who it reached (sc-3966)', () => {
       ['reached', 1],
     ]);
     expect(groups.reduce((sum, one) => sum + one.guests.length, 0)).toBe(3);
+  });
+});
+
+describe('whoItReached', () => {
+  const now = Date.parse('2026-12-13T09:00:00Z');
+  const deliveries = [
+    { guestId: 'ada', channel: 'email', state: 'delivered', reason: null },
+    { guestId: 'olu', channel: 'email', state: 'bounced', reason: null },
+    { guestId: 'olu', channel: 'sms', state: 'bounced', reason: null },
+    { guestId: 'kemi', channel: 'email', state: 'bounced', reason: null },
+    { guestId: 'kemi', channel: 'email', state: 'queued', reason: null },
+    { guestId: 'tomas', channel: 'email', state: 'not_sent', reason: 'no_address' },
+    { guestId: 'zara', channel: 'email', state: 'bounced', reason: null },
+  ] as const;
+
+  it('counts each person once, by the latest delivery on each channel, with the marked as told in a section of their own', () => {
+    const who = whoItReached(deliveries, { now, told: { zara: { by: 'Funmi', at: '' } } });
+
+    expect(
+      who.groups
+        .filter(({ guests }) => guests.length > 0)
+        .map(({ group, guests }) => [group, guests.map((lines) => lines[0]?.guestId)]),
+    ).toEqual([
+      ['inProgress', ['kemi']],
+      ['bounced', ['olu']],
+      ['cant', ['tomas']],
+      ['told', ['zara']],
+      ['reached', ['ada']],
+    ]);
+    expect(who.groups.find(({ group }) => group === 'inProgress')?.guests[0]).toHaveLength(1);
+    expect([who.reached, who.of]).toEqual([2, 5]);
+  });
+
+  it('offers the Filter each group with anyone in it, and Reached counts the marked as told', () => {
+    const who = whoItReached(deliveries, { now, told: { zara: { by: 'Funmi', at: '' } } });
+
+    expect(showItems(who)).toEqual([
+      { key: 'everyone', count: 5 },
+      { key: 'notReached', count: 3 },
+      { key: 'inProgress', count: 1 },
+      { key: 'bounced', count: 1 },
+      { key: 'cant', count: 1 },
+      { key: 'reached', count: 2 },
+      { key: 'told', count: 1 },
+    ]);
+    expect(shownGroups(who, 'reached').map(({ group }) => group)).toEqual(['told', 'reached']);
+    expect(shownGroups(who, 'notReached').map(({ group }) => group)).toEqual([
+      'inProgress',
+      'bounced',
+      'cant',
+    ]);
+  });
+
+  it('keeps the Filter where the host put it until the group shown drops to zero, then Not reached, then Everyone', () => {
+    const marked = whoItReached(deliveries, {
+      now,
+      told: { olu: { by: 'Funmi', at: '' }, zara: { by: 'Funmi', at: '' } },
+    });
+
+    expect(showAfter(marked, 'inProgress')).toBe('inProgress');
+    expect(showAfter(marked, 'bounced')).toBe('notReached');
+    expect(showAfter(marked, 'told')).toBe('told');
+
+    const everyone = whoItReached(deliveries.slice(0, 1), { now });
+
+    expect(showAfter(everyone, 'bounced')).toBe('everyone');
   });
 });

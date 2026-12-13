@@ -2506,3 +2506,32 @@ textarea.mg-field::placeholder {
   color: var(--colorInk);
   font-weight: 600;
 }
+
+.mg-reached-said:empty {
+  margin-bottom: calc(-1 * var(--spaceSm));
+}
+
+.mg-reached-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--spaceSm);
+}
+
+.mg-reached-of {
+  font: 700 18px/1.2 var(--fontFamily);
+}
+
+.mg-reached-head .desk-menu {
+  width: 280px;
+}
+
+.mg-told-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXxs);
+  padding: var(--spaceLg) 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}

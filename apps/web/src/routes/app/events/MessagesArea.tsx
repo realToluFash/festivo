@@ -72,6 +72,12 @@ import {
   opensDay,
   receiptGroupOf,
   receiptGroups,
+  type Show,
+  type WhoItReached,
+  showAfter,
+  showItems,
+  shownGroups,
+  whoItReached,
   countdownDeadline,
   countdownReads,
   holdCountdown,
@@ -104,7 +110,7 @@ import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
-import { Tag } from '../../../components/SettingsParts.tsx';
+import { Menu, Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import {
   refusalWords as stoppedRefusalWords,
@@ -4388,9 +4394,21 @@ function ReachedPane({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
-  const message = useMessage(desk.event.id, id, ask);
+  const [again, setAgain] = useState(0);
+  const message = useMessage(desk.event.id, id, ask + again);
+  const [show, setShow] = useState<Show | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const now = useServerNow();
+  const who =
+    message == null || message === 'failed'
+      ? null
+      : whoItReached(message.deliveries, { now: now.getTime(), told: message.told });
+  const shown = who == null ? (show ?? 'notReached') : showAfter(who, show ?? firstShow(who));
 
-  if (message == null) return <Bones />;
+  if (who != null && shown !== show) setShow(shown);
+
   if (message === 'failed')
     return (
       <div className="mg-in">
@@ -4399,9 +4417,45 @@ function ReachedPane({
         </p>
       </div>
     );
+  if (message == null || who == null) return <Bones />;
 
-  const { reached, of } = reachedOf(message);
   const texted = message.deliveries.some((delivery) => delivery.channel === 'sms');
+  const items = showItems(who);
+  const count = numberFormat(currentLocale());
+  const notReachedGroups = who.groups.filter(
+    ({ group, guests }) => group !== 'told' && group !== 'reached' && guests.length > 0,
+  );
+  const sections = shownGroups(who, shown);
+  const heading =
+    shown === 'notReached'
+      ? t('eventMessages.who.notReached', {
+          count: items.find((item) => item.key === 'notReached')?.count ?? 0,
+        })
+      : `${showWord(shown, t)} · ${count.format(items.find((item) => item.key === shown)?.count ?? 0)}`;
+
+  /** The host's own action: the status line says what was done, focus goes to the list's heading, and the Filter stays unless its group is left with nobody. */
+  function mark(guestId: string, name: string, told: boolean): void {
+    if (busy != null) return;
+    setBusy(guestId);
+    (told
+      ? api.markGuestMessageTold(desk.event.id, id, guestId)
+      : api.undoGuestMessageTold(desk.event.id, id, guestId)
+    )
+      .then(
+        () => {
+          setStatus(
+            t(told ? 'eventMessages.who.markedSaid' : 'eventMessages.who.unmarkedSaid', { name }),
+          );
+          setAgain((was) => was + 1);
+          desk.focus('not-reached');
+        },
+        () =>
+          setStatus(
+            t(told ? 'eventMessages.who.markNotSaved' : 'eventMessages.who.undoNotSaved', { name }),
+          ),
+      )
+      .finally(() => setBusy(null));
+  }
 
   return (
     <div className="mg-in is-reached">
@@ -4413,41 +4467,173 @@ function ReachedPane({
         <PaneBell top />
       </div>
       <div className="mg-reached-body">
+        <div className="mg-reached-said" role="status">
+          {status != null && (
+            <p className="mg-status">
+              <Glyph name="info" size={15} weight={2.2} />
+              {status}
+            </p>
+          )}
+        </div>
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
-          {t('eventMessages.reached', { count: reached, total: of })}
+          {t('eventMessages.reached', { count: who.reached, total: who.of })}
         </h2>
-        <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-        <ul className="mg-people">
-          {byGuest(message.deliveries).map((lines) => {
-            const [first] = lines;
-            if (first == null) return null;
-            const name = first.name ?? '';
+        {notReachedGroups.length > 0 && (
+          <p className="mg-reached-line">
+            {notReachedGroups
+              .map(({ group, guests }) =>
+                t(`eventMessages.who.${group}Count`, { count: guests.length }),
+              )
+              .join(' · ')}
+          </p>
+        )}
+        <ReachBar
+          parts={[
+            { group: 'reached', count: who.reached },
+            ...notReachedGroups.map(({ group, guests }) => ({
+              group: group as ReceiptGroup,
+              count: guests.length,
+            })),
+          ]}
+          of={who.of}
+          size="big"
+        />
+        <div className="mg-reached-head">
+          <h3 className="mg-reached-of" tabIndex={-1} data-focus="not-reached">
+            {heading}
+          </h3>
+          <Menu
+            items={items.map((item) => ({ ...item, word: showWord(item.key, t) }))}
+            picked={shown}
+            label={t('eventMessages.who.filter')}
+            open={menu}
+            onOpen={() => setMenu(true)}
+            onClose={() => setMenu(false)}
+            onPick={(key) => {
+              setShow(key as Show);
+              desk.focus('not-reached');
+            }}
+          />
+        </div>
+        {sections.length === 0 && EMPTY_SHOW[shown] != null && (
+          <div className="mg-told-none">
+            <p>{t(`eventMessages.who.${EMPTY_SHOW[shown]}`)}</p>
+            {shown !== 'notReached' && (
+              <button
+                type="button"
+                className="desk-text"
+                onClick={() => {
+                  setShow('notReached');
+                  desk.focus('not-reached');
+                }}
+              >
+                {t('eventMessages.who.showNotReached')}
+              </button>
+            )}
+          </div>
+        )}
+        {sections.map(({ group, guests }) => {
+          const word = showWord(group, t);
+          const people = count.format(guests.length);
 
-            return (
-              <li key={first.guestId} className="mg-person">
-                <span className="mg-avatar is-40" aria-hidden="true">
-                  {initials(name)}
-                </span>
-                <div className="mg-person-words">
-                  <p className="mg-person-name">{name}</p>
-                  <ul className="mg-person-lines">
-                    {lines.map((delivery) => (
-                      <ReachedLine
-                        key={delivery.channel}
-                        delivery={delivery}
-                        texted={texted}
-                        timeZone={desk.event.timeZone}
-                      />
-                    ))}
-                  </ul>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+          return (
+            <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
+              <h4 className="mg-group-head">
+                {word}
+                <span className="mg-section-count"> · {people}</span>
+              </h4>
+              <ul className="mg-people">
+                {guests.map((lines) => {
+                  const [first] = lines;
+                  if (first == null) return null;
+                  const name = first.name ?? '';
+                  const told = message.told?.[first.guestId];
+
+                  return (
+                    <li key={first.guestId} className="mg-person">
+                      <span className="mg-avatar is-40" aria-hidden="true">
+                        {initials(name)}
+                      </span>
+                      <div className="mg-person-words">
+                        <p className="mg-person-name">{name}</p>
+                        <ul className="mg-person-lines">
+                          {lines.map((delivery) => (
+                            <ReachedLine
+                              key={delivery.channel}
+                              delivery={delivery}
+                              texted={texted}
+                              timeZone={desk.event.timeZone}
+                            />
+                          ))}
+                          {group === 'told' && told != null && (
+                            <li>
+                              <DeliveryMark kind="delivered" />
+                              <span>
+                                <strong>
+                                  {t('eventMessages.who.markedToldLine', {
+                                    who: told.by,
+                                    when: whenWords(told.at, desk.event.timeZone),
+                                  })}
+                                </strong>
+                              </span>
+                            </li>
+                          )}
+                        </ul>
+                        {desk.manage && group !== 'reached' && (
+                          <div className="mg-acts">
+                            <button
+                              type="button"
+                              className="desk-text"
+                              {...offButton(busy != null)}
+                              onClick={() => mark(first.guestId, name, group !== 'told')}
+                            >
+                              {t(
+                                group === 'told'
+                                  ? 'eventMessages.who.undo'
+                                  : 'eventMessages.who.toldInPerson',
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       </div>
     </div>
   );
+}
+
+/** Who it reached opens on Not reached, or on Everyone when it reached them all. */
+function firstShow<T>(who: WhoItReached<T>): Show {
+  return who.reached < who.of ? 'notReached' : 'everyone';
+}
+
+/** The line under a Filter choice with nobody in it; Everyone needs none. */
+const EMPTY_SHOW: Partial<Record<Show, string>> = {
+  notReached: 'nobodyLeft',
+  reached: 'nobodyReached',
+  told: 'nobodyMarked',
+};
+
+/** A Filter choice's word, and a section's: a manual message's guests with no address read No email or phone. */
+function showWord(show: Show, t: TFunction): string {
+  switch (show) {
+    case 'everyone':
+      return t('eventMessages.who.everyone');
+    case 'notReached':
+      return t('eventMessages.who.notReachedWord');
+    case 'told':
+      return t('eventMessages.who.markedAsTold');
+    case 'cant':
+      return t('eventMessages.who.noEmailOrPhone');
+    default:
+      return t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[show]}`);
+  }
 }
 
 /** A paid message Soirely stopped before it went: too late for credits (sc-3946), or its credits given back after 24 hours (sc-127811). It reads with no time after it. */

@@ -4500,9 +4500,12 @@ describe('Messages by SMS (sc-3946)', () => {
         )[0] as HTMLElement,
       );
       fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Everyone/ }));
 
       const row = async (name: string) =>
-        (await screen.findByText(name)).closest('li')?.textContent;
+        (await screen.findByText(name)).closest('li')?.querySelector('.mg-person-lines')
+          ?.textContent;
       expect(await row('Sent Sade')).toMatch(/WhatsApp · Sent · \S/);
       expect(await row('Delivered Dayo')).toMatch(/WhatsApp · Delivered · \S/);
       expect(await row('Read Rae')).toMatch(/WhatsApp · Read · \S/);
@@ -4680,7 +4683,7 @@ describe('An automatic send in Messages (sc-3974)', () => {
       'In progress · 1',
       'Held · 1',
       'Failed · 1',
-      'Not sent · 1',
+      'Not sent: too late · 1',
       'Reached · 3',
     ]);
     const reached = within(screen.getByRole('region', { name: 'Reached · 3' }));
@@ -4712,7 +4715,9 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(clockOn('In progress · 1', 'SMS')).not.toBeNull();
     expect(clockOn('Held · 1', 'SMS · Held: waiting for credits')).not.toBeNull();
     expect(lineIn('Failed · 1', 'SMS · Failed')).toMatch(/^SMS · Failed · /);
-    expect(lineIn('Not sent · 1', 'SMS · Not sent: too late')).toBe('SMS · Not sent: too late');
+    expect(lineIn('Not sent: too late · 1', 'SMS · Not sent: too late')).toBe(
+      'SMS · Not sent: too late',
+    );
   });
 
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {
@@ -5873,5 +5878,132 @@ describe('New message’s To row at a desk too narrow for it (sc-162660)', () =>
 
     expect(row.classList.contains('is-tight')).toBe(false);
     expect(within(row).getByRole('button', { name: 'Assistant' })).toBeTruthy();
+  });
+});
+
+describe('Who it reached, per person (sc-3966)', () => {
+  const line = (guestId: string, name: string, state: string, reason: string | null = null) => ({
+    guestId,
+    name,
+    channel: 'email',
+    state,
+    held: null,
+    reason,
+    code: null,
+    at: '2026-10-26T15:00:00+00:00',
+  });
+  const told = { g_tomas: { by: 'Folake Adeyemi', at: '2026-10-26T16:00:00+00:00' } };
+  const sentWith = (marked: Record<string, unknown>) => ({
+    ...SENT,
+    reached: 1 + Object.keys(marked).length,
+    deliveries: [
+      line('g_ada', 'Ada Obi', 'delivered'),
+      line('g_olu', 'Olu Bello', 'bounced'),
+      line('g_tomas', 'Tomás Ferreira', 'not_sent', 'no_address'),
+    ],
+    told: marked,
+  });
+
+  async function openWho(answers: Record<string, Answer>, event: Record<string, unknown> = {}) {
+    const sent = onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...sentWith({}), message: undefined, deliveries: 3 }] }),
+        ...answers,
+      },
+      event,
+    );
+
+    fireEvent.click(
+      (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { name: /^Reached/, level: 2 });
+
+    return sent;
+  }
+
+  it('sums each person once and opens on Not reached, each group in its section', async () => {
+    await openWho({ 'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }) });
+
+    expect(screen.getByRole('heading', { name: 'Reached 1 of 3', level: 2 })).toBeTruthy();
+    expect(screen.getByText('1 bounced · 1 no email or phone')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Not reached · 2', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Bounced · 1' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'No email or phone · 1' })).toBeTruthy();
+    expect(screen.queryByText('Ada Obi')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(screen.getAllByRole('menuitemradio').map((one) => one.textContent)).toEqual([
+      'Everyone3',
+      'Not reached2',
+      'Bounced1',
+      'No email or phone1',
+      'Reached1',
+      'Marked as told0',
+    ]);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+    expect(screen.getByText('Nobody is marked as told yet.')).toBeTruthy();
+  });
+
+  it('marks a person as told, says so, and shows who and when with Undo', async () => {
+    let marked: Record<string, unknown> = {};
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith(marked) }),
+      'PUT /api/events/ev_1/messages/m_1/told/g_tomas': () => {
+        marked = told;
+        return new Response(null, { status: 204 });
+      },
+    });
+
+    fireEvent.click(
+      within(screen.getByText('Tomás Ferreira').closest('li') as HTMLElement).getByRole('button', {
+        name: 'Mark as told in person',
+      }),
+    );
+
+    expect(await screen.findByText('Tomás Ferreira is marked as told.')).toBeTruthy();
+    expect(sent.some((one) => one.line === 'PUT /api/events/ev_1/messages/m_1/told/g_tomas')).toBe(
+      true,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Reached 2 of 3', level: 2 })).toBeTruthy(),
+    );
+    expect(screen.getByRole('heading', { name: 'Not reached · 1', level: 3 })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+    const row = screen.getByText('Tomás Ferreira').closest('li') as HTMLElement;
+    expect(row.textContent).toMatch(/Marked as told by Folake Adeyemi at /);
+    expect(within(row).getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('leaves a group the Filter shows for Not reached once it drops to zero', async () => {
+    let marked: Record<string, unknown> = {};
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith(marked) }),
+      'PUT /api/events/ev_1/messages/m_1/told/g_tomas': () => {
+        marked = told;
+        return new Response(null, { status: 204 });
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^No email or phone/ }));
+    expect(screen.getByRole('heading', { name: 'No email or phone · 1', level: 3 })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as told in person' }));
+
+    expect(await screen.findByRole('heading', { name: 'Not reached · 1', level: 3 })).toBeTruthy();
+  });
+
+  it('offers nothing to act on with messages.read alone, but every status', async () => {
+    signedInTo = membership({ id: 'org_1', name: 'Ìrè Events', permissions: ['messages.read'] });
+    await openWho(
+      { 'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }) },
+      { permissions: ['messages.read'] },
+    );
+
+    expect(screen.getByText('Olu Bello').closest('li')?.textContent).toContain('Bounced');
+    expect(screen.queryByRole('button', { name: 'Mark as told in person' })).toBeNull();
   });
 });

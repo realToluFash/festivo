@@ -130,3 +130,101 @@ export function legendOrder<T extends { group: ReceiptGroup }>(groups: readonly 
     ...groups.filter((one) => one.group !== 'reached'),
   ];
 }
+
+export type WhoGroup = Exclude<ReceiptGroup, 'reached'> | 'told' | 'reached';
+
+export const WHO_ORDER: readonly WhoGroup[] = [
+  ...RECEIPT_ORDER.filter(
+    (group): group is Exclude<ReceiptGroup, 'reached'> => group !== 'reached',
+  ),
+  'told',
+  'reached',
+];
+
+export type Show = 'everyone' | 'notReached' | WhoGroup;
+
+export interface WhoItReached<T> {
+  groups: { group: WhoGroup; guests: T[][] }[];
+  /** The people reached: those a channel reached and those marked as told. */
+  reached: number;
+  of: number;
+}
+
+/** A guest's lines, each channel by its latest delivery: a recovery send takes the place of the earlier one on its channel. */
+export function latestLines<T extends { channel: string }>(lines: readonly T[]): T[] {
+  const latest = new Map<string, T>();
+
+  for (const line of lines) latest.set(line.channel, line);
+
+  return [...latest.values()];
+}
+
+/** Each guest once, in the first section that applies: Reached when a channel reached them, Marked as told when the hosts marked them, otherwise their not-reached group. */
+export function whoItReached<T extends Delivered & { guestId: string; channel: string }>(
+  deliveries: readonly T[],
+  { now, told = {} }: { now?: number | undefined; told?: Readonly<Record<string, unknown>> } = {},
+): WhoItReached<T> {
+  const guests = byGuest(deliveries).map(latestLines);
+  const sectionOf = (lines: T[]): WhoGroup => {
+    const group = guestGroupOf(lines, { now });
+
+    if (group === 'reached') return 'reached';
+    return lines[0] != null && lines[0].guestId in told ? 'told' : group;
+  };
+  const groups = WHO_ORDER.map((group) => ({
+    group,
+    guests: guests.filter((lines) => sectionOf(lines) === group),
+  }));
+  const count = (group: WhoGroup) => groups.find((one) => one.group === group)?.guests.length ?? 0;
+
+  return { groups, reached: count('reached') + count('told'), of: guests.length };
+}
+
+function notReached(group: WhoGroup): boolean {
+  return group !== 'told' && group !== 'reached';
+}
+
+/** The Filter's choices, each counted: Everyone, Not reached, each not-reached group with anyone in it, Reached and Marked as told. */
+export function showItems<T>(who: WhoItReached<T>): { key: Show; count: number }[] {
+  const count = (group: WhoGroup) =>
+    who.groups.find((one) => one.group === group)?.guests.length ?? 0;
+  const groups = who.groups.filter((one) => notReached(one.group));
+
+  return [
+    { key: 'everyone', count: who.of },
+    { key: 'notReached', count: groups.reduce((sum, one) => sum + one.guests.length, 0) },
+    ...groups
+      .filter((one) => one.guests.length > 0)
+      .map((one) => ({ key: one.group, count: one.guests.length })),
+    { key: 'reached', count: count('reached') + count('told') },
+    { key: 'told', count: count('told') },
+  ];
+}
+
+const ALWAYS: readonly Show[] = ['everyone', 'notReached', 'reached', 'told'];
+
+/** The one time the Filter moves by itself: a group offered only while it has anyone, left with nobody, gives way to Not reached, or to Everyone once nobody is left not reached. */
+export function showAfter<T>(who: WhoItReached<T>, show: Show): Show {
+  const items = showItems(who);
+
+  if (ALWAYS.includes(show) || items.some((item) => item.key === show)) return show;
+
+  return (items.find((item) => item.key === 'notReached')?.count ?? 0) > 0
+    ? 'notReached'
+    : 'everyone';
+}
+
+/** The sections the Filter shows, only those with anyone in them. Reached shows the marked as told with those a channel reached. */
+export function shownGroups<T>(
+  who: WhoItReached<T>,
+  show: Show,
+): { group: WhoGroup; guests: T[][] }[] {
+  return who.groups.filter(
+    (one) =>
+      one.guests.length > 0 &&
+      (show === 'everyone' ||
+        (show === 'notReached' && notReached(one.group)) ||
+        (show === 'reached' && (one.group === 'reached' || one.group === 'told')) ||
+        one.group === show),
+  );
+}

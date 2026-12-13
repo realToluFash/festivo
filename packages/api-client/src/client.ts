@@ -5618,6 +5618,19 @@ export class ApiClient {
     return body.message;
   }
 
+  /** Mark as told in person (sc-3966): it sends nothing, so it works on an event that can't send; 403 without messages.manage. */
+  async markGuestMessageTold(eventId: string, messageId: string, guestId: string): Promise<void> {
+    await this.put<unknown>(this.toldPath(eventId, messageId, guestId));
+  }
+
+  async undoGuestMessageTold(eventId: string, messageId: string, guestId: string): Promise<void> {
+    await this.delete<unknown>(this.toldPath(eventId, messageId, guestId));
+  }
+
+  private toldPath(eventId: string, messageId: string, guestId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/told/${encodeURIComponent(guestId)}`;
+  }
+
   /** Choose guests (sc-3942): every guest a message can go to, A to Z, each flagged with why email can't tell them. */
   async guestMessageGuests(
     eventId: string,
