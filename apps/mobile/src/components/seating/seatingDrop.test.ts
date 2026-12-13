@@ -333,6 +333,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('no plan yet on a tablet, as the demo draws it (qa3’s #163345)', () => {
+  it('on its side the card sits in the room with no panel beside it, until a start opens one', async () => {
+    await open('tabletLandscape', null);
+    expect(shown('seating.roomArea')?.contains(shown('seating.noPlan'))).toBe(true);
+    expect(shown('seating.sidePanel')).toBeNull();
+
+    await call('seating.startPlan', 'onPress');
+    expect(shown('seating.sidePanel')).not.toBeNull();
+  });
+
+  it('upright the card spans the page under the title, with no room around it', async () => {
+    await open('tabletPortrait', null);
+    expect(shown('seating.noPlan')).not.toBeNull();
+    expect(shown('seating.roomArea')).toBeNull();
+    expect(drawn.get('seating.noPlan')?.style).toBeUndefined();
+
+    await call('seating.startPlan', 'onPress');
+    expect(shown('seating.roomArea')).not.toBeNull();
+  });
+});
+
 describe('no plan yet, offline (#154700)', () => {
   it.each(['tabletLandscape', 'tabletPortrait'] as const)(
     'a %s shows the pill, and the reason in Start the plan’s place',

@@ -286,6 +286,26 @@ export function SeatingTablet({
     onTapChair(row, seat);
   };
 
+  const cardOnly = plan == null && !picking && !starting;
+  const noPlan = (wide: boolean) => (
+    <NoPlan
+      manages={manages}
+      editable={editable}
+      offline={offline}
+      starting={starting}
+      card={card}
+      wide={wide}
+      onStart={() => {
+        setStarting(true);
+        onTab('arrange');
+      }}
+      onLayouts={() => {
+        pick.begin();
+        setPicking(true);
+      }}
+    />
+  );
+
   const room =
     plan == null ? (
       picking ? (
@@ -303,21 +323,7 @@ export function SeatingTablet({
           />
         </View>
       ) : (
-        <NoPlan
-          manages={manages}
-          editable={editable}
-          offline={offline}
-          starting={starting}
-          card={card}
-          onStart={() => {
-            setStarting(true);
-            onTab('arrange');
-          }}
-          onLayouts={() => {
-            pick.begin();
-            setPicking(true);
-          }}
-        />
+        noPlan(false)
       )
     ) : view === 'plan' ? (
       <RoomPlan
@@ -353,7 +359,7 @@ export function SeatingTablet({
     );
 
   const roomArea = (style: object) => (
-    <View style={[styles.room, style]}>
+    <View style={[styles.room, style]} testID="seating.roomArea">
       {room}
       {plan != null && (
         <View
@@ -540,14 +546,17 @@ export function SeatingTablet({
         {summary}
         <View style={styles.side}>
           {roomArea(styles.grow)}
-          <ScrollView
-            style={styles.panel}
-            contentContainerStyle={styles.panelInside}
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets
-          >
-            {panel}
-          </ScrollView>
+          {!cardOnly && (
+            <ScrollView
+              style={styles.panel}
+              contentContainerStyle={styles.panelInside}
+              testID="seating.sidePanel"
+              keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
+            >
+              {panel}
+            </ScrollView>
+          )}
         </View>
         {deleteAsk}
         {sheets(presence.rings)}
@@ -558,7 +567,9 @@ export function SeatingTablet({
     <View style={[styles.grow, styles.upright]}>
       {head}
       {summary}
-      {out ? (
+      {cardOnly ? (
+        <View style={styles.uprightCard}>{noPlan(true)}</View>
+      ) : out ? (
         <ScrollView
           style={styles.grow}
           keyboardShouldPersistTaps="handled"
@@ -1001,6 +1012,7 @@ function NoPlan({
   offline,
   starting,
   card,
+  wide,
   onStart,
   onLayouts,
 }: {
@@ -1009,19 +1021,21 @@ function NoPlan({
   offline: boolean;
   starting: boolean;
   card: Shown | null;
+  /** Upright the card spans the page under the title, with no room around it, as the demo draws it. */
+  wide: boolean;
   onStart: () => void;
   onLayouts: () => void;
 }) {
   const { t } = useTranslation();
 
   return (
-    <View style={styles.centred} testID="seating.noPlan">
+    <View style={wide ? undefined : styles.centred} testID="seating.noPlan">
       {starting ? (
         <Text size={15} weight="medium" style={[styles.secondary, styles.hint]}>
           {t('seating.appearsHere')}
         </Text>
       ) : (
-        <View style={styles.noPlan}>
+        <View style={wide ? undefined : styles.noPlan}>
           <SummaryCard
             height={200}
             backdrop={card == null ? undefined : <CardBackdrop event={card} />}
@@ -1263,6 +1277,7 @@ const styles = StyleSheet.create({
     marginHorizontal: tokens.space3xl,
     borderRadius: tokens.spaceXxl,
   },
+  uprightCard: { paddingHorizontal: tokens.space3xl },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   topRight: { position: 'absolute', right: tokens.spaceXl, top: tokens.spaceXl },
