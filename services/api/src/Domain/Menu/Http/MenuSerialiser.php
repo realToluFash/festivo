@@ -6,6 +6,7 @@ namespace App\Domain\Menu\Http;
 
 use App\Domain\Menu\ChoiceRules;
 use App\Domain\Menu\CourseItemLister;
+use App\Domain\Menu\DishLibrary;
 use App\Domain\Menu\Interfaces\CourseItemsInterface;
 use App\Domain\Menu\Interfaces\MenuPicksInterface;
 use App\Domain\Menu\Model\PicksClose;
@@ -43,6 +44,7 @@ final readonly class MenuSerialiser
         private CourseItemsInterface $courseItems,
         private ClockInterface $clock,
         private ServiceFiringRepository $serviceFiringRepository,
+        private DishLibrary $dishLibrary,
     ) {
     }
 
@@ -148,7 +150,24 @@ final readonly class MenuSerialiser
             'choices' => $choices,
             'items' => $dish->getItems(),
             'offered' => Iter\all($choices, static fn (array $choice): bool => false === $choice['draft']),
-            ...(null === $currency ? [] : ['cost' => self::money($dish->getCostMinor(), $currency)]),
+            ...(null === $currency ? [] : $this->dishCost($dish, $currency)),
+        ];
+    }
+
+    /** @return array{cost: ?array{amount: string, currency: string}, pricedIn: ?string, costFilled: bool, library: ?array{lastPrice: ?array{amount: string, currency: string}}} `library` is null unless Edit dish may offer the Cost to its Last price (sc-100) */
+    private function dishCost(MenuDish $dish, string $currency): array
+    {
+        $library = $dish->getLibraryDish();
+        $lastPrice = $library?->getLastPriceMinor();
+        $lastCurrency = $library?->getLastPriceCurrency();
+
+        return [
+            'cost' => self::money($dish->getCostMinor(), $currency),
+            'pricedIn' => $dish->getPricedIn(),
+            'costFilled' => $dish->isCostFilled(),
+            'library' => null === $library || !$this->dishLibrary->takesLastPrice($library)
+                ? null
+                : ['lastPrice' => null === $lastPrice || null === $lastCurrency ? null : self::money($lastPrice, $lastCurrency)],
         ];
     }
 

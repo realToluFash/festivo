@@ -246,6 +246,8 @@
     "validation.variant_name_taken": "Each variant needs its own name.",
     "validation.variant_needs_everyone": "At least one variant must be for Everyone.",
     "validation.variant_cost_invalid": "Enter the cost as a number, like {example}.",
+    "validation.cost_currency_required": "Send the cost with its currency code.",
+    "validation.cost_currency_changed": "This event’s currency is now {code}. Check the cost and save again.",
     "validation.variants_first_two": "A dish’s first variants are added two at once.",
     "validation.variants_one_more": "Add one variant at a time to a dish that already has variants.",
     "validation.budget_label_required": "Enter what the cost is.",

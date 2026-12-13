@@ -9,6 +9,7 @@ use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Menu\Interfaces\SchedulePublishedInterface;
 use App\Domain\Menu\Model\ChoiceDetails;
 use App\Domain\Menu\Model\CourseDetails;
+use App\Domain\Menu\Model\DishCost;
 use App\Domain\Menu\Model\DishDetails;
 use App\Domain\Menu\Model\DishItems;
 use App\Domain\Menu\Model\OptionDetails;
@@ -308,9 +309,10 @@ final readonly class MenuEditor
             }
 
             $dish->setUsedByEvent(true);
-            $copy = MenuDish::copyOf($dish, $course, $position);
+            $variants = $this->dishVariantRepository->findOnDish($dish);
+            $copy = MenuDish::copyOf($dish, $course, $position, $event->getCurrency(), [] !== $variants);
 
-            foreach ($this->dishVariantRepository->findOnDish($dish) as $variant) {
+            foreach ($variants as $variant) {
                 $this->entityManager->persist(MenuDishVariant::copyOf($variant, $copy, $event->getCurrency()));
             }
 
@@ -328,13 +330,14 @@ final readonly class MenuEditor
             $dish = $this->dishLibrary->add($event->getOrganisation(), $details, $by, $allowShared);
             $dish->setUsedByEvent(true);
 
-            return MenuDish::copyOf($dish, $course, $position);
+            return MenuDish::copyOf($dish, $course, $position, $event->getCurrency(), false);
         });
     }
 
-    public function changeDish(Event $event, MenuDish $dish, DishDetails $details, ?DishItems $items, User $by, bool $askAgain = false): void
+    /** `$cost` is the Cost per cover of a dish without variants, left as it was when null; ticked `toLibrary` it becomes the library dish's Last price too (sc-100). */
+    public function changeDish(Event $event, MenuDish $dish, DishDetails $details, ?DishItems $items, User $by, bool $askAgain = false, ?DishCost $cost = null): void
     {
-        $this->locked($event, function () use ($dish, $details, $items, $by, $askAgain): void {
+        $this->locked($event, function () use ($dish, $details, $items, $by, $askAgain, $cost): void {
             $this->entityManager->refresh($dish);
             $before = self::recordedDish($dish);
 
@@ -349,6 +352,10 @@ final readonly class MenuEditor
 
             if ($plain) {
                 $dish->describe($details->name, $details->description, $details->allergens, $details->diets);
+
+                if (null !== $cost) {
+                    $this->price($dish, $cost, $by);
+                }
             } else {
                 $dish->rename($details->name, $details->description);
             }
@@ -659,6 +666,21 @@ final readonly class MenuEditor
     private static function oneWay(iterable $ways): bool
     {
         return Iter\count(Vec\filter($ways, static fn (MenuDishVariant|VariantDetails $one): bool => !($one instanceof MenuDishVariant ? $one->isForChildren() : $one->forChildren))) < 2;
+    }
+
+    /** The library takes the Cost only while it would change its Last price, and only for a dish still there, unarchived and without variants. */
+    private function price(MenuDish $dish, DishCost $cost, User $by): void
+    {
+        $dish->setCostMinor($cost->price?->minor);
+        $library = $dish->getLibraryDish();
+
+        if (!$cost->toLibrary || null === $cost->price || null === $library || !$this->dishLibrary->takesLastPrice($library)) {
+            return;
+        }
+
+        if ($library->getLastPriceMinor() !== $cost->price->minor || $library->getLastPriceCurrency() !== $cost->price->currency) {
+            $this->dishLibrary->takeLastPrice($library, $cost->price, $by);
+        }
     }
 
     /** @return list<MealAnswer> */

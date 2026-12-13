@@ -6,6 +6,7 @@ namespace App\Domain\Menu;
 
 use App\Audit\Auditor;
 use App\Domain\Menu\Model\DishDetails;
+use App\Domain\Menu\Model\LastPrice;
 use App\Entity\Dish;
 use App\Entity\DishVariant;
 use App\Entity\Organisation;
@@ -108,6 +109,19 @@ final readonly class DishLibrary
 
             return $dish;
         });
+    }
+
+    /** Still in the library, unarchived, and priced as a dish rather than by its variants. */
+    public function takesLastPrice(Dish $dish): bool
+    {
+        return null === $dish->getArchivedAt() && [] === $this->dishVariantRepository->findOnDish($dish);
+    }
+
+    /** An event's Cost per cover made the library's Last price, by the host's choice (sc-100); other events keep their own. */
+    public function takeLastPrice(Dish $dish, LastPrice $price, User $by): void
+    {
+        $dish->setLastPrice($price->minor, $price->currency);
+        $this->audit(self::EDITED, $dish, $by);
     }
 
     /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}}> $sent */
