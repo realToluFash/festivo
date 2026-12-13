@@ -1,7 +1,7 @@
 import type { SeatingGuest } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { unseatedComing, waitingParties } from './seatingGuests.ts';
+import { partyTitle, seatingName, unseatedComing, waitingParties } from './seatingGuests.ts';
 
 function guest(id: string, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -57,5 +57,51 @@ describe('waitingParties', () => {
     ];
 
     expect(waitingParties(guests)).toEqual([]);
+  });
+});
+
+describe('seatingName', () => {
+  const t = (key: string, values?: Record<string, string | number>) =>
+    `${key}:${JSON.stringify(values ?? {})}`;
+
+  it('reads an unnamed place of a household coming without its named guest as theirs', () => {
+    expect(
+      seatingName(t, guest('your-guest', { fullName: null, leadId: 'chief', household: 'Chief' })),
+    ).toBe('guestList.guestOf:{"host":"Chief"}');
+  });
+
+  it('keeps a name, and leaves an unnamed place whose named guest is on the plan blank', () => {
+    expect(seatingName(t, guest('ifeoma', { household: 'Chief' }))).toBe('ifeoma');
+    expect(seatingName(t, guest('your-guest', { fullName: null, leadId: 'chief' }))).toBe('');
+  });
+});
+
+describe('partyTitle', () => {
+  const t = (key: string, values?: Record<string, string | number>) =>
+    key === 'guestList.guestOf' ? `Guest of ${values?.host}` : `${values?.name} + ${values?.count}`;
+  const household = { leadId: 'chief', household: 'Chief Okonkwo-Williams' };
+  const seated = { kind: 'table' as const, id: 't', seat: 1 };
+  const titles = (guests: SeatingGuest[]) =>
+    waitingParties(guests).map((party) => partyTitle(t, party));
+
+  it('titles a household coming without its named guest by its first named companion, then its unnamed place', () => {
+    const guests = [
+      guest('place', { ...household, fullName: null, position: 1 }),
+      guest('Ifeoma Okonkwo-Williams', { ...household, position: 2 }),
+      guest('Kamsi Okonkwo-Williams', { ...household, position: 3 }),
+    ];
+
+    expect(titles(guests)).toEqual(['Ifeoma Okonkwo-Williams + 2']);
+    expect(
+      titles(guests.map((one) => (one.fullName == null ? one : { ...one, seat: seated }))),
+    ).toEqual(['Guest of Chief Okonkwo-Williams']);
+  });
+
+  it('titles a household with nobody named by the named guest it is coming without', () => {
+    const guests = [1, 2, 3].map((position) =>
+      guest(`place${position}`, { ...household, fullName: null, position }),
+    );
+
+    expect(titles(guests)).toEqual(['Guest of Chief Okonkwo-Williams + 2']);
   });
 });

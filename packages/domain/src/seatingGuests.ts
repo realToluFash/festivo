@@ -1,5 +1,7 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 
+import type { Translate } from './eventWords.ts';
+
 /** Who a pick in Seat takes: a guest without a seat, and their companions still without one. */
 export interface WaitingParty {
   lead: SeatingGuest;
@@ -33,6 +35,21 @@ export function waitingParties(guests: readonly SeatingGuest[]): WaitingParty[] 
   }
 
   return parties;
+}
+
+/** A guest's name in Seat: an unnamed place of a household coming without its named guest reads as theirs (sc-5223). */
+export function seatingName(t: Translate, guest: SeatingGuest): string {
+  if (guest.fullName != null) return guest.fullName;
+  return guest.household == null ? '' : t('guestList.guestOf', { host: guest.household });
+}
+
+/** A row's title in Without a seat, on the web and in the app: its lead, and how many come with them. */
+export function partyTitle(t: Translate, party: WaitingParty): string {
+  const name = seatingName(t, party.lead);
+
+  return party.companions.length === 0
+    ? name
+    : t('seating.partyTitle', { name, count: party.companions.length });
 }
 
 export function peopleInParty(party: WaitingParty): number {

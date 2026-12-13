@@ -5,7 +5,7 @@ import {
   chosenBy,
   ringsOnChair,
 } from '@soirely/api-client';
-import type { WaitingParty } from '@soirely/domain';
+import { type WaitingParty, seatingName } from '@soirely/domain';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -238,7 +238,7 @@ export function SeatingTabletList({
                 {t('seating.listShortLine', {
                   short: t('seating.tableShort', { table: placeName(t, row), count: short.free }),
                   party: t('seating.tableShortParty', {
-                    name: party.lead.fullName ?? '',
+                    name: seatingName(t, party.lead),
                     party: short.party,
                   }),
                 })}
@@ -252,7 +252,7 @@ export function SeatingTabletList({
                 testID="seating.list.short.cancel"
               />
               <Pill
-                label={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
+                label={t('seating.seatJust', { name: seatingName(t, party.lead) })}
                 kind={editable ? 'primary' : 'off'}
                 full={false}
                 height={tokens.sizeHit}

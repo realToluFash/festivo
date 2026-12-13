@@ -207,9 +207,9 @@ final class CheckInSeatsTest extends ApiTestCase
         $companions = Vec\map($this->companions($ada), static fn (array $one): string => Type\string()->coerce($one['id']));
 
         self::assertSame(
-            Vec\map($companions, static fn (string $id): array => ['id' => $id, 'leadId' => $ada, 'reply' => 'coming', 'seat' => null]),
-            Vec\map($this->planList('guests'), static fn (array $one): array => ['id' => $one['id'], 'leadId' => $one['leadId'], 'reply' => $one['reply'], 'seat' => $one['seat']]),
-            'the companions wait without their named guest, who is not on the plan',
+            Vec\map($companions, static fn (string $id): array => ['id' => $id, 'leadId' => $ada, 'household' => self::ADAEZE, 'reply' => 'coming', 'seat' => null]),
+            Vec\map($this->planList('guests'), static fn (array $one): array => ['id' => $one['id'], 'leadId' => $one['leadId'], 'household' => $one['household'], 'reply' => $one['reply'], 'seat' => $one['seat']]),
+            'the companions wait without their named guest, who is not on the plan, and carry their name for the unnamed place',
         );
 
         $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $companions[0], 'kind' => 'table', 'placeId' => $table, 'seat' => null, 'justGuest' => false]);
