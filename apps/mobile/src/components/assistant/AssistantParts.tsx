@@ -1,7 +1,6 @@
 import {
   type AnswerBlock,
   type AnswerPart,
-  type AssistantTurn,
   answerBlocks,
   offersTryAgain,
   showsWorking,
@@ -35,7 +34,9 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { DraftCard, DraftChips } from './DraftParts.tsx';
 import {
+  type AssistantTurn,
   type EventAssistantShared,
   FOCUS_AFTER_MS,
   useAssistantOpener,
@@ -168,7 +169,8 @@ function Question({ text }: { text: string }) {
 
 function TurnView({ turn, assistant }: { turn: AssistantTurn; assistant: EventAssistantShared }) {
   const { t } = useTranslation();
-  const blocks = answerBlocks(turn.answer, assistant.scope);
+  const card = turn.message;
+  const blocks = card == null ? answerBlocks(turn.answer, assistant.scope) : [];
   const looked = lookedAtLabels(turn.lookedAt, t('assistant.lookedAtNothing'));
 
   return (
@@ -178,6 +180,14 @@ function TurnView({ turn, assistant }: { turn: AssistantTurn; assistant: EventAs
         {blocks.map((block, at) => (
           <BlockView key={at} block={block} names={turn.names} assistant={assistant} />
         ))}
+        {card != null && assistant.drafts != null && (
+          <DraftCard
+            card={card}
+            typed={assistant.drafts.typed}
+            sheet={assistant.form === 'sheet'}
+            acts={assistant.drafts.acts(card)}
+          />
+        )}
         <View style={styles.looked} testID="assistant.lookedAt">
           <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
             {`${t('assistant.lookedAt')} ${looked.join(' · ')}`}
@@ -311,9 +321,11 @@ export function AssistantBody({
           </Text>
         </View>
         {assistant.questionsOnly == null ? (
-          <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
-            {t('assistant.explainsOnly')}
-          </Text>
+          assistant.drafts == null && (
+            <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
+              {t('assistant.explainsOnly')}
+            </Text>
+          )
         ) : (
           <QuestionsOnly
             only={assistant.questionsOnly}
@@ -356,6 +368,17 @@ export function AssistantBody({
           </View>
         ) : (
           <>
+            {turns.length === 0 &&
+              talk.pending == null &&
+              assistant.drafts != null &&
+              assistant.questionsOnly == null &&
+              assistant.drafts.chips.length > 0 && (
+                <DraftChips
+                  chips={assistant.drafts.chips}
+                  cost={assistant.drafts.cost}
+                  onAsk={assistant.drafts.ask}
+                />
+              )}
             {notice != null && <Notice assistant={assistant} words={t(notice)} />}
             <View style={styles.form}>
               <TextField

@@ -6825,7 +6825,14 @@
     "offline": "You are offline. Your question has been kept.",
     "full": "This conversation is full. Start again to ask more.",
     "startAgain": "Start again",
-    "draftingOff": "Drafting is off until {{date}}, or sooner if credits are added."
+    "draftingOff": "Drafting is off until {{date}}, or sooner if credits are added.",
+    "draftsLeft_one": "{{left, number}} of {{count, number}} included draft left this month",
+    "draftsLeft_other": "{{left, number}} of {{count, number}} included drafts left this month",
+    "draftCosts": "A draft costs {{cost}} · {{balance}}",
+    "credits_one": "{{count, number}} credit",
+    "credits_other": "{{count, number}} credits",
+    "creditsLeft_one": "{{count, number}} credit left",
+    "creditsLeft_other": "{{count, number}} credits left"
   },
   "messagesStop": {
     "title": "Messages are stopped",
@@ -6841,5 +6848,23 @@
     "timeOnDay": "{{time}} on {{day}}",
     "creditsBack": "The credits set aside for it are back in your balance.",
     "caughtState": "Not sent: messages stopped"
+  },
+  "draftAssist": {
+    "reminder": "Draft a reminder to those who haven’t replied",
+    "thanks": "Draft a thank-you after the event",
+    "draftFor": "Draft for",
+    "useIt": "Use it in Messages",
+    "discard": "Discard",
+    "discarded": "Discarded. Nothing was sent.",
+    "useThis": "Use this draft",
+    "keepMine": "Keep mine",
+    "undo": "Undo",
+    "beside": "New message already has your words. Use this draft in their place, or keep yours.",
+    "replaced": "Used in New message: To, Subject and Message replaced.",
+    "putBack": "Your To, Subject and Message are back.",
+    "kept": "Kept yours. The draft is gone, and nothing was sent.",
+    "opened": "In New message. Nothing is sent until you send it.",
+    "leftOut": "Left out:",
+    "incomplete": "it was incomplete"
   }
 }

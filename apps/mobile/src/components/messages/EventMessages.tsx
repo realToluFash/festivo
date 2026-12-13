@@ -2,6 +2,7 @@ import {
   type AudienceBook,
   type AutomaticSendDetails,
   type AutomaticSendRow,
+  type Composed,
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
@@ -245,6 +246,13 @@ import { CountedRow } from './CountedRow.tsx';
 import { gate } from './messagesGate.ts';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
+import { useEventAssistant } from '../assistant/EventAssistant.tsx';
+import {
+  shareComposer,
+  takeWaiting,
+  useMessageDraftShared,
+  waitInMessages,
+} from '../assistant/messageDraftStore.ts';
 
 const READ_EVERY_MS = 30_000;
 /** After the new message's heading has taken focus, which would cut the words off. */
@@ -1583,6 +1591,74 @@ export function EventMessages({
     focusBody.current = !choosing && (begun == null || begun.step.kind === 'write');
     setOpen({ kind: 'new' });
   };
+
+  const before = useRef<Draft | null>(null);
+  const draftWaiting = useMessageDraftShared(event.id).waiting;
+  /** Beside the tablet's panel New message takes focus; under the sheet the card's own line does (sc-3994). */
+  const beside = useEventAssistant()?.form === 'panel';
+
+  /** The assistant's draft in New message (sc-3994): its To, Subject and Message, the rest as New message had it. */
+  const fill = (filled: Composed, keep: Draft | null) => {
+    if (!writes) return;
+    park();
+    setPicks(false);
+    setDraft({
+      ...NEW_DRAFT,
+      written: {
+        ...BLANK,
+        ...(keep == null ? {} : { channels: keep.written.channels }),
+        to: filled.who,
+        subject: filled.subject,
+        message: filled.message,
+      },
+    });
+    setOpen({ kind: 'new' });
+    if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+  };
+  const fillFrom = useEffectEvent(fill);
+
+  const newOpen = open?.kind === 'new' && draft != null && draft.follows == null;
+  const heldNow = newOpen && !waits(draft.step) ? draft : null;
+  const link = useMemo(
+    () => ({
+      held:
+        heldNow == null
+          ? null
+          : {
+              who: heldNow.written.to,
+              subject: heldNow.written.subject,
+              message: heldNow.written.message,
+            },
+      open: (filled: Composed) => {
+        before.current = null;
+        waitInMessages(event.id, filled);
+      },
+      replace: (filled: Composed) => {
+        before.current = heldNow;
+        waitInMessages(event.id, filled);
+      },
+      undo: () => {
+        const back = before.current;
+        if (back == null) return;
+        before.current = null;
+        setDraft(back);
+        setOpen({ kind: 'new' });
+        if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+      },
+    }),
+    [event.id, heldNow, beside],
+  );
+
+  useEffect(() => {
+    if (writes) shareComposer(event.id, link);
+  }, [event.id, link, writes]);
+  useEffect(() => () => shareComposer(event.id, null), [event.id]);
+
+  useEffect(() => {
+    if (draftWaiting == null) return;
+    const filled = takeWaiting(event.id);
+    if (filled != null) fillFrom(filled, before.current);
+  }, [event.id, draftWaiting]);
 
   /** Write a follow-up: the box opens under the conversation, To locked to whom its first message went. */
   const startFollow = () => {

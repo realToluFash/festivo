@@ -102,8 +102,10 @@ describe('the sheet and the panel', () => {
     expect(block(frame, 'Panel')).not.toMatch(/onArea/u);
   });
 
-  it('shows no cost line, no chips and no proposal', () => {
-    expect(parts).not.toMatch(/cost|chip|Accept|Discard/iu);
+  it('shows chips, a cost line and a proposal only where the area drafts (sc-3994)', () => {
+    expect(parts).not.toMatch(/Accept/u);
+    expect(parts).toMatch(/assistant\.drafts != null &&[\s\S]*?<DraftChips/u);
+    expect(parts).toMatch(/card != null && assistant\.drafts != null && \(\s*<DraftCard/u);
   });
 });
 

@@ -1,6 +1,22 @@
 import {
+  type AssistantTools,
+  type DraftChip,
+  type GuestCondition,
+  type MessageCard,
+  MESSAGE_TOOL,
+  composedOf,
+  dayIn,
+  draftChips,
+  firstAndLastDay,
+  messageCardOf,
+  outcomeOf,
+  typedIn,
+  undoStep,
+} from '@soirely/api-client';
+import {
   type AnswerLinkScope,
-  type Conversation,
+  type AssistantTurn as TalkTurn,
+  type Conversation as TalkConversation,
   type Notice,
   askable,
   canAsk,
@@ -20,6 +36,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -29,6 +46,7 @@ import type { ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { config } from '../../config.ts';
+import { dateLocale } from '../../i18n/index.ts';
 import { keepConversation, keptConversation } from '../../kit/assistantStore.ts';
 import {
   ASSISTANT_CONTEXT,
@@ -41,8 +59,47 @@ import {
 import type { EventPlace } from '../../kit/eventNav.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
+import { useAudienceMatch } from '../messages/useAudienceMatch.ts';
+import { chipWords, cardWords, costWords } from './draftWords.ts';
+import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import type { QuestionsOnlyState } from './QuestionsOnly.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+
+export interface AssistantTurn extends TalkTurn {
+  /** A drafted message (sc-3994), kept with the conversation on this device. */
+  message?: MessageCard;
+}
+
+export interface Conversation extends TalkConversation {
+  turns: readonly AssistantTurn[];
+}
+
+export interface DraftingEvent {
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  closed: boolean;
+}
+
+export interface DraftCardActs {
+  useIt: () => void;
+  useThis: () => void;
+  keepMine: () => void;
+  discard: () => void;
+  undo: () => void;
+}
+
+/** Messages and Overview, for a person who holds messages.manage (sc-3994): the chips, and what a draft's card does. */
+export interface AssistantDrafts {
+  chips: readonly DraftChip[];
+  cost: string | null;
+  ask: (chip: DraftChip) => void;
+  /** New message holds the person's words, so a card offers Use this draft and Keep mine. */
+  typed: boolean;
+  /** New message is open, so the sheet stops at half height and both show. */
+  composing: boolean;
+  acts: (card: MessageCard) => DraftCardActs;
+}
 
 export interface AssistantTalk {
   conversation: Conversation;
@@ -80,6 +137,7 @@ export interface EventAssistantShared {
   /** Set by an area's flow when drafting is refused for want of credits (sc-3989); no area drafts yet. */
   questionsOnly: QuestionsOnlyState | null;
   setQuestionsOnly: (only: QuestionsOnlyState | null) => void;
+  drafts: AssistantDrafts | null;
   talk: AssistantTalk;
 }
 
@@ -89,6 +147,11 @@ export const FOCUS_AFTER_MS = 250;
 export function backToOpener(opener: RefObject<ViewInstance | null> | null): void {
   setTimeout(() => moveScreenReaderFocus(opener?.current ?? null), FOCUS_AFTER_MS);
 }
+
+/** Messages' context drafts a message (sc-3994); Overview asks it only through its drafting chips. */
+const MESSAGES = 'messages';
+
+const NOT_REPLIED: readonly GuestCondition[] = [{ type: 'notReplied' }];
 
 const EventAssistantContext = createContext<EventAssistantShared | null>(null);
 
@@ -126,6 +189,8 @@ export function EventAssistant({
   shown,
   onArea,
   readsGuests,
+  drafting,
+  billing,
   children,
 }: {
   /** Only in a loaded event's area: elsewhere, and while it loads, no button. */
@@ -138,6 +203,10 @@ export function EventAssistant({
   shown: readonly EventPlace[];
   onArea: (area: EventPlace) => void;
   readsGuests: boolean;
+  /** On Messages and Overview for a person who holds messages.manage; null elsewhere. */
+  drafting: DraftingEvent | null;
+  /** Holds billing.manage in the event's organisation: told credits cannot be bought here. */
+  billing: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -159,6 +228,15 @@ export function EventAssistant({
   const session = useRef(conversation.sessionId);
   const turns = conversation.turns;
   const full = isFull(turns);
+  const drafts = on && drafting != null;
+  const [draftTools, setDraftTools] = useState<AssistantTools | null>(null);
+  const [toolsAgain, setToolsAgain] = useState(0);
+  const notReplied = useAudienceMatch(eventId, drafts && open ? NOT_REPLIED : null, online);
+  const composer = useMessageDraftShared(drafts ? eventId : null).composer;
+  const held = composer?.held ?? null;
+  const draft = [...turns].reverse().find((turn) => turn.message != null)?.message ?? null;
+  const draftOutcome = draft == null ? null : outcomeOf(draft.at);
+  const draftRecording = useRef<string | null>(null);
 
   useEffect(() => {
     live.current = true;
@@ -224,6 +302,53 @@ export function EventAssistant({
     return () => clearTimeout(lift);
   }, [heldFor]);
 
+  useEffect(() => {
+    if (!drafts) return undefined;
+    let current = true;
+    api.assistantTools(eventId, MESSAGES).then(
+      (now) => {
+        if (current) setDraftTools(now);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, drafts, toolsAgain]);
+
+  const updateDraft = useCallback((callId: string, change: (now: MessageCard) => MessageCard) => {
+    setConversation((now) => ({
+      ...now,
+      turns: now.turns.map((turn) =>
+        turn.message?.callId === callId ? { ...turn, message: change(turn.message) } : turn,
+      ),
+    }));
+  }, []);
+
+  const stepped = draft == null ? null : undoStep(draft, held);
+  if (draft != null && stepped != null && stepped !== draft)
+    updateDraft(draft.callId, () => stepped);
+
+  const recordDraft = useEffectEvent(
+    (settled: MessageCard, now: NonNullable<typeof draftOutcome>) => {
+      const key = `${settled.callId}:${now}`;
+      if (draftRecording.current === key) return;
+      draftRecording.current = key;
+      api.recordProposalOutcome(settled.interactionId, now).then(
+        () => updateDraft(settled.callId, (was) => ({ ...was, recorded: now })),
+        () => {
+          draftRecording.current = null;
+        },
+      );
+    },
+  );
+
+  useEffect(() => {
+    if (draft != null && draftOutcome != null && draftOutcome !== draft.recorded)
+      recordDraft(draft, draftOutcome);
+  }, [draft, draftOutcome]);
+
   const words = noticeKey(notice, online);
   useEffect(() => {
     if (open && words != null) readOut(t(words));
@@ -237,8 +362,30 @@ export function EventAssistant({
     [eventId, shown],
   );
 
+  const refused = useCallback((error: unknown, question: string, sessionId: string) => {
+    if (!live.current) return;
+    setPending(null);
+    setElapsed(0);
+    const refusal = refusalOf(error);
+    if (refusal.kind === 'off') return setOff(true);
+    if (refusal.kind === 'unavailable') {
+      setOpen(false);
+      setUnavailable(true);
+      backToOpener(opener);
+      return undefined;
+    }
+    if (session.current !== sessionId) return undefined;
+    setTyped(question);
+    setNotice(refusal.notice);
+    setHeldFor(refusal.holdMs);
+    return undefined;
+  }, []);
+
   const ask = useCallback(
-    (question: string) => {
+    (
+      question: string,
+      asked: string = drafts && area === 'messages' ? MESSAGES : ASSISTANT_CONTEXT,
+    ) => {
       const { sessionId } = conversation;
       setPending(question);
       setTyped('');
@@ -246,17 +393,49 @@ export function EventAssistant({
       setElapsed(0);
       api
         .askAssistant(eventId, {
-          context: ASSISTANT_CONTEXT,
+          context: asked,
           messages: messagesOf(conversation.turns, question),
-          resources: [
-            `soirely://events/${eventId}`,
-            ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
-          ],
+          resources:
+            asked === MESSAGES
+              ? [`soirely://events/${eventId}`]
+              : [
+                  `soirely://events/${eventId}`,
+                  ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
+                ],
           sessionId,
         })
         .then(
           (answer) => {
             if (!live.current || session.current !== sessionId) return;
+            const call = answer.toolCall;
+            if (drafts && call?.name === MESSAGE_TOOL) {
+              api
+                .callAssistantTool(eventId, {
+                  sessionId,
+                  callId: call.callId,
+                  name: call.name,
+                  args: call.args,
+                })
+                .then(
+                  (result) => {
+                    setToolsAgain((n) => n + 1);
+                    if (!live.current || session.current !== sessionId) return;
+                    const message = messageCardOf(answer, call.callId, result);
+                    const turn: AssistantTurn = { ...turnOf(question, answer), message };
+                    setConversation((now) =>
+                      now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
+                    );
+                    setPending(null);
+                    setElapsed(0);
+                    readOut(cardWords(t, message, dateLocale()));
+                  },
+                  (error: unknown) => {
+                    setToolsAgain((n) => n + 1);
+                    refused(error, question, sessionId);
+                  },
+                );
+              return;
+            }
             const turn = turnOf(question, answer);
             setConversation((now) =>
               now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
@@ -271,27 +450,10 @@ export function EventAssistant({
               }),
             );
           },
-          (error: unknown) => {
-            if (!live.current) return;
-            setPending(null);
-            setElapsed(0);
-            const refusal = refusalOf(error);
-            if (refusal.kind === 'off') return setOff(true);
-            if (refusal.kind === 'unavailable') {
-              setOpen(false);
-              setUnavailable(true);
-              backToOpener(opener);
-              return undefined;
-            }
-            if (session.current !== sessionId) return undefined;
-            setTyped(question);
-            setNotice(refusal.notice);
-            setHeldFor(refusal.holdMs);
-            return undefined;
-          },
+          (error: unknown) => refused(error, question, sessionId),
         );
     },
-    [conversation, eventId, readsGuests, scope, t],
+    [area, conversation, drafts, eventId, readsGuests, refused, scope, t],
   );
 
   const talk: AssistantTalk = {
@@ -327,6 +489,56 @@ export function EventAssistant({
     },
   };
 
+  const settle = (
+    callId: string,
+    at: MessageCard['at'],
+    words: string,
+    used: MessageCard['used'] = null,
+  ) => {
+    updateDraft(callId, (now) => ({ ...now, at, used, armed: false }));
+    readOut(words);
+  };
+
+  const acts = (card: MessageCard): DraftCardActs => ({
+    useIt: () => {
+      const filled = composedOf(card.proposal);
+      if (filled == null) return;
+      const link = sharedDraftNow(eventId).composer;
+      settle(card.callId, 'opened', t('draftAssist.opened'));
+      if (link != null) return link.open(filled);
+      waitInMessages(eventId, filled);
+      onArea('messages');
+    },
+    useThis: () => {
+      const filled = composedOf(card.proposal);
+      const link = sharedDraftNow(eventId).composer;
+      if (filled == null || link == null) return;
+      link.replace(filled);
+      settle(card.callId, 'replaced', t('draftAssist.replaced'), filled);
+    },
+    keepMine: () => settle(card.callId, 'kept', t('draftAssist.kept')),
+    discard: () => settle(card.callId, 'discarded', t('draftAssist.discarded')),
+    undo: () => {
+      const link = sharedDraftNow(eventId).composer;
+      if (link == null || card.at !== 'replaced') return;
+      link.undo();
+      settle(card.callId, 'card', t('draftAssist.putBack'));
+    },
+  });
+
+  const chips =
+    drafting == null || draftTools == null || !draftTools.tools.includes(MESSAGE_TOOL)
+      ? []
+      : draftChips({
+          manage: true,
+          draftingOn: draftTools.drafting.on,
+          closed: drafting.closed,
+          today: dayIn(new Date(), drafting.timeZone),
+          ...firstAndLastDay(drafting),
+          notReplied: notReplied.match?.count ?? 0,
+        });
+  const backOn = drafts && draftTools?.drafting.on === false ? draftTools.drafting.backOn : null;
+
   const shared: EventAssistantShared = {
     eventId,
     eventName,
@@ -340,8 +552,20 @@ export function EventAssistant({
     setOpen,
     off,
     unavailable,
-    questionsOnly,
+    questionsOnly: backOn == null ? questionsOnly : { back: new Date(backOn), billing },
     setQuestionsOnly,
+    drafts: drafts
+      ? {
+          chips,
+          cost: draftTools == null ? null : costWords(t, draftTools.drafting),
+          ask: (chip) => {
+            if (online && pending == null) ask(chipWords(t, chip), MESSAGES);
+          },
+          typed: typedIn(held),
+          composing: held != null,
+          acts,
+        }
+      : null,
     talk,
   };
 

@@ -2,6 +2,7 @@ import type { Membership, OrganisationEvent } from '@soirely/api-client';
 import {
   type Choice,
   type EventArea,
+  closedOf,
   rememberTabHolding,
   roleHolds,
   takesCardStep,
@@ -891,6 +892,23 @@ export function EventScreen({
       shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
       onArea={chooseArea}
       readsGuests={event?.permissions.includes('guests.read') === true}
+      drafting={
+        event != null &&
+        (area === 'messages' || area === 'overview') &&
+        event.permissions.includes('messages.manage')
+          ? {
+              startsAt: event.startsAt,
+              endsAt: event.endsAt,
+              timeZone: event.timeZone,
+              closed: closedOf(event, now) != null,
+            }
+          : null
+      }
+      billing={
+        organisation != null &&
+        organisation.id === event?.organisationId &&
+        roleHolds(organisation, 'billing.manage')
+      }
     >
       {frame}
       <AssistantSheet />

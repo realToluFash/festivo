@@ -7230,7 +7230,17 @@
     "offline": "Está sem ligação à Internet. A sua pergunta foi guardada.",
     "full": "Esta conversa está cheia. Comece de novo para perguntar mais.",
     "startAgain": "Começar de novo",
-    "draftingOff": "A redação está desativada até {{date}}, ou mais cedo se forem adicionados créditos."
+    "draftingOff": "A redação está desativada até {{date}}, ou mais cedo se forem adicionados créditos.",
+    "draftsLeft_one": "{{left, number}} de {{count, number}} rascunho do assistente incluído restante este mês",
+    "draftsLeft_other": "{{left, number}} de {{count, number}} rascunhos do assistente incluídos restantes este mês",
+    "draftsLeft_many": "{{left, number}} de {{count, number}} de rascunhos do assistente incluídos restantes este mês",
+    "draftCosts": "Um rascunho custa {{cost}} · {{balance}}",
+    "credits_one": "{{count, number}} crédito",
+    "credits_other": "{{count, number}} créditos",
+    "credits_many": "{{count, number}} de créditos",
+    "creditsLeft_one": "{{count, number}} crédito restante",
+    "creditsLeft_other": "{{count, number}} créditos restantes",
+    "creditsLeft_many": "{{count, number}} de créditos restantes"
   },
   "messagesStop": {
     "title": "Messages are stopped",
@@ -7246,5 +7256,23 @@
     "timeOnDay": "{{time}} on {{day}}",
     "creditsBack": "The credits set aside for it are back in your balance.",
     "caughtState": "Not sent: messages stopped"
+  },
+  "draftAssist": {
+    "reminder": "Redigir um lembrete para quem não respondeu",
+    "thanks": "Redigir um agradecimento depois do evento",
+    "draftFor": "Rascunho para",
+    "useIt": "Usar em Mensagens",
+    "discard": "Descartar",
+    "discarded": "Descartado. Nada foi enviado.",
+    "useThis": "Usar este rascunho",
+    "keepMine": "Manter o meu",
+    "undo": "Anular",
+    "beside": "Nova mensagem já tem o seu texto. Use este rascunho no lugar dele, ou mantenha o seu.",
+    "replaced": "Usado em Nova mensagem: Para, Assunto e Mensagem substituídos.",
+    "putBack": "O seu Para, Assunto e Mensagem estão de volta.",
+    "kept": "O seu foi mantido. O rascunho desapareceu e nada foi enviado.",
+    "opened": "Em Nova mensagem. Nada é enviado até que o envie.",
+    "leftOut": "Deixado de fora:",
+    "incomplete": "faltavam dados"
   }
 }
