@@ -148,6 +148,7 @@ describe('Create event from the enquiry', () => {
       'enq-bisi',
       body,
       'm-tunde',
+      null,
     );
     expect(client.createEvent).not.toHaveBeenCalled();
   });
@@ -158,7 +159,13 @@ describe('Create event from the enquiry', () => {
     await createFrom(client, 'org-1', body, { enquiryId: BISI.id, lead });
 
     expect(lead).toEqual({ chosen: null, was: 'Tunde Afolabi' });
-    expect(client.createEventFromEnquiry).toHaveBeenCalledWith('org-1', 'enq-bisi', body, null);
+    expect(client.createEventFromEnquiry).toHaveBeenCalledWith(
+      'org-1',
+      'enq-bisi',
+      body,
+      null,
+      null,
+    );
   });
 
   it('sends the new Member once the Lead is changed', async () => {
@@ -173,8 +180,26 @@ describe('Create event from the enquiry', () => {
       'enq-bisi',
       body,
       'm-chidi',
+      null,
     );
     expect(made).toBe(MADE);
+  });
+
+  it("names the assistant's draft when a saved field holds its proposal (sc-31233)", async () => {
+    const client = fakeApi();
+    await createFrom(client, 'org-1', body, {
+      enquiryId: BISI.id,
+      lead: filled.lead,
+      callId: 'call-1',
+    });
+
+    expect(client.createEventFromEnquiry).toHaveBeenCalledWith(
+      'org-1',
+      'enq-bisi',
+      body,
+      'm-tunde',
+      'call-1',
+    );
   });
 
   it('closes over the enquiry on 409 enquiry_not_open, and keeps the form on a 403', () => {
