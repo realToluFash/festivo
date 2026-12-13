@@ -259,6 +259,8 @@
     "validation.budget_category_unknown": "Elija una de las nueve categorías.",
     "validation.budget_basis_required": "Elija cómo se calcula el coste.",
     "validation.budget_basis_unknown": "Elija cómo se calcula el coste: por persona, por mesa, por horas del personal, por día o fijo.",
+    "validation.budget_menu_line_taken": "The budget already has a cost from the menu.",
+    "validation.budget_menu_line_unpriced": "A line from the menu takes no rate or amount. Its cost comes from each dish's cost on the menu.",
     "validation.budget_staff_line_taken": "Las horas del personal ya están en el presupuesto. Su coste va en una sola línea para que ninguna hora se cuente dos veces.",
     "validation.budget_staff_line_unpriced": "La línea de horas del personal no lleva tarifa ni importe. Su coste sale de «Tarifas del personal».",
     "validation.staff_pay_required": "Elija la forma de pago.",
