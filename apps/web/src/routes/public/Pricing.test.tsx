@@ -361,6 +361,49 @@ describe('Pricing (sc-131639)', () => {
       expectClosedOn(field, chosen ?? '');
     });
 
+    it('keep the country Down reached while the pointer moves off the list across the row it rested on (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseMove(second, { clientX: 120, clientY: 62 });
+      fireEvent.mouseMove(second, { clientX: 300, clientY: 64 });
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      expect(options().filter((option) => option.classList.contains('is-active'))).toEqual([
+        reached,
+      ]);
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('let the pointer take the active row again once it reaches another row after Down (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(third.id);
+
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseMove(third, { clientX: 80, clientY: 90 });
+      fireEvent.mouseLeave(third);
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 60 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+    });
+
     it('make the row a moving pointer reaches the one Enter takes (sc-163970)', () => {
       const field = picker();
       type(field, 'a');

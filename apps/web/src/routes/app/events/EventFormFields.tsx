@@ -496,7 +496,7 @@ function AddressField({
                 role="option"
                 aria-selected={index === active}
                 className={index === active ? 'desk-row ev-option is-active' : 'desk-row ev-option'}
-                onMouseMove={pointAt(index)}
+                {...pointAt(index)}
                 onPointerDown={(pointer) => pointer.preventDefault()}
                 onClick={() => onPick(index)}
                 onKeyDown={(key) => {

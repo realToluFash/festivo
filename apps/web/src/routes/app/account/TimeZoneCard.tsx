@@ -250,7 +250,7 @@ function Choosing({
                 className={index === active ? 'tz-option tz-option-active' : 'tz-option'}
                 role="option"
                 aria-selected={index === active}
-                onMouseMove={pointAt(index)}
+                {...pointAt(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => pick(zone)}
                 onKeyDown={(event) => {

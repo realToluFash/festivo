@@ -119,7 +119,7 @@ export function CountryField({
                 role="option"
                 aria-selected={index === active}
                 className={index === active ? 'pr-combo-option is-active' : 'pr-combo-option'}
-                onMouseMove={keys.pointAt(index)}
+                {...keys.pointAt(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(option.code)}
                 onKeyDown={(event) => {

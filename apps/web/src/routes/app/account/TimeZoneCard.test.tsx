@@ -19,7 +19,7 @@ const ZONES = [
 describe('the Time zone list under a pointer (sc-163970)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('makes the row a moving pointer reaches the active one, and a pointer that has not moved leaves Down where it put it', async () => {
+  it('makes the row a moving pointer reaches the active one, and a pointer still on the row Down left keeps Down’s choice until it reaches another row', async () => {
     vi.spyOn(api, 'timezones').mockResolvedValue(ZONES);
     render(<TimeZoneCard timezone="Africa/Lagos" onSaved={async () => {}} />);
 
@@ -38,5 +38,14 @@ describe('the Time zone list under a pointer (sc-163970)', () => {
 
     fireEvent.mouseMove(second, { clientX: 40, clientY: 90 });
     expect(field.getAttribute('aria-activedescendant')).toBe(third?.id);
+
+    fireEvent.mouseMove(second, { clientX: 60, clientY: 94 });
+    expect(field.getAttribute('aria-activedescendant')).toBe(third?.id);
+
+    const first = screen.getAllByRole('option')[0];
+    if (first == null) throw new Error('no first row');
+    fireEvent.mouseLeave(second);
+    fireEvent.mouseMove(first, { clientX: 60, clientY: 60 });
+    expect(field.getAttribute('aria-activedescendant')).toBe(first.id);
   });
 });
