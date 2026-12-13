@@ -81,6 +81,7 @@
             }
         ],
         "refundAtOnceUpTo": [{ "currency": "USD", "amount": 10000 }],
+        "refundApprovalAboveUsd": 10000,
         "refundRateDay": "2026-12-11",
         "awaitingRefunds": [
             {

@@ -67,7 +67,15 @@ final readonly class PaymentRefunds
     {
         $above = $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
 
-        return null === $above ? null : $this->euroRates->latest()?->upTo($above, $currency);
+        return match (true) {
+            null === $above, 'USD' === $currency => $above,
+            default => $this->euroRates->latest()?->upTo($above, $currency),
+        };
+    }
+
+    public function approvalAboveUsdCents(): ?int
+    {
+        return $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
     }
 
     public function ask(Organisation $organisation, BillingAccount $account, User $staff, string $invoiceId, string $how, string $amount, string $reason): PaymentRefund
@@ -114,7 +122,7 @@ final readonly class PaymentRefunds
                 }
 
                 $rates = $this->euroRates->latest();
-                $usd = $rates?->usdCents($cents, $invoice->getCurrency());
+                $usd = 'USD' === $invoice->getCurrency() ? $cents : $rates?->usdCents($cents, $invoice->getCurrency());
                 $above = $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
                 $now = $this->now();
                 $refund = new PaymentRefund($account, $invoice, $organisation->getId(), $cents, $invoice->getCurrency(), $cents === $left, $usd, 'USD' === $invoice->getCurrency() ? null : $rates?->day, $reason, $staff, $staff->getName(), $now);

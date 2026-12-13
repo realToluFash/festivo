@@ -173,6 +173,7 @@ final readonly class SupportBillingController
             }),
             // Above USD 100 a refund waits for a second agent: what each currency listed may be at most and still be asked at once, null when every one waits.
             'refundAtOnceUpTo' => Vec\map($currencies, fn (string $currency): array => ['currency' => $currency, 'amount' => $this->paymentRefunds->atOnceUpTo($currency)]),
+            'refundApprovalAboveUsd' => $this->paymentRefunds->approvalAboveUsdCents(),
             'refundRateDay' => $this->euroRates->latest()?->day->format('Y-m-d'),
             'awaitingRefunds' => Vec\map($this->paymentRefundRepository->findAwaitingOn($account), static fn (PaymentRefund $refund): array => [
                 'id' => $refund->getId()->toRfc4122(),

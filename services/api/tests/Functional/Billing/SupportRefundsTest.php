@@ -15,6 +15,7 @@ use App\Integrations\Paddle\PaddleApi;
 use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Billing\ScriptedEuroRates;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -223,6 +224,17 @@ final class SupportRefundsTest extends ApiTestCase
         $approved = $this->audit('organisation.refund_approved');
         self::assertSame(['Ada Okafor', [null, 'Ada Okafor']], [$approved['actor_label'], $approved['changes']['decidedBy'] ?? null]);
         $this->decide($asked['id'], 'approve', [], 409);
+    }
+
+    #[Test]
+    public function aDollarRefundIsAskedAtOnceUpToOneHundredWhenTheEcbCannotBeRead(): void
+    {
+        $this->paid('november', 10000);
+        self::service(ScriptedEuroRates::class)->down = true;
+        $this->signIn($this->ana);
+
+        self::assertSame([[['currency' => 'USD', 'amount' => 10000]], 10000], [$this->invoices()['refundAtOnceUpTo'], $this->invoices()['refundApprovalAboveUsd']]);
+        self::assertSame('requested', $this->refund('november', ['how' => 'full', 'reason' => 'Exactly the line'])['status']);
     }
 
     #[Test]
