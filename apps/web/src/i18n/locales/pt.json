@@ -7372,7 +7372,6 @@
     "openStaff": "Abrir Funções e turnos",
     "rowLabel": "{{name}}, {{rate}}",
     "staffHours": "{{counted}} de {{scheduled}} marcadas · de «Tarifas da equipa»",
-    "staffLineLabel": "{{name}}, Tarifas da equipa",
     "staffNote": "Esta linha não leva tarifa. Soma a tarifa, ou o valor fixo, de cada função em «Tarifas da equipa», para que cada tarifa se altere num só sítio.",
     "openStaffRates": "Abrir Tarifas da equipa",
     "saved": "Tarifa de {{name}} guardada.",

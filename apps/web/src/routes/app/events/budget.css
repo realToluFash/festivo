@@ -569,3 +569,39 @@
     padding: 0;
   }
 }
+
+/* sc-164881: the Staff line, opened by its name, with Staff rates as its own link under it. */
+.bt-named {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  padding-bottom: var(--spaceSm);
+}
+
+.bt-named-name {
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--colorInk);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bt-named-name:hover {
+  text-decoration: underline;
+}
+
+.bt-named-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spaceLg);
+}
+
+.bt-named-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

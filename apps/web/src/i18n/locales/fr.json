@@ -7372,7 +7372,6 @@
     "openStaff": "Ouvrir Fonctions et services",
     "rowLabel": "{{name}}, {{rate}}",
     "staffHours": "{{counted}} sur {{scheduled}} planifiées · d’après « Tarifs du personnel »",
-    "staffLineLabel": "{{name}}, Tarifs du personnel",
     "staffNote": "Pas de tarif sur cette ligne. Elle additionne le tarif, ou le forfait, de chaque fonction dans « Tarifs du personnel » : un tarif ne se modifie qu’à un seul endroit.",
     "openStaffRates": "Ouvrir Tarifs du personnel",
     "saved": "Tarif enregistré : {{name}}.",

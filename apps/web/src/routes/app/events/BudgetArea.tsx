@@ -1363,14 +1363,7 @@ function Costs({
               .filter((one) => one.category === category)
               .map((one) => (
                 <li key={one.id} data-line={one.id}>
-                  {one.basis === 'per_staff_hour' ? (
-                    <StaffLine
-                      name={one.label}
-                      staff={budget.staff}
-                      currency={budget.currency}
-                      to={staffRatesPath(eventId)}
-                    />
-                  ) : opened === one.id ? (
+                  {opened === one.id ? (
                     <OpenedCost
                       line={one}
                       budget={budget}
@@ -1378,6 +1371,15 @@ function Costs({
                       onSave={onSave}
                       onSaveFailed={onSaveFailed}
                       onRemove={() => onRemove(one)}
+                    />
+                  ) : one.basis === 'per_staff_hour' ? (
+                    <StaffLine
+                      name={one.label}
+                      staff={budget.staff}
+                      currency={budget.currency}
+                      to={staffRatesPath(eventId)}
+                      lit={lit === one.id}
+                      onOpen={() => onOpen(one.id)}
                     />
                   ) : (
                     <button
@@ -1632,7 +1634,9 @@ function OpenedCost({
           })
         : fixed
           ? t('budget.openedNote.fixed')
-          : rowLine(budgetWords(t), line, locale);
+          : staff
+            ? t('budgetTemplates.fallback.staff_time')
+            : rowLine(budgetWords(t), line, locale);
 
   return (
     <div className="bt-opened">
@@ -1674,7 +1678,7 @@ function OpenedCost({
               {busy ? t('budget.saving') : t('budget.save')}
             </button>
           )}
-          <TextAction label={t('budget.remove')} red onClick={() => void onRemove()} />
+          <TextAction label={t('budget.remove')} red={!staff} onClick={() => void onRemove()} />
         </div>
       </div>
     </div>
