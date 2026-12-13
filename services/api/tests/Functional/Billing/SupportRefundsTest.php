@@ -332,6 +332,7 @@ final class SupportRefundsTest extends ApiTestCase
         }
 
         self::assertSame(1, $this->rows('SELECT COUNT(*) FROM payment_refunds'));
+        $this->signIn($this->ana);
         self::assertSame('awaiting', $this->payment('october')['refund']['status'] ?? null);
         self::assertSame([], $this->adjustmentsAsked());
     }
