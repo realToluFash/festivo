@@ -10,6 +10,7 @@ import { afterEach, beforeAll, expect } from 'vitest';
 import { __freshConnection } from '@soirely/domain';
 
 import { __setConfig } from './config.ts';
+import { forgetGate } from './routes/app/events/messagesGate.ts';
 import { initI18n } from './i18n/index.ts';
 import { __setSessionState } from './session.ts';
 import { __forgetTab } from './tabKept.ts';
@@ -58,4 +59,5 @@ afterEach(() => {
   __setSessionState({ status: 'unknown' });
   __freshConnection();
   __forgetTab();
+  forgetGate();
 });

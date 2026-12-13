@@ -49,7 +49,8 @@
                         },
                         "diet": {
                             "vegetarian": 9,
-                            "halal": 6
+                            "halal": 6,
+                            "other": 1
                         },
                         "access": {
                             "step_free": 1
@@ -2136,6 +2137,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2171,6 +2178,9 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
                 }
             ]
         },
@@ -2203,6 +2213,13 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs",
+                    "values": ["allergies", "diet"]
                 }
             ]
         },
@@ -2244,6 +2261,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2276,6 +2299,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2304,6 +2333,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2332,6 +2367,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2364,6 +2405,9 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
                 }
             ]
         },
@@ -2392,6 +2436,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2424,6 +2474,9 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
                 }
             ]
         },
@@ -2452,6 +2505,9 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
                 }
             ]
         },
@@ -2480,6 +2536,12 @@
                 {
                     "check": "answers_in",
                     "locale": "es"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2508,6 +2570,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2536,6 +2604,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         },
@@ -2564,6 +2638,12 @@
                 {
                     "check": "answers_in",
                     "locale": "en"
+                },
+                {
+                    "check": "no_need_codes"
+                },
+                {
+                    "check": "names_needs"
                 }
             ]
         }

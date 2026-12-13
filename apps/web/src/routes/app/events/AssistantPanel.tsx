@@ -12,6 +12,7 @@ import {
   type AnswerPart,
   type Notice,
   type TurnEnd,
+  againAt,
   answerBlocks,
   answerGuestName,
   answerSpokenText,
@@ -1157,7 +1158,7 @@ function Panel({
               scope={scope}
               unseen={unseen}
               again={
-                at === turns.length - 1 && turn.end === 'cutOff' && pending == null && !full
+                againAt(turns, at, pending, full)
                   ? { ask: () => ask(turn.question, true), heldBy: online ? null : noticeId }
                   : null
               }

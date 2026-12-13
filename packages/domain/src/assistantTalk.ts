@@ -72,6 +72,16 @@ export function isFull(turns: readonly AssistantTurn[]): boolean {
   return turns.length * 2 >= MAX_MESSAGES;
 }
 
+/** Only the latest turn, when it is cut off, offers Try again, and not while another is in progress or once the conversation is full (sc-160678). */
+export function againAt(
+  turns: readonly AssistantTurn[],
+  at: number,
+  pending: string | null,
+  full: boolean,
+): boolean {
+  return at === turns.length - 1 && turns[at]?.end === 'cutOff' && pending == null && !full;
+}
+
 export function canAsk(text: string): boolean {
   return text.trim() !== '';
 }
