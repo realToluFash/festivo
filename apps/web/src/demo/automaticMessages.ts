@@ -428,7 +428,6 @@ export function invitedPlan(
   };
 }
 
-/** A phone the invitation reaches, as a guest Reminders to answer would text. */
 export function invitedGuest(
   at: number,
   greeting: string,
