@@ -5,6 +5,7 @@ import {
   type HostInstance,
   Keyboard,
   type KeyboardEvent,
+  LayoutAnimation,
   Platform,
   TextInput,
   type TextInputInstance,
@@ -88,6 +89,52 @@ export function useKeyboardTopAhead(): number | null {
   useEffect(() => watchKeyboardTop(() => 0, setTop, { ahead: true }), []);
 
   return top;
+}
+
+/** What the keys cover of a window `height` tall from its foot, heard as `useKeyboardTopAhead` and eased with the keys on iOS. Not KeyboardAvoidingView: it works its padding out after an await, and a report landing late padded the iPad's whole window (sc-149666). */
+export function useWindowKeysCover(height: number | null): number {
+  const top = useKeyboardTopAhead();
+  const cover = height == null ? 0 : keysOver({ y: 0, height }, top);
+  const now = useRef({ height, cover });
+  useEffect(() => {
+    now.current = { height, cover };
+  });
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    let up = Keyboard.isVisible();
+    const ease = (event: KeyboardEvent, keys: number | null) => {
+      const { height: windowHeight, cover: was } = now.current;
+      const next = windowHeight == null ? 0 : keysOver({ y: 0, height: windowHeight }, keys);
+      if (next === was || !event.duration) return;
+      const duration = Math.max(event.duration, 10);
+      LayoutAnimation.configureNext({
+        duration,
+        update: { duration, type: LayoutAnimation.Types[event.easing] ?? 'keyboard' },
+      });
+    };
+    const keysAt = (event: KeyboardEvent) => {
+      up = true;
+      const { screenY } = event.endCoordinates;
+      ease(event, screenY <= 0 ? null : keyboardInWindow(screenY, 0));
+    };
+    const shown = Keyboard.addListener('keyboardWillShow', keysAt);
+    const moved = Keyboard.addListener('keyboardWillChangeFrame', (event) => {
+      if (up) keysAt(event);
+    });
+    const hidden = Keyboard.addListener('keyboardWillHide', (event) => {
+      up = false;
+      ease(event, null);
+    });
+
+    return () => {
+      shown.remove();
+      moved.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  return cover;
 }
 
 /** What the keys cover of `ref`'s view from its bottom up, and the room left above them (null while they are down). Not KeyboardAvoidingView, which reads the view's frame from its parent: wrong below a header, beside a list or in a sheet (sc-31370). `measure` is the view's onLayout. */
