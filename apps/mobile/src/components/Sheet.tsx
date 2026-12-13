@@ -231,8 +231,9 @@ function SheetFrame({
         onTouchCancel={(event) => {
           fingers.current = event.nativeEvent.touches.length;
         }}
-        // The sheet is a child of the screen in the responder tree, so without this the screen's scroll takes a drag that started on a sheet's text and closes the keys at the lift. View passes the handler to its host, where the responder reads it, but its type leaves it out.
+        // The sheet is a child of the screen in the responder tree, so without these the screen's scroll takes a drag that started on a sheet's text and closes the keys at the lift. The claim wins the first scroll event; once this view holds the finger it is never asked again, and the refusal keeps the screen from taking it on the next one. View passes the claim to its host, where the responder reads it, but its type leaves it out.
         {...{ onScrollShouldSetResponder: () => sheetKeepsScroll(fingers.current) }}
+        onResponderTerminationRequest={() => false}
       >
         <View
           style={[

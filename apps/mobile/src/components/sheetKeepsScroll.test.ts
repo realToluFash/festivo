@@ -37,6 +37,10 @@ describe('A drag inside a sheet with the keys up (sc-138190)', () => {
     }
   });
 
+  it('keeps what it claimed until the lift, so a later scroll event cannot hand the finger to the screen', () => {
+    expect(fill).toMatch(/onResponderTerminationRequest=\{\(\) => false\}/u);
+  });
+
   it('leaves no release on the claiming view that could close the keys', () => {
     expect(fill).not.toMatch(/onResponderRelease|Keyboard\.dismiss|blur/u);
   });
