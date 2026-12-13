@@ -51,6 +51,7 @@ type Row = {
   time: string;
   next: { date: string; count: number } | null;
   waiting: number;
+  credits?: number | null;
 };
 
 const ON: Row = {
@@ -523,5 +524,48 @@ describe('Before you come’s row (sc-4329)', () => {
       screen.getByText('Next on Thursday, Nov 14, to 12 guests as things stand.'),
     ).toBeTruthy();
     await waitFor(() => expect(screen.getByText('Also by SMS and WhatsApp is on.')).toBeTruthy());
+  });
+});
+
+describe('What the automatic messages will take (sc-5937)', () => {
+  it('shows Reminders to answer’s figure under its description, as part of its switch’s description', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ credits: 18 })) });
+
+    const figure = await screen.findByTestId('am-reminders-credits');
+    expect(figure.textContent).toBe('About 18 credits');
+    expect(document.getElementById('am-reminders-when')?.contains(figure)).toBe(true);
+    expect(reminders().getAttribute('aria-describedby')).toContain('am-reminders-when');
+  });
+
+  it('words one credit, and shows no figure at none or while off', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ credits: 1 })) });
+    expect((await screen.findByTestId('am-reminders-credits')).textContent).toBe('About 1 credit');
+    cleanup();
+
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ credits: null })) });
+    await screen.findByRole('switch', { name: 'Reminders to answer' });
+    expect(screen.queryByTestId('am-reminders-credits')).toBeNull();
+    cleanup();
+
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(card({ ...OFF, credits: 18 })) });
+    await screen.findByRole('switch', { name: 'Reminders to answer' });
+    expect(screen.queryByText(/credits?$/u)).toBeNull();
+  });
+
+  it('shows Before you come’s figure beside its texts switch, which it describes', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(withBefore({ textsCredits: 6 })) });
+
+    await screen.findByRole('switch', { name: 'Also by SMS and WhatsApp' });
+    const figure = document.getElementById('am-paid-credits');
+    expect(figure?.textContent).toBe('About 6 credits');
+    expect(texts().getAttribute('aria-describedby')).toBe('am-paid-credits');
+  });
+
+  it('shows no texts figure at none', async () => {
+    at(`${MESSAGES}/automatic`, { [CARD_PATH]: () => json(withBefore({ textsCredits: null })) });
+
+    await screen.findByRole('switch', { name: 'Also by SMS and WhatsApp' });
+    expect(document.getElementById('am-paid-credits')).toBeNull();
+    expect(texts().getAttribute('aria-describedby')).toBeNull();
   });
 });
