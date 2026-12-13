@@ -3,6 +3,7 @@ import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
   type Composed,
+  type CreditsWarning,
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
@@ -206,6 +207,7 @@ import {
   useTokenNames,
 } from './Composer.tsx';
 import { CreditsBanners } from './CreditsBanners.tsx';
+import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
@@ -387,6 +389,8 @@ function CountingOn({
 }
 
 /** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
+const NO_WARNINGS: readonly CreditsWarning[] = [];
+
 export function EventMessages({
   event,
   kind,
@@ -432,6 +436,11 @@ export function EventMessages({
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
+  const credits = useCreditsBanners(
+    auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? NO_WARNINGS) : null,
+    () => api.askOwnersForCredits(event.organisationId, event.id),
+    moveScreenReaderFocus,
+  );
   const autoRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
   const [open, setOpen] = useState<Open | null>(() =>
@@ -2067,9 +2076,7 @@ export function EventMessages({
   );
   const creditsBanners = (
     <CreditsBanners
-      warnings={auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? []) : []}
-      loaded={auto.kind === 'loaded'}
-      event={event}
+      state={credits}
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
     />
   );
@@ -3034,7 +3041,7 @@ export function EventMessages({
       {insertMenu}
       {whenItGoes}
       {kind === 'tabletPortrait' && notice != null && <View style={styles.across}>{notice}</View>}
-      {bannersAcross && auto.kind === 'loaded' && (auto.card.creditsWarnings ?? []).length > 0 && (
+      {bannersAcross && credits.shown.length > 0 && (
         <View style={styles.across}>{creditsBanners}</View>
       )}
       <View style={[styles.panes, !landscape && styles.panesUp]}>

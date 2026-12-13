@@ -1,15 +1,22 @@
 import type { CreditsWarning } from '@soirely/api-client';
 import { type OwnerAsk, askPress, formatEventClock, formatEventWeekday } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { duration, lessMotion } from '../../../leaving.ts';
 import { offButton } from '../../../offButton.ts';
 import './creditsBanners.css';
+
+/** The banner names the automatic message as its row in Automatic messages does. */
+const MESSAGE_NAME = {
+  reminders: 'eventMessages.automatic.reminders',
+  beforeYouCome: 'eventMessages.automatic.before',
+} as const satisfies Record<CreditsWarning['message'], string>;
 
 export function sendsOn(warning: CreditsWarning, t: TFunction): string {
   const locale = dateLocale();
@@ -43,8 +50,9 @@ export function CreditsBanners({
   const [press] = useState(() => askPress((now) => setAsk((was) => ({ ...was, now }))));
   const [first, setFirst] = useState<ReadonlySet<string> | null>(null);
   if (first == null && loaded) setFirst(new Set(warnings.map((one) => one.id)));
+  const shown = useLeaving(warnings);
 
-  if (warnings.length === 0) return null;
+  if (shown.length === 0) return null;
 
   const onAsk = (id: string) => {
     if (ask.now.now === 'sending' || ask.now.now === 'sent') return;
@@ -54,11 +62,12 @@ export function CreditsBanners({
 
   return (
     <div className="cw-top">
-      {warnings.map((warning) => (
+      {shown.map(({ warning, leaving }) => (
         <Banner
           key={warning.id}
           warning={warning}
           arriving={first != null && !first.has(warning.id)}
+          leaving={leaving}
           way={billing ? <AddCredits /> : <AskPart warning={warning} ask={ask} onAsk={onAsk} />}
         />
       ))}
@@ -66,13 +75,46 @@ export function CreditsBanners({
   );
 }
 
+/** A cleared banner fades out over 120 ms, as the demo's stack does, and goes at once under Reduce motion; focus inside it moves to the page's title. */
+function useLeaving(
+  warnings: readonly CreditsWarning[],
+): { warning: CreditsWarning; leaving: boolean }[] {
+  const [was, setWas] = useState(warnings);
+  const [gone, setGone] = useState<readonly CreditsWarning[]>([]);
+
+  if (was !== warnings) {
+    const still = new Set(warnings.map((one) => one.id));
+    const left = was.filter((one) => !still.has(one.id));
+    setWas(warnings);
+    setGone([...gone.filter((one) => !still.has(one.id)), ...left]);
+  }
+
+  useLayoutEffect(() => {
+    if (document.activeElement?.closest('.cw-banner.is-leaving') != null)
+      document.querySelector<HTMLElement>('[data-focus="title"]')?.focus();
+  }, [gone]);
+
+  useEffect(() => {
+    if (gone.length === 0) return;
+    const timer = window.setTimeout(() => setGone([]), lessMotion() ? 0 : duration('motionFast'));
+    return () => window.clearTimeout(timer);
+  }, [gone]);
+
+  return [
+    ...warnings.map((warning) => ({ warning, leaving: false })),
+    ...gone.map((warning) => ({ warning, leaving: true })),
+  ].sort((a, b) => Date.parse(a.warning.sendsAt) - Date.parse(b.warning.sendsAt));
+}
+
 function Banner({
   warning,
   arriving,
+  leaving,
   way,
 }: {
   warning: CreditsWarning;
   arriving: boolean;
+  leaving: boolean;
   way: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -80,15 +122,18 @@ function Banner({
 
   return (
     <section
-      className={arriving ? 'cw-banner is-arriving' : 'cw-banner'}
+      className={
+        leaving ? 'cw-banner is-leaving' : arriving ? 'cw-banner is-arriving' : 'cw-banner'
+      }
       aria-labelledby={id}
+      aria-hidden={leaving || undefined}
       data-cw={warning.message}
     >
       <Glyph name="warn" size={20} weight={2.2} />
       <div className="cw-words">
         <h2 id={id} className="cw-title">
           {t('eventMessages.creditsWarning.title', {
-            message: t(`eventMessages.creditsWarning.message.${warning.message}`),
+            message: t(MESSAGE_NAME[warning.message]),
           })}
         </h2>
         <p className="cw-text">

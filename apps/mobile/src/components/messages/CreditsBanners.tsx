@@ -1,19 +1,24 @@
 import type { CreditsWarning } from '@soirely/api-client';
-import { type OwnerAsk, askPress, formatEventClock, formatEventWeekday } from '@soirely/domain';
+import { formatEventClock, formatEventWeekday } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
-import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
+import { type Ask, type CreditsBannersState, wayOf } from './useCreditsBanners.ts';
+
+/** The banner names the automatic message as its row in Automatic messages does. */
+const MESSAGE_NAME = {
+  reminders: 'eventMessages.automatic.reminders',
+  beforeYouCome: 'eventMessages.automatic.before',
+} as const satisfies Record<CreditsWarning['message'], string>;
 
 export function sendsOn(warning: CreditsWarning, t: TFunction): string {
   const locale = dateLocale();
@@ -24,78 +29,50 @@ export function sendsOn(warning: CreditsWarning, t: TFunction): string {
   });
 }
 
-/** One ask covers every banner on the page, for as long as the page stays open (pm, #164568). */
-interface Ask {
-  now: OwnerAsk;
-  pressed: string | null;
-}
-
 /** The banners under Messages' heading, one per warned send in send order (sc-163882). Credits cannot be added in the app, so a member who manages billing reads that instead of a link. */
 export function CreditsBanners({
-  warnings,
-  loaded,
-  event,
+  state,
   billing,
 }: {
-  warnings: readonly CreditsWarning[];
-  /** The card has loaded once: a banner after that arrived while the page was open. */
-  loaded: boolean;
-  event: { id: string; organisationId: string };
+  state: CreditsBannersState;
   billing: boolean;
 }) {
-  const [ask, setAsk] = useState<Ask>({ now: { now: 'ready' }, pressed: null });
-  const [press] = useState(() => askPress((now) => setAsk((was) => ({ ...was, now }))));
-  const [first, setFirst] = useState<ReadonlySet<string> | null>(null);
-  const sentRef = useRef<ViewInstance>(null);
-  if (first == null && loaded) setFirst(new Set(warnings.map((one) => one.id)));
-
-  useEffect(() => {
-    if (ask.now.now === 'sent') moveScreenReaderFocus(sentRef.current);
-  }, [ask.now.now]);
-
-  if (warnings.length === 0) return null;
-
-  const onAsk = (id: string) => {
-    if (ask.now.now === 'sending' || ask.now.now === 'sent') return;
-    setAsk((was) => ({ ...was, pressed: id }));
-    press(() => api.askOwnersForCredits(event.organisationId, event.id));
-  };
+  if (state.shown.length === 0) return null;
 
   return (
     <View style={styles.stack} testID="messages.credits">
-      {warnings.map((warning) => (
+      {state.shown.map(({ warning, leaving }) => (
         <Banner
           key={warning.id}
           warning={warning}
-          arriving={first != null && !first.has(warning.id)}
+          arriving={state.first != null && !state.first.has(warning.id)}
+          leaving={leaving}
           billing={billing}
-          ask={ask}
-          onAsk={onAsk}
-          sentRef={sentRef}
+          state={state}
         />
       ))}
     </View>
   );
 }
 
+/** Arrives over 200 ms and, once cleared, fades out over 120 ms; Reduce motion does both at once. */
 function Banner({
   warning,
   arriving,
+  leaving,
   billing,
-  ask,
-  onAsk,
-  sentRef,
+  state,
 }: {
   warning: CreditsWarning;
   arriving: boolean;
+  leaving: boolean;
   billing: boolean;
-  ask: Ask;
-  onAsk: (id: string) => void;
-  sentRef: RefObject<ViewInstance | null>;
+  state: CreditsBannersState;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
   const [shown] = useState(() => new Animated.Value(arriving ? 0 : 1));
+  const { onLeft } = state;
 
   useEffect(() => {
     if (!arriving) return;
@@ -103,16 +80,34 @@ function Banner({
     else Animated.timing(shown, { toValue: 1, duration: 200, useNativeDriver: true }).start();
   }, [arriving, reduced, shown]);
 
+  useEffect(() => {
+    if (!leaving) return;
+    if (reduced) {
+      onLeft(warning.id);
+      return;
+    }
+    const run = Animated.timing(shown, { toValue: 0, duration: 120, useNativeDriver: true });
+    run.start(() => onLeft(warning.id));
+    return () => run.stop();
+  }, [leaving, reduced, shown, onLeft, warning.id]);
+
   return (
     <Animated.View
       style={[styles.banner, { opacity: shown }]}
-      testID={`messages.credits.${warning.message}`}
+      pointerEvents={leaving ? 'none' : 'auto'}
+      accessibilityElementsHidden={leaving}
+      importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'}
+      testID={
+        leaving
+          ? `messages.credits.${warning.message}.leaving`
+          : `messages.credits.${warning.message}`
+      }
     >
       <Glyph name="warn" size={20} ink={tokens.colorAttentionText} weight={2.2} />
       <View style={styles.words}>
         <Text size={15} weight="semibold" accessibilityRole="header" style={styles.title}>
           {t('eventMessages.creditsWarning.title', {
-            message: t(`eventMessages.creditsWarning.message.${warning.message}`),
+            message: t(MESSAGE_NAME[warning.message]),
           })}
         </Text>
         <Text size={14} weight="medium" style={styles.figures}>
@@ -121,12 +116,12 @@ function Banner({
             count: warning.credits,
           })}
         </Text>
-        {billing ? (
+        {wayOf(billing) === 'notInApp' ? (
           <Text size={14} weight="medium" style={styles.secondary}>
             {t('eventMessages.creditsNotInApp')}
           </Text>
         ) : (
-          <AskPart warning={warning} ask={ask} onAsk={onAsk} sentRef={sentRef} />
+          <AskPart warning={warning} ask={state.ask} onAsk={state.onAsk} sentRef={state.sentRef} />
         )}
       </View>
     </Animated.View>

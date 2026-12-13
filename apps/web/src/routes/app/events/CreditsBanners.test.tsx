@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -38,6 +39,8 @@ const EVENT = {
 };
 
 const MESSAGES = '/app/events/ev_1/messages';
+/** MessagesArea reads the hub's news at most every two seconds. */
+const HUB_READS_APART = 3_000;
 const CARD_PATH = 'GET /api/events/ev_1/automatic-messages';
 const ASK_PATH = 'POST /api/orgs/org_1/credit-asks';
 
@@ -248,6 +251,56 @@ describe('The credits warning on Messages (sc-163882)', () => {
     expect(document.getElementById('am-reminders-when')?.contains(mark)).toBe(true);
   });
 
+  it(
+    'raises and clears the banner and the row mark on an open page without a reload',
+    { timeout: 15_000 },
+    async () => {
+      const before = config();
+      __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+      StubSource.made = [];
+      vi.stubGlobal('EventSource', StubSource);
+      document.documentElement.style.setProperty('--motionFast', '120ms');
+      let now: unknown[] = [REMINDERS];
+      try {
+        at(`${MESSAGES}/automatic`, {
+          [CARD_PATH]: () => json(card(now)),
+          'POST /api/events/ev_1/messages/subscriptions': () =>
+            json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+        });
+        await waitFor(() => expect(banners()).toHaveLength(1));
+        await screen.findByText('Not enough credits to send on Sunday, Nov 10 at 10:00');
+        const hub = () =>
+          [...StubSource.made]
+            .reverse()
+            .find((one) => decodeURIComponent(String(one.url)).includes('events/ev_1/messages'));
+        await waitFor(() => expect(hub()).toBeDefined());
+
+        now = [];
+        hub()?.publish();
+        await waitFor(
+          () =>
+            expect(
+              screen.queryByText('Not enough credits to send on Sunday, Nov 10 at 10:00'),
+            ).toBeNull(),
+          { timeout: HUB_READS_APART },
+        );
+        const leaving = document.querySelector('.cw-banner.is-leaving');
+        expect(leaving?.getAttribute('aria-hidden')).toBe('true');
+        await waitFor(() => expect(document.querySelector('.cw-banner')).toBeNull());
+
+        now = [{ ...REMINDERS, id: 'w_3' }, BEFORE_WARNING];
+        hub()?.publish();
+        await waitFor(() => expect(banners()).toHaveLength(2), { timeout: HUB_READS_APART });
+        expect(banners().map((one) => one.classList.contains('is-arriving'))).toEqual([true, true]);
+        expect(screen.getAllByText(/^Not enough credits to send on /u)).toHaveLength(2);
+      } finally {
+        document.documentElement.style.removeProperty('--motionFast');
+        __setConfig(before);
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it('shows nothing with no warning standing', async () => {
     at(MESSAGES, { [CARD_PATH]: () => json(card([])) });
 
@@ -255,3 +308,25 @@ describe('The credits warning on Messages (sc-163882)', () => {
     expect(screen.queryByRole('region', { name: /^Not enough credits/ })).toBeNull();
   });
 });
+
+class StubSource {
+  static readonly CLOSED = 2;
+  static made: StubSource[] = [];
+
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((message: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(readonly url: string | URL) {
+    StubSource.made.push(this);
+  }
+
+  close(): void {
+    this.readyState = StubSource.CLOSED;
+  }
+
+  publish(): void {
+    act(() => this.onmessage?.({ data: '{}' }));
+  }
+}
