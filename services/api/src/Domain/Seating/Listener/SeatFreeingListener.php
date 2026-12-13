@@ -20,6 +20,7 @@ use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
+use Psl\Iter;
 
 /** Not coming, off the list, or a companion unticked or removed: the chair empties, a lead's companions' too, on every open plan, with no message or Undo (sc-4013). */
 #[AsDoctrineListener(event: Events::onFlush)]
@@ -56,7 +57,7 @@ final class SeatFreeingListener
 
             if (self::partyLeaves($changes)) {
                 $leaving = [...$leaving, $entity, ...(null === $entity->getHost() ? $this->guestRepository->findCompanionsOf($entity) : [])];
-            } elseif (true === self::after($changes, 'notComingByGuest')) {
+            } elseif (true === self::after($changes, 'notComingByGuest') || (Iter\contains_key($changes, 'reply') && $entity->isComingWithoutHolder())) {
                 $leaving[] = $entity;
             }
         }

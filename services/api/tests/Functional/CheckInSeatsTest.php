@@ -173,6 +173,32 @@ final class CheckInSeatsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aNamedGuestSeatedWhileTheirHouseholdWasNotSureIsFreedWhenItComesWithoutThemAgain(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+
+        foreach ($this->companions($ada) as $companion) {
+            $this->seat(Type\string()->coerce($companion['id']), 'table', $table);
+        }
+
+        $this->namedGuestNotComing($ada);
+        self::service(GuestAnswers::class)->answer(self::em()->find(Guest::class, $ada) ?? self::fail('no guest'), GuestReply::Maybe, new PageReply([], null));
+        self::em()->clear();
+        $this->seat($ada, 'table', $table);
+        $this->namedGuestNotComing($ada);
+        $door = $this->door();
+
+        self::assertSame([null, 'notComing'], [$this->row($door, $ada)['seat'], $this->row($door, $ada)['reply']]);
+        self::assertSame(
+            [['kind' => 'table', 'name' => 'Table 1', 'section' => null], ['kind' => 'table', 'name' => 'Table 1', 'section' => null]],
+            Vec\map($this->companions($ada), static fn (array $one): mixed => $one['seat']),
+            'only the named guest leaves',
+        );
+    }
+
+    #[Test]
     public function aHouseholdComingWithoutItsNamedGuestIsShownEachCompanionsSharedSeatAndNoneOfItsOwn(): void
     {
         $this->startPlan();
