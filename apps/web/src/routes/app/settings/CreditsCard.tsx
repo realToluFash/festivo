@@ -234,7 +234,7 @@ export function CreditsCard({
             />
           </button>
           <div id={packsId} className="pb-packs" hidden={!packsOpen}>
-            <div role="status">
+            <div className="pb-not-added" role="status">
               {notAdded && (
                 <div className="pb-inset">
                   <span className="pb-dash" aria-hidden="true">
