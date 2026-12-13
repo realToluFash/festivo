@@ -93,7 +93,7 @@ final class TrialTest extends ApiTestCase
         $log = $this->as($this->owner, 'GET', $this->orgPath() . '/audit-log');
         self::assertStringNotContainsString('Ana Lima', Json\encode($log), 'the organisation sees Soirely support, never the agent');
 
-        self::assertSame([['owner@casalumen.test', 'Casa Lumen is on an Enterprise trial until Sunday 10 Jan 2027']], $this->mails('mail.trial_started'));
+        self::assertSame([['owner@casalumen.test', 'Casa Lumen is on an Enterprise trial until Sunday, 10 Jan 2027']], $this->mails('mail.trial_started'));
 
         $plan = $this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan');
         self::assertSame([true, true, false, '2027-01-10T10:42:00+00:00'], [$plan['trial'], $plan['onContract'], $plan['selfServe'], $plan['periodEnd']]);
@@ -118,7 +118,7 @@ final class TrialTest extends ApiTestCase
 
         $this->runTrialsAt('2027-01-21T10:42:00Z');
         $this->runTrialsAt('2027-01-21T11:42:00Z');
-        self::assertSame([['owner@casalumen.test', 'Casa Lumen’s Enterprise trial ends on Sunday 24 Jan 2027']], $this->mails('mail.trial_ending'));
+        self::assertSame([['owner@casalumen.test', 'Casa Lumen’s Enterprise trial ends on Sunday, 24 Jan 2027']], $this->mails('mail.trial_ending'));
     }
 
     #[Test]
@@ -162,7 +162,9 @@ final class TrialTest extends ApiTestCase
         self::assertSame('This organisation has had its trial.', $body['detail'] ?? null);
         self::assertSame('had', $this->trialFact()['state']);
 
-        $paid = self::service(OrganisationFounder::class)->found($this->owner, 'Paid Events', 'GB', 'Europe/London');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('The owner is gone.');
+        $paid = self::service(OrganisationFounder::class)->found($owner, 'Paid Events', 'GB', 'Europe/London');
+        self::em()->flush();
         $subscription = self::service(SubscriptionRepository::class)->findCurrentOf($paid->getId());
         $subscription->changePlan(Plan::Enterprise, SubscriptionSource::Invoice);
         self::em()->flush();

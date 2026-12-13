@@ -68,7 +68,6 @@ final class SupportBillingTest extends ApiTestCase
         self::onboard($this->staff, withOrganisation: false);
         self::em()->persist(new SupportGrant($this->staff, SupportPermission::Billing));
         self::em()->flush();
-        self::offerEnterpriseTrialsNow();
     }
 
     #[Test]
@@ -86,6 +85,7 @@ final class SupportBillingTest extends ApiTestCase
         $this->total('2026-11-01 12:00:00', 'storage_bytes', 18_400_000_000);
         $this->total('2026-11-01 12:00:00', 'email', 12_480);
         self::mockTime(new DateTimeImmutable('2026-11-15T09:00:00Z'));
+        self::offerEnterpriseTrialsNow();
         $audited = $this->audited();
         $this->signIn($this->staff);
 
@@ -136,6 +136,7 @@ final class SupportBillingTest extends ApiTestCase
         $account->setProviderCustomerRef('ctm_02');
         self::em()->flush();
         self::mockTime(new DateTimeImmutable('2026-10-20T09:00:00Z'));
+        self::offerEnterpriseTrialsNow();
         $this->signIn($this->staff);
 
         $card = $this->read('/subscription');
