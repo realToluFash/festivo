@@ -128,6 +128,23 @@ describe('/demo/how-its-going (sc-34107)', () => {
     expect(screen.queryByText(/guests have had/)).toBeNull();
   });
 
+  it('puts Start service in the service line above the switch, and nothing under it (sc-4009)', async () => {
+    await open('notStarted');
+    const start = button('Start service') as HTMLElement;
+    const views = screen.getByRole('group', { name: 'Show' });
+    expect(start.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Service hasn’t started').closest('.sf-line')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Service hasn’t started' })).toBeNull();
+    expect(document.querySelector('.hig-scroll')?.children).toHaveLength(0);
+  });
+
+  it('draws Start service disabled offline before service starts, with the AC’s line', async () => {
+    await open('notStarted');
+    fireEvent.click(button('Go offline') as HTMLElement);
+    expect(button('Start service')?.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('Starting service needs a connection.')).toBeTruthy();
+  });
+
   it('keeps the figures offline and refuses the pause with a line', async () => {
     await open('populated');
     fireEvent.click(button('Go offline') as HTMLElement);

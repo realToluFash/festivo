@@ -172,6 +172,13 @@
 }
 
 /* The Show switch goes onto a second line, or more, when its buttons do not fit, between buttons and in their order, and no button shrinks below its words (sc-159873, sc-160540). A label wider than the whole row breaks only at its spaces. */
+
+/* sc-4009's service line before Start service, above the switch as on the product's Service page. */
+.hig-service-line {
+  padding: 0 var(--space3xl) var(--spaceLg);
+  background: var(--colorCard);
+}
+
 .hig-views {
   display: flex;
   flex-wrap: wrap;
@@ -629,8 +636,7 @@
   font: var(--typeSmallStrong);
 }
 
-.hig-placeholder,
-.hig-not-started {
+.hig-placeholder {
   align-items: flex-start;
 }
 
@@ -856,6 +862,7 @@
     padding: var(--spaceXl) var(--spaceXl) var(--spaceMd);
   }
 
+  .hig-service-line,
   .hig-views {
     padding: 0 var(--spaceXl) var(--spaceLg);
   }
