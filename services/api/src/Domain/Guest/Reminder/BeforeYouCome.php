@@ -34,6 +34,7 @@ use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
@@ -122,9 +123,10 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return false;
     }
 
+    /** A second before the start, so a text held to the start minute lapses there rather than going on the minute's tick. */
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
-        return $event?->startsAt;
+        return $event?->startsAt->sub(new DateInterval('PT1S'));
     }
 
     public function carriesCode(): bool
@@ -207,7 +209,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             return (null === $guest->getEmail() || '' === $guest->getEmail()) && !$this->wentTo($event, $recipient, self::sourceOf($payload), [NotificationChannel::Sms, NotificationChannel::WhatsApp]);
         }
 
-        return !$this->wentTo($event, $recipient, self::sourceOf($payload), [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp]);
+        return !$this->wentTo($event, $recipient, self::sourceOf($payload), [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp], $event->getId()->toRfc4122() . ':' . self::TEXTS);
     }
 
     public function thread(array $payload): ?string
@@ -234,8 +236,8 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
 
         $words = [
             'event' => $event->getName(),
-            'date' => $this->day($event, $locale, 'EEEEdMMMMy'),
-            'time' => $this->time($event, $locale),
+            'date' => $this->day($event, $locale, 'EEEEMMMd'),
+            'time' => $this->day($event, $locale, 'Hm'),
             'venue' => $event->getVenueName() ?? '',
         ];
         $address = $event->getVenueAddress();
@@ -354,7 +356,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             'hosts' => PlainPunctuation::of($this->hosts($event, $locale)),
             'event' => PlainPunctuation::of($event->getName()),
             'date' => $this->day($event, $locale, 'yMMMMd'),
-            'time' => $this->time($event, $locale),
+            'time' => PlainPunctuation::of($this->day($event, $locale, 'Hm')),
             'venue' => PlainPunctuation::of($event->getVenueName() ?? ''),
             'link' => $link,
         ], $locale);
@@ -371,7 +373,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             'hosts' => $this->hosts($event, $locale),
             'event' => $event->getName(),
             'date' => $this->day($event, $locale, 'yMMMMd'),
-            'time' => $this->time($event, $locale),
+            'time' => $this->day($event, $locale, 'Hm'),
             'venue' => $event->getVenueName() ?? '',
         ];
         $template = new WhatsAppTemplateMessage($this->whatsAppTemplate, $locale, Vec\values($words), $guest->getLinkToken() ?? throw new LogicException('Before you come needs the guest\'s page.'));
@@ -379,8 +381,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return new RenderedNotification('', $this->trans('before_you_come.whatsapp', $words, $locale), whatsApp: $template);
     }
 
-    /** @param list<NotificationChannel> $channels */
-    private function wentTo(Event $event, Uuid $recipient, string $notSource, array $channels): bool
+    /**
+     * A guest's own send ignores the texts' catch-up while it waits; the catch-up still gives way to it, so one of the two always goes.
+     *
+     * @param list<NotificationChannel> $channels
+     */
+    private function wentTo(Event $event, Uuid $recipient, string $notSource, array $channels, ?string $notWaitingOn = null): bool
     {
         return false !== $this->connection->fetchOne(
             <<<'SQL'
@@ -391,7 +397,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
                   AND recipient_kind = :kind
                   AND recipient_id = :recipient
                   AND channel IN (:channels)
-                  AND status IN (:went)
+                  AND (status = :sent OR (status = :pending AND source_id <> :waiting))
                   AND source_id <> :source
                 LIMIT 1
                 SQL,
@@ -401,10 +407,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
                 'kind' => NotificationAudienceKind::Guest->value,
                 'recipient' => $recipient->toRfc4122(),
                 'channels' => Vec\map($channels, static fn (NotificationChannel $channel): string => $channel->value),
-                'went' => [NotificationDeliveryStatus::Sent->value, NotificationDeliveryStatus::Pending->value],
+                'sent' => NotificationDeliveryStatus::Sent->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'waiting' => $notWaitingOn ?? $notSource,
                 'source' => $notSource,
             ],
-            ['channels' => ArrayParameterType::STRING, 'went' => ArrayParameterType::STRING],
+            ['channels' => ArrayParameterType::STRING],
         );
     }
 
@@ -428,17 +436,11 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     private function day(Event $event, string $locale, string $skeleton, ?DateTimeImmutable $at = null): string
     {
         $at ??= $event->getStartsAt();
-        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: 'd MMMM y';
-        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone($event->getTimeZone()), null, $pattern);
+        $zone = new DateTimeZone($event->getTimeZone());
+        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: ('Hm' === $skeleton ? 'HH:mm' : 'd MMMM y');
+        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, $pattern);
 
-        return $formatter?->format($at) ?: $at->format('j F Y');
-    }
-
-    private function time(Event $event, string $locale): string
-    {
-        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::SHORT, new DateTimeZone($event->getTimeZone()));
-
-        return $formatter?->format($event->getStartsAt()) ?: $event->getStartsAt()->format('H:i');
+        return $formatter?->format($at) ?: $at->setTimezone($zone)->format('Hm' === $skeleton ? 'H:i' : 'j F Y');
     }
 
     private function labelled(string $label, string $url, string $locale): string
