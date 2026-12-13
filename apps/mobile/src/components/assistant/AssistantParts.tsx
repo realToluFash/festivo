@@ -3,7 +3,7 @@ import {
   type AnswerPart,
   againAt,
   answerBlocks,
-  offersTryAgain,
+  noticeOffersTryAgain,
   showsWorking,
   workingWords,
 } from '@soirely/domain';
@@ -216,7 +216,7 @@ function TurnView({
 }: {
   turn: AssistantTurn;
   assistant: EventAssistantShared;
-  again: null | { onPress: () => void; held: boolean };
+  again: null | { onPress: () => void; held: boolean; offline: boolean };
 }) {
   const { t } = useTranslation();
   const draft = turn.message;
@@ -280,7 +280,7 @@ function TurnView({
                 height={tokens.sizeHitPhonePrimary}
                 onPress={again.onPress}
                 accessibilityLabel={
-                  again.held
+                  again.offline
                     ? `${t('assistant.tryAgain')}. ${t('assistant.offline')}`
                     : t('assistant.tryAgain')
                 }
@@ -304,7 +304,7 @@ function TurnView({
 function Notice({ assistant, words }: { assistant: EventAssistantShared; words: string }) {
   const { t } = useTranslation();
   const { talk } = assistant;
-  const again = talk.online && offersTryAgain(talk.notice);
+  const again = talk.online && noticeOffersTryAgain(talk.notice, talk.again);
 
   return (
     <View style={styles.notice} testID="assistant.notice">
@@ -519,7 +519,8 @@ export function AssistantBody({
                       talk.askAgain(turn.question);
                       toInput();
                     },
-                    held: !talk.online,
+                    held: !talk.online || talk.held,
+                    offline: !talk.online,
                   }
                 : null
             }

@@ -11,6 +11,7 @@ import {
   isFull,
   messagesOf,
   noticeAfterTyping,
+  noticeOffersTryAgain,
   offersTryAgain,
   overviewResources,
   readConversation,
@@ -141,6 +142,16 @@ describe('what the assistant cannot do', () => {
       holdMs: 0,
     });
     expect(offersTryAgain('failed')).toBe(true);
+  });
+
+  it('gives a notice raised by a cut-off turn’s Try again no Try again of its own, and lets Ask through it (sc-165763)', () => {
+    for (const notice of ['busy', 'busy429', 'failed'] as const) {
+      expect(noticeOffersTryAgain(notice, false)).toBe(true);
+      expect(noticeOffersTryAgain(notice, true)).toBe(false);
+    }
+    const typed = { typed: 'And the tables?', online: true, pending: null, full: false };
+    expect(askable({ ...typed, notice: 'busy' })).toBe(false);
+    expect(askable({ ...typed, notice: 'busy', again: true })).toBe(true);
   });
 
   it('reads assistant_off and assistant_not_offered (sc-159250) as Off and assistant_unavailable as Unavailable', () => {
