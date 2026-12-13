@@ -32,15 +32,26 @@ if (isset($fixture['byModel'])) {
     $fixture = \json_decode((string) \file_get_contents(__DIR__ . '/' . $fixture['byModel'][$sent['model']] . '.json'), true, flags: \JSON_THROW_ON_ERROR);
 }
 
-/** @var array{status: int, sleep?: non-negative-int, headers?: array<string, string>, body: mixed} $answer */
+/** @var array{status: int, sleep?: non-negative-int, headers?: array<string, string>, body?: mixed, stream?: list<array{type: string, ...}>} $answer */
 $answer = $fixture['anthropic'];
 Async\sleep(Duration::seconds($answer['sleep'] ?? 0));
 
 \http_response_code($answer['status']);
+
+if (isset($answer['stream'])) {
+    \header('content-type: text/event-stream');
+
+    foreach ($answer['stream'] as $event) {
+        IO\write('event: ' . $event['type'] . "\ndata: " . \json_encode($event, \JSON_THROW_ON_ERROR) . "\n\n");
+    }
+
+    return;
+}
+
 \header('content-type: application/json');
 
 foreach ($answer['headers'] ?? [] as $name => $value) {
     \header($name . ': ' . $value);
 }
 
-IO\write(\json_encode($answer['body'], \JSON_THROW_ON_ERROR));
+IO\write(\json_encode($answer['body'] ?? null, \JSON_THROW_ON_ERROR));

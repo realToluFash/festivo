@@ -3,12 +3,14 @@ import {
   type OrganisationEvent,
   type SeatingPlan,
   ApiError,
+  AssistantCutOff,
 } from '@soirely/api-client';
 import {
   type AnswerBlock,
   type AnswerLinkScope,
   type AnswerPart,
   type Notice,
+  type TurnEnd,
   answerBlocks,
   answerGuestName,
   answerSpokenText,
@@ -357,6 +359,8 @@ function Panel({
   );
   const [typed, setTyped] = useState('');
   const [pending, setPending] = useState<string | null>(null);
+  const [written, setWritten] = useState('');
+  const [writtenNames, setWrittenNames] = useState<Readonly<Record<string, string>>>({});
   const [elapsed, setElapsed] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [heldFor, setHeldFor] = useState(0);
@@ -365,6 +369,8 @@ function Panel({
   const aside = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const startAgain = useRef<HTMLButtonElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const asking = useRef<AbortController | null>(null);
   const talk = useRef<HTMLOListElement>(null);
   const titleId = useId();
   const noticeId = useId();
@@ -437,6 +443,7 @@ function Panel({
 
     return () => {
       live.current = false;
+      asking.current?.abort();
     };
   }, []);
 
@@ -466,12 +473,12 @@ function Panel({
   }, [open]);
 
   useEffect(() => {
-    if (pending == null) return;
+    if (pending == null || written !== '') return;
     const started = Date.now();
     const tick = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
 
     return () => clearInterval(tick);
-  }, [pending]);
+  }, [pending, written]);
 
   useEffect(() => {
     if (heldFor <= 0) return;
@@ -482,12 +489,33 @@ function Panel({
 
   useEffect(() => {
     talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice]);
+  }, [turns, pending, notice, written]);
+
+  /** The turn is over and Ask comes back: if Stop held focus, the input takes it rather than the page. */
+  const settle = () => {
+    if (document.activeElement === stopButton.current) input.current?.focus();
+    asking.current = null;
+    setPending(null);
+    setWritten('');
+    setWrittenNames({});
+    setElapsed(0);
+  };
+
+  const ended = (
+    question: string,
+    answer: string,
+    names: Readonly<Record<string, string>>,
+    end: TurnEnd,
+  ) => {
+    const turn: AssistantTurn = { question, answer, lookedAt: [], names, end };
+    setConversation((now) => ({ ...now, turns: [...now.turns, turn] }));
+    setSpoken(end === 'stopped' ? t('assistant.stopped') : t('assistant.cutOff'));
+    settle();
+  };
 
   const refusedWith = (error: unknown, question: string, sessionId: string) => {
     if (!live.current) return;
-    setPending(null);
-    setElapsed(0);
+    settle();
     const refusal = refusalOf(error);
     if (refusal.kind === 'off') return shared.setOff();
     if (refusal.kind === 'unavailable') return shared.setUnavailable();
@@ -497,23 +525,35 @@ function Panel({
     if (refusal.notice === 'busy429') setHeldFor(refusal.holdMs);
   };
 
-  const ask = (question: string) => {
+  const ask = (question: string, keepTyped = false) => {
     const { sessionId } = conversation;
+    const asked = new AbortController();
+    let sofar = '';
+    let named: Readonly<Record<string, string>> = {};
+    asking.current = asked;
     setPending(question);
-    setTyped('');
+    if (!keepTyped) setTyped('');
     setNotice(null);
     setElapsed(0);
     setSpoken('');
+    setWritten('');
+    setWrittenNames({});
     api
-      .askAssistant(eventId, {
-        context,
-        messages: messagesOf(turns, question),
-        resources,
-        sessionId,
-      })
+      .streamAssistant(
+        eventId,
+        { context, messages: messagesOf(turns, question), resources, sessionId },
+        (fragment, references) => {
+          if (asked.signal.aborted) return;
+          sofar += fragment;
+          named = { ...named, ...nameOf(references) };
+          setWritten(sofar);
+          setWrittenNames(named);
+        },
+        asked.signal,
+      )
       .then(
         (answer) => {
-          if (!live.current || session.current !== sessionId) return;
+          if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
           const land = (seats?: SeatCard) => {
             const turn: AssistantTurn = {
               ...turnOf(question, answer),
@@ -523,8 +563,7 @@ function Panel({
               now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
             );
             setSpoken(seats == null ? spokenTurn(turn) : planLine(t, seats));
-            setPending(null);
-            setElapsed(0);
+            settle();
           };
           const call = answer.toolCall;
 
@@ -539,17 +578,30 @@ function Panel({
             .then(
               (result) => {
                 setToolsAgain((n) => n + 1);
-                if (!live.current || session.current !== sessionId) return;
+                if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
                 land(cardOf(answer, call, result, sharedNow(eventId).plan));
               },
               (error: unknown) => {
                 setToolsAgain((n) => n + 1);
+                if (asked.signal.aborted) return;
                 refusedWith(error, question, sessionId);
               },
             );
         },
-        (error: unknown) => refusedWith(error, question, sessionId),
+        (error: unknown) => {
+          if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
+          if (error instanceof AssistantCutOff) return ended(question, sofar, named, 'cutOff');
+          refusedWith(error, question, sessionId);
+        },
       );
+  };
+
+  /** Stop closes the stream, which ends the turn on the server; what was already written stays. */
+  const stop = () => {
+    if (pending == null) return;
+    asking.current?.abort();
+    input.current?.focus();
+    ended(pending, written, writtenNames, 'stopped');
   };
 
   const tableNameOf = (tableId: string, fallback: string) =>
@@ -686,12 +738,16 @@ function Panel({
     if (retryable({ typed, online, pending, heldMs: heldFor })) ask(typed.trim());
   };
   const restart = () => {
+    asking.current?.abort();
+    asking.current = null;
     const fresh = freshConversation();
     session.current = fresh.sessionId;
     setToolsAgain((n) => n + 1);
     flushSync(() => {
       setConversation(fresh);
       setPending(null);
+      setWritten('');
+      setWrittenNames({});
       setNotice(null);
       setTyped('');
       setSpoken('');
@@ -718,7 +774,7 @@ function Panel({
           ? t('assistant.failed')
           : null;
   const working =
-    pending != null && showsWorking(elapsed)
+    pending != null && written === '' && showsWorking(elapsed)
       ? t('assistant.working', { duration: workingWords(elapsed, i18n.language) })
       : null;
 
@@ -773,6 +829,11 @@ function Panel({
               turn={turn}
               scope={scope}
               unseen={unseen}
+              again={
+                at === turns.length - 1 && turn.end === 'cutOff' && pending == null && !full
+                  ? { ask: () => ask(turn.question, true), heldBy: online ? null : noticeId }
+                  : null
+              }
               seats={
                 seating && turn.seats != null
                   ? { card: turn.seats, plan, acts: actsOn(turn.seats) }
@@ -792,6 +853,19 @@ function Panel({
                   </span>
                   {working}
                 </p>
+              )}
+              {written !== '' && (
+                <div className="ap-answer" aria-busy="true">
+                  {answerBlocks(written, scope).map((block, at) => (
+                    <BlockView
+                      key={at}
+                      block={block}
+                      scope={scope}
+                      names={writtenNames}
+                      unseen={unseen}
+                    />
+                  ))}
+                </div>
               )}
             </li>
           )}
@@ -878,9 +952,21 @@ function Panel({
                   }
                 }}
               />
-              <button type="submit" className="ap-pill is-primary" disabled={!askable}>
-                {t('assistant.ask')}
-              </button>
+              {pending == null ? (
+                <button type="submit" className="ap-pill is-primary" disabled={!askable}>
+                  {t('assistant.ask')}
+                </button>
+              ) : (
+                <button
+                  ref={stopButton}
+                  type="button"
+                  className="ap-pill is-secondary ap-stop"
+                  onClick={stop}
+                >
+                  <StopSquare filled />
+                  {t('assistant.stop')}
+                </button>
+              )}
             </form>
           </>
         )}
@@ -919,15 +1005,41 @@ function Question({ text }: { text: string }) {
   );
 }
 
+/** Stop's square, filled on the button and an outline on a Stopped turn, so the mark never reads as a control. */
+function StopSquare({ filled }: { filled: boolean }) {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+      <rect
+        x={filled ? 3 : 3.75}
+        y={filled ? 3 : 3.75}
+        width={filled ? 10 : 8.5}
+        height={filled ? 10 : 8.5}
+        rx={2}
+        fill={filled ? 'currentColor' : 'none'}
+        stroke={filled ? 'none' : 'currentColor'}
+        strokeWidth={1.5}
+      />
+    </svg>
+  );
+}
+
+function nameOf(
+  references: Readonly<Record<string, { guestId: string; name: string }>>,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(references).map(([ref, guest]) => [ref, guest.name]));
+}
+
 function TurnView({
   turn,
   scope,
   unseen,
+  again,
   seats,
 }: {
   turn: AssistantTurn;
   scope: AnswerLinkScope<LinkArea>;
   unseen: string;
+  again: { ask: () => void; heldBy: string | null } | null;
   seats: { card: SeatCard; plan: SeatingPlan | null; acts: SeatCardActs } | null;
 }) {
   const { t } = useTranslation();
@@ -938,25 +1050,50 @@ function TurnView({
     <li className="ap-turn">
       <Question text={turn.question} />
       <div className="ap-answer">
-        <span className="visually-hidden">{t('assistant.answered')}: </span>
+        {blocks.length > 0 && <span className="visually-hidden">{t('assistant.answered')}: </span>}
         {blocks.map((block, at) => (
           <BlockView key={at} block={block} scope={scope} names={turn.names} unseen={unseen} />
         ))}
+        {turn.end === 'stopped' && (
+          <p className="ap-ended">
+            <StopSquare filled={false} />
+            {t('assistant.stopped')}
+          </p>
+        )}
+        {turn.end === 'cutOff' && (
+          <div className="ap-cut">
+            <Glyph name="alert" size={18} weight={2.2} />
+            <p>{t('assistant.cutOff')}</p>
+            {again != null && (
+              <button
+                type="button"
+                className="ap-pill is-secondary"
+                disabled={again.heldBy != null}
+                aria-describedby={again.heldBy ?? undefined}
+                onClick={again.ask}
+              >
+                {t('assistant.tryAgain')}
+              </button>
+            )}
+          </div>
+        )}
         {seats != null && (
           <div data-card={seats.card.callId}>
             <SeatCardView card={seats.card} plan={seats.plan} acts={seats.acts} />
           </div>
         )}
-        <p className="ap-looked">
-          <span className="ap-looked-label">{t('assistant.lookedAt')}</span>{' '}
-          {looked.map((label, at) => (
-            <span key={at}>
-              {at > 0 && <span aria-hidden="true">{' · '}</span>}
-              {at > 0 && <span className="visually-hidden">, </span>}
-              {label}
-            </span>
-          ))}
-        </p>
+        {turn.end == null && (
+          <p className="ap-looked">
+            <span className="ap-looked-label">{t('assistant.lookedAt')}</span>{' '}
+            {looked.map((label, at) => (
+              <span key={at}>
+                {at > 0 && <span aria-hidden="true">{' · '}</span>}
+                {at > 0 && <span className="visually-hidden">, </span>}
+                {label}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
     </li>
   );
