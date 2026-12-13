@@ -44,6 +44,8 @@ enum AccountMail: string
     case RetentionNotice = 'retention_notice';
     case MessagesStopped = 'messages_stopped';
     case MessagesResumed = 'messages_resumed';
+    case TrialStarted = 'trial_started';
+    case TrialEnding = 'trial_ending';
     case CreditApproval = 'credit_approval';
 
     public function typeName(): string

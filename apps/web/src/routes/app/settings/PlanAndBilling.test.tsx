@@ -145,6 +145,7 @@ type Answers = Partial<
     | 'credit-packs'
     | 'credit-pack'
     | 'message-rates'
+    | 'enquiry'
     | 'account/organisations',
     () => Response
   >
@@ -167,6 +168,9 @@ function answering(answers: Answers = {}) {
     'credit-packs': () => json({ checkout: { transactionId: 'txn_02' } }, 201),
     'credit-pack': () => json({ transactionId: 'txn_02', credits: 1000, status: 'waiting' }),
     'message-rates': () => json(RATES),
+    enquiry: () => {
+      throw new TypeError('Failed to fetch');
+    },
     'account/organisations': () =>
       json({
         currency: 'USD',
@@ -313,6 +317,87 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
     expect(await screen.findByText('The Free plan does not need a payment method.')).toBeTruthy();
     expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+  });
+
+  it('shows a staff-given trial with its end, Talk to us to keep Enterprise, and no self-serve change (sc-147457)', async () => {
+    signedIn();
+    const sent = answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          interval: null,
+          price: null,
+          periodEnd: '2027-01-10T10:42:00+00:00',
+          onContract: true,
+          selfServe: false,
+          trial: true,
+        }),
+      'billing-account': () => json({ ...ACCOUNT, paymentMethod: null }),
+      enquiry: () => json({ sent: true, sentAt: new Date().toISOString() }),
+    });
+    open();
+
+    expect(await screen.findByText('Your Enterprise trial ends on Jan 10, 2027')).toBeTruthy();
+    expect(screen.getByText('Trial', { selector: '.pb-status' })).toBeTruthy();
+    expect(
+      screen.getByText('Then the organisation returns to Free. Nothing is deleted.'),
+    ).toBeTruthy();
+    expect(screen.getByText('To keep Enterprise after the trial, talk to us.')).toBeTruthy();
+    expect(screen.queryByText(/Your contract runs until/u)).toBeNull();
+    for (const name of ['Change plan', 'Switch to yearly', 'Cancel plan'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(await screen.findByText('The trial does not need a payment method.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Talk to us' }));
+    expect(await screen.findByText('Thanks. We’ll reply within one working day.')).toBeTruthy();
+    expect(sent.filter((path) => path.endsWith('/billing/enquiry'))).toHaveLength(1);
+  });
+
+  it('shows a trial to billing.read without Talk to us (sc-147457)', async () => {
+    signedIn(membership({ permissions: ['billing.read'] }));
+    answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          interval: null,
+          price: null,
+          periodEnd: '2027-01-10T10:42:00+00:00',
+          onContract: true,
+          trial: true,
+        }),
+    });
+    open();
+
+    expect(await screen.findByText('Your Enterprise trial ends on Jan 10, 2027')).toBeTruthy();
+    expect(screen.queryByText('To keep Enterprise after the trial, talk to us.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Talk to us' })).toBeNull();
+  });
+
+  it('between a contract set up during a trial and its first day, shows Enterprise paid by invoice with no trial, no end date and no self-serve change (sc-147457)', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          interval: null,
+          price: null,
+          periodEnd: '2027-01-15T00:00:00+00:00',
+          onContract: true,
+          selfServe: false,
+          trial: false,
+          awaitsTerm: true,
+        }),
+    });
+    open();
+
+    expect(await screen.findByText('Paid by invoice under your contract.')).toBeTruthy();
+    expect(screen.getByText('Enterprise')).toBeTruthy();
+    expect(screen.queryByText('Trial', { selector: '.pb-status' })).toBeNull();
+    expect(screen.queryByText(/trial/iu)).toBeNull();
+    expect(screen.queryByText(/Jan 15, 2027/u)).toBeNull();
+    expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+    for (const name of ['Change plan', 'Switch to yearly', 'Cancel plan', 'Update payment method'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('says nothing was deleted once a downgrade or cancellation has moved the plan to Free', async () => {
