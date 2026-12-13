@@ -1,0 +1,38 @@
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 30000
+- tapOn:
+    id: 'guests.search'
+- inputText: 'Emeka'
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${G_ALL}'
+    timeout: 20000
+- hideKeyboard
+- tapOn:
+    id: 'guests.row.${G_ALL}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${G_ALL}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: optOutViewer-${LAYOUT}-product
+- assertNotVisible:
+    text: 'Unsubscribed from.*'
+- assertNotVisible:
+    text: 'Only the guest can change this.'
+- scroll
+- assertNotVisible:
+    text: 'Unsubscribed from.*'
+- takeScreenshot: optOutViewer-${LAYOUT}-product-lower
+- openLink: ${METRO_URL}/--/demo/guests?state=optOutViewer
+- extendedWaitUntil:
+    visible:
+      text: 'Kwame Mensah'
+    timeout: 15000
+- takeScreenshot: optOutViewer-${LAYOUT}-demo

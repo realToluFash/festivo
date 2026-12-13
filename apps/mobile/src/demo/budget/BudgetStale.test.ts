@@ -1,0 +1,91 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { AS_OF, canSend, staleOf, startOf } from './BudgetModel.ts';
+import { REMOVED_PAYER } from './BudgetSample.ts';
+import { W, say } from './BudgetWords.ts';
+
+const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
+
+function bodyOf(text: string, name: string): string {
+  const start = text.search(new RegExp(`^(export )?function ${name}\\b`, 'm'));
+  expect(start, name).toBeGreaterThanOrEqual(0);
+  const rest = text.slice(start + 1);
+  const end = rest.search(/^(export )?(function|const) /m);
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+const at = (minutes: (time: string, minutes: number) => string) =>
+  minutes(AS_OF.time, AS_OF.minutes);
+
+describe('the strip over figures that are not live (sc-93)', () => {
+  it('says no connection offline, with no Try again', () => {
+    expect(staleOf('offline', 'figures')).toEqual({
+      words: at(say.asOf),
+      tryAgain: false,
+      working: null,
+    });
+    expect(staleOf('reconnecting', 'figures')).toEqual({
+      words: at(say.asOf),
+      tryAgain: false,
+      working: W.reconnecting,
+    });
+  });
+
+  it('says did not update after a server error, Try again until it is tapped', () => {
+    const failed = staleOf('failed', 'figures');
+    expect(failed).toEqual({ words: at(say.notUpdated), tryAgain: true, working: null });
+    expect(failed?.words).not.toContain('No connection');
+    expect(failed?.words).toContain(`${AS_OF.minutes} minutes ago`);
+    expect(staleOf('retrying', 'figures')).toEqual({
+      words: at(say.notUpdated),
+      tryAgain: false,
+      working: W.reconnecting,
+    });
+  });
+
+  it('says the same of Due now’s payments', () => {
+    expect(staleOf('failed', 'payments')).toEqual({
+      words: at(say.paymentsNotUpdated),
+      tryAgain: true,
+      working: null,
+    });
+    expect(staleOf('retrying', 'payments')?.working).toBe(W.reconnectingPayments);
+    expect(staleOf('offline', 'payments')?.words).toBe(at(say.paymentsAsOf));
+  });
+
+  it('is gone once live', () => {
+    expect(staleOf('live', 'figures')).toBeNull();
+    expect(staleOf('live', 'payments')).toBeNull();
+  });
+
+  it('is on every view that shows figures, the payer page too', () => {
+    const views: [string, string][] = [
+      ['BudgetHome.tsx', 'BudgetHome'],
+      ['Payers.tsx', 'PayersNotices'],
+      ['Payers.tsx', 'PayerPage'],
+      ['DueNow.tsx', 'DueList'],
+    ];
+    for (const [file, name] of views)
+      expect(bodyOf(source(file), name), name).toContain('<StaleNotice');
+    for (const name of ['PayersList', 'PayersPad', 'PayersFirst'])
+      expect(bodyOf(source('Payers.tsx'), name), name).toContain('<PayersNotices');
+  });
+});
+
+describe('Send to a payer (sc-1300) after a server error', () => {
+  it('stays, since it needs a connection and not current figures', () => {
+    expect(canSend(startOf('not_live', REMOVED_PAYER))).toBe(false);
+    for (const state of ['populated', 'not_updated', 'reconnecting'] as const)
+      expect(canSend(startOf(state, REMOVED_PAYER)), state).toBe(true);
+  });
+
+  it('is decided in one place on the phone and the iPad', () => {
+    const payers = source('Payers.tsx');
+    expect(payers).not.toMatch(/link === 'offline'/);
+    for (const name of ['PayerPage', 'SendAction', 'PadCard'])
+      expect(bodyOf(payers, name), name).toContain('canSend(m)');
+  });
+});

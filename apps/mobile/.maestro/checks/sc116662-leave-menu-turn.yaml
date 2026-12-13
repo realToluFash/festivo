@@ -1,0 +1,25 @@
+# sc-116662 regression of sc-31310: with the Leave Ask's menu open, turning the phone keeps the menu under its button. Needs ORG_ID.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: sc116662/open-leave.yaml
+- tapOn:
+    id: 'organisation.leave.taker'
+- extendedWaitUntil:
+    visible:
+      id: 'organisation.leave.menu'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: upright
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: 'organisation.leave.menu'
+- takeScreenshot: turned
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: 'organisation.leave.menu'
+- takeScreenshot: back-upright

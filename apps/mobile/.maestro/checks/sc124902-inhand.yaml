@@ -1,0 +1,43 @@
+# sc-124902: the tray in hand on Next of ${EV}, then the check pressed with items still to settle. Needs ${METRO_URL} and ${EV} with a tray in hand.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: hand-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: hand-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: hand-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: hand-4
+- scrollUntilVisible:
+    element:
+      id: 'next.check'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.check'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: refused-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: refused-2

@@ -1,0 +1,335 @@
+import type { Plan, SubscriptionStatus } from './client.ts';
+import { type CreditLine, creditLinesOf } from './planAndBilling.ts';
+import type { InvoiceStatus } from './taxAndInvoices.ts';
+
+/** sc-3952: an organisation's billing as support sees it, one read per card (SupportBillingController). */
+export type SupportBillingCard =
+  'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held';
+
+export type SubscriptionSourceName =
+  'paddle' | 'stripe' | 'apple' | 'google' | 'invoice' | 'manual';
+export type SubscriptionChangeKind =
+  | 'plan'
+  | 'period_end'
+  | 'period_start'
+  | 'status'
+  | 'catalogue_version'
+  | 'billing_interval'
+  | 'scheduled_plan'
+  | 'billing_account';
+export type MeterKind = 'email' | 'sms' | 'whatsapp' | 'ai_request' | 'storage_bytes';
+export type HeldChannel = 'sms' | 'whatsapp';
+
+export interface SupportSubscriptionChange {
+  id: string;
+  at: string;
+  kind: SubscriptionChangeKind;
+  from: string | null;
+  to: string | null;
+  /** Only a change staff made carries its agent and reason. */
+  agent: { name: string; reason: string } | null;
+}
+
+export interface SupportSubscription {
+  plan: Plan;
+  status: SubscriptionStatus;
+  plansVersion: { name: string; effectiveFrom: string };
+  interval: 'month' | 'year' | null;
+  periodStart: string;
+  periodEnd: string | null;
+  source: SubscriptionSourceName;
+  timeZone: string;
+  history: SupportSubscriptionChange[];
+}
+
+export interface SupportBillingAccount {
+  currency: string;
+  contactEmail: string;
+  organisations: { id: string; name: string }[];
+}
+
+export interface SupportPaymentRail {
+  source: SubscriptionSourceName;
+  customerRef: string | null;
+  subscriptionRef: string | null;
+  /** Only a Paddle subscription opens in Paddle's dashboard. */
+  paddleUrl: string | null;
+}
+
+export interface SupportInvoice {
+  id: string;
+  number: string;
+  issuedAt: string;
+  total: { amount: number; currency: string };
+  status: InvoiceStatus | null;
+}
+
+export interface SupportMeterRow {
+  kind: MeterKind;
+  now: number;
+  nowLimit: number | null;
+  /** Null only for storage when no measurement was taken in the last period. */
+  last: number | null;
+  lastLimit: number | null;
+}
+
+export interface SupportUsage {
+  timeZone: string;
+  current: { start: string; end: string };
+  last: { start: string; end: string };
+  kinds: SupportMeterRow[];
+}
+
+export interface SupportCredits {
+  balance: number;
+  timeZone: string;
+  lines: CreditLine[];
+}
+
+export interface SupportHeld {
+  eventId: string;
+  event: string;
+  channel: HeldChannel;
+  count: number;
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+  value != null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+const list = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.map(record) : [];
+const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const count = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+
+function oneOf<T extends string>(choices: readonly T[], value: unknown): T | null {
+  return choices.find((one) => one === value) ?? null;
+}
+
+function shapeError(card: SupportBillingCard | 'organisation'): Error {
+  return new Error(
+    `The API answered support billing's ${card} in a shape this client does not know. Check SupportBillingController in services/api.`,
+  );
+}
+
+const PLANS: readonly Plan[] = ['free', 'enterprise'];
+const STATUSES: readonly SubscriptionStatus[] = ['active', 'past_due', 'read_only', 'cancelled'];
+const SOURCES: readonly SubscriptionSourceName[] = [
+  'paddle',
+  'stripe',
+  'apple',
+  'google',
+  'invoice',
+  'manual',
+];
+const CHANGES: readonly SubscriptionChangeKind[] = [
+  'plan',
+  'period_end',
+  'period_start',
+  'status',
+  'catalogue_version',
+  'billing_interval',
+  'scheduled_plan',
+  'billing_account',
+];
+const INVOICE_STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded'];
+const METERS: readonly MeterKind[] = ['email', 'sms', 'whatsapp', 'ai_request', 'storage_bytes'];
+const CHANNELS: readonly HeldChannel[] = ['sms', 'whatsapp'];
+
+/** The page's first read: the organisation it is about, and the staff member reading it for the header. */
+export interface SupportBillingOrganisation {
+  organisation: { id: string; name: string };
+  staff: string;
+}
+
+export function asSupportOrganisation(raw: unknown): SupportBillingOrganisation {
+  const body = record(raw);
+  const organisation = record(body.organisation);
+  const id = text(organisation.id);
+  if (id == null) throw shapeError('organisation');
+
+  return {
+    organisation: { id, name: text(organisation.name) ?? '' },
+    staff: text(body.staff) ?? '',
+  };
+}
+
+export function asSupportSubscription(raw: unknown): SupportSubscription {
+  const body = record(raw);
+  const plan = oneOf(PLANS, body.plan);
+  const status = oneOf(STATUSES, body.status);
+  const source = oneOf(SOURCES, body.source);
+  const periodStart = text(body.periodStart);
+  const version = record(body.plansVersion);
+  if (plan == null || status == null || source == null || periodStart == null)
+    throw shapeError('subscription');
+
+  return {
+    plan,
+    status,
+    plansVersion: {
+      name: text(version.name) ?? '',
+      effectiveFrom: text(version.effectiveFrom) ?? '',
+    },
+    interval: oneOf(['month', 'year'] as const, body.interval),
+    periodStart,
+    periodEnd: text(body.periodEnd),
+    source,
+    timeZone: text(body.timeZone) ?? 'UTC',
+    history: list(body.history).flatMap((change): SupportSubscriptionChange[] => {
+      const kind = oneOf(CHANGES, change.kind);
+      const id = text(change.id);
+      const at = text(change.at);
+      if (kind == null || id == null || at == null) return [];
+      const agent = record(change.agent);
+      const name = text(agent.name);
+
+      return [
+        {
+          id,
+          at,
+          kind,
+          from: text(change.from),
+          to: text(change.to),
+          agent: name == null ? null : { name, reason: text(agent.reason) ?? '' },
+        },
+      ];
+    }),
+  };
+}
+
+export function asSupportBillingAccount(raw: unknown): SupportBillingAccount {
+  const body = record(raw);
+  const currency = text(body.currency);
+  if (currency == null) throw shapeError('account');
+
+  return {
+    currency,
+    contactEmail: text(body.contactEmail) ?? '',
+    organisations: list(body.organisations).flatMap((one) => {
+      const id = text(one.id);
+
+      return id == null ? [] : [{ id, name: text(one.name) ?? '' }];
+    }),
+  };
+}
+
+export function asSupportPaymentRail(raw: unknown): SupportPaymentRail {
+  const body = record(raw);
+  const source = oneOf(SOURCES, body.source);
+  if (source == null) throw shapeError('rail');
+
+  return {
+    source,
+    customerRef: text(body.customerRef),
+    subscriptionRef: text(body.subscriptionRef),
+    paddleUrl: text(body.paddleUrl),
+  };
+}
+
+/** Every invoice, newest first, with the zone its dates are read in. */
+export interface SupportInvoices {
+  timeZone: string;
+  invoices: SupportInvoice[];
+}
+
+export function asSupportInvoices(raw: unknown): SupportInvoices {
+  const body = record(raw);
+  const timeZone = text(body.timeZone);
+  if (!Array.isArray(body.invoices) || timeZone == null) throw shapeError('invoices');
+
+  const invoices = list(body.invoices).flatMap((invoice): SupportInvoice[] => {
+    const id = text(invoice.id);
+    const total = record(invoice.total);
+    const amount = count(total.amount);
+    const currency = text(total.currency);
+    if (id == null || amount == null || currency == null) return [];
+
+    return [
+      {
+        id,
+        number: text(invoice.number) ?? '',
+        issuedAt: text(invoice.issuedAt) ?? '',
+        total: { amount, currency },
+        status: oneOf(INVOICE_STATUSES, invoice.status),
+      },
+    ];
+  });
+
+  return { timeZone, invoices };
+}
+
+function periodOf(raw: unknown): { start: string; end: string } | null {
+  const period = record(raw);
+  const start = text(period.start);
+  const end = text(period.end);
+
+  return start == null || end == null ? null : { start, end };
+}
+
+export function asSupportUsage(raw: unknown): SupportUsage {
+  const body = record(raw);
+  const current = periodOf(body.current);
+  const last = periodOf(body.last);
+  if (current == null || last == null || !Array.isArray(body.kinds)) throw shapeError('usage');
+
+  return {
+    timeZone: text(body.timeZone) ?? 'UTC',
+    current,
+    last,
+    kinds: list(body.kinds).flatMap((row): SupportMeterRow[] => {
+      const kind = oneOf(METERS, row.kind);
+
+      return kind == null
+        ? []
+        : [
+            {
+              kind,
+              now: count(row.now) ?? 0,
+              nowLimit: count(row.nowLimit),
+              last: count(row.last),
+              lastLimit: count(row.lastLimit),
+            },
+          ];
+    }),
+  };
+}
+
+export function asSupportCredits(raw: unknown): SupportCredits {
+  const body = record(raw);
+  const balance = count(body.balance);
+  if (balance == null || !Array.isArray(body.lines)) throw shapeError('credits');
+
+  return { balance, timeZone: text(body.timeZone) ?? 'UTC', lines: creditLinesOf(body.lines) };
+}
+
+export function asSupportHeld(raw: unknown): SupportHeld[] {
+  const body = record(raw);
+  if (!Array.isArray(body.held)) throw shapeError('held');
+
+  return list(body.held).flatMap((held): SupportHeld[] => {
+    const channel = oneOf(CHANNELS, held.channel);
+    const eventId = text(held.eventId);
+
+    return channel == null || eventId == null
+      ? []
+      : [{ eventId, event: text(held.event) ?? '', channel, count: count(held.count) ?? 0 }];
+  });
+}
+
+/** sc-147458: one published plans version as the Change plans version dialog lists it, newest first. */
+export interface SupportPlansVersion {
+  name: string;
+  publishedAt: string;
+  inForce: boolean;
+  /** The version this subscription is on. */
+  on: boolean;
+}
+
+export function asSupportPlansVersions(raw: unknown): SupportPlansVersion[] {
+  return list(record(raw).versions).flatMap((version): SupportPlansVersion[] => {
+    const name = text(version.name);
+    const publishedAt = text(version.publishedAt);
+    if (name == null || publishedAt == null) return [];
+
+    return [{ name, publishedAt, inForce: version.inForce === true, on: version.on === true }];
+  });
+}

@@ -1,0 +1,29 @@
+# sc-110944: event ${B} opened by a link over ${E}'s staff link for ${WHO}; ‹ reads ${EXPECT} and goes back to that link. P prefixes the screenshots; WAIT is the testID the link shows first.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${E}/staff-link?person=${WHO}
+- extendedWaitUntil:
+    visible:
+      id: '${WAIT}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-over
+- assertVisible:
+    id: frame.back
+    text: '${EXPECT}'
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: '${WAIT}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-back

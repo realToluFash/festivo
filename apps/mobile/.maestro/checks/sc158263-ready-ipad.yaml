@@ -1,0 +1,36 @@
+# sc-158263: Create an organisation walked to Ready to create it? on the iPad (NAME), keys down before each Continue, shot as ready-SHOT, not pressed. Needs a signed-in account on Home, and keys off (qa-env keys off --ipad): hideKeyboard on the iPad taps the backdrop and opens Discard this organisation?.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      visible:
+        id: 'createWalk.discard'
+    commands:
+      - tapOn:
+          id: 'createWalk.discard'
+      - waitForAnimationToEnd: { timeout: 3000 }
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: ${NAME}
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 10000
+- tapOn:
+    id: 'createWalk.search'
+- inputText: 'Portugal'
+- tapOn:
+    id: 'createWalk.country.PT'
+- waitForAnimationToEnd: { timeout: 2000 }
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.card|createWalk.terms'
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ready-${SHOT}

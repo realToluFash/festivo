@@ -1,0 +1,84 @@
+# sc-126757: the app demo's Messages states for Let them know by, one screenshot each, in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: write
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: smsLine
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: whatsAppLine
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: check
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkChannels
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkWhatsApp
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkQuiet
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkQuietBoth
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkNow
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkWaitsSms
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkWaitsWa
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkWaitsBoth
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkWaitsNoEmail
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkWaitsOnly
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: sendWithout
+      LAYOUT: ${LAYOUT}
+- runFlow:
+    file: sc31370/demo-state.yaml
+    env:
+      STATE: checkNoTicks
+      LAYOUT: ${LAYOUT}

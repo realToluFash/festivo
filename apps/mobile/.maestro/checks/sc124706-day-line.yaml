@@ -1,0 +1,16 @@
+# sc-124706: the day line over today's messages, in the account's language, at ${ORIENT}. Needs ${METRO_URL}, ${EV} a live event with one message sent today whose body is "Dinner starts at seven."
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: '.*Dinner starts at seven.*'
+- extendedWaitUntil:
+    visible: '^(Today|Hoy|Aujourd’hui|Hoje)$'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: thread-day-line

@@ -1,0 +1,63 @@
+# sc-125245: Check the tray pressed on ${EV}'s Next tab with items left, then the tray top to foot. Needs ${METRO_URL} and ${EV} with a tray in hand or at the table.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 20000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'next.check'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.check'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'next.inHand'
+    direction: UP
+    timeout: 20000
+- swipe:
+    direction: DOWN
+- swipe:
+    direction: DOWN
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*(Still to settle|Por ver|À régler).*'
+    timeout: 20000
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-4
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-5
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-6
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: tray-7
