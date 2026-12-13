@@ -343,7 +343,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     expect(within(block('Held back')).getByText(/^Held by Julien Moreau · /u)).toBeDefined();
   });
 
-  it('shows it locked to an organisation never on Enterprise, to an owner and an admin alike, with nothing kept', async () => {
+  it('shows it locked to an organisation that left Enterprise with it Off, with nothing kept', async () => {
     await data(`${AT}?state=rt_locked&as=julien`);
 
     expect(screen.queryByRole('heading', { level: 2, name: 'Held back' })).toBeNull();

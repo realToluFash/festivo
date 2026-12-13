@@ -42,6 +42,7 @@ import {
   heldLine,
   isBlank,
   isFixed,
+  keptOnLeaving,
   nextRunLine,
   questionOf,
   reasonFault,
@@ -106,7 +107,7 @@ export function DataSettings({
   const fixed = isFixed(page);
   const enterprise = page.plan === 'enterprise';
   const locked = !enterprise && !fixed;
-  const kept = locked && page.leftEnterpriseAt != null;
+  const kept = keptOnLeaving(page);
   const card = cardOf(page, viewer, zone, locale);
   const changes = viewer.owns && enterprise;
   const toSaid = () =>

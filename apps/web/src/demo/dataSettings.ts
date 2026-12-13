@@ -270,9 +270,20 @@ export function released(page: DataPage, hold: Hold, zone: ReaderZone, locale: s
   };
 }
 
-/** Never on Enterprise (sc-150569): 365 days, read only, for an owner and an admin alike. One that left Enterprise has `leftEnterpriseAt`; one that left with it Off reads Off. */
-export function isFixed(page: Pick<DataPage, 'plan' | 'leftEnterpriseAt' | 'period'>): boolean {
-  return page.plan === 'free' && page.leftEnterpriseAt == null && page.period !== 'Off';
+/** Never on Enterprise (sc-150569): 365 days, read only. Having left Enterprise, with anything or with it Off, is what keeps an organisation out: `leftEnterpriseAt`, not the period. */
+export function isFixed(page: Pick<DataPage, 'plan' | 'leftEnterpriseAt'>): boolean {
+  return page.plan === 'free' && page.leftEnterpriseAt == null;
+}
+
+/** Left Enterprise with a period or a held event: sc-30194's downgraded state, the API's `plan` `left`. One that left with it Off and nothing held reads Off and "Available on Enterprise". */
+export function keptOnLeaving(
+  page: Pick<DataPage, 'plan' | 'leftEnterpriseAt' | 'period' | 'held'>,
+): boolean {
+  return (
+    page.plan !== 'enterprise' &&
+    page.leftEnterpriseAt != null &&
+    (page.period !== 'Off' || page.held.length > 0)
+  );
 }
 
 export interface CardWords {
@@ -293,7 +304,7 @@ export function cardOf(
   zone: ReaderZone,
   locale: string,
 ): CardWords {
-  if (page.plan !== 'enterprise' && page.leftEnterpriseAt != null)
+  if (keptOnLeaving(page) && page.leftEnterpriseAt != null)
     return {
       says: 'Guests’ details are kept after an event',
       line: `Switched off on ${dayWords(page.leftEnterpriseAt, zone, locale)}, when ${SAMPLE.organisation} left Enterprise. The period and the held events are kept as they were, and retention comes back on with Enterprise.`,
@@ -501,7 +512,7 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
 
   switch (state) {
     case 'rt_locked':
-      return { ...rest, page: { ...OFF_PAGE, plan: 'free' } };
+      return { ...rest, page: { ...OFF_PAGE, plan: 'free', leftEnterpriseAt: LEFT_ENTERPRISE_AT } };
     case 'rt_confirm':
       return { ...rest, page: OFF_PAGE, asking: '90 days' };
     case 'rt_confirm_one':

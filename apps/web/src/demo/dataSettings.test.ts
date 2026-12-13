@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DATA_CONTROL_PAGES } from './dataControlPages.ts';
 import {
   DATA_STATES,
+  LEFT_ENTERPRISE_AT,
   LONG_HOLD,
   PAST_EVENTS,
   PERIODS,
@@ -20,6 +21,7 @@ import {
   instantWords,
   isBlank,
   isFixed,
+  keptOnLeaving,
   nextRunLine,
   questionOf,
   reasonFault,
@@ -214,7 +216,24 @@ describe('retention’s rules (sc-30194)', () => {
         line: 'Switched off on Sunday, Oct 18, when Ire Events left Enterprise. The period and the held events are kept as they were, and retention comes back on with Enterprise.',
         step: null,
       });
-    expect(page('rt_locked')).toMatchObject({ leftEnterpriseAt: null, period: 'Off', held: [] });
+    expect(keptOnLeaving(left)).toBe(true);
+  });
+
+  it('reads Off and Available on Enterprise once it has left Enterprise with it Off and nothing held', () => {
+    const offLeft = page('rt_locked');
+
+    expect(offLeft).toMatchObject({
+      plan: 'free',
+      leftEnterpriseAt: LEFT_ENTERPRISE_AT,
+      period: 'Off',
+      held: [],
+    });
+    expect(keptOnLeaving(offLeft)).toBe(false);
+    for (const viewer of [VIEWERS.folake, VIEWERS.julien])
+      expect(cardOf(offLeft, viewer, LONDON, LOCALE)).toMatchObject({
+        says: 'Available on Enterprise',
+        step: 'contact',
+      });
   });
 
   it('does not put a released event in the run its notice did not name, but in the one after', () => {
