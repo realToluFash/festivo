@@ -366,7 +366,10 @@ final class ReplyReceiptTest extends MessagingTestCase
         self::at('2026-11-02 10:05');
         self::runUntilIdle();
 
-        self::assertSame(self::service(TranslatorInterface::class)->trans('guest_message.notice.dear', ['greeting' => 'Kwame Mensah'], 'messages', 'fr'), Str\split($this->receipts()[0]->body, "\n")[0]);
+        $body = $this->receipts()[0]->body;
+        self::assertSame(self::service(TranslatorInterface::class)->trans('guest_message.notice.dear', ['greeting' => 'Kwame Mensah'], 'messages', 'fr'), Str\split($body, "\n")[0]);
+        self::assertStringContainsString("Modifier ma réponse\u{a0}: http", $body, 'French puts a no-break space before the colon.');
+        self::assertStringContainsString('samedi 19 déc. à 16:00', $body);
     }
 
     private function guest(string $name, ?string $email = 'kwame@example.test'): Guest

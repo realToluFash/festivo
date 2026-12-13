@@ -183,7 +183,11 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
 
         return new RenderedNotification(
             $this->trans('reply_receipt.subject.' . $answer, $words, $locale),
-            self::plain($receipt, $page, $unsubscribe),
+            self::plain(
+                $receipt,
+                $this->trans('guest_message.notice.link', ['label' => $receipt['change'], 'url' => $page], $locale),
+                $this->trans('guest_message.notice.link', ['label' => $receipt['stop'], 'url' => $unsubscribe], $locale),
+            ),
             unsubscribe: $unsubscribe,
             senderName: $this->trans('guest_message.notice.from', $words, $locale),
             html: self::html($event->getName(), $receipt, $page, $unsubscribe, $locale),
@@ -200,7 +204,7 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
     }
 
     /** @param array{preview: string, dear: string, opening: string, answer: string, recorded: ?string, withTitle: ?string, with: list<string>, whenTitle: string, when: string, whereTitle: ?string, where: list<string>, needs: ?string, change: string, under: string, footer: string, stop: string} $receipt */
-    private static function plain(array $receipt, string $page, string $unsubscribe): string
+    private static function plain(array $receipt, string $change, string $stop): string
     {
         return Str\join(Vec\filter_nulls([
             $receipt['dear'],
@@ -210,9 +214,9 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
             self::block($receipt['whenTitle'], [$receipt['when']]),
             self::block($receipt['whereTitle'], $receipt['where']),
             $receipt['needs'],
-            $receipt['change'] . ': ' . $page,
+            $change,
             $receipt['under'],
-            $receipt['footer'] . "\n" . $receipt['stop'] . ': ' . $unsubscribe,
+            $receipt['footer'] . "\n" . $stop,
         ]), "\n\n");
     }
 
