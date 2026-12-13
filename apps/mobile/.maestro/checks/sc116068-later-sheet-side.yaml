@@ -1,0 +1,10 @@
+# sc-116068: the Later sheet on the tablet on its side. ${EV} is a live event with one guest.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow: sc116068-later-sheet.yaml

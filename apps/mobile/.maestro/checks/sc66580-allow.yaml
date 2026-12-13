@@ -1,0 +1,20 @@
+# sc-66580: in Expo Go on a simulator, turn notifications on from the bell (sc-4333) so the run-of-show card can show.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/notifications
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible: 'Notification settings'
+    timeout: 20000
+- takeScreenshot: bell
+- tapOn: 'Turn on'
+- extendedWaitUntil:
+    visible: 'Allow'
+    timeout: 15000
+- takeScreenshot: os-alert
+- tapOn: 'Allow'
+- extendedWaitUntil:
+    notVisible: 'Turn on'
+    timeout: 15000
+- takeScreenshot: bell-after

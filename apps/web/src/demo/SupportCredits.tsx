@@ -1,0 +1,549 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+
+import { Glyph } from '../components/Glyph.tsx';
+import { Ask, Dialog, Field } from '../components/SettingsParts.tsx';
+import type { SupportBilling as Billing } from './supportBilling.ts';
+import { NONE_YET, creditsWord, day, ledgerRows, signedCredits } from './supportBilling.ts';
+import {
+  AGENT,
+  type Action,
+  type Asked,
+  BLANK_FORM,
+  CREDITS_SUPPORT_WORDS as W,
+  type CreditErrors,
+  type CreditField,
+  type CreditForm,
+  type Happened,
+  type Made,
+  NOW,
+  type Sent,
+  type SupportCreditsState,
+  actionName,
+  atLine,
+  auditLine,
+  checkCredits,
+  formFor,
+  leftOn,
+  madeOf,
+  onlyLeft,
+  refusedLeft,
+  sampleAsked,
+  sampleMade,
+  sampleReturned,
+  sentLines,
+  sentName,
+  waitsForApproval,
+} from './supportCredits.ts';
+import '../components/SettingsParts.css';
+import '../components/desk.css';
+import './supportCredits.css';
+
+const WHATSAPP_9_DEC = 'used-whatsapp:2026-12-09';
+
+interface Told {
+  words: string;
+  audit: string;
+  customer: string | null;
+  emailed: boolean;
+}
+
+type Deciding = { asked: Asked; how: 'approve' | 'decline' | 'withdraw'; refused: number | null };
+
+/** sc-147455: the Credits card on sc-3952's Billing page, with Grant credits…, Credit back… and Awaiting approval (SupportCredits.dc.html). */
+export function CreditsCard({
+  billing,
+  start,
+  fallback,
+}: {
+  billing: Billing;
+  start: SupportCreditsState | null;
+  fallback: ReactNode;
+}) {
+  const card = useRef<HTMLElement>(null);
+  const [returned, setReturned] = useState<Readonly<Record<string, number>>>(
+    start == null ? {} : sampleReturned(start),
+  );
+  const sent = sentLines(billing.ledger, returned);
+  const [made, setMade] = useState<readonly Made[]>(start == null ? [] : sampleMade(start));
+  const [balance, setBalance] = useState(billing.balance);
+  const [asked, setAsked] = useState<readonly Asked[]>(() =>
+    start == null ? [] : sampleAsked(start, sent.get(WHATSAPP_9_DEC) ?? null),
+  );
+  const [acting, setActing] = useState<Action | null>(() => {
+    if (start === 'grant' || start === 'grantInvalid') return { kind: 'grant' };
+    const line = sent.get(WHATSAPP_9_DEC);
+    if ((start === 'creditBack' || start === 'creditInvalid') && line != null)
+      return { kind: 'creditBack', sent: line };
+
+    return null;
+  });
+  const [deciding, setDeciding] = useState<Deciding | null>(() => {
+    const one = start === 'approveRefused' ? asked.find((each) => each.id === 'a1') : undefined;
+
+    return one == null ? null : { asked: one, how: 'approve', refused: refusedLeft(one, sent) };
+  });
+  const nextAsked = useRef(10);
+  const [told, setTold] = useState<Told | null>(() =>
+    start === 'awaiting'
+      ? {
+          words: W.saved(12_000),
+          audit: auditLine(
+            'asked',
+            { action: { kind: 'grant' }, credits: 12_000 },
+            billing.balance,
+            'Credits promised with their Enterprise renewal, ticket 4251',
+          ),
+          customer: null,
+          emailed: true,
+        }
+      : null,
+  );
+  const waiting = asked.reduce((sum, one) => sum + one.credits, 0);
+  const rows = [
+    ...made.map((one) => ({
+      id: one.id,
+      at: one.at,
+      credits: one.credits,
+      words: one.words,
+      corrects: one.corrects,
+    })),
+    ...ledgerRows(billing.ledger).map((row) => ({ ...row, corrects: null })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+
+  useEffect(() => {
+    const here = card.current;
+    if (start == null || here == null || !('scrollIntoView' in here)) return;
+    here.scrollIntoView({ block: 'start' });
+  }, [start]);
+
+  const apply = (action: Action, credits: number, happened: Happened, reason: string) => {
+    const line = madeOf(action, credits, `m${String(made.length + 1)}`, NOW);
+    setMade((now) => [line, ...now]);
+    if (action.kind === 'creditBack') {
+      setReturned((now) => ({
+        ...now,
+        [action.sent.id]: (now[action.sent.id] ?? 0) + credits,
+      }));
+    }
+    setBalance(balance + credits);
+    setTold({
+      words:
+        happened === 'approved'
+          ? W.approved(credits, balance + credits)
+          : W.applied(credits, balance + credits),
+      audit: auditLine(happened, { action, credits }, balance, reason),
+      customer: `${day(NOW)} · ${line.words} · ${signedCredits(credits)}`,
+      emailed: false,
+    });
+  };
+
+  const send = (action: Action, credits: number, reason: string) => {
+    setActing(null);
+    if (!waitsForApproval(credits)) {
+      apply(action, credits, 'applied', reason);
+      return;
+    }
+    nextAsked.current += 1;
+    const mine: Asked = {
+      id: `a${String(nextAsked.current)}`,
+      action,
+      credits,
+      agent: AGENT,
+      reason,
+      at: NOW,
+    };
+    setAsked((now) => [mine, ...now]);
+    setTold({
+      words: W.saved(credits),
+      audit: auditLine('asked', { action, credits }, balance, reason),
+      customer: null,
+      emailed: true,
+    });
+  };
+
+  const decide = (reason: string) => {
+    if (deciding == null) return;
+    const { asked: one, how } = deciding;
+    if (how === 'approve') {
+      const refused = refusedLeft(one, sent);
+      if (refused != null) {
+        setDeciding({ ...deciding, refused });
+        return;
+      }
+    }
+    setAsked((now) => now.filter((each) => each.id !== one.id));
+    setDeciding(null);
+    if (how === 'approve') {
+      apply(one.action, one.credits, 'approved', one.reason);
+      return;
+    }
+    setTold({
+      words: how === 'decline' ? W.declined : W.withdrawn,
+      audit:
+        how === 'decline'
+          ? auditLine('declined', one, balance, one.reason, reason)
+          : auditLine('withdrawn', one, balance, one.reason),
+      customer: null,
+      emailed: false,
+    });
+  };
+
+  return (
+    <section ref={card} className="sb-card" aria-labelledby="sb-credits">
+      <div className="sb-head">
+        <h2 id="sb-credits" className="sb-title">
+          Credits
+        </h2>
+        {fallback == null && (
+          <button type="button" className="button" onClick={() => setActing({ kind: 'grant' })}>
+            {W.grant}
+          </button>
+        )}
+      </div>
+      {fallback ?? (
+        <>
+          {told != null && (
+            <div className="sw-notice is-done" role="status">
+              <span className="sw-notice-mark" aria-hidden="true">
+                <Glyph name="tick" size={15} weight={3} />
+              </span>
+              <p className="sw-notice-words">{told.words}</p>
+            </div>
+          )}
+          <div className="sc-balance">
+            <p className="sb-balance">
+              <span className="ct-on">Balance</span>
+              <span className="sb-balance-n">{creditsWord(balance)}</span>
+            </p>
+            {waiting > 0 && <p className="sc-waiting">{W.notInBalance(waiting)}</p>}
+          </div>
+          {asked.length > 0 && (
+            <>
+              <h3 className="sb-sub">{W.awaiting}</h3>
+              <ul className="sb-rows">
+                {asked.map((one) => (
+                  <AskedRow
+                    key={one.id}
+                    asked={one}
+                    onDecide={(how) => setDeciding({ asked: one, how, refused: null })}
+                  />
+                ))}
+              </ul>
+              <h3 className="sb-sub">{W.entries}</h3>
+            </>
+          )}
+          {rows.length === 0 ? (
+            <p className="sb-none">{NONE_YET.credits}</p>
+          ) : (
+            <ul className="sb-rows">
+              {rows.map((row) => {
+                const line = sent.get(row.id);
+
+                return (
+                  <li key={row.id} className="sb-row sc-ledger">
+                    <span className="sb-when sc-when">{day(row.at)}</span>
+                    <span className="sc-words">
+                      {row.words}
+                      {row.corrects != null && (
+                        <span className="sc-for">{W.forLine(row.corrects)}</span>
+                      )}
+                    </span>
+                    <span className="ct-amount sb-credits">{signedCredits(row.credits)}</span>
+                    {line == null ? (
+                      <span className="sc-no-action" />
+                    ) : (
+                      <button
+                        type="button"
+                        className="desk-text sc-act"
+                        aria-label={W.creditBackName(sentName(line))}
+                        onClick={() => setActing({ kind: 'creditBack', sent: line })}
+                      >
+                        {W.creditBack}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {told != null && (
+            <div className="bl-demo-only">
+              {told.emailed && <p>{W.emailedStandIn}</p>}
+              <p>{W.auditStandIn}</p>
+              <p>{told.audit}</p>
+              {told.customer != null && (
+                <>
+                  <p>{W.customerStandIn}</p>
+                  <p>{told.customer}</p>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {acting != null && (
+        <CreditDialog
+          action={acting}
+          start={start}
+          onDismiss={() => setActing(null)}
+          onSend={(credits, reason) => send(acting, credits, reason)}
+        />
+      )}
+      {deciding != null && (
+        <DecideAsk
+          org={billing.organisation.name}
+          balance={balance}
+          deciding={deciding}
+          onKeep={() => setDeciding(null)}
+          onGo={decide}
+        />
+      )}
+    </section>
+  );
+}
+
+function AskedRow({ asked, onDecide }: { asked: Asked; onDecide: (how: Deciding['how']) => void }) {
+  const what = actionName(asked);
+  const mine = asked.agent === AGENT;
+
+  return (
+    <li className="sb-row sc-asked">
+      <span className="ct-strong sc-what">{what}</span>
+      <span className="sc-acts">
+        {mine ? (
+          <button
+            type="button"
+            className="desk-text"
+            aria-label={W.withdrawName(what)}
+            onClick={() => onDecide('withdraw')}
+          >
+            {W.withdraw}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="desk-text"
+              aria-label={W.declineName(what)}
+              onClick={() => onDecide('decline')}
+            >
+              {W.decline}
+            </button>
+            <button
+              type="button"
+              className="desk-text"
+              aria-label={W.approveName(what)}
+              onClick={() => onDecide('approve')}
+            >
+              {W.approve}
+            </button>
+          </>
+        )}
+      </span>
+      {asked.action.kind === 'creditBack' && (
+        <span className="sc-line">{W.forLine(sentName(asked.action.sent))}</span>
+      )}
+      <span className="sc-line sc-who">
+        {W.askedBy(asked.agent, atLine(asked.at), asked.reason)}
+      </span>
+      {mine && <span className="sc-line sc-who">{W.yours}</span>}
+    </li>
+  );
+}
+
+const SHOWN_AT_START: readonly (SupportCreditsState | null)[] = ['grantInvalid', 'creditInvalid'];
+
+function CreditDialog({
+  action,
+  start,
+  onDismiss,
+  onSend,
+}: {
+  action: Action;
+  start: SupportCreditsState | null;
+  onDismiss: () => void;
+  onSend: (credits: number, reason: string) => void;
+}) {
+  const fromStart = start != null && startsOn(start, action);
+  const left = action.kind === 'creditBack' ? leftOn(action.sent) : null;
+  const [form, setForm] = useState<CreditForm>(
+    fromStart && start != null ? formFor(start) : BLANK_FORM,
+  );
+  const [pressed, setPressed] = useState(fromStart && SHOWN_AT_START.includes(start));
+  const [errors, setErrors] = useState<CreditErrors>(() =>
+    fromStart && SHOWN_AT_START.includes(start) && start != null
+      ? checkCredits(formFor(start), left)
+      : {},
+  );
+  const [focusFirst, setFocusFirst] = useState(0);
+  const first = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focusFirst === 0) return;
+    document.querySelector<HTMLElement>('.desk-dialog [aria-invalid="true"]')?.focus();
+  }, [focusFirst]);
+
+  const change = (next: CreditForm) => {
+    setForm(next);
+    if (!pressed) return;
+    const now = checkCredits(next, left);
+    setErrors((shown) => {
+      const kept: CreditErrors = {};
+      for (const key of Object.keys(now) as CreditField[]) {
+        const said = now[key];
+        if (shown[key] != null && said != null) kept[key] = said;
+      }
+
+      return kept;
+    });
+  };
+
+  const save = () => {
+    const found = checkCredits(form, left);
+    setPressed(true);
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      setFocusFirst((n) => n + 1);
+      return;
+    }
+    onSend(Number(form.amount.trim()), form.reason.trim());
+  };
+
+  const grant = action.kind === 'grant';
+
+  return (
+    <Dialog
+      title={grant ? W.grantTitle : W.creditBackTitle}
+      verb={grant ? W.grantVerb : W.creditBackVerb}
+      first={first}
+      onDismiss={onDismiss}
+      onConfirm={save}
+    >
+      {action.kind === 'creditBack' && <LineFacts sent={action.sent} />}
+      <Field
+        label={W.amount}
+        value={form.amount}
+        inputRef={first}
+        onChange={(amount) => change({ ...form, amount })}
+        inputMode="numeric"
+        help={left == null ? W.grantHelp : W.backHelp(left)}
+        error={errors.amount ?? null}
+      />
+      <Field
+        label={W.reason}
+        value={form.reason}
+        onChange={(reason) => change({ ...form, reason })}
+        help={W.reasonHelp}
+        error={errors.reason ?? null}
+      />
+      <p className="desk-help">{grant ? W.grantSeen : W.backSeen}</p>
+    </Dialog>
+  );
+}
+
+function startsOn(start: SupportCreditsState, action: Action): boolean {
+  return action.kind === 'grant'
+    ? start === 'grant' || start === 'grantInvalid'
+    : start === 'creditBack' || start === 'creditInvalid';
+}
+
+function LineFacts({ sent }: { sent: Sent }) {
+  return (
+    <dl className="ct-facts sc-facts">
+      <div className="ct-fact">
+        <dt>{W.line}</dt>
+        <dd>{sentName(sent)}</dd>
+      </div>
+      <div className="ct-fact">
+        <dt>{W.used}</dt>
+        <dd className="sc-figure">{creditsWord(sent.used)}</dd>
+      </div>
+      <div className="ct-fact">
+        <dt>{W.returned}</dt>
+        <dd className="sc-figure">{creditsWord(sent.returned)}</dd>
+      </div>
+      <div className="ct-fact">
+        <dt>{W.left}</dt>
+        <dd className="sc-figure ct-strong">{creditsWord(leftOn(sent))}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function DecideAsk({
+  org,
+  balance,
+  deciding,
+  onKeep,
+  onGo,
+}: {
+  org: string;
+  balance: number;
+  deciding: Deciding;
+  onKeep: () => void;
+  onGo: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const { asked, how, refused } = deciding;
+  const needsReason = how === 'decline';
+
+  const go = () => {
+    setPressed(true);
+    if (needsReason && reason.trim() === '') {
+      setError('Enter the reason.');
+      input.current?.focus();
+      return;
+    }
+    onGo(reason.trim());
+  };
+
+  const title =
+    how === 'approve'
+      ? W.approveTitle(asked.credits)
+      : how === 'decline'
+        ? W.declineTitle(asked.credits)
+        : W.withdrawTitle(asked.credits);
+  const line =
+    how === 'approve'
+      ? W.approveLine(org, balance, asked.credits)
+      : how === 'decline'
+        ? W.declineLine
+        : W.withdrawLine;
+
+  return (
+    <Ask
+      title={title}
+      line={line}
+      keep={W.keepWaiting}
+      go={how === 'approve' ? W.approveGo : how === 'decline' ? W.declineGo : W.withdrawGo}
+      red={false}
+      failed={refused == null ? undefined : onlyLeft(refused)}
+      keepFirst
+      first={needsReason ? input : undefined}
+      onKeep={onKeep}
+      onGo={go}
+    >
+      <p className="sc-ask-what">
+        {actionName(asked)}
+        {asked.action.kind === 'creditBack' && ` · ${W.forLine(sentName(asked.action.sent))}`}
+      </p>
+      <p className="sc-ask-who">{W.askedBy(asked.agent, atLine(asked.at), asked.reason)}</p>
+      {needsReason && (
+        <Field
+          label={W.reason}
+          value={reason}
+          inputRef={input}
+          onChange={(next) => {
+            setReason(next);
+            if (pressed) setError(next.trim() === '' ? 'Enter the reason.' : null);
+          }}
+          help={W.reasonHelp}
+          error={error}
+        />
+      )}
+    </Ask>
+  );
+}

@@ -1,0 +1,12 @@
+# sc-116514 regression: with the keys up, the whole form scrolls down to Currency.
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- tapOn: { id: 'eventForm.name' }
+- evalScript: ${(function(){var t=Date.now()+1200;while(Date.now()<t){}return 0})()}
+- scrollUntilVisible: { element: { id: 'eventForm.currency' }, direction: DOWN, timeout: 20000 }
+- evalScript: ${(function(){var t=Date.now()+600;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=currency

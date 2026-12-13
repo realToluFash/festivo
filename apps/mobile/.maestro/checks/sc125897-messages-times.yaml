@@ -1,0 +1,33 @@
+# sc-125897: every time in an event's Messages, in the event's zone. ${EV} is the event, ${FIRST} its first message's id, ${AUTO} the row id of an automatic send.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${FIRST}'
+- assertVisible:
+    id: 'messages.row.${FIRST}'
+- takeScreenshot: list-foot
+- tapOn:
+    id: 'messages.row.${FIRST}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: thread
+- tapOn:
+    id: 'messages.who'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: reached

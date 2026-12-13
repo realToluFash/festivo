@@ -1,0 +1,10 @@
+# sc-115070: right after the batch's reload, the kitchen station for ${EV} opens with service on; its strip reads Connected and never No connection.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/station
+- extendedWaitUntil: { visible: { id: 'station\.strip|station\.landing' }, timeout: 30000 }
+- takeScreenshot: station-first
+- assertNotVisible: { text: '(?:No connection|Sin conexión|Hors ligne|Sem ligação).*' }
+- assertVisible: { id: station.strip }
+- assertVisible: { text: '(?:Connected|Con conexión|En ligne|Com ligação).*' }
+- takeScreenshot: station-strip

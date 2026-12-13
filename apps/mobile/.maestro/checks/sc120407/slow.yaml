@@ -1,0 +1,45 @@
+# sc-120407: with the API paused (the list held back), tap ${OPENER} twice; it checks and no Ask opens; the API back, one Ask lands whole; shots at landing and a second later.
+appId: host.exp.Exponent
+---
+- runFlow: nav.yaml
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=idle'
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=paused'
+- tapOn: { id: '${OPENER}' }
+- evalScript: ${(function(){var t=Date.now()+400;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=checking'
+- tapOn: { id: '${OPENER}', retryTapIfNoChange: false }
+- evalScript: ${(function(){var t=Date.now()+2000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=checking-late'
+- assertNotVisible: { id: '${KEEP}' }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/api?to=up'
+- extendedWaitUntil: { visible: { id: '${KEEP}' }, timeout: 20000 }
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=ask-first'
+- evalScript: ${(function(){var t=Date.now()+1200;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=ask-settled'
+- tapOn: { id: '${KEEP}' }
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: '/shot?name=kept'

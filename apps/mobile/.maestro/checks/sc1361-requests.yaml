@@ -1,0 +1,70 @@
+# sc-1361 (in ${ORIENT}): Next of ${EV} with two open requests, ${R1} older than ${R2}, and no tray in hand: both above the next tray, oldest first; I'll do it on ${R1} turns it to Done, Done takes it off Next; Decline on ${R2} asks a reason, Keep closes it, then a reason declines it and it leaves Next.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.request.${R1}'
+    timeout: 40000
+- assertVisible:
+    id: 'next.request.${R2}'
+- waitForAnimationToEnd
+- takeScreenshot: requests-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: requests-2
+- scrollUntilVisible:
+    element:
+      id: 'next.request.${R1}.take'
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: 'next.request.${R1}.take'
+- extendedWaitUntil:
+    visible:
+      id: 'next.request.${R1}.done'
+    timeout: 10000
+- takeScreenshot: requests-taken
+- tapOn:
+    id: 'next.request.${R1}.done'
+- extendedWaitUntil:
+    notVisible:
+      id: 'next.request.${R1}'
+    timeout: 10000
+- takeScreenshot: requests-done
+- tapOn:
+    id: 'next.request.${R2}.decline'
+- extendedWaitUntil:
+    visible:
+      id: 'next.reason.${R2}'
+    timeout: 10000
+- takeScreenshot: requests-decline-open
+- tapOn:
+    id: 'next.keepRequest.${R2}'
+- assertNotVisible:
+    id: 'next.reason.${R2}'
+- tapOn:
+    id: 'next.request.${R2}.decline'
+- tapOn:
+    id: 'next.reason.${R2}'
+- inputText: 'No mic on this floor'
+- runFlow:
+    when:
+      visible:
+        id: 'next.declineSend.${R2}'
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      visible:
+        id: 'next.declineSend.${R2}'
+    commands:
+      - tapOn:
+          id: 'next.declineSend.${R2}'
+- extendedWaitUntil:
+    notVisible:
+      id: 'next.request.${R2}'
+    timeout: 10000
+- takeScreenshot: requests-declined
