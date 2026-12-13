@@ -132,6 +132,7 @@ final readonly class GuestMessagesController
     public function markTold(string $eventId, string $messageId, string $guestId): Response
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->notReached->assertInAudience($message, $guestId);
         $this->guestMessageTolds->mark($message, $this->guestOn($event, $guestId), $this->user());
 
         return new Response(status: Response::HTTP_NO_CONTENT);
@@ -252,11 +253,17 @@ final readonly class GuestMessagesController
     public function resendCheck(Request $request, string $eventId, string $messageId): JsonResponse
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
-        [$guestIds, $channels, $leftOut] = $this->resendOf($request, $message);
+        [$guestId, $channels] = $this->resendOf($request);
+        $resendable = $this->notReached->resendable($message);
+        $plan = $this->guestMessageSender->recoveryCheck($message, $this->resendTo($message, $guestId), $channels);
+        $told = $plan->told();
 
         return new JsonResponse([
-            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, $guestIds, $channels), null),
-            ...$leftOut,
+            ...$this->checkJson($event, $plan, null),
+            'people' => Iter\count($told),
+            'leftOutInProgress' => null === $guestId ? $resendable['inProgress'] : 0,
+            'leftOutHeld' => null === $guestId ? $resendable['held'] : 0,
+            'notConfirmed' => null === $guestId ? Iter\count(Vec\filter($told, static fn (string $id): bool => Iter\contains($resendable['notConfirmed'], $id))) : 0,
         ]);
     }
 
@@ -266,10 +273,10 @@ final readonly class GuestMessagesController
     public function resend(Request $request, string $eventId, string $messageId): JsonResponse
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
-        [$guestIds, $channels] = $this->resendOf($request, $message);
+        [$guestId, $channels] = $this->resendOf($request);
         $rates = Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
 
-        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $guestIds, $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, fn (): array => $this->resendTo($message, $guestId), $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
     }
 
     /** Try SMS instead's preview (sc-3966): the text's count and credits, and whether it waits for the morning or for credits. */
@@ -294,10 +301,14 @@ final readonly class GuestMessagesController
     public function trySms(Request $request, string $eventId, string $messageId, string $guestId): JsonResponse
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
-        $this->notReached->assertTextable($message, $guestId);
         $rates = '' === Str\trim($request->getContent()) ? null : Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
+        $textable = function () use ($message, $guestId): array {
+            $this->notReached->assertTextable($message, $guestId);
 
-        return $this->recovered($eventId, $this->guestMessageSender->recover($message, [$guestId], [GuestChannel::Texts], $this->checkedRateSealer->open($event->getId(), $rates)));
+            return [$guestId];
+        };
+
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $textable, [GuestChannel::Texts], $this->checkedRateSealer->open($event->getId(), $rates)));
     }
 
     /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */
@@ -462,31 +473,29 @@ final readonly class GuestMessagesController
         ];
     }
 
-    /** @return array{non-empty-list<string>, list<GuestChannel>, array{leftOutInProgress: int, leftOutHeld: int, notConfirmed: int}} */
-    private function resendOf(Request $request, GuestMessage $message): array
+    /** @return array{?string, list<GuestChannel>} Send to {name} again's one guest, or null for everyone not reached, and the channels picked */
+    private function resendOf(Request $request): array
     {
         $body = Input::body($request, Type\shape([
             'guestId' => Type\optional(Type\nullable(Type\string())),
             'channels' => Type\vec(Type\string()),
         ], true));
-        $resendable = $this->notReached->resendable($message);
-        $guestId = $body['guestId'] ?? null;
 
+        return [$body['guestId'] ?? null, $this->guestMessageChannels->read($body['channels'])];
+    }
+
+    /** @return non-empty-list<string> */
+    private function resendTo(GuestMessage $message, ?string $guestId): array
+    {
         if (null !== $guestId) {
             $this->notReached->assertResendable($message, $guestId);
+
+            return [$guestId];
         }
 
-        $guestIds = null === $guestId ? $resendable['guestIds'] : [$guestId];
+        $guestIds = $this->notReached->resendable($message)['guestIds'];
 
-        if ([] === $guestIds) {
-            throw ApiException::conflict('guest_message.not_resendable');
-        }
-
-        return [$guestIds, $this->guestMessageChannels->read($body['channels']), [
-            'leftOutInProgress' => null === $guestId ? $resendable['inProgress'] : 0,
-            'leftOutHeld' => null === $guestId ? $resendable['held'] : 0,
-            'notConfirmed' => null === $guestId ? $resendable['notConfirmed'] : 0,
-        ]];
+        return [] === $guestIds ? throw ApiException::conflict('guest_message.not_resendable') : $guestIds;
     }
 
     private function recovered(string $eventId, GuestMessageSent $sent): JsonResponse

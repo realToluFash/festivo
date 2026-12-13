@@ -40,6 +40,7 @@ use App\Locale\VisibleText;
 use App\Repository\EventRepository;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
+use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -154,21 +155,22 @@ final readonly class GuestMessageSender
     }
 
     /**
-     * Try SMS instead, Send to {name} again and Resend to the {n} not reached (sc-3966): the message is already on their pages, so only its notice goes again. Each delivery is a row of its own, so the meter reserves and settles it under its own key; its round, above the first send's 0, tells it apart from the message's first sends.
+     * Try SMS instead, Send to {name} again and Resend to the {n} not reached (sc-3966): the message is already on their pages, so only its notice goes again. Each delivery is a row of its own, so the meter reserves and settles it under its own key; its round, above the first send's 0, tells it apart from the message's first sends. Who it goes to is read under the message's lock, so two presses at once send once.
      *
-     * @param non-empty-list<string> $guestIds
-     * @param list<GuestChannel>     $channels
-     * @param array<string, int>     $rates
+     * @param Closure(): non-empty-list<string> $guestIds who may be sent to now, refusing with a 409 when nobody is left
+     * @param list<GuestChannel>                $channels
+     * @param array<string, int>                $rates
      */
-    public function recover(GuestMessage $message, array $guestIds, array $channels, array $rates = []): GuestMessageSent
+    public function recover(GuestMessage $message, Closure $guestIds, array $channels, array $rates = []): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($message, $guestIds, $channels, $rates): GuestMessageSent {
-            $plan = $this->recoveryCheck($message, $guestIds, $channels, $rates);
-            $event = $message->getEvent();
             $id = $message->getId();
             $this->connection->executeStatement('SELECT id FROM guest_messages WHERE id = :id FOR UPDATE', ['id' => $id->toRfc4122()]);
+            $to = $guestIds();
+            $plan = $this->recoveryCheck($message, $to, $channels, $rates);
+            $event = $message->getEvent();
             $round = 1 + Type\int()->coerce($this->connection->fetchOne('SELECT COALESCE(MAX(round), 0) FROM notification_deliveries WHERE type = :type AND source_id = :id', ['type' => GuestMessageNotice::NAME, 'id' => $id->toRfc4122()]));
-            $audience = GuestAudienceResolver::audience($event->getId(), GuestMessage::CHOSEN, $guestIds, []);
+            $audience = GuestAudienceResolver::audience($event->getId(), GuestMessage::CHOSEN, $to, []);
             $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp(), $round);
 
             return new GuestMessageSent(
@@ -230,8 +232,8 @@ final readonly class GuestMessageSender
         $id = Uuid::fromString($messageId);
         $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $messageId, $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
         $this->connection->executeStatement(
-            'UPDATE guest_messages SET scheduled_notification_id = :scheduled, went_at = :now, went_check = :check WHERE id = :id',
-            ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'id' => $messageId],
+            'UPDATE guest_messages SET scheduled_notification_id = :scheduled, went_at = :now, went_check = :check, went_to = :to WHERE id = :id',
+            ['scheduled' => $scheduled->toRfc4122(), 'now' => $now, 'check' => Json\encode(self::checkOf($plan)), 'to' => self::wentTo($plan), 'id' => $messageId],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
         $this->audit($event, $id, $plan, Type\nullable(Type\string())->coerce($row['created_by_id']), Type\string()->coerce($row['created_by_name']));
@@ -295,6 +297,11 @@ final readonly class GuestMessageSender
             'whatsAppHeld' => $plan->whatsAppHeld(),
             'credits' => $plan->credits(),
         ];
+    }
+
+    private static function wentTo(GuestMessagePlan $plan): string
+    {
+        return Json\encode(Vec\map($plan->deliveries, static fn (PlannedDelivery $delivery): string => $delivery->recipientId->toRfc4122()));
     }
 
     /**
@@ -388,6 +395,7 @@ final readonly class GuestMessageSender
                 'checked_rates' => Json\encode($rates),
                 'went_at' => $this->clock->now(),
                 'went_check' => Json\encode(self::checkOf($plan)),
+                'went_to' => self::wentTo($plan),
                 'kind' => $kind->value,
                 'again' => $again,
             ], ['created_at' => Types::DATETIME_IMMUTABLE, 'went_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
@@ -813,6 +821,12 @@ final readonly class GuestMessageSender
     /** @return list<string> a follow-up goes to whom the conversation's first message went, not to its audience worked out again */
     private function recipientsOf(GuestMessage $first): array
     {
+        $wentTo = $first->getWentTo();
+
+        if (null !== $wentTo) {
+            return $wentTo;
+        }
+
         return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             'SELECT DISTINCT recipient_id FROM notification_deliveries WHERE source_id = :message AND recipient_kind = :guest',
             ['message' => $first->getId()->toRfc4122(), 'guest' => NotificationAudienceKind::Guest->value],

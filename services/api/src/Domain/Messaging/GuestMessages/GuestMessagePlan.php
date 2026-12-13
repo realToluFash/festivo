@@ -58,6 +58,21 @@ final readonly class GuestMessagePlan
         return Iter\count($this->untold()) === Iter\count($this->deliveries);
     }
 
+    /** @return list<string> the guests a ticked channel tells: nobody when nothing is ticked */
+    public function told(): array
+    {
+        if ([] === $this->channels) {
+            return [];
+        }
+
+        $untold = Dict\flip(Vec\map($this->untold(), static fn (array $guest): string => $guest['guestId']));
+
+        return Vec\values(Vec\filter(
+            Vec\map($this->deliveries, static fn (PlannedDelivery $delivery): string => $delivery->recipientId->toRfc4122()),
+            static fn (string $id): bool => !isset($untold[$id]),
+        ));
+    }
+
     public function toldByEmail(): int
     {
         return $this->emailTicked() ? self::queued($this->deliveries) : 0;

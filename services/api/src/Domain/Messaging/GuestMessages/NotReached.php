@@ -32,9 +32,11 @@ final readonly class NotReached
     public const string OPTED_OUT = 'optedOut';
     public const string SKIPPED = 'skipped';
     public const string CANT = 'cant';
+    /** Sent with no channel ticked: on their page, told by nothing (sc-3966). */
+    public const string UNTOLD = 'untold';
     public const string REACHED = 'reached';
 
-    private const array ORDER = [self::IN_PROGRESS, self::HELD, self::BOUNCED, self::FAILED, self::NOT_CONFIRMED, self::TOO_LATE, self::OPTED_OUT, self::SKIPPED, self::CANT];
+    private const array ORDER = [self::IN_PROGRESS, self::HELD, self::BOUNCED, self::FAILED, self::NOT_CONFIRMED, self::TOO_LATE, self::OPTED_OUT, self::SKIPPED, self::CANT, self::UNTOLD];
 
     private const int NOT_CONFIRMED_AFTER = 24 * 60 * 60;
 
@@ -46,7 +48,7 @@ final readonly class NotReached
     ) {
     }
 
-    /** @return array{guestIds: list<string>, inProgress: int, held: int, notConfirmed: int} */
+    /** @return array{guestIds: list<string>, inProgress: int, held: int, notConfirmed: list<string>} */
     public function resendable(GuestMessage $message): array
     {
         $groups = $this->groups($message);
@@ -55,8 +57,16 @@ final readonly class NotReached
             'guestIds' => Vec\keys(Dict\filter($groups, static fn (array $guest): bool => !Iter\contains([self::REACHED, self::IN_PROGRESS, self::HELD], $guest['group']))),
             'inProgress' => Iter\count(Dict\filter($groups, static fn (array $guest): bool => self::IN_PROGRESS === $guest['group'])),
             'held' => Iter\count(Dict\filter($groups, static fn (array $guest): bool => self::HELD === $guest['group'])),
-            'notConfirmed' => Iter\count(Dict\filter($groups, static fn (array $guest): bool => self::NOT_CONFIRMED === $guest['group'])),
+            'notConfirmed' => Vec\keys(Dict\filter($groups, static fn (array $guest): bool => self::NOT_CONFIRMED === $guest['group'])),
         ];
+    }
+
+    /** Mark as told goes only to a guest the message went to. */
+    public function assertInAudience(GuestMessage $message, string $guestId): void
+    {
+        if (!isset($this->groups($message)[$guestId])) {
+            throw ApiException::notFound('access.not_found');
+        }
     }
 
     /** Send to {name} again goes to one guest the message has not reached and is not still telling. */
@@ -111,19 +121,28 @@ final readonly class NotReached
         $id = $message->getId()->toRfc4122();
         $told = $this->guestMessageTolds->on($id);
         $now = $this->clock->now();
-        $latest = [];
+        $latest = Dict\from_keys($message->getWentTo() ?? [], static fn (): array => []);
+        $arrived = [];
 
         foreach ($this->guestMessageSerialiser->deliveries(GuestMessageNotice::NAME, $id, false, NotificationDeliveryStatus::cases()) as $delivery) {
-            $latest[Type\string()->coerce($delivery['guestId'])][Type\string()->coerce($delivery['channel'])] = $delivery;
+            $guestId = Type\string()->coerce($delivery['guestId']);
+            $latest[$guestId][Type\string()->coerce($delivery['channel'])] = $delivery;
+
+            if (self::REACHED === self::groupOf($delivery, $now)) {
+                $arrived[$guestId] = true;
+            }
         }
 
-        return Dict\map_with_key($latest, static function (string $guestId, array $channels) use ($told, $now): array {
+        return Dict\map_with_key($latest, static function (string $guestId, array $channels) use ($told, $now, $arrived): array {
             $lines = Vec\map(Vec\values($channels), static fn (array $delivery): string => self::groupOf($delivery, $now));
-            $group = isset($told[$guestId]) || Iter\contains($lines, self::REACHED)
-                ? self::REACHED
-                : Iter\search(self::ORDER, static fn (string $group): bool => Iter\contains($lines, $group)) ?? self::REACHED;
+            $group = match (true) {
+                isset($told[$guestId]) || isset($arrived[$guestId]) => self::REACHED,
+                [] === $lines => self::UNTOLD,
+                default => Iter\search(self::ORDER, static fn (string $group): bool => Iter\contains($lines, $group)) ?? self::REACHED,
+            };
+            $text = $channels[GuestChannel::Texts->value] ?? null;
 
-            return ['group' => $group, 'lines' => $lines, 'texted' => isset($channels[GuestChannel::Texts->value])];
+            return ['group' => $group, 'lines' => $lines, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason']];
         });
     }
 

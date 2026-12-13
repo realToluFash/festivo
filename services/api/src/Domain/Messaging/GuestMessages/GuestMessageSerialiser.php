@@ -83,9 +83,13 @@ final readonly class GuestMessageSerialiser
             [$message, $conditions] = $pair;
             $id = $message->getId()->toRfc4122();
 
+            $count = $counts[$id] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false];
+            $wentTo = $message->getWentTo();
+
             return [
                 ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null),
-                ...$counts[$id] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false],
+                ...$count,
+                'deliveries' => null === $wentTo ? $count['deliveries'] : Iter\count($wentTo),
             ];
         });
     }
@@ -109,10 +113,34 @@ final readonly class GuestMessageSerialiser
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries, Vec\keys($told)),
             'deliveries' => $deliveries,
+            'untold' => $this->untold($message, $deliveries),
             'told' => [] === $told ? new stdClass() : $told,
             'updated' => $this->updated($id) ?: new stdClass(),
             'sending' => self::sending($deliveries),
         ];
+    }
+
+    /**
+     * The guests it went to on their page that no delivery tells: everyone, for a message sent with no channel ticked (sc-3966).
+     *
+     * @param list<array<string, mixed>> $deliveries
+     *
+     * @return list<array{guestId: string, name: ?string}>
+     */
+    private function untold(GuestMessage $message, array $deliveries): array
+    {
+        $delivered = Dict\flip(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])));
+        $ids = Vec\values(Vec\filter($message->getWentTo() ?? [], static fn (string $id): bool => !isset($delivered[$id])));
+
+        if ([] === $ids) {
+            return [];
+        }
+
+        return Type\vec(Type\shape(['guestId' => Type\string(), 'name' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
+            'SELECT id::text AS "guestId", full_name AS name FROM guests WHERE id IN (:ids) ORDER BY full_name NULLS LAST, id',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::STRING],
+        ));
     }
 
     /**
@@ -166,7 +194,7 @@ final readonly class GuestMessageSerialiser
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.address, d.finished_at, d.created_at
+                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.attempts, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
@@ -260,7 +288,7 @@ final readonly class GuestMessageSerialiser
                 SELECT source_id,
                        COUNT(DISTINCT recipient_id) AS total,
                        ARRAY_TO_STRING(ARRAY_AGG(DISTINCT recipient_id) FILTER (WHERE status = :sent AND provider_report IN (:arrived)), ',') AS reached,
-                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits AND NOT (channel <> :email AND held IS NULL AND next_attempt_at > :now)) AS queued
+                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits AND NOT (channel <> :email AND held IS NULL AND attempts = 0 AND next_attempt_at > :now)) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
                 GROUP BY source_id
@@ -293,7 +321,7 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-3946, sc-112821).
+     * A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-3946, sc-112821). One waiting to be tried again after a temporary failure has been attempted, and is still sending.
      *
      * @param array<string, mixed> $row
      */
@@ -303,6 +331,7 @@ final readonly class GuestMessageSerialiser
 
         return NotificationDeliveryStatus::Pending->value === $row['status']
             && null === $row['held']
+            && 0 === Type\int()->coerce($row['attempts'] ?? 0)
             && NotificationChannel::Email->value !== $channel
             && null !== $next && new DateTimeImmutable($next) > $now;
     }
