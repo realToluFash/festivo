@@ -1,18 +1,25 @@
 import i18next from 'i18next';
-import { describe, expect, it } from 'vitest';
+import type { BudgetLine, MovedLine, WhatIf } from '@soirely/api-client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import '../../../i18n/index.ts';
 import {
+  addedAtWords,
+  askedAsWords,
   budgetCardOf,
   budgetResources,
   costCardOf,
   costRefusalWords,
   draftOfferOf,
+  headlineWords,
+  movedWords,
   pendingOf,
   rateFigure,
   refusedStale,
   settledBudgetOutcome,
   sourceWords,
+  staleWords,
+  undone,
   withFates,
 } from './budgetAssist.ts';
 
@@ -82,6 +89,27 @@ describe('the outcome a draft records', () => {
     expect(stale.lines.map((one) => one.fate)).toEqual(['accepted', 'refused']);
     expect(pendingOf(stale)).toEqual([]);
     expect(settledBudgetOutcome(stale)).toBeNull();
+  });
+
+  it('hands an undone line back as pending, or refused once the draft is stale', () => {
+    const accepted = withFates(card, [first ?? ''], (line) => ({
+      ...line,
+      fate: 'accepted',
+      lineId: 'l1',
+    }));
+    expect(undone(accepted, [first ?? '']).lines[0]).toMatchObject({
+      fate: 'pending',
+      lineId: null,
+    });
+
+    const stale = refusedStale(accepted, [
+      { lineId: 'b9', label: 'Band', at: '2026-12-13T14:05:00Z' },
+    ]);
+    expect(undone(stale, [first ?? '']).lines.map((one) => one.fate)).toEqual([
+      'refused',
+      'refused',
+    ]);
+    expect(pendingOf(undone(stale, [first ?? '']))).toEqual([]);
   });
 });
 
@@ -168,10 +196,165 @@ describe('a cost question sc-86 did not cost', () => {
     ],
     [
       { costed: false, reason: 'below_zero', change: 'days', count: 2 },
-      'I could not cost that change. There are 2 days.',
+      'I could not cost that change. The event has 2 days now, so that would take it below 0.',
+    ],
+    [
+      { costed: false, reason: 'below_zero', change: 'tables', count: 1 },
+      'I could not cost that change. The event has 1 table now, so that would take it below 0.',
     ],
     [{ costed: false, reason: 'refused' }, 'I could not cost that change.'],
   ])('reads %o with no figure', (result, said) => {
     expect(costRefusalWords(t, costCardOf(result))).toBe(said);
+  });
+});
+
+const moved = (delta: string) => ({ from: '0.00', to: delta, delta });
+
+const whatIf = (settled: string, ifAll: string, over: Partial<WhatIf> = {}): WhatIf => ({
+  currency: 'GBP',
+  confirmed: moved(settled),
+  potential: moved(ifAll),
+  fullCostKnown: true,
+  lines: [movedLine({})],
+  ceiling: null,
+  ...over,
+});
+
+function movedLine(over: Partial<MovedLine>): MovedLine {
+  return {
+    id: 'dinner',
+    label: 'Dinner',
+    category: 'catering',
+    basis: 'per_head',
+    quantity: { confirmed: { from: 96, to: 96 }, potential: { from: 133, to: 153 }, reason: null },
+    known: true,
+    cost: { confirmed: moved('0.00'), potential: moved('1360.00') },
+    ...over,
+  };
+}
+
+const rate = (over: Partial<BudgetLine>) =>
+  ({ rate: '68.00', amount: null, ...over }) as BudgetLine;
+
+describe('the figure a cost answer lands on', () => {
+  it.each([
+    ['guests added move only If all come', whatIf('0.00', '1800.00'), '+£1,800', 'If all come'],
+    ['a day moves both', whatIf('2100.00', '2100.00'), '+£2,100', 'Settled and if all come'],
+    [
+      'a cost with no price says At least',
+      whatIf('0.00', '1360.00', { fullCostKnown: false }),
+      'At least +£1,360, full cost not known',
+      'If all come',
+    ],
+    [
+      'two figures moved apart are both given',
+      whatIf('900.00', '2260.00'),
+      '+£900 settled · +£2,260 if all come',
+      null,
+    ],
+    ['a change that moves no line', whatIf('0.00', '0.00', { lines: [] }), 'No change', null],
+  ])('%s', (_, answer, figure, lands) => {
+    const said = headlineWords(t, answer, 'en-GB');
+    expect(said.figure).toBe(figure);
+    expect(said.lands).toBe(lands);
+  });
+
+  it('says which way a fall goes', () => {
+    expect(headlineWords(t, whatIf('-450.00', '-450.00'), 'en-GB')).toEqual({
+      figure: '-£450',
+      lands: 'Settled and if all come',
+      up: false,
+    });
+  });
+});
+
+describe('how a cost question was asked', () => {
+  const costed = (changes: Partial<Record<string, number>>) =>
+    costCardOf({
+      costed: true,
+      ...whatIf('0.00', '1800.00'),
+      asked: { changes, now: { guests: 142, tables: 12, staff_hours: 40, days: 3, coming: 96 } },
+    });
+
+  it('gives guests added from the invited list, with coming unchanged', () => {
+    const card = costed({ guests: 20 });
+    expect(card.kind).toBe('costed');
+    if (card.kind !== 'costed') return;
+    expect(askedAsWords(t, card)).toBe('20 more guests invited, 142 to 162. Coming stays at 96.');
+  });
+
+  it('gives fewer days from the event’s count', () => {
+    const card = costed({ days: -1 });
+    if (card.kind !== 'costed') throw new Error('not costed');
+    expect(askedAsWords(t, card)).toBe('1 fewer day, 3 to 2.');
+  });
+});
+
+describe('a line a cost question moved', () => {
+  it('counts a per-head line at heads if all come, with its rate', () => {
+    expect(movedWords(t, movedLine({}), rate({}), 'GBP', 'en-GB')).toEqual({
+      counts: '133 → 153 if all come · £68 a head',
+      change: '+£1,360',
+    });
+  });
+
+  it('counts a per-table line on the settled figure when that moved', () => {
+    const line = movedLine({
+      basis: 'per_table',
+      quantity: { confirmed: { from: 8, to: 10 }, potential: { from: 12, to: 14 }, reason: null },
+      cost: { confirmed: moved('900.00'), potential: moved('900.00') },
+    });
+    expect(movedWords(t, line, rate({ rate: '450.00' }), 'GBP', 'en-GB')).toEqual({
+      counts: '8 → 10 tables · £450 a table',
+      change: '+£900',
+    });
+  });
+
+  it('gives both changes when the line moved its figures apart', () => {
+    const line = movedLine({
+      basis: 'per_day',
+      quantity: { confirmed: { from: 3, to: 4 }, potential: { from: 3, to: 4 }, reason: null },
+      cost: { confirmed: moved('900.00'), potential: moved('2260.00') },
+    });
+    expect(movedWords(t, line, null, 'GBP', 'en-GB')).toEqual({
+      counts: '3 → 4 days',
+      change: '+£900 settled · +£2,260 if all come',
+    });
+  });
+
+  it('reads no change in money for a line with no price', () => {
+    expect(movedWords(t, movedLine({ known: false, cost: null }), null, 'GBP', 'en-GB')).toEqual({
+      counts: '133 → 153 if all come',
+      change: null,
+    });
+  });
+});
+
+describe('the costs a stale draft names', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('shows only the time for a cost added today in the event’s zone', () => {
+    const now = new Date('2026-12-13T10:00:00Z');
+    expect(addedAtWords('2026-12-12T23:30:00Z', 'Africa/Lagos', 'en-GB', now)).toBe('00:30');
+    expect(addedAtWords('2026-12-12T23:30:00Z', 'Europe/London', 'en-GB', now)).toBe(
+      '12 Dec, 23:30',
+    );
+  });
+
+  it('names one cost, counts many, and names none when nothing was added', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-13T15:00:00Z'));
+    const venue = { lineId: 'l1', label: 'Venue hire', at: '2026-12-13T14:05:00Z' };
+    const flowers = { lineId: 'l2', label: 'Flowers', at: '2026-12-13T14:20:00Z' };
+
+    expect(staleWords(t, [venue], 'Europe/London', 'en-GB')).toBe(
+      'The budget changed after this was drafted. Venue hire was added at 14:05.',
+    );
+    expect(staleWords(t, [venue, flowers], 'Europe/London', 'en-GB')).toBe(
+      'The budget changed after this was drafted. 2 costs were added, the last at 14:20.',
+    );
+    expect(staleWords(t, [], 'Europe/London', 'en-GB')).toBe(
+      'The budget changed after this was drafted.',
+    );
   });
 });

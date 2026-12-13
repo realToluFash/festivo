@@ -11730,7 +11730,7 @@
     "nothingPerDay": "Nothing in this budget is counted per day.",
     "ifAllCome": "If all come",
     "both": "Settled and if all come",
-    "split": "{{settled}} settled, {{ifAll}} if all come",
+    "split": "{{settled}} settled · {{ifAll}} if all come",
     "atLeast": "At least {{amount}}, full cost not known",
     "asked": {
       "guests_more_one": "{{count, number}} more guest invited, {{from, number}} to {{to, number}}.",
@@ -11775,18 +11775,15 @@
     "couldNotCost": "I could not cost that change.",
     "overLimit": "A change can be 100,000 at most, either way.",
     "belowZero": {
-      "guests_one": "There is {{count, number}} guest invited.",
-      "guests_other": "There are {{count, number}} guests invited.",
-      "guests_many": "There are {{count, number}} guests invited.",
-      "tables_one": "There is {{count, number}} table.",
-      "tables_other": "There are {{count, number}} tables.",
-      "tables_many": "There are {{count, number}} tables.",
-      "staff_hours_one": "There is {{count, number}} staff hour.",
-      "staff_hours_other": "There are {{count, number}} staff hours.",
-      "staff_hours_many": "There are {{count, number}} staff hours.",
-      "days_one": "There is {{count, number}} day.",
-      "days_other": "There are {{count, number}} days.",
-      "days_many": "There are {{count, number}} days."
+      "tables_one": "The event has {{count, number}} table now, so that would take it below 0.",
+      "tables_other": "The event has {{count, number}} tables now, so that would take it below 0.",
+      "tables_many": "The event has {{count, number}} tables now, so that would take it below 0.",
+      "staff_hours_one": "The event has {{count, number}} staff hour now, so that would take it below 0.",
+      "staff_hours_other": "The event has {{count, number}} staff hours now, so that would take it below 0.",
+      "staff_hours_many": "The event has {{count, number}} staff hours now, so that would take it below 0.",
+      "days_one": "The event has {{count, number}} day now, so that would take it below 0.",
+      "days_other": "The event has {{count, number}} days now, so that would take it below 0.",
+      "days_many": "The event has {{count, number}} days now, so that would take it below 0."
     }
   }
 }

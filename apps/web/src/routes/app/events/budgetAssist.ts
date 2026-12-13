@@ -144,6 +144,15 @@ export function refusedStale(card: BudgetCard, added: readonly AddedSince[]): Bu
   };
 }
 
+/** Undo hands lines back to the draft: pending again, or refused with the rest once the draft is stale. */
+export function undone(card: BudgetCard, keys: readonly string[]): BudgetCard {
+  return withFates(card, keys, (one) => ({
+    ...one,
+    fate: card.stale == null ? 'pending' : 'refused',
+    lineId: null,
+  }));
+}
+
 export const everyDiscarded = (card: BudgetCard): boolean =>
   card.lines.length > 0 && card.lines.every((one) => one.fate === 'discarded');
 
@@ -279,6 +288,7 @@ export type CostCard =
     };
 
 const CHANGES: readonly WhatIfChange[] = ['guests', 'tables', 'staff_hours', 'days'];
+const BELOW_ZERO: readonly WhatIfChange[] = ['tables', 'staff_hours', 'days'];
 
 function counts(raw: unknown): Record<WhatIfChange, number> {
   const one = record(raw);
@@ -328,7 +338,7 @@ export function costRefusalWords(t: TFunction, card: CostCard): string | null {
   if (card.kind === 'unmatched') return t('budgetAssist.unmatched');
   if (card.reason === 'too_large')
     return `${t('budgetAssist.couldNotCost')} ${t('budgetAssist.overLimit')}`;
-  if (card.reason === 'below_zero' && CHANGES.some((one) => one === card.change))
+  if (card.reason === 'below_zero' && BELOW_ZERO.some((one) => one === card.change))
     return `${t('budgetAssist.couldNotCost')} ${t(`budgetAssist.belowZero.${card.change}`, { count: card.count })}`;
 
   return t('budgetAssist.couldNotCost');
