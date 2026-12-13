@@ -41,14 +41,14 @@ export interface DishVariant {
   lastPrice?: DishPrice | null;
 }
 
-/** As the variant form sends one; the money is `cost` on an event, in its currency, and `lastPrice` in the library, each only with budget.read. */
+/** As the variant form sends one; the money is `cost` on an event, sent with the event's currency (sc-100), and `lastPrice` in the library, each only with budget.read. */
 export interface VariantDetails {
   name: string;
   for: VariantFor;
   allergens: DishAllergen[];
   containsNone: boolean;
   diets: DishDiet[];
-  cost?: string | null;
+  cost?: DishPrice | null;
   lastPrice?: DishPrice | null;
 }
 

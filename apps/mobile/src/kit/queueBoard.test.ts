@@ -22,7 +22,9 @@ import {
   noticeShown,
   noticeWords,
   pickPlace,
-  queueIn,
+  placeLine,
+  readAgainOn,
+  serviceMessage,
   queueControls,
   rowSaid,
   saveBuilt,
@@ -47,12 +49,13 @@ function place(key: string, extra: Partial<QueuePlaceRead> = {}): QueuePlaceRead
     name: key,
     seats: [],
     seated: 8,
+    offered: (extra.toServe ?? 0) > 0,
     toServe: 0,
     owed: 0,
     owedSince: null,
     served: false,
     trays: [],
-    course: { due: 8, served: 0, onTray: 0, kitchen: 0 },
+    course: { due: 8, served: 0, choice: 0, onTray: 0, kitchen: 0 },
     flags: [],
     ...extra,
   };
@@ -88,7 +91,53 @@ describe("the Queue's controls", () => {
 
   it('says where the moved table went, in the viewer’s numbers, and reads a row as its place first', () => {
     expect(movedSaid(i18n.t, 'Table 4', 0, 6)).toBe('Table 4 moved to 1 of 6');
-    expect(rowSaid(i18n.t, section(FIVE), 1)).toBe('2 of 5. Table 16. 0 of 8 served · 4 to serve');
+    expect(rowSaid(i18n.t, section(FIVE), 1).replaceAll('\u00A0', ' ')).toBe(
+      '2 of 5. Table 16. 0 of 8 served · 4 to serve',
+    );
+  });
+});
+
+describe('a table’s line counts the guests waiting for a choice (sc-148469)', () => {
+  const line = (one: QueuePlaceRead) => placeLine(i18n.t, one).replaceAll('\u00A0', ' ');
+  const course = (more: Partial<QueuePlaceRead['course']>) => ({
+    due: 4,
+    served: 0,
+    choice: 0,
+    onTray: 0,
+    kitchen: 0,
+    ...more,
+  });
+
+  it('comes straight after served and before to serve, for one guest and for two', () => {
+    expect(line(place('Table 5', { toServe: 3, course: course({ choice: 1 }) }))).toBe(
+      '0 of 4 served · 1 waiting for a choice · 3 to serve',
+    );
+    expect(
+      line(
+        place('Row C', { toServe: 6, owed: 1, course: course({ due: 10, served: 2, choice: 2 }) }),
+      ),
+    ).toBe('2 of 10 served · 2 waiting for a choice · 6 to serve · 1 owed');
+  });
+
+  it('is never shown at 0, and a table with nobody waiting reads as before', () => {
+    expect(
+      line(
+        place('Table 4', {
+          toServe: 1,
+          course: course({ due: 8, served: 3, onTray: 2, kitchen: 2 }),
+        }),
+      ),
+    ).toBe('3 of 8 served · 1 to serve · 2 on a tray · 2 waiting on the kitchen');
+  });
+
+  it('keeps each count’s words together, so a narrow line wraps only between counts, after the dot', () => {
+    expect(
+      placeLine(i18n.t, place('Table 5', { toServe: 3, course: course({ choice: 1 }) })).split(' '),
+    ).toEqual([
+      '0\u00A0of\u00A04\u00A0served\u00A0·',
+      '1\u00A0waiting\u00A0for\u00A0a\u00A0choice\u00A0·',
+      '3\u00A0to\u00A0serve',
+    ]);
   });
 });
 
@@ -119,13 +168,30 @@ describe('a move', () => {
   it('takes another lead’s move from the message that carries it, with no read after', () => {
     const moved = [...FIVE].reverse();
 
-    expect(queueIn(JSON.stringify({ type: 'queue', queue: queue(moved, 4) }))).toEqual(
-      queue(moved, 4),
-    );
-    expect(queueIn(JSON.stringify({ course: 'c1', patch: [] }))).toBeNull();
-    expect(queueIn(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toBeNull();
-    expect(queueIn('{"type":"queue"')).toBeNull();
-    expect(queueIn(null)).toBeNull();
+    expect(serviceMessage(JSON.stringify({ type: 'queue', queue: queue(moved, 4) }))).toEqual({
+      kind: 'queue',
+      queue: queue(moved, 4),
+    });
+    expect(serviceMessage(JSON.stringify({ type: 'heartbeat', at: 'now' }))).toEqual({
+      kind: 'heartbeat',
+    });
+    expect(serviceMessage(JSON.stringify({ course: 'c1', patch: [] }))).toEqual({ kind: 'read' });
+    expect(serviceMessage(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toEqual({
+      kind: 'read',
+    });
+    expect(serviceMessage(JSON.stringify({ type: 'queue', queue: null }))).toEqual({
+      kind: 'read',
+    });
+    expect(serviceMessage('{"type":"queue"')).toEqual({ kind: 'read' });
+    expect(serviceMessage(null)).toEqual({ kind: 'read' });
+  });
+
+  it('asks no other read again for a queue change, which carries its queue', () => {
+    expect(readAgainOn(JSON.stringify({ type: 'queue', queue: queue(FIVE, 4) }))).toBe(false);
+    expect(readAgainOn(JSON.stringify({ type: 'heartbeat', at: 'now' }))).toBe(false);
+    expect(readAgainOn(JSON.stringify({ type: 'queue', queue: null }))).toBe(true);
+    expect(readAgainOn(JSON.stringify({ type: 'room', room: { queue: 1 } }))).toBe(true);
+    expect(readAgainOn(null)).toBe(true);
   });
 
   it('keeps a newer order when an older read lands after it', () => {

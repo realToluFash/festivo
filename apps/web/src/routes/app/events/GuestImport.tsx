@@ -167,7 +167,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const refusedRow = useRef<number | null>(null);
   const reopened = kept != null && step !== 'created';
   const readOnly = useReadOnlyRefusal('import', () => heading.current?.focus());
-  const runs = useImportRuns(event.id, step === 'file', setSaid);
+  const runs = useImportRuns(event.id, step === 'file');
   const fixWords = useFixWords();
 
   usePageTitle(pageTitle(t, [t('guestImport.title'), event.name]));

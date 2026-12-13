@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
-import { type QueueSeen, queueIn, withQueue } from './queueBoard.ts';
+import { type QueueSeen, serviceMessage, withQueue } from './queueBoard.ts';
 
 const REREAD_MS = 30_000;
 
@@ -48,10 +48,9 @@ export function useQueueBoard(eventId: string, manage: boolean) {
       onGap: soon,
       onDrop: () => undefined,
       onData: (data) => {
-        if ((data ?? '').includes('"heartbeat"')) return;
-        const queue = queueIn(data);
-        if (queue == null) soon();
-        else keep(queue);
+        const message = serviceMessage(data);
+        if (message.kind === 'queue') keep(message.queue);
+        else if (message.kind === 'read') soon();
       },
     });
 

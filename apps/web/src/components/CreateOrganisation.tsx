@@ -4,6 +4,7 @@ import { type RefObject, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { useTermsInForce } from '../termsInForce.ts';
 import { useDeskLayers } from '../layers.ts';
 import { CreateWalk } from './CreateWalk.tsx';
 import { type Currencies, freshWalk } from './createWalk.ts';
@@ -25,6 +26,7 @@ export function CreateOrganisation({
   const { layers, setHost } = useDeskLayers();
   const currencies = useCountryCurrencies();
   const managed = useManaged();
+  const terms = useTermsInForce();
   // A browser exposes no Region setting, so its languages decide, and nothing named means none.
   const [start] = useState(() =>
     freshWalk({
@@ -51,7 +53,14 @@ export function CreateOrganisation({
             start={start}
             email={email}
             currencies={currencies}
-            create={(walk) => createNewOrganisation((made) => api.createOrganisation(made), walk)}
+            terms={terms}
+            create={(walk) =>
+              createNewOrganisation(
+                (made) =>
+                  api.createOrganisation({ ...made, termsAccepted: walk.termsNamed ?? terms }),
+                walk,
+              )
+            }
             onClose={onCancel}
             onCreated={onCreated}
           />

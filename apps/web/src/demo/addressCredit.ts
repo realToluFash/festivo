@@ -2,10 +2,10 @@ export type CreditLanguage = 'en' | 'fr';
 
 /** What each credit state has typed into Address. */
 export const CREDIT_TYPED = {
-  venueOne: 'Signature',
-  venueShort: 'Ek',
+  venueOne: 'Theatre',
+  venueShort: 'Sa',
   venueNoMatch: 'Rue de Rivoli',
-  venueFrench: 'Eko',
+  venueFrench: 'Savoy',
 } as const;
 
 export type CreditState = keyof typeof CREDIT_TYPED;

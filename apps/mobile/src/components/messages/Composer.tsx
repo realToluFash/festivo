@@ -3,6 +3,7 @@ import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM } from '@soirely/do
 import { type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  type LayoutChangeEvent,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -138,6 +139,7 @@ export function ToHead({
   channels,
   onChannels,
   reach,
+  onLineFoot,
   locked = null,
 }: {
   /** The chip's words: what To reaches, with its count once counted. */
@@ -152,11 +154,17 @@ export function ToHead({
   channels: readonly GuestMessageChannel[];
   onChannels: (next: GuestMessageChannel[]) => void;
   reach: GuestMessageCheck | null;
+  /** Where the line refusing To ends, from the row's top. */
+  onLineFoot?: (foot: number) => void;
   /** A follow-up's chip, which does not open: it goes to whom the first message went. */
   locked?: string | null;
 }) {
   const { t } = useTranslation();
   const phone = useLayout().kind === 'phone';
+  const lineFoot = (event: LayoutChangeEvent) => {
+    const { y, height } = event.nativeEvent.layout;
+    onLineFoot?.(y + height);
+  };
 
   if (locked != null)
     return (
@@ -188,7 +196,7 @@ export function ToHead({
           }}
         />
         {nobody && (
-          <View style={styles.nobody} testID="messages.nobody">
+          <View style={styles.nobody} testID="messages.nobody" onLayout={lineFoot}>
             <Glyph name="info" size={15} ink={INK2} weight={2.2} />
             <Text size={14} weight="semibold" style={[styles.secondary, styles.shrink]}>
               {t('eventMessages.nobodyMatches')}
@@ -196,7 +204,11 @@ export function ToHead({
           </View>
         )}
       </View>
-      {refused != null && <ReadOutAlertLine text={refused} testID="messages.toRefused" />}
+      {refused != null && (
+        <View onLayout={lineFoot}>
+          <ReadOutAlertLine text={refused} testID="messages.toRefused" />
+        </View>
+      )}
       <LetThemKnowBy channels={channels} onChange={onChannels} />
       {reach != null && !nobody && <ReachLines check={reach} channels={channels} />}
     </View>

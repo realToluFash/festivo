@@ -51,6 +51,7 @@ import {
   sameNamedDish,
   savesAsDraft,
   sentItems,
+  typedAmount,
   variantDetailsOf,
   type VariantForm,
   variantFormOf,
@@ -64,6 +65,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { DietarySection, DietaryTop } from './DietaryNeeds.tsx';
+import { useMenuNeeds } from './dietaryNeeds.ts';
 import { KitchenSheetLink, MenuPicksProvider, PicksSummary, useEventPicks } from './menuPicks.tsx';
 import {
   keepLoaded,
@@ -98,6 +101,7 @@ import { type ChangeAsks, MenuChangeDialog } from './MenuChangeDialog.tsx';
 import { choiceName } from './choiceWords.ts';
 import { firstItemProblem, ownRowsOf, rowsOf, useOrList, withoutRow } from './menuItems.ts';
 import { useShowMenuReady } from './EventNav.tsx';
+import { costSavedWords, offersLibrary } from './dishCost.ts';
 import {
   AddDishPanel,
   type ChoiceHandlers,
@@ -167,6 +171,8 @@ type Open =
       failed: string | null;
       asking: string | null;
       added: string;
+      /** sc-100: the copy just added unpriced, its library priced in another currency. */
+      costDish: string | null;
       busy: boolean;
     }
   | {
@@ -175,6 +181,10 @@ type Open =
       dishId: string;
       form: DishForm;
       items: ItemRow[];
+      /** sc-100: Also make this the library’s last price. */
+      toLibrary: boolean;
+      /** sc-100: the event's currency now, once the Cost was refused for the one the form was opened in. */
+      stale: string | null;
       pressed: boolean;
       failed: string | null;
       busy: boolean;
@@ -186,6 +196,7 @@ type Open =
       dishId: string;
       variantId: string | null;
       forms: VariantForm[];
+      stale: string | null;
       pressed: boolean;
       failed: string | null;
       busy: boolean;
@@ -399,6 +410,8 @@ function Courses({
   const manage = canOn(event, 'menu.manage');
   const outside = outsideOn(session, event.id) != null;
   const courses = menu.courses;
+  const dietary = useMenuNeeds(event.id, menu);
+  const needs = dietary.needs;
   const [open, setOpen] = useState<Open | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [refused, setRefused] = useState<Refusal | null>(null);
@@ -534,6 +547,19 @@ function Courses({
     return error instanceof ApiError && error.status === 403
       ? t('eventMenu.forbidden')
       : t('eventMenu.failedSave', { button });
+  }
+
+  /** sc-100: a Cost refused because the event's currency changed after the form opened; the event's currency now, or null. */
+  function staleCurrency(
+    error: unknown,
+    onCost: (path: string) => boolean,
+    sent: string,
+  ): string | null {
+    if (!(error instanceof ApiError) || error.status !== 422) return null;
+    const now = error.problem.currency;
+    const onField = (error.problem.violations ?? []).some((one) => onCost(one.propertyPath));
+
+    return onField && typeof now === 'string' && now !== sent ? now : null;
   }
 
   /** A course or dish another page removed: the menu as it now stands, and the panel closed. */
@@ -779,6 +805,7 @@ function Courses({
       failed: null,
       asking: null,
       added: '',
+      costDish: null,
       busy: false,
     });
     focusAfter.current = 'mc-panel-title';
@@ -797,10 +824,13 @@ function Courses({
         allergens: dish.allergens ?? [],
         none: dish.allergens != null && dish.allergens.length === 0,
         diets: dish.diets,
-        amount: '',
-        currency,
+        amount:
+          dish.cost == null ? '' : typedAmount(dish.cost.amount, language, dish.cost.currency),
+        currency: dish.cost?.currency ?? event.currency,
       },
       items: rowsOf(dish.items),
+      toLibrary: false,
+      stale: null,
       pressed: false,
       failed: null,
       busy: false,
@@ -963,12 +993,22 @@ function Courses({
       onMenu(changed.menu);
       const now = changed.menu.courses.find((one) => one.id === course.id);
       const words = `${t('eventMenu.addedTo', { dish: dish.name, course: course.name })} ${t('dishItems.noItems')}`;
+      const copy = now?.dishes.find((one) => one.libraryDishId === dish.id) ?? null;
+      const pricedIn = prices ? (copy?.pricedIn ?? null) : null;
+      const other = pricedIn == null ? '' : ` ${t('dishVariants.pricedIn', { code: pricedIn })}`;
       const also =
         was === 'same' && now?.answer === 'choose'
           ? ` ${t('eventMenu.nowChoose', { course: course.name, count: now.dishes.length })}`
           : '';
       setOpen((then) =>
-        then?.kind === 'addDish' ? { ...then, busy: false, added: `${words}${also}` } : then,
+        then?.kind === 'addDish'
+          ? {
+              ...then,
+              busy: false,
+              added: `${words}${other}${also}`,
+              costDish: pricedIn == null ? null : (copy?.id ?? null),
+            }
+          : then,
       );
     } catch (error) {
       if (gone(error)) return;
@@ -1094,8 +1134,8 @@ function Courses({
   }
 
   function editProblems(form: DishForm, dishId: string) {
-    const found = dishProblems(form, language, false);
     const ways = openCourse?.dishes.find((one) => one.id === dishId)?.variants.length ?? 0;
+    const found = dishProblems(form, language, prices && ways === 0);
 
     return ways > 0 ? { ...found, contains: null, clashes: [] } : found;
   }
@@ -1113,17 +1153,45 @@ function Courses({
       focusAfter.current = problem;
       return;
     }
-    const { lastPrice: _price, ...details } = dishDetailsOf(open.form, language, false, false);
-    const sent = { ...details, items: sentItems(open.items) };
+    const priced = prices && editing != null && editing.variants.length === 0;
+    const { lastPrice: cost, ...details } = dishDetailsOf(open.form, language, priced, false);
+    const toLibrary =
+      priced && editing != null && open.toLibrary && offersLibrary(cost ?? null, editing);
+    const sent = {
+      ...details,
+      items: sentItems(open.items),
+      ...(priced ? { cost: cost ?? null, ...(toLibrary ? { toLibrary } : {}) } : {}),
+    };
     setOpen({ ...open, pressed: true, busy: true, failed: null });
 
     try {
       const changed: MenuChange = await api.changeMenuDish(event.id, open.dishId, sent);
       onMenu(changed.menu);
       setOpen(null);
-      tellDone(t('eventMenu.saved', { name: details.name }));
+      const costWords =
+        priced && editing != null
+          ? costSavedWords(
+              t,
+              details.name,
+              editing.cost ?? null,
+              cost ?? null,
+              { toLibrary, library: editing.library ?? null },
+              language,
+            )
+          : null;
+      tellDone(costWords ?? t('eventMenu.saved', { name: details.name }));
     } catch (error) {
       if (gone(error)) return;
+      const now = staleCurrency(error, (path) => path === 'cost', open.form.currency);
+      if (now != null) {
+        setOpen((then) =>
+          then?.kind === 'editDish'
+            ? { ...then, busy: false, form: { ...then.form, currency: now }, stale: now }
+            : then,
+        );
+        focusAfter.current = 'lib-amount';
+        return;
+      }
       const dishId = open.dishId;
       const had = editing?.allergens ?? [];
       const added = (sent.allergens ?? []).filter((code) => !had.includes(code));
@@ -1253,6 +1321,7 @@ function Courses({
           : mode === 'addFirst'
             ? [blank, blank]
             : [blank],
+      stale: null,
       pressed: false,
       failed: null,
       busy: false,
@@ -1332,6 +1401,26 @@ function Courses({
       else if (first != null) tellDone(t('dishVariants.saved', { variant: first.name }));
     } catch (error) {
       if (gone(error)) return;
+      const now = staleCurrency(
+        error,
+        (path) => /^variants\.\d+\.cost$/u.test(path),
+        open.forms[0]?.currency ?? event.currency,
+      );
+      if (now != null) {
+        const at = open.forms.findIndex((form) => form.amount.trim() !== '');
+        setOpen((then) =>
+          then?.kind === 'variant'
+            ? {
+                ...then,
+                busy: false,
+                forms: then.forms.map((form) => ({ ...form, currency: now })),
+                stale: now,
+              }
+            : then,
+        );
+        focusAfter.current = `${variantPrefix(Math.max(at, 0))}amount`;
+        return;
+      }
       const [edited] = details;
       const variantId = open.variantId;
       if (
@@ -1859,6 +1948,7 @@ function Courses({
             : t('eventMenu.lockOnEvent', { role: t(`eventPeople.role.${event.roleOnEvent}`) })}
         </p>
       )}
+      <DietaryTop needs={needs} />
       <Said said={said} />
       <div className="mc-picks-said" role="status">
         {closeMoved != null && (
@@ -1871,6 +1961,7 @@ function Courses({
           </p>
         )}
       </div>
+      <DietarySection {...dietary} />
       <div className={open == null ? 'mn-split mc-split' : 'mn-split mc-split is-open'}>
         <div className="mn-list mc-list">
           {courses.length === 0 ? (
@@ -1901,6 +1992,7 @@ function Courses({
                   all={courses.length}
                   manage={manage}
                   timeZone={event.timeZone}
+                  needs={needs}
                   lit={open?.courseId === course.id}
                   litDish={open?.kind === 'editDish' ? open.dishId : null}
                   asking={
@@ -2100,8 +2192,21 @@ function Courses({
                   }
                   onFind={(query) => setOpen({ ...open, query })}
                   onAdd={(dish) => void addFromLibrary(openCourse, dish)}
+                  costDish={open.costDish}
+                  onSetCost={() => {
+                    const dish = openCourse.dishes.find((one) => one.id === open.costDish);
+                    if (dish == null) return;
+                    openEditDish(openCourse, dish);
+                    focusAfter.current = 'lib-amount';
+                  }}
                   onStartNew={(name) => {
-                    setOpen({ ...open, tab: 'new', form: { ...open.form, name }, added: '' });
+                    setOpen({
+                      ...open,
+                      tab: 'new',
+                      form: { ...open.form, name },
+                      added: '',
+                      costDish: null,
+                    });
                     focusAfter.current = 'lib-name';
                   }}
                   onPatch={(next) =>
@@ -2187,6 +2292,15 @@ function Courses({
                       : null
                   }
                   firedLock={firedLock}
+                  cost={
+                    prices
+                      ? {
+                          toLibrary: open.toLibrary,
+                          stale: open.stale,
+                          onToLibrary: (toLibrary) => setOpen({ ...open, toLibrary }),
+                        }
+                      : null
+                  }
                   onItems={(items) => setOpen({ ...open, items })}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
                 />
@@ -2395,6 +2509,7 @@ function VariantPanel({
       language={language}
       eventCurrency={currency}
       pricedIn={variant?.pricedIn ?? null}
+      stale={open.stale}
       nameLock={isItem(dish, null) ? firedLock : null}
       after={
         dish.libraryDishId != null && <p className="lib-own-copy">{t('eventMenu.copyOnly')}</p>

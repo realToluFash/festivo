@@ -1,4 +1,4 @@
-import { initials, listFormat } from '@soirely/domain';
+import { copyLocale, initials, listFormat } from '@soirely/domain';
 
 import { type ColleagueChoice, type PlanSubscriber } from './seatingPresence.ts';
 
@@ -38,6 +38,8 @@ export interface PresenceState {
   heard: Record<string, number>;
   /** People the hub still lists but who have not been heard for {@link QUIET_MS}. */
   quiet: string[];
+  /** People shown when the connection was lost whom the first listing after it left out, until when their return is no arrival; a later listing that shows them again ends it (sc-157931). */
+  returning: Record<string, number>;
 }
 
 export const NOBODY_ELSE: PresenceState = {
@@ -49,6 +51,7 @@ export const NOBODY_ELSE: PresenceState = {
   spoken: '',
   heard: {},
   quiet: [],
+  returning: {},
 };
 
 function arrive(state: PresenceState, userId: string): string[] {
@@ -63,19 +66,54 @@ function present(tabs: Record<string, PlanSubscriber>, quiet: string[], userId: 
   return hereNow(tabs, userId) != null && !quiet.includes(userId);
 }
 
-/** Everyone the hub lists, each given {@link QUIET_MS} to be heard from again unless they had already gone quiet. */
-export function listed(state: PresenceState, list: PlanSubscriber[], now: number): PresenceState {
-  const tabs = Object.fromEntries(list.map((tab) => [tab.subscriber, tab]));
-  const arrived = list.reduce(
+/** Everyone the hub lists. The hub answered before anything heard `meanwhile`, so those arrivals and departures stand over its answer (sc-157931). */
+export function listed(
+  state: PresenceState,
+  list: PlanSubscriber[],
+  now: number,
+  meanwhile: readonly PlanSubscriber[] = [],
+): PresenceState {
+  const tabs: Record<string, PlanSubscriber> = Object.fromEntries(
+    list.map((tab) => [tab.subscriber, tab]),
+  );
+  for (const held of state.leaving) if (state.tabs[held] != null) tabs[held] = state.tabs[held];
+  for (const tab of meanwhile) {
+    if (tab.active) tabs[tab.subscriber] = tab;
+    else if (!state.leaving.includes(tab.subscriber)) delete tabs[tab.subscriber];
+  }
+  const leaving = state.leaving.filter((held) => tabs[held] != null);
+  const all = Object.values(tabs);
+  const arrived = all.reduce(
     (order, tab) => arrive({ ...state, arrived: order }, tab.userId),
     state.arrived,
   );
-  const chosen = state.chosen.filter((choice) => hereNow(tabs, choice.userId) != null);
   const quiet = state.quiet.filter((userId) => hereNow(tabs, userId) != null);
   const heard = { ...state.heard };
   for (const tab of list) if (!quiet.includes(tab.userId)) heard[tab.userId] = now;
+  const returning: Record<string, number> = {};
+  if (state.connection === 'lost') {
+    for (const userId of Object.values(state.tabs).map((tab) => tab.userId))
+      if (present(state.tabs, state.quiet, userId) && hereNow(tabs, userId) == null)
+        returning[userId] = now + QUIET_MS;
+  } else
+    for (const [userId, until] of Object.entries(state.returning))
+      if (hereNow(tabs, userId) == null) returning[userId] = until;
 
-  return { ...state, tabs, arrived, chosen, quiet, heard, leaving: [], connection: 'open' };
+  return {
+    ...state,
+    tabs,
+    arrived,
+    quiet,
+    heard,
+    leaving,
+    returning,
+    connection: 'open',
+  };
+}
+
+/** Whether someone saying they are here is missing from the page, so the hub should be asked again who is. */
+export function unlisted(state: PresenceState, userId: string, me: string): boolean {
+  return userId !== me && state.connection === 'open' && hereNow(state.tabs, userId) == null;
 }
 
 /** One tab arriving or leaving; `say` words the arrival or departure of a person, not of their second tab, nor of a tab they renewed. */
@@ -98,15 +136,21 @@ export function changed(
   }
 
   const tabs = { ...state.tabs };
-  let { leaving, quiet, heard } = state;
+  let { leaving, quiet, heard, chosen } = state;
   if (tab.active) {
+    if (hereNow(tabs, tab.userId) == null)
+      chosen = chosen.filter((one) => one.userId !== tab.userId);
     for (const held of leaving) if (tabs[held]?.userId === tab.userId) delete tabs[held];
     leaving = leaving.filter((held) => tabs[held] != null);
     quiet = quiet.filter((userId) => userId !== tab.userId);
     heard = { ...heard, [tab.userId]: now };
   }
+  const returned = tab.active && (state.returning[tab.userId] ?? Number.NEGATIVE_INFINITY) >= now;
+  const next = without({ ...state, tabs, leaving, quiet, heard, chosen }, tab, me, say, state);
+  if (!returned) return next;
+  const { [tab.userId]: _, ...returning } = state.returning;
 
-  return without({ ...state, tabs, leaving, quiet, heard }, tab, me, say, state);
+  return { ...next, returning, spoken: state.spoken };
 }
 
 /** Someone saying they still have the plan open: one who had gone quiet is back. */
@@ -196,23 +240,25 @@ function without(
   return { ...next, tabs, quiet, chosen, spoken, arrived: arrive(next, tab.userId) };
 }
 
+function compareIds(one: string, other: string): number {
+  return one < other ? -1 : one > other ? 1 : 0;
+}
+
 function madeAt(choice: ColleagueChoice): number {
   const at = choice.since == null ? Number.NaN : Date.parse(choice.since);
 
   return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
 }
 
-/** An editor's choice, kept in the order the choices were first made, so one told again to a newcomer stays where it was; a viewer's is never shared, and is dropped should one arrive. */
+/** An editor's choice, in place of any earlier one of theirs; a viewer's is never shared, and is dropped should one arrive. */
 export function chose(state: PresenceState, choice: ColleagueChoice): PresenceState {
   const by = hereNow(state.tabs, choice.userId);
   if (by != null && !by.editor) return state;
 
-  const others = state.chosen.filter((one) => one.userId !== choice.userId);
-  const at = madeAt(choice);
-  const after = others.findIndex((one) => madeAt(one) > at);
-  const place = after === -1 ? others.length : after;
-
-  return { ...state, chosen: [...others.slice(0, place), choice, ...others.slice(place)] };
+  return {
+    ...state,
+    chosen: [...state.chosen.filter((one) => one.userId !== choice.userId), choice],
+  };
 }
 
 export function colleaguesOf(state: PresenceState, me: string): Colleague[] {
@@ -234,21 +280,35 @@ export function colleaguesOf(state: PresenceState, me: string): Colleague[] {
   });
 }
 
-/** None while your own connection is lost: a ring you cannot hear cleared is as stale as its chip (#62213). */
-export function ringsOf(state: PresenceState, me: string): Record<string, ColleagueRing[]> {
+/** Each item's colleagues in the order they chose it; a tie, or several choices that never said when, by name in the viewer's language, then by account, so every watcher sees one order that a re-tell never changes (sc-154013). None while your own connection is lost: a ring you cannot hear cleared is as stale as its chip (#62213). */
+export function ringsOf(
+  state: PresenceState,
+  me: string,
+  locale: string,
+): Record<string, ColleagueRing[]> {
   if (state.connection === 'lost') return {};
   const editors = new Map(
     colleaguesOf(state, me)
       .filter((colleague) => colleague.editor)
       .map((colleague) => [colleague.userId, colleague]),
   );
+  const byName = new Intl.Collator(copyLocale(locale));
   const rings: Record<string, ColleagueRing[]> = {};
+  const ringed = state.chosen.flatMap((choice) => {
+    const colleague = editors.get(choice.userId);
+    if (colleague == null || choice.chosen == null) return [];
 
-  for (const { userId, chosen } of state.chosen) {
-    const colleague = editors.get(userId);
-    if (colleague == null || chosen == null) continue;
+    return [{ colleague, chosen: choice.chosen, at: madeAt(choice) }];
+  });
+  ringed.sort(
+    (one, other) =>
+      (one.at === other.at ? 0 : one.at < other.at ? -1 : 1) ||
+      byName.compare(one.colleague.name, other.colleague.name) ||
+      compareIds(one.colleague.userId, other.colleague.userId),
+  );
+
+  for (const { colleague, chosen } of ringed)
     (rings[chosen.id] ??= []).push({ ...colleague, chair: chosen.chair });
-  }
 
   return rings;
 }

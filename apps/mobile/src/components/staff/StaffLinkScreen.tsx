@@ -40,6 +40,13 @@ import { Skeleton } from '../Skeleton.tsx';
 import { PageToast } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { useShownTitle } from '../useShownTitle.ts';
+import {
+  MessagesStopNotice,
+  StopRefusalLine,
+  refusedByStop,
+  useMessagesStop,
+  useStopRefusal,
+} from '../MessagesStop.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
 import { type Held, copyDelivered } from './copyLink.ts';
@@ -69,6 +76,7 @@ export function StaffLinkScreen({
   const [seen, setSeen] = useState<StaffLinkSeen>({ kind: 'loading' });
   const [manages, setManages] = useState<boolean | null>(null);
   const [eventFailed, setEventFailed] = useState(false);
+  const [zone, setZone] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState<Busy>(null);
   const [failed, setFailed] = useState(false);
@@ -78,6 +86,9 @@ export function StaffLinkScreen({
   const [toast, setToast] = useState('');
   const [textCheck, setTextCheck] = useState<TextCheck | null>(null);
   const [textFailed, setTextFailed] = useState(false);
+  const stop = useMessagesStop();
+  const stopRefusal = useStopRefusal('copyWorks');
+  const [stopPress, setStopPress] = useState(0);
   const { organisation } = useSignedIn();
   const textOpener = useRef<ViewInstance | null>(null);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
@@ -144,7 +155,9 @@ export function StaffLinkScreen({
     let current = true;
     api.event(eventId).then(
       (event) => {
-        if (current) setManages(event.permissions.includes('staff.manage'));
+        if (!current) return;
+        setManages(event.permissions.includes('staff.manage'));
+        setZone(event.timeZone);
       },
       () => {
         if (current) setEventFailed(true);
@@ -271,6 +284,10 @@ export function StaffLinkScreen({
   }
 
   async function askText(entry: StaffEntry): Promise<void> {
+    if (stop != null) {
+      setStopPress((n) => n + 1);
+      return;
+    }
     if (!start('check')) return;
     try {
       const check = await api.checkStaffLinkText(eventId, entry.id);
@@ -290,14 +307,19 @@ export function StaffLinkScreen({
     setBusy('text');
     setTextFailed(false);
     try {
-      const answer = await api.textStaffLink(eventId, entry.id);
+      const answer = await api.textStaffLink(eventId, entry.id, textCheck?.rates);
       took(answer.staff);
       setTextCheck(null);
-      const words = resultLine(t, answer.result, entry.fullName);
-      setToast(words);
-      announce(words);
+      const words = resultLine(t, answer.result, answer.staff, locale);
+      if (words != null) {
+        setToast(words);
+        announce(words);
+      }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) removed(entry);
+      if (refusedByStop(error)) {
+        setTextCheck(null);
+        setStopPress((n) => n + 1);
+      } else if (error instanceof ApiError && error.status === 404) removed(entry);
       else if (!gone.current) {
         setTextFailed(true);
         announce(t('staffLink.notIssued'));
@@ -504,6 +526,9 @@ export function StaffLinkScreen({
         </View>
       )}
       {offersText(entry, may, asking) && (
+        <MessagesStopNotice timeZone={zone} testID="staffLink.stop.notice" />
+      )}
+      {offersText(entry, may, asking) && (
         <PrimaryButton
           ref={textOpener}
           label={t('staffText.text')}
@@ -512,6 +537,7 @@ export function StaffLinkScreen({
           testID="staffLink.text"
         />
       )}
+      <StopRefusalLine refusal={stopRefusal} press={stopPress} testID="staffLink.stop.refused" />
       {showsStopped(entry, may) && (
         <View style={styles.note} testID="staffLink.stopped">
           <Glyph name="x" size={18} ink={tokens.colorInkSecondary} />

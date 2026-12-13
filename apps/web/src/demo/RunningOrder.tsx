@@ -23,6 +23,7 @@ import {
   cardDay,
   dayLine,
   discardName,
+  discardLine,
   discardRest,
   discardedWords,
   inTimeOrder,
@@ -37,7 +38,7 @@ import {
 } from './runningOrder.ts';
 import { type Item, type Reader, MOST_ITEMS, RW, atLimit } from './schedule.ts';
 import './assistantPanel.css';
-import './runningOrder.css';
+import '../routes/app/events/runningOrder.css';
 
 const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
@@ -192,7 +193,6 @@ function RunCard({
   const day = cardDay(proposal);
   const lines = inTimeOrder(proposal.lines);
   const cleared = discardedWords(proposal);
-  const empty = cleared == null && proposal.lines.length === 0 && proposal.leftOut.length === 0;
   const none = cleared == null && proposal.lines.length === 0 && proposal.leftOut.length > 0;
 
   return (
@@ -218,7 +218,6 @@ function RunCard({
           ))}
         </ul>
       )}
-      {empty && <p className="ra-day">{RO.allDiscarded}</p>}
       {cleared != null && <p className="ra-day">{cleared}</p>}
       {proposal.leftOut.length > 0 && (
         <section className="ra-out" aria-label={RO.leftOut} lang={fr ? 'fr' : undefined}>
@@ -397,8 +396,7 @@ export function RunAside({
 
   const discard = (line: Line) => {
     if (proposal == null) return;
-    const lines = proposal.lines.filter((one) => one.key !== line.key);
-    setProposal({ ...proposal, lines });
+    setProposal(discardLine(proposal, line.key));
     setSpoken(RO.discarded(line.title));
     focusAfter(line.key, proposal.lines);
   };

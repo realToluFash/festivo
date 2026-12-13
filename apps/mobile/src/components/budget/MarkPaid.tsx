@@ -347,7 +347,8 @@ function OpenForm({
             />
           ) : (
             <PrimaryButton
-              label={sending ? t('eventBudget.mark.marking') : t('eventBudget.markPaid')}
+              label={t('eventBudget.markPaid')}
+              busyLabel={t('eventBudget.mark.marking')}
               busy={sending}
               onPress={hook.submit}
               testID="budget.mark.send"

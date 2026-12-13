@@ -32,8 +32,6 @@ appId: host.exp.Exponent
 - inputText: 'Nigeria'
 - tapOn:
     id: 'createWalk.country.NG'
-- hideKeyboard:
-    optional: true
 - tapOn:
     id: 'createWalk.primary'
 - extendedWaitUntil:

@@ -1,5 +1,5 @@
 import { Redirect, router, useLocalSearchParams, type Href } from 'expo-router';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { DestructiveButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
@@ -33,6 +33,8 @@ import {
   rowOf,
 } from './AutomaticModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
+import { CreditsRowMark } from './CreditsBanners.tsx';
+import { CreditsMarks } from './CreditsWarning.ts';
 
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
 
@@ -129,6 +131,10 @@ export function AutomaticCard({
           <Text size={14} style={styles.secondary}>
             Before you come and its SMS and WhatsApp setting are AC, not yet built: the API’s
             automatic messages have Reminders to answer only (sc-4329, sc-5937).
+          </Text>
+          <Text size={14} style={styles.secondary}>
+            Reminders to answer’s figure is AC, not yet built (sc-5937): what its sends still to go
+            would take by SMS and WhatsApp, as things stand.
           </Text>
           {!manage && (
             <Text size={14} style={styles.secondary}>
@@ -262,6 +268,7 @@ function Row({
   manage: boolean;
 }) {
   const row = rowOf(s, k);
+  const short = useContext(CreditsMarks)[k];
 
   return (
     <View style={styles.row} testID={`auto.row.${k}`}>
@@ -274,7 +281,14 @@ function Row({
             on={row.shownOn}
             words={{ on: AW.on, off: AW.off }}
             label={row.name}
-            hint={manage ? row.when : `${NO_SWITCH} ${row.when}`}
+            hint={[
+              manage ? null : NO_SWITCH,
+              row.when,
+              row.credits,
+              k === 'reminders' ? short : null,
+            ]
+              .filter(Boolean)
+              .join(' ')}
             disabled={!row.live || !manage}
             onChange={() => {
               const next = press(s, k);
@@ -295,9 +309,19 @@ function Row({
       <Text size={14} style={styles.secondary}>
         {row.time}
       </Text>
+      {row.credits != null && (
+        <View style={styles.coinLine} testID={`auto.credits.${k}`}>
+          <Glyph paths={COIN} ink={tokens.colorInkSecondary} side={16} />
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {row.credits}
+          </Text>
+        </View>
+      )}
+      {k === 'reminders' && short != null && <CreditsRowMark words={short} k={k} />}
       {row.paid != null && (
         <PaidInset s={s} apply={apply} manage={manage} switchRef={switches.paid} />
       )}
+      {row.paid != null && short != null && <CreditsRowMark words={short} k={k} />}
       {row.gone != null && (
         <View style={styles.inset} testID={`auto.gone.${k}`}>
           <Mark name="tick" size={16} ink={tokens.colorInk} weight={2.6} />
@@ -346,6 +370,7 @@ function PaidInset({
   switchRef: RefObject<ViewInstance | null>;
 }) {
   const paid = rowOf(s, 'before').paid;
+  const short = useContext(CreditsMarks).before;
   if (paid == null) return null;
 
   return (
@@ -359,7 +384,7 @@ function PaidInset({
             on={paid.on}
             words={{ on: AW.on, off: AW.off }}
             label={paid.name}
-            hint={[manage ? null : NO_SWITCH, paid.credits].filter(Boolean).join(' ')}
+            hint={[manage ? null : NO_SWITCH, paid.credits, short].filter(Boolean).join(' ')}
             disabled={!paid.live || !manage}
             onChange={() => apply(pressPaid(s), 'paid')}
             testID="auto.switch.paid"

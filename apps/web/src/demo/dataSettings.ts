@@ -1,4 +1,4 @@
-import { writtenTime } from './clock.ts';
+import { writtenTime, zoneName } from './clock.ts';
 import type { Load } from './members.ts';
 import { SAMPLE } from './rules.ts';
 import { VIEWERS, type Viewer } from './settings.ts';
@@ -37,6 +37,12 @@ export const PAST_EVENTS: readonly PastEvent[] = [
   { id: 'lumen', name: 'Lumen Studio launch', endedAt: '2026-06-20T22:00:00+01:00' },
   { id: 'harvest', name: 'Harvest supper', endedAt: '2026-09-05T21:30:00+01:00' },
   { id: 'bisi', name: 'Bisi’s birthday', endedAt: '2026-10-10T23:30:00+01:00' },
+];
+
+/** Events old enough for a 365-day run: they end within the week before the run's instant, a year back. */
+export const YEAR_OLD_EVENTS: readonly PastEvent[] = [
+  { id: 'kemi', name: 'Kemi & Dayo’s wedding', endedAt: '2025-10-18T22:00:00+01:00' },
+  { id: 'harbour', name: 'Harbour Gallery opening', endedAt: '2025-10-22T21:30:00+01:00' },
 ];
 
 const HELD_EVENT: PastEvent = {
@@ -81,17 +87,7 @@ export function eventsInRun(
 }
 
 /** The reader's own zone by sc-868's rule, named as CLDR names it (sc-138899), or labelled UTC for an account with none. */
-export type ReaderZone = 'Africa/Lagos' | 'Europe/London' | null;
-
-export function zoneWord(at: string, zone: ReaderZone): string {
-  if (zone == null) return 'UTC';
-
-  return (
-    new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'short' })
-      .formatToParts(new Date(at))
-      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC'
-  );
-}
+export type ReaderZone = 'Europe/London' | 'Europe/Paris' | null;
 
 function dayWords(at: string, zone: ReaderZone, locale: string, year = false): string {
   return new Intl.DateTimeFormat(locale, {
@@ -104,7 +100,7 @@ function dayWords(at: string, zone: ReaderZone, locale: string, year = false): s
 }
 
 export function instantWords(at: string, zone: ReaderZone, locale: string): string {
-  return `${dayWords(at, zone, locale)} at ${writtenTime(at, locale, zone ?? 'UTC')} ${zoneWord(at, zone)}`;
+  return `${dayWords(at, zone, locale)} at ${writtenTime(at, locale, zone ?? 'UTC')} ${zoneName(at, zone)}`;
 }
 
 export function endedWords(event: PastEvent, zone: ReaderZone, locale: string): string {
@@ -150,6 +146,8 @@ export const DATA_WORDS = {
   reasonBlank: 'Enter a reason. Nothing is held back without one.',
   reasonLong: `Shorten the reason to ${REASON_MOST} characters or fewer.`,
   keptFoot: 'Switched off and kept as it was. It comes back on with Enterprise.',
+  fixedFoot: 'On Enterprise, an owner chooses how long and can hold an event back.',
+  exportFirst: 'To keep a guest list first, use Export on the event’s Guests page.',
   heldKept: 'Kept as they were, and can be released again on Enterprise.',
   discard: 'Discard your reason?',
   keepEditing: 'Keep editing',
@@ -272,6 +270,22 @@ export function released(page: DataPage, hold: Hold, zone: ReaderZone, locale: s
   };
 }
 
+/** Never on Enterprise (sc-150569): 365 days, read only. Having left Enterprise, with anything or with it Off, is what keeps an organisation out: `leftEnterpriseAt`, not the period. */
+export function isFixed(page: Pick<DataPage, 'plan' | 'leftEnterpriseAt'>): boolean {
+  return page.plan === 'free' && page.leftEnterpriseAt == null;
+}
+
+/** Left Enterprise with a period or a held event: sc-30194's downgraded state, the API's `plan` `left`. One that left with it Off and nothing held reads Off and "Available on Enterprise". */
+export function keptOnLeaving(
+  page: Pick<DataPage, 'plan' | 'leftEnterpriseAt' | 'period' | 'held'>,
+): boolean {
+  return (
+    page.plan !== 'enterprise' &&
+    page.leftEnterpriseAt != null &&
+    (page.period !== 'Off' || page.held.length > 0)
+  );
+}
+
 export interface CardWords {
   says: string;
   line: string;
@@ -290,10 +304,16 @@ export function cardOf(
   zone: ReaderZone,
   locale: string,
 ): CardWords {
-  if (page.plan !== 'enterprise' && page.leftEnterpriseAt != null)
+  if (keptOnLeaving(page) && page.leftEnterpriseAt != null)
     return {
       says: 'Guests’ details are kept after an event',
       line: `Switched off on ${dayWords(page.leftEnterpriseAt, zone, locale)}, when ${SAMPLE.organisation} left Enterprise. The period and the held events are kept as they were, and retention comes back on with Enterprise.`,
+      step: null,
+    };
+  if (isFixed(page))
+    return {
+      says: `Guests’ details are erased ${page.period} after an event ends`,
+      line: DATA_WORDS.emailedLater,
       step: null,
     };
   if (page.plan !== 'enterprise')
@@ -398,6 +418,21 @@ function onPage(period: OnPeriod, held: readonly Hold[]): DataPage {
   };
 }
 
+/** sc-150569's rule: every never-Enterprise organisation runs at 365 days, on the same weekly instants, with no hold. */
+function fixedPage(events: readonly PastEvent[]): DataPage {
+  const runAt = runAfter(NOTICE_AT);
+
+  return {
+    ...OFF_PAGE,
+    plan: 'free',
+    clock: ON_CLOCK,
+    period: '365 days',
+    runAt,
+    run: eventsInRun(events, '365 days', runAt, []),
+    events,
+  };
+}
+
 /** Drawn as Julien, an admin: rt_refused_owner_page is an owner demoted in another tab, so the page redraws as an admin's. */
 export const AS_ADMIN = ['not_owner', 'rt_refused_owner_page'];
 
@@ -405,9 +440,9 @@ export function dataViewerKey(as: string | null, state: string): string | null {
   return AS_ADMIN.includes(state) ? VIEWERS.julien.key : as;
 }
 
-/** The reader's own zone (sc-868): Julien, an admin, reads in London; everyone else here in Lagos. */
+/** The reader's own zone (sc-868): Julien, an admin, reads in Paris; everyone else here in London. */
 export function zoneFor(viewer: Pick<Viewer, 'key'>): ReaderZone {
-  return viewer.key === VIEWERS.julien.key ? 'Europe/London' : 'Africa/Lagos';
+  return viewer.key === VIEWERS.julien.key ? 'Europe/Paris' : 'Europe/London';
 }
 
 export function zoneOf(viewer: Pick<Viewer, 'key'>, state: string): ReaderZone {
@@ -437,6 +472,8 @@ export const DATA_STATES = [
   'rt_off_held',
   'rt_off_released',
   'rt_downgraded',
+  'rt_fixed',
+  'rt_fixed_empty',
   'rt_refused_owner',
   'rt_refused_plan',
   'rt_refused_owner_page',
@@ -475,7 +512,7 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
 
   switch (state) {
     case 'rt_locked':
-      return { ...rest, page: { ...OFF_PAGE, plan: 'free' } };
+      return { ...rest, page: { ...OFF_PAGE, plan: 'free', leftEnterpriseAt: LEFT_ENTERPRISE_AT } };
     case 'rt_confirm':
       return { ...rest, page: OFF_PAGE, asking: '90 days' };
     case 'rt_confirm_one':
@@ -516,6 +553,10 @@ export function dataStart(state: string, viewer: Pick<Viewer, 'key'>, locale: st
       return { ...rest, page: released(offHeld, SAMPLE_HOLD, zone, locale) };
     case 'rt_downgraded':
       return { ...rest, page: downgraded };
+    case 'rt_fixed':
+      return { ...rest, page: fixedPage([...PAST_EVENTS, ...YEAR_OLD_EVENTS]) };
+    case 'rt_fixed_empty':
+      return { ...rest, page: fixedPage(PAST_EVENTS) };
     case 'rt_refused_owner':
       return { ...rest, page: OFF_PAGE, asking: '90 days', refusal: 'owner_required' };
     case 'rt_refused_plan':

@@ -125,7 +125,10 @@ describe('every colleague’s ring on the tablet’s floor plan (sc-140932)', ()
       { userId: 'priya', chosen: null, since: null },
     ].reduce(chose, listed(NOBODY_ELSE, here, 0));
 
-    expect(names(stackOn(ringsOf(state, 'me')['t7'], true))).toEqual(['Ana Souza', 'Kemi Adeyemi']);
+    expect(names(stackOn(ringsOf(state, 'me', 'en')['t7'], true))).toEqual([
+      'Ana Souza',
+      'Kemi Adeyemi',
+    ]);
   });
 
   it('rings a seat’s choosers on that chair from 50%, not on the table', () => {
@@ -166,7 +169,7 @@ describe('every colleague’s ring on the tablet’s floor plan (sc-140932)', ()
       },
     ].reduce(chose, listed(NOBODY_ELSE, here, 0));
 
-    expect(ringsOf({ ...before, connection: 'lost' }, 'me')).toEqual({});
+    expect(ringsOf({ ...before, connection: 'lost' }, 'me', 'en')).toEqual({});
 
     const back = [
       {
@@ -177,7 +180,7 @@ describe('every colleague’s ring on the tablet’s floor plan (sc-140932)', ()
       { userId: 'priya', chosen: null, since: null },
     ].reduce(chose, listed({ ...NOBODY_ELSE, connection: 'lost' }, here, 1));
 
-    expect(names(stackOn(ringsOf(back, 'me')['t7'], true))).toEqual(['Ana Souza']);
+    expect(names(stackOn(ringsOf(back, 'me', 'en')['t7'], true))).toEqual(['Ana Souza']);
   });
 
   it('names in the panel each colleague who chose the whole item, in order, and none who chose only a seat', () => {

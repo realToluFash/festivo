@@ -65,6 +65,7 @@ export const W = {
   conversationTitle: '2 messages',
   conversationLine: 'Parking at The Landmark · SMS · Delivered',
   recordReply: 'Record a reply',
+  sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
   copyFirst: 'Copying their link does not mark them. Mark them once you have sent it.',
   notFound: 'This guest is not on this list',

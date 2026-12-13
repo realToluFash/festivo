@@ -83,7 +83,17 @@ const ADA: Enquiry = {
       editedAt: '2026-11-18T09:00:00+00:00',
     },
   ],
-  may: { edit: true, assign: true, delete: true, book: true, chooseLeader: true },
+  may: {
+    edit: true,
+    assign: true,
+    delete: true,
+    book: true,
+    chooseLeader: true,
+    createEvent: false,
+  },
+  event: null,
+  eventDeleted: false,
+  proposedLead: null,
   consultations: [],
   readsAsLeader: false,
 };
@@ -369,6 +379,9 @@ describe('An enquiry’s page (sc-31226)', () => {
     );
     expect(screen.queryByRole('button', { name: 'Book consultation' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
   });
 });
 

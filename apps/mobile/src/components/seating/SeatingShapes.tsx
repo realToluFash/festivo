@@ -41,6 +41,8 @@ export interface ShapeLook {
   colleagues?: readonly Mark[];
   /** The colleagues ringed about each drawn chair, by its seat number, in the order they chose it. */
   chairs?: Readonly<Record<number, readonly Mark[]>>;
+  /** The assistant's proposed seats (sc-147449): a dashed amber ring round the place, and each chair dashed. */
+  proposed?: readonly number[];
 }
 
 export interface Mark {
@@ -102,7 +104,7 @@ function Chair({
   square: boolean;
   edge: number;
 }) {
-  const shape = (fill: string, stroke: string) =>
+  const shape = (fill: string, stroke: string, dash = 'none') =>
     square ? (
       <Rect
         x={x - r}
@@ -113,10 +115,20 @@ function Chair({
         fill={fill}
         stroke={stroke}
         strokeWidth={edge}
+        strokeDasharray={dash}
       />
     ) : (
-      <Circle cx={x} cy={y} r={r} fill={fill} stroke={stroke} strokeWidth={edge} />
+      <Circle
+        cx={x}
+        cy={y}
+        r={r}
+        fill={fill}
+        stroke={stroke}
+        strokeWidth={edge}
+        strokeDasharray={dash}
+      />
     );
+  if (state === 'proposed') return shape(tokens.colorAttentionWash, tokens.colorAttention, '3 2');
   if (state === 'taken') return shape(tokens.seatTaken, tokens.seatTaken);
   if (state === 'held')
     return (
@@ -187,6 +199,32 @@ export function placeShape({
           rx={LIT_CORNER}
           fill={tokens.colorAccentTint}
           transform={turned}
+        />
+      ),
+    );
+  }
+
+  if ((look.proposed?.length ?? 0) > 0) {
+    const [hx, hy] = litHalf(item, chairs);
+    const ring = {
+      fill: 'none',
+      stroke: tokens.colorAttention,
+      strokeWidth: 2,
+      strokeDasharray: '5 3',
+    };
+    out.push(
+      round ? (
+        <Circle key="proposed" cx={cx} cy={cy} r={hx * s + LIT_PAD} {...ring} />
+      ) : (
+        <Rect
+          key="proposed"
+          x={-hx * s - LIT_PAD}
+          y={-hy * s - LIT_PAD}
+          width={2 * (hx * s + LIT_PAD)}
+          height={2 * (hy * s + LIT_PAD)}
+          rx={LIT_CORNER}
+          transform={turned}
+          {...ring}
         />
       ),
     );
@@ -300,7 +338,9 @@ export function placeShape({
             x={x}
             y={y}
             r={r}
-            state={state}
+            state={
+              state === 'empty' && look.proposed?.includes(place.seat) === true ? 'proposed' : state
+            }
             square={item.kind === 'table' && item.one.shape === 'cocktail'}
             edge={chairEdge}
           />,

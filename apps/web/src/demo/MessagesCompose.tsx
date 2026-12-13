@@ -24,7 +24,6 @@ import {
   blank,
   channelWord,
   checkOf,
-  chipWords,
   countOf,
   dayWords,
   filled,
@@ -52,16 +51,22 @@ import {
 } from './messagesRefusals.ts';
 import { LaterDialog } from './MessagesDialogs.tsx';
 import { InsertMenu } from './MessagesInsert.tsx';
+import { useFooterWords } from './useFooterWords.ts';
+import { useToRowTight } from './toRowRoom.ts';
+import { useToRowWords } from './useToRowWords.ts';
+import { WholeWords } from './WholeWords.tsx';
 import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
-import { ChosenChips } from './MessagesChoose.tsx';
+import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock } from './MessagesWaits.tsx';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
 
 function commandEnter(event: KeyboardEvent, then: () => void): void {
@@ -83,9 +88,14 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     draft != null && isRefusalState(event.state) ? refusalsOfDraft(draft) : {},
   );
   const { viewed } = event;
+  const stop = useSendingStopped('composer', 'compose');
   const chip = useRef<HTMLButtonElement>(null);
+  const toRow = useRef<HTMLDivElement>(null);
   const byId = useId();
   const whoId = useId();
+  const toWords = useToRowWords();
+  const pill = draft == null ? '' : toWords.pill(draft.to, event.book);
+  const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
 
   useEffect(() => viewed(), [viewed]);
 
@@ -106,8 +116,22 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
       focus(first == null ? 'refused' : focusOf(first));
       return;
     }
+    if (stop.press()) {
+      if (current.step === 'preview') act({ kind: 'draft', draft: { step: 'write' } });
+      focus(STOPPED_FOCUS);
+      return;
+    }
     act({ kind: 'draft', draft: { step: 'check' } });
     focus('check');
+  }
+
+  function go(): void {
+    if (!stop.confirm()) {
+      act({ kind: 'press' });
+      return;
+    }
+    act({ kind: 'draft', draft: { step: 'write', going: undefined } });
+    focus(STOPPED_FOCUS);
   }
 
   function fixed(field: Field, next: Partial<Draft>): void {
@@ -134,8 +158,12 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
         <header className="mg-to-head">
           {draft.follows == null && (
             <>
-              <div className="mg-to-row">
-                <span className="mg-to-label">{MW.to}</span>
+              <div
+                ref={toRow}
+                className={tight ? 'mg-to-row is-tight' : 'mg-to-row'}
+                lang={toWords.lang}
+              >
+                <span className="mg-to-label">{toWords.to}</span>
                 <div className="mg-to-at">
                   <button
                     ref={chip}
@@ -150,7 +178,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                       setToOpen((open) => !open);
                     }}
                   >
-                    {chipWords(draft.to, event.book)}
+                    <span className="mg-to-words">{pill}</span>
                     <Glyph name="chevdown" size={14} weight={2.6} />
                   </button>
                   {toOpen && (
@@ -175,12 +203,20 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                     />
                   )}
                 </div>
-                <MessagesBell />
+                <MessagesBell assistant={toWords.assistant} />
               </div>
               <ChosenChips
                 to={draft.to}
                 onPick={(to) => act({ kind: 'draft', draft: { to } })}
                 onMore={() => {
+                  setToChoosing(true);
+                  setToOpen(true);
+                }}
+              />
+              <LeftOutLine
+                to={draft.to}
+                leftOut={draft.leftOut}
+                onChange={() => {
                   setToChoosing(true);
                   setToOpen(true);
                 }}
@@ -229,7 +265,12 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           <StreamItems thread={draft.thread} />
           {draft.step === 'check' && (
             <li className="mg-said is-host">
-              <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} />
+              <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} onGo={go} />
+            </li>
+          )}
+          {draft.step === 'write' && stop.refusals > 0 && (
+            <li className="mg-said is-host">
+              <StoppedSlot stop={stop} />
             </li>
           )}
           {draft.step === 'write' && inbox.cancelled && (
@@ -244,7 +285,9 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           {draft.step === 'preview' ? (
             <Preview draft={draft} />
           ) : draft.step === 'check' ? (
-            <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} />
+            <CheckCard draft={draft} onChange={edit} onLater={() => setLater(true)} onGo={go} />
+          ) : stop.refusals > 0 ? (
+            <StoppedSlot stop={stop} />
           ) : inbox.cancelled ? (
             <p className="mg-status" role="status">
               <Glyph name="info" size={15} weight={2.2} />
@@ -269,30 +312,33 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           </button>
         </div>
       ) : (
-        <Composer
-          draft={draft}
-          tools={draft.step === 'write'}
-          refused={refused}
-          wrong={wrong}
-          follows={draft.follows}
-          previewOff={
-            draft.nobodyLeft?.to === draft.to
-              ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
-              : (countOf(draft.to, event.book.groups) ?? 0) === 0
-                ? PW.nobodyToPreview
-                : null
-          }
-          onDraft={(next) => {
-            if (next.subject != null) fixed('subject', next);
-            if (next.body != null) fixed('body', next);
-            act({ kind: 'draft', draft: next });
-          }}
-          onSend={send}
-          onPreview={() => {
-            act({ kind: 'draft', draft: { step: 'preview' } });
-            focus('preview-edit');
-          }}
-        />
+        <>
+          <StoppedAbove stop={stop} />
+          <Composer
+            draft={draft}
+            tools={draft.step === 'write'}
+            refused={refused}
+            wrong={wrong}
+            follows={draft.follows}
+            previewOff={
+              draft.nobodyLeft?.to === draft.to
+                ? filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
+                : (countOf(draft.to, event.book.groups) ?? 0) === 0
+                  ? PW.nobodyToPreview
+                  : null
+            }
+            onDraft={(next) => {
+              if (next.subject != null) fixed('subject', next);
+              if (next.body != null) fixed('body', next);
+              act({ kind: 'draft', draft: next });
+            }}
+            onSend={send}
+            onPreview={() => {
+              act({ kind: 'draft', draft: { step: 'preview' } });
+              focus('preview-edit');
+            }}
+          />
+        </>
       )}
       {later && (
         <LaterDialog
@@ -308,6 +354,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           }}
           onSchedule={(day, time) => {
             setLater(false);
+            if (stop.confirm()) {
+              act({ kind: 'draft', draft: { step: 'write' } });
+              focus(STOPPED_FOCUS);
+              return;
+            }
             act({ kind: 'schedule', day, time });
             say(filled(MW.scheduledSaid, { date: dayWords(day), time }));
             focus('heading');
@@ -484,6 +535,7 @@ export function Composer({
   previewOff?: string | null;
   follows?: number | undefined;
 }) {
+  const words = useFooterWords();
   const optionalId = useId();
   const refusedId = useId();
   const offId = useId();
@@ -574,7 +626,7 @@ export function Composer({
         </p>
       )}
       {tools && (
-        <div className="mg-tools">
+        <div className="mg-tools" lang={words.lang}>
           <InsertMenu
             first={draft.opens === 'insert'}
             onFirst={() => onDraft({ opens: undefined })}
@@ -589,11 +641,13 @@ export function Composer({
             onClick={onPreview}
           >
             <Glyph name="eye" size={17} weight={2.2} />
-            {MW.preview}
+            {words.preview}
           </button>
           {editing == null ? (
             <>
-              <span className="mg-goes-page">{MW.goesOnTheirPage}</span>
+              <span className="mg-goes-page">
+                <WholeWords text={words.goesOnTheirPage} />
+              </span>
               <button
                 type="submit"
                 className="mg-send"
@@ -638,10 +692,13 @@ export function CheckCard({
   draft,
   onChange,
   onLater,
+  onGo,
 }: {
   draft: Draft;
   onChange: () => void;
   onLater: () => void;
+  /** The check's own Send, when the pane answers it before the send goes. */
+  onGo?: () => void;
 }) {
   const { inbox, act, focus, to } = useInbox();
   const counted = checkOf(draft.to, draft.ticks, to.book.groups, draft.hour);
@@ -686,6 +743,7 @@ export function CheckCard({
           waits={waits}
           waiting={waiting}
           onSeeAll={() => seeAll(true)}
+          onGo={onGo}
         />
       )}
       <div className="mg-check-acts">
@@ -694,7 +752,7 @@ export function CheckCard({
           className="button button-primary mg-go"
           data-focus="go"
           {...offButton(waiting)}
-          onClick={() => act({ kind: 'press' })}
+          onClick={() => (onGo == null ? act({ kind: 'press' }) : onGo())}
         >
           {many('sendTo', check.count)}
         </button>
@@ -766,12 +824,14 @@ function CheckBody({
   waits,
   waiting,
   onSeeAll,
+  onGo,
 }: {
   draft: Draft;
   check: Check;
   waits: ReturnType<typeof waitsOf> | null;
   waiting: boolean;
   onSeeAll: () => void;
+  onGo?: (() => void) | undefined;
 }) {
   const { act } = useInbox();
 
@@ -830,7 +890,7 @@ function CheckBody({
       )}
       {check.credits != null && <p className="mg-credits">{check.credits}</p>}
       <SmsWait line={check.wait} />
-      {waits != null && <WaitBlock waits={waits} off={waiting} />}
+      {waits != null && <WaitBlock waits={waits} off={waiting} onGo={onGo} />}
     </>
   );
 }
@@ -840,6 +900,7 @@ export function ResendCard() {
   const { inbox, act, focus, tell, to } = useInbox();
   const resend = inbox.resend;
   const sentenceId = useId();
+  const stop = useSendingStopped('reached', RESEND_AT);
 
   if (resend == null) return null;
 
@@ -920,6 +981,11 @@ export function ResendCard() {
               type="button"
               className="button button-primary mg-go"
               onClick={() => {
+                if (stop.confirm()) {
+                  act({ kind: 'reached', of: reachedOfThread(thread, inbox), thread });
+                  focus(STOPPED_FOCUS);
+                  return;
+                }
                 act({ kind: 'resend', resend: null });
                 tell(many('queued', check.count));
                 focus('heading');

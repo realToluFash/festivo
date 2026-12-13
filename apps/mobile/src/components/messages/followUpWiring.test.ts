@@ -17,7 +17,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
   it('checks and sends a follow-up naming the conversation it follows, through the ten seconds', () => {
     expect(page).toContain('inputOf(written, draft.follows?.id ?? null)');
     expect(page).toMatch(
-      /\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*goes: 'countdown'/,
+      /\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*\.\.\.\(draft\.step\.kind === 'check' && draft\.step\.check\.rates != null\s*\? \{ rates: draft\.step\.check\.rates \}\s*: \{\}\),\s*goes: 'countdown'/,
     );
   });
 

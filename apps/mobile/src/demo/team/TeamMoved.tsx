@@ -1,14 +1,16 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { SECTIONS, type SectionId, WAITER, placedOn } from '../queue/QueueModel.ts';
 import { WaiterNext } from '../queue/QueueNext.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
+import { GLYPH } from '../station/StationParts.tsx';
 import {
   NOW,
   type TeamState,
@@ -65,11 +67,35 @@ function MovedLine({ words }: { words: string }) {
 
   return words === '' ? null : (
     <View style={styles.line} testID="moved.line">
-      <Glyph paths={['M5 12h14', 'm12 5 7 7-7 7']} ink={tokens.colorAccentText} side={15} />
-      <Text size={15} weight="semibold" style={styles.accent}>
+      <Glyph paths={GLYPH.info} ink={tokens.colorAccentText} side={18} circle />
+      <Text size={16} weight="semibold" style={styles.grow}>
         {words}
       </Text>
     </View>
+  );
+}
+
+function Title({ words, pick }: { words: string; pick: string }) {
+  const phone = useLayout().kind === 'phone';
+
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/demo/kitchen-station', params: { state: 'pick' } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${words}. ${pick}`}
+      style={[styles.title, { minHeight: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit }]}
+      testID="moved.title"
+    >
+      <Text
+        size={phone ? 26 : 30}
+        weight="bold"
+        accessibilityRole="header"
+        style={styles.titleWords}
+      >
+        {words}
+      </Text>
+      <Glyph paths={GLYPH.chevron} ink={tokens.colorInk} side={22} />
+    </Pressable>
   );
 }
 
@@ -80,12 +106,13 @@ function Station({ s }: { s: TeamState }) {
 
   return (
     <Frame>
-      <Text size={30} weight="bold" accessibilityRole="header">
-        {stations.length > 0 ? stationText(stations) : 'On no station'}
-      </Text>
+      {stations.length > 0 ? (
+        <Title words={`Kitchen station · ${stationText(stations)}`} pick="Pick another station" />
+      ) : (
+        <Title words="On no station" pick="Pick a station" />
+      )}
       <Text size={15} weight="medium" style={styles.secondary}>
-        {who}
-        {two ? ' · two stations' : ''} · Connected · up to date at {NOW}
+        {who} · Connected · up to date at {NOW}
       </Text>
       <MovedLine words={s.lines[who] ?? ''} />
       <View style={styles.card}>
@@ -118,12 +145,19 @@ const styles = StyleSheet.create({
   body: { padding: tokens.spaceLg, gap: tokens.spaceLg },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   accent: { color: tokens.colorAccentText },
+  title: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    alignSelf: 'flex-start',
+  },
+  titleWords: { flexShrink: 1 },
   secondary: { color: tokens.colorInkSecondary },
   line: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceXs,
-    padding: tokens.spaceMd,
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAccentTint,
   },

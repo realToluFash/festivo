@@ -247,7 +247,18 @@ export function lettersBox(x: number, y: number, words: string, size: number, st
 export const TIP_RIGHT = 26;
 export const TIP_DOWN = 30;
 
-/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits (sc-150266). */
+/** Where the drag label may sit: the room under its bar, down to the top of the controls at its foot (sc-150266). */
+export function tipArea(
+  width: number,
+  height: number,
+  bar: { bottom: number } | null,
+  foot: number | null,
+): Box {
+  const top = bar?.bottom ?? 0;
+  return { x: 0, y: top, w: width, h: Math.max(0, Math.min(height, foot ?? height) - top) };
+}
+
+/** The drag label's top left: right of and below its point, on the other side where that would cut it, against the edge where neither side fits or the point is past it (sc-150266). */
 export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
   return {
     x: tipSide(at.x, w, TIP_RIGHT, area.x, area.x + area.w),
@@ -257,7 +268,7 @@ export function tipPlace(at: Point, w: number, h: number, area: Box): Point {
 
 function tipSide(at: number, size: number, gap: number, start: number, end: number): number {
   if (at + gap + size <= end) return Math.max(start, at + gap);
-  if (at - gap - size >= start) return at - gap - size;
+  if (at - gap - size >= start) return Math.min(at - gap - size, end - size);
   return Math.max(start, end - size);
 }
 
@@ -519,6 +530,17 @@ export function stackPlaces(stack: readonly (readonly Point[])[], i: number, h: 
   return placed;
 }
 
+/** How much of a pill lies off the canvas: none when its four edges are on or inside the canvas's, so a fractional pan leaves no remainder (sc-152731, as the desk's offCanvas). */
+function offCanvas(p: Box, canvas: Box): number {
+  const on =
+    p.x >= canvas.x &&
+    p.x + p.w <= canvas.x + canvas.w &&
+    p.y >= canvas.y &&
+    p.y + p.h <= canvas.y + canvas.h;
+
+  return on ? 0 : p.w * p.h - overlapArea(p, canvas);
+}
+
 /** Which of the places one stack of pills takes together, each set by stackPlaces: the first where every pill is on the canvas and none covers a word, else the one that leaves least of it off the canvas, then covers least (sc-140932). Nothing is reserved about the room for a stack, and no pill is cut by the canvas's edge (#144101). */
 export function clearStack(
   stack: readonly (readonly Point[])[],
@@ -531,7 +553,7 @@ export function clearStack(
   const covered = (i: number) =>
     at(i).reduce((n, p) => n + words.reduce((t, b) => t + overlapArea(p, b), 0), 0);
   const off = (i: number) =>
-    canvas == null ? 0 : at(i).reduce((n, p) => n + w * h - overlapArea(p, canvas), 0);
+    canvas == null ? 0 : at(i).reduce((n, p) => n + offCanvas(p, canvas), 0);
   const count = stack[0]?.length ?? 0;
   let best = 0;
   for (let i = 0; i < count; i += 1) {

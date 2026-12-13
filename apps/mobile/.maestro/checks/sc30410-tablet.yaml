@@ -11,12 +11,12 @@ appId: host.exp.Exponent
     timeout: 30000
 - takeScreenshot: portrait-today
 - tapOn:
-    text: 'Events|Événements'
+    text: '{{t:todayScreen.tab.events}}'
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: portrait-events
 - tapOn:
-    text: 'Settings|Paramètres'
+    text: '{{t:todayScreen.tab.settings}}'
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: portrait-settings
@@ -25,14 +25,14 @@ appId: host.exp.Exponent
     timeout: 5000
 - takeScreenshot: landscape-settings
 - tapOn:
-    text: 'Calendar|Calendrier'
+    text: '{{t:todayScreen.tab.calendar}}'
 - waitForAnimationToEnd:
     timeout: 5000
 - assertVisible:
     id: 'frame.organisation|home.switchOrganisation'
 - takeScreenshot: landscape-calendar
 - tapOn:
-    text: 'Today|Aujourd’hui'
+    text: '{{t:todayScreen.tab.today}}'
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: landscape-today

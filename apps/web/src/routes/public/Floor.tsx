@@ -22,15 +22,17 @@ import {
   showsStrip,
   orderWaits,
   owesSentBack,
+  notSentNames,
   refusalKey,
   roomCourse,
   sectionsMoved,
+  seatAsks,
   stageLeftBy,
   undoStanding,
   listFormat,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 
@@ -39,8 +41,10 @@ import { useDialogKeys } from '../../dialogFocus.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { sectionName } from '../../sectionName.ts';
 import { restoreSession, retrySession, useSessionState } from '../../session.ts';
+import { AnswerRefused, AskedAt, RunOutLine } from './AskAtSeat.tsx';
 import { NotSignedIn } from './DoorCheckIn.tsx';
 import { shiftAddress } from './doorCheckIn.ts';
+import { type AnswerPress, seatAskKey, useAnswer } from './useAnswer.ts';
 import { useFloor } from './useFloor.ts';
 import { servingTableName as tableName } from '../app/events/servingTableName.ts';
 import './floor.css';
@@ -101,6 +105,11 @@ function clock(at: Date): string {
 
 function seatName(t: TFunction, guest: ServiceGuestRead): string {
   return guest.name ?? t('service.floor.seat', { seat: guest.seat });
+}
+
+/** An item holding a guest by its name, Chef's choice for one with none, or its key when the course no longer lists it. */
+function heldItem(t: TFunction, item: { name: string | null } | undefined, key: string): string {
+  return item == null ? key : (item.name ?? t('service.floor.chefsChoice'));
 }
 
 function itemsOf(t: TFunction, plate: ServicePlateRead): string {
@@ -196,6 +205,7 @@ function Floor({ eventId }: { eventId: string }) {
   const [heard, setHeard] = useState('');
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const [yours, setYours] = useState<{ ids: string[]; moved: string | null } | null>(null);
+  const answering = useAnswer(eventId, floor.freshness, { say: setHeard, after: floor.retry });
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const undo = undoStanding(offered, floor.unsaved);
@@ -278,6 +288,10 @@ function Floor({ eventId }: { eventId: string }) {
       });
     });
   };
+  const openTable = (key: string | null) => {
+    answering.clear();
+    setOpen(key);
+  };
   const closeSheet = (to: HTMLElement | null) => {
     setSending(null);
     to?.focus();
@@ -346,7 +360,7 @@ function Floor({ eventId }: { eventId: string }) {
               key={group.kind === 'yours' ? group.section.id : group.kind}
               group={group}
               current={wide ? (shown?.key ?? null) : null}
-              onOpen={setOpen}
+              onOpen={openTable}
             />
           ))}
         </div>
@@ -364,7 +378,9 @@ function Floor({ eventId }: { eventId: string }) {
             notSent={
               <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
             }
-            onClose={() => setOpen(null)}
+            answerRefused={answering.refused}
+            onAnswer={(press) => void answering.answer(press)}
+            onClose={() => openTable(null)}
             onChoose={(order, guest, choice) =>
               made(
                 { kind: 'choice', plateId: order.id, choice },
@@ -430,35 +446,34 @@ function NotSent({
 }) {
   const { t } = useTranslation();
   if (refusals.length === 0) return null;
-  const guests = read.courses.flatMap((c) => c.tables.flatMap((table) => table.guests));
-  const who = (id: string) => {
-    const guest = guests.find((one) => one.id === id);
+  const line = (refusal: TapRefusal) => {
+    const key = refusalKey(refusal);
+    if (key == null) return refusal.kind === 'other' ? refusal.title : '';
+    const names = notSentNames(refusal, read);
+    const guest = names.guest;
+    const who =
+      guest == null
+        ? ''
+        : refusal.kind === 'replaced' && guest.name != null
+          ? t('service.room.seatNamed', { seat: guest.seat, name: guest.name })
+          : seatName(t, guest);
 
-    return guest == null ? '' : seatName(t, guest);
+    return t(key, {
+      who,
+      by: 'by' in refusal ? refusal.by : '',
+      item: names.item ?? t('service.floor.chefsChoiceInSentence'),
+      instead: names.instead ?? t('service.floor.chefsChoiceInSentence'),
+      name: 'name' in refusal ? refusal.name : '',
+      count: UNDO_MINUTES,
+    });
   };
 
   return (
     <div className="flr-card flr-notsent" role="alert">
       <p className="flr-strong">{t('service.notSent.heading')}</p>
-      {refusals.map((refusal, i) => {
-        const key = refusalKey(refusal);
-
-        return (
-          <p key={i}>
-            {key == null
-              ? refusal.kind === 'other'
-                ? refusal.title
-                : ''
-              : t(key, {
-                  who: 'guestId' in refusal ? who(refusal.guestId) : '',
-                  by: 'by' in refusal ? refusal.by : '',
-                  item: 'item' in refusal ? refusal.item : '',
-                  name: 'name' in refusal ? refusal.name : '',
-                  count: UNDO_MINUTES,
-                })}
-          </p>
-        );
-      })}
+      {refusals.map((refusal, i) => (
+        <p key={i}>{line(refusal)}</p>
+      ))}
       <button type="button" className="flr-button" onClick={onDismiss}>
         {t('service.floor.dismiss')}
       </button>
@@ -626,7 +641,11 @@ function TableView({
   onSendBack,
   notSent,
   undoLine,
+  answerRefused,
+  onAnswer,
 }: {
+  answerRefused: string | null;
+  onAnswer: (press: AnswerPress) => void;
   notSent: React.ReactNode;
   undoLine: React.ReactNode;
   read: FloorRead;
@@ -701,6 +720,7 @@ function TableView({
       )}
       <section className="flr-part">
         <h3>{t('service.floor.seats')}</h3>
+        <AnswerRefused line={answerRefused} />
         <ul className="flr-seats">
           {table.guests.map((guest) => (
             <li key={guest.id}>
@@ -709,6 +729,7 @@ function TableView({
                 read={read}
                 table={table}
                 keptOn={keptOn}
+                onAnswer={onAnswer}
                 onChoose={onChoose}
                 onSendBack={onSendBack}
               />
@@ -733,9 +754,11 @@ function Seat({
   read,
   table,
   keptOn,
+  onAnswer,
   onChoose,
   onSendBack,
 }: {
+  onAnswer: (press: AnswerPress) => void;
   guest: FloorGuest;
   read: FloorRead;
   table: FloorTable;
@@ -753,6 +776,26 @@ function Seat({
   const readyIn = held?.holding.map((key) => item(key)?.readyIn).find((n) => n != null);
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
+  const nameId = useId();
+  const nameLine = useRef<HTMLElement | null>(null);
+  const focusHere = useRef(false);
+  const [changing, setChanging] = useState<string | null>(null);
+  const asks = seatAsks(read, table, guest.id);
+  const asked = asks.filter((one) => one.answer == null);
+  const askedHere = asked.filter((one) => one.course.course.id === table.courseId);
+  const runOut = (held?.waitingForChoice ?? []).filter(
+    (key) => !askedHere.some((one) => one.item.key === key),
+  );
+  const choosing =
+    table.mayWrite &&
+    (asked.length > 0 || asks.some((one) => one.answer != null && seatAskKey(one) === changing));
+  const Name = choosing ? 'h4' : 'span';
+
+  // A pressed choice, Change or Cancel leaves the page with the focus on it, which the browser drops to the body.
+  useEffect(() => {
+    if (focusHere.current && document.activeElement === document.body) nameLine.current?.focus();
+  });
+
   const sendBack = (plate: ServicePlateRead) => (
     <button
       type="button"
@@ -765,31 +808,62 @@ function Seat({
   const waiting = <span className="flr-chip">{t('service.waitingToSend')}</span>;
 
   return (
-    <div className="flr-seat">
+    <div
+      className="flr-seat"
+      onFocus={() => {
+        focusHere.current = true;
+      }}
+      onBlur={() => {
+        focusHere.current = false;
+      }}
+    >
       <span className="flr-badge" aria-hidden="true">
         {guest.seat}
       </span>
       <div className="flr-seat-lines">
-        <p className="flr-wrap">
-          <span className="flr-strong">{name}</span>
+        <div className="flr-wrap">
+          <Name
+            id={nameId}
+            ref={(line: HTMLElement | null) => {
+              nameLine.current = line;
+            }}
+            className="flr-strong"
+            tabIndex={-1}
+          >
+            {name}
+          </Name>
           {guest.name != null && (
             <span className="flr-quiet">{t('service.floor.seat', { seat: guest.seat })}</span>
           )}
-        </p>
+        </div>
         <FlagWords guest={guest} />
         {order != null && <p>{itemsOf(t, order)}</p>}
         <p className="flr-wrap">
           <WordLine {...stageOf(t, guest)} />
           {orderWaits(guest, keptOn) && waiting}
         </p>
+        <AskedAt
+          asks={asks}
+          who={name}
+          nameId={nameId}
+          mayWrite={table.mayWrite}
+          changing={changing}
+          setChanging={setChanging}
+          onAnswer={onAnswer}
+        />
         {held != null && (
           <>
-            <p className="flr-quiet">
-              {[
-                held.holding.map((key) => item(key)?.name ?? key).join(', '),
-                ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
-              ].join(' · ')}
-            </p>
+            {runOut.map((key) => (
+              <RunOutLine key={key} item={heldItem(t, item(key), key)} asking={false} />
+            ))}
+            {runOut.length === 0 && askedHere.length === 0 && (
+              <p className="flr-quiet">
+                {[
+                  held.holding.map((key) => heldItem(t, item(key), key)).join(', '),
+                  ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
+                ].join(' · ')}
+              </p>
+            )}
             {!table.mayWrite && held.choice != null && (
               <p className="flr-strong">{t(`service.choice.${held.choice}`)}</p>
             )}

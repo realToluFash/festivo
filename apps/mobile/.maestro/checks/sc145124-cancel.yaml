@@ -1,4 +1,4 @@
-# sc-145124: on a tablet in ${ORIENT}, ${GUEST}'s Change, then the bar's Cancel drops the pick. Vars: METRO_URL, ORIENT, EV, GUEST, GUESTNAME.
+# sc-145124: on a tablet in ${ORIENT}, ${GUEST}'s Change, then the bar's Cancel drops the pick and leaves the panel on Seat. Vars: METRO_URL, ORIENT, EV, GUEST, GUESTNAME.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -22,4 +22,5 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertNotVisible: '{{t:seating.pickOne}}'
 - assertNotVisible: { id: 'seating\.bar\.cancel' }
+- assertVisible: { id: 'seating\.tab\.seat', selected: true }
 - takeScreenshot: after

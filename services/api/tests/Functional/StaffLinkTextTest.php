@@ -10,6 +10,7 @@ use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\StaffStopLinks;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
+use App\Domain\Organisation\MessagesStop\MessagesStopper;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\Text\StaffLinkTextWording;
@@ -25,6 +26,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -507,6 +509,17 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM staff_stop_links')));
     }
 
+    #[Test]
+    public function whileSoirelyStopsTheOrganisationsMessagesNeitherTextTheLinkNorTextLinksGoesAndNothingIsHeld(): void
+    {
+        $this->stopMessages();
+
+        foreach ([$this->linkPath($this->ada) . '/text/check', $this->linkPath($this->ada) . '/text', $this->path('link-texts/check'), $this->path('link-texts')] as $path) {
+            $this->as($this->owner, 'POST', $path);
+            $this->assertStoppedAndNothingQueued($path);
+        }
+    }
+
     /**
      * @param array<string, mixed> $body
      *
@@ -522,6 +535,65 @@ final class StaffLinkTextTest extends ApiTestCase
     private function suppressions(): int
     {
         return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM guest_suppressions'));
+    }
+
+    #[Test]
+    public function aLinkTextedToAustraliaIsChargedAtTheCreditsItsCheckShowedThoughThePriceRose(): void
+    {
+        $jack = $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-02T03:00:00Z');
+        $check = $this->as($this->owner, 'POST', $this->linkPath($jack) . '/text/check');
+        $used = Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used'];
+        self::service(ScriptedSmsPriceList::class)->prices['AU'] = 126_000;
+        $this->at('2027-03-03T03:00:00Z');
+
+        $this->as($this->owner, 'POST', $this->linkPath($jack) . '/text', ['rates' => $check['rates'] ?? null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertCount(1, $this->sent());
+        self::assertSame(['AU', 10, $used], self::service(Connection::class)->fetchNumeric("SELECT country, credits_per_unit, credits_taken FROM usage_records WHERE kind = 'sms'"));
+    }
+
+    #[Test]
+    #[TestWith(['CU', '+53 5 1234567', 'no_country_price'])]
+    #[TestWith(['IS', '+354 611 2345', 'no_reason_given'])]
+    public function aLinkTextWithNoPriceIsNotSentAndItsRowSaysWhy(string $country, string $mobile, string $reason): void
+    {
+        $yoel = $this->person('Yoel Cruz', $mobile, $country);
+        $before = $this->credits();
+
+        self::assertSame(1, $this->as($this->owner, 'POST', $this->path('link-texts/check'))['people'] ?? null, 'the Nigerian number alone');
+        self::assertSame(0, $this->text($yoel)['sending']);
+        self::assertSame($reason, Type\dict(Type\string(), Type\mixed())->coerce($this->last()['staff'] ?? null)['linkTextNotDeliveredReason'] ?? null, 'the answer itself says why');
+        self::assertSame(0, $this->pendingDeliveries());
+        $this->work();
+
+        self::assertSame([], $this->sent());
+        self::assertSame([$reason, null], [$this->rowField($yoel, 'linkTextNotDeliveredReason'), $this->rowField($yoel, 'linkText')]);
+        self::assertSame($before, $this->credits());
+        self::assertSame(0, $this->pendingDeliveries(), 'never tried again');
+    }
+
+    #[Test]
+    public function aBulkPressForThoseWithNoPriceRecordsThemAndTextsNobodyElse(): void
+    {
+        $yoel = $this->person('Yoel Cruz', '+53 5 1234567', 'CU');
+        self::assertSame(1, $this->as($this->owner, 'POST', $this->path('link-texts/check'))['unpriced'] ?? null);
+
+        $this->as($this->owner, 'POST', $this->path('link-texts'), ['unpricedOnly' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertSame('no_country_price', $this->rowField($yoel, 'linkTextNotDeliveredReason'));
+        self::assertSame([], $this->sent(), 'the Nigerian number was not in what the check found');
+    }
+
+    private function rowField(string $staffId, string $field): mixed
+    {
+        $staff = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null);
+
+        return (Vec\values(Vec\filter($staff, static fn (array $one): bool => $staffId === $one['id']))[0] ?? self::fail('nobody ' . $staffId))[$field];
     }
 
     /** @return array<string, mixed> */
@@ -734,5 +806,23 @@ final class StaffLinkTextTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function stopMessages(): void
+    {
+        self::service(MessagesStopper::class)->stop($this->organisation->getId()->toRfc4122(), 'Adaeze from support', 'WhatsApp messages its guests never agreed to', false);
+        self::em()->clear();
+    }
+
+    private function assertStoppedAndNothingQueued(string $path): void
+    {
+        $refused = $this->last();
+        self::assertSame(409, $this->statusCode(), $path . ' ' . Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null, $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE channel = 'sms'")), $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        )), $path);
     }
 }

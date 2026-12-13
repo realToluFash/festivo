@@ -52,6 +52,10 @@ class ServiceReplacement
     #[ORM\Column(type: Types::BOOLEAN)]
     private bool $bulk;
 
+    /** Whether the guest chose it, asked at their table (sc-59426), rather than a person for them. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $byGuest;
+
     #[ORM\Column(type: MillisecondDateTimeType::NAME)]
     private DateTimeImmutable $at;
 
@@ -60,7 +64,7 @@ class ServiceReplacement
     private ?User $by;
 
     /** @param list<string> $plates */
-    public function __construct(MenuCourse $course, Guest $guest, string $itemKey, ?string $withKey, ?string $withName, array $plates, bool $bulk, DateTimeImmutable $at, User $by)
+    public function __construct(MenuCourse $course, Guest $guest, string $itemKey, ?string $withKey, ?string $withName, array $plates, bool $bulk, bool $byGuest, DateTimeImmutable $at, User $by)
     {
         $this->id = Uuid::v7();
         $this->event = $course->getEvent();
@@ -71,6 +75,7 @@ class ServiceReplacement
         $this->withName = $withName;
         $this->plates = $plates;
         $this->bulk = $bulk;
+        $this->byGuest = $byGuest;
         $this->at = $at;
         $this->by = $by;
     }
@@ -116,6 +121,11 @@ class ServiceReplacement
         return $this->bulk;
     }
 
+    public function isByGuest(): bool
+    {
+        return $this->byGuest;
+    }
+
     public function getAt(): DateTimeImmutable
     {
         return $this->at;
@@ -127,12 +137,13 @@ class ServiceReplacement
     }
 
     /** @param list<string> $plates */
-    public function chooseAgain(?string $withKey, ?string $withName, array $plates, DateTimeImmutable $at, User $by): void
+    public function chooseAgain(?string $withKey, ?string $withName, array $plates, bool $byGuest, DateTimeImmutable $at, User $by): void
     {
         $this->withKey = $withKey;
         $this->withName = $withName;
         $this->plates = $plates;
         $this->bulk = false;
+        $this->byGuest = $byGuest;
         $this->at = $at;
         $this->by = $by;
     }

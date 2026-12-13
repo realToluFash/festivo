@@ -1,9 +1,10 @@
 import { type ReactNode, type Ref, createContext, useContext, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { CONTROL_TEXT_SIZE } from './Field.tsx';
-import { controlTaken } from './focusedField.ts';
+import { controlTaken, controlTakenThen } from './focusedField.ts';
 import { useOneHeight } from './OneHeight.tsx';
 import { Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
@@ -28,6 +29,7 @@ function usePressFade() {
 /** Loading changes the words, never a bare spinner; `off` is for a lock the person is told about. */
 export function PrimaryButton({
   label,
+  busyLabel,
   onPress,
   busy = false,
   off = false,
@@ -36,9 +38,13 @@ export function PrimaryButton({
   accessibilityLabel,
   accessibilityHint,
   ref,
+  onFocus,
+  onBlur,
   testID,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   onPress: () => void;
   busy?: boolean;
   off?: boolean;
@@ -49,9 +55,12 @@ export function PrimaryButton({
   accessibilityLabel?: string;
   accessibilityHint?: string | undefined;
   ref?: Ref<ViewInstance> | undefined;
+  onFocus?: (() => void) | undefined;
+  onBlur?: (() => void) | undefined;
   testID: string;
 }) {
   const inactive = busy || off;
+  const sending = busy ? busyLabel : undefined;
   const fade = usePressFade();
   const oneHeight = useOneHeight();
 
@@ -74,11 +83,12 @@ export function PrimaryButton({
       // Pressable lets any non-null disabled overwrite accessibilityState.disabled, so busy leaves it unset.
       disabled={off || undefined}
       // Android names an unlabelled busy view "busy" alone, and keeps that name once it is idle.
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}
       accessibilityHint={accessibilityHint}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
-      onFocus={controlTaken}
+      onFocus={controlTakenThen(onFocus)}
+      onBlur={onBlur}
       testID={testID}
     >
       <Text
@@ -86,7 +96,7 @@ export function PrimaryButton({
         weight="semibold"
         style={[styles.label, off ? styles.secondaryInk : styles.onAccent]}
       >
-        {label}
+        {sending ?? label}
       </Text>
     </PressFade>
   );
@@ -104,6 +114,8 @@ export function SecondaryButton({
   room,
   accessibilityLabel,
   ref,
+  onFocus,
+  onBlur,
   testID,
 }: {
   label: string;
@@ -124,6 +136,8 @@ export function SecondaryButton({
   /** When the visible label leans on its row, as "Unlink" does beside "Google". */
   accessibilityLabel?: string;
   ref?: Ref<ViewInstance> | undefined;
+  onFocus?: (() => void) | undefined;
+  onBlur?: (() => void) | undefined;
   testID: string;
 }) {
   const fade = usePressFade();
@@ -148,7 +162,8 @@ export function SecondaryButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={link ? 'link' : 'button'}
       accessibilityState={{ disabled: off }}
-      onFocus={controlTaken}
+      onFocus={controlTakenThen(onFocus)}
+      onBlur={onBlur}
       testID={testID}
     >
       {room == null ? (
@@ -176,6 +191,7 @@ export function SecondaryButton({
 /** Never red, and named for what it ends: "Sign out…" opens a confirm, "Sign it out" confirms. */
 export function DestructiveButton({
   label,
+  busyLabel,
   onPress,
   busy = false,
   off = false,
@@ -185,6 +201,8 @@ export function DestructiveButton({
   testID,
 }: {
   label: string;
+  /** Shown while busy; the caller reads them out (useSendingWords), as TalkBack is not told them (sc-162335). */
+  busyLabel?: string | undefined;
   onPress: () => void;
   busy?: boolean;
   off?: boolean;
@@ -195,6 +213,7 @@ export function DestructiveButton({
   testID: string;
 }) {
   const inactive = busy || off;
+  const sending = busy ? busyLabel : undefined;
   const fade = usePressFade();
 
   return (
@@ -210,7 +229,7 @@ export function DestructiveButton({
       onPressOut={fade.onPressOut}
       onPress={busy ? undefined : onPress}
       disabled={off || undefined}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel ?? sendingName(Platform.OS, label, sending)}
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy }}
       onFocus={controlTaken}
@@ -221,7 +240,7 @@ export function DestructiveButton({
         weight="semibold"
         style={[styles.label, off ? styles.secondaryInk : styles.ink]}
       >
-        {label}
+        {sending ?? label}
       </Text>
     </PressFade>
   );

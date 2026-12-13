@@ -74,12 +74,12 @@ final readonly class StaffSerialiser
     }
 
     /**
-     * @param ?list<StaffShift>                                                                                                                                                                               $shifts    the person's shifts by start, read when null
-     * @param ?array<string, list<array{id: string, name: string}>>                                                                                                                                           $tables    each seating section's tables, read when null
-     * @param ?StaffMember                                                                                                                                                                                    $floorLead the event's floor lead, read when null
-     * @param ?Known                                                                                                                                                                                          $notices   the event's change notices, read when null
-     * @param ?array<string, true>                                                                                                                                                                            $absent    the places marked Can't make it, by shift and person, read when null
-     * @param ?array{states: array<string, array{text: ?array{state: string, until: ?string, briefing: bool}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts     the event's link texts, read when null
+     * @param ?list<StaffShift>                                                                                                                                                                                                $shifts    the person's shifts by start, read when null
+     * @param ?array<string, list<array{id: string, name: string}>>                                                                                                                                                            $tables    each seating section's tables, read when null
+     * @param ?StaffMember                                                                                                                                                                                                     $floorLead the event's floor lead, read when null
+     * @param ?Known                                                                                                                                                                                                           $notices   the event's change notices, read when null
+     * @param ?array<string, true>                                                                                                                                                                                             $absent    the places marked Can't make it, by shift and person, read when null
+     * @param ?array{states: array<string, array{text: ?array{state: string, until: ?string, briefing: bool}, notDeliveredAt: ?DateTimeImmutable, reason: ?string, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts     the event's link texts, read when null
      *
      * @return array<string, mixed>
      */
@@ -132,9 +132,9 @@ final readonly class StaffSerialiser
     }
 
     /**
-     * @param array{states: array<string, array{text: ?array{state: string, until: ?string, briefing: bool}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts
+     * @param array{states: array<string, array{text: ?array{state: string, until: ?string, briefing: bool}, notDeliveredAt: ?DateTimeImmutable, reason: ?string, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts
      *
-     * @return array{linkVia: ?string, linkText: ?array{state: string, until: ?string, briefing: bool}, linkTextNotDeliveredAt: ?string, textsStopped: bool}
+     * @return array{linkVia: ?string, linkText: ?array{state: string, until: ?string, briefing: bool}, linkTextNotDeliveredAt: ?string, linkTextNotDeliveredReason: ?string, textsStopped: bool}
      */
     private function text(StaffMember $entry, array $texts, DateTimeZone $zone): array
     {
@@ -150,6 +150,7 @@ final readonly class StaffSerialiser
             'linkVia' => $texted ? 'text' : null,
             'linkText' => $state['text'] ?? null,
             'linkTextNotDeliveredAt' => null === $failedAt || $movedSince ? null : $failedAt->setTimezone($zone)->format(\DATE_ATOM),
+            'linkTextNotDeliveredReason' => null === $failedAt || $movedSince ? null : $state['reason'] ?? null,
             'textsStopped' => isset($texts['stopped'][$id]),
         ];
     }

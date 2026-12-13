@@ -17,6 +17,8 @@ from . import machine
 
 FILE = "tools/queue/permissions.json"
 RULE = re.compile(r"^([A-Za-z]+)(?:\((.+)\))?$")
+# A whole MCP server (`mcp__playwright`) or one of its tools (`mcp__playwright__browser_click`).
+MCP_RULE = re.compile(r"^mcp__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*(?:__[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)?$")
 # Tools a rule must narrow: bare, or with only wildcards, each grants the whole tool.
 NARROW = {"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch"}
 WILDCARD = re.compile(r"^[\s*:/~.]*$")
@@ -25,6 +27,10 @@ WHOLE_TLD = re.compile(r"^\*+\.?[^.]+$")
 
 class Invalid(RuntimeError):
     pass
+
+
+def valid(rule):
+    return isinstance(rule, str) and bool(RULE.match(rule) or MCP_RULE.match(rule))
 
 
 def applied_path():
@@ -42,11 +48,11 @@ def parse(text, where):
     from . import roles
     for entry in rules:
         rule, names = entry.get("rule"), entry.get("roles")
-        match = RULE.match(rule) if isinstance(rule, str) else None
-        if not match:
+        if not valid(rule):
             raise Invalid(f"{where}: {rule!r} is not a permission rule such as "
-                                   "Bash(xcrun simctl boot:*)")
-        tool, scope = match.group(1), match.group(2) or ""
+                                   "Bash(xcrun simctl boot:*) or mcp__playwright")
+        match = RULE.match(rule)
+        tool, scope = match.group(1) if match else "", (match.group(2) or "") if match else ""
         if tool == "WebFetch":
             scope = scope.removeprefix("domain:")
             if WILDCARD.match(scope) or WHOLE_TLD.match(scope):

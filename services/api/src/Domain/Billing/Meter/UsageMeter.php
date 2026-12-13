@@ -10,7 +10,6 @@ use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\UnknownReservation;
-use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\Model\ReleasedHolds;
@@ -21,6 +20,7 @@ use App\Entity\Organisation;
 use App\Entity\UsageHoldRelease;
 use App\Entity\UsageRecord;
 use App\Entity\UsageReservation;
+use App\Enum\PriceGap;
 use App\Enum\UsageKind;
 use App\Enum\UsageLine;
 use App\Enum\UsagePayer;
@@ -115,7 +115,7 @@ final readonly class UsageMeter
     }
 
     /**
-     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use no price covers is not waiting for credits either (topping up would never send it): it takes nothing and is left to the worker, which fails it.
+     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use with no price is not waiting for credits either (topping up would never send it): it takes nothing, and is named as such.
      *
      * @param list<MeteredUse> $uses
      * @param list<Uuid>       $freeing the organisation's own holds counted as given back first, as when one set of holds is to take another's place
@@ -133,17 +133,26 @@ final readonly class UsageMeter
         $free = $account['credit_balance'] - $account['credits_held'] + $freed['credits'];
         $included = [];
         $covered = [];
+        $unpriced = [];
+        $formulaRates = [];
         $taken = 0;
+        $prices = $this->unitPricer->each($version, $uses);
 
-        foreach ($uses as $use) {
+        foreach ($uses as $place => $use) {
             $included[$use->kind->value] ??= $this->includedFree($organisationId, $inForce->period->start, $use->kind, self::allowance($inForce->terms, $use->kind)) + ($freed['included'][$use->kind->value] ?? 0);
 
-            try {
-                $price = $this->unitPricer->in($version, $use);
-            } catch (Unpriced) {
+            $price = $prices[$place];
+            $text = UsageKind::Sms === $use->kind;
+
+            if ($price instanceof PriceGap) {
                 $covered[] = true;
+                $unpriced[$place] = $price;
 
                 continue;
+            }
+
+            if ($text && (null !== $use->checkedCreditsPerUnit || null === $version->smsPerSegment((string) $use->country))) {
+                $formulaRates[(string) $use->country] = $price;
             }
 
             [$includedUnits, , $credits] = self::split($use, $included[$use->kind->value], $price);
@@ -160,7 +169,7 @@ final readonly class UsageMeter
             $taken += $credits;
         }
 
-        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken);
+        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken, $unpriced, $formulaRates);
     }
 
     /**
@@ -507,7 +516,7 @@ final readonly class UsageMeter
             $included = $fromIncluded + Math\minva($beyond, $free);
             $credits = Math\minva(($delivered->quantity - $included) * $creditsPerUnit, $held);
         } else {
-            [$pricedBy, $creditsPerUnit] = $this->unitPricer->fromVersion($this->catalogue->unitCostsVersion($reservation->getUnitCostVersion()->getId()), $delivered);
+            [$pricedBy, $creditsPerUnit] = $this->unitPricer->fromVersion($this->catalogue->unitCostsVersion($reservation->getUnitCostVersion()->getId()), $delivered, $reservation->getReservedAt());
             $version = $this->versionNamed($pricedBy->versionId);
             $paidByReservedUnit = $creditsPerUnit > 0 && $fromIncluded > 0;
             $included = $paidByReservedUnit ? 1 : Math\minva($delivered->quantity, $free);

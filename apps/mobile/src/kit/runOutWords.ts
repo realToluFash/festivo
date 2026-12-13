@@ -1,5 +1,6 @@
 import { ApiError } from '@soirely/api-client';
 import type {
+  AskCount,
   GoingCounts,
   HeldChoice,
   NextHeld,
@@ -23,9 +24,10 @@ export function shownCounts(counts: GoingCounts): CountKey[] {
   return COUNT_ORDER.filter((key) => key !== 'choice' || counts.choice > 0);
 }
 
-/** A bulk choice: `with` an item of the course, or null for Serve without. */
+/** A bulk choice: `with` an item of the course, or null for Serve without; `ask` is Ask each guest (sc-59426). */
 export interface BulkRow {
   with: string | null;
+  ask: boolean;
   label: string;
   covers: number;
   stands: boolean;
@@ -35,31 +37,49 @@ export function runOutItem(t: TFunction, panel: RunOutPanelRead): string {
   return itemName(t, panel.item.name);
 }
 
-/** Serve {substitute} for each choice in the menu's order, then Serve without; the standing one is a line, and at most one row stands. */
+/** Serve {substitute} for each choice in the menu's order, then Serve without, then Ask each guest; the standing one is a line, and at most one row stands. */
 export function bulkRows(t: TFunction, panel: RunOutPanelRead): BulkRow[] {
   const item = runOutItem(t, panel);
   const standing = panel.standing;
   const rows: BulkRow[] = [
     ...panel.choices.map((one) => ({
       with: one.key,
+      ask: false,
       label: t('service.going.runOut.serve', { item: itemName(t, one.name) }),
       covers: one.covers,
       stands: false,
     })),
     {
       with: null,
+      ask: false,
       label: t('service.going.runOut.without', { item }),
       covers: panel.without.covers,
       stands: false,
     },
+    {
+      with: null,
+      ask: true,
+      label: t('service.going.runOut.askEach'),
+      covers: panel.ask.covers,
+      stands: false,
+    },
   ];
-  const at = standing == null ? -1 : rows.findIndex((row) => row.with === standing.with);
+  const at =
+    standing == null
+      ? -1
+      : rows.findIndex(
+          (row) => row.ask === standing.ask && (row.ask || row.with === standing.with),
+        );
 
   return rows.map((row, i) => (i === at ? { ...row, stands: true } : row));
 }
 
 /** Never a count of 0: a choice that changes nobody now asks about guests still to come. */
 export function confirmTitle(t: TFunction, panel: RunOutPanelRead, row: BulkRow): string {
+  if (row.ask)
+    return row.covers > 0
+      ? t('service.going.runOut.confirmAsk', { count: row.covers })
+      : t('service.going.runOut.confirmAskLater');
   const item = runOutItem(t, panel);
   const choice = panel.choices.find((one) => one.key === row.with);
   if (row.with == null || choice == null)
@@ -71,6 +91,19 @@ export function confirmTitle(t: TFunction, panel: RunOutPanelRead, row: BulkRow)
   return row.covers > 0
     ? t('service.going.runOut.confirmServe', { item, substitute, count: row.covers })
     : t('service.going.runOut.confirmServeLater', { item, substitute });
+}
+
+/** A Serve choice leaves guests asked at their tables as they are, and says so while anyone is asked. */
+export function confirmNote(t: TFunction, panel: RunOutPanelRead, row: BulkRow): string {
+  return !row.ask && panel.waiting.some((one) => one.askedAt != null)
+    ? t('service.going.runOut.stayAsked')
+    : '';
+}
+
+export function askCountLine(t: TFunction, asking: AskCount | null | undefined): string {
+  return asking == null
+    ? ''
+    : t('service.going.runOut.askCount', { chosen: asking.chosen, count: asking.asked });
 }
 
 export function whereLine(t: TFunction, guest: RunOutGuest): string {

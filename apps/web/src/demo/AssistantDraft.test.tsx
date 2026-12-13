@@ -76,7 +76,7 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss Venue name' }));
     expect(screen.getAllByText('Proposed')).toHaveLength(4);
     const venue = screen.getByRole('textbox', { name: /^Venue name/ }) as HTMLInputElement;
-    expect(venue.value).toBe('Hampton Court, Surrey');
+    expect(venue.value).toBe('Sintra, Portugal');
   });
 
   it('ends Ends’ proposal too when moving Starts moves it', async () => {

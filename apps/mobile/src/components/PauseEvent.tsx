@@ -83,7 +83,8 @@ export function PausedRow({
       />
       {manages && eventAllows(phase, 'resume') && (
         <PrimaryButton
-          label={state === 'pending' ? t('eventPause.resuming') : t('eventPause.resume')}
+          label={t('eventPause.resume')}
+          busyLabel={t('eventPause.resuming')}
           onPress={resume}
           busy={state === 'pending'}
           testID="events.resume"

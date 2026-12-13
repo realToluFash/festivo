@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Controller;
 
+use App\AI\Tool\ProposalAcceptance;
+use App\Audit\Auditor;
+use App\Domain\Budget\Assistant\DraftStaleness;
 use App\Domain\Budget\BudgetEditor;
 use App\Domain\Budget\Http\BudgetSerialiser;
 use App\Domain\Budget\LineRules;
@@ -19,11 +22,13 @@ use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Realtime\SubscriberTokenIssuer;
 use App\Repository\EventRepository;
+use DateTimeImmutable;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Uid\Uuid;
 
 /** An event's budget lines (sc-83): budget.read sees them, budget.manage changes them. No screen yet; sc-85's Budget page reads these. */
 final readonly class BudgetLinesController
@@ -34,6 +39,7 @@ final readonly class BudgetLinesController
         private BudgetEditor $budgetEditor,
         private BudgetSerialiser $budgetSerialiser,
         private SubscriberTokenIssuer $subscriberTokenIssuer,
+        private DraftStaleness $draftStaleness,
     ) {
     }
 
@@ -56,7 +62,15 @@ final readonly class BudgetLinesController
     #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function add(Request $request, string $eventId): JsonResponse
     {
-        $line = $this->budgetEditor->add($this->event($eventId), Input::body($request, LineRules::sent()), $this->user());
+        $event = $this->event($eventId);
+        $proposedIn = $request->attributes->get(Auditor::PROPOSED_IN);
+        $proposedAt = $request->attributes->get(ProposalAcceptance::PROPOSED_AT);
+
+        if ($proposedIn instanceof Uuid && $proposedAt instanceof DateTimeImmutable) {
+            $this->draftStaleness->refuseIfChanged($event, $proposedIn, $proposedAt, $this->user());
+        }
+
+        $line = $this->budgetEditor->add($event, Input::body($request, LineRules::sent()), $this->user());
 
         return new JsonResponse(['line' => $this->budgetSerialiser->one($line)], Response::HTTP_CREATED);
     }

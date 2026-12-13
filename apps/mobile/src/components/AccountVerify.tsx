@@ -14,6 +14,7 @@ import {
   keysStayDown,
 } from './Field.tsx';
 import { PasteCode, usePasteCode } from './PasteCode.tsx';
+import { AnswerInView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { FocusedScreen, Line, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
@@ -23,12 +24,12 @@ export const CODE_FIGURES = { fontVariant: ['tabular-nums' as const], letterSpac
 /** A spent code takes the field's place until a new one is sent. */
 export function CodeExpired({ title, line }: { title: string; line: string }) {
   return (
-    <View style={styles.expired}>
+    <AnswerInView style={styles.expired}>
       <Text size={16} weight="semibold">
         {title}
       </Text>
       <Line text={line} />
-    </View>
+    </AnswerInView>
   );
 }
 
@@ -80,12 +81,13 @@ export function VerifyScreen({
   onResend: () => Promise<boolean>;
   /** Offered while the code went by WhatsApp. */
   onTextInstead: (() => Promise<void>) | null;
-  /** Why the last step went nowhere, as a text that could not be sent. */
-  note?: string | null;
+  /** Why the last step went nowhere, as a text that could not be sent: each new `answer` brings it into sight above the keys (sc-149434). */
+  note?: { words: string; answer: object } | null;
 }) {
   const { t } = useTranslation();
   const [sent, setSent] = useState(0);
   const [error, setError] = useState<CodeError | null>(startError);
+  const [refusal, setRefusal] = useState<object | null>(null);
   const [verifying, setVerifying] = useState(false);
   const code = useRef(prefill);
   const field = useRef<TextInputInstance>(null);
@@ -105,6 +107,7 @@ export function VerifyScreen({
     setVerifying(false);
     if (says == null) return;
     setError(says.error);
+    setRefusal(says.checked ? null : says);
     if (says.checked) focusChecked(field);
     else focusRefused(field);
   }
@@ -139,7 +142,7 @@ export function VerifyScreen({
         <CodeExpired title={spent.title} line={spent.line} />
       ) : (
         <View style={styles.field}>
-          <Field label={codeLabel} error={error && errors[error]}>
+          <Field label={codeLabel} error={error && errors[error]} refusal={refusal}>
             <CodeField
               key={`${sent}.${pasted?.count ?? 0}`}
               ref={field}
@@ -183,7 +186,11 @@ export function VerifyScreen({
           testID="account.verify.text"
         />
       )}
-      {note != null && <FieldError message={note} />}
+      {note != null && (
+        <AnswerInView answer={note.answer}>
+          <FieldError message={note.words} />
+        </AnswerInView>
+      )}
     </FocusedScreen>
   );
 }

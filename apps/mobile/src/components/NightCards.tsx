@@ -1,5 +1,5 @@
-import { type LaterRow, type NightView, timeSlot } from '@soirely/domain';
-import type { ReactNode } from 'react';
+import { type LaterRow, type MoveStep, type NightView, timeSlot } from '@soirely/domain';
+import { type ReactNode, type RefObject, useContext, useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +20,11 @@ import {
 import type { LayoutKind } from '../layout/classify.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
-import { Text } from './Text.tsx';
+import { type NightChosenMove, NightMoveSheet } from './NightMove.tsx';
+import { bringIntoView, SETTLED_MS } from './intoView.ts';
+import { ScreenScroll } from './Screen.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { Text, type TextHandle } from './Text.tsx';
 
 type Shown = NightView<NightShownItem>;
 type Row = LaterRow<NightShownItem>;
@@ -280,6 +284,36 @@ export function LostAlert({
   );
 }
 
+/** Drawn above the cards, so it brings itself to where Undo was pressed, as the web moves focus to it. */
+export function UndoRefusedAlert({ words, onDismiss }: { words: string; onDismiss: () => void }) {
+  const { t } = useTranslation();
+  const scroll = useContext(ScreenScroll);
+  const line = useRef<ViewInstance>(null);
+  const said = useRef<TextHandle>(null);
+
+  useEffect(() => {
+    const later = setTimeout(() => {
+      bringIntoView(scroll, line.current, true);
+      moveScreenReaderFocus(said.current);
+    }, SETTLED_MS);
+
+    return () => clearTimeout(later);
+  }, [scroll, words]);
+
+  return (
+    <View ref={line} style={styles.alert} accessibilityRole="alert" testID="night.move.notUndone">
+      <Text ref={said} size={14} weight="semibold" style={[styles.attention, styles.grow]}>
+        {words}
+      </Text>
+      <SecondaryButton
+        label={t('night.dismiss')}
+        onPress={onDismiss}
+        testID="night.move.notUndone.dismiss"
+      />
+    </View>
+  );
+}
+
 export function NothingToday() {
   const { t } = useTranslation();
 
@@ -305,6 +339,7 @@ export function NightCards({
   endNow,
   chosen,
   acts,
+  heading,
   onEndNow,
 }: {
   view: Shown;
@@ -315,6 +350,8 @@ export function NightCards({
   endNow: boolean;
   chosen: string | null;
   acts: NightActs;
+  /** Later's heading, where leaving a deleted item's Move lands when nothing beside it has a row there. */
+  heading: RefObject<TextHandle | null>;
   onEndNow: () => void;
 }) {
   const { t } = useTranslation();
@@ -366,6 +403,7 @@ export function NightCards({
       manage={manage}
       chosen={chosen}
       acts={acts}
+      heading={heading}
     />
   );
 
@@ -623,6 +661,7 @@ function LaterCard({
   manage,
   chosen,
   acts,
+  heading,
 }: {
   view: Shown;
   label: string;
@@ -630,13 +669,20 @@ function LaterCard({
   manage: boolean;
   chosen: string | null;
   acts: NightActs;
+  heading: RefObject<TextHandle | null>;
 }) {
   const { t } = useTranslation();
 
   return (
     <View style={styles.card} testID="night.later">
       <View>
-        <Text size={13} weight="semibold" style={styles.secondary} accessibilityRole="header">
+        <Text
+          ref={heading}
+          size={13}
+          weight="semibold"
+          style={styles.secondary}
+          accessibilityRole="header"
+        >
           {t('runView.then').toLocaleUpperCase(locale)}
         </Text>
         <Text size={13} style={styles.secondary}>
@@ -741,13 +787,35 @@ function LaterLine({
   );
 }
 
+/** The chosen item's Move; its title outlives the item when it is deleted under Move (#154583). */
+export function MovePanel({
+  title,
+  step,
+  locale,
+  move,
+  onClose,
+}: {
+  title: string;
+  step: MoveStep;
+  locale: string;
+  move: NightChosenMove;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Panel title={t('night.moveNamed', { title })} onClose={onClose}>
+      <NightMoveSheet title={title} step={step} locale={locale} move={move} />
+    </Panel>
+  );
+}
+
 export function ChosenPanel({
   row,
   view,
   locale,
   manage,
-  moving,
-  onMove,
+  move,
   onClose,
   acts,
 }: {
@@ -755,24 +823,22 @@ export function ChosenPanel({
   view: Shown;
   locale: string;
   manage: boolean;
-  moving: boolean;
-  onMove: (moving: boolean) => void;
+  move: NightChosenMove;
   onClose: () => void;
   acts: NightActs;
 }) {
   const { t } = useTranslation();
   const { item } = row;
 
-  if (moving)
+  if (move.step != null)
     return (
-      <Panel title={t('night.moveNamed', { title: item.title })} onClose={onClose}>
-        <SecondaryButton
-          label={t('night.leaveIt')}
-          onPress={() => onMove(false)}
-          testID="night.leaveIt"
-          stacked
-        />
-      </Panel>
+      <MovePanel
+        title={item.title}
+        step={move.step}
+        locale={locale}
+        move={move}
+        onClose={onClose}
+      />
     );
 
   const action = startAction(view, manage);
@@ -804,13 +870,15 @@ export function ChosenPanel({
             testID={`night.chosen.skip.${item.id}`}
             outlined
           />
-          <Big
-            label={t('night.move')}
-            said={pressLabels(item.title, t).move}
-            onPress={() => onMove(true)}
-            testID={`night.chosen.move.${item.id}`}
-            outlined
-          />
+          {move.places.length > 0 && (
+            <Big
+              label={t('night.move')}
+              said={pressLabels(item.title, t).move}
+              onPress={move.onOpen}
+              testID={`night.chosen.move.${item.id}`}
+              outlined
+            />
+          )}
         </>
       )}
     </Panel>

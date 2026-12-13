@@ -723,7 +723,7 @@ describe('the demo creates an account (sc-29061)', () => {
     await wait();
 
     await screen.findByRole('heading', { name: 'Check your messages' });
-    expect(screen.getByText(/your WhatsApp on \+44 7400 123456/)).toBeDefined();
+    expect(screen.getByText(/your WhatsApp on \+44 7700 900142/)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Text it to me instead' }));
     await wait();
@@ -1825,7 +1825,7 @@ describe('the signed-out frame’s foot and ways out (sc-29561)', () => {
         `This invitation is for ${SAMPLE.email}. Add that address to your account and verify it, then accept the invitation.`,
       ),
     ).toBeDefined();
-    expect(screen.getByText('+44 ••• ••• 3456')).toBeDefined();
+    expect(screen.getByText('+44 ••• ••• 0142')).toBeDefined();
     expect(screen.queryByText(SAMPLE.email, { selector: 'span' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
 
@@ -2093,7 +2093,7 @@ describe('Today at a desk (sc-29092)', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Drinks reception on the garden terrace with the string quartet, canapés from the Lagos kitchen and the first photographs',
+        name: 'Drinks reception on the garden terrace with the string quartet, canapés from the Peckham kitchen and the first photographs',
       }),
     ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Open run of show' })).toBeDefined();
@@ -2577,7 +2577,7 @@ describe('People on an event at a desk (sc-29915)', () => {
 
     const add = within(screen.getByRole('dialog', { name: 'Add people' }));
     fireEvent.click(add.getByRole('button', { name: 'Add' }));
-    expect(screen.getByText('+234 803 555 0142 can view now.')).toBeDefined();
+    expect(screen.getByText('+44 7700 900142 can view now.')).toBeDefined();
   });
 
   it('says half an address is neither, and keeps Add off (sc-71)', async () => {

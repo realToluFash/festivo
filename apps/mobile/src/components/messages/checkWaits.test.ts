@@ -22,6 +22,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(card).toContain('disabled={busy || waiting}');
     expect(card).toContain('accessibilityState={{ disabled: busy || waiting, busy }}');
     expect(card.match(/off=\{waiting\}/g)).toHaveLength(4);
+    expect(card).toContain('style={busy || waiting ? styles.secondary : styles.onAccent}');
   });
 
   it('keeps the check open, greyed, with no bubble and no Sending… before the countdown', () => {
@@ -33,7 +34,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
   it('gives up on Send now as on Send to {count} people, so offline says Not sent rather than staying greyed', () => {
     expect(send).toMatch(/answeredWithin\(\s*api\.sendGuestMessage\(/);
     expect(goNow).toMatch(
-      /answeredWithin\(\s*api\.sendGuestMessageNow\(event\.id, id, without\),\s*\(\) => new NotReached\(\),?\s*\)/,
+      /answeredWithin\(\s*api\.sendGuestMessageNow\(event\.id, id, without, sendNow\.check\?\.rates\),\s*\(\) => new NotReached\(\),?\s*\)/,
     );
   });
 
@@ -61,6 +62,13 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(card).toMatch(
       /<\/View>\s*\{notSent != null && \(\s*<ReadOutAlertLine key=\{notSent\} text=\{notSent\} testID="messages\.check\.notSent" \/>/,
     );
+  });
+
+  it('settles New on a phone at the check’s foot when the press fails, so the line shows over the composer and the keys (qa6’s #144123)', () => {
+    expect(page).toContain(
+      "const notSent = step.kind === 'check' ? (step.going?.notSent ?? null) : null;",
+    );
+    expect(page).toContain("kind: notSent != null ? 'pressFailed' : 'pressAgain',");
   });
 
   it('sends a press repeated after a failure with nothing changed under the same key, so it goes once', () => {

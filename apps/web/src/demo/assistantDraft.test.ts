@@ -187,10 +187,10 @@ describe('the form at each state', () => {
 
   it('keeps a value typed while the draft is out', () => {
     const out = edited(drafting(assistFor(ADA), 'Ada Okafor'), 'venueName');
-    const mine = { ...ADA, venueName: 'Hampton Court Palace' };
+    const mine = { ...ADA, venueName: 'Palácio de Seteais' };
     const done = delivered(out, mine, ADA_ANSWER, ADA_NOTES);
 
-    expect(done.values.venueName).toBe('Hampton Court Palace');
+    expect(done.values.venueName).toBe('Palácio de Seteais');
     expect(done.assist.marks.venueName).toBe('edited');
   });
 

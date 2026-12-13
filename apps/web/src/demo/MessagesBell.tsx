@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import type { NotificationCategory } from '@soirely/api-client';
 
 import { BellMute, BellPanel } from '../components/BellPanel.tsx';
+import { type AssistantWords, AssistantButton, useAssistantShared } from './AssistantPanel.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { StaleBand } from '../components/OfflineBand.tsx';
 import {
@@ -27,6 +28,9 @@ import {
   reachedOfThread,
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { useCreditsWarnings } from './creditsWarningState.ts';
+import { bellLineOf, titleOf } from './creditsWarning.ts';
+import type { AutoKey } from './automaticMessages.ts';
 import { BELL_WORDS as W } from './messagesWords.ts';
 
 const BUSY_MS = 900;
@@ -56,11 +60,26 @@ export function BellRow({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Under 1024 px only the one pane's top row has the bell, whatever the pane shows (sc-131250). */
-export function MessagesBell({ top = false }: { top?: boolean }) {
+/** Under 1024 px only the one pane's top row has the bell, whatever the pane shows (sc-131250). Inside the assistant's provider **Assistant** sits just before it, as the product's `AssistantTop` puts it (sc-162660). */
+export function MessagesBell({
+  top = false,
+  assistant,
+}: {
+  top?: boolean;
+  assistant?: AssistantWords | undefined;
+}) {
   const { onePane } = useInbox();
+  const shared = useAssistantShared();
 
-  return onePane && !top ? null : <Bell />;
+  if (onePane && !top) return null;
+  if (shared == null || shared.off) return <Bell />;
+
+  return (
+    <div className="ap-top">
+      {assistant == null ? <AssistantButton /> : <AssistantButton words={assistant} />}
+      <Bell />
+    </div>
+  );
 }
 
 /** The bell at a desk (sc-83081): each item with its category's mark, and every state the product has, in the B frame. */
@@ -84,9 +103,19 @@ function Bell() {
   const titleId = useId();
   const where = (event: string, when: string) => filled(W.whereWhen, { event, when });
   const today = (time: string) => filled(W.atTime, { time });
+  const credits = useCreditsWarnings();
+  const warned = credits == null || credits.leaving ? [] : credits.warnings;
   const items: Item[] = empty
     ? []
     : [
+        ...warned.map((warning) => ({
+          key: `credits-${warning.key}`,
+          category: 'messages' as const,
+          title: titleOf(warning),
+          line: bellLineOf(warning, EVENT_NAME),
+          unread: !bell.read,
+          event: EVENT_NAME,
+        })),
         {
           key: 'replies',
           category: 'guest_replies',
@@ -223,7 +252,9 @@ function Bell() {
       return;
     }
     setOpen(false);
-    if (item.key === 'missed') {
+    if (item.key.startsWith('credits-')) {
+      credits?.onOpen(item.key.slice('credits-'.length) as AutoKey);
+    } else if (item.key === 'missed') {
       remember('title');
       act({ kind: 'reached', of: reachedOfThread('parking', inbox), thread: 'parking' });
       focus('heading');
@@ -318,7 +349,9 @@ function Bell() {
               lines: [],
               where: item.line,
               unread: item.unread,
-              muted: start.marked.includes(item.key),
+              muted:
+                start.marked.includes(item.key) ||
+                (credits?.bellMuted === true && item.key.startsWith('credits-')),
               more:
                 item.event == null
                   ? null

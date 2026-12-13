@@ -7,8 +7,9 @@ import {
   withGroup,
 } from './guestGroups.ts';
 import { type Removed, arrivedIn, putBack, staysBecause } from './guestRemove.ts';
-import { type Choice, type Guest, type ListView, WEDDING, sampleGuests } from './guests.ts';
+import { type Choice, DRAFT, type Guest, type ListView, WEDDING, sampleGuests } from './guests.ts';
 import { MOST_AT_ONCE } from './guestsMark.ts';
+import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
 import { figure } from './guestsWords.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -81,6 +82,8 @@ export type Line =
   | { kind: 'removed'; guests: number; companions: number; stayed: string[] }
   | { kind: 'nothingRemoved'; stayed: string[] }
   | { kind: 'undone'; guests: number }
+  /** sc-3981: every selected guest left out, so Send reminder opened nothing; the selection stays. */
+  | ({ kind: 'nobody' } & LeftOut)
   | { kind: 'failed'; action: Action };
 
 export function lineWords(line: Line): string[] {
@@ -101,6 +104,8 @@ export function lineWords(line: Line): string[] {
       return [MMW.nothingToRemove, MMW.stays(line.stayed)];
     case 'undone':
       return [MMW.undone(line.guests)];
+    case 'nobody':
+      return nobodyWords(line);
     case 'failed':
       return ['Nothing changed. We could not reach Soirely.'];
   }
@@ -232,6 +237,10 @@ export interface ManyStart {
   line: Line | null;
   undo: Removed[] | null;
   meanwhile: string[];
+  /** sc-3981: messages.manage, which Send reminder needs beside guests.manage. */
+  messages: boolean;
+  /** The sample event the page is on; sc-3981's can't-send state is on a Draft. */
+  event: string;
 }
 
 export const MANY_STATES = [
@@ -266,7 +275,52 @@ export const MANY_STATES = [
   { key: 'failed', name: 'Not saved: Nothing changed, with Try again' },
   { key: 'over', name: 'Over 2,000 selected: the narrowing line' },
   { key: 'viewOnly', name: 'Without guests.manage: no boxes and no bar' },
+  { key: 'remind', name: 'Send reminder: a mix selected, four with no reply (sc-3981)' },
+  {
+    key: 'remindNobody',
+    name: 'Send reminder with only replied and uninvited guests selected: nobody to remind',
+  },
+  {
+    key: 'remindNoMessages',
+    name: 'guests.manage without messages.manage: the bar without Send reminder',
+  },
+  {
+    key: 'remindCantSend',
+    name: 'An event that can’t send (Draft, deleted, finished over 30 days): no Send reminder',
+  },
 ] as const;
+
+/** sc-3981: Send reminder pressed, New message open; the line in it says who was left out and why. */
+export const REMIND_OPEN = [
+  { key: 'remindAll', name: 'New message: four chosen, nobody left out, no line' },
+  { key: 'remindReplied', name: 'New message: left out, 3 who have replied' },
+  { key: 'remindNotInvited', name: 'New message: left out, 2 never sent an invitation' },
+  { key: 'remindBoth', name: 'New message: left out, for both reasons' },
+] as const;
+
+export type RemindOpen = (typeof REMIND_OPEN)[number]['key'];
+
+export function remindOpenOf(raw: string | null): RemindOpen | null {
+  return REMIND_OPEN.find((one) => one.key === raw)?.key ?? null;
+}
+
+const NO_REPLY = ['emeka', 'tomas', 'nadia', 'seun'];
+const REPLIED = ['sophie', 'folasade', 'camille'];
+const UNINVITED = ['bisi', 'yusuf'];
+
+/** The selection each New message state starts from, the bar's Send reminder pressed on it. */
+export function remindSelection(state: RemindOpen): string[] {
+  switch (state) {
+    case 'remindAll':
+      return NO_REPLY;
+    case 'remindReplied':
+      return [...NO_REPLY, ...REPLIED];
+    case 'remindNotInvited':
+      return [...NO_REPLY, ...UNINVITED];
+    case 'remindBoth':
+      return [...NO_REPLY, ...REPLIED, ...UNINVITED];
+  }
+}
 
 export type ManyState = (typeof MANY_STATES)[number]['key'];
 
@@ -280,6 +334,10 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
   {
     name: 'Select many guests: Add to group, Remove from the list · sc-3776 · desk and 320',
     states: MANY_STATES.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: 'Send reminder from the bar: New message with the chosen guests · sc-3981 · desk and 320',
+    states: REMIND_OPEN.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 
@@ -306,6 +364,8 @@ export function manyStart(state: ManyState): ManyStart {
     line: null,
     undo: null,
     meanwhile: [],
+    messages: true,
+    event: WEDDING,
   };
   const some = { ...start, selected: SOME };
   const arrived = arrivedIn(list, ARRIVED, '18:05');
@@ -398,5 +458,26 @@ export function manyStart(state: ManyState): ManyStart {
       return { ...start, selected: list.map((one) => one.id), pretend: 2140 };
     case 'viewOnly':
       return { ...start, manages: false };
+    case 'remind':
+      return { ...start, selected: [...NO_REPLY, ...REPLIED, ...UNINVITED] };
+    case 'remindNobody': {
+      const selected = new Set([...REPLIED, ...UNINVITED]);
+      const left = reminderOf(list, selected);
+
+      return { ...start, selected: [...selected], line: { kind: 'nobody', ...left } };
+    }
+    case 'remindNoMessages':
+      return { ...some, messages: false };
+    case 'remindCantSend': {
+      const draft = sampleGuests(DRAFT);
+
+      return {
+        ...start,
+        event: DRAFT,
+        list: draft,
+        groups: [],
+        selected: draft.slice(0, 4).map((one) => one.id),
+      };
+    }
   }
 }

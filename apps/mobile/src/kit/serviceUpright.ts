@@ -32,6 +32,10 @@ export function columnOrder(
   ];
 }
 
+export function alertsWidth(shape: Exclude<RoomShape, 'phone'>): number | undefined {
+  return shape === 'side' ? 320 : undefined;
+}
+
 export interface ViewsA11y {
   row: 'tablist' | undefined;
   role: 'tab' | 'togglebutton';

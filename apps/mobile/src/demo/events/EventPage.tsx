@@ -42,6 +42,7 @@ import {
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
+import { offerRemindersOf } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
 import { EventNeedsYou } from './EventNeedsYou.tsx';
 import { needsStateOf, readerOf } from './NeedsYouModel.ts';
@@ -100,12 +101,15 @@ import {
 import { datesSaveSays, replyByInTell, replyByRow, replyBySaved } from './ReplyBy.ts';
 import { TY_WORDS, cardOf, cardShown, endFieldOf, isEndState, opened } from './ThankYou.ts';
 import { EndNowAsk, ThankYouCard, ThankYouScreen } from './ThankYouParts.tsx';
-import { replyByOf } from '../guests/GuestsSample.ts';
+import { type SampleGuest, replyByOf } from '../guests/GuestsSample.ts';
+import { type WayBack, leavesTo, stillOpen, wayBackOf } from '../guests/SendReminder.ts';
 import { useShell } from '../../components/settingsShell.ts';
+import { RunSchedule, useRun } from '../assistant/RunningOrder.tsx';
 import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary.tsx';
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
 import { reduceReach } from '../messages/Reach.ts';
 import { TellGuests } from '../messages/MessagesOverlays.tsx';
+import { onConfirmPress } from '../messages/SoirelyStop.ts';
 import { Untold } from '../messages/MessagesList.tsx';
 import { LONG_FINISHED, PLACE, SAMPLE_EVENT_ID, TELL } from '../messages/MessagesSample.ts';
 import { tellChange } from '../messages/TellChange.ts';
@@ -161,6 +165,9 @@ import {
 import { GUESTS as TALKS, type GuestKey } from '../messages/MessagesSample.ts';
 import type { BudgetState } from '../budget/BudgetModel.ts';
 import { BudgetScreen } from '../budget/BudgetScreen.tsx';
+import { WEDDING } from '../budget/BudgetSample.ts';
+import { CostsCard } from '../costs/CostsCard.tsx';
+import type { CostsState } from '../costs/CostsModel.ts';
 import type { BriefingState } from '../briefing/briefingModel.ts';
 import type { ShiftState } from '../shiftNotices/shiftNoticesModel.ts';
 import { StaffRoster } from '../staffLink/StaffRoster.tsx';
@@ -173,6 +180,8 @@ import { type TonightRow, TonightRows } from '../station/TonightRows.tsx';
 import { isBellState } from '../messages/BellStates.ts';
 import { editsIn, readsOnly } from './Reader.ts';
 import { ReaderWords } from './ReaderWords.tsx';
+import { useDraftMessage } from '../assistant/DraftState.tsx';
+import { type Fields, composerFields, fillActions } from '../assistant/draftMessageModel.ts';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -248,6 +257,7 @@ export function EventScreen({
   seating = null,
   guests = null,
   budget = null,
+  costs = null,
   staff = null,
   briefing = null,
   shift = null,
@@ -264,6 +274,7 @@ export function EventScreen({
   station,
   floor,
   went,
+  reader = false,
 }: {
   id: string | undefined;
   state: EventDemoState | null;
@@ -275,6 +286,8 @@ export function EventScreen({
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
   budget?: BudgetState | null;
+  /** Reports' What it costs on tablet landscape (sc-106); none keeps the coming panel. */
+  costs?: CostsState | null;
   /** The Staff area's roster state (sc-77903). */
   staff?: RosterState | null;
   /** sc-3917: the briefing above the roster, on every layout (sc-138190). */
@@ -304,8 +317,11 @@ export function EventScreen({
   /** Floor, under Kitchen station, else Your night, else in its place, on the event's day (sc-98893). */
   floor?: TonightRow | undefined;
   went?: TonightRow | undefined;
+  /** A member at a read level, from a route that holds the role rather than a reader state (sc-4029). */
+  reader?: boolean;
 }) {
   const shell = useShell();
+  const run = useRun();
   const top = useBehind(openedOver);
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const now = useMemo(
@@ -318,6 +334,7 @@ export function EventScreen({
       : draftFromEnquiry(startEvent(id, state, messages, now)),
   );
   const reach = useMemo(() => reachOf(state, event), [state, event]);
+  const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
   const live = useMakeLive(state, reach, (host) =>
     setEvent((now) => ({ ...now, hosts: host == null ? now.hosts : [host], status: 'live' })),
   );
@@ -340,6 +357,11 @@ export function EventScreen({
   });
   const [peopleAt, setPeopleAt] = useState<PeopleParams>(peopleParams ?? {});
   const [guestsFrom, setGuestsFrom] = useState<ListFilter | null>(figureOpens);
+  const [wayBack, setWayBack] = useState<WayBack | null>(null);
+  const guestShown = useCallback(
+    (open: string | null) => setWayBack((way) => stillOpen(way, open)),
+    [],
+  );
   const [sinceFrom, setSinceFrom] = useState<string | null>(() =>
     figureOpens === 'changed' ? lastLooked() : null,
   );
@@ -360,6 +382,32 @@ export function EventScreen({
     return reduceReach(begun, { type: 'offerTell', change });
   });
   const onTellRun = useCallback((run: TellRun) => dispatch({ type: 'tellRun', run }), []);
+  // sc-3994: the assistant's draft reaches New message only through these, and sends nothing.
+  const register = useDraftMessage()?.register;
+  const subjectPending = useRef(false);
+  const sheetHolds = useRef(false);
+  const [subjectAsked, setSubjectAsked] = useState(0);
+  useEffect(() => {
+    if (register == null) return;
+    const fill = (fields: Fields) => {
+      setAt('messages');
+      for (const action of fillActions(fields)) dispatch(action);
+    };
+    register({
+      fields: composerFields({ draft: m.draft, thread: m.thread }),
+      shown: at === 'messages' && m.open?.kind === 'draft',
+      beside: shell.layout === 'landscape',
+      open: fill,
+      set: fill,
+      toSubject: () => {
+        subjectPending.current = true;
+        setSubjectAsked((asked) => asked + 1);
+      },
+      keepFocus: () => {
+        sheetHolds.current = true;
+      },
+    });
+  }, [register, m.draft, m.thread, m.open, at, shell.layout]);
   const [messagesSeen, setMessagesSeen] = useState(messages != null || at === 'messages');
   if (at === 'messages' && !messagesSeen) setMessagesSeen(true);
   const messagesHere = event.id === SAMPLE_EVENT_ID;
@@ -401,7 +449,7 @@ export function EventScreen({
   const [mute, setMute] = useState<Mute>(
     state === 'muteNotLoaded' ? 'notLoaded' : state === 'muteNotSaved' ? 'notSaved' : 'ok',
   );
-  const [write, setWrite] = useState(() => writeSwitchOf(state));
+  const [write, setWrite] = useState(() => writeSwitchOf(state, reader));
   const [writePressed, setWritePressed] = useState(0);
   useEffect(() => {
     if (writePressed === 0) return undefined;
@@ -543,7 +591,7 @@ export function EventScreen({
     setMuted(!muted);
   };
 
-  const reads = readsOnly(state);
+  const reads = reader || readsOnly(state);
   const member = { permissions: thanks.canEnd && !reads ? HOST : VIEWER };
   const creates = takesCardStep(member, 'duplicate');
   const manages = takesCardStep(member, 'resume');
@@ -577,7 +625,7 @@ export function EventScreen({
       locale={locale}
       refFor={refFor}
       onEdit={openEdit}
-      edits={editsIn(state)}
+      edits={editsIn(state, reader)}
       onMaps={() => shell.tell(W.mapsHandOff)}
       last={origin === 'from-enquiry' ? <FromEnquiryLine /> : null}
     />
@@ -595,7 +643,7 @@ export function EventScreen({
   const needsYou = (
     <EventNeedsYou
       timeline={datesOf(shown, now)}
-      permissions={readerOf(needsStateOf(state))}
+      permissions={readerOf(reads ? 'needsYouReadOnly' : needsStateOf(state))}
       state={needsStateOf(state)}
       now={now}
       timeZone={event.timeZone}
@@ -615,14 +663,16 @@ export function EventScreen({
     />
   );
   const nameCover = (
-    <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} edits={editsIn(state)} />
+    <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} edits={editsIn(state, reader)} />
   );
   const openGuests = (filter: FilterKey) => {
+    setWayBack(null);
     setGuestsFrom(filter);
     setAt('guests');
   };
   /** sc-4331: the bell's item counts from the last look, then marks it read. */
   const openChanged = () => {
+    setWayBack(null);
     setSinceFrom(takeLook(now));
     setGuestsFrom('changed');
     setAt('guests');
@@ -645,7 +695,7 @@ export function EventScreen({
   );
   const peopleCard = (
     <PeopleCard
-      state={people}
+      state={people ?? (reads ? 'readOnly' : null)}
       onOpen={(params) => {
         setPeopleAt(params);
         setAt('people');
@@ -693,6 +743,10 @@ export function EventScreen({
     else setTold(words);
   };
   const tellSent = () => {
+    if (onConfirmPress(m.soirelyStop) === 'refuse') {
+      dispatch({ type: 'tellSent' });
+      return;
+    }
     const pressed = pressSend(m.tell);
     if (pressed.kind === 'run') {
       dispatch({ type: 'tellRun', run: pressed.run });
@@ -713,6 +767,7 @@ export function EventScreen({
       onNotNow={() => dispatch({ type: 'notNow' })}
       onRun={onTellRun}
       before={tellMoved}
+      stop={{ stop: m.soirelyStop, refused: m.stopRefusedIn === 'tell' }}
     />
   );
   const banner = messagesHere && m.untold && m.change.what.length > 0 && (
@@ -730,6 +785,7 @@ export function EventScreen({
     <MakeLiveAsk
       live={live.s}
       reach={reach}
+      reminders={reminders}
       name={event.name}
       hosts={event.hosts}
       opener={opener}
@@ -828,6 +884,26 @@ export function EventScreen({
       </PeopleInEvent.Provider>,
     );
 
+  const writeToThem = () => {
+    dispatch({ type: 'newMessage' });
+    dispatch({ type: 'chooseTo', to: 'notReplied' });
+    setAt('messages');
+  };
+  const remindThem = (guest: SampleGuest) => {
+    if (!messagesHere) {
+      shell.tell(W.remindOnWedding);
+      return;
+    }
+    const action = { type: 'remind', name: guest.name } as const;
+    setWayBack(wayBackOf(guest.key, m, reduceReach(m, action)));
+    dispatch(action);
+    setAt('messages');
+  };
+  const leaveReminder = () => {
+    dispatch({ type: 'open', open: null });
+    setAt('guests');
+  };
+
   if (at === 'seating' && messagesHere)
     return lend(
       <SeatingScreen
@@ -837,14 +913,10 @@ export function EventScreen({
         more={more}
         onMore={setMore}
         onArea={setAt}
+        onRemind={remindThem}
       />,
     );
 
-  const writeToThem = () => {
-    dispatch({ type: 'newMessage' });
-    dispatch({ type: 'chooseTo', to: 'notReplied' });
-    setAt('messages');
-  };
   const theirConversation = (guest: string) => {
     const talk = Object.keys(TALKS).find((key) => key === guest) as GuestKey | undefined;
     dispatch({
@@ -870,7 +942,10 @@ export function EventScreen({
         behind={top.behind}
         onWrite={writeToThem}
         onConversation={theirConversation}
+        onRemind={remindThem}
         onMakeLive={() => shell.tell(say.ownDesign(W.makeLive))}
+        openOn={wayBack?.guest ?? null}
+        onShown={guestShown}
       />,
     );
 
@@ -900,10 +975,16 @@ export function EventScreen({
         onChanged={openChanged}
         auto={auto}
         linked={linked && !leftLinked}
+        toSubject={{ asked: subjectAsked, pending: subjectPending, sheetHolds }}
+        leave={leavesTo(wayBack, m) == null ? null : leaveReminder}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',
-          bell: isBellState(messages) ? messages : 'bell',
+          bell: isBellState(messages)
+            ? messages
+            : messages === 'creditsWarningBellMuted'
+              ? 'bellMuted'
+              : 'bell',
           keys:
             messages === 'write' ||
             messages === 'cancelled' ||
@@ -919,6 +1000,23 @@ export function EventScreen({
     page = (
       <AreaPage area={at} event={shown} locale={dateLocale()}>
         <StaffRoster state={staff ?? 'populated'} briefing={briefing} shift={shift} />
+      </AreaPage>
+    );
+  else if (at === 'schedule' && run != null)
+    page = (
+      <AreaPage area={at} event={shown} locale={dateLocale()}>
+        <RunSchedule run={run} />
+      </AreaPage>
+    );
+  else if (
+    at === 'reports' &&
+    costs != null &&
+    shown.id === WEDDING &&
+    shell.layout === 'landscape'
+  )
+    page = (
+      <AreaPage area={at} event={shown} locale={dateLocale()}>
+        <CostsCard state={costs} event={shown} locale={dateLocale()} />
       </AreaPage>
     );
   else if (at !== 'overview') page = <AreaPage area={at} event={shown} locale={dateLocale()} />;

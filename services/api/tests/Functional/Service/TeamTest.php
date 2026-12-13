@@ -346,7 +346,7 @@ final class TeamTest extends ServiceTestCase
         $this->move('Bisi Ade', 'Section B', false, ['Section A']);
         $this->move('Kemi Obi', 'Section A', true, ['Section B']);
 
-        $entries = Vec\filter(self::em()->getRepository(AuditEntry::class)->findBy([], ['occurredAt' => 'ASC']), static fn (AuditEntry $one): bool => StationPlan::TEAM_MOVED === $one->getAction());
+        $entries = Vec\filter(self::em()->getRepository(AuditEntry::class)->findBy([], ['occurredAt' => 'ASC', 'id' => 'ASC']), static fn (AuditEntry $one): bool => StationPlan::TEAM_MOVED === $one->getAction());
         self::assertSame([
             ['stations' => [['Section A'], ['Section A', 'Section B']], 'how' => [null, 'asWell']],
             ['stations' => [['Section B'], ['Section A']], 'how' => [null, 'instead']],

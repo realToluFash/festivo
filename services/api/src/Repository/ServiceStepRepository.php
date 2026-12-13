@@ -19,6 +19,12 @@ final class ServiceStepRepository extends ServiceEntityRepository
         parent::__construct($registry, ServiceStep::class);
     }
 
+    /** @return list<ServiceStep> in the order made */
+    public function findOnEvent(Event $event): array
+    {
+        return $this->findBy(['event' => $event], ['at' => 'ASC', 'id' => 'ASC']);
+    }
+
     /** The newest step not undone that touched the subject: a plate's, a tray's or an item's id. */
     public function findLastOn(Event $event, string $subject): ?ServiceStep
     {

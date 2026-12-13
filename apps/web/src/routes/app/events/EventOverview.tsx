@@ -1,4 +1,4 @@
-import { type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
+import { type EventEnquiry, type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
 import {
   type EventPhase,
   calledOff,
@@ -45,6 +45,7 @@ import { DuplicateDialog, DuplicateEvent } from './DuplicateEvent.tsx';
 import { guestsCopied, wasDuplicated } from './duplicated.ts';
 import { EndButton } from './EndEvent.tsx';
 import { EventCoverImage } from './EventCoverImage.tsx';
+import { FromEnquiryRow } from './FromEnquiry.tsx';
 import {
   type Part,
   type PartProps,
@@ -63,6 +64,7 @@ import { arrivingPart, asksEndNow } from './openInPlace.ts';
 import { PHASE_WORD } from './eventWords.ts';
 import { typeLabel } from './eventTypes.ts';
 import { GuestNumbers } from './GuestNumbers.tsx';
+import { HowServiceWentRow } from './HowServiceWentRow.tsx';
 import { MuteEvent } from './MuteEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { PauseButton, useResume } from './PauseEvent.tsx';
@@ -132,12 +134,14 @@ export function PhaseChange({ phase }: { phase: EventPhase }) {
 export function Overview({
   event,
   tag,
+  fromEnquiry,
   heading,
   beside,
   onChange,
 }: {
   event: OrganisationEvent;
   tag: string;
+  fromEnquiry: EventEnquiry | null;
   heading: RefObject<HTMLHeadingElement | null>;
   beside: Beside;
   onChange: (event: OrganisationEvent, tag: string) => void;
@@ -312,6 +316,7 @@ export function Overview({
           )}
           <Details
             event={event}
+            fromEnquiry={fromEnquiry}
             phase={phase}
             manages={manages}
             now={now}
@@ -326,6 +331,7 @@ export function Overview({
           />
         </div>
         <div className="ev-right">
+          <HowServiceWentRow event={event} />
           {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (
@@ -409,6 +415,7 @@ export function Overview({
 
 function Details({
   event,
+  fromEnquiry,
   phase,
   manages,
   now,
@@ -422,6 +429,7 @@ function Details({
   comingUp,
 }: {
   event: OrganisationEvent;
+  fromEnquiry: EventEnquiry | null;
   phase: ReturnType<typeof shownPhase>;
   manages: boolean;
   now: Date;
@@ -576,6 +584,7 @@ function Details({
             `${event.currency} · ${currencyLabel(event.currency, currentLocale())}`,
             t('eventForm.currency'),
           )}
+          <FromEnquiryRow enquiry={fromEnquiry} />
         </ul>
       </section>
       {needsYou}

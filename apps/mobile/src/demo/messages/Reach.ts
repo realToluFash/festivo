@@ -31,7 +31,15 @@ import {
   receiptPeople,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
-import { NIGHT_TEXT, REASONS_REACH, REASONS_REACHED, REASON_GROUPS } from './ReasonsSample.ts';
+import {
+  NIGHT_TEXT,
+  REASONS_REACH,
+  REASONS_REACHED,
+  REASON_GROUPS,
+  STOP_CAUGHT_GROUP,
+  parkingReachOf,
+} from './ReasonsSample.ts';
+import { STW } from './SoirelyStop.ts';
 import { readsOnly } from './NoticeStates.ts';
 import { failedReason } from './Sms.ts';
 import { type TrySmsView, offersTrySms, textedGroup, textedLines, trySmsOf } from './TrySms.ts';
@@ -233,6 +241,14 @@ function baseOf(m: Messages, of: ReachedOf): Base {
       ],
       progress: SENDING_REACH.inProgress,
     };
+  if (m.sample === 'stopCaught')
+    return {
+      reached: parkingReachOf(m.sample).reached,
+      of: PARKING_REACH.of,
+      groups: [...PARKING_GROUPS, STOP_CAUGHT_GROUP],
+      reachedRows: PARKING_REACHED,
+      progress: 0,
+    };
   if (m.sample === 'reasons')
     return {
       reached: REASONS_REACH.reached,
@@ -424,6 +440,7 @@ const COUNT_WORDS: Partial<Record<GroupKey, (count: number) => string>> = {
   skipped: say.skippedCount,
   none: say.noEmailOrPhoneCount,
   cant: say.cantBeToldCount,
+  stopped: STW.groupCount,
 };
 
 export function reachViewOf(m: Messages, of: ReachedOf): ReachView {

@@ -1,4 +1,8 @@
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
+import { OverviewAside } from './OverviewAssistant.tsx';
+import { type OverviewState, overviewStart, overviewStateOf } from './overviewAnswers.ts';
 import { EventNotLoaded, KeptBox, KeptProvider } from './KeptOffline.tsx';
 import { type Kept, type TabStart, clockWords, tabStartOf, useKept } from './tabKept.ts';
 import { calledOff, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
@@ -88,6 +92,8 @@ import { MW, menuAt } from './menuServed.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { BUDGET_EVENT } from './budget.ts';
 import { BudgetEntry } from './BudgetRoutes.tsx';
+import { WhatItCosts } from './WhatItCosts.tsx';
+import { costsViewOf, showsCard } from './whatItCosts.ts';
 import {
   type NumbersState,
   guestsAt,
@@ -133,6 +139,7 @@ import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
 import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
 import { isHeldState } from './messagesHeld.ts';
+import { isCreditsWarningState } from './creditsWarning.ts';
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 function autoInboxState(auto: AutoStateName): string | null {
@@ -274,10 +281,12 @@ export function EventPage({
   const { id } = useParams();
   const [params] = useSearchParams();
   const asked = params.get('state');
-  const heldBeside = automatic && isHeldState(asked);
+  const heldBeside = automatic && (isHeldState(asked) || isCreditsWarningState(asked));
   const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
   const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
   const tabStart = params.get('tab');
+  /** sc-3992: ?assistant=<state> opens sc-3982's panel beside Overview with its two questions. */
+  const assistant = dates || messages ? null : overviewStateOf(params.get('assistant'));
   useSwitcherStart();
   const noOrg = noOrgStateOf(raw);
   const outside = outsidePageOf(raw);
@@ -305,7 +314,7 @@ export function EventPage({
 
   const page = (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}|${assistant ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}
@@ -313,6 +322,7 @@ export function EventPage({
       dates={dates}
       messages={messages}
       auto={auto}
+      assistant={assistant}
     />
   );
   const eventLoad = messages ? eventLoadOf(params.get('event')) : null;
@@ -328,6 +338,9 @@ export function EventPage({
         {page}
       </MessagesEventLoad>
     );
+
+  if (assistant != null)
+    return <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>;
 
   return page;
 }
@@ -384,6 +397,7 @@ function EventAt({
   messages,
   auto = null,
   linked = false,
+  assistant = null,
 }: {
   id: string | undefined;
   raw: string | null;
@@ -392,6 +406,7 @@ function EventAt({
   dates: boolean;
   messages: boolean;
   auto?: AutoStateName | null;
+  assistant?: OverviewState | null;
   /** Opened from its link (sc-80863): a move is said under the crumb, or across Messages' panes (sc-133431). */
   linked?: boolean;
 }) {
@@ -479,7 +494,9 @@ function EventAt({
             ? { ...first.event, venue: ROSEWOOD }
             : seed != null
               ? pageEvent(seed.page, first.event)
-              : first.event
+              : assistant === 'overviewPaused'
+                ? { ...first.event, status: 'paused' }
+                : first.event
       }
       state={first.state}
       numbers={messages ? null : numbersStateOf(raw)}
@@ -497,6 +514,7 @@ function EventAt({
       said={seed?.said ?? null}
       tab={kept}
       linked={linked}
+      assistant={assistant}
     />
   );
 }
@@ -532,6 +550,7 @@ function EventView({
   said = null,
   tab,
   linked = false,
+  assistant = null,
 }: {
   initial: SampleEvent;
   state: EventStateName | null;
@@ -544,6 +563,7 @@ function EventView({
   said?: string | null;
   tab: Kept;
   linked?: boolean;
+  assistant?: OverviewState | null;
 }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -633,13 +653,27 @@ function EventView({
           tell={tell}
           inert={covered}
           waiting={event.id === SAMPLE_EVENT ? waitingLine(keptInbox()) : null}
-          {...(reads
+          without={assistant === 'overviewNoBudget' ? ['budget'] : []}
+          {...(reads || assistant === 'overviewEmpty' || assistant === 'overviewNoBudget'
             ? { reader: { ...AT_READ, role: 'Member' } }
             : canChange && maySend(live)
               ? {}
               : { reader: AT_READ })}
         />
       )}
+      renderAside={
+        assistant == null || dates || area !== 'overview'
+          ? undefined
+          : (tell, covered) => (
+              <OverviewAside
+                start={overviewStart(assistant)}
+                eventId={event.id}
+                eventName={event.name}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
     >
       {(tell, show) => (
         <div
@@ -650,6 +684,7 @@ function EventView({
           <div className="ev-wide">
             <KeptBox kept={tab} />
             <Crumb to="/demo/events" back={W.back} name={event.name}>
+              <AssistantButton />
               <DemoBell tell={tell} />
             </Crumb>
             {linked && !dates && area === 'overview' && <Switched />}
@@ -820,6 +855,13 @@ function EventView({
                   now={now}
                   name={AREAS.find((one) => one.area === area)?.name ?? ''}
                   line={COMING[area]}
+                  panel={
+                    area === 'reports' &&
+                    event.id === BUDGET_EVENT &&
+                    showsCard(params.get('as')) ? (
+                      <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                    ) : null
+                  }
                 />
                 {area === 'menu' && event.id === KITCHEN_EVENT && (
                   <>
@@ -923,6 +965,7 @@ function EventView({
               event={event}
               phase={making}
               offer={maySend(live) ? offerOf(event, live) : null}
+              stopped={live === 'makeLiveOfferStopped'}
               onLive={(host) =>
                 kept({ ...event, status: 'live', hosts: host == null ? event.hosts : [host] })
               }
@@ -1361,11 +1404,13 @@ function AreaPage({
   now,
   name,
   line,
+  panel = null,
 }: {
   event: SampleEvent;
   now: Date;
   name: string;
   line: string;
+  panel?: ReactNode;
 }) {
   return (
     <>
@@ -1376,10 +1421,12 @@ function AreaPage({
         <Thumb event={event} size={40} />
         <RowWords title={event.name} lines={[lineOf(event, now)]} />
       </div>
-      <div className="ev-coming">
-        <h2>{name}</h2>
-        <p className="desk-line">{line}</p>
-      </div>
+      {panel ?? (
+        <div className="ev-coming">
+          <h2>{name}</h2>
+          <p className="desk-line">{line}</p>
+        </div>
+      )}
     </>
   );
 }

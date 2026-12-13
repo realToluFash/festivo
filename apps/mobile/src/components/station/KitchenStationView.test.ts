@@ -146,7 +146,7 @@ vi.mock('./StationParts.tsx', () => new Proxy({}, { get: (_parts, name) => name 
 vi.mock('./PrintParts.tsx', () => new Proxy({}, { get: (_parts, name) => name }));
 vi.mock('./usePassPrinting.ts', () => ({ usePassPrinting: () => ({}) }));
 
-const { KitchenStationView } = await import('./KitchenStationView.tsx');
+const { KitchenStationView, trayReading } = await import('./KitchenStationView.tsx');
 
 function tap(key: string): KeptServiceTap {
   return keptServiceTap(
@@ -173,6 +173,31 @@ async function open(): Promise<void> {
   await settled();
   held.sent = [];
 }
+
+describe('trayReading', () => {
+  it('reads Paused with its tray, right after its table (sc-34107)', () => {
+    const reading = (paused: boolean) =>
+      trayReading(
+        ((key: string) => key) as never,
+        {
+          id: 'x',
+          table: 'Table 12',
+          waiter: 'Yinka Hassan',
+          plates: 2,
+          flagged: 0,
+          needs: [],
+          startedAt: '2027-03-06T19:01:00Z',
+          hereSince: '2027-03-06T19:01:00Z',
+          paused,
+        },
+        [],
+        () => '19:01',
+      );
+
+    expect(reading(true)).toMatch(/^Table 12, station\.saidPaused, station\.hereLine\. /u);
+    expect(reading(false)).toMatch(/^Table 12, station\.hereLine\. /u);
+  });
+});
 
 describe('KitchenStationView', () => {
   beforeEach(async () => {

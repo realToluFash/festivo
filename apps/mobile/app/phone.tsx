@@ -19,6 +19,7 @@ import { Notice } from '../src/components/Notice.tsx';
 import { CountryPicker, focusPicker } from '../src/components/CountryPicker.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
 import { PhoneEntry } from '../src/components/PhoneEntry.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { AboveKeyboardView } from '../src/components/Screen.tsx';
 import { phoneProblemMessage } from '../src/phoneProblem.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
@@ -140,7 +141,8 @@ function MobileStep({ initialCountry, short }: { initialCountry: string; short: 
       }
       foot={
         <PrimaryButton
-          label={sending ? t('verifyPhone.sending') : t('steps.sendCode')}
+          label={t('steps.sendCode')}
+          busyLabel={t('verifyPhone.sending')}
           onPress={() => void send()}
           busy={sending}
           testID="phone.send"
@@ -208,6 +210,7 @@ function useSend(
 ) {
   const { t } = useTranslation();
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
+  useSendingWords(sending ? t('verifyPhone.sending') : undefined);
 
   async function send(): Promise<void> {
     if (sending) return;
@@ -303,7 +306,8 @@ function NumberForm({
       />
 
       <PrimaryButton
-        label={sending ? t('verifyPhone.sending') : t('verifyPhone.send')}
+        label={t('verifyPhone.send')}
+        busyLabel={t('verifyPhone.sending')}
         onPress={() => void send()}
         busy={sending}
         testID="phone.send"

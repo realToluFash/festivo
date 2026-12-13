@@ -23,8 +23,8 @@ async function open(state?: string): Promise<void> {
 
 const mail = () => screen.getByRole('region', { name: 'The email in a desktop mail client' });
 const LONG =
-  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Grand Ballroom, Eko Hotel.';
-const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at Eko Hotel.';
+  'Chief Olusegun Adebayo-Williams and Dr. Funmilayo Adebayo-Williams: Golden Wedding Thanksgiving is on November 14, 2026, 17:00 at The Lancaster Ballroom, The Savoy.';
+const SHORT = 'Ada and Tunde: Our wedding is on November 14, 2026, 17:00 at The Savoy.';
 const LINK = ' Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA';
 const TAP = ' Tap My page for your details and check-in code.';
 
@@ -74,10 +74,63 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(mail()).getByRole('heading', { name: 'Your check-in code' })).toBeTruthy();
   });
 
-  it('counts the SMS at long names: GSM-7, 237 characters, 2 parts, with each language’s parts', async () => {
+  it('lists where the household sits in place of the guest’s own table (sc-5223)', async () => {
+    await open('emailHouseholdSeated');
+    expect(within(mail()).queryByRole('heading', { name: 'Your table' })).toBeNull();
+    const seats = within(mail()).getByRole('heading', { name: 'Where your household sits' });
+    expect(within(mail()).getByText('Esi Mensah: Table 6')).toBeTruthy();
+    expect(within(mail()).getByText('Your guest: Table 9')).toBeTruthy();
+    const coming = within(mail()).getByRole('heading', { name: 'Coming with you' });
+    expect(seats.compareDocumentPosition(coming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'The day' })).toBeTruthy();
+  });
+
+  it('lists what a guest due both still owes between the opening line and When, with the reminder’s link (sc-160229)', async () => {
+    await open('emailOwesBoth');
+    const owes = within(mail()).getByRole('heading', { name: 'Your hosts still need:' });
+    const items = within(mail())
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+    expect(items).toEqual([
+      'The names of the people coming with you',
+      'Your meal choices, by Friday, December 18, 2026',
+    ]);
+    expect(within(mail()).getByText('Open your invitation')).toBeTruthy();
+    const when = within(mail()).getByRole('heading', { name: 'When' });
+    expect(owes.compareDocumentPosition(when) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('links Add their names when only names are owed', async () => {
+    await open('emailOwesNames');
+    expect(
+      within(mail())
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['The names of the people coming with you']);
+    expect(within(mail()).getByText('Add their names')).toBeTruthy();
+    expect(within(mail()).getByText('1 more, not yet named')).toBeTruthy();
+  });
+
+  it('links Choose your meals when only meal choices are owed', async () => {
+    await open('emailOwesMeals');
+    expect(
+      within(mail())
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(['Your meal choices, by Friday, December 18, 2026']);
+    expect(within(mail()).getByText('Choose your meals')).toBeTruthy();
+    expect(within(mail()).queryByText('Open your invitation')).toBeNull();
+  });
+
+  it('shows no list for a guest due Before you come alone', async () => {
+    await open('emailFull');
+    expect(within(mail()).queryByRole('heading', { name: 'Your hosts still need:' })).toBeNull();
+  });
+
+  it('counts the SMS at long names: GSM-7, 241 characters, 2 parts, with each language’s parts', async () => {
     await open('smsLong');
     expect(screen.getByText(`${LONG}${LINK}`)).toBeTruthy();
-    expect(screen.getByText('SMS · 2 parts · GSM-7 · 237 characters')).toBeTruthy();
+    expect(screen.getByText('SMS · 2 parts · GSM-7 · 241 characters')).toBeTruthy();
     const parts = screen.getByRole('table');
     const row = (language: string) =>
       within(parts).getByRole('rowheader', { name: language }).parentElement?.textContent;

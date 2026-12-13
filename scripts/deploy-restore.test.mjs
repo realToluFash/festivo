@@ -72,6 +72,18 @@ describe('the restore (sc-30204)', () => {
     );
   });
 
+  it('replays the record of deletions before any prune, a step the scheduler never runs (sc-156088)', () => {
+    const { calls } = restore(['postgres', 'api']);
+    const log = calls.join('\n');
+    const replay = log.indexOf('app:replay-deletions');
+
+    expect(replay).toBeGreaterThan(log.indexOf('doctrine:migrations:migrate'));
+    expect(log.indexOf('app:(prune|erase)')).toBeGreaterThan(replay);
+    expect(readFileSync('services/api/config/crontab', 'utf8')).not.toContain(
+      'app:replay-deletions',
+    );
+  });
+
   it('stops only those the project has', () => {
     const { calls } = restore(['postgres', 'api', 'scheduler']);
 

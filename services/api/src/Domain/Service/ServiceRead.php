@@ -197,7 +197,7 @@ final readonly class ServiceRead
 
         $runOut = Vec\flat_map($plates, static fn (ServicePlate $plate): array => ServiceRules::runOut($plate, $states));
 
-        return Vec\map($items, static function (array $item) use ($stops, $states, $rows, $runOut): array {
+        return Vec\map($items, function (array $item) use ($stops, $states, $rows, $runOut, $plates): array {
             $row = $rows[$item['key']] ?? null;
             $standing = $row?->getStanding();
 
@@ -215,6 +215,8 @@ final readonly class ServiceRead
                 'standing' => $standing,
                 'waiting' => Iter\count(Vec\filter($runOut, static fn (string $key): bool => $key === $item['key'])),
                 'runOuts' => $row?->getRunOuts() ?? [],
+                'asks' => null === $row ? [] : $this->runOuts->asksRead($row),
+                'asking' => null === $row ? null : $this->runOuts->asking($row, RunOuts::waitingOn($row, $plates)),
             ];
         });
     }

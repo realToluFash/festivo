@@ -18,6 +18,7 @@ import {
   answerFor,
   cantBeTold,
   checkLine,
+  draftLine,
   countedFor,
   deliveryLines,
   firstOver,
@@ -30,7 +31,6 @@ import {
   missedBy,
   reachPeople,
   rowLine,
-  rowWhen,
   sendFailed,
   sendKey,
   sendProblem,
@@ -245,6 +245,18 @@ describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)',
   });
 });
 
+describe('the row of a message still being written (sc-155983)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAudience': `To ${String(values?.audience)}`,
+      'eventMessages.notSentYet': 'not sent yet',
+    })[key] ?? key) as unknown as TFunction;
+
+  it('starts with To, as a sent row and the demo do', () => {
+    expect(draftLine(words, 'Choose guests · 1')).toBe('To Choose guests · 1 · not sent yet');
+  });
+});
+
 describe('the head of an opened message (sc-117928)', () => {
   const words = ((key: string, values?: Record<string, unknown>) =>
     ({
@@ -369,6 +381,7 @@ describe('a sent message in the list (sc-32077)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 5,
     paused: false,
@@ -715,39 +728,6 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
   });
 });
 
-describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
-  const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
-  const at = (day: number, hour: number) =>
-    new Date(Date.UTC(2026, 10, day, hour, 4)).toISOString();
-
-  it('is the time today', () => {
-    expect(rowWhen(at(30, 9), now, 'en-US', 'UTC')).toBe('09:04');
-  });
-
-  it('is the weekday within a week', () => {
-    expect(rowWhen(at(29, 22), now, 'en-US', 'UTC')).toBe('Sun');
-    expect(rowWhen(at(24, 8), now, 'en-US', 'UTC')).toBe('Tue');
-  });
-
-  it('is the day and month after that', () => {
-    expect(rowWhen(at(23, 8), now, 'en-US', 'UTC')).toBe('Nov 23');
-  });
-
-  it('counts its day and time in the event’s zone, whatever the device’s (sc-125897)', () => {
-    const lateInLisbon = '2026-11-05T23:30:00Z';
-
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      '23:30',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-06T10:00:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      'Thu',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Asia/Tokyo')).toBe(
-      '08:30',
-    );
-  });
-});
-
 describe('who the check can’t tell, by the channels ticked (sc-114844, on qa4’s #118739)', () => {
   it('reads a WhatsApp-only guest by WhatsApp’s reasons, as the web does', () => {
     const check = {
@@ -795,6 +775,7 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 7,
     paused: false,

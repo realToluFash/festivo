@@ -1,5 +1,6 @@
 import { ApiError, refusalSaid } from '@soirely/api-client';
 import {
+  type AskCount,
   type Freshness,
   type RunOutGuest,
   type RunOutPanelRead,
@@ -26,6 +27,7 @@ import {
   bulkKey,
   bulkRows,
   chooseOptions,
+  staysAsked,
 } from './runOutChoice.ts';
 import './runOut.css';
 
@@ -99,9 +101,9 @@ export function RunOutPanel({
     setSay(line);
   }
 
-  function offline(): boolean {
+  function offline(doing: 'replace' | 'ask' = 'replace'): boolean {
     if (online) return false;
-    refuse(t('service.needsConnection.replace'));
+    refuse(t(`service.needsConnection.${doing}`));
 
     return true;
   }
@@ -127,15 +129,32 @@ export function RunOutPanel({
   }
 
   function pressBulk(row: BulkRow): void {
-    if (offline()) return;
+    if (offline(row.kind === 'ask' ? 'ask' : 'replace')) return;
     setRefused('');
     setConfirm(row);
   }
 
   function confirmBulk(row: BulkRow): void {
     setConfirm(null);
-    if (offline()) {
+    if (offline(row.kind === 'ask' ? 'ask' : 'replace')) {
       focusTo.current = `[data-bulk="${bulkKey(row)}"]`;
+      return;
+    }
+    if (row.kind === 'ask') {
+      void send(
+        async () => {
+          const answer = await api.askRunOut(
+            eventId,
+            target.course,
+            { item: target.item, guest: null },
+            crypto.randomUUID(),
+          );
+
+          return t('service.going.runOut.saidAsk', { count: answer.asked });
+        },
+        null,
+        '#rout-title',
+      );
       return;
     }
     void send(
@@ -154,6 +173,26 @@ export function RunOutPanel({
       },
       null,
       '#rout-title',
+    );
+  }
+
+  function askOne(guest: RunOutGuest): void {
+    const focus = `[data-choose-for="${guest.guestId}"]`;
+    if (offline('ask')) return;
+    setRefused('');
+    void send(
+      async () => {
+        await api.askRunOut(
+          eventId,
+          target.course,
+          { item: target.item, guest: guest.guestId },
+          crypto.randomUUID(),
+        );
+
+        return t('service.going.runOut.saidAskOne', { name: guest.name });
+      },
+      guest,
+      focus,
     );
   }
 
@@ -253,6 +292,7 @@ export function RunOutPanel({
           )}
           {panel != null && (
             <>
+              <AskCountLine asking={panel.asking} />
               <section className="rout-part" aria-labelledby="rout-bulk">
                 <h3 id="rout-bulk" className="rout-part-title">
                   {t('service.going.runOut.everyone')}
@@ -295,15 +335,33 @@ export function RunOutPanel({
                     {panel.waiting.map((guest) => (
                       <li key={guest.guestId} className="rout-guest">
                         <GuestWords guest={guest} />
-                        <button
-                          className="button rout-choose-for"
-                          type="button"
-                          data-choose-for={guest.guestId}
-                          disabled={busy}
-                          onClick={() => pressChoose(guest.guestId)}
-                        >
-                          {t('service.going.runOut.chooseFor', { name: guest.name })}
-                        </button>
+                        <span className="rout-guest-acts">
+                          <button
+                            className="button rout-choose-for"
+                            type="button"
+                            data-choose-for={guest.guestId}
+                            disabled={busy}
+                            onClick={() => pressChoose(guest.guestId)}
+                          >
+                            {t('service.going.runOut.chooseFor', { name: guest.name })}
+                          </button>
+                          {guest.askedAt != null ? (
+                            <span className="rout-asking">
+                              <Glyph name="bubble" size={16} />
+                              {t('service.going.runOut.asking')}
+                            </span>
+                          ) : (
+                            <button
+                              className="button"
+                              type="button"
+                              data-ask={guest.guestId}
+                              disabled={busy}
+                              onClick={() => askOne(guest)}
+                            >
+                              {t('service.going.runOut.askName', { name: guest.name })}
+                            </button>
+                          )}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -362,6 +420,7 @@ export function RunOutPanel({
         <ConfirmDialog
           row={confirm}
           item={item}
+          staysAsked={staysAsked(panel, confirm)}
           onCancel={() => {
             setConfirm(null);
             focusTo.current = `[data-bulk="${bulkKey(confirm)}"]`;
@@ -411,6 +470,21 @@ function Strip({ freshness }: { freshness: Freshness }) {
   );
 }
 
+/** "{chosen} of {asked} guests have chosen at the table" while anyone on the item is asked (sc-59426). */
+export function AskCountLine({ asking }: { asking: AskCount | null | undefined }) {
+  const { t } = useTranslation();
+  if (asking == null) return null;
+
+  return (
+    <p className="rout-count">
+      <Glyph name="bubble" size={16} />
+      <span>
+        {t('service.going.runOut.askCount', { chosen: asking.chosen, count: asking.asked })}
+      </span>
+    </p>
+  );
+}
+
 function GuestWords({ guest }: { guest: RunOutGuest }) {
   const { t } = useTranslation();
 
@@ -455,11 +529,13 @@ function FlagTags({ flags }: { flags: ServiceFlags }) {
 function ConfirmDialog({
   row,
   item,
+  staysAsked,
   onCancel,
   onGo,
 }: {
   row: BulkRow;
   item: string;
+  staysAsked: boolean;
   onCancel: () => void;
   onGo: () => void;
 }) {
@@ -478,11 +554,17 @@ function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="rout-confirm-title"
+        aria-describedby={staysAsked ? 'rout-confirm-note' : undefined}
         tabIndex={-1}
       >
         <h2 id="rout-confirm-title" className="hg-dialog-title">
           {confirmTitle(t, row, item)}
         </h2>
+        {staysAsked && (
+          <p id="rout-confirm-note" className="hg-meta">
+            {t('service.going.runOut.staysAsked')}
+          </p>
+        )}
         <ActionPair
           className="dialog-actions"
           dismiss={
@@ -591,12 +673,18 @@ function notForLine(
 }
 
 function bulkLabel(t: TFunction, row: Pick<BulkRow, 'kind' | 'name'>, item: string): string {
+  if (row.kind === 'ask') return t('service.going.runOut.askEach');
+
   return row.kind === 'without'
     ? t('service.going.runOut.without', { item })
     : t('service.going.runOut.serve', { item: itemName(t, row.name) });
 }
 
 function confirmTitle(t: TFunction, row: BulkRow, item: string): string {
+  if (row.kind === 'ask')
+    return row.covers > 0
+      ? t('service.going.runOut.confirmAsk', { count: row.covers })
+      : t('service.going.runOut.confirmAskLater');
   if (row.kind === 'without')
     return row.covers > 0
       ? t('service.going.runOut.confirmWithout', { item, count: row.covers })

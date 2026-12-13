@@ -143,6 +143,8 @@ import {
   removeGuest,
 } from './guestRemove.ts';
 import { removedLine } from './guestRemoveRows.ts';
+import { eventSends } from './guestsRemind.ts';
+import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import './guests.css';
 
 const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
@@ -158,8 +160,10 @@ function firstFocus(start: GuestsStart): string[] {
     if (pane.start.duplicate === true) return ['duplicate'];
     return [pane.start.at ?? 'name'];
   }
-  if (pane.kind === 'record')
-    return pane.start.replace === true ? ['replace-heading'] : ['answer-coming'];
+  if (pane.kind === 'record') {
+    if (pane.start.replace === true) return ['replace-heading'];
+    return pane.start.householdRefused === true ? [`tick-${pane.id}`] : ['answer-coming'];
+  }
   if (pane.kind === 'add')
     return pane.start.duplicate === true ? ['duplicate'] : [pane.start.at ?? 'name'];
   if (pane.kind === 'whatsApp') return ['agree-0'];
@@ -313,6 +317,7 @@ function GuestsPage({
     their.state === 'erasing' || their.state === 'erased' ? their.state : null,
   );
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const root = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
   const pending = useRef<string[]>(firstFocus(start));
@@ -351,6 +356,7 @@ function GuestsPage({
   const away = useLeaveAsk(dirty);
   const { stack } = useContext(LayersContext);
   const manages = start.role === 'owner' || start.role === 'host';
+  const reminds = start.messages !== false && eventSends(event, start.clock);
   const today = todayOf(start.clock);
   const counts = countsOf(list);
   const plans = start.role === 'owner' || start.role === 'planner';
@@ -595,6 +601,11 @@ function GuestsPage({
       const one = list.find((guest) => guest.id === id);
 
       if (one != null) sendInvitations({ kind: 'guest', guest: oneGuestOf(one) });
+    },
+    onSendReminder: () => {
+      const one = list.find((guest) => guest.id === id);
+
+      if (one != null) void navigate(carriedTo(openReminder([one]), params));
     },
     onReplace: () => setAsking('replace'),
     onInvite: (next) => invite(id, next),
@@ -960,6 +971,7 @@ function GuestsPage({
                       actions={actions(paneGuest.id)}
                       asked={!paused && asked.has(paneGuest.id)}
                       askFailed={start.askFailed}
+                      reminds={reminds}
                       erase={paneGuest.id === EMEKA.id ? erase : null}
                       erasedLine={erasedLine(locale, zoneFor(their.viewer))}
                       theirData={

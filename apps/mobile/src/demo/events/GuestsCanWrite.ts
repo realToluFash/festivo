@@ -27,11 +27,11 @@ const STARTS: Record<(typeof WRITE_STATES)[number], WriteSwitch> = {
   guestsCanWriteReadOnly: { ...ON, canChange: false },
 };
 
-export function writeSwitchOf(state: string | null): WriteSwitch {
+export function writeSwitchOf(state: string | null, reader = false): WriteSwitch {
   const start = WRITE_STATES.find((one) => one === state);
   if (start != null) return STARTS[start];
 
-  return writesIn(state) ? ON : STARTS.guestsCanWriteReadOnly;
+  return writesIn(state, reader) ? ON : STARTS.guestsCanWriteReadOnly;
 }
 
 /** It saves at once: the pressed value shows, busy, and a press meanwhile is ignored. */

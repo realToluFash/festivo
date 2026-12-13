@@ -23,7 +23,7 @@ describe('a table card name’s size (sc-134110)', () => {
 
   it.each([
     ['30 Chinese characters', CARD_CJK_NAME, 64, 64],
-    ['30 Korean characters', CARD_HANGUL_NAME, 64, 64],
+    ['30 Korean characters', CARD_HANGUL_NAME, 72, 72],
     ['29 Chinese characters', CARD_CJK_NAME.slice(0, 29), 64, 64],
     ['28 Chinese characters', CARD_CJK_NAME.slice(0, 28), 72, 72],
     ['14 Chinese characters', CARD_CJK_NAME.slice(0, 14), 99, 99],
@@ -39,6 +39,17 @@ describe('a table card name’s size (sc-134110)', () => {
   it('keeps a 30-character word at 72 pt above a three-line made line', () => {
     expect(cardNamePt(LONG_TABLE_NAME, 'A4', 3)).toBe(72);
     expect(cardNamePt(LONG_TABLE_NAME, 'Letter', 3)).toBe(72);
+  });
+
+  it('sets 30 Korean characters in four lines of eight at 72 pt, 7 pt clear on Letter', () => {
+    expect(nameLines(CARD_HANGUL_NAME, 72, 538.6)).toBe(4);
+    expect(nameLines(CARD_HANGUL_NAME, 72, 555.3)).toBe(4);
+    expect(nameRoom('Letter') - nameHeight(CARD_HANGUL_NAME, 72, 'Letter')).toBeCloseTo(7, 0);
+  });
+
+  it('steps 30 Korean characters down above a three-line made line, to 64 pt on A4 and 56 pt on Letter', () => {
+    expect(cardNamePt(CARD_HANGUL_NAME, 'A4', 3)).toBe(64);
+    expect(cardNamePt(CARD_HANGUL_NAME, 'Letter', 3)).toBe(56);
   });
 
   it('never goes below 48 pt', () => {

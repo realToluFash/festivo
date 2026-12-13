@@ -137,6 +137,8 @@ describe('Team (sc-36034)', () => {
       by: 'Ada Bello',
       stations: [GRILL],
     });
+    const focused = vi.spyOn(HTMLElement.prototype, 'focus');
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     render(<TeamView eventId="e1" online opens={null} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Move someone to Section E' }));
@@ -146,6 +148,16 @@ describe('Team (sc-36034)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Grace Udo wasn’t moved');
     expect(alert.textContent).toContain('Ada Bello has just put Grace Udo on Grill.');
+
+    const move = screen.getByRole('button', { name: 'Move someone to Section E' });
+    expect(document.activeElement).toBe(move);
+    expect(focused.mock.contexts.at(-1)).toBe(move);
+    expect(focused).toHaveBeenLastCalledWith({ preventScroll: true });
+    expect(scrolled.mock.contexts).toEqual([alert]);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(scrolled.mock.invocationCallOrder[0]).toBeGreaterThan(
+      focused.mock.invocationCallOrder.at(-1) ?? Infinity,
+    );
   });
 
   it('with no connection opens nothing and says a move needs one', async () => {

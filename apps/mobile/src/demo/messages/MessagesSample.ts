@@ -1,5 +1,6 @@
 import type { MarkKey } from '../../components/MessageMarks.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
+import { NO_COUNTRY_PRICE } from './SmsWords.ts';
 import { TOKEN_SPLIT, tokenText } from './TokenText.ts';
 
 /** Events A's shared sample, with the guests and counts the Messaging B boards made up (spec §8); nothing here is spec. */
@@ -52,7 +53,8 @@ export type PersonKey =
   | 'hana'
   | 'mateo'
   | 'lea'
-  | 'joao';
+  | 'joao'
+  | 'ngozi';
 export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';
@@ -474,6 +476,7 @@ export type GroupKey =
   | 'skipped'
   | 'none'
   | 'cant'
+  | 'stopped'
   | 'reached';
 
 export interface ReachGroup {
@@ -729,6 +732,7 @@ export const SMS_FAILED: readonly (readonly [
   ['mateo', 'MG', 'Mateo García', '30007', null],
   ['lea', 'LM', 'Léa Martin', '30008', null],
   ['joao', 'JS', 'João Santos', null, null],
+  ['ngozi', 'NE', 'Ngozi Eze', NO_COUNTRY_PRICE, null],
 ];
 
 /** Parking told by email and WhatsApp, for WhatsApp's receipts. */
@@ -992,6 +996,10 @@ export const INVITATION = {
     W.invitationReplies,
   ],
 };
+
+/** The hosts' note under the invitation, as the web's demo sends it (sc-3971). */
+export const INVITATION_NOTE =
+  'We would love you there with us. Children are very welcome, and there is a quiet room by the cloakroom for little ones who need a rest.\n\nAdaeze & Tunde';
 
 export const PREVIEW = {
   link: '[their own link]',

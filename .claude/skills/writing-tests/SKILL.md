@@ -11,11 +11,14 @@ owns the suite.
 ## Running it
 
 ```bash
-just test-api                 # the whole API suite
-just test-api RequestLocale   # one class
+just test-api RequestLocale   # one class: what you run while you work
 just prepare-database-test    # drop, recreate, migrate
-just check                    # everything CI runs
+just test-api                 # the whole API suite: CI's to run, not yours
+just check                    # everything CI runs: likewise
 ```
+
+**Run the classes for what you changed, then push.** CI runs the whole suite on the pushed
+head, and sq wakes the role whose pull request it fails.
 
 **Never `php bin/phpunit` or `vendor/bin/phpunit` directly.** Without `APP_ENV=test` the
 kernel boots in `dev`, where `framework.test` is off, and 67 of 178 tests fail on

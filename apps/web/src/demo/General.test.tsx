@@ -49,7 +49,7 @@ describe('General at a desk (sc-30063)', () => {
     await general('/demo/settings/general');
 
     expect(screen.getByText('hello@ire.events')).toBeDefined();
-    expect(screen.getByText('Nigerian Naira (NGN)')).toBeDefined();
+    expect(screen.getByText('British Pound (GBP)')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Edit details' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Remove ire.events' })).toBeDefined();
     expect(
@@ -145,7 +145,7 @@ describe('General at a desk (sc-30063)', () => {
 
     expect(
       within(list)
-        .getByRole('button', { name: 'Nigerian Naira (NGN)' })
+        .getByRole('button', { name: 'British Pound (GBP)' })
         .getAttribute('aria-current'),
     ).toBe('true');
     fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'zealand' } });
@@ -185,7 +185,7 @@ describe('General at a desk (sc-30063)', () => {
       if (this.closest('[inert]') == null) real.call(this, options);
     });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Currency, Nigerian Naira (NGN)' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Currency, British Pound (GBP)' }));
     const list = screen.getByRole('dialog', { name: 'Currency' });
 
     await waitFor(() => expect(document.activeElement).toBe(within(list).getByRole('searchbox')));

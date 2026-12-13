@@ -9,6 +9,7 @@ import {
   PILL_STEP,
   chairKey,
   clearStack,
+  nameBox,
   pillBox,
   placePills,
   ringStacks,
@@ -17,6 +18,7 @@ import {
 } from './seatingPills.ts';
 
 const CANVAS: FloorBox = { x0: 0, y0: 0, x1: 900, y1: 700 };
+const CANVAS_AT_FIT: FloorBox = { x0: 0, y0: 0, x1: 878, y1: 820 };
 const TOP_LEFT = 0;
 const TOP_RIGHT = 1;
 const BOTTOM_LEFT = 2;
@@ -164,6 +166,29 @@ describe('the Floor plan places every stack in reading order (sc-146691)', () =>
     const onChair = placed.get(chairKey('t1', 2))!.map(pillBox);
 
     for (const a of onChair) for (const b of onTable) expect(meets(a, b)).toBe(false);
+  });
+
+  it('takes the clear bottom left for a chair’s stack whose top places meet its own table’s name, at any pan (qa2, #152252)', () => {
+    const item = table(1200, 140);
+    const rings = [ring('PS', 0, 6), ring('AS', 1, 6), ring('JM', 2, 6)];
+    const at64 = 0.32;
+    const ox = 51.06;
+
+    for (let step = 0; step < 1400; step += 1) {
+      const oy = 140 + step * 0.0073 + Math.PI / 1000;
+      const stacks = ringStacks(item, rings, at64, ox, oy, false);
+      const name = nameBox(item, 'Table 1', at64, ox, oy, true)!;
+      const chair = stacks.find((one) => one.key === chairKey('t1', 6))!;
+
+      expect(
+        stackPlaces(chair.places, TOP_LEFT)
+          .map(pillBox)
+          .some((p) => meets(p, name)),
+      ).toBe(true);
+      expect(placePills(stacks, CANVAS_AT_FIT, [], [name]).get(chair.key)).toEqual(
+        stackPlaces(chair.places, BOTTOM_LEFT),
+      );
+    }
   });
 
   it('rings every colleague on the table itself below 50%, where no chair is drawn', () => {

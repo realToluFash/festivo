@@ -8,10 +8,14 @@ import {
   conversationsOf,
   dayLineWords,
   followUpBusy,
+  formatReceiptMoment,
+  invitationGuest,
   messageDayAt,
   notSentKey,
   opensDay,
   overLimits,
+  receiptRowOf,
+  rowWhen,
   sendWithoutOf,
   shortTitle,
   smsFailed,
@@ -69,6 +73,7 @@ describe('a delivery’s words', () => {
   it('reads a reason it has no words for as could not send', () => {
     expect(notSentKey('provider_blocked')).toBe('cannotEmailAddress');
     expect(notSentKey('too_late')).toBe('notSentTooLate');
+    expect(notSentKey('no_country_price')).toBe('smsNoCountryPrice');
     expect(notSentKey('failed')).toBe('couldNotSendEmail');
     expect(notSentKey(null)).toBe('couldNotSendEmail');
   });
@@ -81,6 +86,18 @@ describe('a delivery’s words', () => {
     expect(smsFailureKey('failed')).toBeNull();
     expect(smsFailureKey('provider_blocked')).toBeNull();
     expect(smsFailureKey(null)).toBeNull();
+  });
+
+  it('reads a text with no price for its country as failed, in words that need no code', () => {
+    expect(smsFailed({ channel: 'sms', state: 'not_sent', reason: 'no_country_price' })).toBe(true);
+    expect(smsFailureLine('no_country_price', null)).toEqual({
+      key: 'smsNoCountryPrice',
+      code: null,
+    });
+    expect(smsFailureLine('no_reason_given', null)).toEqual({
+      key: 'smsNoReasonGiven',
+      code: null,
+    });
   });
 
   it('reads a text Soirely chose not to send as not sent, and any other unsent or bounced text as failed', () => {
@@ -111,6 +128,7 @@ describe('a delivery’s words', () => {
     expect(whatsAppFailed(whatsApp('not_sent', 'no_address'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'too_late'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'failed'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_reason_given'))).toBe(true);
     expect(whatsAppFailed(whatsApp('not_sent', null))).toBe(true);
     expect(whatsAppFailed(whatsApp('not_sent', 'bouncing'))).toBe(true);
     expect(whatsAppFailed(whatsApp('not_sent', 'provider_blocked'))).toBe(true);
@@ -278,5 +296,136 @@ describe('followUpBusy', () => {
     expect(busy(sent)).toBe(false);
     expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
     expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
+  });
+});
+
+describe('receiptRowOf (sc-4328)', () => {
+  const row = (
+    state: Parameters<typeof receiptRowOf>[0]['state'],
+    reason: NotSentReason | null = null,
+    code: string | null = null,
+  ) => receiptRowOf({ state, reason, code });
+
+  it('words each state as Who it reached does, with its shape', () => {
+    expect(row('queued')).toEqual({ mark: 'sending', stateKey: 'stateQueued', why: null });
+    expect(row('delivered')).toEqual({ mark: 'delivered', stateKey: 'stateDelivered', why: null });
+    expect(row('sent')).toEqual({ mark: 'sent', stateKey: 'stateSent', why: null });
+  });
+
+  it('gives a bounce the provider’s reason and code', () => {
+    expect(row('bounced', null, '5.1.1')).toEqual({
+      mark: 'bounced',
+      stateKey: 'stateBounced',
+      why: { key: 'doesntExist', code: '5.1.1' },
+    });
+    expect(row('bounced').why).toBeNull();
+  });
+
+  it('reads Failed in Bounced’s shape with no line, and Not sent with the reason', () => {
+    expect(row('not_sent', 'failed')).toEqual({
+      mark: 'bounced',
+      stateKey: 'receipt.failed',
+      why: null,
+    });
+    expect(row('not_sent', 'unsubscribed')).toEqual({
+      mark: 'notsent',
+      stateKey: 'stateNotSent',
+      why: { key: 'unsubscribed', code: null },
+    });
+    expect(row('not_sent', 'no_address').why?.key).toBe('noEmail');
+    expect(row('not_sent', 'bouncing').why?.key).toBe('addressBouncing');
+    expect(row('not_sent', 'complained').why?.key).toBe('complained');
+    expect(row('not_sent', 'provider_blocked').why?.key).toBe('cannotEmailAddress');
+  });
+});
+
+describe('formatReceiptMoment (sc-4328)', () => {
+  it('is the day and the 24-hour time in the event’s zone', () => {
+    expect(formatReceiptMoment('2026-11-03T08:36:00Z', 'Europe/Paris', 'en-US')).toBe(
+      'Nov 3, 09:36',
+    );
+  });
+});
+
+describe('invitationGuest (sc-152467)', () => {
+  const sent = (guestId: string, state: 'sent' | 'not_sent') => ({ guestId, state });
+
+  it('is the first guest it was sent to', () => {
+    expect(
+      invitationGuest({
+        guestIds: ['g-0'],
+        deliveries: [sent('g-1', 'not_sent'), sent('g-2', 'sent'), sent('g-3', 'sent')],
+      }),
+    ).toBe('g-2');
+  });
+
+  it('is the first in its audience when it was sent to nobody', () => {
+    expect(invitationGuest({ guestIds: ['g-0'], deliveries: [sent('g-1', 'not_sent')] })).toBe(
+      'g-0',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] }, 'g-9')).toBe(
+      'g-9',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] })).toBe('g-1');
+  });
+
+  it('is nobody when it has no guest at all', () => {
+    expect(invitationGuest({ guestIds: [], deliveries: [] })).toBeNull();
+  });
+});
+
+describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
+  const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
+  const at = (day: number, hour: number) =>
+    new Date(Date.UTC(2026, 10, day, hour, 4)).toISOString();
+
+  it('is the time today', () => {
+    expect(rowWhen(at(30, 9), now, 'en-US', 'UTC')).toBe('09:04');
+  });
+
+  it('is the weekday within a week', () => {
+    expect(rowWhen(at(29, 22), now, 'en-US', 'UTC')).toBe('Sun');
+    expect(rowWhen(at(24, 8), now, 'en-US', 'UTC')).toBe('Tue');
+  });
+
+  it('is the day and month after that', () => {
+    expect(rowWhen(at(23, 8), now, 'en-US', 'UTC')).toBe('Nov 23');
+  });
+
+  it('names no year, also for a message from an earlier year (sc-144359)', () => {
+    expect(rowWhen('2025-10-12T08:00:00Z', now, 'en-US', 'UTC')).toBe('Oct 12');
+  });
+
+  it('is the time for a moment later today than the clock, as a draft row’s can be', () => {
+    expect(rowWhen(at(30, 15), now, 'en-US', 'UTC')).toBe('15:04');
+  });
+
+  it('writes each shape as CLDR does in Spanish, French and Portuguese', () => {
+    for (const locale of ['es', 'fr', 'pt']) {
+      expect(rowWhen(at(29, 22), now, locale, 'UTC')).toBe(
+        new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
+          new Date(at(29, 22)),
+        ),
+      );
+      expect(rowWhen(at(23, 8), now, locale, 'UTC')).toBe(
+        new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+          new Date(at(23, 8)),
+        ),
+      );
+    }
+  });
+
+  it('counts its day and time in the event’s zone, whatever the device’s (sc-125897)', () => {
+    const lateInLisbon = '2026-11-05T23:30:00Z';
+
+    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
+      '23:30',
+    );
+    expect(rowWhen(lateInLisbon, new Date('2026-11-06T10:00:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
+      'Thu',
+    );
+    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Asia/Tokyo')).toBe(
+      '08:30',
+    );
   });
 });

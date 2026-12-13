@@ -37,6 +37,8 @@ final readonly class OrganisationExports
 
     public const string CONTENT_TYPE = 'application/zip';
 
+    public const string PREFIX = 'organisation-exports/';
+
     public function __construct(
         private OrganisationExportRepository $organisationExportRepository,
         private OrganisationArchive $organisationArchive,
@@ -97,7 +99,7 @@ final readonly class OrganisationExports
         }
 
         try {
-            $key = Str\format('organisation-exports/%s/%s-%d.zip', $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $export->getAttempts());
+            $key = Str\format('%s%s/%s-%d.zip', self::PREFIX, $export->getOrganisation()->getId()->toRfc4122(), $export->getId()->toRfc4122(), $export->getAttempts());
             $this->preparedFiles->keepAt($key, self::CONTENT_TYPE, fn (string $path) => $this->organisationArchive->write($export->getOrganisation(), $path));
         } catch (Throwable $e) {
             $this->logger->error('An organisation export failed to prepare.', ['export' => $export->getId()->toRfc4122(), 'attempt' => $export->getAttempts(), 'exception' => $e::class]);

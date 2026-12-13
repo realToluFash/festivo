@@ -12,7 +12,7 @@ const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === '
 describe('Send and Later in the app (sc-3963)', () => {
   it('sends through the ten seconds, never at once, a Send without leaving its channels out', () => {
     expect(page).toMatch(
-      /\{\s*\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*goes: 'countdown',?\s*\}/,
+      /\{\s*\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*\.\.\.\(draft\.step\.kind === 'check' && draft\.step\.check\.rates != null\s*\? \{ rates: draft\.step\.check\.rates \}\s*: \{\}\),\s*goes: 'countdown',?\s*\}/,
     );
     expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
   });
@@ -79,14 +79,15 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /countingDown\(one\)\s*\? \{ line: laterParts\(one\.sentAt, event\.timeZone\)\.time \}/,
     );
     expect(page).toMatch(
-      /\{\.\.\.linesOf\(shown\)\}\s*>\s*\{countingDown\(shown\) \? \(\s*<CountingOn/,
+      /const shownProgress =\s*shown == null \? null : countingDown\(shown\) \? \(\s*<CountingOn/,
     );
+    expect(page).toMatch(/\{\.\.\.linesOf\(shown\)\}\s*>\s*\{shownProgress\}/);
   });
 
   it('says Cancel put the message back on screen on a phone, not only aloud', () => {
-    expect(page).toContain("if (phone) setTold(t('eventMessages.cancelledBack'));");
+    expect(page).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<Toast key=\{told\} words=\{told\} onClose=\{\(\) => setTold\(null\)\} \/>/,
+      /<Toast key=\{told\.n\} words=\{told\.words\} onClose=\{\(\) => setTold\(null\)\} \/>/,
     );
   });
 
@@ -148,7 +149,7 @@ describe('Past too few credits in the app (sc-114844)', () => {
   it('sends a Send without on Send now’s check through the ten seconds, leaving the channel out', () => {
     expect(page).toContain('onWithout: (without) => kit.onGo(message.id, without)');
     expect(page).toContain('onGo: goNow,');
-    expect(page).toContain('.sendGuestMessageNow(event.id, id, without)');
+    expect(page).toContain('.sendGuestMessageNow(event.id, id, without, sendNow.check?.rates)');
   });
 
   it('tells whoever holds billing.manage credits are not added in the app, with no button, and asks for anyone else', () => {

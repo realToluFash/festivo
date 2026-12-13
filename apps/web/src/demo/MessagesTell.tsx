@@ -3,6 +3,9 @@ import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { Glyph } from '../components/Glyph.tsx';
 import { type Told, MW, changeId, channelWord, many } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
+
 import {
   type Figures,
   type Flow,
@@ -20,6 +23,8 @@ import {
 import { WhereGlyph } from './MessagesParts.tsx';
 import { Dialog } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+
+const TELL_AT = 'tell';
 
 export interface Sent {
   allTold: boolean;
@@ -55,6 +60,7 @@ export function TellDialog({
   const [flow, setFlow] = useState(flowFirst);
   const [seeing, setSeeing] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  const stop = useSendingStopped('composer', TELL_AT);
   const send = useMemo<RefObject<HTMLElement | null>>(
     () => ({
       get current() {
@@ -70,6 +76,18 @@ export function TellDialog({
   const shown = flow.figures === 'shown';
   const of = sheet.figures;
   const after = of.balance - of.credits;
+
+  const clearRefusal = useRef(stop.clear);
+
+  useEffect(() => {
+    clearRefusal.current = stop.clear;
+  });
+  useEffect(() => () => clearRefusal.current(), []);
+
+  useEffect(() => {
+    if (stop.refusals === 0) return;
+    body.current?.querySelector<HTMLElement>(`[data-focus="${STOPPED_FOCUS}"]`)?.focus();
+  }, [stop.refusals]);
 
   useEffect(() => {
     if (flow.figures !== 'loading') return;
@@ -87,6 +105,7 @@ export function TellDialog({
       {...(flowFirst === READY ? {} : { first: send })}
       onDismiss={onNotNow}
       onConfirm={() => {
+        if (stop.confirm()) return;
         const pressed = pressSend(flow);
 
         setFlow(pressed.flow);
@@ -96,6 +115,8 @@ export function TellDialog({
       }}
     >
       <div ref={body} className="mg-tell">
+        <StoppedAbove stop={stop} />
+        <StoppedSlot stop={stop} />
         {sheet.who != null && <p className="mg-tell-who">{sheet.who}</p>}
         <div className="mg-tell-figures" aria-busy={!shown}>
           <p className="mg-tell-label">{MW.sentBy}</p>

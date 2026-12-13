@@ -130,9 +130,20 @@
     "mobile:enquiries.page.whatsapp",
     "mobile:station.print.roll",
     "web:enquiries.consultations.linkPlaceholder",
-    "mobile:enquiries.consultations.linkPlaceholder"
+    "mobile:enquiries.consultations.linkPlaceholder",
+    "web:guestNeeds.dietAfterNothing.halal",
+    "web:guestNeeds.dietAfterNothing.kosher",
+    "web:dietaryNeeds.cannotEat.gluten",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes",
+    "mobile:runningOrder.minutes_one",
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.plan",
+    "web:support.billing.trial.at"
   ],
   "fr": [
+    "mobile:assistant.title",
     "web:enquiries.erase.dates",
     "mobile:enquiries.erased.dates",
     "mobile:seating.summaryTables_one",
@@ -222,6 +233,8 @@
     "web:today.notifications",
     "web:seating.countTables_one",
     "web:seating.countTables_other",
+    "web:seating.layouts.tables_one",
+    "web:seating.layouts.tables_other",
     "web:seating.colours.rose",
     "web:personalisation.scheme.violet",
     "web:personalisation.scheme.cobalt",
@@ -462,7 +475,22 @@
     "mobile:enquiries.consultations.lengths.45",
     "mobile:enquiries.consultations.linkPlaceholder",
     "messages:calendar_feed.consultation",
-    "messages:calendar_feed.consultation_of"
+    "messages:calendar_feed.consultation_of",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes",
+    "web:howServiceWent.column.tables",
+    "web:howServiceWent.column.table",
+    "mobile:howServiceWent.column.tables",
+    "mobile:howServiceWent.column.table",
+    "messagesCounts:how_service_went.column.tables",
+    "messagesCounts:how_service_went.column.table",
+    "web:seatAssist.tables_one",
+    "web:seatAssist.tables_other",
+    "mobile:runningOrder.minutes_one",
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.organisation",
+    "web:support.billing.trial.at"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -601,6 +629,14 @@
     "mobile:enquiries.page.whatsapp",
     "mobile:station.print.roll",
     "web:enquiries.consultations.linkPlaceholder",
-    "mobile:enquiries.consultations.linkPlaceholder"
+    "mobile:enquiries.consultations.linkPlaceholder",
+    "web:guestNeeds.dietAfterNothing.halal",
+    "web:guestNeeds.dietAfterNothing.kosher",
+    "web:howServiceWent.minutes",
+    "mobile:howServiceWent.minutes",
+    "mobile:runningOrder.minutes_one",
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.at"
   ]
 }

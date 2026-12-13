@@ -20,12 +20,10 @@ never borrows production's.
 | ---------------------- | ------------ | ----------------- | ---------------------------------------------------- |
 | `ASSISTANT_API_KEY`    | owner        | owner             | the production secret store, and nowhere else        |
 | `ASSISTANT_PROVIDER`   | ops          | –                 | `anthropic` in `deploy/.env`                         |
-| `ASSISTANT_MODEL`      | ops          | –                 | `deploy/.env`, set explicitly: `claude-opus-5-5`     |
-| `ASSISTANT_EFFORT`     | ops          | –                 | `deploy/.env`, set explicitly: `medium`              |
 | `ASSISTANT_MAX_TOKENS` | ops          | –                 | `deploy/.env`, set explicitly: `16000`               |
 | `ASSISTANT_ENABLED`    | ops          | –                 | `deploy/.env`: `true`, or `false` if counsel says no |
 
-All six are listed in `deploy/env.example`. The owner hands the key to ops for the secret
+All four are listed in `deploy/env.example`. The owner hands the key to ops for the secret
 store. It never goes into the repository, an image, a web or app bundle, a log, a comment or
 a ticket; name it by variable only. With `ASSISTANT_ENABLED=false` or no key, the API answers
 `503 assistant_unavailable` and calls nothing.

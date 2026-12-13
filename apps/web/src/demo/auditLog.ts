@@ -1,6 +1,6 @@
 import { CLOCK, ORG, dayOf } from './dataControl.ts';
-import { writtenTime } from './clock.ts';
-import { type ReaderZone, zoneWord } from './dataSettings.ts';
+import { writtenTime, zoneName } from './clock.ts';
+import { type ReaderZone } from './dataSettings.ts';
 import { SAMPLE } from './rules.ts';
 import { VIEWERS } from './settings.ts';
 import { areaPath } from './handoff.ts';
@@ -512,7 +512,7 @@ export function datesFault(from: string, to: string): string | null {
 export function matching(
   entries: readonly Entry[],
   filters: Filters,
-  zone: ReaderZone = 'Africa/Lagos',
+  zone: ReaderZone = 'Europe/London',
 ): Entry[] {
   return entries.filter(
     (entry) =>
@@ -594,7 +594,7 @@ export function factsOf(
   lang: TypeLang = 'en',
 ): Fact[] {
   const seconds = String(new Date(entry.at).getUTCSeconds()).padStart(2, '0');
-  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneWord(entry.at, zone)}`;
+  const stamp = `${dayOf(entry.at, locale, zone, true)} at ${timeOf(entry, locale, zone)}:${seconds} ${zoneName(entry.at, zone)}`;
   const person = PEOPLE.find((one) => one.name === entry.who);
   const who = person == null ? entry.who : `${entry.who} · ${person.email}`;
   const facts: Fact[] = [

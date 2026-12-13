@@ -15,6 +15,12 @@ final class LineBreaks
 
     private const string BREAKS = '/(?<=[\s-])|(?<=' . self::EAST_ASIAN . ')|(?=' . self::EAST_ASIAN . ')/u';
 
+    /** Whether the text holds an East Asian letter, which the render service sets from Noto Sans CJK on a taller line. */
+    public static function eastAsian(string $text): bool
+    {
+        return Regex\matches($text, '/' . self::EAST_ASIAN . '/u');
+    }
+
     /** @param Closure(string): float $width how wide a run of the text is set, in the unit of $across */
     public static function count(string $text, float $across, Closure $width): int
     {

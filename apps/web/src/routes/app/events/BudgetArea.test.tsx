@@ -2,13 +2,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { realtimeTopic } from '@soirely/api-client';
 import { connection } from '@soirely/domain';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { shareBudgetCard } from './assistantShared.ts';
+import { budgetCardOf } from './budgetAssist.ts';
 import { todayIn } from './quotesArea.ts';
 
 const BUDGET_CSS = stylesheet(import.meta.dirname, 'budget.css');
@@ -192,6 +194,24 @@ describe('reading an event’s Budget (sc-85)', () => {
     expect(within(card).getByText('1 cost not priced yet')).toBeTruthy();
   });
 
+  it('reads one figure once, saying replies do not change it', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () =>
+        json(budget({ confirmed: '2300.00', potential: '2300.00' })),
+    });
+
+    const card = await screen.findByRole('region', { name: 'Budget' });
+    expect(within(card).getByText('£2,300')).toBeTruthy();
+    expect(within(card).queryByText('£2,300 to £2,300')).toBeNull();
+    expect(within(card).getByText('Replies do not change this.')).toBeTruthy();
+    expect(
+      within(card).queryByText(
+        'The lower figure is settled; the upper is if everybody still to answer says yes.',
+      ),
+    ).toBeNull();
+  });
+
   it('shows no per-head figure with nobody to divide by, never £0', async () => {
     signedIn();
     serve({
@@ -284,6 +304,33 @@ describe('reading an event’s Budget (sc-85)', () => {
     expect(screen.getByRole('button', { name: 'Add the first cost' })).toBeTruthy();
     expect(screen.queryByText(/£0 to £0/u)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Costs' })).toBeNull();
+  });
+
+  it('with no costs and a draft pending, shows the draft in one grid and no empty-budget card (sc-108)', async () => {
+    onTestFinished(() => shareBudgetCard('ev_1', null));
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () =>
+        json(budget({ lines: [], confirmed: '0.00', potential: '0.00', notPriced: 0 })),
+    });
+    await screen.findByText('No costs yet');
+
+    const canapes = { name: 'Canapés', category: 'catering', basis: 'per_head', rate: '13.00' };
+    act(() =>
+      shareBudgetCard(
+        'ev_1',
+        budgetCardOf(
+          { interactionId: 'i1' },
+          'c1',
+          { parts: [{ ...canapes, source: 'guess' }], leftOut: [] },
+          'GBP',
+        ),
+      ),
+    );
+
+    expect(await screen.findByText('Canapés')).toBeTruthy();
+    expect(screen.queryByText('No costs yet')).toBeNull();
+    expect(document.querySelectorAll('.ev-columns')).toHaveLength(1);
   });
 });
 
@@ -995,12 +1042,6 @@ describe('the Budget while others change it (sc-85)', () => {
 describe('a failed Undo (sc-85)', () => {
   it.each([
     [new TypeError('Failed to fetch'), 'Not put back. Check your connection and try again.'],
-    [
-      problem(422, 'validation_failed', [
-        { propertyPath: 'basis', message: 'The budget already has a staff-time cost.' },
-      ]),
-      'Not put back. The budget already has a staff-time cost.',
-    ],
   ])('says the line is not back, and keeps Undo', async (failure, words) => {
     signedIn();
     removeDinner(failure);
@@ -1020,6 +1061,12 @@ describe('a failed Undo (sc-85)', () => {
     [
       problem(410, 'budget_line_currency_changed'),
       'Not put back. The event’s currency has changed since it was removed.',
+    ],
+    [
+      problem(422, 'validation_failed', [
+        { propertyPath: 'basis', message: 'The budget already has a staff-time cost.' },
+      ]),
+      'Not put back. The budget already has a staff-time cost.',
     ],
   ])(
     'says why a line past its Undo is not put back, and offers Undo no more (decided 19 Nov)',

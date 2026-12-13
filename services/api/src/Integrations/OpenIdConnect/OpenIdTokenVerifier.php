@@ -69,6 +69,7 @@ final readonly class OpenIdTokenVerifier implements IdTokenVerifierInterface
         $subject = $claims->get('sub');
         $email = $claims->get('email');
         $name = $claims->get('name');
+        $issuedAt = $claims->get('iat');
 
         if (!\is_string($subject) || '' === $subject) {
             throw self::refused();
@@ -79,17 +80,8 @@ final readonly class OpenIdTokenVerifier implements IdTokenVerifierInterface
             \is_string($email) ? $email : null,
             true === $claims->get('email_verified') || 'true' === $claims->get('email_verified'),
             \is_string($name) && '' !== Str\trim($name) ? Str\trim($name) : null,
-            self::authenticatedAt($claims->get('auth_time'), $claims->get('iat')),
+            $issuedAt instanceof DateTimeImmutable ? $issuedAt : null,
         );
-    }
-
-    private static function authenticatedAt(mixed $authTime, mixed $issuedAt): ?DateTimeImmutable
-    {
-        if (\is_int($authTime) || (\is_string($authTime) && \ctype_digit($authTime))) {
-            return new DateTimeImmutable('@' . $authTime);
-        }
-
-        return $issuedAt instanceof DateTimeImmutable ? $issuedAt : null;
     }
 
     private function parse(#[SensitiveParameter] string $idToken): UnencryptedToken

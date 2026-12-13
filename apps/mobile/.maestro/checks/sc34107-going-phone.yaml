@@ -1,4 +1,4 @@
-# sc-34107: the lead's phone opens How it's going on the Service tab; each block in turn. Needs ${METRO_URL}, ${EVENT}.
+# sc-34107: the lead's phone opens How it's going on the Service tab; each block in turn. Needs ${METRO_URL}, ${EVENT}: an event with a course finished, since Earlier courses draws only then.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor

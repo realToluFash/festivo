@@ -93,7 +93,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(
       within(dialog).getByText(
-        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 GMT\+1, so their guests are in it\.$/u,
+        /^2 events will have ended at least 90 days before the first run, on .* at 14:20 BST, so their guests are in it\.$/u,
       ),
     ).toBeDefined();
     expect(within(dialog).getByText('Owners and admins are emailed now.')).toBeDefined();
@@ -129,7 +129,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
 
     expect(screen.getByRole('button', { name: /event: 90 days$/u })).toBeDefined();
-    expect(block(/^Next run · .* at 14:20 GMT\+1$/u)).toBeDefined();
+    expect(block(/^Next run · .* at 14:20 BST$/u)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Hold back Lumen Studio launch' })).toBeDefined();
   });
 
@@ -251,11 +251,11 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
   });
 
   it.each([
-    ['an owner', ''],
-    ['an admin', '&as=julien'],
+    ['an owner', '', '11:05 BST'],
+    ['an admin', '&as=julien', '12:05 CEST'],
   ])(
     'shows an organisation that left Enterprise its kept period and holds, read only, to %s',
-    async (_who, as) => {
+    async (_who, as, heldAt) => {
       await data(`${AT}?state=rt_downgraded${as}`);
 
       expect(
@@ -274,7 +274,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
       const held = block('Held back');
       expect(within(held).getByText('Tola & Seun’s wedding')).toBeDefined();
       expect(
-        within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 /u),
+        within(held).getByText(`Held by Julien Moreau · Friday, Oct 16 at ${heldAt}`),
       ).toBeDefined();
       expect(within(held).getByText('Reason: The caterer’s claim is still open.')).toBeDefined();
       expect(
@@ -311,7 +311,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
 
     expect(within(held).getByText('Tola & Seun’s wedding')).toBeDefined();
     expect(
-      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 GMT\+1$/u),
+      within(held).getByText(/^Held by Julien Moreau · Friday, Oct 16 at 11:05 BST$/u),
     ).toBeDefined();
     expect(within(held).getByText('Reason: The caterer’s claim is still open.')).toBeDefined();
 
@@ -332,7 +332,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
       screen.queryByRole('button', { name: /^Delete guest data after an event: /u }),
     ).toBeNull();
     expect(screen.getByText('Only an owner can change this.')).toBeDefined();
-    expect(block(/^Next run · .* at 14:20 BST$/u)).toBeDefined();
+    expect(block(/^Next run · .* at 15:20 CEST$/u)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Release Tola & Seun’s wedding' }));
     fireEvent.click(screen.getByRole('button', { name: 'Hold back Lumen Studio launch' }));
@@ -343,7 +343,7 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     expect(within(block('Held back')).getByText(/^Held by Julien Moreau · /u)).toBeDefined();
   });
 
-  it('shows it locked to an organisation never on Enterprise, to an owner and an admin alike, with nothing kept', async () => {
+  it('shows it locked to an organisation that left Enterprise with it Off, with nothing kept', async () => {
     await data(`${AT}?state=rt_locked&as=julien`);
 
     expect(screen.queryByRole('heading', { level: 2, name: 'Held back' })).toBeNull();
@@ -447,5 +447,62 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
         timeout: 3000,
       },
     );
+  });
+});
+
+describe('Delete guest data after an event, never on Enterprise (sc-150569)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it.each([
+    ['an owner', '', 'BST'],
+    ['an admin', '&as=julien', 'CEST'],
+  ])('shows %s 365 days read only, the run’s events and Export', async (_who, as, zone) => {
+    await data(`${AT}?state=rt_fixed${as}`);
+
+    expect(
+      screen.getByText('Guests’ details are erased 365 days after an event ends'),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Owners and admins are emailed 7 days before any run with events in it.'),
+    ).toBeDefined();
+    expect(screen.getByText('365 days')).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: /^Delete guest data after an event: /u }),
+    ).toBeNull();
+    expect(screen.queryByText('Locked')).toBeNull();
+    expect(screen.queryByText('Available on Enterprise')).toBeNull();
+    expect(screen.queryByText('Only an owner can change this.')).toBeNull();
+    expect(
+      screen.getByText('On Enterprise, an owner chooses how long and can hold an event back.'),
+    ).toBeDefined();
+
+    const run = block(new RegExp(`^Next run · Saturday, Oct 24 at \\d\\d:20 ${zone}$`, 'u'));
+    expect(within(run).getByText('Kemi & Dayo’s wedding')).toBeDefined();
+    expect(within(run).getByText('Ended Saturday, Oct 18, 2025')).toBeDefined();
+    expect(within(run).queryByRole('button', { name: /^Hold back/u })).toBeNull();
+    expect(
+      within(run).getByText('To keep a guest list first, use Export on the event’s Guests page.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Held back' })).toBeNull();
+  });
+
+  it('says a run with no events sends nothing, with no Export line', async () => {
+    await data(`${AT}?state=rt_fixed_empty`);
+
+    expect(screen.getByText('No event is in this run.')).toBeDefined();
+    expect(screen.getByText('It sends no notice and erases nothing.')).toBeDefined();
+    expect(
+      screen.queryByText('To keep a guest list first, use Export on the event’s Guests page.'),
+    ).toBeNull();
+  });
+
+  it('gives a member nothing, as on Enterprise', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: [`${AT}?state=rt_fixed&as=ana`],
+    });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('navigation', { name: 'Settings' }, FIRST_LOAD);
+
+    expect(screen.queryByRole('heading', { level: 1, name: TITLE })).toBeNull();
   });
 });

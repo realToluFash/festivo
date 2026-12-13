@@ -15,13 +15,17 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
 import { cancelWent } from '../../kit/focusAtZero.ts';
+import { HEARD_AGAIN_AT, countdownHeard } from '../../kit/countdownHeard.ts';
+import { countdownHere } from '../../kit/queuedAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
+import { caughtWholeLines } from '../../kit/messagesStop.ts';
 import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useZoneCity } from '../../zoneCities.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
+import { useOrganisationName } from '../MessagesStop.tsx';
 import { readOut } from '../ReadOut.tsx';
 import {
   moveScreenReaderFocus,
@@ -82,6 +86,7 @@ export function CountdownLine({
   const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
   const [counted, setCounted] = useState(false);
   const wentOver = useRef(false);
+  const [hearing] = useState(() => countdownHeard(seconds));
 
   useEffect(() => {
     counting.current = message;
@@ -89,6 +94,7 @@ export function CountdownLine({
   });
 
   useEffect(() => {
+    countdownHere(counting.current);
     gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
   }, [eventId, id]);
 
@@ -144,6 +150,10 @@ export function CountdownLine({
   }, [id, t]);
 
   useEffect(() => {
+    if (hearing(shown, cancelOut)) readOut(t('eventMessages.sendingIn', { count: HEARD_AGAIN_AT }));
+  }, [hearing, shown, cancelOut, t]);
+
+  useEffect(() => {
     if (reduced) {
       left.setValue(seconds / 10);
 
@@ -160,6 +170,7 @@ export function CountdownLine({
     return () => run.stop();
   }, [seconds, reduced, left]);
 
+  // Soirely may yet record it as never going: its queued line waits for it to read as sent (sc-165308).
   if (counted) return <SendingLine words={t('eventMessages.sending')} />;
 
   return (
@@ -218,9 +229,19 @@ export function CountdownLine({
   );
 }
 
-function SystemLine({ text, more, glyph }: { text: string; more?: string; glyph: GlyphName }) {
+export function SystemLine({
+  text,
+  more,
+  glyph,
+  testID,
+}: {
+  text: string;
+  more?: string;
+  glyph: GlyphName;
+  testID?: string;
+}) {
   return (
-    <View style={styles.system}>
+    <View style={styles.system} testID={testID}>
       <View style={styles.markTop}>
         <Glyph name={glyph} size={15} ink={INK2} weight={2.1} />
       </View>
@@ -424,6 +445,7 @@ export function Unsent({
   title: string;
 }) {
   const { t } = useTranslation();
+  const organisation = useOrganisationName();
   const [asking, setAsking] = useState(false);
   const busy = useRef(false);
   const keepRef = useRef<ViewInstance>(null);
@@ -564,6 +586,10 @@ export function Unsent({
     );
 
   const cancelled = message.state === 'cancelled';
+  const caught =
+    cancelled && message.reason === 'messages_stopped'
+      ? caughtWholeLines(t, message, organisation, currentLocale(), held.timeZone)
+      : null;
 
   return (
     <View style={styles.stream} testID={cancelled ? 'messages.cancelled' : 'messages.tooLate'}>
@@ -573,7 +599,13 @@ export function Unsent({
         look="greyed"
         line={cancelled ? undefined : t('eventMessages.notSentTooLate')}
       />
-      {cancelled ? (
+      {caught != null ? (
+        <SystemLine
+          glyph="x"
+          text={caught.line}
+          {...(caught.more == null ? {} : { more: caught.more })}
+        />
+      ) : cancelled ? (
         <SystemLine
           glyph="x"
           text={t('eventMessages.cancelledBy', {

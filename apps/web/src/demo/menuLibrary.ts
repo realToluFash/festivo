@@ -68,7 +68,7 @@ export interface LibDish {
 }
 
 export const CURRENCIES = ['NGN', 'GHS', 'GBP', 'EUR', 'USD', 'JPY', 'XOF', 'KWD'] as const;
-export const ORG_CURRENCY = 'NGN';
+export const ORG_CURRENCY = 'GBP';
 
 export type Lang = 'en' | 'fr' | 'es' | 'pt';
 export const LANGS: readonly Lang[] = ['en', 'fr', 'es', 'pt'];
@@ -431,7 +431,7 @@ export const SAMPLE_DISHES: readonly LibDish[] = [
     'Long-grain rice cooked in a tomato and pepper base.',
     ['celery'],
     ['vegetarian', 'vegan', 'halal', 'kosher', 'no_pork', 'no_beef', 'no_alcohol'],
-    { used: true, price: { minor: 450000, currency: 'NGN' } },
+    { used: true, price: { minor: 650, currency: 'GBP' } },
   ),
   dish(
     'd-moimoi',
@@ -447,7 +447,7 @@ export const SAMPLE_DISHES: readonly LibDish[] = [
     'Rice cooked in coconut milk.',
     'none',
     ['vegetarian', 'vegan', 'halal', 'no_pork', 'no_beef', 'no_alcohol'],
-    { price: { minor: 380000, currency: 'NGN' } },
+    { price: { minor: 550, currency: 'GBP' } },
   ),
   dish(
     'd-suya',
@@ -455,7 +455,7 @@ export const SAMPLE_DISHES: readonly LibDish[] = [
     'Grilled beef in a spiced peanut rub.',
     ['peanuts', 'sesame'],
     ['halal', 'no_pork', 'no_alcohol'],
-    { used: true, price: { minor: 350000, currency: 'NGN' } },
+    { used: true, price: { minor: 850, currency: 'GBP' } },
   ),
   dish('d-chinchin', 'Chin chin', '', ['gluten', 'eggs', 'milk'], []),
   dish(
@@ -610,7 +610,7 @@ const STATES = {
       name: 'Last price, not a number',
       opened: {
         kind: 'add',
-        form: { name: 'Ofada stew', allergens: ['celery'], amount: '3,500 naira' },
+        form: { name: 'Ofada stew', allergens: ['celery'], amount: '6.50 pounds' },
         press: true,
       },
     }),

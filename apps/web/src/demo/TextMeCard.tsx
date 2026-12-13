@@ -108,10 +108,10 @@ export function TextMeCard({
 
       if (answer === 'noAnswer') {
         set({ press: 'noAnswer', refusal: null });
-      } else if (cap != null || answer === 'suppressed') {
+      } else if (cap != null || answer === 'suppressed' || answer === 'country') {
         set({
           step: 'entering',
-          refusal: cap ?? 'suppressed',
+          refusal: cap ?? (answer === 'country' ? 'country' : 'suppressed'),
           press: null,
           pending: null,
           focus: 'number',
@@ -392,7 +392,9 @@ function NumberForm({
   const refusal =
     card.refusal == null
       ? null
-      : { suppressed: W.suppressed, today: W.today, link: W.link }[card.refusal];
+      : { suppressed: W.suppressed, country: W.noCountryPrice, today: W.today, link: W.link }[
+          card.refusal
+        ];
   const wrong = card.numberLine ?? refusal;
   const described = [wrong == null ? null : 'tm-number-line', 'tm-channel'].join(' ').trim();
 

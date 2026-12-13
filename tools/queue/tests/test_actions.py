@@ -196,6 +196,7 @@ class Writes(Base):
         self.assertEqual(self.fake.comments, [(1, "QA claim: qa2")])
         self.assertIn("qa2", self.labels(1))
 
+    @mock.patch.object(actions.R, "MANUAL_TESTING", True)
     def test_a_tester_never_claims_a_story_a_person_owns(self):
         self.fake.add(1, "Ready For QA")
         self.fake.raw[1]["owner_ids"] = ["member-1"]
@@ -204,6 +205,27 @@ class Writes(Base):
             actions.claim(self.as_("qa2"), args(story="sc-1"))
         self.assertEqual(self.state(1), "Ready For QA")
         self.assertEqual(self.fake.comments, [])
+
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
+    def test_a_tester_claims_a_manual_qa_story_while_manual_testing_is_off(self):
+        self.fake.add(1, "Ready For QA", ["manual qa"])
+        self.fake.raw[1]["owner_ids"] = ["member-1"]
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            actions.claim(self.as_("qa2"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "In QA")
+
+    @mock.patch.object(actions.R, "MANUAL_TESTING", False)
+    def test_no_role_adds_manual_qa_while_manual_testing_is_off(self):
+        self.fake.add(1, "In QA")
+        for role in ("qa2", "pm"):
+            with self.assertRaisesRegex(actions.Refused, "no manual tester"):
+                actions.label(self.as_(role), args(story="sc-1", add=["manual qa"], remove=None))
+        self.assertNotIn("manual qa", self.labels(1))
+
+    def test_a_tester_adds_device_owed(self):
+        self.fake.add(1, "In QA")
+        actions.label(self.as_("qa2"), args(story="sc-1", add=["device owed"], remove=None))
+        self.assertIn("device owed", self.labels(1))
 
     def test_a_tester_without_xcode_never_claims_a_story_that_needs_ios(self):
         self.fake.add(1, "Ready For QA", ["needs ios"])
@@ -272,6 +294,44 @@ class Writes(Base):
         self.fake.raw[1]["moved_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         actions.claim(self.as_("qa3"), args(story="sc-1"))
         self.assertEqual(self.state(1), "In QA")
+
+    def test_a_developer_gives_back_a_story_it_cannot_build_without_its_label(self):
+        self.fake.add(1, "In Progress", ["dev3", "needs ios", "qa failed"])
+        said = actions.unclaim(self.as_("dev3"), args(story="sc-1", text="no simulator here",
+                                                      mac=True))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.labels(1), {"needs ios", "qa failed", "needs xcode"})
+        self.assertEqual(self.fake.comments[-1], (1, "Given back unbuilt by dev3: no simulator here"))
+        self.assertIn("for a developer on the Mac", said)
+
+    def test_developer_1_gives_back_an_unlabelled_story_it_was_woken_for(self):
+        self.fake.add(1, "In Progress", ["needs ios"])
+        actions.unclaim(self.as_("dev"), args(story="sc-1", text="no simulator", mac=True))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.labels(1), {"needs ios", "needs xcode"})
+
+    def test_developer_1_cannot_give_back_an_ops_story(self):
+        self.fake.add(1, "In Progress", ["ops"])
+        with self.assertRaisesRegex(actions.Refused, "not under your claim"):
+            actions.unclaim(self.as_("dev"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.state(1), "In Progress")
+
+    def test_a_give_back_whose_move_fails_keeps_the_developer_s_label(self):
+        self.fake.add(1, "In Progress", ["dev3"])
+        with mock.patch.object(actions, "set_state", side_effect=actions.Refused("Shortcut")), \
+                self.assertRaises(actions.Refused):
+            actions.unclaim(self.as_("dev3"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.labels(1), {"dev3"})
+
+    def test_a_developer_gives_back_only_a_story_it_holds_with_no_open_pull_request(self):
+        self.fake.add(1, "In Progress", ["dev2"])
+        with self.assertRaisesRegex(actions.Refused, "not under your claim"):
+            actions.unclaim(self.as_("dev3"), args(story="sc-1", text="why", mac=False))
+        store.put_pr(self.db, {"number": 40, "story_id": 1, "state": "open", "head_sha": "a",
+                               "branch": "feature/sc-1/x"})
+        with self.assertRaisesRegex(actions.Refused, "open pull requests \\(#40\\)"):
+            actions.unclaim(self.as_("dev2"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.state(1), "In Progress")
 
     def held_story(self, state="Ready For QA", labels=(), owners=("member-1",)):
         self.fake.add(1, state, labels)
@@ -1995,6 +2055,12 @@ class OpsOwnsItsTickets(Base):
         actions.move(self.as_("ops"), args(story="sc-2", state="In Progress"))
         self.assertEqual(self.state(2), "In Progress")
 
+    def test_ops_moves_a_story_it_built_from_where_it_was_filed_to_in_review(self):
+        for n, state in enumerate(("Backlog", "To Do", "Ready For Dev"), 1):
+            self.fake.add(n, state, ["ops"])
+            actions.move(self.as_("ops"), args(story=f"sc-{n}", state="In Review"))
+            self.assertEqual(self.state(n), "In Review")
+
     def test_ops_never_moves_a_story_to_done_by_hand(self):
         self.fake.add(1, "In Review", ["ops"])
         with self.assertRaisesRegex(actions.Refused, "never moves a story to Done"):
@@ -2333,6 +2399,11 @@ class PermissionAsks(Base):
     def test_a_rule_must_be_a_rule(self):
         with self.assertRaisesRegex(actions.Refused, "not a permission rule"):
             self.ask(rule="sudo everything")
+
+    def test_an_mcp_server_rule_is_asked_for(self):
+        self.ask(rule="mcp__playwright")
+        self.assertEqual(self.fake.comments[-1][0], 4992)
+        self.assertIn("Rule: mcp__playwright", self.fake.comments[-1][1])
 
     def test_nobody_merges_a_change_to_the_granted_rules(self):
         self.fake.add(1, "In Review", ["ops"])

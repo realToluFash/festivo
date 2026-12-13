@@ -43,14 +43,19 @@ export type Mark = 'waiting' | 'quiet' | 'told' | 'failed' | 'unreachable' | Con
 export interface Reachable {
   brief: Brief;
   shift: string | null;
+  /** sc-3908: their other shifts, each with its weekday. */
+  more?: readonly string[];
   mobile: string | null;
   app?: boolean;
+  /** The number replied STOP (sc-3946): no text goes to it. */
+  stopped?: boolean;
   notice?: Notice | null;
   ending?: Concluded | null;
 }
 
 export const REMINDER_AT = '10:00';
 export const NO_CREDITS = 'no credits left';
+export const NO_COUNTRY_PRICE = 'texts cannot be sent to this country';
 
 const people = (n: number, one: string, other: string) =>
   (n === 1 ? one : other).replace('{count}', String(n));
@@ -60,11 +65,20 @@ const BY = { push: 'push', text: 'text', whatsApp: 'WhatsApp' } satisfies Record
 
 export const NW = {
   card: 'Reminder the day before',
-  switchLabel: 'Remind each person the day before their shift',
+  switchLabel:
+    'Remind each person the day before their shift, and at the end of it if they are still clocked in',
   on: 'On',
   off: 'Off',
   does: (time: string) =>
     `Goes to each person on the day before their shift, at ${time}, the event's time. It carries their start time, the venue, their job and their link.`,
+  doesAtEnd:
+    'Anyone still clocked in 15 minutes after their shift ends is also reminded once to clock out, by push or otherwise by text or WhatsApp.',
+  ceiling: (n: number) =>
+    people(
+      n,
+      'Up to 1 reminder by text or WhatsApp at the end of a shift, only if the person is still clocked in.',
+      'Up to {count} reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
+    ),
   next: (date: string, n: number) =>
     people(
       n,
@@ -212,6 +226,8 @@ export interface Reminder {
   sent: { date: string; count: number } | null;
   concluded: Concluded | null;
   balance: number;
+  /** The event's clock, in minutes from the event day's midnight; null before the day, when every end-of-shift reminder is still to come. */
+  now?: number | null;
 }
 
 export type Card =
@@ -221,14 +237,56 @@ export type Card =
       top: string | null;
       cost: string | null;
       short: number;
+      ceiling: string | null;
       left: string[];
     };
+
+/** sc-12923: the end-of-shift reminder goes this many minutes after a shift's scheduled end. */
+export const AFTER_THE_END = 15;
+
+const DAYS = ['Saturday', 'Sunday', 'Monday'];
+const SHIFT_TIMES = /^(?:(\w+) )?(\d{2}):(\d{2}) to (?:(\w+) )?(\d{2}):(\d{2})$/;
+
+/** A shift's end-of-shift reminder time, in minutes from the event day's midnight: an end with no weekday that is not after the start is on the next day. */
+export function endReminderAt(shift: string): number | null {
+  const times = SHIFT_TIMES.exec(shift);
+  if (times == null) return null;
+  const [, startDay, startHour, startMinute, endDay, endHour, endMinute] = times;
+  const dayOf = (name: string | undefined) => Math.max(DAYS.indexOf(name ?? 'Saturday'), 0);
+  const start = dayOf(startDay) * 1440 + Number(startHour) * 60 + Number(startMinute);
+  let end =
+    (endDay == null ? dayOf(startDay) : dayOf(endDay)) * 1440 +
+    Number(endHour) * 60 +
+    Number(endMinute);
+  if (end <= start) end += 1440;
+
+  return end + AFTER_THE_END;
+}
+
+/** sc-12923's channel, as S3's: push for a person in the app, else an SMS to their roster number unless it stopped texts, else nothing. */
+export function endBySms(one: Reachable): boolean {
+  return one.app !== true && one.mobile != null && one.stopped !== true;
+}
+
+/** The ceiling line's {count}: one per shift whose reminder is still to come, for each person it would reach by SMS as things stand, briefed or not. */
+export function ceilingOf(list: readonly Reachable[], now: number | null = null): number {
+  return list
+    .filter(endBySms)
+    .flatMap((one) => (one.shift == null ? [] : [one.shift, ...(one.more ?? [])]))
+    .filter((shift) => now == null || (endReminderAt(shift) ?? Infinity) > now).length;
+}
+
+function ceilingLine(list: readonly Reachable[], now: number | null): string | null {
+  const count = ceilingOf(list, now);
+
+  return count > 0 ? NW.ceiling(count) : null;
+}
 
 export function remindedOf<T extends Reachable>(list: readonly T[]): T[] {
   return list.filter((one) => one.shift != null && one.brief !== 'none' && reachable(one));
 }
 
-/** The card's lines: once the event is Finished, only the Sent line or why none goes; while the switch is off, nothing under what it does. */
+/** The card's lines: once the event is Finished, only the Sent line or why none goes; while the switch is off, nothing under what it does. The end-of-shift ceiling line sits under the cost line, the shortfall, the Sent line or Nobody to remind yet (sc-12923). */
 export function cardOf<T extends Reachable>(
   list: readonly T[],
   reminder: Reminder,
@@ -243,13 +301,16 @@ export function cardOf<T extends Reachable>(
       line: reminder.concluded === 'calledOff' ? NW.noneCalledOff : NW.noneEnded,
     };
   }
-  if (!reminder.on) return { kind: 'open', top: null, cost: null, short: 0, left: [] };
+  if (!reminder.on)
+    return { kind: 'open', top: null, cost: null, short: 0, ceiling: null, left: [] };
+  const ceiling = ceilingLine(list, reminder.now ?? null);
   if (reminder.sent != null)
     return {
       kind: 'open',
       top: NW.sent(reminder.sent.date, reminder.sent.count),
       cost: null,
       short: 0,
+      ceiling,
       left: [],
     };
 
@@ -272,6 +333,7 @@ export function cardOf<T extends Reachable>(
     top: reminded.length === 0 ? NW.nobody : NW.next(reminder.next, reminded.length),
     cost: costLine(preview),
     short: preview.short,
+    ceiling,
     left,
   };
 }

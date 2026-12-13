@@ -14,20 +14,19 @@ import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { SEAT_BAR_ROOM, SeatBar, useSeatBar } from '../assistant/SeatProposal.tsx';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import type { Action } from './SeatingActs.ts';
-import { free } from './SeatingGeometry.ts';
 import {
   type ListTab,
   type Seating,
   editable,
   listed,
+  litNow,
   namesLine,
   ofWords,
-  partyOf,
-  partySize,
   partyWho,
   nobodyComing,
   sectionName,
@@ -210,6 +209,25 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
+/** The phone's offline band; with no plan there is nothing to change, so it only says how old what it shows is (#154509). */
+function OfflineBand({ changes }: { changes: boolean }) {
+  return (
+    <View style={styles.band}>
+      <View style={styles.bandHead}>
+        <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
+        <Text size={15} weight="semibold">
+          {say.offline(OFFLINE_AT)}
+        </Text>
+      </View>
+      {changes && (
+        <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
+          {W.changesNeedConnection}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 function Body({ m, go }: { m: Seating; go: Go }) {
   const { fontScale } = useWindowDimensions();
   if (m.load === 'loading')
@@ -229,6 +247,7 @@ function Body({ m, go }: { m: Seating; go: Go }) {
   if (m.load !== 'ready')
     return (
       <View style={styles.noPlan}>
+        {m.offline && <OfflineBand changes={false} />}
         <View style={styles.laptop}>
           <Glyph name="laptop" size={26} ink={tokens.colorInkSecondary} weight={1.9} />
         </View>
@@ -238,24 +257,10 @@ function Body({ m, go }: { m: Seating; go: Go }) {
       </View>
     );
   const grown = atAccessibilitySizes(fontScale);
-  const party = partyOf(m, m.picked);
-  const lit =
-    party == null ? m.lit : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
+  const lit = litNow(m);
   return (
     <View style={styles.page}>
-      {m.offline && (
-        <View style={styles.band}>
-          <View style={styles.bandHead}>
-            <SeatIcon name="cloudoff" size={18} ink={tokens.colorInkSecondary} />
-            <Text size={15} weight="semibold">
-              {say.offline(OFFLINE_AT)}
-            </Text>
-          </View>
-          <Text size={14} weight="medium" style={[styles.secondary, styles.bandLine]}>
-            {W.changesNeedConnection}
-          </Text>
-        </View>
-      )}
+      {m.offline && <OfflineBand changes />}
       <View style={styles.summary}>
         <Text size={15} weight="semibold" style={[styles.grow, styles.figures]}>
           {summaryLine(m, nobodyComing(m) ? 0 : COMING)}
@@ -313,6 +318,7 @@ export function SeatingPhone({
   const insets = useSafeAreaInsets();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
+  const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
   const refresh = (
     <RefreshControl
       refreshing={m.refreshing}
@@ -334,6 +340,12 @@ export function SeatingPhone({
         <>
           <Sheets m={m} go={go} />
           <Overlays m={m} go={go} />
+          {!guest && (
+            <SeatBar
+              bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + (m.bar == null ? 0 : SEAT_BAR_ROOM)}
+              side={tokens.spaceXxl}
+            />
+          )}
           {m.bar != null && !guest && (
             <View style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}>
               <MessageBar
@@ -352,7 +364,7 @@ export function SeatingPhone({
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 },
+          { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom },
         ]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets

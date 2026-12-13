@@ -385,7 +385,19 @@ describe("iPad Sign in's scroll view stays out of the sheet's reach (sc-67589)",
     expect(source(join(APP, '_layout.tsx'))).toMatch(/<Stack\.Screen\s+name="\(sign-in\)"/u);
     expect(readdirSync(APP)).not.toContain('sign-in.tsx');
     expect(source(join(APP, '(sign-in)', '_layout.tsx'))).toMatch(
-      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<Stack\b/u,
+      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
+    );
+  });
+
+  it('puts the demo steps sheet’s scroll view before its Stack, as sign-in does (sc-155979)', () => {
+    expect(source(join(APP, 'demo', '(steps)', '_layout.tsx'))).toMatch(
+      /<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
+    );
+  });
+
+  it('puts a step’s own offstage scroll view before its page, where the sheet reads a pushed screen’s content (sc-155979)', () => {
+    expect(source(join(SRC, 'steps', 'StepScreen.tsx'))).toMatch(
+      /return \(\s*<>\s*\{\/\*[^*]*\*\/\}\s*<SheetsScrollView on=\{inSheet\} \/>\s*<View\s+ref=\{page\}\s+testID="step\.page"/u,
     );
   });
 });

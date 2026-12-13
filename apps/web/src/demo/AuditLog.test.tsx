@@ -178,7 +178,7 @@ describe('Data and control › Audit log (sc-611)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^09:12 ?Made Ireti at 40 live/u }));
     const dialog = screen.getByRole('dialog', { name: 'Entry' });
 
-    expect(within(dialog).getByText('Saturday, Oct 17, 2026 at 09:12:44 GMT+1')).toBeDefined();
+    expect(within(dialog).getByText('Saturday, Oct 17, 2026 at 09:12:44 BST')).toBeDefined();
     expect(within(dialog).getByText('Folake Adeyemi · folake@ire.events')).toBeDefined();
     expect(within(dialog).getByRole('link', { name: 'Ireti at 40' })).toBeDefined();
     expect(within(dialog).getByText('Events · event.made_live')).toBeDefined();

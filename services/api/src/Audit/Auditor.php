@@ -66,6 +66,30 @@ final readonly class Auditor
     }
 
     /**
+     * Records what `$work` audits as the person's own, though the request accepted a proposal: an entry says the assistant proposed it only when its change came from the proposal (sc-166062).
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function byHand(callable $work): mixed
+    {
+        $attributes = $this->requestStack->getCurrentRequest()?->attributes;
+        $proposedIn = $attributes?->get(self::PROPOSED_IN);
+        $attributes?->remove(self::PROPOSED_IN);
+
+        try {
+            return $work();
+        } finally {
+            if (null !== $proposedIn) {
+                $attributes?->set(self::PROPOSED_IN, $proposedIn);
+            }
+        }
+    }
+
+    /**
      * @param array<string, mixed> $before
      * @param array<string, mixed> $after
      *

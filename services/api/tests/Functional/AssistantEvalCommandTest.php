@@ -34,19 +34,37 @@ final class AssistantEvalCommandTest extends ApiTestCase
     #[Test]
     public function noContextIsRefusedNamingTheContextsThatExist(): void
     {
-        self::assertRefused('No context named "". The contexts are: organiser.', ['context' => '']);
+        self::assertRefused('No context named "". The contexts are: organiser, overview, seating, messages, schedule, budget, enquiry_event.', ['context' => '']);
     }
 
     #[Test]
     public function anUnknownContextIsRefusedNamingTheContextsThatExist(): void
     {
-        self::assertRefused('No context named "seating". The contexts are: organiser.', ['context' => 'seating'], 'sk-a-key');
+        self::assertRefused('No context named "planner". The contexts are: organiser, overview, seating, messages, schedule, budget, enquiry_event.', ['context' => 'planner'], 'sk-a-key');
     }
 
     #[Test]
     public function anEmptyKeyIsRefused(): void
     {
         self::assertRefused('No assistant test key was given on standard input.', ['context' => 'organiser'], "  \n");
+    }
+
+    #[Test]
+    public function aQuestionToSendTwiceThatTheSetLacksIsRefused(): void
+    {
+        self::assertRefused('No question named "nope" in the organiser set.', ['context' => 'organiser', '--twice' => 'nope'], 'sk-a-key');
+    }
+
+    #[Test]
+    public function aProjectionWithNoCeilingIsRefused(): void
+    {
+        self::assertRefused('A projection needs a ceiling to project against: give --ceiling with --project.', ['context' => 'organiser', '--project' => '3'], 'sk-a-key');
+    }
+
+    #[Test]
+    public function anUnknownEffortIsRefusedNamingTheEfforts(): void
+    {
+        self::assertRefused('No effort named "huge". The efforts are: low, medium, high, xhigh, max.', ['context' => 'organiser', '--effort' => 'huge'], 'sk-a-key');
     }
 
     #[Test]

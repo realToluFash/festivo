@@ -1,11 +1,10 @@
-import { phoneFields } from '@soirely/domain';
-
 import { demoWords } from './demoWords.ts';
 import { sampleEvent } from './events.ts';
 import { type InviteSms, THEIR_LINK, asSent } from './inviteSms.ts';
 import { MW } from './messagesWords.ts';
 import { SW } from './messagesSmsWords.ts';
 import { type Entry, ORGANISATION } from './roster.ts';
+import { sampleFields } from './rules.ts';
 import { textCredits } from './smsCredits.ts';
 import { NOW_AT, YOU } from './staffLink.ts';
 import { STATIONS_EVENT } from './stations.ts';
@@ -251,7 +250,7 @@ export function staffSmsOf(first: boolean): InviteSms {
 }
 
 export function creditsOf(entry: Entry): number {
-  const country = entry.mobile == null ? null : phoneFields(entry.mobile)?.country;
+  const country = entry.mobile == null ? null : sampleFields(entry.mobile)?.country;
   if (country == null) throw new Error(`No number to text for ${entry.name}`);
 
   return textCredits({ parts: staffSmsOf(entry.trail?.via !== 'text').parts, country });

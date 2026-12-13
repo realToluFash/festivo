@@ -6,6 +6,7 @@ import type {
 import {
   byGuest,
   dayLineWords,
+  eventFormat,
   heldCountsOf,
   initials,
   messageDayAt,
@@ -29,6 +30,15 @@ import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
+import {
+  forgetQueued,
+  heldAsSending,
+  queuedHere,
+  queuedSaid,
+  readsAsSending,
+  releaseOnceSaid,
+  sayQueued,
+} from '../../kit/queuedAtZero.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -47,7 +57,7 @@ const CANT_SHOWN = 2;
 
 /** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
 export function whenWords(at: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
+  return eventFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -285,6 +295,48 @@ export function NotCancelledLine({
   );
 }
 
+/** A conversation's messages on the screen: once they leave it, whatever replaced them, none of them claims its queued line (sc-165308). */
+export function ConversationOnScreen({ children }: { children: ReactNode }) {
+  useEffect(() => forgetQueued, []);
+
+  return children;
+}
+
+/** Message queued, under a message Soirely is sending (sc-161763), drawn as it is said, once (sc-165308). */
+export function QueuedLine({
+  id,
+  count,
+  onSaid,
+}: {
+  id: string;
+  count: number;
+  onSaid?: () => void;
+}) {
+  const { t } = useTranslation();
+  const words = t('eventMessages.queued', { count });
+  const [shown, setShown] = useState(() => queuedSaid(id));
+  const said = useRef(onSaid);
+
+  useEffect(() => {
+    said.current = onSaid;
+  });
+
+  useEffect(() => {
+    if (shown) return undefined;
+
+    return readOut(words, {
+      ...(takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : {}),
+      onSaid: () => {
+        sayQueued(id);
+        setShown(true);
+        said.current?.();
+      },
+    });
+  }, [id, words, shown]);
+
+  return shown ? <StatusLine words={words} /> : null;
+}
+
 /** The line under a sent message's words: who sent it, and when. */
 export function sentLine(message: GuestMessageDetails, timeZone: string): string {
   return `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
@@ -315,7 +367,7 @@ export function HostMessage({
   );
 }
 
-/** Under a sent message's words: how far it has got, a Cancel that did not stop it, and Who it reached. */
+/** Under a sent message's words: how far it has got, that it is queued, a Cancel that did not stop it, and once it reads as sent its receipt with Who it reached. */
 export function SentMessage({
   message,
   notCancelled = null,
@@ -327,7 +379,17 @@ export function SentMessage({
 }) {
   const { t } = useTranslation();
   const counts = { count: message.reached, total: byGuest(message.deliveries).length };
-  const { id, sending } = message;
+  const { id } = message;
+  // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
+  const [telling, setTelling] = useState(() => heldAsSending(id));
+  const [told, setTold] = useState(false);
+  const sending = readsAsSending(id, message.sending, telling);
+
+  useEffect(() => {
+    if (!told) return undefined;
+
+    return releaseOnceSaid(() => setTelling(false));
+  }, [told]);
 
   useEffect(() => {
     if (!sending) focusSettled(id);
@@ -335,7 +397,7 @@ export function SentMessage({
 
   return (
     <>
-      {message.sending ? (
+      {sending ? (
         <SendingLine
           words={
             message.reached === 0
@@ -346,7 +408,10 @@ export function SentMessage({
       ) : (
         notCancelled
       )}
-      {message.sending ? (
+      {sending && queuedHere(id) && (
+        <QueuedLine id={id} count={message.people ?? counts.total} onSaid={() => setTold(true)} />
+      )}
+      {sending ? (
         notCancelled
       ) : (
         <View style={styles.right}>
@@ -362,12 +427,7 @@ export function SentMessage({
           <WhoItReached onWho={onWho} />
         </View>
       )}
-      {message.sending && (
-        <View style={styles.right}>
-          <WhoItReached onWho={onWho} />
-        </View>
-      )}
-      {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+      {!sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
     </>
   );
 }
@@ -573,7 +633,12 @@ export function CheckCard({
           accessibilityState={{ disabled: busy || waiting, busy }}
           testID="messages.check.go"
         >
-          <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
+          <Text
+            size={16}
+            weight="semibold"
+            accessible={false}
+            style={busy || waiting ? styles.secondary : styles.onAccent}
+          >
             {send}
           </Text>
         </Pressable>

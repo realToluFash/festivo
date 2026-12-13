@@ -50,8 +50,9 @@ final readonly class GuestRules
      * @param list<?NeedsInput>                           $companionNeeds beside `$companions`
      * @param ?GroupChoice                                $group          null leaves it as it is
      * @param ?string                                     $greetAs        as typed; blank or only spaces is none
+     * @param ?bool                                       $household      Invited as a household; null as NewGuest says
      */
-    public function guest(string $fullName, ?string $email, ?array $mobile, array $companions, ?string $language = null, ?array $needs = null, array $companionNeeds = [], ?GroupChoice $group = null, ?string $greetAs = null): NewGuest
+    public function guest(string $fullName, ?string $email, ?array $mobile, array $companions, ?string $language = null, ?array $needs = null, array $companionNeeds = [], ?GroupChoice $group = null, ?string $greetAs = null, ?bool $household = null): NewGuest
     {
         $violations = [];
         $name = Str\trim($fullName);
@@ -124,7 +125,7 @@ final readonly class GuestRules
             throw ApiException::validation($violations);
         }
 
-        return new NewGuest($name, NameNormaliser::key($name), '' === $email ? null : $email, $e164, $named, $language, $hostNeeds, $theirNeeds, $group, '' === $greetAs ? null : $greetAs);
+        return new NewGuest($name, NameNormaliser::key($name), '' === $email ? null : $email, $e164, $named, $language, $hostNeeds, $theirNeeds, $group, '' === $greetAs ? null : $greetAs, $household);
     }
 
     /**
@@ -207,8 +208,9 @@ final readonly class GuestRules
      * @param list<array{id: string, fullName: string, coming: bool, needs?: ?NeedsInput}> $companions
      * @param ?NeedsInput                                                                  $needs      the guest's own; null leaves them as they are
      * @param list<array{id: string, coming: bool, needs?: ?NeedsInput}>                   $unnamed    a place left unnamed, by its id
+     * @param ?bool                                                                        $coming     a household's named guest's own toggle (sc-5223)
      */
-    public function pageReply(array $companions, ?array $needs, array $unnamed = []): PageReply
+    public function pageReply(array $companions, ?array $needs, array $unnamed = [], ?bool $coming = null): PageReply
     {
         $violations = [];
         $choices = [];
@@ -247,15 +249,20 @@ final readonly class GuestRules
             throw ApiException::validation($violations);
         }
 
-        return new PageReply($choices, $own, $places);
+        return new PageReply($choices, $own, $places, $coming);
     }
 
-    /** @return array{propertyPath: string, message: string, code: string} */
-    public function violation(string $path, string $key): array
+    /**
+     * @param array<string, string> $parameters
+     *
+     * @return array{propertyPath: string, message: string, code: string}
+     */
+    public function violation(string $path, string $key, array $parameters = []): array
     {
         return [
             'propertyPath' => $path,
             'message' => $this->translator->trans($key, [
+                ...$parameters,
                 '{count}' => (string) Guest::COMPANIONS_MAXIMUM,
                 '{max}' => (string) Guest::NAME_MAXIMUM,
                 '{otherMax}' => (string) self::OTHER_MAXIMUM,

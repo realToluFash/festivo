@@ -6,6 +6,7 @@ import {
   SEATING_LIMITS,
   SECTION_COLOURS,
   type Seating,
+  type SeatingLayout,
   type SeatingPlan,
   type SeatingSection,
   type SeatingRow,
@@ -13,6 +14,7 @@ import {
   type SeatingWithChosen,
   type SeatingMove,
   type SeatingMoved,
+  type SeatingRestoredItem,
   type SeatingPlaceKind,
   type SectionColour,
   type SectionContents,
@@ -54,6 +56,7 @@ import {
   shiftWithin,
   snapToGrid,
   visibleLength,
+  withAssistSeats,
 } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -73,19 +76,14 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { FromLayoutPanel, LayoutPreview, LayoutsPanel } from './SeatingLayouts.tsx';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { useDeskTop } from '../../../deskTop.ts';
 import { config } from '../../../config.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
-import {
-  Ask,
-  Card,
-  CardStep,
-  OnCard,
-  Says,
-  TextAction,
-} from '../../../components/SettingsParts.tsx';
+import { Ask, CardStep, OnCard, Says, TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { meshFor } from '../../../mesh.ts';
 import {
   LayersContext,
   focusLost,
@@ -94,7 +92,7 @@ import {
   useHandOver,
 } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { canOn, useSession } from '../../../session.ts';
+import { canOn, outsideOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
 import {
   type Asking,
@@ -127,6 +125,7 @@ import {
   TablePanel,
 } from './SeatingTables.tsx';
 import {
+  HistoryButtons,
   KeysStrip,
   PlacingBars,
   SaveLine,
@@ -155,6 +154,7 @@ import {
   peopleIn,
   pickedParty,
   seatedAt,
+  seatingName,
   unseatedComing,
 } from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
@@ -204,10 +204,31 @@ import {
   readGap,
   readWhole,
   rectOf,
+  restoredSeated,
   restoredWith,
   seatingIn,
   touchedBy,
 } from './seatingSelection.ts';
+import {
+  type Act,
+  type History,
+  type Prepared,
+  type Made,
+  type PlaceChange,
+  type RoomStep,
+  type Skip,
+  type Way,
+  NO_HISTORY,
+  dropped,
+  madeBack,
+  placeStep,
+  prepared,
+  recorded,
+  saw,
+  shownBy,
+  stepped,
+} from './floorHistory.ts';
+import { type KeptStep, forgetKept, forgetStep, keepStep, keptSteps } from './floorKept.ts';
 import {
   CHAIRS_FROM_SCALE,
   SMALL_MAP_FROM_SCALE,
@@ -221,12 +242,21 @@ import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seat
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { AssistBanner } from './SeatAssist.tsx';
+import {
+  type SeatingBridge,
+  shareBridge,
+  sharePlan,
+  useAssistantShared,
+} from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
+import '../../../components/desk.css';
 import './seating.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; seating: Seating };
 
 const PLAN_FONTS = [CAPTION_FONT, CHIP_FONT];
+const PIECES = [1, 2, 3, 4, 5, 6];
 const RETRY_MS = 5_000;
 const RENEW_BEFORE_MS = 60_000;
 const PAN_FROM_PX = 4;
@@ -421,7 +451,7 @@ function usePresence(event: OrganisationEvent) {
     controller,
     tell,
     people: colleaguesOf(presence, me),
-    rings: ringsOf(presence, me),
+    rings: ringsOf(presence, me, currentLocale()),
     lost: presence.connection === 'lost',
     spoken: presence.spoken,
   };
@@ -573,6 +603,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const desk = useDeskTop();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [fromLayout, setFromLayout] = useState(false);
   const answeredAgain = useAnsweredAgain();
   /** Counted where each seating arrives, not when it renders: a held move's answer can land before a push's render (sc-122138). */
   const arrived = useRef(0);
@@ -703,7 +734,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? (
+      {load.seating.plan != null && !fromLayout ? (
         <>
           {band(<SummaryLine numbers={numbers} />)}
           <MovedHere />
@@ -721,6 +752,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         onChosen={presence.tell}
         notes={notes}
         onNotes={setNotes}
+        onFromLayout={setFromLayout}
       />
     </div>
   );
@@ -736,6 +768,7 @@ function Plan({
   onChosen,
   notes: book,
   onNotes,
+  onFromLayout,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -746,6 +779,7 @@ function Plan({
   onChosen: (chosen: OwnChoice | null) => void;
   notes: SeatingNotes | null;
   onNotes: (notes: SeatingNotes) => void;
+  onFromLayout: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   /** The plan as Move everyone to… found it, drawn until its answer or the person's own next change: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
@@ -771,14 +805,28 @@ function Plan({
   const [outside, setOutside] = useState<Outside | null>(null);
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
-  const plan = seating.plan;
+  const fromLayout = panel?.kind === 'fromLayout';
+  const plan = fromLayout ? null : seating.plan;
+  useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
+  const session = useSession();
+  const userId = session.userId;
+  const fromOutside = outsideOn(session, event.id) != null;
+  const [kept, setKept] = useState<KeptStep[]>(() => (readOnly ? [] : keptSteps(event.id, userId)));
+  useEffect(() => {
+    if (readOnly) forgetKept(event.id, userId);
+  }, [readOnly, event.id, userId]);
+  const [seatingView, setSeatingView] = useState<SeatingView>(keptView);
+  /** Until Restore or Discard is chosen, the plan's items are held (sc-5029). */
+  const held = !readOnly && kept.length > 0 && plan != null && seatingView === 'plan';
+  const locked = readOnly || held;
+  const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
   const [placeChoose, chooseBottom] = useChooseBottom();
   const empty =
     plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
-  const choosing = !readOnly && !empty;
+  const choosing = !locked && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
@@ -815,10 +863,29 @@ function Plan({
   const [keyboard, setKeyboard] = useState(false);
   const [heard, setHeard] = useState('');
   const unsaved = useRef<UnsavedStep | null>(null);
+  const queued = useRef<Record<string, Placement>>({});
+  const sentFor = useRef<Set<string> | null>(null);
+  const [histShown, setHistShown] = useState<{ of: string | null; h: History }>({
+    of: null,
+    h: NO_HISTORY,
+  });
+  const hist = useRef(histShown);
+  const histNow = () =>
+    hist.current.of === (newest.current?.id ?? null) ? hist.current.h : NO_HISTORY;
+  const setHist = (h: History) => {
+    hist.current = { of: newest.current?.id ?? null, h };
+    setHistShown(hist.current);
+  };
+  const stepping = useRef(false);
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const shown = plan == null ? null : withPlacements(plan, placements);
+  const assistCard = useAssistantShared(event.id).card;
+  const assisted = useMemo(
+    () => (plan == null ? null : withAssistSeats(plan, assistCard)),
+    [plan, assistCard],
+  );
+  const shown = assisted == null ? null : withPlacements(assisted, placements);
   const overlaps = shown == null ? new Set<string>() : overlappingIds(shown);
   const where = useRef({ s: 1, ox: 0, oy: 0, snap: true });
   const [adding, setAdding] = useState(false);
@@ -826,6 +893,12 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
+  const shownHist = histShown.of === (given.plan?.id ?? null) ? histShown.h : NO_HISTORY;
+  const canUndo =
+    !locked &&
+    (save === 'notSaved' || (bar?.undo != null && bar.room !== true) || shownHist.past.length > 0);
+  const canRedo = !locked && shownHist.future.length > 0;
+  const [picked, setPicked] = useState<SeatingLayout | null>(null);
   const handOver = useHandOver();
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
   const [heldBar, setHeldBar] = useState<StepBar | null>(null);
@@ -877,7 +950,6 @@ function Plan({
   const openMoveAll = (item: FloorItem) => {
     if (!movingAll.current) setMoveFrom(item.one.id);
   };
-  const [seatingView, setSeatingView] = useState<SeatingView>(keptView);
   const [rowDown, setRowDown] = useState(false);
 
   useLayoutEffect(() => {
@@ -930,7 +1002,7 @@ function Plan({
     if (words.length > 0) setHeard(words.join(' '));
   }, [brokenIds, book, t]);
   const [tray, setTray] = useState<TrayFilter>({ unsure: false, search: '', groups: [] });
-  const party = plan == null || readOnly ? null : pickedParty(plan, pickedGuest);
+  const party = plan == null || locked ? null : pickedParty(plan, pickedGuest);
   const dropChoice = () => {
     choiceFrom.current = null;
     setChoice(null);
@@ -1005,7 +1077,8 @@ function Plan({
     (panel?.kind === 'row' && !plan?.rows.some((one) => one.id === panel.id)) ||
     (panel?.kind === 'seat' && !plan?.singleSeats.some((one) => one.id === panel.id)) ||
     (panel?.kind === 'feature' && !plan?.features.some((one) => one.id === panel.id));
-  const shownPanel = gone || (plan == null && panel?.kind !== 'start') ? null : panel;
+  const startsPlan = panel?.kind === 'start' || panel?.kind === 'fromLayout';
+  const shownPanel = gone || (plan == null && !startsPlan) ? null : panel;
   const chosenItem =
     shownPanel?.kind === 'table' ||
     shownPanel?.kind === 'chair' ||
@@ -1033,7 +1106,9 @@ function Plan({
   useEffect(() => tellChosen(), [ownKey]);
 
   const dropRefusal = () => setBar((was) => (was?.tone === 'amber' ? null : was));
+  const tell = (words: string) => setBar({ tone: 'undo', words });
   const open = (next: Panel | null, onItem = false) => {
+    if (held && onItem) return;
     if (next == null) {
       const back = opener.current;
       const item = chosenAttribute == null ? null : `[${chosenAttribute}="${chosenItem}"]`;
@@ -1169,7 +1244,7 @@ function Plan({
 
   const keyed = useRef<string | null>(null);
   const keysShown =
-    keyboard && focusId != null && chosenIds.includes(focusId) && !readOnly && !adding;
+    keyboard && focusId != null && chosenIds.includes(focusId) && !locked && !adding;
   const focusedItem = useCallback((): Element | null => {
     const active = document.activeElement;
 
@@ -1342,7 +1417,7 @@ function Plan({
       (event.metaKey || event.ctrlKey) &&
       !typing(event.target) &&
       plan != null &&
-      !readOnly &&
+      !locked &&
       placing == null &&
       asking == null
     ) {
@@ -1399,14 +1474,21 @@ function Plan({
     refusal?: (error: ApiError) => string | null,
   ): Promise<{ answer: A } | { refused: string | null }> => {
     try {
-      const answer = await change();
+      sentFor.current = new Set();
+      const sent = change();
+      const read = [...sentFor.current];
+
+      sentFor.current = null;
+      const answer = await sent;
       const now = seatingOf(answer);
 
       newest.current = now.plan;
       onSeating(now);
+      setHist(saw(histNow(), read, now.plan));
       setNotice(null);
       return { answer };
     } catch (error) {
+      sentFor.current = null;
       if (error instanceof ApiError && error.status === 412) {
         const name = error.problem.changedBy;
 
@@ -1452,37 +1534,72 @@ function Plan({
 
   const place: PlanApi['place'] = async (change) => {
     const result = await attempt(change, (answer) => answer.seating);
+    const made = 'answer' in result ? placedIn(result.answer) : null;
 
-    return 'answer' in result ? placedIn(result.answer) : null;
+    if (made != null) record({ kind: 'add', made: madeOf([made.id]) });
+    return made;
   };
 
-  const remove = async (change: () => Promise<Seating>) =>
-    'answer' in (await attempt(change, (answer) => answer));
+  const remove: PlanApi['remove'] = async (change, id) => {
+    const item = id == null ? null : itemOf(id, newest.current);
+    const removed = 'answer' in (await attempt(change, (answer) => answer));
+
+    if (removed && item != null)
+      record({
+        kind: 'delete',
+        made: [{ id: item.one.id, name: itemName(t, item), item: restoredSeated(item) }],
+      });
+    return removed;
+  };
 
   const newestOf: PlanApi['newest'] = <
     T extends SeatingPlan | SeatingSection | SeatingTable | SeatingRow | SingleSeat | RoomFeature,
   >(
     item: T,
-  ) =>
-    [
-      ...(newest.current == null ? [] : [newest.current]),
-      ...(newest.current?.sections ?? []),
-      ...(newest.current?.tables ?? []),
-      ...(newest.current?.rows ?? []),
-      ...(newest.current?.singleSeats ?? []),
-      ...(newest.current?.features ?? []),
-    ].find((one): one is T => one.id === item.id) ?? item;
+  ) => {
+    sentFor.current?.add(item.id);
+    return (
+      [
+        ...(newest.current == null ? [] : [newest.current]),
+        ...(newest.current?.sections ?? []),
+        ...(newest.current?.tables ?? []),
+        ...(newest.current?.rows ?? []),
+        ...(newest.current?.singleSeats ?? []),
+        ...(newest.current?.features ?? []),
+      ].find((one): one is T => one.id === item.id) ?? item
+    );
+  };
+
+  const nameById = (id: string): string => {
+    const item = itemOf(id, newest.current);
+    const feature = newest.current?.features.find((one) => one.id === id);
+
+    return item != null ? itemName(t, item) : feature != null ? featureName(t, feature) : '';
+  };
+
+  const madeOf = (ids: readonly string[], freed: readonly SeatingMove[] = []): Made[] =>
+    ids.flatMap((id) => {
+      const item = itemOf(id, newest.current);
+
+      return item == null ? [] : [{ id, name: itemName(t, item), item: restoredWith(item, freed) }];
+    });
+
+  const record = (step: RoomStep | null) => {
+    if (step != null) setHist(recorded(histNow(), step, newest.current));
+  };
 
   const lengths = (cm: number, display: 'short' | 'long' = 'short') =>
     lengthWords(t, locale, cm, system, { display });
 
-  const settle = (items: Placement[]) =>
+  const settle = (items: Placement[]) => {
+    for (const item of items) if (queued.current[item.id] === item) delete queued.current[item.id];
     setPlacements((was) => {
       const next = { ...was };
 
       for (const item of items) if (next[item.id] === item) delete next[item.id];
       return next;
     });
+  };
 
   const baseOf = (item: Placement): number => {
     let version = item.version;
@@ -1499,12 +1616,18 @@ function Plan({
     tool: boolean,
     onSaved: (() => void) | undefined,
     ofUndo: boolean,
+    step: RoomStep | null,
+    token: string,
   ): Promise<void> => {
     const versioned = items.map((item) => ({ ...item, version: baseOf(item) }));
+    const forget = () => forgetStep(event.id, userId, token);
 
+    keepStep(event.id, userId, { token, items: versioned });
     for (let tries = 1; ; tries += 1) {
       try {
         const now = await api.arrangeSeating(event.id, versioned);
+
+        forget();
 
         for (const item of versioned) {
           const saved =
@@ -1517,6 +1640,15 @@ function Plan({
         }
         newest.current = now.plan;
         onSeating(now);
+        setHist(
+          step == null
+            ? saw(
+                histNow(),
+                versioned.map((one) => one.id),
+                now.plan,
+              )
+            : recorded(histNow(), step, now.plan),
+        );
         settle(items);
         setNote((was) => (was != null && items.some((item) => item.id === was.id) ? null : was));
         setSave('saved');
@@ -1524,6 +1656,7 @@ function Plan({
         else onSaved();
         return;
       } catch (error) {
+        if (error instanceof ApiError && error.status < 500) forget();
         if (error instanceof ApiError && error.status === 412 && tool) {
           settle(items);
           setSave('saved');
@@ -1557,7 +1690,7 @@ function Plan({
           return;
         }
         if (tries >= STEP_TRIES) {
-          unsaved.current = { items, tool, onSaved, ofUndo };
+          unsaved.current = { items, tool, onSaved, ofUndo, step, token };
           if (!undoing.current) barTakesFocus.current = false;
           if (onSaveWords()) {
             handOver(() =>
@@ -1580,8 +1713,14 @@ function Plan({
     tool = false,
     onSaved?: () => void,
     ofUndo = undoing.current,
+    given: RoomStep | null | undefined = undefined,
+    token = stepToken(),
   ) => {
     if (items.length === 0) return queue.current;
+    const onScreen = newest.current == null ? null : withPlacements(newest.current, queued.current);
+    const step = given === undefined ? placeStep(onScreen, items, nameById) : given;
+
+    for (const item of items) queued.current[item.id] = item;
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
     unsaved.current = null;
     setSave('saving');
@@ -1591,7 +1730,7 @@ function Plan({
 
     queue.current = queue.current.then(() => {
       runningStep.current = mine;
-      return sendStep(items, tool, onSaved, ofUndo);
+      return sendStep(items, tool, onSaved, ofUndo, step, token);
     });
     return queue.current;
   };
@@ -1606,10 +1745,18 @@ function Plan({
         focusLost() ? document.querySelector<HTMLElement>('.st-save [data-said="save"]') : null,
       );
     if (step.ofUndo) barTakesFocus.current = true;
-    arrange(step.items, step.tool, step.onSaved, step.ofUndo);
+    arrange(step.items, step.tool, step.onSaved, step.ofUndo, step.step, step.token);
   };
   const saveLine = (print: ReactNode) => (
     <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+      {!readOnly && seatingView === 'plan' && plan != null && (
+        <HistoryButtons
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={() => pressUndo('button')}
+          onRedo={() => stepRoom('redo', 'button')}
+        />
+      )}
       {print}
     </SaveLine>
   );
@@ -1632,29 +1779,25 @@ function Plan({
   const versionNow = (id: string): number => itemOf(id, newest.current)?.one.version ?? 0;
   const refNow = (kind: FloorItem['kind'], id: string) => ({ kind, id, version: versionNow(id) });
 
-  const stepDone = (words: string, undo: () => unknown) => {
-    if (runningStep.current === pressedStep.current) setBar({ tone: 'undo', words, undo });
+  const stepDone = (words: string, undo: () => unknown, room = false) => {
+    if (runningStep.current === pressedStep.current) setBar({ tone: 'undo', words, undo, room });
     setHeard(words);
   };
+  const roomDone = (words: string) => stepDone(words, () => stepRoom('undo', 'bar'), true);
   const refuseStep = (words: string) => {
     setBar({ tone: 'amber', words });
     setHeard('');
   };
   /** The message stays and says Undone; it takes focus only from the Undo that has gone, never from where the person has since put it (sc-109521). */
-  const undone = () => {
+  const undone = (words = t('seating.undone')) => {
     barTakesFocus.current = false;
-    setBar({ tone: 'undo', words: t('seating.undone') });
+    setBar({ tone: 'undo', words });
     setHeard('');
     handOver(() =>
       focusLost() || onSaveWords()
         ? document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
         : null,
     );
-  };
-  /** An Undo that chooses its items again keeps focus on them, so its Undone is only spoken (sc-57680). */
-  const undoneChosen = () => {
-    barTakesFocus.current = false;
-    setHeard(t('seating.undone'));
   };
   const undo = () => {
     const back = bar?.undo;
@@ -1672,6 +1815,326 @@ function Plan({
         setHeldBar(null);
       });
   };
+
+  const skipWords = (way: Way, skipped: readonly Skip[]): string => {
+    const [one] = skipped;
+
+    if (skipped.length !== 1 || one == null)
+      return t(`seating.${way}SkippedMany`, { count: skipped.length });
+    if (one.gone) return t(`seating.${way}SkippedGone`, { table: one.name });
+    return one.by == null
+      ? t(`seating.${way}Skipped`, { table: one.name })
+      : t(`seating.${way}SkippedBy`, { name: one.by, table: one.name });
+  };
+
+  const versionOf = (id: string): number =>
+    itemOf(id, newest.current)?.one.version ??
+    newest.current?.features.find((one) => one.id === id)?.version ??
+    0;
+
+  const sendActs = async (acts: readonly Act[]) => {
+    const renamed: Record<string, string> = {};
+    const remade: Record<string, SeatingRestoredItem> = {};
+
+    for (const act of acts) {
+      let now: Seating;
+
+      if (act.act === 'place')
+        now = await api.arrangeSeating(
+          event.id,
+          act.items.map((one) => ({ ...one, version: versionOf(one.id) })),
+        );
+      else if (act.act === 'name')
+        now = await api.renameSeatingTables(
+          event.id,
+          act.items.map((one) => ({ ...one, version: versionOf(one.id) })),
+        );
+      else if (act.act === 'section')
+        now = await api.sectionSeatingItems(
+          event.id,
+          act.items.map((one) => ({ ...one, version: versionOf(one.id) })),
+        );
+      else if (act.act === 'remove') {
+        const items = act.items.flatMap((one) => itemOf(one.id, newest.current) ?? []);
+        const moved = await api.deleteSeatingItems(
+          event.id,
+          items.map((item) => refNow(item.kind, item.one.id)),
+          act.emptyOnly,
+        );
+
+        for (const item of items) remade[item.one.id] = restoredWith(item, moved.moves);
+        now = moved.seating;
+      } else {
+        const back = await api.restoreSeatingItems(
+          event.id,
+          act.items.map(({ item }) => {
+            if (act.guests) return item;
+            const { guests: _guests, ...rest } = item;
+
+            return rest;
+          }),
+        );
+
+        act.items.forEach((one, at) => {
+          const id = back.chosen[at];
+
+          if (id != null) renamed[one.id] = id;
+        });
+        now = back.seating;
+      }
+      newest.current = now.plan;
+      onSeating(now);
+    }
+    return { renamed, remade };
+  };
+
+  const finishRoom = (
+    ready: Extract<Prepared, { kind: 'send' }>,
+    from: 'bar' | 'button' | 'key',
+    renamed: Readonly<Record<string, string>> = {},
+    remade: Readonly<Record<string, SeatingRestoredItem>> = {},
+  ) => {
+    const ids = shownBy(ready.step, ready.way).map((id) => renamed[id] ?? id);
+    const words = t(ready.way === 'undo' ? 'seating.undone' : 'seating.redone');
+    const cameBack = ids.length > 0 && madeBack(ready.step);
+    const firstItem = () =>
+      [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find((item) =>
+        ITEM_ATTRIBUTES.some((name) => ids.includes(item.getAttribute(name) ?? '')),
+      ) ?? null;
+
+    setHist(stepped(histNow(), ready, newest.current, renamed, remade));
+    setNote(null);
+    pick(ids);
+    if (ready.skipped.length > 0) {
+      barTakesFocus.current = false;
+      refuseStep(skipWords(ready.way, ready.skipped));
+    } else if (cameBack) {
+      barTakesFocus.current = false;
+      setBar({ tone: 'undo', words });
+      setHeard(words);
+    } else undone(words);
+    focusWhenFree(() => {
+      const first = firstItem();
+
+      if (first != null) keepClear(first);
+      if (from !== 'bar' && !focusLost()) return null;
+      if (first != null && (cameBack || ready.skipped.length > 0)) return first;
+      return ready.skipped.length > 0
+        ? document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
+        : null;
+    });
+  };
+
+  /** One step back or forward through the room's history, after the saves before it; a 412 leaves the step where it was. */
+  const stepRoom = (way: Way, from: 'bar' | 'button' | 'key'): Promise<unknown> => {
+    if (readOnly || stepping.current) return queue.current;
+    stepping.current = true;
+    if (from !== 'bar') setBar(null);
+    const refused = (words: string) => {
+      refuseStep(words);
+      if (from === 'bar' || focusLost())
+        focusWhenFree(() => document.querySelector<HTMLElement>('.st-bar [data-said="bar"]'));
+    };
+
+    queue.current = queue.current.then(async () => {
+      const ready = prepared(histNow(), way, newest.current);
+
+      try {
+        if (ready.kind === 'none') return;
+        if (ready.kind === 'skippedAll') {
+          setHist(ready.history);
+          refused(skipWords(way, ready.skipped));
+          return;
+        }
+        if (ready.kind === 'seatsChanged') {
+          setHist(ready.history);
+          refused(t('seating.undoRefused'));
+          return;
+        }
+        const [only] = ready.acts;
+
+        if (ready.acts.length === 1 && only?.act === 'place') {
+          const items = only.items.map((one) => ({ ...one, version: versionOf(one.id) }));
+
+          setPlacements((was) => ({
+            ...was,
+            ...Object.fromEntries(items.map((one) => [one.id, one])),
+          }));
+          unsaved.current = null;
+          setSave('saving');
+          await sendStep(
+            items,
+            true,
+            () => finishRoom(ready, from),
+            undoing.current,
+            null,
+            stepToken(),
+          );
+          return;
+        }
+        setSave('saving');
+        const { renamed, remade } = await sendActs(ready.acts);
+
+        setSave('saved');
+        finishRoom(ready, from, renamed, remade);
+      } catch (error) {
+        setSave('saved');
+        if (error instanceof ApiError && error.status === 412) staleStep(error);
+        else if (
+          error instanceof ApiError &&
+          (error.is('seating_undo_stale') || error.is('seating_guests_seated'))
+        ) {
+          setHist(dropped(histNow(), way));
+          refused(t('seating.undoRefused'));
+        } else refused(t('seating.notSaved'));
+      } finally {
+        stepping.current = false;
+      }
+    });
+    return queue.current;
+  };
+
+  /** A step never saved comes off the plan and sends nothing; a seating's Undo on the status line is pressed by its own rule (sc-4013). */
+  const discardKept = () => {
+    forgetKept(event.id, userId);
+    setKept([]);
+  };
+
+  /** The kept steps saved in the order they were made, against the versions they were made on; Restore is then one step in the history. */
+  const restoreKept = () => {
+    const steps = kept;
+
+    setKept([]);
+    queue.current = queue.current.then(async () => {
+      const made = new Map<string, PlaceChange>();
+      const ids: string[] = [];
+      let saved = 0;
+      let lost = 0;
+      let rest: KeptStep[] = [];
+
+      setSave('saving');
+      for (const [at, one] of steps.entries()) {
+        const forget = () => forgetStep(event.id, userId, one.token);
+        const there = (id: string) =>
+          itemOf(id, newest.current) != null ||
+          (newest.current?.features.some((feature) => feature.id === id) ?? false);
+
+        if (!one.items.every((item) => there(item.id))) {
+          lost += 1;
+          forget();
+          continue;
+        }
+        const step = placeStep(newest.current, one.items, nameById);
+
+        try {
+          const now = await api.arrangeSeating(event.id, [...one.items]);
+
+          newest.current = now.plan;
+          onSeating(now);
+          forget();
+          saved += 1;
+          for (const change of step?.kind === 'place' ? step.changes : [])
+            made.set(change.id, {
+              ...change,
+              before: made.get(change.id)?.before ?? change.before,
+            });
+          ids.push(...one.items.map((item) => item.id));
+        } catch (error) {
+          if (error instanceof ApiError && error.status < 500) {
+            lost += 1;
+            forget();
+            continue;
+          }
+          rest = steps.slice(at);
+          break;
+        }
+      }
+      setSave('saved');
+      if (made.size > 0)
+        setHist(
+          recorded(histNow(), { kind: 'place', changes: [...made.values()] }, newest.current),
+        );
+      if (rest.length > 0) {
+        setKept(rest);
+        setNotice(t('seating.notSaved'));
+        return;
+      }
+      const words =
+        lost === 0
+          ? t('seating.keptRestored', { count: saved })
+          : saved === 0
+            ? t('seating.keptNoneRestored', { count: lost })
+            : `${t('seating.keptRestored', { count: saved })} ${t('seating.keptDropped', { count: lost })}`;
+
+      barTakesFocus.current = false;
+      pick([...new Set(ids)]);
+      setBar(
+        made.size > 0
+          ? {
+              tone: lost === 0 ? 'undo' : 'amber',
+              words,
+              undo: () => stepRoom('undo', 'bar'),
+              room: true,
+            }
+          : { tone: 'amber', words },
+      );
+      focusWhenFree(() => {
+        const first =
+          [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find((item) =>
+            ITEM_ATTRIBUTES.some((name) => ids.includes(item.getAttribute(name) ?? '')),
+          ) ?? null;
+
+        if (first != null) keepClear(first);
+        return focusLost()
+          ? document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
+          : null;
+      });
+    });
+  };
+  const pressUndo = (from: 'button' | 'key') => {
+    const never = unsaved.current;
+
+    if (never != null && save === 'notSaved') {
+      unsaved.current = null;
+      forgetStep(event.id, userId, never.token);
+      settle(never.items);
+      setSave('saved');
+      setBar({ tone: 'undo', words: t('seating.undone') });
+      return;
+    }
+    if (bar?.undo != null && bar.room !== true) {
+      undo();
+      return;
+    }
+    stepRoom('undo', from);
+  };
+
+  const onHistoryKey = useEffectEvent((event: KeyboardEvent) => {
+    if (covered || event.defaultPrevented) return;
+    const redoKey = (event.key === 'y' || event.key === 'Y') && event.ctrlKey && !event.metaKey;
+    const undoKey = (event.key === 'z' || event.key === 'Z') && (event.metaKey || event.ctrlKey);
+
+    if (
+      (undoKey || redoKey) &&
+      !typing(event.target) &&
+      seatingView === 'plan' &&
+      plan != null &&
+      !locked &&
+      placing == null &&
+      asking == null
+    ) {
+      event.preventDefault();
+      if (undoKey && !event.shiftKey) {
+        if (canUndo) pressUndo('key');
+      } else if (canRedo) stepRoom('redo', 'key');
+    }
+  });
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => onHistoryKey(event);
+
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, []);
 
   const pickGuest = (id: string | null) => {
     setPickedGuest(id);
@@ -1760,12 +2223,13 @@ function Plan({
         movingAll.current = false;
       });
   };
-  const undoMoves = (moves: SeatingMove[]) =>
+  const undoMoves = (moves: SeatingMove[], after?: () => void) =>
     api.undoSeating(event.id, moves).then(
       (moved) => {
         onSeating(moved.seating);
         barTakesFocus.current = false;
         undone();
+        after?.();
       },
       (error: unknown) =>
         refuseStep(
@@ -1831,6 +2295,28 @@ function Plan({
       );
     },
   };
+  const lent = useRef<SeatingBridge | null>(null);
+  useEffect(() => {
+    lent.current = {
+      take: onSeating,
+      seated: (words, moves, after) => {
+        setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
+        setHeard(words);
+      },
+      clear: () => setBar(null),
+    };
+  });
+  useEffect(() => {
+    shareBridge(event.id, {
+      take: (next) => lent.current?.take(next),
+      seated: (words, moves, after) => lent.current?.seated(words, moves, after),
+      clear: () => lent.current?.clear(),
+    });
+
+    return () => shareBridge(event.id, null);
+  }, [event.id]);
+  useEffect(() => sharePlan(event.id, plan), [event.id, plan]);
+  useEffect(() => () => sharePlan(event.id, null), [event.id]);
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -1847,7 +2333,7 @@ function Plan({
       barTakesFocus.current = false;
       return;
     }
-    const name = party.lead.fullName ?? '';
+    const name = seatingName(t, party.lead);
     const place = itemName(t, item);
 
     setBar(null);
@@ -1908,7 +2394,7 @@ function Plan({
 
     choiceFrom.current = null;
     const lead = party.lead;
-    const name = lead.fullName ?? '';
+    const name = seatingName(t, lead);
     const place = itemName(t, item);
     const kind: SeatingPlaceKind = item.kind;
     const there = seat == null ? null : seatedAt(plan, item.one.id, seat);
@@ -2016,7 +2502,7 @@ function Plan({
     if (!ITEM_ATTRIBUTES.some((attribute) => focused?.getAttribute(attribute) === on.id)) return;
     const item = itemOf(on.id);
 
-    if (item == null) return;
+    if (item == null || held) return;
     if ((on.shift || event.shiftKey || adding) && !readOnly) toggle(on.id);
     else open({ kind: item.kind, id: on.id }, true);
   });
@@ -2101,13 +2587,7 @@ function Plan({
   };
 
   const moveStep = (moved: Placement[], words: string) => {
-    const back = moved.flatMap((to) => {
-      const item = itemOf(to.id);
-
-      return item == null ? [] : [placementOf(item)];
-    });
-
-    arrange(moved, true, () => stepDone(words, () => arrange(back, true, undone)));
+    arrange(moved, true, () => roomDone(words));
   };
 
   const renameStep = (names: { id: string; name: string }[], words: string) => {
@@ -2126,7 +2606,19 @@ function Plan({
         done,
       );
 
-    rename(names, () => stepDone(words, () => rename(before, undone)));
+    rename(names, () => {
+      record({
+        kind: 'name',
+        changes: names.flatMap((one) => {
+          const was = before.find((other) => other.id === one.id);
+
+          return was == null || was.name === one.name
+            ? []
+            : [{ id: one.id, name: was.name, before: was.name, after: one.name }];
+        }),
+      });
+      roomDone(words);
+    });
   };
 
   const sectionStep = (sectionId: string | null, words: string) => {
@@ -2147,12 +2639,27 @@ function Plan({
 
     section(
       before.map((one) => ({ ...one, sectionId })),
-      () => stepDone(words, () => section(before, undone)),
+      () => {
+        record({
+          kind: 'section',
+          changes: chosenItems.flatMap((item) =>
+            item.one.sectionId === sectionId
+              ? []
+              : [
+                  {
+                    id: item.one.id,
+                    kind: item.kind,
+                    name: itemName(t, item),
+                    before: item.one.sectionId,
+                    after: sectionId,
+                  },
+                ],
+          ),
+        });
+        roomDone(words);
+      },
     );
   };
-
-  const focusRefusal = () =>
-    focusWhenFree(() => document.querySelector<HTMLElement>('.st-bar [data-said="bar"]'));
 
   const duplicateStep = () => {
     const items = chosenItems;
@@ -2165,24 +2672,8 @@ function Plan({
         ),
       (answer) => {
         pick(answer.chosen);
-        stepDone(t('seating.duplicatedMany', { count: answer.chosen.length }), () =>
-          runStep(
-            () => {
-              const copies = answer.chosen.flatMap((id) => {
-                const copy = itemOf(id, newest.current);
-
-                return copy == null ? [] : [refNow(copy.kind, id)];
-              });
-
-              return copies.length === 0 ? null : api.deleteSeatingItems(event.id, copies, true);
-            },
-            () => {
-              pick(items.map((item) => item.one.id));
-              undone();
-            },
-            focusRefusal,
-          ),
-        );
+        record({ kind: 'add', made: madeOf(answer.chosen) });
+        roomDone(t('seating.duplicatedMany', { count: answer.chosen.length }));
       },
     );
   };
@@ -2199,35 +2690,21 @@ function Plan({
         const tables = onlyTables(items);
 
         pick([]);
-        stepDone(
+        record({
+          kind: 'delete',
+          made: items.map((item) => ({
+            id: item.one.id,
+            name: itemName(t, item),
+            item: restoredWith(item, freed),
+          })),
+        });
+        roomDone(
           [
             t(tables ? 'seating.deletedEmptyTables' : 'seating.deletedEmptyItems', {
               count: items.length,
             }),
             ...(freed.length === 0 ? [] : [t('seating.movedToTrayDone', { count: freed.length })]),
           ].join(' '),
-          () =>
-            runStep(
-              () =>
-                api.restoreSeatingItems(
-                  event.id,
-                  items.map((item) => restoredWith(item, freed)),
-                ),
-              (back) => {
-                pick(back.chosen);
-                undoneChosen();
-                focusWhenFree(
-                  () =>
-                    [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find(
-                      (item) =>
-                        ITEM_ATTRIBUTES.some((name) =>
-                          back.chosen.includes(item.getAttribute(name) ?? ''),
-                        ),
-                    ) ?? null,
-                );
-              },
-              focusRefusal,
-            ),
         );
         focusWhenFree(() => document.querySelector<HTMLButtonElement>('.st-bar [data-act="undo"]'));
       },
@@ -2274,7 +2751,7 @@ function Plan({
     const xCm = Math.round(at[0] + Math.max(0, -box.x0) - Math.max(0, box.x1 - plan.widthCm));
     const yCm = Math.round(at[1] + Math.max(0, -box.y0) - Math.max(0, box.y1 - plan.lengthCm));
 
-    arrange([{ ...placementOf(item), xCm, yCm }]);
+    arrange([{ ...placementOf(item), xCm, yCm }], false, undefined, undoing.current, null);
     if (!another) open({ kind: item.kind, id: item.one.id });
   };
 
@@ -2302,7 +2779,7 @@ function Plan({
   };
 
   const onItemKey = (event: ReactKeyboardEvent<SVGGElement>, item: FloorItem) => {
-    if (readOnly || plan == null) return;
+    if (locked || plan == null) return;
     const target = event.target as Element;
 
     if (!target.matches(ITEM)) return;
@@ -2429,7 +2906,7 @@ function Plan({
 
   const onItemDown = (event: ReactPointerEvent<Element>, item: FloorItem) => {
     if (joinsBox(event)) return;
-    if (readOnly || placing != null || pickedGuest != null || event.button !== 0) return;
+    if (locked || placing != null || pickedGuest != null || event.button !== 0) return;
     dragged.current = false;
     const id = item.one.id;
     const ids = chosenIds.includes(id) && !event.shiftKey && !adding ? chosenIds : [id];
@@ -2628,6 +3105,7 @@ function Plan({
     system,
     plan,
     readOnly,
+    layouts,
     send,
     newest: newestOf,
     place,
@@ -2769,9 +3247,9 @@ function Plan({
             tone: 'pick',
             words:
               party.companions.length === 0
-                ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
+                ? t('seating.pickOne', { name: seatingName(t, party.lead) })
                 : t('seating.pickParty', {
-                    name: party.lead.fullName ?? '',
+                    name: seatingName(t, party.lead),
                     count: party.companions.length,
                   }),
             acts: [{ label: t('seating.cancel'), run: cancelPick }],
@@ -2795,9 +3273,10 @@ function Plan({
               )}
             </div>
           )}
+          {seatingView === 'list' && <AssistBanner plan={assisted ?? plan} />}
           {seatingView === 'list' ? (
             <ListView
-              plan={plan}
+              plan={assisted ?? plan}
               readOnly={readOnly}
               picking={party == null ? null : peopleIn(party)}
               picked={party?.lead.id ?? null}
@@ -2815,7 +3294,7 @@ function Plan({
             />
           ) : (
             <TablesView
-              plan={plan}
+              plan={assisted ?? plan}
               section={cardSection}
               onSection={setCardSection}
               lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
@@ -2855,7 +3334,7 @@ function Plan({
           </div>
         ) : (
           <div className="st-float st-under-views" ref={placeFloat}>
-            {!readOnly && !empty && placing == null && party == null && (
+            {!locked && !empty && placing == null && party == null && (
               <ChooseBar
                 measure={placeChoose}
                 plan={plan}
@@ -2869,7 +3348,11 @@ function Plan({
                 onKindMenu={setKindMenu}
               />
             )}
-            {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
+            {held ? (
+              <KeptAsk count={kept.length} onDiscard={discardKept} onRestore={restoreKept} />
+            ) : (
+              shownBar != null && <StepLine bar={shownBar} onUndo={undo} />
+            )}
           </div>
         )}
         {moveFrom != null && itemOf(moveFrom) != null && (
@@ -2911,7 +3394,7 @@ function Plan({
             if (event.pointerType === 'touch') touches.current.add(event.pointerId);
             const at = toCm(event.clientX, event.clientY);
 
-            if (!readOnly && !spaceHeld.current && touches.current.size < 2 && at != null) {
+            if (!locked && !spaceHeld.current && touches.current.size < 2 && at != null) {
               boxing.current = {
                 from: at,
                 at: [event.clientX, event.clientY],
@@ -2986,10 +3469,11 @@ function Plan({
             ox={ox}
             oy={oy}
             chosen={shownPanel?.kind === 'feature' ? shownPanel.id : null}
-            readOnly={readOnly}
+            readOnly={locked}
             picking={party != null}
             toCm={toCm}
             onChoose={(feature) => {
+              if (held) return;
               if (party != null) refuseStep(notASeatWords(t, feature));
               else {
                 setTab('arrange');
@@ -3073,7 +3557,7 @@ function Plan({
               return (
                 <g
                   key={id}
-                  className={readOnly ? undefined : 'st-movable'}
+                  className={locked ? undefined : 'st-movable'}
                   onPointerDown={(event) => onItemDown(event, item)}
                   onPointerEnter={() => setPointedAt(id)}
                   onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
@@ -3081,7 +3565,7 @@ function Plan({
                     if (dragged.current) {
                       dragged.current = false;
                       event.stopPropagation();
-                    } else if ((event.shiftKey || adding) && !readOnly) {
+                    } else if ((event.shiftKey || adding) && !locked) {
                       event.stopPropagation();
                       toggle(id);
                     }
@@ -3095,7 +3579,7 @@ function Plan({
                       holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
                       return;
                     }
-                    if ((event.shiftKey || adding) && !readOnly) {
+                    if ((event.shiftKey || adding) && !locked) {
                       event.preventDefault();
                       event.stopPropagation();
                       toggle(id);
@@ -3172,11 +3656,11 @@ function Plan({
           />
         )}
         {keysShown && <KeysStrip system={system} />}
-        {adding && !readOnly && <RulesStrip />}
+        {adding && !locked && <RulesStrip />}
         <p className="visually-hidden" aria-live="polite">
           {heard}
         </p>
-        {!readOnly && (
+        {!locked && (
           <AddTable
             ctx={ctx}
             floor={size.w}
@@ -3185,7 +3669,7 @@ function Plan({
             onSeat={addSeat}
           />
         )}
-        {!readOnly && placing == null && (
+        {!locked && placing == null && (
           <AddToRoom
             ctx={ctx}
             onAdded={(feature, atCentre) => {
@@ -3244,23 +3728,47 @@ function Plan({
       );
   }
 
-  if (plan == null && shownPanel?.kind !== 'start')
+  if (plan == null && shownPanel?.kind === 'fromLayout')
+    canvas = <LayoutPreview layout={picked} system={system} />;
+
+  if (plan == null && shownPanel?.kind !== 'start' && shownPanel?.kind !== 'fromLayout')
     return (
       <div className="st-main is-none">
-        <div className="st-no-plan">
-          <Card size="column">
-            <Says>{t('seating.noPlan')}</Says>
-            <OnCard>{t('seating.noPlanLine')}</OnCard>
-            {!readOnly && (
-              <CardStep
-                label={t('seating.startPlan')}
-                onClick={() => {
-                  setStart({ name: '', width: '', length: '' });
-                  open({ kind: 'start' });
-                }}
-              />
-            )}
-          </Card>
+        <div className="st-no-plan lay-no-plan">
+          <section className="desk-card st-plan-card">
+            <span
+              className={`st-card-mesh today-cover is-${meshFor(event.id)}`}
+              aria-hidden="true"
+            />
+            <span className="st-card-scrim" aria-hidden="true" />
+            {PIECES.map((piece) => (
+              <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
+            ))}
+            <div className="desk-card-inner">
+              <Says>{t('seating.noPlan')}</Says>
+              <OnCard>{t('seating.noPlanLine')}</OnCard>
+              {!readOnly && (
+                <CardStep
+                  label={t('seating.startPlan')}
+                  onClick={() => {
+                    setStart({ name: '', width: '', length: '' });
+                    setTab('arrange');
+                    open({ kind: 'start' });
+                  }}
+                />
+              )}
+              {layouts && (
+                <CardStep
+                  label={t('seating.layouts.startFrom')}
+                  onClick={() => {
+                    setPicked(null);
+                    setTab('arrange');
+                    open({ kind: 'fromLayout' });
+                  }}
+                />
+              )}
+            </div>
+          </section>
         </div>
       </div>
     );
@@ -3278,8 +3786,12 @@ function Plan({
         }}
       />
     );
+  else if (shownPanel?.kind === 'fromLayout')
+    body = <FromLayoutPanel ctx={ctx} chosen={picked} onChosen={setPicked} onTold={tell} />;
   else if (plan == null) body = null;
   else if (shownPanel?.kind === 'room') body = <RoomSettings key={reloads} ctx={ctx} plan={plan} />;
+  else if (shownPanel?.kind === 'layouts')
+    body = <LayoutsPanel ctx={ctx} plan={plan} onTold={tell} />;
   else if (shownPanel?.kind === 'sectionAdd')
     body = (
       <>
@@ -3790,12 +4302,49 @@ function placedIn(answer: Placed): { id: string; name: string; seats: number } |
   return seat == null ? null : { id: seat.id, name: seat.name, seats: 1 };
 }
 
+/** The restore question on the status line, while the plan's items are held (sc-5029). */
+function KeptAsk({
+  count,
+  onDiscard,
+  onRestore,
+}: {
+  count: number;
+  onDiscard: () => void;
+  onRestore: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <StepLine
+      bar={{
+        tone: 'amber',
+        words: t('seating.keptAsk', { count }),
+        acts: [
+          { label: t('seating.discard'), run: onDiscard },
+          { label: t('seating.restore'), run: onRestore },
+        ],
+      }}
+      onUndo={() => undefined}
+    />
+  );
+}
+
 type UnsavedStep = {
   items: Placement[];
   tool: boolean;
   onSaved: (() => void) | undefined;
   ofUndo: boolean;
+  step: RoomStep | null;
+  token: string;
 };
+
+let tokens = 0;
+
+/** Names a step kept on this device, so its save takes it off again. */
+function stepToken(): string {
+  tokens += 1;
+  return `${Date.now().toString(36)}-${tokens}`;
+}
 
 function onSaveWords(): boolean {
   return document.activeElement?.closest('.st-save [data-said="save"]') != null;
@@ -4035,13 +4584,21 @@ function RoomHead({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
 
   return (
     <div className="st-block">
-      <div className="st-head">
+      <div className="st-head lay-head">
         <h2>{t('seating.room')}</h2>
         {!ctx.readOnly && (
-          <TextAction
-            label={t('seating.roomSettings')}
-            onClick={() => ctx.open({ kind: 'room' })}
-          />
+          <span className="lay-head-acts">
+            <TextAction
+              label={t('seating.roomSettings')}
+              onClick={() => ctx.open({ kind: 'room' })}
+            />
+            {ctx.layouts && (
+              <TextAction
+                label={t('seating.layouts.layouts')}
+                onClick={() => ctx.open({ kind: 'layouts' })}
+              />
+            )}
+          </span>
         )}
       </div>
       <Line tone="big">
@@ -4500,7 +5057,10 @@ function AskFor({
         onGo={() => {
           setBusy(true);
           void ctx
-            .remove(() => api.deleteSeatingTable(ctx.event.id, table.id, ctx.newest(table).version))
+            .remove(
+              () => api.deleteSeatingTable(ctx.event.id, table.id, ctx.newest(table).version),
+              table.id,
+            )
             .then((deleted) => (deleted ? onDone() : onKeep()));
         }}
       />
@@ -4526,14 +5086,16 @@ function AskFor({
         onGo={() => {
           setBusy(true);
           void ctx
-            .remove(() =>
-              row != null
-                ? api.deleteSeatingRow(ctx.event.id, row.id, ctx.newest(row).version)
-                : api.deleteSingleSeat(
-                    ctx.event.id,
-                    seat?.id ?? '',
-                    seat == null ? 0 : ctx.newest(seat).version,
-                  ),
+            .remove(
+              () =>
+                row != null
+                  ? api.deleteSeatingRow(ctx.event.id, row.id, ctx.newest(row).version)
+                  : api.deleteSingleSeat(
+                      ctx.event.id,
+                      seat?.id ?? '',
+                      seat == null ? 0 : ctx.newest(seat).version,
+                    ),
+              (row ?? seat)?.id,
             )
             .then((deleted) => (deleted ? onDone() : onKeep()));
         }}

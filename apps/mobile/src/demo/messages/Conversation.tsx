@@ -28,6 +28,7 @@ import {
   messageName,
   noticeCostOf,
   noticeCreditsOf,
+  linesUnder,
   resultOf,
   tellNowBy,
   tellingBy,
@@ -40,6 +41,7 @@ import {
   GUESTS,
   type GuestKey,
   INVITATION,
+  INVITATION_NOTE,
   type ManyKey,
   PARKING,
   PARKING_BODY,
@@ -55,12 +57,15 @@ import {
   NOW,
   TELL,
   OTHER_CHANNELS,
+  ORG,
 } from './MessagesSample.ts';
 import { NOTE_SENT, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
 import { RefusedSave } from './RefusedSave.tsx';
+import { STW, caughtWholeLines, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 import { SW, pausedWaits, sayNobody, scheduledEnd } from './ScheduledSave.ts';
 import { clockNote } from './Sms.ts';
 import { SMSW } from './SmsWords.ts';
@@ -428,6 +433,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       )}
       {doneLine && at != null && <SystemLine text={say.doneBy(reader, at)} glyph="tick" />}
       {doneLine && taps}
+      {stopRefusal(m, key)}
     </>
   );
   const doneOrWaiting = done ? (
@@ -482,22 +488,50 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     foot: !stop.manage ? (
       <NoManageCard />
     ) : (
-      <AnswerBox
-        name={guest.name}
-        channel={tellingBy(m, key)}
-        cost={noticeCostOf(m, key)}
-        others={tellNowBy(m, key)}
-        value={talk.typed}
-        reason={talk.closed}
-        fieldRef={talk.answerRef}
-        autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
-        onChange={talk.onTyped}
-        onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
-        onSend={() => talk.onAnswer(key)}
-        notice={kase == null ? {} : noticeOf(talk, key, kase)}
-      />
+      stopFoot(
+        m,
+        <AnswerBox
+          name={guest.name}
+          channel={tellingBy(m, key)}
+          cost={noticeCostOf(m, key)}
+          others={tellNowBy(m, key)}
+          value={talk.typed}
+          reason={talk.closed}
+          fieldRef={talk.answerRef}
+          autoFocus={(key === 'kwame' || kase != null) && talk.typed !== ''}
+          onChange={talk.onTyped}
+          onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
+          onSend={() => talk.onAnswer(key)}
+          notice={kase == null ? {} : noticeOf(talk, key, kase)}
+        />,
+      )
     ),
   };
+}
+
+/** The refusal stays where Send was pressed, under the message it kept. */
+function stopRefusal(m: Messages, where: GuestKey | 'composer') {
+  if (m.stopRefusedIn !== where) return null;
+
+  return (
+    <StopRefusalLine
+      refusal={refusalOf('composer')}
+      press={m.soirelyStop?.refused ?? 0}
+      end
+      testID="messages.soirelyStop.refused"
+    />
+  );
+}
+
+function stopFoot(m: Messages, box: ReactNode) {
+  if (m.soirelyStop?.seen !== true) return box;
+
+  return (
+    <View style={styles.stopFoot}>
+      <StopNotice stop={m.soirelyStop} testID="messages.soirelyStop.notice" />
+      {box}
+    </View>
+  );
 }
 
 function parkingBit(kase: NoticeCase | null): Bit {
@@ -602,12 +636,14 @@ function SentMessage({
           onCancel={talk.onCancelCountdown}
         />
       )}
-      {draft.step === 'sending' && <SendingLine soFar={result.soFar} of={result.count} />}
-      {draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step) && (
-        <NotCancelledLine line={draft.notCancelled} />
-      )}
-      {last && !follow && draft.step === 'sending' && (
-        <StatusLine text={say.queued(result.count)} />
+      {linesUnder(draft, last).map((line) =>
+        line.kind === 'sending' ? (
+          <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
+        ) : line.kind === 'queued' ? (
+          <StatusLine key={line.kind} text={line.text} />
+        ) : (
+          <NotCancelledLine key={line.kind} line={line.line} />
+        ),
       )}
       {last && draft.step === 'sent' && (
         <Receipt
@@ -693,10 +729,11 @@ function ownParts(talk: Talk, followUp: string): Own {
         <>
           {earlier}
           {draft.cancelled && talk.wide && <StatusLine text={W.cancelled} />}
+          {stopRefusal(m, 'composer')}
         </>
       ),
       align: 'end',
-      foot: composer(true),
+      foot: stopFoot(m, composer(true)),
       writing: true,
     };
   if (draft.step === 'preview')
@@ -789,6 +826,7 @@ function ownParts(talk: Talk, followUp: string): Own {
 
 /** How a scheduled message stands: Scheduled, or how it ended. */
 function scheduledWord(draft: Draft, locale: string): string {
+  if (draft.caught === true) return STW.rowStatus;
   if (draft.step === 'cancelled') return W.cancelledTag;
   if (draft.outcome === 'sent') return say.onPageTold(toldBy(draft.channels, locale));
 
@@ -845,7 +883,20 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
       align: 'start',
       foot: <PreviewBar onEdit={() => dispatch({ type: 'edit' })} onSave={talk.onSaveScheduled} />,
     };
-  if (end === 'cancelled')
+  if (end === 'cancelled' && draft.caught === true) {
+    const caught = caughtWholeLines(draft.channels, ORG, talk.locale);
+    rest = (
+      <>
+        <SystemLine
+          text={caught.line}
+          {...(caught.more == null ? {} : { more: caught.more })}
+          glyph="x"
+        />
+        {stopRefusal(talk.m, 'composer')}
+      </>
+    );
+    foot = stopFoot(talk.m, null);
+  } else if (end === 'cancelled')
     rest = (
       <SystemLine
         text={say.cancelledBy(draft.cancelledBy ?? READER, draft.cancelledAt ?? '')}
@@ -1137,12 +1188,20 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         ) : (
           <>
             <DayRule text={dayWords(DAYS.invite, talk.locale)} />
-            <SystemLine text={say.sentWhenLive(READER)} glyph="events" />
+            {m.inviteAs !== 'note' && <SystemLine text={say.sentWhenLive(READER)} glyph="events" />}
             <SoirelyCard
-              title={say.inviteTitle(EVENT, HOSTS)}
-              lines={INVITATION.lines}
+              title={m.inviteAs === 'plain' ? W.invitation : say.inviteTitle(EVENT, HOSTS)}
+              lines={m.inviteAs === 'plain' ? [] : INVITATION.lines}
               bits={[{ word: W.soirelysOwn }]}
+              loading={m.inviteAs === 'loading'}
             />
+            {m.inviteAs === 'note' && (
+              <HostBubble
+                subject={say.noteFrom(HOSTS)}
+                text={INVITATION_NOTE}
+                bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
+              />
+            )}
             {m.resending ? (
               <Resend talk={talk} of="invite" />
             ) : (
@@ -1179,6 +1238,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
 
 const styles = StyleSheet.create({
   goesOverFoot: { marginBottom: tokens.spaceSm },
+  stopFoot: { gap: tokens.spaceSm },
   goes: {
     alignSelf: 'flex-end',
     maxWidth: '86%',

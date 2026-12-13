@@ -1,0 +1,21 @@
+/* sc-4328: the Reply block's "Reply received" rows, with sc-3942's shapes (deliveryMark.css) beside their words */
+
+.rr-row-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: var(--spaceXxs);
+}
+
+.rr-row-words > .desk-row-words {
+  flex: none;
+}
+
+.rr-row-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  font-variant-numeric: tabular-nums;
+}

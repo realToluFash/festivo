@@ -67,17 +67,22 @@ describe('a flagged guest (sc-136118)', () => {
 
 describe('a flag line’s room (sc-142320, sc-146172)', () => {
   it('is the line less main’s 13 pt mark and its 4 pt gap, in whole pixels less one', () => {
-    expect(flagRoom(222, 2)).toBe(204.5);
-    expect(flagRoom(892, 3)).toBeCloseTo(874.6667, 4);
-    expect(flagRoom(10, 2)).toBe(0);
+    expect(flagRoom(222, 'ios', 2)).toBe(204.5);
+    expect(flagRoom(892, 'ios', 3)).toBeCloseTo(874.6667, 4);
+    expect(flagRoom(10, 'ios', 2)).toBe(0);
+  });
+
+  it('is cut to whole pixels on Android too, where the product leaves the cut to useWholeWords', () => {
+    expect(flagRoom(241, 'android', 2.625)).toBeCloseTo(223.619, 3);
+    expect(flagRoom(241, 'android', 2)).toBe(flagRoom(241, 'ios', 2));
   });
 
   it('steps Allergie aux mollusques down past 41 on the iPad Pro 13 upright at AX5, where mollusques measured 223.8 in 224', () => {
     expect(fitWidest(FLAG_SIZE, 49.994, 273, 224)).toBe(41);
-    expect(fitWidest(FLAG_SIZE, 49.994, 273, flagRoom(241, 2))).toBe(40);
+    expect(fitWidest(FLAG_SIZE, 49.994, 273, flagRoom(241, 'ios', 2))).toBe(40);
   });
 
   it('leaves a flag whose widest word has a pixel to spare at the size it draws', () => {
-    expect(fitWidest(FLAG_SIZE, 49.994, 223, flagRoom(241, 2))).toBe(49.994);
+    expect(fitWidest(FLAG_SIZE, 49.994, 223, flagRoom(241, 'ios', 2))).toBe(49.994);
   });
 });

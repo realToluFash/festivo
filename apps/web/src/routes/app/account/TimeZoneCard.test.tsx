@@ -1,0 +1,42 @@
+import type { TimeZoneOption } from '@soirely/api-client';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { api } from '../../../api.ts';
+import { TimeZoneCard } from './TimeZoneCard.tsx';
+
+function zone(id: string, city: string, country: string): TimeZoneOption {
+  return { id, city, ianaCity: city, aliases: [], formerName: null, country, offset: '+01:00' };
+}
+
+const ZONES = [
+  zone('Africa/Abidjan', 'Abidjan', 'Côte d’Ivoire'),
+  zone('Africa/Accra', 'Accra', 'Ghana'),
+  zone('Africa/Addis_Ababa', 'Addis Ababa', 'Ethiopia'),
+  zone('Africa/Algiers', 'Algiers', 'Algeria'),
+];
+
+describe('the Time zone list under a pointer (sc-163970)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('makes the row a moving pointer reaches the active one, and a pointer that has not moved leaves Down where it put it', async () => {
+    vi.spyOn(api, 'timezones').mockResolvedValue(ZONES);
+    render(<TimeZoneCard timezone="Africa/Lagos" onSaved={async () => {}} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    const field = screen.getByRole('combobox');
+    fireEvent.change(field, { target: { value: 'a' } });
+    const second = screen.getAllByRole('option')[1];
+    if (second == null) throw new Error('fewer than two zones match a');
+
+    fireEvent.mouseMove(second, { clientX: 40, clientY: 90 });
+    expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    const third = screen.getAllByRole('option')[2];
+    expect(field.getAttribute('aria-activedescendant')).toBe(third?.id);
+
+    fireEvent.mouseMove(second, { clientX: 40, clientY: 90 });
+    expect(field.getAttribute('aria-activedescendant')).toBe(third?.id);
+  });
+});

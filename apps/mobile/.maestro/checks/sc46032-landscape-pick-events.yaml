@@ -6,3 +6,4 @@ appId: host.exp.Exponent
     env:
       TAB: 'tab-events|frame.events'
       ROUTE: 'events'
+      ROW: '{{t:any:todayScreen.tab.events}}'

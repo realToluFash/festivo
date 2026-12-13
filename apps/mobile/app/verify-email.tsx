@@ -136,6 +136,7 @@ function SignUpCode() {
   }
 
   async function resend(): Promise<void> {
+    keysStayDown();
     try {
       setCooldown(
         await (pending == null

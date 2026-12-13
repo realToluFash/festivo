@@ -21,6 +21,7 @@ import {
   PARKING,
   PARKING_OF,
   READER,
+  STOPPED_CAUGHT,
   TICKS,
   UNKNOWN,
   CLOCK,
@@ -47,6 +48,7 @@ import {
   outsIn,
   toLine,
   toldWords,
+  whoOf,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
@@ -57,6 +59,8 @@ import { TW } from './messagesToWords.ts';
 import { type Bit, useInbox, whereBits } from './messagesContext.ts';
 import { answerBits, answerSaid } from './messagesAnswer.ts';
 import { LaterDialog, MatchPicker } from './MessagesDialogs.tsx';
+import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
+import { STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import {
   type NoticeCase,
   NW,
@@ -96,7 +100,7 @@ import {
   typedEdit,
 } from './messagesScheduled.ts';
 import { useStopWriting } from './MessagesStop.tsx';
-import { StreamItems } from './MessagesStream.tsx';
+import { Receipt, StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
@@ -596,6 +600,7 @@ function AnswerBox({
   const [text, setText] = useState(typed);
   const [by, setBy] = useState<Channel>(toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
+  const stop = useSendingStopped('composer', `answer:${id}`);
 
   if (!to.manage) return <NoManage />;
 
@@ -618,6 +623,10 @@ function AnswerBox({
   function send(event?: FormEvent): void {
     event?.preventDefault();
     if (blank) return;
+    if (stop.confirm()) {
+      focus(STOPPED_FOCUS);
+      return;
+    }
     const outcome = {
       ...(block == null
         ? {}
@@ -654,6 +663,7 @@ function AnswerBox({
 
   return (
     <form className="mg-answer" onSubmit={send}>
+      <StoppedAbove stop={stop} />
       {closed && <WindowClosed again={refusal == null} />}
       {refusal != null ? (
         <RefusedNotice
@@ -713,6 +723,7 @@ function AnswerBox({
           )}
         </div>
       )}
+      <StoppedSlot stop={stop} />
       <div className="mg-answer-row">
         <textarea
           className="mg-answer-field"
@@ -844,8 +855,8 @@ function modeOf(state: MessagesState | null): SchedMode {
 
 /** A message scheduled for later (sc-3963): dashed until it goes, edited in the box, sent now through the check, or cancelled after asking. */
 function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState | null }) {
-  const { act, focus, say, tell, to: event } = useInbox();
-  const [refused, setRefused] = useState(refusalOf(state));
+  const { inbox, act, focus, say, tell, to: event } = useInbox();
+  const [refused, setRefused] = useState(endedOf(sched) ? null : refusalOf(state));
   const [mode, setMode] = useState<SchedMode>(refused == null ? modeOf(state) : 'edit');
   const [words, setWords] = useState<Pick<Draft, 'subject' | 'body' | 'seed'>>({
     subject: sched.subject,
@@ -853,6 +864,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
     seed: 0,
   });
   const [later, setLater] = useState(false);
+  const stop = useSendingStopped('composer', `sched:${sched.id}`);
   const ended = endedOf(sched);
   const ending = endLine(sched);
   const why = endWhy(sched);
@@ -861,6 +873,8 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
   const when = { date: dayWords(sched.day), time: sched.time };
   const count = countOf(sched.to, event.book.groups) ?? 0;
   const check = checkOf(sched.to, sched.ticks, event.book.groups);
+  const went =
+    sched.outcome === 'sent' ? whoOf(inbox, 'sched', sched.id, event.book.groups).reach : null;
 
   function to(next: SchedMode, key: string): void {
     setMode(next);
@@ -932,7 +946,27 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
               )}
             </>
           ) : null}
+          {went != null && (
+            <Receipt
+              reach={{
+                ...went,
+                parts: [
+                  { kind: 'reached', count: went.reached },
+                  { kind: 'none', count: went.of - went.reached },
+                ],
+              }}
+              onWho={() => {
+                act({ kind: 'reached', of: 'sched', thread: sched.id });
+                focus('heading');
+              }}
+            />
+          )}
         </HostBubble>
+        {inbox.resend?.thread === sched.id && (
+          <li className="mg-said is-host">
+            <ResendCard />
+          </li>
+        )}
         {ending != null && (
           <SystemLine glyph={sched.cancelledAt != null ? 'clear' : 'clock'}>
             {ending}
@@ -961,6 +995,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                   type="button"
                   className="button button-primary mg-go"
                   onClick={() => {
+                    if (stop.confirm()) {
+                      act({ kind: 'resched', id: sched.id, sched: STOPPED_CAUGHT });
+                      to('waiting', STOPPED_FOCUS);
+                      return;
+                    }
                     act({ kind: 'sendNow', id: sched.id });
                     focus('cancel');
                   }}
@@ -976,6 +1015,11 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
                 </button>
               </div>
             </div>
+          </li>
+        )}
+        {stop.refusals > 0 && (
+          <li className="mg-said is-host">
+            <StoppedSlot stop={stop} />
           </li>
         )}
         {mode === 'cancelAsk' && !ended && (
@@ -1009,6 +1053,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
           />
         )}
       </ol>
+      <StoppedAbove stop={stop} />
       {mode === 'edit' && !ended && (
         <Composer
           draft={words}

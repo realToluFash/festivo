@@ -273,7 +273,7 @@ MAY = {
     "to-draw": ("ux",),
     "drawn": ("ux",),
     "report": TESTERS,
-    "unclaim": TESTERS,
+    "unclaim": TESTERS + DEVS,
     "unhold": ("pm",),
     "pr-create": BUILDERS,
     "review": ("lead",),
@@ -312,10 +312,12 @@ MOVES = {
     "l10n": {"In Progress": ("To Do", "Ready For Dev", "Failed QA", "Failed Code Review",
                              *MERGING),
              "Ready For QA": ("In Progress", *MERGING)},
-    # Only on a story labelled ops. Ready For QA and Done come with the merge.
+    # Only on a story labelled ops. Ready For QA and Done come with the merge. Ops claims
+    # nothing, so a story it built may still be where it was filed when its PR opens.
     "ops": {"In Progress": ("Backlog", "To Do", "Ready For Dev", "Failed QA",
                             "Failed Code Review", "In Review"),
-            "In Review": ("In Progress", "Failed Code Review", "Passed Code Review"),
+            "In Review": ("Backlog", "To Do", "Ready For Dev", "In Progress",
+                          "Failed Code Review", "Passed Code Review"),
             WAITING: ("In Progress", "Ready For Dev")},
 }
 for _developer in DEVS:
@@ -325,7 +327,8 @@ for _tester in TESTERS:
 
 # A role that labels may only touch these labels; the product manager may touch any.
 OWN_LABELS = {**{d: {label} for d, label in DEVELOPERS.items()}, "cd": {"idea"},
-              **{t: {"qa passed", "qa failed", "needs qa", "manual qa", TESTERS_LABELS[t]}
+              **{t: {"qa passed", "qa failed", "needs qa", "manual qa", "device owed",
+                  TESTERS_LABELS[t]}
                  for t in TESTERS},
               "l10n": {"translation"}, "ops": {OPS_LABEL, "needs qa"}}
 
@@ -387,6 +390,12 @@ def claimant(claim):
 
 
 MANUAL_QA = "manual qa"
+# Off while Soirely has no manual tester (owner, 10 Dec 2026): nothing is kept or planned for
+# a person, and `manual qa` is not added. Set True to turn manual testing back on; a person
+# then owes every story labelled `device owed`.
+MANUAL_TESTING = False
+# Added by a tester to a story that passed with a bullet only a real device can show.
+DEVICE_OWED = "device owed"
 # Set by the product manager on a story whose every AC bullet is in a design demo.
 DEMO_ONLY = "demo only"
 
@@ -413,8 +422,12 @@ def owner_of(story, testers):
 
 
 def kept_for_person(story, testers):
-    """A story a person tests, so no agent tester takes it: labelled `manual qa`, owned by
-    a listed tester, or under a person's claim."""
+    """A story a person tests, so no agent tester takes it, while manual testing is on."""
+    return MANUAL_TESTING and held_for_person(story, testers)
+
+
+def held_for_person(story, testers):
+    """Labelled `manual qa`, owned by a listed tester, or under a person's claim."""
     claim = last_claim(story)
     return (MANUAL_QA in set(story.get("labels") or []) or bool(owner_of(story, testers))
             or bool(claim and is_person(claimant(claim))))

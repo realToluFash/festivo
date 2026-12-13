@@ -211,6 +211,7 @@ export function ImportRunsLayers({ runs }: { runs: ImportRuns }) {
           onClose={runs.onGone}
         />
       )}
+      {runs.told != null && <Toast key={runs.told} words={runs.told} onClose={runs.onTold} />}
     </>
   );
 }

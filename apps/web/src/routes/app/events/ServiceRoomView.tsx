@@ -213,10 +213,21 @@ function Extras({ table, request }: { table: FloorTable; request: boolean }) {
 }
 
 /** Service's whole room (sc-4026): the section cards, Plan or List, and Alerts or the open table's panel. */
-export function ServiceRoomView({ eventId, phase }: { eventId: string; phase: ServicePhase }) {
+export function ServiceRoomView({
+  eventId,
+  phase,
+  onFreshness,
+}: {
+  eventId: string;
+  phase: ServicePhase;
+  /** Service's strip turns with the floor's reads, which go on while heartbeats say nothing of the API (sc-34107). */
+  onFreshness?: ((freshness: Freshness) => void) | undefined;
+}) {
   const { t } = useTranslation();
   const floor = useFloor(eventId);
-  const { retry } = floor;
+  const { retry, freshness } = floor;
+
+  useEffect(() => onFreshness?.(freshness), [freshness, onFreshness]);
 
   useEffect(() => {
     const timer = setInterval(retry, REREAD_MS);
@@ -481,6 +492,7 @@ function Room({
             onGiveOpened={() => setGiveFirst(null)}
             onChoose={openRunOut}
             changed={changed}
+            onUnanswered={floor.retry}
             onGoToTable={(alert) => {
               choose(hasPlan ? 'plan' : 'list');
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);

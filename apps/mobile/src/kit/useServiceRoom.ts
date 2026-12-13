@@ -11,6 +11,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { followTopic } from '../followTopic.ts';
 
+/** Heartbeats come from their own worker, so only a read says the API is down (sc-34107). */
+const REREAD_MS = 30_000;
+
 export type RoomSeen =
   | { kind: 'loading' }
   | { kind: 'refused' }
@@ -45,8 +48,17 @@ export function useServiceRoom(eventId: string) {
     },
     [eventId],
   );
-  const readAgain = useCallback(() => void read().catch(() => undefined), [read]);
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
+  const readAgain = useCallback(
+    () =>
+      void read().then(
+        (phase) => fresh.read(phase),
+        (error: unknown) => {
+          if (!(error instanceof ApiError && error.status < 500)) fresh.readFailed();
+        },
+      ),
+    [fresh, read],
+  );
 
   useEffect(() => {
     const off = fresh.subscribe(setFreshness);
@@ -54,7 +66,7 @@ export function useServiceRoom(eventId: string) {
     const line = followTopic(realtimeTopic('EventService', eventId), {
       subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
       onGap: readAgain,
-      onDrop: () => fresh.deviceOffline(),
+      onDrop: () => fresh.streamDropped(),
       onData: (data) => {
         const message = parse(data);
 
@@ -84,8 +96,10 @@ export function useServiceRoom(eventId: string) {
       },
     });
     const unsilent = fresh.whenSilent(line.reconnect);
+    const every = setInterval(readAgain, REREAD_MS);
 
     return () => {
+      clearInterval(every);
       off();
       unsilent();
       line.stop();

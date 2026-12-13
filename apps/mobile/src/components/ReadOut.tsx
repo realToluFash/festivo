@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View, type ViewProps } from 'react-native';
 
 import { PICK_FOCUS_STALE_MS, pickFocusBackMs } from '../kit/focusBack.ts';
@@ -171,7 +171,7 @@ export function sayThenMove(words: string, move: () => void): () => void {
   };
 }
 
-/** A button's sending words, said as they replace its label: a screen reader does not say a focused label that changes (WCAG 2.2, 4.1.3). */
+/** A button's sending words, read out as they replace its label: VoiceOver does not say a focused label that changes, and TalkBack does only now and then, so the button keeps its name there (`sendingName`, sc-162335). */
 export function useSendingWords(sending: string | undefined): void {
   useEffect(() => {
     if (sending != null) readOut(sending);
@@ -249,6 +249,14 @@ export function useReadOut(
   }, [aloud, words, afterTyping, typing, interrupts, answer, afterKeysDown, last]);
 
   useEffect(() => () => unsaid.current?.(), []);
+}
+
+/** Says each line it is given, even one in the same words as the last. */
+export function useAnnounce(): (words: string) => void {
+  const [said, setSaid] = useState<{ words: string } | null>(null);
+  useReadOut(said?.words ?? null, { answer: said });
+
+  return useCallback((words: string) => setSaid({ words }), []);
 }
 
 /** A message read out as it appears; `words` are what it says, without its mark or its actions. With nothing to show it takes no room, not even a gap in its column (sc-21232). */

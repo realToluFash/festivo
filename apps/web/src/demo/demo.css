@@ -208,7 +208,10 @@
   gap: var(--spaceXl);
 }
 
+/* Centred in its box as the product's .auth-footer-link is, so at 44 high the words stay on the language button's line (sc-150305). */
 .demo-page-links .demo-link {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--space3xl);
   font: var(--typeSmall);
   color: var(--colorInkSecondary);
@@ -955,27 +958,4 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceSm);
-}
-
-/* sc-141232: Google's logo in place of sc-80918's line, with Google's clear space, 10 above and beside and 5 below. */
-.demo-gm {
-  display: contents;
-}
-
-.demo-gm .ev-credit {
-  display: none;
-}
-
-.demo-gm-credit {
-  display: flex;
-  margin: 0 -10px;
-  padding: 10px 16px 1px;
-  border-top: 1px solid var(--colorBorder);
-}
-
-.demo-gm-logo {
-  display: block;
-  flex: none;
-  width: 98px;
-  height: 18px;
 }

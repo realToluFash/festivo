@@ -23,6 +23,7 @@ import {
   TABLE_MAXIMUM_CM,
   TABLE_MINIMUM_CM,
   visibleLength,
+  isAssistantsProposal,
 } from '@soirely/domain';
 import {
   type KeyboardEvent,
@@ -586,7 +587,14 @@ export function TableDrawing({
     taken: takenAt(plan, table.id),
     count: usableSeats(table),
   });
-  const name = proposed ? t('autoSeat.tableProposed', { name: named }) : named;
+  const name = proposed
+    ? t(
+        isAssistantsProposal(plan.proposal) ? 'seatAssist.tableProposed' : 'autoSeat.tableProposed',
+        {
+          name: named,
+        },
+      )
+    : named;
 
   return (
     <g

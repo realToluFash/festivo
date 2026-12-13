@@ -56,6 +56,12 @@ export interface Invoice {
   status: InvoiceStatus;
 }
 
+/** What the Subscription card says once one of its header actions has changed it: the notice, and the line the API adds to the Audit log. */
+export interface Told {
+  words: string;
+  audit: string;
+}
+
 export interface MeterRow {
   kind: MeterKind;
   now: number;
@@ -422,6 +428,16 @@ export function changeValue(kind: ChangeKind, raw: string | null): string {
   }
 }
 
+/** Never on Enterprise (sc-150569): not on it now, and no plan change in its history moved onto or off it. */
+export function neverOnEnterprise(billing: SupportBilling): boolean {
+  return (
+    billing.plan !== 'enterprise' &&
+    !billing.history.some(
+      (one) => one.kind === 'plan' && (one.to === 'enterprise' || one.from === 'enterprise'),
+    )
+  );
+}
+
 /** A plan's limit for a meter kind, where it has one: SMS and WhatsApp have none, being paid in credits (sc-3928's catalogue, 0 included). */
 export function limitOf(plan: PlanKey, kind: MeterKind): number | null {
   const limits = CATALOGUE[plan].limits;
@@ -510,6 +526,7 @@ export const SUPPORT_BILLING_WORDS = {
   download: 'Download',
   creditsWord: CREDITS_WORDS.en.creditsWord,
   noLimitLine: 'SMS and WhatsApp have no plan limit: each is paid in credits.',
+  auditStandIn: 'Stand-in, in the demo only: the line this adds to the organisation’s Audit log.',
   storageLine: 'Storage is the last measurement taken in each period.',
 };
 

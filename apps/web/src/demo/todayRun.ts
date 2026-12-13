@@ -46,7 +46,7 @@ export interface RunItem {
 }
 
 export const LONG_TITLE =
-  'Drinks reception on the garden terrace with the string quartet, canapés from the Lagos kitchen and the first photographs';
+  'Drinks reception on the garden terrace with the string quartet, canapés from the Peckham kitchen and the first photographs';
 
 /** An event day runs 05:00 to 05:00, so 00:30 comes after 22:00 on the same track. */
 const DAY_STARTS = 5 * 60;

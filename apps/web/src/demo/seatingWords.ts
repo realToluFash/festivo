@@ -195,6 +195,7 @@ export const SW = {
   theirGuestsGo: 'Their guests go back to Without a seat.',
   tip: '{{across}} across · {{down}} down',
   tipWidth: 'Width {{n}} cm',
+  tipDiameter: 'Diameter {{n}} cm',
   placing: 'Click the floor to place a {{shape}}. It snaps to the grid. Esc stops.',
   placeCentre: 'Place at the centre',
   stopPlacing: 'Stop placing',

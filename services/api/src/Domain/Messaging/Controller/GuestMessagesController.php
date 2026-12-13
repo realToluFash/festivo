@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Controller;
 
+use App\Domain\Billing\Meter\CheckedRateSealer;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\Credits\WaitingForCredits;
@@ -17,6 +18,7 @@ use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
+use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
@@ -68,6 +70,8 @@ final readonly class GuestMessagesController
         private AutomaticSendsInterface $automaticSends,
         private ScheduledGuestMessages $scheduledGuestMessages,
         private WaitingForCredits $waitingForCredits,
+        private CheckedRateSealer $checkedRateSealer,
+        private InvitationRemindersInterface $invitationReminders,
     ) {
     }
 
@@ -92,8 +96,9 @@ final readonly class GuestMessagesController
         return new JsonResponse(['held' => $this->waitingForCredits->on($this->event($eventId))]);
     }
 
-    /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
+    /** A day's Reminders to answer opened (sc-3974), or Before you come (sc-4329): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
     #[Route('/api/events/{eventId}/messages/automatic/reminders/{day}', name: 'guest_messages_automatic', methods: ['GET'], requirements: ['day' => '\d{4}-\d{2}-\d{2}'])]
+    #[Route('/api/events/{eventId}/messages/automatic/{day}', name: 'guest_messages_automatic_before_you_come', methods: ['GET'], requirements: ['day' => 'before-you-come'])]
     #[InEvent(Permission::MessagesRead)]
     public function automatic(string $eventId, string $day): JsonResponse
     {
@@ -205,9 +210,10 @@ final readonly class GuestMessagesController
             'again' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
-        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value), $body['again'] ?? false);
+        $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $kind, $body['again'] ?? false);
 
-        return new JsonResponse($this->checkJson($plan));
+        return new JsonResponse($this->checkJson($event, $plan, $kind));
     }
 
     /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */
@@ -218,7 +224,7 @@ final readonly class GuestMessagesController
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->assertScheduled($event, $message);
 
-        return new JsonResponse($this->checkJson($this->guestMessageSender->checkOn($event, $message)));
+        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->checkOn($event, $message), $message->getKind()));
     }
 
     /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. `kind: invitation` sends Soirely's invitation with the hosts' optional `note` in place of `message` (sc-3971), refused 422 with an `invitation_unreachable` violation when no ticked channel reaches anybody. */
@@ -248,6 +254,7 @@ final readonly class GuestMessagesController
             'at' => Type\optional(Type\nullable(Type\string())),
             'without' => Type\optional(Type\vec(Type\string())),
             'pressedAt' => Type\optional(Type\nullable(Type\string())),
+            'rates' => Type\optional(Type\nullable(Type\string())),
         ]));
         $event = $this->event($eventId);
         $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
@@ -255,7 +262,7 @@ final readonly class GuestMessagesController
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null));
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false, self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -267,7 +274,7 @@ final readonly class GuestMessagesController
         ], Response::HTTP_ACCEPTED);
     }
 
-    /** The countdown is on the host's screen (sc-134137): the message goes ten seconds from now, or at the time it was already due if that is sooner. 409 once it has gone, and 404 once it has been cancelled. Until then it goes twenty seconds after the press, so a page that never shows it still sends it. */
+    /** The countdown is on the host's screen (sc-134137): its ten seconds end ten seconds after the first time Soirely hears so, and the message goes three seconds later for a Cancel on its way; a report again answers that same end. 409 once it has gone, and 404 once it has been cancelled. Until a page shows it, it goes twenty seconds after the press, so a page that never shows it still sends it. */
     #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_start', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
     public function startCountdown(string $eventId, string $messageId): JsonResponse
@@ -312,9 +319,10 @@ final readonly class GuestMessagesController
         $body = '' === $request->getContent() ? [] : Input::body($request, Type\shape([
             'without' => Type\optional(Type\vec(Type\string())),
             'pressedAt' => Type\optional(Type\nullable(Type\string())),
+            'rates' => Type\optional(Type\nullable(Type\string())),
         ]));
         $ticked = Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...)));
-        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::instant($body['pressedAt'] ?? null));
+        $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
@@ -337,8 +345,8 @@ final readonly class GuestMessagesController
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
-    /** @return array<string, mixed> */
-    private function checkJson(GuestMessagePlan $plan): array
+    /** @return array<string, mixed> an invitation's with `reminders`, what Reminders to answer would then take for the guests it texts if none of them answers (sc-5937); null on any other message */
+    private function checkJson(Event $event, GuestMessagePlan $plan, GuestMessageKind $kind): array
     {
         return [
             'people' => Iter\count($plan->deliveries),
@@ -363,8 +371,10 @@ final readonly class GuestMessagesController
             'whatsAppHeld' => $plan->whatsAppHeld(),
             'peopleWaiting' => $plan->peopleWaiting(),
             'credits' => $plan->credits(),
+            'reminders' => GuestMessageKind::Invitation === $kind ? $this->invitationReminders->credits($event, $plan->texts()) : null,
             'alreadyInvited' => $plan->alreadyInvited,
             'alreadyInvitedChoice' => $plan->choice,
+            'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),
         ];
     }
 

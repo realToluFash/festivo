@@ -73,7 +73,10 @@ export function planValueOf(plan: PlanKey, target: Target): Value | 'unlimited' 
   return target.kind === 'limit' ? terms.limits[target.key] : terms.features.includes(target.key);
 }
 
-export const LIMIT_TARGETS: readonly Target[] = LIMIT_ORDER.map((key) => ({ kind: 'limit', key }));
+/** Credits each month is a grant into a balance, not a cap, so it is not overridden (sc-147454, #164337). */
+export const LIMIT_TARGETS: readonly Target[] = LIMIT_ORDER.filter((key) => key !== 'credits').map(
+  (key) => ({ kind: 'limit', key }),
+);
 export const FEATURE_TARGETS: readonly Target[] = FEATURE_ORDER.map((key) => ({
   kind: 'feature',
   key,
@@ -83,19 +86,25 @@ export function targetFrom(id: string): Target | null {
   return [...LIMIT_TARGETS, ...FEATURE_TARGETS].find((one) => targetId(one) === id) ?? null;
 }
 
-/** What Add override offers (pm, 11 Dec): the limits the plan caps and the features it has Off; an override only lifts. */
-export function liftable(plan: PlanKey): {
+/** What Add override offers (pm, 11 Dec): the limits the plan caps and the features it has Off; an override only lifts. Never on Enterprise, guests are already erased at 365 days, so Guest data deletion has nothing to lift (sc-150569, pm 13 Dec). */
+export function liftable(
+  plan: PlanKey,
+  neverEnterprise: boolean,
+): {
   limits: readonly Target[];
   features: readonly Target[];
 } {
   return {
     limits: LIMIT_TARGETS.filter((one) => planValueOf(plan, one) !== 'unlimited'),
-    features: FEATURE_TARGETS.filter((one) => planValueOf(plan, one) === false),
+    features: FEATURE_TARGETS.filter(
+      (one) =>
+        planValueOf(plan, one) === false && !(neverEnterprise && one.key === 'guest_data_deletion'),
+    ),
   };
 }
 
-function liftableFrom(id: string, plan: PlanKey): Target | null {
-  const { limits, features } = liftable(plan);
+function liftableFrom(id: string, plan: PlanKey, neverEnterprise: boolean): Target | null {
+  const { limits, features } = liftable(plan, neverEnterprise);
 
   return [...limits, ...features].find((one) => targetId(one) === id) ?? null;
 }
@@ -170,9 +179,10 @@ export function checkOverride(
   plan: PlanKey,
   today: string,
   active: readonly Override[],
+  neverEnterprise: boolean,
 ): OverrideErrors {
   const errors: OverrideErrors = {};
-  const target = liftableFrom(form.target, plan);
+  const target = liftableFrom(form.target, plan, neverEnterprise);
   const { first, last } = endsWindow(today);
   const R = OVERRIDE_REFUSALS;
 
@@ -197,8 +207,13 @@ export function checkOverride(
   return errors;
 }
 
-export function overrideOf(form: OverrideForm, plan: PlanKey, id: string): Override | null {
-  const target = liftableFrom(form.target, plan);
+export function overrideOf(
+  form: OverrideForm,
+  plan: PlanKey,
+  id: string,
+  neverEnterprise: boolean,
+): Override | null {
+  const target = liftableFrom(form.target, plan, neverEnterprise);
   if (target == null) return null;
 
   return {

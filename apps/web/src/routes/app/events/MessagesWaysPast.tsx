@@ -65,10 +65,13 @@ export function WaysPast({
 export function AskOwner({
   event,
   pill = false,
+  assistant = false,
 }: {
   event: { id: string; organisationId: string };
   /** The reminder card draws it as a secondary pill (sc-96965). */
   pill?: boolean;
+  /** The assistant's Questions only draws it as the panel's own pill (sc-3982). */
+  assistant?: boolean;
 }) {
   const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
@@ -81,12 +84,18 @@ export function AskOwner({
   }, [ask.now]);
 
   return (
-    <div className={pill ? 'sv-ask' : 'mg-waits-ask'}>
+    <div className={assistant ? undefined : pill ? 'sv-ask' : 'mg-waits-ask'}>
       {ask.now !== 'sent' && (
         <button
           type="button"
           className={
-            pill ? 'gs-pill is-secondary sv-short-act' : asking ? 'desk-text is-busy' : 'desk-text'
+            assistant
+              ? 'ap-pill is-secondary'
+              : pill
+                ? 'gs-pill is-secondary sv-short-act'
+                : asking
+                  ? 'desk-text is-busy'
+                  : 'desk-text'
           }
           aria-busy={asking}
           {...offButton(asking, { dim: false })}
@@ -97,7 +106,11 @@ export function AskOwner({
       )}
       <div role="status">
         {ask.now === 'sent' && (
-          <p ref={said} tabIndex={-1} className={pill ? 'sv-asked' : 'mg-waits-asked'}>
+          <p
+            ref={said}
+            tabIndex={-1}
+            className={assistant ? 'ap-sent' : pill ? 'sv-asked' : 'mg-waits-asked'}
+          >
             <Glyph name="tick" size={15} weight={2.8} />
             {t('eventMessages.ownersSent', { count: ask.owners })}
           </p>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Domain\Enquiry\Consultation\ConsultationEditor;
 use App\Domain\Enquiry\Model\EnquiryFields;
 use App\Domain\Enquiry\Model\EnquiryViewer;
@@ -17,6 +18,7 @@ use App\Enum\EnquiryLostReason;
 use App\Enum\EnquiryStatus;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Exception\ApiException;
 use App\Locale\Money;
 use App\Repository\EnquiryNoteRepository;
@@ -51,6 +53,7 @@ final readonly class EnquiryEditor
         private Auditor $auditor,
         private ClockInterface $clock,
         private ConsultationEditor $consultationEditor,
+        private DeletionRecorder $deletionRecorder,
     ) {
     }
 
@@ -175,6 +178,7 @@ final readonly class EnquiryEditor
     {
         $this->mayEdit($enquiry, $viewer);
         $line = $this->enquiryRules->lostLine($typedLine);
+        self::notWon($enquiry);
 
         if (EnquiryStatus::Open !== $enquiry->getStatus()) {
             throw ApiException::conflict('enquiries.not_open');
@@ -184,6 +188,7 @@ final readonly class EnquiryEditor
         $enquiry->setStatus(EnquiryStatus::Lost);
         $enquiry->setLost($reason, $line);
         $enquiry->setClosedAt($now);
+        $enquiry->setEventDeletedAt(null);
         $this->consultationEditor->cancelAhead($enquiry, $viewer);
         $enquiry->setChangedAt($now);
         $this->recordChange(self::CLOSED_AS_LOST, $enquiry, $viewer, [
@@ -196,6 +201,7 @@ final readonly class EnquiryEditor
     public function reopen(Enquiry $enquiry, EnquiryViewer $viewer): void
     {
         $this->mayEdit($enquiry, $viewer);
+        self::notWon($enquiry);
 
         if (EnquiryStatus::Lost !== $enquiry->getStatus()) {
             throw ApiException::conflict('enquiries.not_lost');
@@ -224,10 +230,22 @@ final readonly class EnquiryEditor
             throw new ApiException(ErrorCode::EnquiryHasEvent, 'enquiries.has_event');
         }
 
-        $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $this->clock->now());
-        $this->consultationEditor->deleteWith($enquiry);
-        $this->entityManager->remove($enquiry);
-        $this->entityManager->flush();
+        $now = $this->clock->now();
+        $this->entityManager->wrapInTransaction(function () use ($enquiry, $viewer, $now): void {
+            $this->recordChange(self::DELETED, $enquiry, $viewer, occurredAt: $now);
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Enquiry, [$enquiry->getId()], $now, $viewer->user->getId());
+            $this->consultationEditor->deleteWith($enquiry);
+            $this->entityManager->remove($enquiry);
+            $this->entityManager->flush();
+        });
+    }
+
+    /** Reopen and Close as lost from a page that has not seen it become an event (sc-31232). */
+    private static function notWon(Enquiry $enquiry): void
+    {
+        if (EnquiryStatus::Won === $enquiry->getStatus()) {
+            throw new ApiException(ErrorCode::EnquiryHasEvent, 'enquiries.became_event');
+        }
     }
 
     private function mayEdit(Enquiry $enquiry, EnquiryViewer $viewer): void

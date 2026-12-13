@@ -44,7 +44,7 @@ import type { GuestsCardWords } from './GuestsModel.ts';
 import { W, say } from './GuestsWords.ts';
 import { type MarkKind, ReplyMark } from '../../components/ReplyMark.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
-import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
+import { PaneBell, useBellInPane, usePaneAssistant } from '../events/EventFrame.tsx';
 import {
   actionsUnder,
   brokeOn,
@@ -163,6 +163,7 @@ export function GuestCover({
   name,
   line,
   step,
+  also = null,
   layout,
   nameRef,
 }: {
@@ -172,6 +173,8 @@ export function GuestCover({
   name: string;
   line: string | null;
   step: { label: string; onPress: () => void } | null;
+  /** sc-155983: Send reminder, in glass beside Record a reply; on a narrow card it wraps under it. */
+  also?: { label: string; onPress: () => void; testID: string } | null;
   layout: Layout;
   nameRef?: Ref<TextHandle>;
 }) {
@@ -190,9 +193,12 @@ export function GuestCover({
       </View>
       <CardSays text={name} heading ref={nameRef} />
       {line != null && <OnCard text={line} />}
-      {step != null && (
-        <View style={styles.foot}>
-          <StepButton label={step.label} onPress={step.onPress} testID="guest.card.step" />
+      {(step != null || also != null) && (
+        <View style={[styles.foot, styles.steps]}>
+          {step != null && (
+            <StepButton label={step.label} onPress={step.onPress} testID="guest.card.step" />
+          )}
+          {also != null && <GlassStep {...also} />}
         </View>
       )}
     </SummaryCard>
@@ -345,6 +351,14 @@ export function GuestsTitle({
     labelled: layout !== 'phone',
   });
   const bell = useBellInPane();
+  // With the assistant on, Assistant ends the row with the bell and counts in its fit; where the row cannot hold them all, it goes under with Export and the + (sc-3983, Decided 13 Dec).
+  const pane = usePaneAssistant();
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  const ends = !bell
+    ? 0
+    : pane == null
+      ? tokens.sizeHit
+      : tokens.sizeHit + tokens.spaceSm + assistantWidth;
   const [room, setRoom] = useState(0);
   const [extraWidth, setExtraWidth] = useState(0);
   const [widest, setWidest] = useState(0);
@@ -367,7 +381,7 @@ export function GuestsTitle({
       title: titleWidth,
       extra: extra == null ? 0 : widest || extraWidth,
       plus: plus ? tokens.sizeHit : 0,
-      bell: bell ? tokens.sizeHit : 0,
+      bell: ends,
       gap: tokens.spaceMd,
     });
   // Refreshing… counts toward nothing above: it stays on the row only in what the title as drawn, Export, the + and the bell leave it (sc-71821).
@@ -381,7 +395,7 @@ export function GuestsTitle({
       ends: [
         ...(extra == null ? [] : [extraWidth]),
         ...(plus ? [plusWidth] : []),
-        ...(bell ? [tokens.sizeHit] : []),
+        ...(bell ? [ends] : []),
       ],
       status: statusWidth,
       gap: tokens.spaceMd,
@@ -449,6 +463,18 @@ export function GuestsTitle({
       </PageTitleDrawn.Provider>
     </View>
   );
+  const assistant = pane != null && (
+    <View onLayout={widthOf(setAssistantWidth)}>{pane.assistant}</View>
+  );
+  const rowEnd =
+    pane == null ? (
+      <PaneBell />
+    ) : (
+      <View style={styles.ends}>
+        {assistant}
+        {pane.bell}
+      </View>
+    );
   const actions = (
     <>
       {extra != null && (
@@ -516,24 +542,28 @@ export function GuestsTitle({
         <>
           <View style={styles.titleRow}>
             {heading}
-            <PaneBell />
+            {pane == null ? <PaneBell /> : pane.bell}
           </View>
-          <View style={styles.actionsRow} testID="guests.actionsRow">
+          <View
+            style={[styles.actionsRow, pane != null && styles.actionsWrap]}
+            testID="guests.actionsRow"
+          >
             {actions}
+            {assistant}
           </View>
         </>
       ) : line ? (
         <View style={styles.titleRow}>
           {heading}
           {actions}
-          <PaneBell />
+          {rowEnd}
         </View>
       ) : (
         <>
           {heading}
           {onRow && refreshing?.node}
           {actions}
-          <PaneBell />
+          {rowEnd}
         </>
       )}
       {ownLine}
@@ -612,6 +642,8 @@ const styles = StyleSheet.create({
   titleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   titleStack: { gap: tokens.spaceSm },
   actionsRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  actionsWrap: { flexWrap: 'wrap' },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   shrink: { flexShrink: 1 },
   measure: { position: 'absolute', opacity: 0 },
   statusLine: { flexDirection: 'row' },

@@ -121,15 +121,15 @@ export function LifecycleSheet({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const sending = confirm?.pending === true ? confirm.sending : undefined;
-  const label = sending ?? confirm?.label ?? '';
+  const label = confirm?.label ?? '';
 
-  useSendingWords(sending);
+  useSendingWords(confirm?.pending === true ? confirm.sending : undefined);
 
   const go =
     confirm == null ? null : confirm.ends === true ? (
       <DestructiveButton
         label={label}
+        busyLabel={confirm.sending}
         onPress={confirm.onGo}
         busy={confirm.pending}
         testID={`${testID}Yes`}
@@ -137,6 +137,7 @@ export function LifecycleSheet({
     ) : (
       <PrimaryButton
         label={label}
+        busyLabel={confirm.sending}
         onPress={confirm.onGo}
         busy={confirm.pending}
         testID={`${testID}Yes`}

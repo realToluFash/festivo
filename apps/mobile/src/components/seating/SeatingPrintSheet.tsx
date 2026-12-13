@@ -15,7 +15,7 @@ import {
   printDocument,
   type printRefusal,
 } from '../../kit/seatingPrint.ts';
-import { writeToShare } from '../../kit/sharedFile.ts';
+import { type ShareAnchor, writeToShare } from '../../kit/sharedFile.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -28,6 +28,16 @@ import { SeatIcon } from './SeatingMarks.tsx';
 import { SheetTitle } from './SeatingSheets.tsx';
 
 const PAPERS: readonly PrintPaper[] = ['a4', 'letter'];
+
+/** The iPad's share popover comes from Print, as the design's Done has it (sc-5034). */
+function anchorAt(opener: RefObject<ViewInstance | null>): Promise<ShareAnchor | null> {
+  return new Promise((resolve) => {
+    const print = opener.current;
+
+    if (print == null) resolve(null);
+    else print.measureInWindow((x, y, width, height) => resolve({ x, y, width, height }));
+  });
+}
 
 interface Failed {
   document: PrintDocument;
@@ -79,7 +89,7 @@ export function SeatingPrintSheet({
       { document, format, offline, preparing },
       {
         make: (asked, kind) => api.seatingPrintPdf(eventId, asked, paper, kind),
-        write: writeToShare,
+        write: (bytes, file, type) => writeToShare(bytes, file, type, () => anchorAt(opener)),
         names: { event: eventName, document: name(document) },
         stillOpen: () => shown.current,
         started: (asked) => {

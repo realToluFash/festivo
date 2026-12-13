@@ -160,6 +160,7 @@ const config: ExpoConfig = {
     // Absent is a legitimate state in development — src/config.ts explains
     // what it falls back to and why that is safe only on a simulator.
     apiUrl: process.env.EXPO_PUBLIC_API_URL,
+    webUrl: process.env.EXPO_PUBLIC_WEB_URL,
     environment: process.env.EXPO_PUBLIC_ENVIRONMENT ?? 'development',
     mercureUrl: process.env.EXPO_PUBLIC_MERCURE_URL,
     // Google's endpoints and the iOS client's id; absent, src/config.ts uses the local sandbox.

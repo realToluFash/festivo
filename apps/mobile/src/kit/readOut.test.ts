@@ -8,6 +8,7 @@ import {
   lastSayMs,
   newWords,
   saidInFullMs,
+  sendingName,
   spokenMs,
   settleMs,
   shownAtMount,
@@ -381,5 +382,20 @@ describe('words that cut nothing off, as TalkBack has no queue (sc-110091)', () 
       TALKBACK_SETTLE_MS + lastSayMs('android'),
     );
     expect(handOverMs(TALKBACK_SETTLE_MS, false, 'android')).toBe(TALKBACK_SETTLE_MS);
+  });
+});
+
+describe('a button’s name while it sends, its words read out instead (sc-162335)', () => {
+  it('stays as it was on Android, so TalkBack has no new name to say', () => {
+    expect(sendingName('android', 'Add', 'Adding…')).toBe('Add');
+  });
+
+  it('becomes the sending words on iOS', () => {
+    expect(sendingName('ios', 'Add', 'Adding…')).toBe('Adding…');
+  });
+
+  it('is the name itself while nothing is sending', () => {
+    expect(sendingName('android', 'Add', undefined)).toBe('Add');
+    expect(sendingName('ios', 'Add', undefined)).toBe('Add');
   });
 });

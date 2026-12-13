@@ -4,7 +4,7 @@ import {
   type GuestMessageCheck,
   type GuestMessagePreview,
 } from '@soirely/api-client';
-import { invitationLine, numberFormat } from '@soirely/domain';
+import { invitationLine, invitationWords, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,12 +14,9 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
-import {
-  INVITE_CHANNELS,
-  type InviteStep,
-  type Unreachable,
-  invitationWords,
-} from './messagesInvite.ts';
+import { WholeWords } from './WholeWords.tsx';
+import { remindersFigure } from './makeLiveOffer.ts';
+import { INVITE_CHANNELS, type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
@@ -275,6 +272,10 @@ export function InviteCard({
   const goesTo = check.people - cant.length;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
+  const reminders = remindersFigure(
+    check,
+    sms && check.credits != null && (check.credits.used > 0 || check.textsHeld > 0),
+  );
   const open = step.kind === 'check' ? step.seeAll : null;
   const number = numberFormat(currentLocale());
 
@@ -414,6 +415,11 @@ export function InviteCard({
             whatsApp={false}
             wait={<SmsWait check={check} sms={sms} whatsApp={false} />}
           />
+          {reminders != null && (
+            <p className="mg-credits" data-testid="invite-reminders">
+              {t('eventMessages.remindersLine', { count: reminders })}
+            </p>
+          )}
         </>
       )}
       <div className="mg-check-acts">
@@ -533,7 +539,7 @@ export function NoteBox({
             {t('eventMessages.preview')}
           </button>
           <span id={hintId} className="mg-goes-page">
-            {t('eventMessages.invite.noteHint')}
+            <WholeWords text={t('eventMessages.invite.noteHint')} />
           </span>
           <button
             type="submit"

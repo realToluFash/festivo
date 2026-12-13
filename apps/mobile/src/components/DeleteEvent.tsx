@@ -11,7 +11,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Field, focusChecked, focusRefused } from './Field.tsx';
 import { BoxField } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
-import { ReadOut, useSendingWords } from './ReadOut.tsx';
+import { ReadOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { Ask, ASK_WIDTH, FocusedScreen } from './Summary.tsx';
@@ -185,7 +185,6 @@ function NamedDelete({
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(named);
-  useSendingWords(pending ? t('eventDelete.deleting') : undefined);
   const input = useRef<TextInputInstance>(null);
   const [typed, setTyped] = useState('');
   const [left, setLeft] = useState(false);
@@ -233,7 +232,8 @@ function NamedDelete({
       open={open}
       title={t('eventDelete.screen')}
       verb={{
-        label: pending ? t('eventDelete.deleting') : t('eventDelete.delete'),
+        label: t('eventDelete.delete'),
+        busyLabel: t('eventDelete.deleting'),
         on: matches && !pending,
         onPress: () => void submit(),
         removes: true,

@@ -42,6 +42,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { useTermsInForce } from '../termsInForce.ts';
 import { usePushTaps } from '../appPush.ts';
 import { useHeldScreen } from '../heldScreenOpens.ts';
 import { type WaitingInvitations, useWaitingInvitations } from '../invitations.ts';
@@ -58,15 +59,18 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import { EVENT_PLACES, type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
+import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
+import { AssistantBeside } from './assistant/AssistantFrame.tsx';
+import { AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
+import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
   chosenHref,
   outsideGroups,
   outsideHref,
   outsideMore,
-  outsidePlaces,
   outsideTabs,
+  shownPlaces,
   switcherOutside,
 } from '../kit/outsideEvent.ts';
 import { leaveThen } from '../leaveHeld.ts';
@@ -352,7 +356,7 @@ export function AppFrame({
         pill?: boolean;
         /** A plain ‹ over the screen's own list top, the pill and the bell on a phone, as an enquiry's page demo draws it (sc-31226). */
         overTop?: boolean;
-        /** With `overTop`, the plain ‹ alone on a phone, with no pill, bell or title, as an enquiry's page that did not load draws it (sc-31226). */
+        /** With `overTop`, the plain ‹ alone in every layout, with no title, and no pill or bell beside it, as an enquiry's page that did not load draws it (sc-31226). */
         alone?: boolean;
         /** Read in place of `label` where the name will not sit whole, or alone where `label` is null: a screen with no title (sc-108272). */
         orBack?: { place: string | null; plain: string };
@@ -410,6 +414,7 @@ export function AppFrame({
     [],
   );
   const currencies = useCountryCurrencies(creating);
+  const terms = useTermsInForce(creating);
   const [created, setCreated] = useState<{
     id: string;
     name: string;
@@ -463,9 +468,9 @@ export function AppFrame({
                   testID: 'event.nav.checkIn',
                 },
               ]),
-          ...(inEvent.outside == null ? EVENT_PLACES : outsidePlaces(inEvent.outside.role))
-            .filter((area) => !(inEvent.hidden ?? []).includes(area))
-            .map((area) => areaEntry(t, inEvent, area)),
+          ...shownPlaces(inEvent.outside?.role ?? null, inEvent.hidden ?? []).map((area) =>
+            areaEntry(t, inEvent, area),
+          ),
           ...(uprightMore
             ? [
                 {
@@ -763,100 +768,116 @@ export function AppFrame({
                 />
               )}
               <View
-                style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
+                style={[
+                  styles.column,
+                  styles.besideRow,
+                  sideCard && side.card,
+                  sideCard && !sidebar && side.alone,
+                ]}
                 accessibilityElementsHidden={overlaid}
                 importantForAccessibility={overlaid ? 'no-hide-descendants' : 'auto'}
               >
-                {framed && !ownTop && (
-                  <View style={headerSides}>
-                    <FrameHeader {...header} />
+                <View style={styles.column}>
+                  {framed && !ownTop && (
+                    <View style={headerSides}>
+                      <FrameHeader {...header} />
+                    </View>
+                  )}
+                  {ownTop && <FixedTop {...header} />}
+                  {ownTop && top === 'stays' && (
+                    <View style={sides}>
+                      <ScreenTop {...header} stays />
+                    </View>
+                  )}
+                  <View style={bandOnTop && { paddingTop: insets.top }}>
+                    <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
                   </View>
-                )}
-                {ownTop && <FixedTop {...header} />}
-                {ownTop && top === 'stays' && (
-                  <View style={sides}>
-                    <ScreenTop {...header} stays />
-                  </View>
-                )}
-                <View style={bandOnTop && { paddingTop: insets.top }}>
-                  <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
-                </View>
-                <View
-                  style={[
-                    styles.body,
-                    sides,
-                    (eventTabs || (floatingTabs && underTabs === 0)) && {
-                      paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                    },
-                  ]}
-                  onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
-                >
-                  <SafeAreaInsetsContext.Provider
-                    value={bandOnTop ? { ...insets, top: 0 } : insets}
+                  {inEvent != null && (
+                    <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
+                      <AssistantUnavailableLine />
+                    </View>
+                  )}
+                  <View
+                    style={[
+                      styles.body,
+                      sides,
+                      (eventTabs || (floatingTabs && underTabs === 0)) && {
+                        paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                      },
+                    ]}
+                    onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >
-                    <BodyTop.Provider value={bodyTop}>
-                      <PageTitleDrawn.Provider value={titleCap.onDrawn}>
-                        <TitleCap.Provider value={cap}>
-                          {!ownTop && switchedNotice}
-                          <OpenSwitcher.Provider value={openSwitcher}>
-                            <StartOrganisation.Provider
-                              value={{ open: startOrganisation, managed: offer.managed }}
-                            >
-                              <OpenJoined.Provider value={openJoined}>
-                                <HideBack.Provider value={backRow.hide}>
-                                  <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                    <FrameOverlay.Provider value={overlay}>
-                                      <FrameFloat.Provider value={float}>
-                                        {standIn === 'paused' ? (
-                                          pausedCard
-                                        ) : standIn === 'overdue' &&
-                                          signedIn.organisation != null ? (
-                                          <TwoFactorOverdue
-                                            organisation={signedIn.organisation.name}
-                                            others={signedIn.organisations.filter(
-                                              (other) => other.id !== signedIn.organisation?.id,
-                                            )}
-                                            answer={switchAnswer ?? lapsed}
-                                            headingRef={overdueHeading}
-                                            onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                            onSignOut={signOutHere}
-                                          />
-                                        ) : (
-                                          <FrameSwitch.Provider value={switchAnswer}>
-                                            <ScrolledTop.Provider
-                                              value={ownTop && top === 'scrolls' ? header : null}
-                                            >
-                                              <BodySwitched.Provider value={bodySwitched}>
-                                                <UnderTabsProvider value={underTabs}>
-                                                  <BellInPane.Provider
-                                                    value={sidebar && untitled && !bareList}
-                                                  >
-                                                    <PausedCard.Provider value={pausedCard}>
-                                                      {children}
-                                                    </PausedCard.Provider>
-                                                  </BellInPane.Provider>
-                                                </UnderTabsProvider>
-                                              </BodySwitched.Provider>
-                                            </ScrolledTop.Provider>
-                                          </FrameSwitch.Provider>
-                                        )}
-                                      </FrameFloat.Provider>
-                                    </FrameOverlay.Provider>
-                                  </EdgeSwipeStrip.Provider>
-                                </HideBack.Provider>
-                              </OpenJoined.Provider>
-                            </StartOrganisation.Provider>
-                          </OpenSwitcher.Provider>
-                        </TitleCap.Provider>
-                      </PageTitleDrawn.Provider>
-                    </BodyTop.Provider>
-                  </SafeAreaInsetsContext.Provider>
+                    <SafeAreaInsetsContext.Provider
+                      value={bandOnTop ? { ...insets, top: 0 } : insets}
+                    >
+                      <BodyTop.Provider value={bodyTop}>
+                        <PageTitleDrawn.Provider value={titleCap.onDrawn}>
+                          <TitleCap.Provider value={cap}>
+                            {!ownTop && switchedNotice}
+                            <OpenSwitcher.Provider value={openSwitcher}>
+                              <StartOrganisation.Provider
+                                value={{ open: startOrganisation, managed: offer.managed }}
+                              >
+                                <OpenJoined.Provider value={openJoined}>
+                                  <HideBack.Provider value={backRow.hide}>
+                                    <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
+                                      <FrameOverlay.Provider value={overlay}>
+                                        <FrameFloat.Provider value={float}>
+                                          {standIn === 'paused' ? (
+                                            pausedCard
+                                          ) : standIn === 'overdue' &&
+                                            signedIn.organisation != null ? (
+                                            <TwoFactorOverdue
+                                              organisation={signedIn.organisation.name}
+                                              others={signedIn.organisations.filter(
+                                                (other) => other.id !== signedIn.organisation?.id,
+                                              )}
+                                              answer={switchAnswer ?? lapsed}
+                                              headingRef={overdueHeading}
+                                              onTurnOn={() =>
+                                                router.navigate(SECTION_HREF.security)
+                                              }
+                                              onSignOut={signOutHere}
+                                            />
+                                          ) : (
+                                            <FrameSwitch.Provider value={switchAnswer}>
+                                              <ScrolledTop.Provider
+                                                value={ownTop && top === 'scrolls' ? header : null}
+                                              >
+                                                <BodySwitched.Provider value={bodySwitched}>
+                                                  <UnderTabsProvider value={underTabs}>
+                                                    <BellInPane.Provider
+                                                      value={sidebar && untitled && !bareList}
+                                                    >
+                                                      <PausedCard.Provider value={pausedCard}>
+                                                        {children}
+                                                      </PausedCard.Provider>
+                                                    </BellInPane.Provider>
+                                                  </UnderTabsProvider>
+                                                </BodySwitched.Provider>
+                                              </ScrolledTop.Provider>
+                                            </FrameSwitch.Provider>
+                                          )}
+                                        </FrameFloat.Provider>
+                                      </FrameOverlay.Provider>
+                                    </EdgeSwipeStrip.Provider>
+                                  </HideBack.Provider>
+                                </OpenJoined.Provider>
+                              </StartOrganisation.Provider>
+                            </OpenSwitcher.Provider>
+                          </TitleCap.Provider>
+                        </PageTitleDrawn.Provider>
+                      </BodyTop.Provider>
+                    </SafeAreaInsetsContext.Provider>
+                  </View>
+                  {floatingTabs && (
+                    <FrameTabBar current={current} organisation={signedIn.organisation} />
+                  )}
+                  {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
+                  <FrameOverlayHost store={float} />
+                  {inEvent != null && <AssistantBar />}
                 </View>
-                {floatingTabs && (
-                  <FrameTabBar current={current} organisation={signedIn.organisation} />
-                )}
-                {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
-                <FrameOverlayHost store={float} />
+                {sideCard && <AssistantBeside />}
               </View>
               <FrameOverlayHost store={overlay} />
               {edgeSwipe != null && (
@@ -976,9 +997,14 @@ export function AppFrame({
                       />
                     )
                   }
+                  terms={terms}
                   create={(walk) =>
                     createNewOrganisation(
-                      (organisation) => api.createOrganisation(organisation),
+                      (organisation) =>
+                        api.createOrganisation({
+                          ...organisation,
+                          termsAccepted: walk.termsNamed ?? terms,
+                        }),
                       walk,
                     )
                   }
@@ -1209,7 +1235,7 @@ function ScreenTop({
     labelled: kind !== 'phone',
   });
 
-  if (!page && kind === 'phone' && back?.alone === true && !backHidden)
+  if (!page && back?.alone === true && !backHidden)
     return (
       <View style={[staysStyle, style]}>
         <BackButton label={back.label} onPress={back.onPress} off={back.off} testID="frame.back" />
@@ -2382,6 +2408,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.colorPage },
   edgeSwipe: { position: 'absolute', top: 0, bottom: 0, left: 0, width: EDGE_SWIPE_WIDTH },
   column: { flex: 1, minWidth: 0 },
+  besideRow: { flexDirection: 'row' },
   body: { flex: 1, minHeight: 0 },
   fill: { flex: 1 },
   titled: { gap: tokens.spaceXxs, flexShrink: 1 },

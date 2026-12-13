@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\UnpaidForAccountRemover;
 use App\Tests\FunctionalTestCase;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\Test;
@@ -37,6 +38,7 @@ final class SeatingRaceTest extends FunctionalTestCase
             $elsewhere->executeStatement('DELETE FROM users WHERE id = ?', [$made['userId']]);
         }
         self::$made = [];
+        new UnpaidForAccountRemover($elsewhere)->remove();
         $elsewhere->close();
         parent::tearDown();
     }

@@ -9,6 +9,7 @@ import { api } from '../../src/api.ts';
 import { closeReset } from '../../src/closeReset.ts';
 import { PrimaryButton, QuietButton } from '../../src/components/Buttons.tsx';
 import { focusChecked, keysStayDown } from '../../src/components/Field.tsx';
+import { useSendingWords } from '../../src/components/ReadOut.tsx';
 import { dateLocale } from '../../src/i18n/index.ts';
 import { emailMessage, useFormChecks } from '../../src/kit/formChecks.ts';
 import { mailAppOpens, openMailApp } from '../../src/mailApp.ts';
@@ -42,6 +43,7 @@ export default function ForgotPassword() {
   // What the field remounts with after Check your email, as it was typed; at first, the address sign-in carried.
   const [kept, setKept] = useState(carried ?? '');
   const emailInput = useRef<TextInputInstance>(null);
+  useSendingWords(status.kind === 'sending' ? t('recovery.sending') : undefined);
   const checks = useFormChecks(
     ['email'] as const,
     (_field, value) => emailMessage(value, t),
@@ -145,7 +147,8 @@ export default function ForgotPassword() {
       nav={<NavBar left={from === 'link' ? 'close' : 'back'} onLeft={back} testID="recovery" />}
       foot={
         <PrimaryButton
-          label={sending ? t('recovery.sending') : t('recovery.send')}
+          label={t('recovery.send')}
+          busyLabel={t('recovery.sending')}
           onPress={submit}
           busy={sending}
           testID="recovery.send"

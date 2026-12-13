@@ -1,5 +1,5 @@
 import { formattingLocale } from '@soirely/domain';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
@@ -22,6 +22,17 @@ import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import type { Talk } from './ComparePlans.tsx';
 import { COMPARE_WORDS, answerTalk, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { MessageRates } from './MessageRates.tsx';
+import {
+  ORG_COUNTRY,
+  RATES_WORDS,
+  type RatesStart,
+  type World,
+  longDay,
+  ratesStartOf,
+  whatsAppRiseDay,
+  worldOf,
+} from './messageRates.ts';
 import {
   A_WORDS,
   ALLOWANCE,
@@ -80,6 +91,9 @@ export function PlanBillingA({
   const [account] = useState(() => baStartOf(state));
   const [shared, setShared] = useState(() => paidFor(account.rows));
   const sharedLine = shared > 1 ? BA_WORDS[lang].shared(shared, locale) : null;
+  const [world] = useState(() => worldOf(state));
+  const [rates, setRates] = useState<RatesStart | null>(() => ratesStartOf(state));
+  const ratesButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -248,6 +262,21 @@ export function PlanBillingA({
                         )}
                   </p>
                   {sample.rise && <Rise lang={lang} locale={locale} />}
+                  <RatesOnCard
+                    world={world}
+                    lang={lang}
+                    locale={locale}
+                    buttonRef={ratesButton}
+                    onOpen={() =>
+                      setRates({
+                        world,
+                        country: ORG_COUNTRY,
+                        load: 'loaded',
+                        typed: null,
+                        focus: 'picker',
+                      })
+                    }
+                  />
                   {manages && sample.sold && (
                     <button
                       type="button"
@@ -297,6 +326,18 @@ export function PlanBillingA({
                 </>
               )}
             </section>
+
+            {rates != null && (
+              <MessageRates
+                start={rates}
+                lang={lang}
+                locale={locale}
+                onClose={() => {
+                  setRates(null);
+                  requestAnimationFrame(() => ratesButton.current?.focus());
+                }}
+              />
+            )}
 
             {tax != null && (
               <TaxInvoices
@@ -544,6 +585,33 @@ function Rise({ lang, locale }: { lang: Lang; locale: string }) {
           <li key={unit}>{unit}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** sc-149077: Message rates for anyone who can read the page, beside the line while a loaded card raises a WhatsApp rate a send would be charged. */
+function RatesOnCard({
+  world,
+  lang,
+  locale,
+  buttonRef,
+  onOpen,
+}: {
+  world: World;
+  lang: Lang;
+  locale: string;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  onOpen: () => void;
+}) {
+  const w = RATES_WORDS[lang];
+  const day = whatsAppRiseDay(world);
+
+  return (
+    <div className={day == null ? 'mr-on-card' : 'mr-on-card is-line'}>
+      {day != null && <p>{w.whatsAppRise(longDay(day, locale))}</p>}
+      <button ref={buttonRef} type="button" className="desk-text" onClick={onOpen}>
+        {w.open}
+      </button>
     </div>
   );
 }

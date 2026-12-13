@@ -7,7 +7,7 @@ import {
   keepsLastHost,
   startMoved,
 } from '@soirely/domain';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -39,7 +39,9 @@ import {
   NoteBox,
   type Position,
   SelectBox,
+  type Suggested,
   TypeChoices,
+  VenueFieldsView,
   pickerOver,
   useEditGap,
   useEditTitle,
@@ -57,7 +59,6 @@ import {
 import { ASK_WIDTH, type AskProps, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { GoogleVenueFields } from './GoogleVenueFields.tsx';
 import { LONG_NOTE, ARRIVAL_NOTE, NOTE_WORDS, noteTooLong, savedNote } from './ArrivalNote.ts';
 import {
   CREDIT_TYPED,
@@ -551,6 +552,7 @@ export function VenueFields({
   autoFocus = false,
   off = false,
   credit = 'en',
+  listInSight = false,
   testID,
 }: {
   name: string;
@@ -568,17 +570,25 @@ export function VenueFields({
   autoFocus?: boolean;
   off?: boolean;
   credit?: CreditLanguage;
+  listInSight?: boolean;
   testID: string;
 }) {
   const [chosen, setChosen] = useState<Suggestion | null>(offering);
   const [offer, setOffer] = useState(offering != null);
-  const found = chosen == null && !down ? suggestionsFor(address) : [];
+  const found = useMemo(
+    () => (chosen == null && !down ? suggestionsFor(address) : []),
+    [address, chosen, down],
+  );
+  const suggestions = useMemo<Suggested[]>(
+    () => found.map((one) => ({ key: one.name, title: one.name, line: one.address })),
+    [found],
+  );
 
   useReadOut(found.length > 0 ? say.suggestionsBelow(found.length) : null);
   const words = useCreditLanguage(credit);
 
   const fields = (
-    <GoogleVenueFields
+    <VenueFieldsView
       name={name}
       address={address}
       onName={onName}
@@ -587,7 +597,7 @@ export function VenueFields({
         setChosen(null);
         setOffer(false);
       }}
-      suggestions={found.map((one) => ({ key: one.name, title: one.name, line: one.address }))}
+      suggestions={suggestions}
       onSuggestion={(key) => {
         const one = found.find((each) => each.name === key);
         if (one == null) return;
@@ -616,6 +626,7 @@ export function VenueFields({
       {...(addressRef == null ? {} : { addressRef })}
       autoFocus={autoFocus}
       off={off}
+      listInSight={listInSight}
       testID={testID}
     />
   );

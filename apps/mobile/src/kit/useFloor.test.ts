@@ -170,6 +170,36 @@ describe('useFloor', () => {
     expect(held.sent).toEqual(['a']);
   });
 
+  it('applies a queue change from the service topic without reading Floor again (sc-36033)', async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    let reads = 0;
+    held.floor = () => {
+      reads += 1;
+
+      return Promise.resolve({ courses: [], requests: [], queues: [] });
+    };
+    useFloor('e1');
+    await settled();
+    const before = reads;
+    const queue = {
+      section: { id: 'D', name: 'Section D' },
+      places: ['Table 2', 'Table 1'],
+      version: 2,
+      changed: null,
+    };
+
+    held.follower?.onData(JSON.stringify({ type: 'queue', queue }));
+    await settled();
+
+    expect(reads).toBe(before);
+    expect(held.states[0]).toEqual({
+      kind: 'shown',
+      floor: expect.objectContaining({ queues: [queue] }) as FloorRead,
+    });
+  });
+
   it('sends the kept tap when the service line opens after a gap', async () => {
     held.follower?.onGap();
     await settled();
@@ -349,11 +379,32 @@ describe("Floor's strip", () => {
     expect(held.freshness).toMatchObject({ state: 'noConnection', waiting: 1 });
 
     held.answers = true;
+    held.floor = () => Promise.resolve({ courses: [{ phase: 'on', tables: [] }], requests: [] });
     held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
     await settled();
 
     expect(held.sent.at(-1)).toBe('a');
     expect(held.freshness?.state).toBe('connected');
+  });
+
+  it("turns to No connection when only the API stops and Floor's rereads fail, heartbeats or not (sc-34107)", async () => {
+    vi.useFakeTimers();
+    held.store = memoryServiceTapStore();
+    held.floor = () => Promise.resolve({ courses: [{ phase: 'on', tables: [] }], requests: [] });
+    const floor = useFloor('e1');
+    await vi.advanceTimersByTimeAsync(0);
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    held.floor = () => Promise.reject(new TypeError('Network failed'));
+    for (let second = 0; second < 90; second += 10) {
+      held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+      if (second % 30 === 0) floor.retry();
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+
+    expect(held.freshness?.state).toBe('noConnection');
+    vi.useRealTimers();
   });
 });
 

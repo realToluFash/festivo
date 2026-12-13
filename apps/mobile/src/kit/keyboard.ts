@@ -23,6 +23,11 @@ export function stepAvoidsKeys(os: string, phone: boolean): boolean {
   return phone && os === 'ios';
 }
 
+/** How far under the status bar UIKit pins an iPad's sheet too tall to clear the keys: 14pt on iPadOS 26, taken a little lower so the foot never runs under; 44pt on iPadOS 27, as qa8 measured it (sc-155979). */
+export function sheetPinnedBelowTop(os: string, osVersion: string | number): number {
+  return os === 'ios' && Number.parseInt(String(osVersion), 10) >= 27 ? 44 : 16;
+}
+
 /** Where the scroll view's visible area ends: at the keys, or above them where a bar docked on the keys ends it. */
 export function shownEnd(keyboardTop: number, scrollView: Rect): number {
   return Math.min(keyboardTop, scrollView.y + scrollView.height);

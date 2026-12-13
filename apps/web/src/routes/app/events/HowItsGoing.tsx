@@ -20,6 +20,7 @@ import { FlagLine } from './FlagLine.tsx';
 import { servingTableName } from './servingTableName.ts';
 import { alertWords, givenLine, itemName, useHowItsGoing } from './howItsGoingRead.ts';
 import { type RunOutTarget, runOutOpener } from './runOutChoice.ts';
+import { AskCountLine } from './RunOutPanel.tsx';
 import './going.css';
 
 /** The section Queue shows (sc-36033): with service.manage, each section row with a queue picks it, and the queue sits beside the card. */
@@ -28,6 +29,12 @@ export interface GoingQueue {
   sections: readonly string[];
   onSelect: (section: string) => void;
   panel: ReactNode;
+}
+
+/** An offline refusal leaves once the strip reads Connected again; a 409's line stays. */
+interface Refused {
+  line: string;
+  offline: boolean;
 }
 
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
@@ -52,6 +59,7 @@ export function HowItsGoing({
   queue,
   onChoose,
   changed = 0,
+  onUnanswered,
 }: {
   eventId: string;
   online: boolean;
@@ -66,6 +74,8 @@ export function HowItsGoing({
   onChoose: (target: RunOutTarget, opener: string) => void;
   /** Counts the writes made on the choice panel, each one read again here. */
   changed?: number;
+  /** A pause or give that went unanswered asks the floor to read again, so its strip turns. */
+  onUnanswered?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, readAgain } = useHowItsGoing(eventId);
@@ -73,15 +83,16 @@ export function HowItsGoing({
   useEffect(() => {
     if (changed > 0) void readAgain();
   }, [changed, readAgain]);
-  const [refused, setRefused] = useState('');
+  const [refused, setRefused] = useState<Refused | null>(null);
   const [say, setSay] = useState('');
   const [give, setGive] = useState<Extract<RoomAlertRead, { kind: 'paused' }> | null>(null);
   const focusTo = useRef('');
   const [givingFirst, setGivingFirst] = useState(giveFirst);
   if (givingFirst !== giveFirst) {
     setGivingFirst(giveFirst);
-    if (giveFirst != null) setRefused('');
+    if (giveFirst != null) setRefused(null);
   }
+  if (online && refused?.offline === true) setRefused(null);
 
   useEffect(() => {
     if (focusTo.current === '') return;
@@ -118,7 +129,7 @@ export function HowItsGoing({
 
   function refuseOffline(): boolean {
     if (online) return false;
-    setRefused(t('service.going.offline'));
+    setRefused({ line: t('service.going.offline'), offline: true });
     setSay(t('service.going.offline'));
 
     return true;
@@ -126,30 +137,42 @@ export function HowItsGoing({
 
   function refuseRunOut(): boolean {
     if (online) return false;
-    setRefused(t('service.needsConnection.replace'));
+    setRefused({ line: t('service.needsConnection.replace'), offline: true });
     setSay(t('service.needsConnection.replace'));
 
     return true;
   }
 
+  function refuse(error: unknown): void {
+    const line = givenLine(t, error);
+    setRefused({ line: line ?? t('service.going.failed'), offline: false });
+    if (line == null) onUnanswered?.();
+  }
+
   async function pause(waiter: GoingWaiter, tray: GoingTray): Promise<void> {
     if (refuseOffline()) return;
-    setRefused('');
+    setRefused(null);
     try {
-      await api.leadPauseTray(eventId, tray.id, { plates: tray.expected }, crypto.randomUUID());
+      await api.leadPauseTray(
+        eventId,
+        tray.id,
+        tray.waiter.id,
+        { plates: tray.expected },
+        crypto.randomUUID(),
+      );
       setSay(t('service.going.saidPaused', { name: waiter.name, table: nameOf(tray.table) }));
     } catch (error) {
-      setRefused(givenLine(t, error) ?? t('service.going.failed'));
+      refuse(error);
     }
     await readAgain();
   }
 
   return (
     <>
-      {refused !== '' && (
+      {refused != null && (
         <div className="hg-refused" role="status">
           <Glyph name={online ? 'info' : 'wifiOff'} size={18} />
-          <span>{refused}</span>
+          <span>{refused.line}</span>
         </div>
       )}
       <div
@@ -204,7 +227,7 @@ export function HowItsGoing({
                   nameOf={nameOf}
                   onGive={(paused) => {
                     if (refuseOffline()) return;
-                    setRefused('');
+                    setRefused(null);
                     setGive(paused);
                   }}
                   onGo={onGoToTable}
@@ -245,12 +268,22 @@ export function HowItsGoing({
           paused={giving}
           nameOf={nameOf}
           online={online}
-          refused={refused}
-          onRefused={setRefused}
+          refused={refused?.line ?? ''}
+          onOffline={() => void refuseOffline()}
+          onSending={() => setRefused(null)}
+          onFailed={refuse}
           onClose={() => {
             closeGive();
             focusTo.current = `[data-give="${giving.id}"]`;
           }}
+          onTeam={
+            onTeam == null
+              ? undefined
+              : (section) => {
+                  closeGive();
+                  onTeam(section);
+                }
+          }
           onGiven={(said) => {
             closeGive();
             setSay(said);
@@ -350,7 +383,7 @@ function SectionRow({
   return (
     <li className="hg-section" data-selected={selected === true || undefined}>
       <span className="hg-tile" data-nobody={nobody || undefined} aria-hidden="true">
-        {nobody ? <Glyph name="userX" size={18} /> : section.name.slice(-1)}
+        {section.name.slice(-1)}
       </span>
       <div className="hg-section-body">
         <div className="hg-section-head">
@@ -373,6 +406,12 @@ function SectionRow({
                 <span className="hg-chip hg-selected">
                   <Glyph name="tick" size={12} />
                   {t('service.queue.selected')}
+                </span>
+              )}
+              {nobody && (
+                <span className="hg-chip">
+                  <Glyph name="userX" size={12} />
+                  {t('service.going.nobodyOnIt')}
                 </span>
               )}
               {section.behind && (
@@ -622,6 +661,7 @@ function AlertRow({
       <div className="hg-alert-words">
         <strong>{words.title}</strong>
         <span className="hg-meta">{words.line}</span>
+        {alert.kind === 'runOut' && <AskCountLine asking={alert.asking} />}
         {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
       </div>
       {alert.kind === 'runOut' ? (
@@ -683,8 +723,11 @@ function GiveDialog({
   nameOf,
   online,
   refused,
-  onRefused,
+  onOffline,
+  onSending,
+  onFailed,
   onClose,
+  onTeam,
   onGiven,
 }: {
   eventId: string;
@@ -694,8 +737,11 @@ function GiveDialog({
   online: boolean;
   /** Shown in the dialog and under the page's header alike, as the demo has it. */
   refused: string;
-  onRefused: (line: string) => void;
+  onOffline: () => void;
+  onSending: () => void;
+  onFailed: (error: unknown) => void;
   onClose: () => void;
+  onTeam?: ((section: string) => void) | undefined;
   onGiven: (said: string) => void;
 }) {
   const { t } = useTranslation();
@@ -710,16 +756,16 @@ function GiveDialog({
 
   async function giveTo(user: string, name: string): Promise<void> {
     if (!online) {
-      onRefused(t('service.going.offline'));
+      onOffline();
       return;
     }
-    onRefused('');
+    onSending();
     setBusy(true);
     try {
       await api.giveServiceTray(eventId, paused.tray, user, paused.waiter.id);
       onGiven(t('service.going.saidGiven', { table, name }));
     } catch (error) {
-      onRefused(givenLine(t, error) ?? t('service.going.failed'));
+      onFailed(error);
     } finally {
       setBusy(false);
     }
@@ -759,6 +805,15 @@ function GiveDialog({
                 section: section?.name ?? t('service.room.noSection'),
               })}
             </p>
+            {section != null && onTeam != null && (
+              <button
+                className="button hg-alert-button"
+                type="button"
+                onClick={() => onTeam(section.id)}
+              >
+                {t('service.team.title')}
+              </button>
+            )}
           </div>
         ) : (
           <ul className="hg-rows hg-candidates">

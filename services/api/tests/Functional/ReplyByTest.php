@@ -160,6 +160,27 @@ final class ReplyByTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMessageToAGuestWhoNeverRepliedLeavesTheirReplyClosed(): void
+    {
+        $added = $this->as($this->owner, 'POST', $this->guests(), ['fullName' => self::ADAEZE, 'email' => 'adaeze@example.test']);
+        $adaeze = Type\shape(['id' => Type\string()], true)->coerce($added['guest'] ?? null)['id'];
+        $token = $this->token($adaeze);
+        $this->patch(['replyBy' => '2030-10-19']);
+        self::mockTime(new DateTimeImmutable(self::NOW));
+
+        $sent = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'chosen', 'guestIds' => [$adaeze], 'message' => 'Hoping to see you']);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $this->reply($token, 'coming');
+        self::assertSame([409, ErrorCode::RepliesClosed->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+        self::assertSame(['noReply', null], [$this->row($adaeze)['reply'] ?? null, $this->row($adaeze)['repliesReopened'] ?? null]);
+
+        $this->as($this->owner, 'POST', $this->guests() . '/' . $adaeze . '/reopen-replies');
+        $this->reply($token, 'coming');
+        self::assertSame(200, $this->statusCode());
+    }
+
+    #[Test]
     public function reopeningAGuestWhileRepliesAreOpenIsRefusedAndMarksNothing(): void
     {
         $adaeze = $this->add(self::ADAEZE);

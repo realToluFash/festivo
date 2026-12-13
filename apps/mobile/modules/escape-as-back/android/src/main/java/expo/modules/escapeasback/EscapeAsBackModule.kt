@@ -71,15 +71,20 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun passBack() {
-    (appContext.currentActivity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
+    // Not the activity's dispatcher: React Native adds its callback there only on Android 16, so on
+    // Android 15 and below the dispatcher's fallback sent the app to the background (sc-104924).
+    @Suppress("DEPRECATION") (appContext.currentActivity as? ComponentActivity)?.onBackPressed()
   }
 
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-      if (!passes() || event.keyCode != KeyEvent.KEYCODE_BACK) {
-        return inner.dispatchKeyEvent(event)
-      }
-      if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) passBack()
+      val back = event.keyCode == KeyEvent.KEYCODE_BACK
+      // A window that loses focus while Back is down is sent the key's release as cancelled, and the
+      // window that took focus is sent the release itself. React Native's Modal closes at either, so
+      // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).
+      if (event.isCanceled && (back || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) return true
+      if (!passes() || !back) return inner.dispatchKeyEvent(event)
+      if (event.action == KeyEvent.ACTION_UP) passBack()
       return true
     }
   }

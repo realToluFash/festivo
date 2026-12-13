@@ -143,3 +143,8 @@ export function howToReadOutOnFrame(
     ? { shown: before, handOver: null, takeBack: false }
     : { shown: waiting.before, handOver: null, takeBack: true };
 }
+
+/** The name a button sending its words is read by: TalkBack says a focused button's new name only now and then, so on Android the button keeps the name it had, and the words are read out on both platforms whichever way the send came (sc-162335). */
+export function sendingName(os: string, name: string, sending: string | undefined): string {
+  return sending == null || os === 'android' ? name : sending;
+}

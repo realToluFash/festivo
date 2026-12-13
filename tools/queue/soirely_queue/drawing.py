@@ -7,6 +7,7 @@ import subprocess
 import time
 
 from . import background, machine, permissions, runlog, store
+from . import sessions as worker_sessions
 
 WORKER = "ux-draw"
 MAX_TRIES = 2
@@ -26,9 +27,22 @@ def environment(config, values):
     return folder, env
 
 
-def sessions(env, run=subprocess.run):
-    return {short: s.get("state") or s.get("status")
-            for short, s in (background.listed(env, run) or {}).items()}
+def known(db, config, values, current, seen, folder):
+    """The drawing with what the daemon now says of its session: its state, and once, its
+    full id, under which `sq web` shows it as it shows a worker's."""
+    state = seen.get("state") or seen.get("status")
+    found = dict(current, state=state)
+    if seen.get("sessionId") and not current.get("session_id"):
+        found["session_id"] = seen["sessionId"]
+        worker_sessions.begin(db, WORKER, {
+            "at": current["at"], "role": "ux", "worker": WORKER, "item": None,
+            "story": current["story_id"], "session": seen["sessionId"],
+            "bg": current["session"], "model": values["model"], "effort": values["effort"],
+            "folder": str(folder), "cwd": str(machine.checkout(config, "ux")),
+            "account": machine.account(folder)})
+    if found != current:
+        store.set_meta(db, "drawing", found)
+    return found, state
 
 
 def start(drawing, values, home, config, cwd, run=subprocess.run, daemon=None):
@@ -61,12 +75,10 @@ def tick(db, home, config, values, platform, now=None, say=print, run=subprocess
     listed = store.drawings(db)
     if current:
         story = current["story_id"]
-        _, env = environment(config, values)
-        state = sessions(env, run).get(current["session"])
+        folder, env = environment(config, values)
+        seen = (background.listed(env, run) or {}).get(current["session"]) or {}
+        current, state = known(db, config, values, current, seen, folder)
         limit = machine.minutes(values["maxRuntime"]) * 60
-        if state != current.get("state"):
-            current = dict(current, state=state)
-            store.set_meta(db, "drawing", current)
         if story not in {d["story_id"] for d in listed}:
             outcome, failed = f"drew sc-{story}", False
         elif state is None or state in background.ENDED:
@@ -83,8 +95,11 @@ def tick(db, home, config, values, platform, now=None, say=print, run=subprocess
             return say(f"{WORKER}: drawing sc-{story}")
         # A failed session is kept, so its conversation can be read with `claude attach`.
         finish(current["session"], env, keep=failed, run=run)
-        entry = {"at": now, "role": "ux", "worker": WORKER, "item": None, "story": story,
-                 "session": current["session"], "exit": 1 if failed else 0,
+        begun = worker_sessions.current(db, WORKER) or {}
+        begun = begun if begun.get("session") == current.get("session_id") else {}
+        entry = {**begun, "at": current["at"], "role": "ux", "worker": WORKER, "item": None,
+                 "story": story, "session": current.get("session_id") or current["session"],
+                 "bg": current["session"], "exit": 1 if failed else 0,
                  "duration_ms": int((now - current["at"]) * 1000), "report": outcome}
         runlog.append(home, "ux", entry)
         if failed:

@@ -9,11 +9,12 @@ import { api } from '../src/api.ts';
 import { FOCUS_WAITS, onArrival, useFocusOnArrival } from '../src/components/arrivalFocus.ts';
 import { PrimaryButton } from '../src/components/Buttons.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
+import { LegalLinks } from '../src/components/LegalLinks.tsx';
 import { AboveKeyboardView } from '../src/components/Screen.tsx';
 import { Notice } from '../src/components/Notice.tsx';
 import { dateLocale } from '../src/i18n/index.ts';
 import { emailMessage } from '../src/kit/formChecks.ts';
-import { useReadOut } from '../src/components/ReadOut.tsx';
+import { useReadOut, useSendingWords } from '../src/components/ReadOut.tsx';
 import { holdRegistration } from '../src/pendingRegistration.ts';
 import {
   type RegistrationFieldError,
@@ -48,6 +49,7 @@ export default function Register() {
   const opensOnEmail = params.email != null && params.timedOut == null;
   const long = meetsPasswordLength(password);
   const busy = status.kind === 'submitting';
+  useSendingWords(busy ? t('register.submitting') : undefined);
   const locked = status.kind === 'rateLimited';
   const liftsAt = locked ? status.liftsAt : null;
   const refused = status.kind === 'refused' ? status.fields : {};
@@ -148,13 +150,17 @@ export default function Register() {
         />
       }
       foot={
-        <PrimaryButton
-          label={busy ? t('register.submitting') : t('register.submit')}
-          onPress={() => void submit()}
-          busy={busy}
-          off={locked}
-          testID="register.submit"
-        />
+        <View>
+          <PrimaryButton
+            label={t('register.submit')}
+            busyLabel={t('register.submitting')}
+            onPress={() => void submit()}
+            busy={busy}
+            off={locked}
+            testID="register.submit"
+          />
+          <LegalLinks style={styles.legal} />
+        </View>
       }
     >
       <Heading title={t('register.title')} {...(line != null && { intro: line })} />
@@ -267,6 +273,7 @@ function refusalWords(
 }
 
 const styles = StyleSheet.create({
+  legal: { marginTop: tokens.spaceXxs },
   notice: { marginTop: tokens.spaceXl },
   first: { marginTop: tokens.spaceXl },
   next: { marginTop: tokens.spaceXl },

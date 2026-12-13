@@ -70,6 +70,7 @@ import {
   readerZoneOf,
   GREET_AS_MAXIMUM,
   GROUPS,
+  closedOf,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -113,7 +114,12 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { useMakeLive } from './MakeLive.tsx';
 import { inPlace } from './openInPlace.ts';
-import { sendingInvitations, writingToNotReplied } from './messagesArea.ts';
+import {
+  type LeftOut,
+  remindingGuests,
+  sendingInvitations,
+  writingToNotReplied,
+} from './messagesArea.ts';
 import { ExportDialog } from './GuestExport.tsx';
 import { GroupChips, GroupField, GroupTag, GroupsColumn } from './GuestGroups.tsx';
 import {
@@ -145,6 +151,7 @@ import {
   markQuestion,
   onlyCompanions,
   nothingRemoved,
+  reminderOf,
   removeQuestion,
   shownGuests,
 } from './guestSelect.ts';
@@ -153,6 +160,7 @@ import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
 import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
   CompanionField,
+  HouseholdSwitch,
   GreetAsField,
   GuestField,
   LanguageField,
@@ -1179,6 +1187,25 @@ export function GuestsArea({
   const sendsInvitations =
     sendsMessages && invites && guests.some((guest) => shownReply(guest) === 'notYetInvited');
 
+  // sc-3981: a reminder is an ordinary message, offered only while New message can send (sc-3942).
+  const reminds = sendsMessages && closedOf({ ...event, phase }, now) == null;
+
+  function remind(ids: readonly string[], left: LeftOut = { replied: 0, notInvited: 0 }): void {
+    const write = remindingGuests(event.id, ids, left);
+    void navigate(write.to, { state: write.state });
+  }
+
+  function pressRemind(): void {
+    if (picked.size > GUESTS_TOGETHER_MOST) return;
+    const reminder = reminderOf(guests, picked);
+
+    if (reminder.chosen.length === 0) {
+      ended({ kind: 'nobody', replied: reminder.replied, notInvited: reminder.notInvited });
+      return;
+    }
+    remind(reminder.chosen, reminder);
+  }
+
   function sendInvitations(guestId: string | null): void {
     const send = sendingInvitations(event.id, guestId);
     void navigate(send.to, { state: send.state });
@@ -1440,6 +1467,7 @@ export function GuestsArea({
                                 count={picked.size}
                                 companions={companionsPicked}
                                 onMark={invites && notLiveAt !== tag ? pressMark : null}
+                                onRemind={reminds ? pressRemind : null}
                                 onAdd={pressAdd}
                                 onAssign={seats && seatPlan != null ? pressAssign : null}
                                 onRemove={pressRemove}
@@ -1589,6 +1617,7 @@ export function GuestsArea({
                                 }
                           }
                           onSendInvitation={sendsMessages ? () => sendInvitations(open) : null}
+                          onSendReminder={reminds ? () => remind([open]) : null}
                           onCopy={() => api.guestLink(event.id, open).catch(phaseRefused)}
                           onLink={() => api.guestLink(event.id, open)}
                           onMark={(how) => api.markInvited(event.id, open, how).catch(phaseRefused)}
@@ -2231,6 +2260,7 @@ function fieldOf(key: string, problems: Problems): string {
 interface AddTyped extends Omit<Typed, 'country' | 'companions'> {
   companions: readonly { name: string; needs: NeedsTyped }[];
   needs: NeedsTyped;
+  household: boolean;
 }
 
 const EMPTY: AddTyped = {
@@ -2241,6 +2271,7 @@ const EMPTY: AddTyped = {
   language: null,
   greetAs: '',
   needs: NO_NEEDS,
+  household: false,
 };
 
 function needsByWho(typed: AddTyped): Record<string, NeedsProblems> {
@@ -2298,7 +2329,11 @@ function AddForm({
   };
 
   function change(next: Partial<AddTyped>): void {
-    setTyped((was) => ({ ...was, ...next }));
+    setTyped((was) => {
+      const now = { ...was, ...next };
+
+      return now.companions.length === 0 ? { ...now, household: false } : now;
+    });
     setRefused({});
     setNeedsRefused({});
     if (next.fullName != null) setDuplicate(false);
@@ -2364,6 +2399,7 @@ function AddForm({
           ...one,
           needs: needsInputOf(typed.companions[at]?.needs ?? NO_NEEDS),
         })),
+        ...(typed.household && typed.companions.length > 0 ? { invitedAsHousehold: true } : {}),
       });
 
       onAdded(guest);
@@ -2540,9 +2576,11 @@ function AddForm({
         <CompanionFields
           host={values.fullName.trim()}
           companions={typed.companions}
+          household={typed.household}
           words={words}
           needs={{ problems: needsProblems, open: opened.open, toggle: opened.toggle }}
           focus={focus}
+          onHousehold={(household) => change({ household })}
           onChange={(companions) => change({ companions })}
         />
       </div>
@@ -2574,16 +2612,20 @@ function AddForm({
 function CompanionFields({
   host,
   companions,
+  household,
   words,
   needs,
   focus,
+  onHousehold,
   onChange,
 }: {
   host: string;
   companions: AddTyped['companions'];
+  household: boolean;
   words: (key: string) => string | undefined;
   needs: CompanionNeeds;
   focus: (...keys: string[]) => void;
+  onHousehold: (household: boolean) => void;
   onChange: (companions: AddTyped['companions']) => void;
 }) {
   const { t } = useTranslation();
@@ -2602,6 +2644,7 @@ function CompanionFields({
           ])
         }
       />
+      {count > 0 && <HouseholdSwitch on={household} onPress={() => onHousehold(!household)} />}
       {companions.map(({ name, needs: theirs }, at) => {
         const placeholder =
           host === ''

@@ -3,6 +3,7 @@ import { codeWording } from '@soirely/domain';
 import { useCallback, useEffect, useState } from 'react';
 
 import { api } from '../api.ts';
+import { keysStayDown } from '../components/Field.tsx';
 import { type CodeStatus, codeRefusal, openingStatus, retryAfter } from '../kit/code.ts';
 import { useCountdown } from './useCountdown.ts';
 
@@ -77,6 +78,9 @@ export function useCodeCheck(kind: 'email' | 'phone', id: string | undefined) {
   );
 
   const resend = useCallback(async (): Promise<Resent> => {
+    keysStayDown();
+    setTextingFailed(null);
+
     try {
       restart(await (email ? api.resendVerification(id) : api.resendPhoneCode(id)));
       setStatus({ kind: 'entering' });
@@ -100,6 +104,7 @@ export function useCodeCheck(kind: 'email' | 'phone', id: string | undefined) {
   }, [email, id, restart]);
 
   const textInstead = useCallback(async (): Promise<void> => {
+    keysStayDown();
     setTextingFailed(null);
     setTextedByTap({});
 

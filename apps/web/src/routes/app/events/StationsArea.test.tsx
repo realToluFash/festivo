@@ -113,6 +113,7 @@ function person(id: string, fullName: string, at: Ref | null, more: Record<strin
     linkText: null,
     linkVia: null,
     linkTextNotDeliveredAt: null,
+    linkTextNotDeliveredReason: null,
     textsStopped: false,
     briefing: 'none',
     briefingCopy: null,

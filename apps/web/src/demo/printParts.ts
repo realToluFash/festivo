@@ -8,11 +8,13 @@ import {
   TOP,
   chipBox,
   crosses,
+  cuts,
   furnitureOf,
   grown,
   hits,
   printLayout,
   scaleBar,
+  segmentsOf,
   textWidth,
 } from './printFeatures.ts';
 import {
@@ -45,6 +47,8 @@ const KEY_PLAN_GAP = 10;
 /** The strip of a neighbouring part a page shows past each match line, which holds the line's name. */
 export const BLEED = 16;
 export const MATCH_PT = 8;
+/** sc-155551: a reference ends this far inside its part on a match-line edge, the gap it keeps from another reference. */
+const MATCH_CLEAR = 1;
 export const PART_NAME_PT = 12;
 export const PART_NAME_PAD = 5;
 
@@ -72,6 +76,8 @@ export interface PartPage {
   fit: Fit;
   part: Box;
   frame: Box;
+  /** sc-149337: where the part's own items are cut off: the strip's outer edge past a match line, the page at an outer wall. */
+  reach: Box;
   own: Item[];
   grey: Item[];
   refs: Ref[];
@@ -199,15 +205,18 @@ export function matchBox({ letter, label }: Match): Box {
       };
 }
 
-const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9] as const;
+export const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9] as const;
 
-function matchesOf(
+/** sc-149337: a match line's name never covers a reference or a reference's line, and takes the first such spot along its edge clear of the part's own seats too; null when an edge has no spot clear of the references. */
+export function matchesOf(
   cell: Cell,
   cols: number,
   rows: number,
   part: Box,
   solids: readonly Solid[],
-): Match[] {
+  refs: readonly Ref[],
+  named: (letter: string) => string = partName,
+): Match[] | null {
   const letter = (col: number, row: number) => String.fromCharCode(65 + row * cols + col);
   const off = BLEED / 2;
   const sides: { side: Side; col: number; row: number; from: Point; to: Point; turn: number }[] = [
@@ -245,11 +254,12 @@ function matchesOf(
     },
   ];
 
-  return sides
+  const lines = refs.flatMap((ref) => segmentsOf(ref.leader));
+  const matches = sides
     .filter((one) => one.col >= 0 && one.col < cols && one.row >= 0 && one.row < rows)
-    .map(({ side, col, row, from, to, turn }) => {
+    .map(({ side, col, row, from, to, turn }): Match | null => {
       const name = letter(col, row);
-      const half = (textWidth(partName(name), MATCH_PT) * 1.04) / 2 + 2;
+      const half = (textWidth(named(name), MATCH_PT) * 1.04) / 2 + 2;
       const level = side === 'top' ? -off : side === 'bottom' ? off : 0;
       const across = side === 'left' ? -off : side === 'right' ? off : 0;
       const spots = ALONG.map((t): Point => [
@@ -260,11 +270,24 @@ function matchesOf(
         turn === 0
           ? { x0: x - half, y0: y - MATCH_PT / 2, x1: x + half, y1: y + MATCH_PT / 2 }
           : { x0: x - MATCH_PT / 2, y0: y - half, x1: x + MATCH_PT / 2, y1: y + half };
-      const [x, y] =
-        spots.find((spot) => solids.every((solid) => !hits(boxOf(spot), solid))) ?? spots[0]!;
+      const unlabelled = spots.filter((one) => {
+        const wide = grown(boxOf(one), 1);
 
-      return { side, letter: name, from, to, label: { x, y, turn } };
+        return (
+          refs.every((ref) => !crosses(wide, ref.box)) &&
+          lines.every((segment) => !cuts(segment, wide))
+        );
+      });
+      const spot =
+        unlabelled.find((one) => solids.every((solid) => !hits(boxOf(one), solid))) ??
+        unlabelled[0];
+
+      return spot == null
+        ? null
+        : { side, letter: name, from, to, label: { x: spot[0], y: spot[1], turn } };
     });
+
+  return matches.every((one) => one != null) ? matches : null;
 }
 
 interface Draft {
@@ -337,15 +360,22 @@ function tryGrid(
       x1: part.x1 + bleed.right,
       y1: part.y1 + bleed.bottom,
     };
+    const edge = grown(frame, 2);
+    const reach = {
+      x0: bleed.left > 0 ? edge.x0 : 0,
+      y0: bleed.top > 0 ? edge.y0 : 0,
+      x1: bleed.right > 0 ? edge.x1 : size[0],
+      y1: bleed.bottom > 0 ? edge.y1 : size[1],
+    };
     const mine = new Set(own.map((item) => item.id));
     const grey = plan.items.filter(
       (item) => !mine.has(item.id) && crosses(scaledBox(bounds(item), fit), frame),
     );
     const within = {
-      x0: bleed.left > 0 ? part.x0 : PRINTABLE,
-      y0: bleed.top > 0 ? part.y0 : top,
-      x1: bleed.right > 0 ? part.x1 : (fit.right ?? size[0]),
-      y1: bleed.bottom > 0 ? part.y1 : part.y1 + 12,
+      x0: bleed.left > 0 ? part.x0 + MATCH_CLEAR : PRINTABLE,
+      y0: bleed.top > 0 ? part.y0 + MATCH_CLEAR : top,
+      x1: bleed.right > 0 ? part.x1 - MATCH_CLEAR : (fit.right ?? size[0]),
+      y1: bleed.bottom > 0 ? part.y1 - MATCH_CLEAR : part.y1 + 12,
     };
     const refs = placeRefs({ ...plan, items: [...own, ...grey] }, fit, marks, [], true, {
       own: mine,
@@ -360,7 +390,16 @@ function tryGrid(
       x1: key.x0 + Math.min(key.w, KEY_PLAN * ratio),
       y1: top + Math.min(KEY_PLAN, key.w / ratio),
     };
-    const matches = matchesOf(cell, cols, rows, part, furnitureOf({ ...plan, items: own }, fit));
+    const matches = matchesOf(
+      cell,
+      cols,
+      rows,
+      part,
+      furnitureOf({ ...plan, items: own }, fit),
+      refs,
+    );
+
+    if (matches == null) return null;
     const chips = partChips({
       plan,
       fit,
@@ -385,6 +424,7 @@ function tryGrid(
       fit,
       part,
       frame,
+      reach,
       own,
       grey,
       refs,

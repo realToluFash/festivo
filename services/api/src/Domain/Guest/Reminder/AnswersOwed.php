@@ -20,6 +20,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Type;
 use Psl\Vec;
 
 /** What each guest on the list still owes as things stand (sc-3974): the reply, while they have none; the ask, while they are Not sure yet and chose no day of their own or one that went to them on no channel, and on the day they chose until it has gone on every channel it waits for (sc-1363); names, while a place coming with them has none; meals, while a course still open is unanswered for someone in their party. Replies closed early owe nothing for them, and nor does a course whose picks have closed. */
@@ -118,5 +119,34 @@ final readonly class AnswersOwed implements AnswersOwedInterface
         }
 
         return Vec\sort(Vec\unique($days));
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<AnswerDue> what the day asks for as things stand: with the switch off, only the guests' own days (sc-1363)
+     */
+    public static function asked(Event $event, array $payload): array
+    {
+        $dues = Vec\map(Type\vec(Type\string())->coerce($payload['dues'] ?? []), AnswerDue::from(...));
+
+        return $event->remindsGuestsToAnswer() ? $dues : Vec\filter($dues, static fn (AnswerDue $due): bool => AnswerDue::AskAgain === $due);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<AnswerDue> what the guest owes now of what the day asks for, a day they chose worded as any Not sure yet ask and only on its own day's send
+     */
+    public function onDay(Event $event, Guest $guest, array $payload, DateTimeImmutable $now): array
+    {
+        $asked = self::asked($event, $payload);
+        $owed = $this->owed($event, $now)[$guest->getId()->toRfc4122()] ?? [];
+        $theirDay = $guest->getAskAgainOn()?->format('Y-m-d') === ($payload['day'] ?? null);
+
+        return AnswerDue::ordered(Vec\map(
+            Vec\filter($owed, static fn (AnswerDue $due): bool => Iter\contains($asked, $due) && (AnswerDue::AskAgain !== $due || $theirDay)),
+            static fn (AnswerDue $due): AnswerDue => AnswerDue::AskAgain === $due ? AnswerDue::NotSure : $due,
+        ));
     }
 }

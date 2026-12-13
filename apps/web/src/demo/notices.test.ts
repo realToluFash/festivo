@@ -7,7 +7,9 @@ import {
   type Reachable,
   type Reminder,
   cardOf,
+  ceilingOf,
   costLine,
+  endReminderAt,
   previewOf,
   reachTally,
   removalLine,
@@ -28,7 +30,7 @@ const reminder = (o: Partial<Reminder> = {}): Reminder => ({
 const one = (o: Partial<Reachable> = {}): Reachable => ({
   brief: 'sent',
   shift: '17:00 to 23:00',
-  mobile: '+447946000001',
+  mobile: '+447700900801',
   ...o,
 });
 const card = (o: Partial<Reminder> = {}) => cardOf(noticePeople(), reminder(o), cost);
@@ -38,8 +40,10 @@ describe('the reminder card', () => {
     expect(card()).toEqual({
       kind: 'open',
       top: 'Next on Friday, Oct 16, to 5 people as things stand.',
-      cost: '2 by text or WhatsApp, using 93 of your credits.',
+      cost: '2 by text or WhatsApp, using 40 of your credits.',
       short: 0,
+      ceiling:
+        'Up to 3 reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
       left: [
         '1 person has not had their briefing, so will not be reminded.',
         "1 person can't be reached.",
@@ -69,6 +73,7 @@ describe('the reminder card', () => {
       top: NW.nobody,
       cost: null,
       short: 0,
+      ceiling: null,
       left: [],
     });
   });
@@ -79,6 +84,7 @@ describe('the reminder card', () => {
       top: null,
       cost: null,
       short: 0,
+      ceiling: null,
       left: [],
     });
   });
@@ -90,8 +96,97 @@ describe('the reminder card', () => {
       top: 'Sent on Friday, Oct 16, to 5 people.',
       cost: null,
       short: 0,
+      ceiling: NW.ceiling(3),
       left: [],
     });
+  });
+});
+
+describe('the end-of-shift reminder on the card (sc-12923)', () => {
+  const bySms = (shift: string, o: Partial<Reachable> = {}) => one({ shift, ...o });
+
+  it('names both reminders in the switch, and says the second in its own sentence', () => {
+    expect(NW.switchLabel).toBe(
+      'Remind each person the day before their shift, and at the end of it if they are still clocked in',
+    );
+    expect(NW.doesAtEnd).toBe(
+      'Anyone still clocked in 15 minutes after their shift ends is also reminded once to clock out, by push or otherwise by text or WhatsApp.',
+    );
+  });
+
+  it('says one reminder and many in their own words', () => {
+    expect(NW.ceiling(1)).toBe(
+      'Up to 1 reminder by text or WhatsApp at the end of a shift, only if the person is still clocked in.',
+    );
+    expect(NW.ceiling(2)).toBe(
+      'Up to 2 reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
+    );
+  });
+
+  it('counts each shift: two shifts by SMS are two, and two people on one shift are two', () => {
+    expect(ceilingOf([bySms('Saturday 15:00 to 23:00', { more: ['Sunday 12:00 to 18:00'] })])).toBe(
+      2,
+    );
+    expect(ceilingOf([bySms('17:00 to 23:00'), bySms('17:00 to 23:00')])).toBe(2);
+  });
+
+  it('counts people whether briefed or not, and leaves out push, stopped numbers and nobody to reach', () => {
+    expect(ceilingOf([bySms('17:00 to 23:00', { brief: 'none' })])).toBe(1);
+    expect(ceilingOf([bySms('17:00 to 23:00', { app: true })])).toBe(0);
+    expect(ceilingOf([bySms('17:00 to 23:00', { stopped: true })])).toBe(0);
+    expect(ceilingOf([bySms('17:00 to 23:00', { mobile: null })])).toBe(0);
+    expect(ceilingOf([one({ shift: null })])).toBe(0);
+  });
+
+  it('drops a shift once its reminder time, 15 minutes after its end, has passed', () => {
+    expect(endReminderAt('17:00 to 23:00')).toBe(23 * 60 + 15);
+    expect(endReminderAt('18:00 to 00:00')).toBe(24 * 60 + 15);
+    expect(endReminderAt('Sunday 12:00 to 18:00')).toBe(24 * 60 + 18 * 60 + 15);
+    const late = [bySms('17:00 to 23:00'), bySms('18:00 to 00:00')];
+    expect(ceilingOf(late, 23 * 60 + 14)).toBe(2);
+    expect(ceilingOf(late, 23 * 60 + 15)).toBe(1);
+    expect(ceilingOf(late, 24 * 60 + 20)).toBe(0);
+  });
+
+  it('shows the line with the cost line, the shortfall, the Sent line and Nobody to remind yet', () => {
+    expect(card()).toMatchObject({ ceiling: NW.ceiling(3) });
+    expect(card({ balance: 5 })).toMatchObject({ short: 2, ceiling: NW.ceiling(3) });
+    expect(card({ sent: { date: FRI, count: 5 } })).toMatchObject({ ceiling: NW.ceiling(3) });
+    const none = noticePeople().map((p) => ({ ...p, brief: 'none' as const }));
+    expect(cardOf(none, reminder(), cost)).toMatchObject({
+      top: NW.nobody,
+      ceiling: NW.ceiling(3),
+    });
+  });
+
+  it('leaves the line out with the switch off, with everyone on push, once every time has passed, and once Finished', () => {
+    expect(card({ on: false })).toMatchObject({ ceiling: null });
+    const push = noticePeople().map((p) => ({ ...p, app: true }));
+    expect(cardOf(push, reminder(), cost)).toMatchObject({ cost: null, ceiling: null });
+    expect(card({ sent: { date: FRI, count: 5 }, now: 24 * 60 + 20 })).toMatchObject({
+      ceiling: null,
+    });
+    expect(card({ concluded: 'ended', sent: { date: FRI, count: 5 } })).toEqual({
+      kind: 'finished',
+      line: 'Sent on Friday, Oct 16, to 5 people.',
+    });
+  });
+
+  it('opens each of the AC’s states on the roster', () => {
+    const ids = [
+      'noticesList',
+      'noticesCostCredits',
+      'noticesCostShort',
+      'noticesCostShortReadOnly',
+      'noticesEve',
+      'noticesEvePassed',
+      'noticesNoneBriefed',
+      'noticesAllPush',
+      'noticesReminderOff',
+      'noticesFinishedSent',
+    ] as const;
+    for (const id of ids) expect(briefingStart(id).notices).not.toBeNull();
+    expect(briefingStart('noticesEvePassed').notices?.now).toBe(24 * 60 + 20);
   });
 });
 
@@ -102,7 +197,7 @@ describe('what the next reminder costs', () => {
   });
 
   it('counts credits only, and never names included messages', () => {
-    expect(card()).toMatchObject({ cost: '2 by text or WhatsApp, using 93 of your credits.' });
+    expect(card()).toMatchObject({ cost: '2 by text or WhatsApp, using 40 of your credits.' });
     expect(costLine(previewOf([31], 100))).toBe('1 by text or WhatsApp, using 31 of your credits.');
   });
 
@@ -111,9 +206,9 @@ describe('what the next reminder costs', () => {
   });
 
   it('warns in place of the cost line when the credits fall short, counting only those not covered', () => {
-    expect(card({ balance: 40 })).toMatchObject({ cost: null, short: 1 });
-    expect(card({ balance: 20 })).toMatchObject({ cost: null, short: 2 });
-    expect(card({ balance: 93 })).toMatchObject({ short: 0 });
+    expect(card({ balance: 35 })).toMatchObject({ cost: null, short: 1 });
+    expect(card({ balance: 5 })).toMatchObject({ cost: null, short: 2 });
+    expect(card({ balance: 40 })).toMatchObject({ short: 0 });
   });
 });
 
@@ -178,6 +273,15 @@ describe('the lines under Briefing', () => {
     expect(told('whatsApp')[0]?.words).toBe('Told on Thursday, Oct 15 at 15:42, by WhatsApp.');
     expect(rowLines(one({ notice: { kind: 'failed', reason: NO_CREDITS } }), null)).toEqual([
       { mark: 'failed', words: 'Not delivered: no credits left.' },
+    ]);
+  });
+
+  it('reads Yusuf’s country with no SMS price in its own words, never no reason given', () => {
+    const yusuf = briefingStart('noticesNoCountryPrice').people.find((p) => p.id === 'yusuf');
+    if (yusuf == null) throw new Error('yusuf');
+
+    expect(rowLines(yusuf, null)).toEqual([
+      { mark: 'failed', words: 'Not delivered: texts cannot be sent to this country.' },
     ]);
   });
 

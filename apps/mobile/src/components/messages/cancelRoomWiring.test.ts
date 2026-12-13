@@ -12,9 +12,12 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
   it('lets countdownNow decide when the countdown and its list row read Sending…', () => {
     expect(countdown).toContain('const now = countdownNow(counting.current);');
     expect(countdown).toContain('if (!wentOver.current && now.sending) {');
-    expect(page).toContain(
-      "const counting = row.state === 'countdown' ? countdownNow(row) : null;",
-    );
+    expect(page).toContain('<CountedRow message={row}>');
+    expect(page).toContain('...shownAt(counting),');
+  });
+
+  it('never draws the whole open conversation for a second of the countdown (qa4 #155476)', () => {
+    expect(page).not.toMatch(/useServerNowAt|countdownEdges|countdownNow/);
   });
 
   it('sends every read of Messages through one gate, with its signal, so the countdown’s start and its Cancel find a connection', () => {

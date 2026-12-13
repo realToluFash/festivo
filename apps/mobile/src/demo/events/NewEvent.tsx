@@ -29,7 +29,7 @@ import {
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
-import { type AskProps, FocusedScreen } from '../../components/Summary.tsx';
+import { type AskProps, FocusedBodyScroll, FocusedScreen } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
@@ -405,13 +405,7 @@ export function NewEventScreen({
       fills
       testID="events.new"
     >
-      <ScrollView
-        ref={scrollRef}
-        style={styles.fill}
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
+      <BodyScroll scrollRef={from?.leadInView === true ? scrollRef : null}>
         {enquiry.notice}
         {assistant?.panel}
         <Part head={W.aboutHeading}>
@@ -540,6 +534,7 @@ export function NewEventScreen({
             nameRef={venueNameRef}
             addressRef={addressRef}
             off={busy}
+            listInSight
             testID="events.new.venue"
           />
           {assistant?.strip('venueName')}
@@ -586,7 +581,7 @@ export function NewEventScreen({
           </EventField>
         </Part>
         {assistant?.tail}
-      </ScrollView>
+      </BodyScroll>
       <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
         {status === 'failed' && (
           <EventNotice tone="broken" words={enquiry.notCreated ?? W.notCreated} interrupts />
@@ -619,6 +614,30 @@ function targetOf(typed: NewTyped, server: Refusals): Target | null {
 
 function names(hosts: readonly Host[]): string[] {
   return hosts.map((host) => host.name);
+}
+
+/** The product's scroller, which brings Address's suggestions into view above the keys (sc-123666). FocusedBodyScroll takes no ref, so a form opened on its enquiry lead keeps a plain one to scroll to it. */
+function BodyScroll({
+  scrollRef,
+  children,
+}: {
+  scrollRef: RefObject<ScrollViewInstance | null> | null;
+  children: ReactNode;
+}) {
+  const props = {
+    style: styles.fill,
+    contentContainerStyle: styles.body,
+    keyboardShouldPersistTaps: 'handled',
+    showsVerticalScrollIndicator: false,
+  } as const;
+
+  return scrollRef == null ? (
+    <FocusedBodyScroll {...props}>{children}</FocusedBodyScroll>
+  ) : (
+    <ScrollView ref={scrollRef} {...props}>
+      {children}
+    </ScrollView>
+  );
 }
 
 function Part({ head, children }: { head: string; children: ReactNode }) {

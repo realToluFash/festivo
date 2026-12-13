@@ -340,7 +340,7 @@ describe('read without sending (?state=noManage)', () => {
 });
 
 describe('texts that failed (?state=reachedSmsFailed)', () => {
-  it('lists six more in Reached, email delivered and SMS failed with its reason, the counts unchanged', () => {
+  it('lists seven more in Reached, email delivered and SMS failed with its reason, the counts unchanged', () => {
     const failed = reachViewOf(startOf('reachedSmsFailed', false), 'draft');
     const sent = reachViewOf(startOf('sentReached', false), 'draft');
     const reached = failed.groups.find((group) => group.key === 'reached');
@@ -348,7 +348,7 @@ describe('texts that failed (?state=reachedSmsFailed)', () => {
     expect(failed.title).toBe(sent.title);
     expect(failed.parts).toEqual(sent.parts);
     expect(reached?.count).toBe(38);
-    expect(reached?.more).toBe('and 31 more');
+    expect(reached?.more).toBe('and 30 more');
     expect(
       reached?.people
         .slice(1)
@@ -364,6 +364,7 @@ describe('texts that failed (?state=reachedSmsFailed)', () => {
         ['Mateo García', 'Blocked by their network (30007)'],
         ['Léa Martin', 'No reason given (30008)'],
         ['João Santos', 'No reason given'],
+        ['Ngozi Eze', 'Texts cannot be sent to this country'],
       ].map(([name, reason]) => [
         name,
         ['delivered', 'Email · Delivered', '09:41'],

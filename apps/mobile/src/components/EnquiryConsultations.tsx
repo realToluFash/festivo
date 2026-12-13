@@ -40,10 +40,11 @@ import { Field, FieldError, TextField } from './Field.tsx';
 import { SheetBody } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { useBroughtIntoViewOn } from './Screen.tsx';
-import { Card, CardHead } from './SettingsParts.tsx';
 import { Text } from './Text.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 const HOW_GLYPH: Record<ConsultationHow, 'pin' | 'device' | 'phone'> = {
   in_person: 'pin',
@@ -63,6 +64,7 @@ function deviceZone(): string {
 
 /** The part on an enquiry's page, after Assigned to (sc-31228). */
 export function ConsultationsPart({
+  wide,
   enquiry,
   arrived,
   onBook,
@@ -70,6 +72,7 @@ export function ConsultationsPart({
   onCancel,
   onTell,
 }: {
+  wide: boolean;
   enquiry: Enquiry;
   arrived: string | null;
   onBook: () => void;
@@ -81,19 +84,20 @@ export function ConsultationsPart({
   const list = enquiry.consultations;
 
   return (
-    <Card testID="enquiry.consultations">
-      <CardHead
-        title={t('enquiries.consultations.title')}
-        right={
-          list.length > 0 ? (
-            <View style={styles.count}>
-              <Text size={13} weight="semibold" style={styles.secondary}>
-                {String(list.length)}
-              </Text>
-            </View>
-          ) : undefined
-        }
-      />
+    <PagePart
+      wide={wide}
+      title={t('enquiries.consultations.title')}
+      right={
+        list.length > 0 ? (
+          <View style={styles.count}>
+            <Text size={13} weight="semibold" style={styles.secondary}>
+              {String(list.length)}
+            </Text>
+          </View>
+        ) : undefined
+      }
+      testID="enquiry.consultations"
+    >
       {list.length === 0 ? (
         <View style={styles.none}>
           <Text size={16} weight="semibold">
@@ -129,7 +133,7 @@ export function ConsultationsPart({
           />
         </View>
       )}
-    </Card>
+    </PagePart>
   );
 }
 
@@ -354,10 +358,14 @@ export function ConsultationForm({
   const [pressed, setPressed] = useState(false);
   const [refused, setRefused] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
+  const sendingWords =
+    change == null ? t('enquiries.consultations.booking') : t('enquiries.consultations.saving');
+  useSendingWords(saving ? sendingWords : undefined);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
   const [people, setPeople] = useState<EnquiryPerson[]>([]);
+  useSystemBack(zonesOpen, () => setZonesOpen(false));
   const local: Problems = pressed
     ? wordsOf(consultationProblems(draft, touched, now, chooses))
     : {};
@@ -626,16 +634,13 @@ export function ConsultationForm({
         )}
         <PrimaryButton
           label={
-            saving
-              ? change == null
-                ? t('enquiries.consultations.booking')
-                : t('enquiries.consultations.saving')
-              : failed
-                ? t('enquiries.consultations.tryAgain')
-                : change == null
-                  ? t('enquiries.consultations.bookIt')
-                  : t('enquiries.consultations.saveChanges')
+            failed
+              ? t('enquiries.consultations.tryAgain')
+              : change == null
+                ? t('enquiries.consultations.bookIt')
+                : t('enquiries.consultations.saveChanges')
           }
+          busyLabel={sendingWords}
           busy={saving}
           onPress={press}
           testID="consultations.form.go"

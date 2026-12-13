@@ -1,4 +1,9 @@
-import { ApiError, type OrganisationEvent, eventVersion } from '@soirely/api-client';
+import {
+  ApiError,
+  type EventEnquiry,
+  type OrganisationEvent,
+  eventVersion,
+} from '@soirely/api-client';
 import {
   type PlaceholderEventArea,
   eventMovesInto,
@@ -23,6 +28,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { ArrivalNotice } from '../../../components/PageArrival.tsx';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { useDeskTop } from '../../../deskTop.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, outsideOn, switchOrganisation, useSession } from '../../../session.ts';
 import { useFocusOnceShown } from '../../../stepFocus.ts';
@@ -45,7 +51,8 @@ import { JobsShiftsArea } from './JobsShiftsArea.tsx';
 import { RosterArea, StaffRefused } from './RosterArea.tsx';
 import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
-import { PAGE_NEEDS } from './handoff.ts';
+import { PAGE_NEEDS, seesHowServiceWent } from './handoff.ts';
+import { HowServiceWentArea } from './HowServiceWentArea.tsx';
 import { MessagesArea } from './MessagesArea.tsx';
 import { MessagesWaiting } from './MessagesWaiting.tsx';
 import { ServiceArea } from './ServiceArea.tsx';
@@ -55,6 +62,7 @@ import { AllDates, type Beside } from './Timeline.tsx';
 import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
 import { MovedHere, MovedNotice } from './MovedHere.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
+import { ReportsCosts } from './ReportsCosts.tsx';
 import { OutsideGone } from '../OutsideShell.tsx';
 import { useGoneEvent, useShowEvent, useShownEvent } from './EventNav.tsx';
 import { Arrived, Skeleton } from '../../../components/Skeleton.tsx';
@@ -83,6 +91,7 @@ type Page =
   | 'menuPicks'
   | 'kitchenSheet'
   | 'service'
+  | 'howServiceWent'
   | PlaceholderEventArea;
 
 export function EventView() {
@@ -138,6 +147,10 @@ export function EventMessages() {
 
 export function EventService() {
   return <ForEvent page="service" />;
+}
+
+export function EventHowServiceWent() {
+  return <ForEvent page="howServiceWent" />;
 }
 
 export function EventKitchenSheet() {
@@ -254,6 +267,9 @@ function EventOf({
   const [load, setLoad] = useState<Load>(
     moved == null ? { kind: 'loading' } : { kind: 'loaded', event: moved.event, tag: moved.tag },
   );
+  const [origin, setOrigin] = useState<{ eventId: string; enquiry: EventEnquiry | null } | null>(
+    null,
+  );
   const moves = useRef(movesInto);
   useEffect(() => {
     moves.current = movesInto;
@@ -282,8 +298,9 @@ function EventOf({
     let current = true;
 
     watch(api.taggedEvent(eventId)).then(
-      ({ event, tag }) => {
+      ({ event, tag, fromEnquiry }) => {
         if (!current) return;
+        setOrigin({ eventId, enquiry: fromEnquiry ?? null });
         if (!ofOrganisation(event, organisationId) && moves.current?.(event, tag) === true) return;
         answered.current = new Date();
         setLoad((was) => {
@@ -376,6 +393,15 @@ function EventOf({
   if (page === 'service' && load.kind === 'loaded')
     return shown(
       canOn(load.event, PAGE_NEEDS.service) ? <ServiceArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'howServiceWent' && load.kind === 'loaded')
+    return shown(
+      seesHowServiceWent(load.event) ? (
+        <HowServiceWentArea event={load.event} notYet={<Withheld />} />
+      ) : (
+        <Withheld />
+      ),
     );
 
   if (page === 'seating' && load.kind === 'loaded')
@@ -509,12 +535,14 @@ function EventOf({
       <EventDesk>
         {(covered) => (
           <div className="event-page ev-wide" inert={covered}>
-            {looking != null ? (
-              refreshing && <Refreshing />
-            ) : (
+            {looking == null ? (
               <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
                 {refreshing && <Refreshing />}
               </EventCrumb>
+            ) : load.kind === 'notFound' ? (
+              refreshing && <Refreshing />
+            ) : (
+              <OutsideTop refreshing={refreshing} />
             )}
             {switched}
             {states}
@@ -526,6 +554,7 @@ function EventOf({
                   <Overview
                     event={load.event}
                     tag={load.tag}
+                    fromEnquiry={origin?.eventId === eventId ? origin.enquiry : null}
                     heading={heading}
                     beside={beside}
                     onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
@@ -593,7 +622,12 @@ function EventOf({
               {isPlaceholderEventArea(page) &&
                 page !== 'menu' &&
                 page !== 'seating' &&
-                page !== 'schedule' && <AreaComing event={load.event} area={page} />}
+                page !== 'schedule' &&
+                (page === 'reports' && canOn(load.event, 'budget.read') ? (
+                  <ReportsPage event={load.event} />
+                ) : (
+                  <AreaComing event={load.event} area={page} />
+                ))}
             </Arrived>
           )}
         </div>
@@ -722,6 +756,15 @@ function PeoplePage({ event }: { event: OrganisationEvent }) {
   return <EventPeople event={event} />;
 }
 
+/** Reports for anyone with budget.read: What it costs in place of the coming panel (sc-106). */
+function ReportsPage({ event }: { event: OrganisationEvent }) {
+  const { t } = useTranslation();
+
+  usePageTitle(pageTitle(t, [t('eventNav.reports'), event.name]));
+
+  return <ReportsCosts event={event} />;
+}
+
 function AreaComing({ event, area }: { event: OrganisationEvent; area: PlaceholderEventArea }) {
   const { t } = useTranslation();
 
@@ -732,6 +775,17 @@ function AreaComing({ event, area }: { event: OrganisationEvent; area: Placehold
       <h2 id="event-area-title">{t(`eventNav.${area}`)}</h2>
       <p>{t(`eventNav.${area}Coming`)}</p>
     </section>
+  );
+}
+
+function OutsideTop({ refreshing }: { refreshing: boolean }) {
+  const { bell } = useDeskTop();
+
+  return (
+    <div className="ev-crumb-row">
+      {refreshing && <Refreshing />}
+      {bell}
+    </div>
   );
 }
 

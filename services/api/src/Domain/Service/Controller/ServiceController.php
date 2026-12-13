@@ -223,6 +223,32 @@ final readonly class ServiceController
         });
     }
 
+    /** Guests asked at their tables what they have in place of an item run out (sc-59426): `guest` for one guest, or none for each guest waiting, and the ask stands. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/asks', name: 'service_item_ask', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function ask(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'guest' => Type\optional(Type\nullable(Type\string())), 'expected' => self::expectedShape()]));
+            $asked = $this->serviceSteps->ask($course, $body['item'], $body['guest'] ?? null, $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course, extra: ['asked' => $asked]);
+        });
+    }
+
+    /** A guest's answer at their table (sc-59426), or a change to it: `with` an item of the course, or null for without. */
+    #[Route('/api/events/{eventId}/service/course/{courseId}/items/answers', name: 'service_item_answer', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function answer(Request $request, #[InThisEvent('courseId')] MenuCourse $course): JsonResponse
+    {
+        return $this->tapped($request, $course->getEvent(), function () use ($request, $course): JsonResponse {
+            $body = Input::body($request, Type\shape(['item' => Type\string(), 'guest' => Type\string(), 'with' => Type\nullable(Type\string()), 'expected' => self::expectedShape()]));
+            $this->serviceSteps->answer($course, $body['item'], $body['guest'], $body['with'], $this->grants($course->getEvent()), $this->user());
+
+            return $this->answered($course);
+        });
+    }
+
     #[Route('/api/events/{eventId}/service/plates/{plateId}/choice', name: 'service_choice', methods: ['PUT'])]
     #[InEvent(Permission::ServiceWork)]
     public function choice(Request $request, string $eventId, string $plateId): JsonResponse
@@ -328,7 +354,7 @@ final readonly class ServiceController
         });
     }
 
-    /** Pause the tray (sc-1361): kept offline like any other step, as Carry on is. */
+    /** Pause the tray (sc-1361): kept offline like any other step, as Carry on is. A lead's from How it's going sends `waiter`, the one the lead saw on it (sc-34107). */
     #[Route('/api/events/{eventId}/service/trays/{trayId}/pause', name: 'service_tray_pause', methods: ['POST'])]
     #[InEvent(Permission::ServiceWork)]
     public function pause(Request $request, string $eventId, string $trayId): JsonResponse
@@ -404,7 +430,11 @@ final readonly class ServiceController
         $tray = $this->tray($eventId, $trayId);
 
         return $this->tapped($request, $tray->getEvent(), function () use ($request, $tray, $paused): JsonResponse {
-            $this->serviceSteps->pause($tray, $paused, self::expected(self::expectedBody($request), 'plates'), $this->grants($tray->getEvent()), $this->user());
+            $body = $paused
+                ? Input::body($request, Type\shape(['expected' => self::expectedShape(), 'waiter' => Type\optional(Type\string())]))
+                : self::expectedBody($request);
+            $waiter = $paused ? $body['waiter'] ?? null : null;
+            $this->serviceSteps->pause($tray, $paused, self::expected($body, 'plates'), $this->grants($tray->getEvent()), $this->user(), $waiter);
 
             return $this->answered($tray->getCourse());
         });

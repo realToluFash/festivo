@@ -1,4 +1,4 @@
-import type { AutomaticMessageRow, AutomaticMessages } from '@soirely/api-client';
+import type { AutomaticMessageRow, AutomaticMessages, BeforeYouComeRow } from '@soirely/api-client';
 import type { EventPhase } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +8,9 @@ import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import {
   type AutomaticLoad,
+  type RowKey,
+  beforeOf,
+  beforeView,
   confirmWords,
   draftLine,
   pressOf,
@@ -82,20 +85,34 @@ export function AutomaticCard({
 }) {
   const { t } = useTranslation();
   const switchRef = useRef<ViewInstance>(null);
-  const [confirming, setConfirming] = useState(false);
+  const beforeRef = useRef<ViewInstance>(null);
+  const [confirming, setConfirming] = useState<RowKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const card = load.kind === 'loaded' ? load.card : null;
   const row = card == null ? null : remindersOf(card);
+  const before = card == null ? null : beforeOf(card);
 
-  const send = (on: boolean) => {
+  const send = (on: boolean, key: RowKey | 'beforeYouComeTexts' = 'reminders') => {
     setBusy(true);
     setRefused(null);
-    api.switchAnswerReminders(eventId, on).then(
+    const call =
+      key === 'reminders'
+        ? api.switchAnswerReminders(eventId, on)
+        : key === 'beforeYouCome'
+          ? api.switchBeforeYouCome(eventId, on)
+          : api.switchBeforeYouComeTexts(eventId, on);
+    const name =
+      key === 'reminders'
+        ? t(`${KEY}.reminders`)
+        : key === 'beforeYouCome'
+          ? t(`${KEY}.before`)
+          : t(`${KEY}.beforeTexts`);
+    call.then(
       (next) => {
         setBusy(false);
         onCard(next);
-        readOut(saidWords(t, on));
+        readOut(saidWords(t, on, name));
       },
       (error: unknown) => {
         setBusy(false);
@@ -104,11 +121,11 @@ export function AutomaticCard({
     );
   };
 
-  const press = (pressed: AutomaticMessageRow) => {
+  const press = (pressed: AutomaticMessageRow | BeforeYouComeRow) => {
     const what = pressOf(pressed, manages);
 
-    if (what.kind === 'confirm') setConfirming(true);
-    else if (what.kind === 'switch') send(what.on);
+    if (what.kind === 'confirm') setConfirming(pressed.key);
+    else if (what.kind === 'switch') send(what.on, pressed.key);
   };
 
   return (
@@ -162,6 +179,18 @@ export function AutomaticCard({
               onReplyBy={onReplyBy}
             />
           )}
+          {before != null && (
+            <BeforeRow
+              row={before}
+              manages={manages}
+              busy={busy}
+              switchRef={beforeRef}
+              onPress={() => press(before)}
+              onTexts={() => {
+                if (manages && before.available) send(!before.texts, 'beforeYouComeTexts');
+              }}
+            />
+          )}
           {refused != null && <RefusedLine words={refused} />}
           <Text size={14} style={styles.secondary}>
             {t(`${KEY}.footerByInvitation`)}
@@ -169,14 +198,16 @@ export function AutomaticCard({
         </View>
       )}
       <TurnOff
-        open={confirming && row != null}
-        waiting={row?.waiting ?? 0}
+        open={confirming != null && (confirming === 'reminders' ? row : before) != null}
+        rowKey={confirming ?? 'reminders'}
+        waiting={(confirming === 'beforeYouCome' ? before?.waiting : row?.waiting) ?? 0}
         wide={wide}
-        opener={switchRef}
-        onKeep={() => setConfirming(false)}
+        opener={confirming === 'beforeYouCome' ? beforeRef : switchRef}
+        onKeep={() => setConfirming(null)}
         onOff={() => {
-          setConfirming(false);
-          send(false);
+          const key = confirming ?? 'reminders';
+          setConfirming(null);
+          send(false, key);
         }}
       />
     </>
@@ -290,6 +321,14 @@ function Row({
       <Text size={14} style={styles.secondary}>
         {view.time}
       </Text>
+      {view.credits != null && (
+        <View style={styles.coinLine} testID="auto.credits.reminders">
+          <Glyph name="coin" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {view.credits}
+          </Text>
+        </View>
+      )}
       {view.next != null && (
         <View style={styles.inset} testID="auto.next.reminders">
           <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
@@ -329,8 +368,100 @@ function Row({
   );
 }
 
+/** Before you come (sc-4329): its second switch shows only while the row is on, and asks nothing either way. */
+function BeforeRow({
+  row,
+  manages,
+  busy,
+  switchRef,
+  onPress,
+  onTexts,
+}: {
+  row: BeforeYouComeRow;
+  manages: boolean;
+  busy: boolean;
+  switchRef: RefObject<ViewInstance | null>;
+  onPress: () => void;
+  onTexts: () => void;
+}) {
+  const { t } = useTranslation();
+  const view = beforeView(t, row, dateLocale(), manages);
+  const words = { on: t(`${KEY}.on`), off: t(`${KEY}.off`) };
+
+  return (
+    <View style={styles.row} testID="auto.row.beforeYouCome">
+      <View style={styles.rowTop}>
+        <Text size={17} weight="semibold" style={styles.grow} accessibilityRole="header">
+          {view.name}
+        </Text>
+        <OnOffSwitch
+          ref={switchRef}
+          on={view.shownOn}
+          words={words}
+          label={view.name}
+          hint={view.hint}
+          disabled={view.disabled}
+          busy={busy}
+          onChange={onPress}
+          testID="auto.switch.beforeYouCome"
+        />
+      </View>
+      <Text size={14} style={styles.secondary}>
+        {view.when}
+      </Text>
+      <Text size={14} style={styles.secondary}>
+        {view.time}
+      </Text>
+      {view.texts != null && (
+        <View style={[styles.inset, styles.paid]} testID="auto.paid">
+          <View style={styles.paidTop}>
+            <Text size={15} weight="semibold" style={styles.grow}>
+              {view.texts.name}
+            </Text>
+            <OnOffSwitch
+              on={view.texts.on}
+              words={words}
+              label={view.texts.name}
+              {...(view.texts.hint == null ? {} : { hint: view.texts.hint })}
+              disabled={view.disabled}
+              busy={busy}
+              onChange={onTexts}
+              testID="auto.switch.paid"
+            />
+          </View>
+          {view.texts.credits != null && (
+            <View style={styles.coinLine} testID="auto.paid.credits">
+              <Glyph name="coin" size={16} ink={tokens.colorInk} weight={2.2} />
+              <Text size={14} weight="semibold" style={styles.figures}>
+                {view.texts.credits}
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+      {view.gone != null && (
+        <View style={styles.inset} testID="auto.gone.beforeYouCome">
+          <Glyph name="tick" size={16} ink={tokens.colorInk} weight={2.6} />
+          <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
+            {view.gone}
+          </Text>
+        </View>
+      )}
+      {view.next != null && (
+        <View style={styles.inset} testID="auto.next.beforeYouCome">
+          <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
+          <Text size={14} weight="semibold" style={[styles.grow, styles.figures]}>
+            {view.next}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 function TurnOff({
   open,
+  rowKey,
   waiting,
   wide,
   opener,
@@ -338,6 +469,7 @@ function TurnOff({
   onOff,
 }: {
   open: boolean;
+  rowKey: RowKey;
   waiting: number;
   wide: boolean;
   opener: RefObject<ViewInstance | null>;
@@ -346,7 +478,7 @@ function TurnOff({
 }) {
   const { t } = useTranslation();
   const keepRef = useRef<ViewInstance>(null);
-  const words = confirmWords(t, waiting);
+  const words = confirmWords(t, rowKey, waiting);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -455,6 +587,16 @@ const styles = StyleSheet.create({
   boneLine: { width: '80%', height: 14 },
   boneInset: { width: '100%', height: 44 },
   sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
+  paid: { flexWrap: 'wrap', rowGap: tokens.spaceXs, columnGap: tokens.spaceMd },
+  paidTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
+  },
+  coinLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 1 },

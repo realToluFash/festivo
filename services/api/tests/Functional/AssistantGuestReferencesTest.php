@@ -163,8 +163,8 @@ final class AssistantGuestReferencesTest extends ApiTestCase
         $ids = $resolver->match($this->guestsUri()) ?? self::fail('the URI does not fit');
         $references = self::service(GuestReferences::class)->open($this->owner, $this->organisation->getId(), null);
 
-        $notReading = $resolver->read($scope, new Reading($references, readsNeedCodes: false), $ids)->data;
-        $reading = $resolver->read($scope, new Reading($references, readsNeedCodes: true), $ids)->data;
+        $notReading = $resolver->read($scope, new Reading($references, readsNeedCodes: false, locale: 'en'), $ids)->data;
+        $reading = $resolver->read($scope, new Reading($references, readsNeedCodes: true, locale: 'en'), $ids)->data;
 
         self::assertSame(['ref', 'companions', 'group', 'reply', 'seat'], Vec\keys(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($notReading['guests'])[0]));
         self::assertSame(['ref', 'companions', 'group', 'reply', 'seat', 'allergies', 'diet', 'access'], Vec\keys(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($reading['guests'])[0]));

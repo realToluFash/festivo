@@ -11,6 +11,7 @@ import {
   barWords,
   calEventOf,
   itemKey,
+  kindsIn,
   landingIn,
   markWords,
   needsRowWords,
@@ -310,5 +311,12 @@ describe('a consultation on the Calendar (sc-31228)', () => {
     if (erased?.kind !== 'consultation') throw new Error('no consultation on Nov 19');
 
     expect(rowTitle(erased, i18n.t)).toBe('Consultation · Erased enquiry');
+  });
+
+  it('names its kind in the key, after events and milestones and only when drawn', () => {
+    const both = calendarDays([loaded(event('Ada & Tunde'))], 'all', AT, [consultation]);
+
+    expect(kindsIn(weeksAround(NOVEMBER, 1, both, 0))).toEqual(['event', 'consultation']);
+    expect(kindsIn(weeksAround(NOVEMBER, 1, calendarDays([], 'all', AT, []), 0))).toEqual([]);
   });
 });

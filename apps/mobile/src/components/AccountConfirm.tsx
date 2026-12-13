@@ -18,6 +18,7 @@ import {
 import { Notice } from './Notice.tsx';
 import { PasswordField } from './PasswordField.tsx';
 import { ProviderButton } from './ProviderSignIn.tsx';
+import { AnswerInView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { FocusedScreen, Line } from './Summary.tsx';
 
@@ -75,6 +76,8 @@ export function ConfirmScreen({
   const codeField = useRef<TextInputInstance>(null);
   const [says, setSays] = useState<ConfirmSays>({ password: null, code: null, checked: false });
   const [checking, setChecking] = useState(false);
+  const [refusal, setRefusal] = useState<object | null>(null);
+  const [codeFromStart] = useState(asks.code);
 
   async function proceed(): Promise<void> {
     if (checking || asks.limited != null) return;
@@ -84,6 +87,7 @@ export function ConfirmScreen({
     setChecking(false);
     if (next == null) return;
     setSays(next);
+    setRefusal(next.checked ? null : next);
     const field = next.password != null ? passwordField : next.code != null ? codeField : null;
     if (field == null) return;
     if (next.checked) {
@@ -121,17 +125,21 @@ export function ConfirmScreen({
     >
       <Line text={asks.lead} />
       {asks.expired != null && (
-        <Notice tone="attention" mark="!" body={asks.expired.text} answer={asks.expired.answer} />
+        <AnswerInView answer={asks.expired.answer}>
+          <Notice tone="attention" mark="!" body={asks.expired.text} answer={asks.expired.answer} />
+        </AnswerInView>
       )}
       {asks.note != null && <Line size={14} text={asks.note} />}
       {asks.limited != null && (
-        <Notice
-          tone="attention"
-          mark="!"
-          title={asks.limited.title}
-          body={asks.limited.body}
-          answer={asks.limited}
-        />
+        <AnswerInView answer={asks.limited}>
+          <Notice
+            tone="attention"
+            mark="!"
+            title={asks.limited.title}
+            body={asks.limited.body}
+            answer={asks.limited}
+          />
+        </AnswerInView>
       )}
       {trip?.signedIn != null && asks.code && (
         <Notice
@@ -144,9 +152,13 @@ export function ConfirmScreen({
           announce
         />
       )}
-      {says.other != null && <FieldError message={says.other} answer={says} />}
+      {says.other != null && (
+        <AnswerInView answer={refusal}>
+          <FieldError message={says.other} answer={says} />
+        </AnswerInView>
+      )}
       {asks.password && (
-        <Field label={t('waysCard.yourPassword')} error={says.password}>
+        <Field label={t('waysCard.yourPassword')} error={says.password} refusal={refusal}>
           <PasswordField
             ref={passwordField}
             wrong={says.password != null}
@@ -167,26 +179,33 @@ export function ConfirmScreen({
         </Field>
       )}
       {asks.code && (
-        <Field label={t('waysCard.code')} error={says.code} help={asks.codeHelp}>
-          <CodeField
-            ref={codeField}
-            takesRecoveryCode
-            wrong={says.code != null}
-            submitting={checking}
-            autoFocus={!asks.password}
-            autoComplete="one-time-code"
-            textContentType="oneTimeCode"
-            onChangeText={(text) => {
-              code.current = text;
-              if (says.code != null) setSays({ ...says, code: null });
-            }}
-            returnKeyType="done"
-            onSubmitEditing={() => void proceed()}
-            submitBehavior="submit"
-            accessibilityLabel={t('waysCard.code')}
-            testID={`${testID}.code`}
-          />
-        </Field>
+        <AnswerInView answer={asks.password && !codeFromStart ? undefined : null}>
+          <Field
+            label={t('waysCard.code')}
+            error={says.code}
+            help={asks.codeHelp}
+            refusal={refusal}
+          >
+            <CodeField
+              ref={codeField}
+              takesRecoveryCode
+              wrong={says.code != null}
+              submitting={checking}
+              autoFocus={!asks.password}
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              onChangeText={(text) => {
+                code.current = text;
+                if (says.code != null) setSays({ ...says, code: null });
+              }}
+              returnKeyType="done"
+              onSubmitEditing={() => void proceed()}
+              submitBehavior="submit"
+              accessibilityLabel={t('waysCard.code')}
+              testID={`${testID}.code`}
+            />
+          </Field>
+        </AnswerInView>
       )}
       {beforeTrip && (
         <View style={styles.trip}>

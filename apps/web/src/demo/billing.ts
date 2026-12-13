@@ -5,6 +5,7 @@ import type { DemoLink } from './settings.ts';
 export const BILLING_STATES = [
   'none',
   'packs',
+  'packs_rates',
   'checkout_open',
   'buying',
   'buying_two',

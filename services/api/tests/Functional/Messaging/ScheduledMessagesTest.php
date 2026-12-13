@@ -76,7 +76,10 @@ final class ScheduledMessagesTest extends ApiTestCase
         $this->work();
         self::assertSame(0, $this->deliveryCount());
 
-        $this->at('2026-11-21T13:20:11+00:00');
+        $this->at('2026-11-21T13:20:12+00:00');
+        self::assertSame(0, $this->deliveryCount());
+
+        $this->at('2026-11-21T13:20:13+00:00');
 
         self::assertSame(1, $this->deliveryCount());
         self::assertSame('sent', $this->shown($this->id($sent))['state']);
@@ -94,11 +97,44 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame('2026-11-21T13:20:13+00:00', $this->startCountdown($this->id($sent)));
         self::assertSame('2026-11-21T13:20:13+00:00', $this->shown($this->id($sent))['sendsAt']);
 
-        $this->at('2026-11-21T13:20:12+00:00');
+        $this->at('2026-11-21T13:20:15+00:00');
         self::assertSame([0, 'countdown'], [$this->deliveryCount(), $this->shown($this->id($sent))['state']]);
 
-        $this->at('2026-11-21T13:20:13+00:00');
+        $this->at('2026-11-21T13:20:16+00:00');
         self::assertSame([1, 'sent'], [$this->deliveryCount(), $this->shown($this->id($sent))['state']]);
+    }
+
+    /** qa6's #158342: a Cancel pressed at "Sending in 1…" reaches Soirely after the page's countdown has ended, once the network, the phone and Soirely have each taken their time. */
+    #[Test]
+    public function aCancelReachingSoirelyJustAfterTheCountdownEndedStillSendsNothing(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+        $this->at('2026-11-21T13:20:02+00:00');
+        self::assertSame('2026-11-21T13:20:12+00:00', $this->startCountdown($this->id($sent)));
+
+        $this->at('2026-11-21T13:20:14.800+00:00');
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
+        self::assertSame(204, $this->statusCode());
+
+        $this->at('2026-11-21T13:20:30+00:00');
+        self::assertSame(0, $this->deliveryCount());
+    }
+
+    /** sc-134137: due_at keeps whole seconds, so a countdown shown part way through one goes at the next, never the one before. */
+    #[Test]
+    public function aCountdownShownPartWayThroughASecondKeepsAllTenSeconds(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
+
+        $this->at('2026-11-21T13:20:03.590+00:00');
+        self::assertSame('2026-11-21T13:20:14+00:00', $this->startCountdown($this->id($sent)));
+
+        $this->at('2026-11-21T13:20:13.590+00:00');
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $this->id($sent) . '/countdown');
+
+        self::assertSame([204, 0], [$this->statusCode(), $this->deliveryCount()]);
     }
 
     #[Test]
@@ -114,15 +150,44 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame('2026-11-21T13:20:12+00:00', $this->startCountdown($this->id($sent)));
     }
 
+    /** Decided, 12 Dec, on qa6's #158345: a countdown Soirely hears of more than ten seconds after the press still runs its whole ten seconds from then, and a report again never moves them. */
     #[Test]
-    public function aCountdownShownLateStillGoesTwentySecondsAfterThePress(): void
+    public function aCountdownShownLateStillRunsItsWholeTenSeconds(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
         $sent = $this->send(['audience' => 'all', 'message' => 'Dinner at seven.', 'goes' => 'countdown']);
 
         $this->at('2026-11-21T13:20:15+00:00');
+        self::assertSame('2026-11-21T13:20:25+00:00', $this->startCountdown($this->id($sent)));
 
-        self::assertSame('2026-11-21T13:20:20+00:00', $this->startCountdown($this->id($sent)));
+        $this->at('2026-11-21T13:20:18+00:00');
+        self::assertSame('2026-11-21T13:20:25+00:00', $this->startCountdown($this->id($sent)));
+        self::assertSame('2026-11-21T13:20:25+00:00', $this->shown($this->id($sent))['sendsAt']);
+
+        $this->at('2026-11-21T13:20:27+00:00');
+        self::assertSame(0, $this->deliveryCount());
+
+        $this->at('2026-11-21T13:20:28+00:00');
+        self::assertSame(1, $this->deliveryCount());
+    }
+
+    /** A Send now again after a Cancel starts its own countdown, not the one the first Send now's page reported. */
+    #[Test]
+    public function aSendNowAgainAfterACancelRunsItsOwnTenSeconds(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER]);
+        $path = $this->messages() . '/' . $this->id($sent);
+        $this->as($this->owner, 'POST', $path . '/send-now');
+        $this->startCountdown($this->id($sent));
+        $this->as($this->owner, 'DELETE', $path . '/countdown');
+
+        $this->at('2026-11-21T13:20:30+00:00');
+        $again = $this->as($this->owner, 'POST', $path . '/send-now');
+        self::assertSame(['2026-11-21T13:20:50+00:00', null], [$again['sendsAt'] ?? null, $this->shown($this->id($sent))['countdownShownAt']]);
+
+        $this->at('2026-11-21T13:20:32+00:00');
+        self::assertSame('2026-11-21T13:20:42+00:00', $this->startCountdown($this->id($sent)));
     }
 
     /** A page closed before it showed the countdown never cancels the message (sc-3963): it goes twenty seconds after the press. */
@@ -164,6 +229,7 @@ final class ScheduledMessagesTest extends ApiTestCase
         yield 'later than Soirely\'s now' => ['2026-11-21T13:20:05+00:00', '2026-11-21T13:20:20+00:00'];
         yield 'more than ten seconds back' => ['2026-11-21T13:19:30+00:00', '2026-11-21T13:20:10+00:00'];
         yield 'not a time' => ['just now', '2026-11-21T13:20:20+00:00'];
+        yield 'nine seconds back, still twenty from the press' => ['2026-11-21T13:19:51+00:00', '2026-11-21T13:20:11+00:00'];
     }
 
     /** A page's clock is never trusted past now, nor to take the ten seconds themselves. */

@@ -2,6 +2,7 @@ import type { Membership, OrganisationEvent } from '@soirely/api-client';
 import {
   type Choice,
   type EventArea,
+  closedOf,
   rememberTabHolding,
   roleHolds,
   takesCardStep,
@@ -22,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { NOT_OFFLINE, type ScreenOffline, type Stale, useOffline } from '../offline.ts';
+import { type RemindedFrom, returnsTo, stillFrom } from '../kit/guestReminder.ts';
 import { failedReadKeepsPage } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
 import { forgetFigures } from '../kit/budgetStore.ts';
@@ -44,11 +46,13 @@ import {
   seatInDetails,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
+import { reportsShowsCosts } from '../kit/reportsCosts.ts';
 import {
   chosenHref,
   heldOverScreen,
   outsideArea,
   outsideOn,
+  shownPlaces,
   readsOverview,
   wayBack,
 } from '../kit/outsideEvent.ts';
@@ -67,6 +71,8 @@ import { useLayout } from '../layout/useLayout.ts';
 import { rereadAccount, switchOrganisation, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
+import { AssistantSheet } from './assistant/AssistantFrame.tsx';
+import { EventAssistant } from './assistant/EventAssistant.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { bodyEdges } from './bodyEdges.ts';
@@ -83,6 +89,7 @@ import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
 import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
+import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
@@ -346,6 +353,23 @@ export function EventScreen({
     setSeatingOpens(opens);
     chooseArea('seating');
   };
+  const [reminding, setReminding] = useState<string | null>(null);
+  const reminderOpened = useCallback(() => setReminding(null), []);
+  const [remindedFrom, setRemindedFrom] = useState<RemindedFrom | null>(null);
+  const guestShown = useCallback(
+    (open: string | null) => setRemindedFrom((was) => stillFrom(was, open)),
+    [],
+  );
+  const reminded = returnsTo(remindedFrom, changedSince);
+  const remind = (guestId: string) => {
+    setReminding(guestId);
+    setRemindedFrom({ guestId, since: changedSince });
+    navigation.setParams({ [EVENT_AREA]: 'messages' });
+  };
+  const toGuests = (choice?: Choice) => {
+    setRemindedFrom(null);
+    chooseArea('guests', choice);
+  };
   const eventLeave = useLeaveEvent(eventId, { searched, copiedFrom });
   const { behind } = eventLeave;
   const leave = eventLeave.onPress;
@@ -418,7 +442,7 @@ export function EventScreen({
             held={outside}
             you={kind === 'tabletLandscape' ? null : { name: account?.name ?? '' }}
             nameRef={cardNamed ? cardName : undefined}
-            onGuests={() => chooseArea('guests')}
+            onGuests={() => toGuests()}
             onPeople={() => chooseArea('people')}
             onCheckIn={
               outside.role === 'can_check_in' && kind !== 'tabletLandscape'
@@ -432,7 +456,7 @@ export function EventScreen({
           <EventPage
             kind={kind}
             event={event}
-            onGuests={(choice) => chooseArea('guests', choice)}
+            onGuests={toGuests}
             onPeople={() => chooseArea('people')}
             nameRef={cardNamed ? cardName : undefined}
             manages={manages}
@@ -497,6 +521,17 @@ export function EventScreen({
             finished={(phase ?? event.phase) === 'finished'}
             entries={<HoursEntry event={event} />}
             tell={(words) => setToast(words == null ? null : { eventId, area, words })}
+          />
+        </View>
+      ) : reportsShowsCosts(area, kind, event.permissions) ? (
+        <View style={styles.stack} testID="events.area.reports">
+          <EventStrip event={event} phase={phase ?? event.phase} now={now} />
+          <ReportsCosts
+            key={event.id}
+            event={event}
+            phase={phase}
+            onBudget={() => navigation.setParams({ [EVENT_AREA]: 'budget' })}
+            onEventStale={reload}
           />
         </View>
       ) : (
@@ -620,7 +655,7 @@ export function EventScreen({
   // Seating says offline in its own band or pill, with the time its plan was read (sc-5034).
   const ownOffline = ownBar || (area === 'seating' && !noSeating);
 
-  return (
+  const frame = (
     <AppFrame
       current="events"
       title={t(`eventNav.${area}`)}
@@ -669,8 +704,8 @@ export function EventScreen({
           event={event}
           filter={filter}
           changedSince={changedSince}
-          opens={opensGuest}
-          leave={fromSearch ? leave : undefined}
+          opens={reminded ?? opensGuest}
+          leave={fromSearch && (reminded ?? opensGuest) === opensGuest ? leave : undefined}
           phase={phase}
           now={now}
           onEventChange={change}
@@ -683,6 +718,8 @@ export function EventScreen({
           }
           withdrawAction={withdrawToastAction}
           onSeating={seatInDetails(event.permissions) ? toSeating : undefined}
+          onRemind={remind}
+          onShown={guestShown}
           onTop={setGuestsTop}
           heading={
             <>
@@ -710,7 +747,7 @@ export function EventScreen({
           event={event}
           kind={kind}
           titleRef={title}
-          onGuests={() => chooseArea('guests')}
+          onGuests={() => toGuests()}
           switched={switched}
         />
       ) : budget && event != null ? (
@@ -731,6 +768,7 @@ export function EventScreen({
         <EventSeating
           key={event.id}
           event={event}
+          phase={phase}
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}
@@ -741,6 +779,9 @@ export function EventScreen({
           key={`${event.id}.${opensMessage ?? ''}`}
           event={event}
           opens={opensMessage}
+          remind={reminding}
+          onReminded={reminderOpened}
+          onLeaveReminder={() => navigation.setParams({ [EVENT_AREA]: 'guests' })}
           kind={kind}
           titleRef={title}
           onBack={setMessagesBack}
@@ -851,6 +892,44 @@ export function EventScreen({
         />
       )}
     </AppFrame>
+  );
+
+  return (
+    <EventAssistant
+      on={event != null && top.inEvent && account != null}
+      eventId={eventId}
+      eventName={event?.name ?? ''}
+      organisationId={event?.organisationId ?? null}
+      userId={account?.id ?? ''}
+      area={area}
+      shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
+      onArea={chooseArea}
+      onDates={() => router.push(`/events/${encodeURIComponent(eventId)}/dates`)}
+      permissions={event?.permissions ?? []}
+      drafting={
+        event != null &&
+        (area === 'messages' || area === 'overview') &&
+        event.permissions.includes('messages.manage')
+          ? {
+              startsAt: event.startsAt,
+              endsAt: event.endsAt,
+              timeZone: event.timeZone,
+              closed: closedOf(event, now) != null,
+            }
+          : null
+      }
+      readsSchedule={event?.permissions.includes('run_of_show.read') === true}
+      managesSchedule={event?.permissions.includes('run_of_show.manage') === true}
+      readsBudget={event?.permissions.includes('budget.read') === true}
+      billing={
+        organisation != null &&
+        organisation.id === event?.organisationId &&
+        roleHolds(organisation, 'billing.manage')
+      }
+    >
+      {frame}
+      <AssistantSheet />
+    </EventAssistant>
   );
 }
 

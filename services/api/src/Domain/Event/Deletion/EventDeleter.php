@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace App\Domain\Event\Deletion;
 
 use App\Audit\Auditor;
+use App\Deletion\DeletionRecorder;
 use App\Deletion\RestoreWindow;
 use App\Deletion\TypedName;
+use App\Domain\Event\Interfaces\EventDeletedInterface;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Entity\Event;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\EventStatus;
+use App\Enum\RecordedDeletionKind;
 use App\Http\Exception\ApiException;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Deletes an event for everybody (sc-3592). Only the event's row is marked, so a restore brings back what lay beneath it as it was. */
@@ -25,6 +29,7 @@ final readonly class EventDeleter
 {
     public const string DELETED = 'event.deleted';
 
+    /** @param iterable<EventDeletedInterface> $deletedListeners */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -33,6 +38,9 @@ final readonly class EventDeleter
         private EventChangeRecorder $eventChangeRecorder,
         private GuestRepository $guestRepository,
         private DeleteRefusal $deleteRefusal,
+        private DeletionRecorder $deletionRecorder,
+        #[AutowireIterator(EventDeletedInterface::TAG)]
+        private iterable $deletedListeners,
     ) {
     }
 
@@ -77,6 +85,12 @@ final readonly class EventDeleter
                 'deletedAt' => [null, $at->format(\DATE_ATOM)],
             ]);
             $this->eventChangeRecorder->deleted($event, $by, RestoreWindow::closesAt($at));
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Event, [$event->getId()], $at, $by->getId());
+
+            foreach ($this->deletedListeners as $listener) {
+                $listener->deleted($event, $by, $at);
+            }
+
             $this->entityManager->flush();
 
             return $at;

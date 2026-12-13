@@ -13,7 +13,6 @@ import {
   checkOf,
   codePoints,
   countLine,
-  sidewaysRulesBox,
   dueAll,
   dueChanged,
   fitRules,
@@ -155,6 +154,15 @@ describe('the demo’s states', () => {
   it('opens every state', () => {
     for (const state of BRIEFING_STATES) expect(briefingStart(state).title).not.toBe('');
   });
+
+  it('opens Edit the rules with Save changes refused only in rulesFailed (sc-138190)', () => {
+    expect(briefingStart('rulesFailed')).toMatchObject({
+      side: { kind: 'rules', editing: true },
+      saveFails: true,
+    });
+    const failing = BRIEFING_STATES.filter((state) => briefingStart(state).saveFails);
+    expect(failing).toEqual(['rulesFailed']);
+  });
 });
 
 describe('the check’s lines', () => {
@@ -216,19 +224,5 @@ describe('stopped numbers and quiet hours on the tablet (sc-95657)', () => {
       '3 have stopped texts.',
       '1 waits until 09:00, their time.',
     ]);
-  });
-});
-
-describe('the rules box on a phone on its side with the keys up (sc-138190)', () => {
-  it('takes the room above the keys less the strip, the padding and the measured label', () => {
-    expect(sidewaysRulesBox(176, 21, 8, 28)).toBe(111);
-  });
-
-  it("gives a larger text size's taller label its room from the box", () => {
-    expect(sidewaysRulesBox(176, 21, 8, 44)).toBe(95);
-  });
-
-  it('never goes below nothing', () => {
-    expect(sidewaysRulesBox(40, 21, 8, 28)).toBe(0);
   });
 });

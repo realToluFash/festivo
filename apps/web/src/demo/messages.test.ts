@@ -56,6 +56,9 @@ import {
   toldOf,
   waitingLine,
 } from './messages.ts';
+import { STOPPED_STATES } from './sendingStopped.ts';
+import { SENT_TO_MESSAGES } from './messagesTo.ts';
+import { CREDITS_WARNING_STATES } from './creditsWarning.ts';
 import { REFUSAL_STATES } from './messagesRefusals.ts';
 import { BOOK, GROUPS } from './messagesTo.ts';
 import { INVITE_STATES } from './messagesInvite.ts';
@@ -71,10 +74,10 @@ import { NOT_CANCELLED_STATES } from './messagesNotCancelled.ts';
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 17, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 4, sc-134174’s 7, sc-4329’s 4 Before you come sends, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 17, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 4, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(314);
+    expect(keys).toHaveLength(336);
     expect(keys.slice(251, 256)).toEqual(REFUSAL_STATES.map((one) => one.key));
     expect(keys.slice(256, 266)).toEqual(CHOOSE_STATES.map((one) => one.key));
     expect(keys[266]).toBe('notLoaded');
@@ -88,7 +91,10 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(keys.slice(284, 299)).toEqual(HELD_STATES.map((one) => one.key));
     expect(keys.slice(299, 303)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
     expect(keys.slice(303, 310)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
-    expect(keys.slice(310)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(310, 314)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(314, 319)).toEqual(STOPPED_STATES.map((one) => one.key));
+    expect(keys.slice(319, 321)).toEqual(['toRowAll', 'toRowSaved']);
+    expect(keys.slice(321)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
     expect(keys.slice(101, 104)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(104, 110)).toEqual([
       'channelsWrite',
@@ -146,7 +152,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(314);
+    expect(new Set(keys).size).toBe(336);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
@@ -175,7 +181,9 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       title: 'm.dubois@orange.fr',
       tag: { word: 'Not matched' },
     });
-    expect(sections.needs[4]?.line).toBe('To all guests · 11 people didn’t get it');
+    expect(sections.needs[4]?.line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 131 of 142',
+    );
     expect(sections.done[0]?.line).toBe(
       'On their page · Thank you, see you Thursday! · Done by Folake Adeyemi',
     );
@@ -300,6 +308,23 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(changed(ticked, { kind: 'tick' }).outs[0]?.stage).toBe('sending');
   });
 
+  it('puts a sent scheduled message that missed people in Needs you, tagged Not reached', () => {
+    const seed = seedOf('editSent');
+    const sent = {
+      ...seed,
+      scheds: seed.scheds.map((one) => ({ ...one, outcome: 'sent' as const })),
+    };
+    const sections = sectionsOf(sent, GROUPS);
+    const row = sections.needs.find((one) => one.id === 'sched');
+
+    expect(row).toMatchObject({
+      line: 'To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96',
+      tag: { kind: 'waiting', word: 'Not reached · 2' },
+    });
+    expect(ids(sections.needs)).toEqual(['sched', 'ines', 'lucia', 'kwame', 'unknown', 'parking']);
+    expect(ids(sections.done)).not.toContain('sched');
+  });
+
   it('names a message with no Subject by its first line, shortened, and keeps a follow-up after the sent one', () => {
     expect(outTitle({ subject: '', body: NEW_MESSAGE.body })).toBe(
       'Greeting, a few things before Thursday…',
@@ -309,9 +334,43 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     ).toBe('Bring a coat.');
     expect(rowsInOrder(sectionsOf(seedOf('followUp'), GROUPS))[0]).toMatchObject({
       title: 'Parking and the dress code',
-      line: 'Follow-up · Reached 20 of 96 so far',
+      line: 'Follow-up · To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 20 of 96 so far',
       when: '10:05',
     });
+
+    const followUp = seedOf('followUp').outs[1];
+
+    const underEach = [
+      ['parking', 'To all guests', 142],
+      ['invite', 'To all guests', 142],
+      ['receipts', 'To all guests', 142],
+      ['replyBy', 'To Guests who… Hasn’t replied · Is in group: Family', 6],
+    ] as const;
+
+    for (const [thread, audience, count] of underEach) {
+      const busy = seedOf('followUp');
+      const to = thread === 'replyBy' ? SENT_TO_MESSAGES.replyBy.to : ({ kind: 'all' } as const);
+      const under = (stage: 'countdown' | 'sending') =>
+        rowOf(
+          {
+            ...busy,
+            outs: followUp == null ? [] : [{ ...followUp, thread, to, stage, left: 7, soFar: 2 }],
+          },
+          thread,
+          GROUPS,
+        );
+
+      expect(under('countdown')).toMatchObject({
+        line: 'Follow-up · Sending in 7…',
+        when: followUp?.at,
+      });
+      expect(under('sending').line).toBe(
+        `Follow-up · ${audience} · Folake Adeyemi · Email and SMS · Reached 2 of ${count} so far`,
+      );
+    }
+    expect(rowOf(seedOf('followUp'), 'invite', GROUPS).line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 140 of 142',
+    );
 
     const sent = changed(seedOf('sent'), {
       kind: 'compose',
@@ -920,6 +979,7 @@ describe('Messaging B · WhatsApp only to guests who agreed (sc-3950)', () => {
     expect(read.present).not.toContain('parking');
     expect(rowOf(read, 'receipts', GROUPS)).toMatchObject({
       title: 'Parking at The Landmark',
+      line: 'To all guests · Folake Adeyemi · Email and WhatsApp · Reached 124 of 142',
       tag: { word: 'Not reached · 18' },
     });
   });

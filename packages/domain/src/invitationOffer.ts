@@ -2,7 +2,11 @@ import { ApiError, type GuestMessageCheck, type GuestMessageSent } from '@soirel
 
 export interface InvitationOfferCalls {
   invitationOfferCheck(eventId: string): Promise<GuestMessageCheck>;
-  sendInvitationOffer(eventId: string, key: string): Promise<GuestMessageSent>;
+  sendInvitationOffer(
+    eventId: string,
+    key: string,
+    rates?: string | null,
+  ): Promise<GuestMessageSent>;
 }
 
 /** What Make live asks once the event is live (sc-3971): `count` is every guest Not yet invited, reachable or not, companions out; `reached` those a channel reaches, the toast's count. */
@@ -52,9 +56,10 @@ export async function sendInvitationOffer(
   calls: InvitationOfferCalls,
   eventId: string,
   key: string,
+  rates: string | null = null,
 ): Promise<InvitationSend> {
   try {
-    const sent = await calls.sendInvitationOffer(eventId, key);
+    const sent = await calls.sendInvitationOffer(eventId, key, rates);
 
     return { kind: 'sent', id: sent.id };
   } catch (error) {

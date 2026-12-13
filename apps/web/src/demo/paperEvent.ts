@@ -21,7 +21,7 @@ export const LONG_WORD_EVENT: PaperEvent = {
 /** sc-138040: the longest a table's name may be (`SeatingTable::NAME_MAXIMUM`), 30 characters with no space. */
 export const LONG_TABLE_NAME = 'GrandparentsAuntiesAndUncles12';
 
-/** sc-134110: 30 Chinese and 30 Korean characters, which no 72 pt card holds whole, and 30 characters in words, which it does. */
+/** sc-134110: 30 Chinese characters, which no 72 pt card holds whole, and 30 Korean characters and 30 characters in words, which it does. */
 export const CARD_CJK_NAME = '新娘大学时代的同窗好友与从远方赶来的家人朋友们一同欢聚于此桌';
 export const CARD_HANGUL_NAME = '신부의대학교동기들과멀리서찾아온가족과친구들이다함께앉는자리';
 export const CARD_WORDS_NAME = 'The bride’s university friends';

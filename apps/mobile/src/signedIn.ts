@@ -22,8 +22,10 @@ import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
 import { dropHeldScreen, dropUncheckedScreen } from './heldScreen.ts';
 import { currentLocale } from './i18n/index.ts';
+import { forgetConversations } from './kit/assistantStore.ts';
 import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
+import { forgetKeptPlans } from './kit/seatingKept.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
 import { takeDownRunOfShowCards } from './runOfShowCards.ts';
 import { tokens } from './tokens.ts';
@@ -109,6 +111,14 @@ export function forgetPermission(permission: string): void {
   });
 }
 
+/** A Send refused `messages_stopped` (sc-156159): the organisation in use is stopped from then on, so every screen shows the notice before the next read. */
+export function noteMessagesStopped(stoppedAt: string): void {
+  const organisation = state.organisation;
+  if (organisation == null || organisation.messagesStoppedAt != null) return;
+
+  replaceOrganisation({ ...organisation, messagesStoppedAt: stoppedAt });
+}
+
 /** The account alone, read again; a failed read rejects and leaves the screen where it is. */
 export async function rereadAccount(): Promise<void> {
   if (state.account == null) return;
@@ -156,6 +166,7 @@ export async function rereadOrganisations(): Promise<void> {
     const pausedIn = choosePaused(read.paused, lost, read.organisations.length);
 
     forgetEventsTab();
+    forgetKeptPlans();
     set({ ...state, organisations: read.organisations, organisation, pausedIn });
     void rememberWorkingIn(account.id, organisation, pausedIn, lost);
     if (pausedIn != null) return;
@@ -243,6 +254,7 @@ export function switchOrganisation(id: string, landed?: () => void): boolean {
 
   const go = (): void => {
     forgetEventsTab();
+    forgetKeptPlans();
     set({ ...state, organisation, pausedIn: null });
     void rememberOrganisation(account, id);
     landed?.();
@@ -322,6 +334,8 @@ function forget(): void {
   void takeDownRunOfShowCards().catch(() => undefined);
   void forgetDoor();
   void forgetAllFigures();
+  void forgetConversations();
+  forgetKeptPlans();
   ended = true;
   loading = null;
   set(SIGNED_OUT);

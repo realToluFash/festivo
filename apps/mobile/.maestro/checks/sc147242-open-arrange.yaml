@@ -30,6 +30,14 @@ appId: host.exp.Exponent
 - tapOn: { id: 'seating\.fit' } # Fit, so the room is where the held drag expects it
 - waitForAnimationToEnd
 - tapOn: { id: 'seating\.item\.${TABLE}' }
+- repeat:
+    while:
+      notVisible: { id: 'seating\.field\.across' }
+    times: 10
+    commands:
+      - swipe:
+          start: 85%, 80%
+          end: 85%, 30%
 - extendedWaitUntil: { visible: { id: 'seating\.field\.across' }, timeout: 10000 }
 - waitForAnimationToEnd
 - takeScreenshot: arrange-chosen

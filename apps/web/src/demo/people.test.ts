@@ -186,7 +186,7 @@ describe('someone with no account name on the Remove ask (sc-91678)', () => {
     label: null,
   });
   const amaka = outsider(LONG_ADDRESSES.addressShort);
-  const mobile = outsider('+234 803 123 4567');
+  const mobile = outsider('+44 7700 900601');
   const ada: OnEvent = {
     id: 'ada@ire.events',
     name: 'Ada Obiageli Chukwuemeka Oluwaseun Obi',
@@ -206,7 +206,7 @@ describe('someone with no account name on the Remove ask (sc-91678)', () => {
 
   it('names them whole when their role change does not save', () => {
     expect(notChangedLine(mobile)).toBe(
-      'We couldn’t change +234 803 123 4567’s role, so it’s still Can view. Check your connection and pick again.',
+      'We couldn’t change +44 7700 900601’s role, so it’s still Can view. Check your connection and pick again.',
     );
     expect(calledIn(amaka)).toBe('amaka.outside@soirely.test');
     expect(notChangedLine(ada)).toBe(
@@ -231,13 +231,13 @@ describe('someone with no account name on the Remove ask (sc-91678)', () => {
   });
 
   it('opens each case the demo shows on arrival', () => {
-    expect(peopleStart('mobileRemove').open).toEqual({ id: '+2348031234567', asking: true });
+    expect(peopleStart('mobileRemove').open).toEqual({ id: '+447700900601', asking: true });
     expect(peopleStart('joinedRemove').open).toEqual({
       id: 'kemi.okafor@example.com',
       asking: true,
     });
     const fails = peopleStart('mobileRoleFails');
-    expect([fails.roleFails, fails.open]).toEqual([true, { id: '+2348031234567', asking: false }]);
+    expect([fails.roleFails, fails.open]).toEqual([true, { id: '+447700900601', asking: false }]);
     const french = peopleStart('addressRemoveFr');
     expect([french.french, french.open]).toEqual([
       true,

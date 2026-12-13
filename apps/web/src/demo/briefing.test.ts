@@ -85,18 +85,18 @@ describe('a copy from the briefing', () => {
 describe('the check before sending and the send', () => {
   it('pays each text in roster order while the balance covers it, and the rest wait by channel', () => {
     const list = people();
-    const check = checkOf(dueAll(list), noMobileFor(list, 'all'), 70);
+    const check = checkOf(dueAll(list), noMobileFor(list, 'all'), 15);
     expect(check.paid).toEqual(['tolu']);
     expect(check.smsWaits).toBe(1);
     expect(check.whatsAppWaits).toBe(1);
-    expect(check.after).toBe(8);
+    expect(check.after).toBe(6);
     expect(check.noMobile).toBe(1);
   });
 
   it('holds what it cannot pay, never fails it, and sets Link sent for a text that goes', () => {
     const list = people();
     const due = dueAll(list);
-    const sent = sendTo(list, due, checkOf(due, noMobileFor(list, 'all'), 70));
+    const sent = sendTo(list, due, checkOf(due, noMobileFor(list, 'all'), 15));
     expect(sent.sent).toBe(1);
     expect(sent.held).toEqual(['amina', 'emeka']);
     const tolu = sent.people.find((p) => p.id === 'tolu')!;
@@ -221,9 +221,9 @@ describe('the check’s no-number line', () => {
 describe('the check’s lines', () => {
   it('count what is paid per channel, and add up to the total', () => {
     const list = people();
-    const check = checkOf(dueAll(list), noMobileFor(list, 'all'), 70);
-    expect(check.sms).toEqual({ n: 1, credits: 62 });
+    const check = checkOf(dueAll(list), noMobileFor(list, 'all'), 15);
+    expect(check.sms).toEqual({ n: 1, credits: 9 });
     expect(check.whatsApp).toEqual({ n: 0, credits: 0 });
-    expect(check.credits).toBe(62);
+    expect(check.credits).toBe(9);
   });
 });

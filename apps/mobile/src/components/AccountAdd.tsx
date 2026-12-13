@@ -92,6 +92,7 @@ export function AddScreen({
         label: t('account.add'),
         on: true,
         busy: sending,
+        busyLabel: t('contacts.adding'),
         onPress: () => void add(),
         testID: `account.${kind}.add.submit`,
       }}
