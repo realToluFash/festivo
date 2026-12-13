@@ -164,7 +164,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
 
     expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = closed\.keys;/u);
     expect(source).toMatch(/else moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u);
-    expect(sheet).toMatch(/setTimeout\(\(\) => moveFocusBack\(opener\.current\), SETTLED_MS\)/u);
+    expect(sheet).toMatch(/setTimeout\(\(\) => back\(opener\.current\), SETTLED_MS\)/u);
   });
 
   it('keeps Plan and List while the first read is out', () => {

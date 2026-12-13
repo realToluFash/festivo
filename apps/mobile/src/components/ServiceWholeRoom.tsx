@@ -112,7 +112,7 @@ import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
-import { moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { moveKeys, moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -451,11 +451,13 @@ function Room({
     if (openKey != null) cardBack.current = null;
     if (openKey != null && shape !== 'column' && !turned) return;
     if (openKey == null && !turned) return;
-    // A turn draws the room anew and Android hands the keys to the page's first view, so they go back to the stop they were on.
+    // A turn draws the room anew and Android hands the keys to the page's first view, so they go back to the stop they were on, or to the Close of the panel that went with it.
     const to = focusAfterTurn(kept.current);
     const focus = setTimeout(() => {
-      if (to === 'panel') moveScreenReaderFocus(heading.current);
-      else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
+      if (to === 'panel') {
+        moveScreenReaderFocus(heading.current);
+        moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+      } else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
     }, SETTLED_MS);
 
     return () => clearTimeout(focus);
@@ -855,6 +857,7 @@ function Room({
           onClose={closePanel}
           scrimLabel={t('service.room.close')}
           opener={cardBack}
+          keysBack
           testID="room.sheet"
         >
           {panel}
