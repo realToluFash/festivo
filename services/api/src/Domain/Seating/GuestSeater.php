@@ -260,10 +260,10 @@ final readonly class GuestSeater
         $host = $guest->getHost();
 
         if (null !== $host) {
-            return !$guest->isNotComingByGuest() && self::mayBeSeated($host);
+            return !$guest->isNotComingByGuest() && null === $host->getRemovedAt() && GuestReply::NotComing !== $host->getReply();
         }
 
-        return GuestReply::NotComing !== $guest->getReply();
+        return GuestReply::NotComing !== $guest->getReply() && !$guest->isComingWithoutHolder();
     }
 
     public function nameOf(Guest $guest): string

@@ -94,6 +94,7 @@ final readonly class GuestsController
             'language' => Type\optional(Type\nullable(Type\string())),
             'greetAs' => Type\optional(Type\nullable(Type\string())),
             'group' => Type\optional(Type\nullable(self::groupShape())),
+            'invitedAsHousehold' => Type\optional(Type\bool()),
             'allowDuplicate' => Type\optional(Type\bool()),
         ]));
 
@@ -107,6 +108,7 @@ final readonly class GuestsController
             Vec\map($body['companions'] ?? [], static fn (array $companion): ?array => $companion['needs'] ?? null),
             self::groupChoice($body['group'] ?? null),
             $body['greetAs'] ?? null,
+            $body['invitedAsHousehold'] ?? false,
         );
         $guest = $this->guestAdder->add($event, $new, $this->user(), $body['allowDuplicate'] ?? false);
 
@@ -179,7 +181,7 @@ final readonly class GuestsController
         return $this->tagged($this->guest($event, $guestId), $this->seesContacts($event));
     }
 
-    /** The whole guest: a companion without an `id` is added and one left out removed; a body without `language`, `greetAs`, `needs` or `group`, or a companion without `needs`, keeps them, since a form that does not show a field never changes it. Needs If-Match (sc-3587). */
+    /** The whole guest: a companion without an `id` is added and one left out removed; a body without `language`, `greetAs`, `needs`, `group` or `invitedAsHousehold`, or a companion without `needs`, keeps them, since a form that does not show a field never changes it. Needs If-Match (sc-3587). */
     #[Route('/api/events/{eventId}/guests/{guestId}', name: 'guests_update', methods: ['PUT'])]
     #[InEvent(Permission::GuestsManage)]
     public function update(Request $request, string $eventId, string $guestId): JsonResponse
@@ -201,6 +203,7 @@ final readonly class GuestsController
             'language' => Type\optional(Type\nullable(Type\string())),
             'greetAs' => Type\optional(Type\nullable(Type\string())),
             'group' => Type\optional(Type\nullable(self::groupShape())),
+            'invitedAsHousehold' => Type\optional(Type\bool()),
             'allowDuplicate' => Type\optional(Type\bool()),
         ]));
         $companions = $body['companions'] ?? [];
@@ -215,6 +218,7 @@ final readonly class GuestsController
             Vec\map($companions, static fn (array $companion): ?array => $companion['needs'] ?? null),
             Iter\contains_key($body, 'group') ? self::groupChoice($body['group']) : null,
             Iter\contains_key($body, 'greetAs') ? $body['greetAs'] : $guest->getGreetAs(),
+            $body['invitedAsHousehold'] ?? null,
         );
         $ids = Vec\map($companions, static fn (array $companion): ?string => $companion['id'] ?? null);
 
