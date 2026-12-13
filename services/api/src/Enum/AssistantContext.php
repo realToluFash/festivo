@@ -12,6 +12,7 @@ use Psl\Vec;
 enum AssistantContext: string
 {
     case Organiser = 'organiser';
+    case Seating = 'seating';
     case Budget = 'budget';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
@@ -49,15 +50,17 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => ['soirely://events/{eventId}', 'soirely://events/{eventId}/guests'],
+            self::Seating => ['soirely://events/{eventId}', 'soirely://events/{eventId}/seating-plan', 'soirely://events/{eventId}/seating-plan/without-seat'],
             self::Budget => ['soirely://events/{eventId}', 'soirely://events/{eventId}/budget', 'soirely://events/{eventId}/budget/history'],
         };
     }
 
-    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as seating or counts for catering (sc-3984, GDPR Art. 9). */
+    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as counts for catering (sc-3984, GDPR Art. 9). Seating sends none of them: its own resource sends the two access codes the room can answer (sc-3993). */
     public function readsNeedCodes(): bool
     {
         return match ($this) {
             self::Organiser => true,
+            self::Seating => false,
             self::Budget => false,
         };
     }
@@ -72,6 +75,8 @@ enum AssistantContext: string
         return match ($this) {
             // sc-141594's report: #153143, recomputed in #154324 (sc-3987, "Decided, 12 Dec").
             self::Organiser => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            // sc-3987's table, "Decided, 21 Oct".
+            self::Seating => ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
             // sc-3987's table, its Decided 21 Oct (sc-108).
             self::Budget => ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
         };
@@ -87,6 +92,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => 'assistant.organiser',
+            self::Seating => 'assistant.seating',
             self::Budget => 'assistant.budget',
         };
     }

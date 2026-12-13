@@ -23,6 +23,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_event_organisation_starts', columns: ['organisation_id', 'starts_at_utc'])]
 #[ORM\Index(name: 'idx_event_organisation_closes', columns: ['organisation_id', 'closes_at'])]
 #[ORM\Index(name: 'idx_event_deleted', columns: ['deleted_at'])]
+#[ORM\Index(name: 'idx_event_made_from_enquiry', columns: ['made_from_enquiry_id'])]
 class Event implements SoftDeletableInterface
 {
     use SoftDeletable;
@@ -164,6 +165,10 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $beforeYouComeTexts = false;
 
+    /** The enquiry it was made from (sc-31232), kept as a bare id so a restore can tell an enquiry since deleted from none at all (sc-161250). */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $madeFromEnquiryId = null;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -190,6 +195,16 @@ class Event implements SoftDeletableInterface
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getMadeFromEnquiryId(): ?Uuid
+    {
+        return $this->madeFromEnquiryId;
+    }
+
+    public function setMadeFromEnquiryId(Uuid $madeFromEnquiryId): void
+    {
+        $this->madeFromEnquiryId = $madeFromEnquiryId;
     }
 
     public function getOrganisation(): Organisation

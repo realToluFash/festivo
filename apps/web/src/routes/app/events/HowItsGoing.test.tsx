@@ -402,9 +402,50 @@ describe('How it’s going in a narrow desk window (sc-156471)', () => {
     expect(cssRule('.hg-count-list', narrow)).toBe('');
   });
 
-  it('keeps a waiter’s words beside their initials above a phone', () => {
-    expect(cssRule('.hg-waiter-line', mediaBlock('(width > 40rem)', sheet))).toContain(
-      'flex-basis: min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));',
+  it('keeps a waiter’s words beside their initials at every width (sc-160540)', () => {
+    expect(cssRule('.hg-waiter-line', sheet)).toContain(
+      'flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd));',
     );
+    expect(sheet).not.toContain('@media (width > 40rem)');
+  });
+});
+
+describe('How it’s going at 320 px, after Show this page anyway (sc-160540)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'going.css');
+  const at320 = mediaBlock('(width <= 40rem)', sheet);
+
+  it('leaves the shell’s 16 px as the only gutter and lets the trail wrap whole', () => {
+    expect(cssRule('.sf.desk-page', at320)).toContain('padding: var(--spaceXl) 0 48px;');
+    expect(cssRule('.sf .ev-crumb ol', at320)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.sf .ev-crumb-name', at320)).toContain('white-space: normal;');
+  });
+
+  it('stands in one column, each card the page’s width', () => {
+    expect(cssRule('.hg-grid', at320)).toContain('flex-direction: column;');
+    expect(cssRule('.hg-grid', at320)).toContain('align-items: stretch;');
+    expect(cssRule('.hg-card', at320)).toContain('padding: var(--spaceXl);');
+  });
+
+  it('sets the course’s counts one under another, shape, words and count on a row', () => {
+    expect(cssRule('.hg-counts', at320)).toContain('flex-direction: column;');
+    expect(cssRule('.hg-count-list', at320)).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(cssRule('.hg-count', at320)).toContain(
+      'grid-template-columns: auto minmax(0, 1fr) auto;',
+    );
+    expect(cssRule('.hg-not-here', at320)).toContain('min-width: 0;');
+  });
+
+  it('steps an alert’s button under its words, lined up with them', () => {
+    expect(cssRule('.hg-alert', at320)).toContain('flex-wrap: wrap;');
+    const button = cssRule('.hg-alert > .hg-alert-button', at320);
+    expect(button).toContain('white-space: normal;');
+    expect(button).toContain('margin-left: calc(var(--sizeAvatar) + var(--spaceMd));');
+  });
+
+  it('puts a Queue row’s moves under its words, in a row at the right edge', () => {
+    expect(cssRule('.hg-queue .qu-row', at320)).toContain('flex-wrap: wrap;');
+    const moves = cssRule('.hg-queue .qu-controls', at320);
+    expect(moves).toContain('flex-direction: row;');
+    expect(moves).toContain('margin-left: auto;');
   });
 });

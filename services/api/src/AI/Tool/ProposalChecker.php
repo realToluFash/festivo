@@ -34,7 +34,7 @@ final readonly class ProposalChecker
     public function check(ToolScope $scope, AssistantTool $declaration, Proposal $proposal, string $locale): array
     {
         $kept = [];
-        $leftOut = Vec\map($proposal->leftOut, fn (array $out): array => ['part' => $out['part'], 'reason' => $this->translator->trans($out['reason'], [], null, $locale)]);
+        $leftOut = [];
 
         foreach ($proposal->parts as $part) {
             $refusal = $this->refusalOf($scope, $declaration->proposes, $part);
@@ -44,6 +44,10 @@ final readonly class ProposalChecker
             } else {
                 $leftOut[] = ['part' => $part, 'reason' => $this->translator->trans($refusal, [], null, $locale)];
             }
+        }
+
+        foreach ($proposal->leftOut as $out) {
+            $leftOut[] = ['part' => $out['part'], 'reason' => $this->translator->trans($out['reason'], $out['parameters'] ?? [], null, $locale)];
         }
 
         return ['parts' => $kept, 'leftOut' => $leftOut];

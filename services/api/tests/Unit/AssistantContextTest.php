@@ -34,7 +34,8 @@ final class AssistantContextTest extends TestCase
     /** A prompt file changed is a change to every organisation's cached prefix: pin the new hash in the same commit once it is meant (sc-3986). */
     private const array PINNED = [
         'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
-        'budget' => '952800c146e9627e6f0e0cf18b2150f9dbeefc91bab61d4cf53f47fc07bade48',
+        'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
+        'budget' => '28eebafd27148b9b4855dd14a4b54abd3cae42922fb78969f890a7383f70a444',
     ];
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
@@ -46,6 +47,17 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Organiser->models(),
         );
         self::assertSame(40, AssistantContext::Organiser->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Seating's row, whose worst case is 180 s. */
+    #[Test]
+    public function seatingRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
+            AssistantContext::Seating->models(),
+        );
+        self::assertSame(180, AssistantContext::Seating->worstCaseSeconds());
     }
 
     /** sc-108: sc-3987's table, its Decided 21 Oct; a turn's worst case is a minute. */

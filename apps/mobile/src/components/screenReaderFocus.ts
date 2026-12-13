@@ -64,6 +64,11 @@ export function moveFocusBack(view: ScreenReaderTarget | null): void {
 /** As `moveFocusBack`, for a tablet's keyboard: the view is left focusable in touch mode for good, so a phone's sheet never calls this (sc-146603). */
 export function moveKeysBack(view: ScreenReaderTarget | null): void {
   moveScreenReaderFocus(view);
+  moveKeys(view);
+}
+
+/** Only the keyboard's focus, on a tablet, for a view whose screen reader focus goes elsewhere, such as a panel's Close beside its heading. */
+export function moveKeys(view: ScreenReaderTarget | null): void {
   if (Platform.OS === 'android' && view != null && view.isConnected) takeKeys(view);
 }
 

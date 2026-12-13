@@ -174,35 +174,10 @@ final readonly class InvitationWording
             </td>
             HTML), "\n");
 
-        $page = EmailColours::PAGE;
         $card = EmailColours::CARD;
         $border = EmailColours::BORDER;
-        $lang = $e($locale);
-        $spacer = EmailLayout::runOnGuard();
 
-        return <<<HTML
-            <!DOCTYPE html>
-            <html lang="{$lang}">
-            <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <meta name="color-scheme" content="light">
-            <meta name="supported-color-schemes" content="light">
-            <title>{$e($event)}</title>
-            <style>
-            @media (min-width: 480px) {
-              .answer { display: table-cell !important; width: 33.33% !important; height: 1px !important; padding: 0 4px !important; }
-              .answer-box { height: 100% !important; }
-              .card { padding: 32px !important; }
-              .name { font-size: 28px !important; line-height: 34px !important; }
-            }
-            </style>
-            </head>
-            <body style="margin:0;padding:0;background:{$page};">
-            <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{$e($letter['preview'])}{$spacer}</div>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{$page};">
-            <tr><td align="center" style="padding:24px 12px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;border-collapse:separate;">
+        return EmailLayout::document($locale, $event, $letter['preview'], <<<HTML
             <tr><td class="card" style="padding:24px 20px;background:{$card};border:1px solid {$border};border-radius:16px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr><td class="name" style="padding:0 0 4px 0;font-family:{$font};font-size:26px;line-height:32px;font-weight:bold;color:{$ink};">{$e($event)}</td></tr>
@@ -221,12 +196,14 @@ final readonly class InvitationWording
             </td></tr>
             <tr><td align="center" style="padding:20px 8px 0 8px;{$smallStyle}text-align:center;">{$e($letter['footer'])}</td></tr>
             <tr><td align="center" style="{$smallStyle}text-align:center;line-height:44px;"><a href="{$e($unsubscribe)}" style="color:{$secondary};text-decoration:underline;">{$e($letter['stop'])}</a></td></tr>
-            </table>
-            </td></tr>
-            </table>
-            </body>
-            </html>
-            HTML;
+            HTML, <<<'CSS'
+            @media (min-width: 480px) {
+              .answer { display: table-cell !important; width: 33.33% !important; height: 1px !important; padding: 0 4px !important; }
+              .answer-box { height: 100% !important; }
+              .card { padding: 32px !important; }
+              .name { font-size: 28px !important; line-height: 34px !important; }
+            }
+            CSS);
     }
 
     /** @param array<string, string> $parameters */
