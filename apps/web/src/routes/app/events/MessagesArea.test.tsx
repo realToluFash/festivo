@@ -6404,6 +6404,41 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(await screen.findByRole('button', { name: 'Resend to the 2 not reached' })).toBeTruthy();
   });
 
+  it('says who the resend check leaves out, in progress and held, above the Not confirmed line', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(resendCheck({ leftOutInProgress: 1, leftOutHeld: 3, notConfirmed: 1 })),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    const text = check.textContent ?? '';
+    const inProgress = 'Leaves out one guest whose delivery is still in progress.';
+    const held = 'Leaves out 3 guests whose delivery is held for credits.';
+
+    expect(within(check).getByText(inProgress)).toBeTruthy();
+    expect(within(check).getByText(held)).toBeTruthy();
+    expect(text.indexOf(inProgress)).toBeLessThan(text.indexOf(held));
+    expect(text.indexOf(held)).toBeLessThan(text.indexOf('Includes one guest'));
+  });
+
+  it('leaves out no line for a reason nobody is left out for, and says it in the check nobody can be told', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(resendCheck({ people: 0, leftOutHeld: 1 })),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+
+    expect(
+      within(check).getByText('Leaves out one guest whose delivery is held for credits.'),
+    ).toBeTruthy();
+    expect(check.textContent).not.toContain('still in progress');
+  });
+
   it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {
     await openWho(
       {

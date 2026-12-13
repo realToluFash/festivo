@@ -11,7 +11,7 @@ import { refusedByStop, useStopRefusal } from '../MessagesStop.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { TextAction } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
-import { CheckCard, CheckFrame, SendingLine } from './Thread.tsx';
+import { CheckCard, CheckFrame, LeftOut, SendingLine } from './Thread.tsx';
 
 const STILL_SHOWN = 2;
 const SETTLED_MS = 350;
@@ -104,6 +104,9 @@ export function ResendCard({
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('eventMessages.who.addFirst')}
         </Text>
+        {found !== 'none' && (
+          <LeftOut inProgress={found.leftOutInProgress} held={found.leftOutHeld} />
+        )}
         {names.length > 0 && (
           <View style={styles.cant}>
             <Text size={14} weight="semibold" style={styles.figures}>
@@ -157,7 +160,11 @@ export function ResendCard({
       going={going}
       headRef={headRef}
       instead={t('eventMessages.who.alreadyOnPage')}
-      resend={{ notConfirmed: found.notConfirmed }}
+      resend={{
+        inProgress: found.leftOutInProgress,
+        held: found.leftOutHeld,
+        notConfirmed: found.notConfirmed,
+      }}
       onGo={send}
       onChange={onChange}
     />

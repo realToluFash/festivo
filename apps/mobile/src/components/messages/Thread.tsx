@@ -446,7 +446,7 @@ export function CheckCard({
   onLater?: (() => void) | undefined;
   laterRef?: Ref<ViewInstance> | undefined;
   /** Resend to the {n} not reached's check (sc-3966): ticks without counts, who still can't be told, and those whose delivery was not confirmed. */
-  resend?: { notConfirmed: number } | undefined;
+  resend?: { inProgress: number; held: number; notConfirmed: number } | undefined;
   /** The ways past too few credits, under the wait lines (sc-114844). */
   waysPast?:
     | {
@@ -481,6 +481,7 @@ export function CheckCard({
       {onChannels != null && (
         <ChannelTicks channels={ticked} onChange={onChannels} at="check" off={waiting} />
       )}
+      {resend != null && <LeftOut inProgress={resend.inProgress} held={resend.held} />}
       {resend != null && resend.notConfirmed > 0 && (
         <Text size={14} weight="medium" style={styles.figures}>
           {t('eventMessages.who.notConfirmedIncluded', { count: resend.notConfirmed })}
@@ -630,6 +631,26 @@ export function CheckCard({
         <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
       )}
     </View>
+  );
+}
+
+/** The resend check's lines for whoever it leaves out, in progress or held, each only when there are some. */
+export function LeftOut({ inProgress, held }: { inProgress: number; held: number }) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {inProgress > 0 && (
+        <Text size={14} weight="medium" style={styles.figures}>
+          {t('eventMessages.who.leftOutInProgress', { count: inProgress })}
+        </Text>
+      )}
+      {held > 0 && (
+        <Text size={14} weight="medium" style={styles.figures}>
+          {t('eventMessages.who.leftOutHeld', { count: held })}
+        </Text>
+      )}
+    </>
   );
 }
 

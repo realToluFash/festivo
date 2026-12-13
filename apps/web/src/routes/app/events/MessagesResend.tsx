@@ -122,6 +122,16 @@ export function ResendCard({
       {found != null && (
         <LetThemKnowBy channels={channels} onChange={setChannels} disabled={sending} />
       )}
+      {found != null && found.leftOutInProgress > 0 && (
+        <p className="mg-check-ink">
+          {t('eventMessages.who.leftOutInProgress', { count: found.leftOutInProgress })}
+        </p>
+      )}
+      {found != null && found.leftOutHeld > 0 && (
+        <p className="mg-check-ink">
+          {t('eventMessages.who.leftOutHeld', { count: found.leftOutHeld })}
+        </p>
+      )}
       {found != null && !none && found.notConfirmed > 0 && (
         <p className="mg-check-ink">
           {t('eventMessages.who.notConfirmedIncluded', { count: found.notConfirmed })}

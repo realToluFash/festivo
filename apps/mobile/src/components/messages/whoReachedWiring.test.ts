@@ -53,7 +53,23 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(resend).toContain('.resendCheck(eventId, messageId, channels)');
     expect(resend).toContain('.resend(eventId, messageId, [...channels], null, found.rates)');
     expect(resend).toContain('error instanceof ApiError && error.status === 409');
-    expect(resend).toContain('resend={{ notConfirmed: found.notConfirmed }}');
+    expect(resend).toMatch(
+      /resend=\{\{\s+inProgress: found\.leftOutInProgress,\s+held: found\.leftOutHeld,\s+notConfirmed: found\.notConfirmed,\s+\}\}/,
+    );
     expect(thread).toContain("t('eventMessages.who.notConfirmedIncluded'");
+  });
+
+  it('says who the resend check leaves out, in progress then held, before the Not confirmed line and in the check nobody can be told', () => {
+    expect(thread).toContain("t('eventMessages.who.leftOutInProgress', { count: inProgress })");
+    expect(thread).toContain("t('eventMessages.who.leftOutHeld', { count: held })");
+    expect(thread.indexOf('<LeftOut inProgress={resend.inProgress}')).toBeLessThan(
+      thread.indexOf("t('eventMessages.who.notConfirmedIncluded'"),
+    );
+    expect(resend).toContain(
+      '<LeftOut inProgress={found.leftOutInProgress} held={found.leftOutHeld} />',
+    );
+    expect(resend.indexOf('<LeftOut')).toBeLessThan(
+      resend.indexOf("t('eventMessages.who.stillCant'"),
+    );
   });
 });
