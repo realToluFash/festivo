@@ -986,7 +986,7 @@ export function EventSeating({
               )
             }
             summary={
-              manages ? null : (
+              manages || plan == null ? null : (
                 <View style={styles.tabletSummary}>
                   <Text size={14} weight="medium" style={styles.secondary}>
                     {t('seating.readOnly')}

@@ -1067,7 +1067,7 @@ function NoPlan({
             backdrop={card == null ? undefined : <CardBackdrop event={card} />}
           >
             <CardSays text={t('seating.noPlan')} heading />
-            <OnCard text={t(manages ? 'seating.noPlanLine' : 'seating.readOnly')} />
+            {manages && <OnCard text={t('seating.noPlanLine')} />}
             {manages && offline && (
               <ReadOut words={t('seating.changesNeedConnection')} testID="seating.noPlan.offline">
                 <OnCard text={t('seating.changesNeedConnection')} strong />
