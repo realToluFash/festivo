@@ -8,6 +8,7 @@ import { usePhoneWidth } from '../phoneWidth.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { ENQUIRY_WORDS } from './enquiries.ts';
 import { listPath } from './enquiryPage.ts';
+import { StatusMark } from './EnquiryStatusMark.tsx';
 import {
   ENQUIRY_EVENT_WORDS as W,
   type EnquiryEventState,
@@ -26,12 +27,8 @@ type Status = 'open' | 'won' | 'lost';
 
 function StatusLine({ status }: { status: Status }) {
   return (
-    <p className="enq-status">
-      {status === 'open' ? (
-        <span className="desk-mark enq-mark-open" aria-hidden="true" />
-      ) : (
-        <Mark kind={status === 'won' ? 'yes' : 'ended'} />
-      )}
+    <p className={status === 'lost' ? 'enq-page-status is-lost' : 'enq-page-status'}>
+      {status === 'won' ? <Mark kind="yes" /> : <StatusMark lost={status === 'lost'} />}
       {W[status]}
     </p>
   );

@@ -227,10 +227,10 @@ function Page({
               accessible
               accessibilityLabel={shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
             >
-              {shown === 'open' ? (
-                <StatusShape lost={false} />
+              {shown === 'won' ? (
+                <ShapeMark kind="yes" ink={tokens.colorInk} />
               ) : (
-                <ShapeMark kind={shown === 'won' ? 'yes' : 'ended'} ink={tokens.colorInk} />
+                <StatusShape lost={shown === 'lost'} />
               )}
               <Text size={16} weight="semibold" accessible={false}>
                 {shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
