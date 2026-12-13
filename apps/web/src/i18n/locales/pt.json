@@ -12096,14 +12096,14 @@
   },
   "messagesStopped": {
     "title": "As mensagens estão suspensas",
-    "body": "A Soirely suspendeu as mensagens de {{organisation}} para convidados, equipa e clientes em {{when}}. Não sai nada por e-mail, SMS ou WhatsApp até a Soirely voltar a permiti-lo. O suporte da Soirely explica o motivo aos seus proprietários.",
+    "body": "A Soirely suspendeu as mensagens de {{organisation}} para convidados, equipa e clientes a partir de {{when}}. Não sai nada por e-mail, SMS ou WhatsApp até a Soirely voltar a permiti-lo. O suporte da Soirely explica o motivo aos seus proprietários.",
     "when": "{{day}}, às {{time}}",
     "refusedMessage": "Não enviado. A Soirely suspendeu as mensagens de {{organisation}}, por isso nada foi colocado em fila e não foram usados créditos. A sua mensagem continua aqui.",
-    "refusedInvitations": "Não enviado. A Soirely suspendeu as mensagens de {{organisation}}, por isso nada foi colocado em fila e não foram usados créditos. Os seus convidados continuam por convidar.",
-    "refusedLink": "Não enviado. A Soirely suspendeu as mensagens de {{organisation}}, por isso nada foi colocado em fila e não foram usados créditos. Copiar ligação continua a funcionar.",
+    "refusedInvitations": "Não enviado. A Soirely suspendeu as mensagens de {{organisation}}, por isso nada foi colocado em fila e não foram usados créditos. Os seus convidados continuam em «Sem convite».",
+    "refusedLink": "Não enviado. A Soirely suspendeu as mensagens de {{organisation}}, por isso nada foi colocado em fila e não foram usados créditos. «Copiar ligação» continua a funcionar.",
     "rowStatus": "Não enviado · Mensagens suspensas",
     "cancelled": "Cancelada pela Soirely às {{time}}, quando as mensagens de {{organisation}} foram suspensas. Não será enviada mais tarde.",
-    "cancelledAt": "{{time}} em {{day}}",
+    "cancelledAt": "{{time}} ({{day}})",
     "creditsBack": "Os créditos reservados para ela voltaram ao seu saldo.",
     "caughtLine": "O SMS aguardava até às {{time}}, hora do convidado, e foi cancelado quando as mensagens foram suspensas."
   },
