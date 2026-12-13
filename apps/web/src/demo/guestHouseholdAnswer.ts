@@ -3,12 +3,11 @@ import {
   type Companion,
   type Party,
   comingWith,
+  firstKitchen,
   labelOf,
   partyOf,
-  placeOf,
 } from './guestCompanions.ts';
 import { demoWords } from './demoWords.ts';
-import { type GuestKitchen, partyPeople } from './guestKitchen.ts';
 import type { DemoLink } from './settings.ts';
 
 /** sc-5223: Who's coming? replaces the three answers only for a household with places. */
@@ -114,25 +113,6 @@ const NOBODY: Party = {
   people: HOUSEHOLD.people.map((one) => ({ ...one, coming: false })),
 };
 
-function kitchenFor(party: Party): GuestKitchen {
-  const coming = comingWith(party).map((one) => ({
-    key: one.key,
-    name: one.name,
-    place: one.name == null ? placeOf(party, one) : null,
-  }));
-
-  return {
-    people: partyPeople([], coming, null, party.own),
-    record: null,
-    tried: false,
-    alert: null,
-    meals: false,
-    refuses: false,
-    from: 'answer',
-    saved: false,
-  };
-}
-
 const CHECK = {
   kind: 'check',
   busy: false,
@@ -169,7 +149,7 @@ export const GUEST_HOUSEHOLD_STATES = {
     starts: {
       view: CHECK,
       party: CHIEF_CASE,
-      kitchen: kitchenFor(CHIEF_CASE),
+      kitchen: firstKitchen(CHIEF_CASE, {}, CHIEF_CASE.own),
       companionsComing: 3,
       want: 'checkHead',
     },
@@ -183,7 +163,7 @@ export const GUEST_HOUSEHOLD_STATES = {
     starts: {
       view: CHECK,
       party: CHIEF_CASE,
-      kitchen: { ...kitchenFor(CHIEF_CASE), alert: 'changed', refuses: true },
+      kitchen: { ...firstKitchen(CHIEF_CASE, {}, CHIEF_CASE.own), alert: 'changed', refuses: true },
       companionsComing: 3,
       want: 'reload',
     },

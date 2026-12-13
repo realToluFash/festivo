@@ -265,7 +265,11 @@ const ALONE = toggled(toggled(toggled(OBI_AND_TWO, 'obi'), 'place-2'), 'place-3'
 const UNNAMED_OFF = toggled(OBI_AND_TWO, 'place-3');
 
 /** With Coming the product always goes through the kitchen step, so Check and send carries For the kitchen, a first reply (sc-3778). */
-function firstKitchen(party: Party, picks: Record<string, Partial<Person>> = {}): GuestKitchen {
+export function firstKitchen(
+  party: Party,
+  picks: Record<string, Partial<Person>> = {},
+  own = true,
+): GuestKitchen {
   const coming = comingWith(party).map((one) => ({
     key: one.key,
     name: one.name,
@@ -273,7 +277,7 @@ function firstKitchen(party: Party, picks: Record<string, Partial<Person>> = {})
   }));
 
   return {
-    people: partyPeople([], coming).map((one) => ({ ...one, ...picks[one.key] })),
+    people: partyPeople([], coming, null, own).map((one) => ({ ...one, ...picks[one.key] })),
     record: null,
     tried: false,
     alert: null,
