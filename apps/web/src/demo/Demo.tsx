@@ -93,6 +93,7 @@ import { GUEST_PAGES } from './guest.ts';
 import { LINK_CARD_PAGES } from './linkCard.ts';
 import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
+import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
@@ -630,6 +631,10 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={GUEST_CHANGE_PAGES} />
           <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PARTY_PAGES} />
+          <h3>
+            A household answers together, on the guest’s page · sc-5223 · phone, tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_HOUSEHOLD_PAGES} />
           <h3>
             An answer link from the invitation, on the guest’s page · sc-1291 · phone, tablet and
             desk
