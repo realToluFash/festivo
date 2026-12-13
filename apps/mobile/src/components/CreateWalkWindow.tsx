@@ -800,8 +800,9 @@ function roomPadding(landscape: boolean, keysUp: boolean) {
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  shrink: { flexGrow: 0, flexShrink: 1 },
+  // Longhands, not flex: 1: switching back from shrink after a search kept the auto basis, and the list ran past the card's foot (sc-149666).
+  fill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  shrink: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   clip: { overflow: 'hidden' },
   screen: { backgroundColor: tokens.colorCard },
   step: { flexGrow: 1, flexShrink: 1 },
