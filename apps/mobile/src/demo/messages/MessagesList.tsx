@@ -617,7 +617,14 @@ export function MessagesList({
             {said}
             {titleRow}
           </View>
-          {head}
+          {pane == null ? (
+            head
+          ) : (
+            <View style={styles.ends} testID="messages.ends">
+              {pane.assistant}
+              {head}
+            </View>
+          )}
         </View>
       ) : (
         titleRow
