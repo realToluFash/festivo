@@ -13,11 +13,12 @@ function pickableOf(guest: Guest): Pickable {
   };
 }
 
-/** Send reminder opens New message as any message opens (sc-3942): Choose guests holding the chosen, Subject and Message blank, the usual channels; the left-out line rides on the draft. Returns where to go. */
+/** Send reminder opens New message as any message opens (sc-3942): Choose guests holding the chosen, Subject and Message blank, the usual channels; the left-out line rides on the draft. Returns where to go, keeping the page's `?locale=` so the footer stays in that language (sc-159620). */
 export function openReminder(
   chosen: readonly Guest[],
   others: readonly Guest[] = [],
   left: LeftOut = { replied: 0, notInvited: 0 },
+  locale: string | null = null,
 ): string {
   adopt([...chosen, ...others].map(pickableOf));
   const to = choseAudience(chosen.map((guest) => idOf(guest.name)));
@@ -30,5 +31,7 @@ export function openReminder(
     }),
   );
 
-  return MESSAGES_AT;
+  return locale == null
+    ? MESSAGES_AT
+    : `${MESSAGES_AT}?${new URLSearchParams({ locale }).toString()}`;
 }

@@ -108,13 +108,20 @@ export function GuestsMany() {
   const opened = remindOpenOf(raw);
   const state = manyStateOf(raw);
 
-  if (opened != null) return <RemindOpened selection={remindSelection(opened)} />;
+  if (opened != null)
+    return <RemindOpened selection={remindSelection(opened)} locale={params.get('locale')} />;
 
   return <ManyAt key={state} state={state} />;
 }
 
 /** A New message state: the bar's Send reminder pressed on a sample selection, then Messages. */
-function RemindOpened({ selection }: { selection: readonly string[] }) {
+function RemindOpened({
+  selection,
+  locale,
+}: {
+  selection: readonly string[];
+  locale: string | null;
+}) {
   const [to] = useState(() => {
     const list = manyStart('none').list;
     const selected = new Set(selection);
@@ -124,6 +131,7 @@ function RemindOpened({ selection }: { selection: readonly string[] }) {
       reminder.chosen,
       list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
       reminder,
+      locale,
     );
   });
 
@@ -149,6 +157,7 @@ function ManyAt({ state }: { state: ManyState }) {
 
 function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart; tell: Tell }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const root = useRef<HTMLDivElement>(null);
   const pending = useRef<string | null>(null);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
@@ -300,6 +309,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
         reminder.chosen,
         list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
         reminder,
+        params.get('locale'),
       ),
     );
   }
