@@ -34,7 +34,9 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
       /if \(counted\) return <SendingLine words=\{t\('eventMessages\.sending'\)\} \/>;/,
     );
     expect(countdown).not.toContain('<QueuedLine');
-    expect(page.match(/<CountingOn\s+message=\{\w+\}\s+missed=\{/g)).toHaveLength(4);
+    expect(
+      page.match(/<CountingOn\s+message=\{\w+\}\s+cancelOut=\{[^}]+\}\s+missed=\{/g),
+    ).toHaveLength(4);
   });
 
   it('draws it only under a message that reads as sent, so none after a Cancel that stops it or for one that never goes', () => {

@@ -344,8 +344,11 @@ function CountingOn({
   cancelRef,
   onCancel,
   onOver,
+  cancelOut,
 }: {
   message: Counting;
+  /** A Cancel's answer is still out, or it stopped the message and its row may still count (sc-166073). */
+  cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
@@ -367,6 +370,7 @@ function CountingOn({
           cancelRef={cancelRef}
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
+          cancelOut={cancelOut}
         />
       )}
       {mine != null && <NotCancelledLine id={message.id} line={mine.line} tries={mine.tries} />}
@@ -515,6 +519,7 @@ export function EventMessages({
   const cancelRef = useRef<ViewInstance>(null);
   const alertRef = useRef<ViewInstance>(null);
   const stopping = useRef(false);
+  const [cancelOut, setCancelOut] = useState<string | null>(null);
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
@@ -1246,19 +1251,24 @@ export function EventMessages({
     const { id } = counting;
     if (stopping.current) return;
     stopping.current = true;
+    setCancelOut(id);
     const was = missed;
     setMissed(null);
+
+    let stop = true;
 
     cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
       .then(
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
+          stop = after.stopped;
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
       )
       .finally(() => {
+        if (!stop) setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -1359,6 +1369,7 @@ export function EventMessages({
       () => new NotReached(),
     ).then(
       () => {
+        setCancelOut((was) => (was === id ? null : was));
         setSendNow(null);
         again();
         setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
@@ -2204,6 +2215,7 @@ export function EventMessages({
         ) : (
           <CountingOn
             message={sent}
+            cancelOut={cancelOut === sent.id}
             missed={missed}
             eventId={event.id}
             cancelRef={cancelRef}
@@ -2476,6 +2488,7 @@ export function EventMessages({
                   {countingDown(one) ? (
                     <CountingOn
                       message={one}
+                      cancelOut={cancelOut === one.id}
                       missed={missed}
                       eventId={event.id}
                       cancelRef={cancelRef}
@@ -2517,6 +2530,7 @@ export function EventMessages({
                 ) : (
                   <CountingOn
                     message={pendingFollow}
+                    cancelOut={cancelOut === pendingFollow.id}
                     missed={missed}
                     eventId={event.id}
                     cancelRef={cancelRef}
@@ -2635,6 +2649,7 @@ export function EventMessages({
       shown == null ? null : countingDown(shown) ? (
         <CountingOn
           message={shown}
+          cancelOut={cancelOut === shown.id}
           missed={missed}
           eventId={event.id}
           cancelRef={cancelRef}
