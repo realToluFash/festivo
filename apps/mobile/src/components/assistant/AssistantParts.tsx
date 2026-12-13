@@ -351,7 +351,10 @@ export function AssistantBody({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
-  const acted = useRef<RefObject<HostInstance | null>>(null);
+  const acted = useRef<{
+    line: RefObject<HostInstance | null>;
+    foot: RefObject<HostInstance | null>;
+  } | null>(null);
   const inSight = useRef(0);
   const input = useRef<TextInputInstance>(null);
   const [footHeight, setFootHeight] = useState(0);
@@ -387,19 +390,29 @@ export function AssistantBody({
   const halfSheet = assistant.form === 'sheet' && assistant.drafts?.composing === true;
   const onLine = () => {
     const content = scroll.current?.getInnerViewRef();
-    const line = acted.current?.current;
+    const line = acted.current?.line.current;
     if (content == null || line == null || inSight.current === 0) return;
-    line.measureLayout(content, (_x, y, _width, height) =>
+    const settleAt = (end: number) =>
       scroll.current?.scrollTo({
-        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        y: Math.max(0, end + tokens.spaceLg - inSight.current),
         animated: true,
-      }),
-    );
+      });
+    line.measureLayout(content, (_x, y, _width, height) => {
+      const under = acted.current?.foot.current;
+      if (under == null) {
+        settleAt(y + height);
+        return;
+      }
+      under.measureLayout(content, (_ux, underY, _underWidth, underHeight) => {
+        const end = underY + underHeight;
+        settleAt(end - y + tokens.spaceLg <= inSight.current ? end : y + height);
+      });
+    });
   };
   const settle: SettleOn | null =
     assistant.form === 'sheet'
-      ? (line) => {
-          acted.current = line;
+      ? (line, foot) => {
+          acted.current = { line, foot };
           onLine();
         }
       : null;

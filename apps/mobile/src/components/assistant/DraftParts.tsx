@@ -178,9 +178,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Actions({
   primary,
   secondary,
+  foot = null,
 }: {
   primary: { label: string; onPress: () => void; testID: string };
   secondary: { label: string; onPress: () => void; testID: string };
+  foot?: RefObject<HostInstance | null> | null;
 }) {
   const phone = useLayout().kind === 'phone';
   const first = (
@@ -207,12 +209,12 @@ function Actions({
   );
 
   return phone ? (
-    <View style={styles.stack}>
+    <View ref={foot} style={styles.stack}>
       {first}
       {second}
     </View>
   ) : (
-    <View style={styles.row}>
+    <View ref={foot} style={styles.row}>
       {second}
       {first}
     </View>
@@ -234,20 +236,24 @@ function useFocusIn(sheet: boolean, now: string) {
   return line;
 }
 
-export type SettleOn = (line: RefObject<HostInstance | null>) => void;
+export type SettleOn = (
+  line: RefObject<HostInstance | null>,
+  foot: RefObject<HostInstance | null>,
+) => void;
 
 /** In the half sheet the conversation ends on the line of the card just acted on, not on whatever turn is last (sc-3994). */
 function useSettleOn(settle: SettleOn | null, at: MessageCard['at']) {
   const line = useRef<HostInstance>(null);
+  const foot = useRef<HostInstance>(null);
   const was = useRef(at);
 
   useEffect(() => {
     if (at === was.current) return;
     was.current = at;
-    settle?.(line);
+    settle?.(line, foot);
   }, [at, settle]);
 
-  return line;
+  return { line, foot };
 }
 
 /** sc-3994's card: the draft read-only until used, its audience as the composer's To names it with the server's count. */
@@ -267,7 +273,7 @@ export function DraftCard({
   const { t } = useTranslation();
   const { proposal, at } = card;
   const lineRef = useFocusIn(sheet, `${at}:${String(typed)}`);
-  const settleRef = useSettleOn(settle, at);
+  const { line: settleRef, foot: settleFoot } = useSettleOn(settle, at);
   const lineAndSettleRef = (node: TextHandle | null) => {
     lineRef.current = node;
     settleRef.current = node;
@@ -366,6 +372,7 @@ export function DraftCard({
               onPress: acts.keepMine,
               testID: 'draft.keepMine',
             }}
+            foot={settleFoot}
           />
         ) : (
           <Actions
