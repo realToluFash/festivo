@@ -5,7 +5,7 @@ import type {
 } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { firstRefused, refusalsOf, withCounting } from './messagesArea.ts';
+import { firstRefused, refusalsOf, withStream } from './messagesArea.ts';
 
 const all = { kind: 'all' } as const;
 
@@ -35,7 +35,7 @@ describe('refusalsOf', () => {
   });
 });
 
-describe('withCounting (qa2 #166521 on sc-134137)', () => {
+describe('withStream (qa2 #166521 and the lead on #6741, sc-134137)', () => {
   const summary: Omit<GuestMessageSummary, 'id' | 'follows'> = {
     subject: null,
     firstLine: 'Doors at six',
@@ -96,21 +96,33 @@ describe('withCounting (qa2 #166521 on sc-134137)', () => {
     ],
   };
 
-  it('puts the message counting down first, as the newest row, until the list has it', () => {
-    const [row, ...rest] = withCounting([first], followUp);
+  const heard = (message: GuestMessageDetails, at: number) =>
+    new Map([[message.id, { message, at }]]);
+
+  it('puts a message the list has yet to hold first, as the newest row', () => {
+    const [row, ...rest] = withStream([first], 1, heard(followUp, 2));
 
     expect(rest).toEqual([first]);
     expect(row).toMatchObject({ id: 'follow', state: 'countdown', deliveries: 1 });
     expect(row).not.toHaveProperty('message');
   });
 
-  it("leaves the list's own row once the list has it", () => {
-    const listed: GuestMessageRow = { ...first, id: 'follow', follows: 'first', state: 'sent' };
+  it("stands in for the list's row when read after the list was", () => {
+    const scheduled: GuestMessageRow = { ...first, id: 'follow', state: 'scheduled' };
 
-    expect(withCounting([listed, first], followUp)).toEqual([listed, first]);
+    expect(withStream([scheduled, first], 1, heard(followUp, 2))).toEqual([
+      expect.objectContaining({ id: 'follow', state: 'countdown' }),
+      first,
+    ]);
   });
 
-  it('is the list as it is with nothing counting down', () => {
-    expect(withCounting([first], undefined)).toEqual([first]);
+  it("leaves the list's own row when the list was read after the message", () => {
+    const listed: GuestMessageRow = { ...first, id: 'follow', follows: 'first', state: 'sent' };
+
+    expect(withStream([listed, first], 3, heard(followUp, 2))).toEqual([listed, first]);
+  });
+
+  it('is the list as it is with nothing read beside it', () => {
+    expect(withStream([first], 1, new Map())).toEqual([first]);
   });
 });

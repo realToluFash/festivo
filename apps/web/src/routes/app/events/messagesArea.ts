@@ -196,13 +196,27 @@ export function listSection(
   return 'done';
 }
 
-/** The list, newest first, with the message the conversation is counting down until the list's own read has it, so its row counts down with the stream however long that read waits (qa2's #166521 on sc-134137). */
-export function withCounting(
-  rows: readonly GuestMessageRow[],
-  counting: GuestMessageDetails | undefined,
-): GuestMessageRow[] {
-  if (counting == null || rows.some((row) => row.id === counting.id)) return [...rows];
-  const { message: _message, guestIds: _guestIds, deliveries, ...summary } = counting;
+/** A message as one read found it, and when that read started, so of two reads of it the one started later wins. */
+export type MessageRead = { message: GuestMessageDetails; at: number };
 
-  return [{ ...summary, deliveries: byGuest(deliveries).length }, ...rows];
+/** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
+export function withStream(
+  rows: readonly GuestMessageRow[],
+  readAt: number,
+  stream: ReadonlyMap<string, MessageRead>,
+): GuestMessageRow[] {
+  const newer = new Map<string, GuestMessageRow>();
+
+  for (const { message, at } of stream.values())
+    if (at > readAt) {
+      const { message: _message, guestIds: _guestIds, deliveries, ...summary } = message;
+      newer.set(message.id, { ...summary, deliveries: byGuest(deliveries).length });
+    }
+
+  const listed = new Set(rows.map((row) => row.id));
+
+  return [
+    ...[...newer.values()].filter((row) => !listed.has(row.id)),
+    ...rows.map((row) => newer.get(row.id) ?? row),
+  ];
 }
