@@ -1,4 +1,5 @@
 import { forgetCountdowns } from '@soirely/domain';
+import { realtimeTopic } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2218,7 +2219,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1/messages').length;
     await screen.findByRole('button', { name: 'New' });
     await waitFor(() => expect(reads()).toBe(1));
-    const message = hub.heard.get('events/ev_1/messages');
+    const message = hub.heard.get(realtimeTopic('EventMessages', 'ev_1'));
     expect(message).toBeDefined();
 
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
