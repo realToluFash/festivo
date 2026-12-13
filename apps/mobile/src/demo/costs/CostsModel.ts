@@ -1,5 +1,6 @@
 export const COSTS_STATES = [
   'costs',
+  'costs_unpriced',
   'costs_nobody_yes',
   'costs_after',
   'costs_unrecorded',
@@ -8,8 +9,13 @@ export const COSTS_STATES = [
 ] as const;
 export type CostsState = (typeof COSTS_STATES)[number];
 
+/** The ?state= Reports takes as its card's own; any other is left to the event page, so `state=now` keeps its clock. */
+export function costsStateIn(value: string | undefined): CostsState | null {
+  return COSTS_STATES.find((one) => one === value) ?? null;
+}
+
 export function costsStateOf(value: string | undefined): CostsState {
-  return COSTS_STATES.find((one) => one === value) ?? 'costs';
+  return costsStateIn(value) ?? 'costs';
 }
 
 export interface CostRow {
@@ -118,6 +124,16 @@ export function costsRead(state: CostsState): CostsRead {
         ],
         event: { planned: 2093000, notPriced: 3, committed: 2040000, paid: 481000 },
       };
+    case 'costs_unpriced':
+      return {
+        ...BASE,
+        range: { low: 1909000, high: 2242000, notPriced: 3 },
+        perHead: { settled: 19885, ifAll: 16857 },
+        rows: ONE_CATEGORY.map((one) =>
+          one.key === 'transport' ? { ...one, planned: null, notPriced: 2, unpriced: true } : one,
+        ),
+        event: { ...BASE.event, planned: 1909000, notPriced: 3 },
+      };
     case 'costs_nobody_yes':
       return {
         ...BASE,
@@ -143,6 +159,7 @@ const BOARDS: Record<CostsState, readonly [string, string]> = {
     'before the event',
     'Range, per head, the table; a quote over three categories, one over none',
   ],
+  costs_unpriced: ['a category not priced', 'Transport reads Not priced, never £0'],
   costs_nobody_yes: [
     'nobody has said yes',
     'Per head, settled: No figure yet; if all come keeps its figure',

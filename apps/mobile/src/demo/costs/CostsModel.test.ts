@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { COSTS_BOARDS, COSTS_STATES, costsRead, costsStateOf } from './CostsModel.ts';
+import { COSTS_BOARDS, COSTS_STATES, costsRead, costsStateIn, costsStateOf } from './CostsModel.ts';
 
 const total = (values: readonly (number | null)[]): number =>
   values.reduce<number>((sum, one) => sum + (one ?? 0), 0);
@@ -38,6 +38,12 @@ describe('What it costs on Reports, tablet landscape (sc-106)', () => {
     expect(costsRead('costs').after).toBeNull();
   });
 
+  it('reads a category with nothing priced as Not priced, never £0', () => {
+    const transport = costsRead('costs_unpriced').rows.find((one) => one.key === 'transport');
+
+    expect(transport).toMatchObject({ planned: null, unpriced: true, committed: null });
+  });
+
   it('has no settled per head when nobody has said yes, and keeps if all come', () => {
     expect(costsRead('costs_nobody_yes').perHead).toEqual({ settled: null, ifAll: 17338 });
   });
@@ -55,5 +61,11 @@ describe('What it costs on Reports, tablet landscape (sc-106)', () => {
   it('opens the before-the-event card for any other state', () => {
     expect(costsStateOf(undefined)).toBe('costs');
     expect(costsStateOf('nonsense')).toBe('costs');
+  });
+
+  it('leaves an event state such as now to the event page', () => {
+    expect(costsStateIn('now')).toBeNull();
+    expect(costsStateIn(undefined)).toBeNull();
+    expect(costsStateIn('costs_unpriced')).toBe('costs_unpriced');
   });
 });

@@ -185,7 +185,7 @@ export function costRows(view: CostsView): CostRow[] {
       planned: row.unpriced ? null : row.planned,
       notPriced: row.notPriced,
       unpriced: row.unpriced,
-      committed: quote?.amount ?? 0,
+      committed: quote?.amount ?? null,
       paid: paidOf(sample.payments, row.vendorId),
       to: VENDOR_PAGES.has(row.vendorId)
         ? budgetAt(undefined, { vendor: row.vendorId })

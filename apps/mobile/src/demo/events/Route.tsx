@@ -29,7 +29,8 @@ import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
 import { budgetStateOf } from '../budget/BudgetModel.ts';
-import { costsStateOf } from '../costs/CostsModel.ts';
+import { costsStateIn, costsStateOf } from '../costs/CostsModel.ts';
+import { WEDDING } from '../budget/BudgetSample.ts';
 import { briefingStateOf } from '../briefing/briefingModel.ts';
 import { shiftStateOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { rosterStateOf } from '../staffLink/StaffRosterModel.ts';
@@ -235,11 +236,20 @@ export function EventRoute() {
   const auto = area === 'messages' && params.auto != null ? autoStateOf(params.auto) : null;
   const seating = area === 'seating' ? seatingStateOf(params.state) : null;
   const budget = area === 'budget' ? budgetStateOf(params.state) : null;
-  // Without budget.read Reports keeps its coming panel (sc-106).
-  const costs = area === 'reports' && params.as !== 'kemi' ? costsStateOf(params.state) : null;
+  // Only the wedding's Reports has the card, and without budget.read it keeps its coming panel (sc-106).
+  const costs =
+    area === 'reports' && params.id === WEDDING && params.as !== 'kemi'
+      ? costsStateOf(params.state)
+      : null;
   // Can edit has no Budget: a deep link to it opens the event page, More open without it (sc-93).
   const noBudget = area === 'budget' && (budget === 'no_budget' || params.as === 'kemi');
-  const state = noBudget || noStaff ? 'more' : eventStateBeside(params.state, messages ?? costs);
+  const state =
+    noBudget || noStaff
+      ? 'more'
+      : eventStateBeside(
+          params.state,
+          messages ?? (costs == null ? null : costsStateIn(params.state)),
+        );
   const guests = area === 'guests' ? guestsStateOf(params.state) : null;
   const people = cardStateOf(params.people);
   const origin = params.id === CREATED_ID ? originStateOf(params.state) : null;
