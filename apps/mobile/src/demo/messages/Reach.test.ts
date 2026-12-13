@@ -395,7 +395,10 @@ describe('the resend', () => {
 
     expect(check).toMatchObject({ count: 5, texts: 5 });
     expect(check.names.join()).not.toContain('Yuki Tanaka');
-    expect(resendOf(m, 'parking', { ...smsOnly, email: true })).toMatchObject({ texts: 5 });
+    expect(resendOf(m, 'parking', { ...smsOnly, email: true })).toMatchObject({
+      texts: 5,
+      credits: 151,
+    });
   });
 
   it('counts the credits of every text, and of WhatsApp in place of a text', () => {
