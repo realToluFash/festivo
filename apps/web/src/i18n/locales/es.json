@@ -10117,6 +10117,26 @@
       "moreShown_other": "Se muestran {{count, number}} movimientos de créditos más.",
       "moreShown_many": "Se muestran {{count, number}} de movimientos de créditos más.",
       "moreFailed": "No se han podido cargar más movimientos de créditos. Vuelva a intentarlo en un momento."
+    },
+    "rates": {
+      "open": "Tarifas de mensajes",
+      "title": "Tarifas de mensajes",
+      "close": "Cerrar",
+      "country": "País",
+      "credits_one": "{{count, number}} crédito",
+      "credits_many": "{{count, number}} de créditos",
+      "credits_other": "{{count, number}} créditos",
+      "byRule": "Se calcula con la regla de abajo",
+      "from": "Desde el {{date}}: {{credits}}",
+      "fromRule": "Desde el {{date}}: se calcula con la regla de abajo.",
+      "rule": "Los países que no figuran en nuestra lista se calculan a partir del precio publicado por el proveedor en dólares estadounidenses: el precio ÷ {{divisor}}, redondeado al alza a créditos enteros. Por ejemplo, {{price}} son {{credits}}. Los SMS siguen el precio de lista de Twilio cuando el SMS tiene precio. WhatsApp sigue la tarifa de Meta desde la fecha en que se aplica cada tarifa. Las tarifas pueden bajar y también subir. Un mensaje ya reservado conserva su precio.",
+      "twilio": "Precios de SMS de Twilio",
+      "meta": "Precios de WhatsApp de Meta",
+      "newTab": "(se abre en una pestaña nueva)",
+      "loading": "Cargando las tarifas de mensajes…",
+      "failed": "No se han podido cargar las tarifas de mensajes.",
+      "whatsAppRise": "Las tarifas de WhatsApp de algunos países cambian el {{date}}.",
+      "packsCountry": "Lo que cuesta un mensaje depende del país."
     }
   },
   "readOnly": {

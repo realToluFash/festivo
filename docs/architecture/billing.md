@@ -209,6 +209,20 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   2026-10-01 (`app:dev:whatsapp-rates`, run when the notification worker starts). The command
   does not exist in production.
 
+## Built, sc-149077: Message rates
+
+- `GET /api/orgs/{id}/billing/message-rates`, for **billing.read**, answers every country's
+  three rates (SMS per part, WhatsApp per message, per marketing message) in credits now, and
+  each change a pending unit-cost version or a loaded card makes to them, earliest first.
+  `MessageRates` works each figure out as `UnitPricer` charges it: the version's cell, else for
+  WhatsApp the card in force by the formula (`WhatsAppPriceBook::onCard`), else none, which
+  the screen shows as the rule. An SMS cell is never read from Twilio here.
+- The Credits card's `whatsAppRise` is the earliest day a loaded card raises a WhatsApp rate a
+  send would be charged: a figure to a higher figure, coming from the card. A cell the version
+  lists, a fall, and a cell that had no figure are not rises.
+- `config/billing/whatsapp-rates/qa-rise.json` is the stand-in with Rest of Asia Pacific's
+  marketing at USD 0.0968, for QA to load two days ahead and withdraw.
+
 ## Built, sc-3933: Paddle, the first rail
 
 - `PaymentProviderInterface` is the port; `App\Integrations\Paddle` is the only code that knows

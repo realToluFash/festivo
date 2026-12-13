@@ -363,6 +363,7 @@ import {
   type BillingAccountOrganisations,
   type BillingContract,
   type BillingCredits,
+  type MessageRates,
   type CreditLinePage,
   type CreditPackStatus,
   type BillingPlan,
@@ -375,6 +376,7 @@ import {
   asBillingAccountOrganisations,
   asBillingContract,
   asBillingCredits,
+  asMessageRates,
   asCreditLinePage,
   asBillingPlan,
   asBillingUsage,
@@ -2739,6 +2741,15 @@ export class ApiClient {
   async billingCredits(organisationId: string): Promise<BillingCredits> {
     return asBillingCredits(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing/credits`),
+    );
+  }
+
+  /** Message rates (sc-149077): what a message to each country costs, and each coming change. */
+  async messageRates(organisationId: string): Promise<MessageRates> {
+    return asMessageRates(
+      await this.get<unknown>(
+        `/api/orgs/${encodeURIComponent(organisationId)}/billing/message-rates`,
+      ),
     );
   }
 

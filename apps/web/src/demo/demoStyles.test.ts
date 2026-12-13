@@ -77,7 +77,6 @@ const SHARED: readonly Family[] = [
       'menu.css',
       'menuCourses.css',
       'menuLibrary.css',
-      'messageRates.css',
       'messages.css',
       'messagesChoose.css',
       'messagesStop.css',
