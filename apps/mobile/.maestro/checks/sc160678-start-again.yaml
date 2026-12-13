@@ -21,4 +21,8 @@ appId: host.exp.Exponent
     id: assistant.ask
 - assertNotVisible:
     id: assistant.stop
+- assertNotVisible:
+    id: assistant.turn
+- assertNotVisible:
+    id: assistant.writing
 - takeScreenshot: startagain-cleared
