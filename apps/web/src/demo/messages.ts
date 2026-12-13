@@ -4253,29 +4253,29 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   needs.unshift(...changes.filter((row) => row.tag != null));
   done.unshift(...changes.filter((row) => row.tag == null));
 
-  const arrived = inbox.arrived;
-  const waiting = [
-    ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
-      (id) => id !== arrived && here(id) && !inbox.done.includes(id),
-    ),
-    ...(here('parking') && inbox.unreached.length > 0 ? (['parking'] as const) : []),
-    ...(here('receipts') ? (['receipts'] as const) : []),
-  ].sort((one, two) => askedAt(inbox, two).localeCompare(askedAt(inbox, one)));
-
-  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
-    needs.push(rowOf(inbox, arrived, groups));
-  for (const id of waiting) needs.push(rowOf(inbox, id, groups));
-
   const scheds = inbox.scheds.filter(
     (one) => (one.id !== 'sched' || here('sched')) && outsIn(inbox, one.id).length === 0,
   );
-
   const ended = scheds
     .filter((one) => one.cancelledAt != null || one.outcome != null)
-    .map((one) => schedRow(one, groups));
+    .map((one) => ({ row: schedRow(one, groups), at: stampOf(NW.today, one.time) }));
 
-  needs.push(...ended.filter((row) => row.tag?.kind === 'waiting'));
-  done.push(...ended.filter((row) => row.tag?.kind !== 'waiting'));
+  const arrived = inbox.arrived;
+  const waiting = [
+    ...[
+      ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
+        (id) => id !== arrived && here(id) && !inbox.done.includes(id),
+      ),
+      ...(here('parking') && inbox.unreached.length > 0 ? (['parking'] as const) : []),
+      ...(here('receipts') ? (['receipts'] as const) : []),
+    ].map((id) => ({ row: rowOf(inbox, id, groups), at: askedAt(inbox, id) })),
+    ...ended.filter((one) => one.row.tag?.kind === 'waiting'),
+  ].sort((one, two) => two.at.localeCompare(one.at));
+
+  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
+    needs.push(rowOf(inbox, arrived, groups));
+  needs.push(...waiting.map((one) => one.row));
+  done.push(...ended.filter((one) => one.row.tag?.kind !== 'waiting').map((one) => one.row));
   done.push(...inbox.done.filter(here).map((id) => rowOf(inbox, id, groups)));
   done.push(
     ...SENT_TO.filter((id) => here(id) && outsIn(inbox, id).length === 0).map((id) =>

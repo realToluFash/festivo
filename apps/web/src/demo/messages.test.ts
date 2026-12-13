@@ -321,6 +321,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       line: 'To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96',
       tag: { kind: 'waiting', word: 'Not reached · 2' },
     });
+    expect(ids(sections.needs)).toEqual(['sched', 'ines', 'lucia', 'kwame', 'unknown', 'parking']);
     expect(ids(sections.done)).not.toContain('sched');
   });
 
@@ -978,6 +979,7 @@ describe('Messaging B · WhatsApp only to guests who agreed (sc-3950)', () => {
     expect(read.present).not.toContain('parking');
     expect(rowOf(read, 'receipts', GROUPS)).toMatchObject({
       title: 'Parking at The Landmark',
+      line: 'To all guests · Folake Adeyemi · Email and WhatsApp · Reached 124 of 142',
       tag: { word: 'Not reached · 18' },
     });
   });
