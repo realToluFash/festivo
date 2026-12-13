@@ -26,6 +26,9 @@ async function answered() {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1000);
   });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
 }
 
 describe('Templates: rename or delete a saved template (sc-2016)', () => {
@@ -35,6 +38,7 @@ describe('Templates: rename or delete a saved template (sc-2016)', () => {
 
   afterEach(() => {
     cleanup();
+    if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
     vi.useRealTimers();
   });
 
@@ -153,14 +157,12 @@ describe('Templates: rename or delete a saved template (sc-2016)', () => {
 
   it('asks before deleting, opening on Cancel, and says it was deleted', SLOW, async () => {
     await open('delete');
-    const dialog = screen.getByRole('dialog', { name: 'Delete template' });
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete template' });
 
-    expect(dialog.getAttribute('aria-describedby')).not.toBeNull();
-    expect(
-      within(dialog).getByText(
-        'Delete the template “Wedding, London”? Budgets already started from it keep their costs. This cannot be undone.',
-      ),
-    ).toBeDefined();
+    const described = dialog.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(described)?.textContent).toBe(
+      'Delete the template “Wedding, London”? Budgets already started from it keep their costs. This cannot be undone.',
+    );
     await waitFor(() =>
       expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })),
     );
@@ -168,9 +170,59 @@ describe('Templates: rename or delete a saved template (sc-2016)', () => {
     vi.useFakeTimers();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete template' }));
     await answered();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(within(rows()).getAllByRole('listitem')).toHaveLength(2);
     expect(status().textContent).toBe('“Wedding, London” was deleted.');
+  });
+
+  it(
+    'deletes nothing on Escape or Cancel, and goes back to the Delete that opened it',
+    SLOW,
+    async () => {
+      await open('templates');
+      const opener = screen.getByRole('button', { name: 'Delete Summer party' });
+
+      opener.focus();
+      fireEvent.click(opener);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+
+      fireEvent.click(opener);
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+      );
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(within(rows()).getAllByRole('listitem')).toHaveLength(3);
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+
+      vi.useFakeTimers();
+      fireEvent.click(opener);
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete template' }),
+      );
+      await answered();
+      expect(within(rows()).getAllByRole('listitem')).toHaveLength(2);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    },
+  );
+
+  it('goes back to the Rename that opened it once renamed', SLOW, async () => {
+    await open('templates');
+    const opener = screen.getByRole('button', { name: 'Rename Summer party' });
+
+    opener.focus();
+    fireEvent.click(opener);
+    vi.useFakeTimers();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Summer party, garden' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await answered();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Rename Summer party, garden' }),
+    );
   });
 
   it('says the delete did not go when no answer came', SLOW, async () => {
@@ -203,11 +255,18 @@ describe('Templates: rename or delete a saved template (sc-2016)', () => {
 
   it('takes that row’s actions away on a 403', SLOW, async () => {
     await open('no_longer_yours');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const opener = screen.getByRole('button', { name: 'Delete Summer party' });
+    await waitFor(() => expect(document.activeElement).toBe(document.body));
+    opener.focus();
     vi.useFakeTimers();
+    fireEvent.click(opener);
     fireEvent.click(screen.getByRole('button', { name: 'Delete template' }));
     await answered();
 
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete Summer party' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     expect(screen.getByRole('button', { name: 'Delete Wedding, London' })).toBeDefined();
     expect(status().textContent).toBe('You can no longer change that template.');
   });

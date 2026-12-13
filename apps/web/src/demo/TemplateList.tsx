@@ -1,17 +1,8 @@
-import {
-  type FormEvent,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { RowWords, TextAction } from '../components/SettingsParts.tsx';
+import { Ask, RowWords, TextAction } from '../components/SettingsParts.tsx';
 import { BudgetDialog, BudgetLoading, BudgetShell, PageTitle, Rows } from './BudgetParts.tsx';
 import { budgetAt, viewerOf } from './budgetSample.ts';
 import { BUDGET_WORDS } from './budgetWords.ts';
@@ -341,23 +332,7 @@ function RenameDialog({
   );
 }
 
-/** The dialog bar's own Cancel, which `Dialog`'s `first` cannot name from its body: the product needs a way to start there. */
-function useBarCancel(inside: RefObject<HTMLElement | null>): RefObject<HTMLElement | null> {
-  return useMemo(
-    () => ({
-      get current(): HTMLElement | null {
-        return (
-          inside.current
-            ?.closest('[role="dialog"]')
-            ?.querySelector<HTMLElement>('.desk-nav-cancel') ?? null
-        );
-      },
-    }),
-    [inside],
-  );
-}
-
-/** Delete template (540): the question names it, its verb in the bar and never red; it opens on Cancel. */
+/** Delete template: the web's one confirm, never red, opening on Cancel; the question is its description. */
 function DeleteDialog({
   template,
   offline,
@@ -375,23 +350,11 @@ function DeleteDialog({
   onDeleted: () => void;
   onRefused: (answer: Answer) => void;
 }) {
-  const id = useId();
-  const ask = useRef<HTMLParagraphElement>(null);
-  const first = useBarCancel(ask);
   const timer = useRef<number | undefined>(undefined);
   const [failed, setFailed] = useState<Failed>(offline ? 'offline' : null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  /** The question is the dialog's description, which `Dialog` has no way to name yet. */
-  const asked = useCallback(
-    (node: HTMLParagraphElement | null) => {
-      ask.current = node;
-      node?.closest('[role="dialog"]')?.setAttribute('aria-describedby', `${id}-ask`);
-    },
-    [id],
-  );
 
   function confirm(): void {
     if (busy) return;
@@ -407,20 +370,17 @@ function DeleteDialog({
   }
 
   return (
-    <BudgetDialog
+    <Ask
       title={W.deleteTitle}
-      verb={busy ? W.deleting : W.deleteVerb}
-      locked={busy}
-      first={first}
-      onDismiss={onDismiss}
-      onConfirm={confirm}
-    >
-      <div className="tpl-save">
-        {failed != null && <FailedInset words={failed === 'offline' ? W.notDeleted : refusal} />}
-        <p ref={asked} id={`${id}-ask`} className="desk-line is-ink">
-          {W.deleteAsk(template.name)}
-        </p>
-      </div>
-    </BudgetDialog>
+      line={W.deleteAsk(template.name)}
+      keep={BUDGET_WORDS.cancel}
+      go={W.deleteVerb}
+      red={false}
+      busy={busy ? W.deleting : undefined}
+      failed={failed == null ? undefined : failed === 'offline' ? W.notDeleted : refusal}
+      keepFirst
+      onKeep={onDismiss}
+      onGo={confirm}
+    />
   );
 }
