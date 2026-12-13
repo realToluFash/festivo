@@ -1567,16 +1567,28 @@ function step(label) {
   process.stdout.write(`\n▸ ${label}\n`);
 }
 
-function run(command, args, { cwd, env, optional = false } = {}) {
+function run(command, args, { cwd, env, optional = false, timeout, name } = {}) {
   const result = spawnSync(command, args, {
     cwd,
     stdio: 'inherit',
     env: { ...process.env, ...env },
+    timeout,
   });
-  if (result.status !== 0 && !optional) {
-    throw new Error(`${command} ${args.join(' ')} exited ${result.status}`);
-  }
+  const failure = stepFailure(result, { command, args, optional, timeout, name });
+  if (failure) throw failure;
   return result.status === 0;
+}
+
+// Killing the docker client leaves the command it exec'd running in the container.
+export function stepFailure(result, { command, args, optional = false, timeout, name }) {
+  if (optional) return null;
+  if (result.error?.code === 'ETIMEDOUT') {
+    return new Error(
+      `${name ?? `${command} ${args.join(' ')}`} ran past ${timeout / 1000} s; it may still be running in the container, so wait for it to end before rerunning`,
+    );
+  }
+  if (result.status !== 0) return new Error(`${command} ${args.join(' ')} exited ${result.status}`);
+  return null;
 }
 
 function capture(command, args, options = {}) {
@@ -1961,7 +1973,7 @@ function checkout(args) {
   const services = composeServices(root);
   const afterMigrations = servicesAfterMigrations(services);
   for (const args of databaseCommands(console_, afterMigrations, keepData, 'redis' in services)) {
-    run('docker', args, { cwd: root });
+    run('docker', args, { cwd: root, timeout: DATABASE_STEP_MS, name: databaseStepName(args) });
   }
   sellPlansSelfServe(root, console_);
 
@@ -2003,6 +2015,15 @@ export function dependencySteps(npmUnchanged, composerUnchanged) {
   ];
 }
 
+// A step that overruns fails by name; the checkout is recovered by running it again (sc-119717).
+export const DATABASE_STEP_MS = 300_000;
+
+export function databaseStepName(args) {
+  const command = args.find((arg) => /^doctrine:/.test(arg));
+  if (command) return `${command}${args.includes('--env=test') ? ' (test)' : ''}`;
+  return `docker ${args.slice(0, 2).join(' ')}`;
+}
+
 // With no names, compose stop and up act on the whole stack, so an old commit with no
 // worker skips both. Redis is emptied with the database: a cached row, such as the catalogue
 // versions, names ids the new database no longer has, and the API answers 500 (sc-46032).
@@ -2019,6 +2040,8 @@ export function databaseCommands(console_, afterMigrations, keepData, redis = fa
           [...console_, 'doctrine:database:create'],
           ...(redis ? [['compose', 'exec', '-T', 'redis', 'redis-cli', 'FLUSHALL']] : []),
         ]),
+    // A checkout stopped after the drop leaves no database; a rerun keeping the data makes one.
+    ...(keepData ? [[...console_, 'doctrine:database:create', '--if-not-exists']] : []),
     [...console_, 'doctrine:migrations:migrate', '-n', '--allow-no-migration'],
     // Recreated, so a health check failed while waiting for the schema does not end --wait at once.
     ...(waiting ? [['compose', 'up', '-d', '--wait', '--force-recreate', ...afterMigrations]] : []),

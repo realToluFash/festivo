@@ -97,6 +97,8 @@ import {
   checkId,
   codeStep,
   databaseCommands,
+  databaseStepName,
+  stepFailure,
   dependencySteps,
   composeBatch,
   localise,
@@ -5449,6 +5451,7 @@ describe('the database, from a checkout', () => {
 
   it('keeps the data, and still recreates the worker after migrating', () => {
     expect(verbs(databaseCommands(console_, ['notification-worker'], true))).toEqual([
+      'console doctrine:database:create',
       'console doctrine:migrations:migrate',
       'compose up',
       ...testDatabase,
@@ -5459,6 +5462,42 @@ describe('the database, from a checkout', () => {
     const commands = databaseCommands(console_, [], false);
     expect(commands.filter(([first]) => first === 'compose')).toEqual([]);
     expect(commands).toHaveLength(6);
+  });
+
+  it('recovers a checkout stopped after the drop: a rerun creates, migrates and restarts the workers', () => {
+    for (const keepData of [false, true]) {
+      const rerun = databaseCommands(console_, ['notification-worker'], keepData);
+      const at = (verb) => rerun.findIndex((args) => args.includes(verb));
+      expect(at('doctrine:database:create')).toBeGreaterThan(-1);
+      expect(at('doctrine:database:create')).toBeLessThan(at('doctrine:migrations:migrate'));
+      expect(rerun.findIndex((args) => args[1] === 'up')).toBeGreaterThan(
+        at('doctrine:migrations:migrate'),
+      );
+    }
+    const keeping = databaseCommands(console_, [], true)[0];
+    expect(keeping).toContain('--if-not-exists');
+  });
+
+  it('names a step that overruns its bound', () => {
+    expect(databaseStepName([...console_, 'doctrine:database:drop', '--force'])).toBe(
+      'doctrine:database:drop',
+    );
+    expect(databaseStepName([...console_, 'doctrine:database:create', '--env=test'])).toBe(
+      'doctrine:database:create (test)',
+    );
+    expect(databaseStepName(['compose', 'stop', 'w'])).toBe('docker compose stop');
+  });
+
+  it('fails an overrunning step with its name, and says it may still be running', () => {
+    const overrun = { status: null, error: { code: 'ETIMEDOUT' } };
+    const context = { command: 'docker', args: ['compose', 'exec'], timeout: 300_000 };
+    expect(stepFailure(overrun, { ...context, name: 'doctrine:database:drop' }).message).toMatch(
+      /^doctrine:database:drop ran past 300 s; .*wait for it to end/,
+    );
+    expect(stepFailure(overrun, context).message).toMatch(/^docker compose exec ran past 300 s/);
+    expect(stepFailure(overrun, { ...context, optional: true })).toBeNull();
+    expect(stepFailure({ status: 1 }, context).message).toBe('docker compose exec exited 1');
+    expect(stepFailure({ status: 0 }, context)).toBeNull();
   });
 
   it('empties Redis with the database it drops, and never when keeping the data', () => {
