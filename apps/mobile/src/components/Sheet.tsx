@@ -44,7 +44,7 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
-import { stillTouch, type TouchPoint } from './stillTouch.ts';
+import { sheetKeepsScroll } from './sheetKeepsScroll.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -188,6 +188,7 @@ function SheetFrame({
     onClose,
     holdStrip: setStripHeld,
   });
+  const fingers = useRef(0);
   const { shown, gone } = useWindowTurn(useModalOpen(present));
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && headingTakesFocus && shown,
@@ -221,6 +222,17 @@ function SheetFrame({
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
         }}
+        onTouchStart={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchEnd={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchCancel={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        // The sheet is a child of the screen in the responder tree, so without this the screen's scroll takes a drag that started on a sheet's text and closes the keys at the lift. View passes the handler to its host, where the responder reads it, but its type leaves it out.
+        {...{ onScrollShouldSetResponder: () => sheetKeepsScroll(fingers.current) }}
       >
         <View
           style={[
@@ -574,7 +586,7 @@ const StripHeld = createContext(false);
 
 const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined);
 
-/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480), but a finger that moved before it lifted was a drag and leaves the keyboard up, since iOS's scroll can reach JS after the lift that ends it (sc-138190). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
+/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
 export function SheetScrollView({
   holdsHeading = false,
   reveal = null,
@@ -590,8 +602,6 @@ export function SheetScrollView({
   const [away, setAway] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const landed = useRef<{ x: number; y: number } | null>(null);
-  const pressed = useRef<TouchPoint | null>(null);
-  const [dragged, setDragged] = useState(false);
 
   useEffect(() => {
     if (!holdsHeading) return;
@@ -608,25 +618,6 @@ export function SheetScrollView({
     <ScrollView
       keyboardShouldPersistTaps="handled"
       {...props}
-      {...(dragged ? { keyboardShouldPersistTaps: 'always' as const } : {})}
-      onTouchStart={(event) => {
-        pressed.current = { pageX: event.nativeEvent.pageX, pageY: event.nativeEvent.pageY };
-        props.onTouchStart?.(event);
-      }}
-      onTouchMove={(event) => {
-        if (!dragged && !stillTouch(pressed.current, event.nativeEvent)) setDragged(true);
-        props.onTouchMove?.(event);
-      }}
-      onTouchEnd={(event) => {
-        pressed.current = null;
-        setDragged(false);
-        props.onTouchEnd?.(event);
-      }}
-      onTouchCancel={(event) => {
-        pressed.current = null;
-        setDragged(false);
-        props.onTouchCancel?.(event);
-      }}
       ref={scrollRef}
       scrollEnabled={!held && props.scrollEnabled !== false}
       {...(holdsHeading
