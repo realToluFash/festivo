@@ -4,6 +4,7 @@ import { checkSession } from '../src/api.ts';
 import { holdScreen, holdUntilChecked, linkKind } from '../src/heldScreen.ts';
 import { linkedPath } from '../src/linkedPath.ts';
 import { openFromOutside } from '../src/openSheets.ts';
+import { isAwaitedReturn } from '../src/providerReturn.ts';
 import { holdsSession, tokens } from '../src/tokens.ts';
 
 /** Signed out, a link to a screen that needs an account is held until sign-in and Welcome opens instead; a screen already open stays (sc-149971). On a stored session it opens, and is held if the API then refuses that session (sc-150336). */
@@ -14,6 +15,8 @@ export function redirectSystemPath({
   path: string;
   initial: boolean;
 }): string | null | Promise<string | null> {
+  if (!initial && isAwaitedReturn(path)) return null;
+
   const kind = linkKind(path);
   if (kind === 'open') return opened(path, initial);
 

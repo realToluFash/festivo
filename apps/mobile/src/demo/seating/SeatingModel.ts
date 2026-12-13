@@ -24,6 +24,7 @@ import {
   type Person,
   type Section,
 } from './SeatingSample.ts';
+import { SP, firstName } from '../assistant/seatProposal.ts';
 import type { LayoutPick } from './SeatingLayouts.ts';
 import { W, say } from './SeatingWords.ts';
 
@@ -706,6 +707,8 @@ export function chairWord(it: Item, index: number): string {
   const chair = it.chairs[index];
   if (chair == null) return W.empty;
   if (chair.state === 'taken') return chair.who ?? W.taken;
+  if (chair.state === 'empty' && chair.proposed != null)
+    return SP.proposedChair(firstName(chair.proposed));
   return { held: W.held, empty: W.empty, unusable: W.unusable }[chair.state];
 }
 

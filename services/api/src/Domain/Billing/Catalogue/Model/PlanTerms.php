@@ -31,6 +31,8 @@ final readonly class PlanTerms
         public ?NonPayment $nonPayment = null,
         /** The most days ahead Soirely support may end an override on (sc-147454); null on a version written before it, where none can be added. */
         public ?int $supportOverrideDays = null,
+        /** Null on a plan staff give no trial of, and on a version written before sc-147457. */
+        public ?TrialTerms $trial = null,
     ) {
     }
 
@@ -61,7 +63,7 @@ final readonly class PlanTerms
             }
         }
 
-        return new self($this->plan, $this->sales, $lifted, $this->prices, $unlocked, $this->listPricePublished, $this->nonPayment, $this->supportOverrideDays);
+        return new self($this->plan, $this->sales, $lifted, $this->prices, $unlocked, $this->listPricePublished, $this->nonPayment, $this->supportOverrideDays, $this->trial);
     }
 
     public function limit(CatalogueLimit $limit): LimitTerms

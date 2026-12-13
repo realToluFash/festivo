@@ -457,7 +457,7 @@
     "assistant.left_out.incomplete": "faltavam dados",
     "assistant.left_out.out_of_reach": "menciona algo que não pode ver aqui",
     "assistant.left_out.already_in_budget": "já está no orçamento",
-    "assistant.left_out.already_in_draft": "it is already in this draft",
+    "assistant.left_out.already_in_draft": "já está neste rascunho",
     "assistant.left_out.staff_rates": "as horas da equipa são calculadas em «Tarifas da equipa»",
     "assistant.drafted_on_web": "Os orçamentos são redigidos na web.",
     "budget.changed_since_draft": "O orçamento mudou depois de esta proposta ter sido redigida.",
@@ -835,5 +835,10 @@
     "guest_data.owner_required": "Só um proprietário pode alterar isto.",
     "guest_data.period_unknown": "Escolha Desativado, 30 dias, 90 dias, 180 dias ou 365 dias.",
     "guest_data.not_in_next_run": "Esse evento não está na próxima execução.",
-    "guest_data.not_held": "Esse evento não está retido."
+    "guest_data.not_held": "Esse evento não está retido.",
+    "billing.trial_had": "This organisation has had its trial.",
+    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
+    "billing.trial_extended_once": "This trial has been extended once already.",
+    "billing.trial_none": "This organisation is not on a trial.",
+    "validation.trial_reason_blank": "Enter a reason."
 }

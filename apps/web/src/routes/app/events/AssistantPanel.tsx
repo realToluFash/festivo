@@ -86,7 +86,7 @@ import {
 import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import { useAudienceMatch } from './MessagesTo.tsx';
 import { AssistChips, QuestionsOnly } from './AssistantParts.tsx';
-import { costWords } from './assistantParts.ts';
+import { OFF_CHECK_MS, costWords } from './assistantParts.ts';
 import { type RunCardActs, RunCardView } from './RunningOrder.tsx';
 import {
   type RunCard,
@@ -154,9 +154,6 @@ import {
 } from './budgetAssist.ts';
 import { unseatedComing } from './seatingGuests.ts';
 import './assistantPanel.css';
-
-/** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
-const OFF_CHECK_MS = 45_000;
 
 /** Every area but Seating, Schedule, Messages and Budget is Explains only until its flow lands (sc-3996); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';

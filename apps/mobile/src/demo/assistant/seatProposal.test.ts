@@ -1,0 +1,215 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { chairWord } from '../seating/SeatingModel.ts';
+import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
+import { planningOf } from '../seating/SeatingStart.ts';
+import {
+  type Plan,
+  SEAT_STATE_NAMES,
+  SP,
+  accept,
+  acceptable,
+  chipWords,
+  chipsOf,
+  colleagueSeats,
+  comingWithout,
+  discard,
+  endedByAuto,
+  groupChip,
+  hasPending,
+  markedOn,
+  offerOf,
+  pendingMarks,
+  pendingPeople,
+  planLine,
+  proposalFor,
+  proposedIn,
+  proposedName,
+  seatAsked,
+  seatStart,
+  seatStateOf,
+  seatedOn,
+  undone,
+  unseatedOn,
+} from './seatProposal.ts';
+
+const plan = (): Plan => ({ items: sampleItems(false), tray: sampleTray(false) });
+
+describe('what the empty conversation offers (sc-3993)', () => {
+  const on = { manage: true, draftingOn: true, without: 12, autoProposal: false };
+
+  it('offers the chips to a person with seating.manage', () => {
+    expect(offerOf(on)).toBe('chips');
+  });
+
+  it('is Explains only without seating.manage, whatever else holds', () => {
+    expect(offerOf({ ...on, manage: false, draftingOn: false, without: 0 })).toBe('explainsOnly');
+  });
+
+  it('is Questions only out of credits, before Nobody to seat', () => {
+    expect(offerOf({ ...on, draftingOn: false, without: 0 })).toBe('questionsOnly');
+  });
+
+  it('says Nobody to seat, then Auto-seat has a proposal', () => {
+    expect(offerOf({ ...on, without: 0, autoProposal: true })).toBe('nobody');
+    expect(offerOf({ ...on, autoProposal: true })).toBe('autoHas');
+  });
+
+  it('names the group with most people without a seat, and drops its chip with none', () => {
+    const tray = sampleTray(false);
+    expect(groupChip(tray)).toBe('Friends');
+    expect(chipWords('group', tray, null)).toBe('Seat the Friends');
+    expect(chipsOf(tray)).toEqual(['everyone', 'group', 'fill']);
+    expect(chipsOf([])).toEqual(['everyone', 'fill']);
+  });
+
+  it('leaves a guest who is not coming out of every count', () => {
+    const tray = sampleTray(false).map((party) => ({ ...party, reply: 'No reply' as const }));
+    expect(comingWithout(tray)).toBe(0);
+    expect(groupChip(tray)).toBeNull();
+  });
+
+  it('gives a typed ask to seat people the card, and a question none', () => {
+    expect(seatAsked('Seat everyone, families together, Adaeze near a door')).toBe(true);
+    expect(seatAsked('Who has not replied?')).toBe(false);
+  });
+});
+
+describe('the card', () => {
+  it('proposes free chairs only, one row per table in the room’s order', () => {
+    const card = proposalFor(plan(), 'everyone');
+    expect(card.rows.map((row) => row.table)).toEqual(['t4', 't8', 't10']);
+    expect(card.rows.map((row) => row.people)).toEqual([2, 3, 4]);
+    expect(planLine(plan(), card)).toBe('A plan for 9 of 12 guests without a seat.');
+    expect(card.notPlaced.map((one) => one.party)).toEqual(['marta']);
+    expect(card.leftOut).toEqual([{ party: 'kwame', reason: 'apart' }]);
+  });
+
+  it('says over 500 as the bound sent', () => {
+    const card = proposalFor(plan(), 'everyone', { sent: 500, total: 640 });
+    expect(planLine(plan(), card)).toBe('A plan for 9 of 500 guests without a seat.');
+  });
+
+  it('draws a proposed chair as free, so every count stays as it was', () => {
+    const marks = pendingMarks(plan(), proposalFor(plan(), 'everyone'));
+    const items = markedOn(plan().items, marks);
+    const t10 = items.find((it) => it.id === 't10');
+    expect(t10 == null ? 0 : proposedIn(t10)).toBe(4);
+    expect(t10?.chairs[0]).toEqual({ state: 'empty', who: null, proposed: 'Inês Duarte' });
+    expect(t10 == null ? '' : chairWord(t10, 0)).toBe('Proposed: Inês');
+    expect(markedOn(items, []).every((it) => proposedIn(it) === 0)).toBe(true);
+  });
+
+  it('reads a proposed chair with the table where nothing else names it', () => {
+    expect(proposedName(1, 'Inês Duarte', 'Table 10')).toBe('Table 10, Seat 1, Proposed: Inês');
+    expect(proposedName(2, 'Guest of Amaka Eze', null)).toBe(
+      'Seat 2, Proposed: Guest of Amaka Eze',
+    );
+  });
+
+  it('seats one table and says so, with nobody told', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const done = accept(plan(), card, 't8');
+    expect(done?.words).toBe('3 seated at Table 8. Guests aren’t told until you message them.');
+    expect(done?.seat).toHaveLength(3);
+    const after = seatedOn(plan(), done?.seat ?? []);
+    expect(after.tray.some((party) => party.id === 'amaka')).toBe(false);
+    expect(after.items.find((it) => it.id === 't8')?.chairs[5]).toEqual({
+      state: 'taken',
+      who: 'Amaka Eze',
+    });
+  });
+
+  it('refuses a table changed since, and seats the rest with Accept all', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const changed = seatedOn(plan(), colleagueSeats(plan(), 't8'));
+    const done = accept(changed, card, null);
+    expect(done?.words).toBe(
+      '6 guests seated at 2 tables. Table 8 changed since this was proposed. Ask again for Table 8.',
+    );
+    expect(done?.card.rows.map((row) => row.at)).toEqual(['accepted', 'stale', 'accepted']);
+  });
+
+  it('counts Accept all by the guests still pending', () => {
+    const card = proposalFor(plan(), 'everyone');
+    expect(SP.acceptAll(acceptable(plan(), card))).toBe('Accept all (9 guests)');
+  });
+
+  it('takes a guest a colleague seats off the card, live', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const after = seatedOn(plan(), colleagueSeats(plan(), 't7'));
+    expect(pendingPeople(after, card)).toBe(7);
+    expect(planLine(after, card)).toBe('A plan for 7 of 12 guests without a seat.');
+  });
+
+  it('puts the seats back on Undo, and opens their row again', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const done = accept(plan(), card, 't4');
+    const seated = seatedOn(plan(), done?.seat ?? []);
+    const sophie = plan().tray.filter((party) => party.id === 'sophie');
+    const back = unseatedOn(seated, done?.seat ?? [], sophie);
+    expect(back.tray.map((party) => party.id).sort()).toEqual(
+      plan()
+        .tray.map((party) => party.id)
+        .sort(),
+    );
+    expect(undone(done?.card ?? card, ['t4']).rows[0]?.at).toBe('pending');
+  });
+
+  it('discards a row and the card in their two forms', () => {
+    const card = proposalFor(plan(), 'everyone');
+    expect(discard(plan(), card, 't4')?.words).toBe(
+      'Table 4’s proposal discarded. Those 2 are back under Without a seat.',
+    );
+    expect(discard(plan(), card, null)?.words).toBe(
+      'This proposal is discarded. Those 9 are back under Without a seat.',
+    );
+    const one = accept(plan(), card, 't8');
+    expect(one == null ? null : discard(plan(), one.card, null)?.words).toBe(
+      'The rest of this proposal is discarded. Those 6 are back under Without a seat.',
+    );
+    expect(hasPending(plan(), discard(plan(), card, null)?.card ?? null)).toBe(false);
+  });
+
+  it('ends the card when Auto-seat proposes, and its chairs go', () => {
+    const ended = endedByAuto(proposalFor(plan(), 'everyone'));
+    expect(ended?.phase).toBe('ended');
+    expect(pendingMarks(plan(), ended)).toEqual([]);
+  });
+});
+
+describe('the demo’s states', () => {
+  it('opens every state, and an unknown one on the chips', () => {
+    expect(SEAT_STATE_NAMES).toHaveLength(21);
+    for (const state of SEAT_STATE_NAMES) expect(seatStart(state).name).not.toBe('');
+    expect(seatStateOf('nonsense')).toBe('seatEmpty');
+  });
+
+  it('opens on the planning sample on a phone too, where the web’s chairs are', () => {
+    const phone = planningOf('plan', 'phone');
+    expect(phone.tray.map((party) => party.id)).toEqual(sampleTray(false).map((p) => p.id));
+    expect(planningOf('everyoneSeated', 'phone').tray).toEqual([]);
+  });
+});
+
+describe('the phone’s room card draws no proposed chair (sc-147449, sc-4027)', () => {
+  const room = readFileSync(join('src', 'demo', 'seating', 'SeatingRoom.tsx'), 'utf8');
+  const card = room.slice(room.indexOf('export function RoomCard('));
+
+  it('hands its drawing the tables with every proposal taken off', () => {
+    expect(card).toMatch(
+      /const unproposed = useMemo\(\(\) => markedOn\(m\.items, \[\]\), \[m\.items\]\);/u,
+    );
+    expect(card).toMatch(/<RoomDrawing[^>]*items=\{unproposed\}/u);
+    expect(card).not.toMatch(/items=\{m\.items\}/u);
+  });
+
+  it('leaves no table ringed once the proposal is taken off', () => {
+    const marked = markedOn(plan().items, pendingMarks(plan(), proposalFor(plan(), 'everyone')));
+    expect(marked.some((it) => proposedIn(it) > 0)).toBe(true);
+    expect(markedOn(marked, []).every((it) => proposedIn(it) === 0)).toBe(true);
+  });
+});

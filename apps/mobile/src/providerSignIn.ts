@@ -26,6 +26,7 @@ import { googleCredential } from '../modules/google-credential/index.ts';
 import { api } from './api.ts';
 import { appleSheetClosed } from './appleSheet.ts';
 import { config } from './config.ts';
+import { awaitReturn } from './providerReturn.ts';
 
 export const PROVIDER_NAMES: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 
@@ -137,16 +138,21 @@ async function throughTheApi(
 
   const { redirectUri } = await api.startProviderAttempt(provider, state, codeChallenge);
 
-  const result = await openAuthSessionAsync(
-    authorizationUrl(client, {
-      redirectUri,
-      state,
-      nonceHash: hex(await sha256(nonce)),
-      codeChallenge,
-      ...ask,
-    }),
-    appLink,
-  );
+  const url = authorizationUrl(client, {
+    redirectUri,
+    state,
+    nonceHash: hex(await sha256(nonce)),
+    codeChallenge,
+    ...ask,
+  });
+
+  const release = awaitReturn(appLink);
+  let result;
+  try {
+    result = await openAuthSessionAsync(url, appLink);
+  } finally {
+    release();
+  }
 
   if (result.type !== 'success') throw new ProviderCancelled();
 

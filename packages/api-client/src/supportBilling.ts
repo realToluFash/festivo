@@ -40,6 +40,24 @@ export interface SupportSubscription {
   source: SubscriptionSourceName;
   timeZone: string;
   history: SupportSubscriptionChange[];
+  trial: SupportTrial;
+}
+
+/** sc-147457: where the organisation stands on its one Enterprise trial; the days are the catalogue's. */
+export interface SupportTrial {
+  state: 'never' | 'on' | 'had' | 'paid';
+  endsAt: string | null;
+  extendedDays: number;
+  canExtend: boolean;
+  days: number;
+  extensionDays: number;
+}
+
+/** A trial started or extended (StaffTrialController). */
+export interface SupportTrialAnswer {
+  startedAt: string;
+  endsAt: string;
+  extendedDays: number;
 }
 
 export interface SupportBillingAccount {
@@ -169,6 +187,34 @@ const CHANGES: readonly SubscriptionChangeKind[] = [
   'scheduled_plan',
   'billing_account',
 ];
+const TRIAL_STATES: readonly SupportTrial['state'][] = ['never', 'on', 'had', 'paid'];
+
+function asSupportTrial(raw: unknown): SupportTrial {
+  const body = record(raw);
+  const state = oneOf(TRIAL_STATES, body.state);
+  const days = count(body.days);
+  const extensionDays = count(body.extensionDays);
+  if (state == null || days == null || extensionDays == null) throw shapeError('subscription');
+
+  return {
+    state,
+    endsAt: text(body.endsAt),
+    extendedDays: count(body.extendedDays) ?? 0,
+    canExtend: body.canExtend === true,
+    days,
+    extensionDays,
+  };
+}
+
+export function asSupportTrialAnswer(raw: unknown): SupportTrialAnswer {
+  const body = record(raw);
+  const startedAt = text(body.startedAt);
+  const endsAt = text(body.endsAt);
+  if (startedAt == null || endsAt == null) throw shapeError('subscription');
+
+  return { startedAt, endsAt, extendedDays: count(body.extendedDays) ?? 0 };
+}
+
 const INVOICE_STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded'];
 const METERS: readonly MeterKind[] = ['email', 'sms', 'whatsapp', 'ai_request', 'storage_bytes'];
 const CHANNELS: readonly HeldChannel[] = ['sms', 'whatsapp'];
@@ -232,6 +278,7 @@ export function asSupportSubscription(raw: unknown): SupportSubscription {
         },
       ];
     }),
+    trial: asSupportTrial(body.trial),
   };
 }
 

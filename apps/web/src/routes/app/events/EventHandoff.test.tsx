@@ -10,6 +10,8 @@ import { routes } from '../../index.tsx';
 import { handoffPage } from './handoff.ts';
 
 const NAME = 'Adaeze & Tunde’s wedding';
+/** Reports stays the coming panel without budget.read; with it, Reports shows What it costs (sc-106). */
+const NO_BUDGET = OWNER_PERMISSIONS.filter((permission) => permission !== 'budget.read');
 
 function signedIn(organisation: Membership): void {
   __setSessionState({
@@ -193,7 +195,7 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
   });
 
   it('Show this page anyway shows the page, and every page after it in the tab', async () => {
-    serving({ ev_1: event('ev_1') });
+    serving({ ev_1: event('ev_1', { permissions: NO_BUDGET }) });
     const router = open('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: NAME });
@@ -208,7 +210,7 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
   });
 
   it('a widened window replaces the handoff with the page', async () => {
-    serving({ ev_1: event('ev_1') });
+    serving({ ev_1: event('ev_1', { permissions: NO_BUDGET }) });
     open('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: NAME });
@@ -221,7 +223,7 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
 
   it('a page opened wide stays when narrowed, and the next one hands over', async () => {
     phone = false;
-    serving({ ev_1: event('ev_1') });
+    serving({ ev_1: event('ev_1', { permissions: NO_BUDGET }) });
     const router = open('/app/events/ev_1/reports');
 
     expect(await screen.findByText('Reports for this event are coming.')).toBeTruthy();
