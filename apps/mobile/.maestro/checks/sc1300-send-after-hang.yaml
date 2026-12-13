@@ -37,6 +37,7 @@ onFlowComplete:
 - scroll
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertNotVisible: { id: 'budget.send.${PAYER}' }
+- assertVisible: '{{t:eventBudget.payers.needsConnection}}'
 - takeScreenshot: hang-3b-detail-paused-foot
 - runScript:
     file: ../batch/helper.js
