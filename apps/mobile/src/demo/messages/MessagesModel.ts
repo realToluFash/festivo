@@ -265,6 +265,7 @@ export const MESSAGES_STATES = [
   'scheduledTooLate',
   'nobodyDue',
   ...REASON_STATES,
+  'resendLeftOut',
   ...TELL_KINDS,
   ...TO_STATES,
   'notLoaded',
@@ -1187,6 +1188,18 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       };
     case 'trySmsSent':
       return reduce(startOf('trySms', wide), { type: 'sendBySms', key: 'olumide' });
+    case 'resendLeftOut': {
+      const chidi = reduce(startOf('trySms', wide), { type: 'sendBySms', key: 'chidi' });
+      const held = reduce({ ...chidi, balance: 0 }, { type: 'sendBySms', key: 'olumide' });
+
+      return {
+        ...held,
+        open: { kind: 'many', key: 'parking' },
+        said: null,
+        filter: null,
+        resending: true,
+      };
+    }
     case 'closedReached':
       return {
         ...BASE,

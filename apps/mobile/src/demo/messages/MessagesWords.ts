@@ -334,6 +334,14 @@ export const say = {
   resend: (count: number) => `Resend to the ${count} not reached`,
   wasAddress: (address: string, bounced: boolean) =>
     bounced ? `Was ${address}, which bounced.` : `Was ${address}.`,
+  leftOutInProgress: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is still in progress.'
+      : `Leaves out ${count} guests whose delivery is still in progress.`,
+  leftOutHeld: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is held for credits.'
+      : `Leaves out ${count} guests whose delivery is held for credits.`,
   includesUnconfirmed: (count: number) =>
     count === 1
       ? 'Includes one guest whose delivery was not confirmed. They may already have this message.'

@@ -330,6 +330,20 @@ export function ResendCheck({
     wa: false,
   });
   const credits = ticks.sms ? RESEND.credits : 0;
+  const leftOut = (
+    <>
+      {check.inProgress > 0 && (
+        <Text size={14} weight="medium" style={styles.line}>
+          {say.leftOutInProgress(check.inProgress)}
+        </Text>
+      )}
+      {check.held > 0 && (
+        <Text size={14} weight="medium" style={styles.line}>
+          {say.leftOutHeld(check.held)}
+        </Text>
+      )}
+    </>
+  );
   const stillCant = (
     <View style={styles.cant}>
       <Text size={14} weight="semibold" style={styles.figures}>
@@ -365,6 +379,7 @@ export function ResendCheck({
         <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
           {W.noneCanBeToldLine}
         </Text>
+        {leftOut}
         {stillCant}
         <View style={styles.actions}>
           <TextAction label={W.backToWho} onPress={onBack} testID="messages.resend.back" />
@@ -397,6 +412,7 @@ export function ResendCheck({
           />
         ))}
       </View>
+      {leftOut}
       {check.unconfirmed > 0 && (
         <Text size={14} weight="medium" style={styles.line}>
           {say.includesUnconfirmed(check.unconfirmed)}

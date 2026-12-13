@@ -268,6 +268,8 @@ describe('the resend', () => {
     expect(resendOf(startOf('resend', false), 'parking')).toEqual({
       n: 11,
       count: 3,
+      inProgress: 0,
+      held: 0,
       unconfirmed: 2,
       still: 8,
       names: [
@@ -275,6 +277,13 @@ describe('the resend', () => {
         'Sophie Laurent · Unsubscribed · Stopped texts',
       ],
     });
+  });
+
+  it('says how many in progress and held it left out', () => {
+    const m = startOf('resendLeftOut', false);
+
+    expect(m).toMatchObject({ open: { kind: 'many', key: 'parking' }, resending: true });
+    expect(resendOf(m, 'parking')).toMatchObject({ inProgress: 1, held: 1 });
   });
 
   it('from an invitation and from a message just sent has nobody to tell until an address is added', () => {

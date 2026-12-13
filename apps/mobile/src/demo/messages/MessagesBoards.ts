@@ -223,6 +223,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   filtered: ['filtered: bounced', 'Bounced · 3, and only them'],
   resendInvited: ['a resend, an invitation', 'None of the 2 can be told yet'],
   resendSent: ['a resend, just sent', 'None of the 2 can be told yet'],
+  resendLeftOut: [
+    'a resend, one in progress and one held',
+    'Leaves out one guest in progress and one held for credits',
+  ],
   nobody: ['nobody matches', 'Coming · 0: Nobody matches, and Send opens no check'],
   longSubject: ['a subject too long', 'Shorten the subject to 150 characters or fewer'],
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],

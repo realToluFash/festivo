@@ -512,6 +512,8 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
 export interface ResendView {
   n: number;
   count: number;
+  inProgress: number;
+  held: number;
   unconfirmed: number;
   still: number;
   names: readonly string[];
@@ -539,6 +541,8 @@ export function resendOf(m: Messages, of: ReachedOf): ResendView {
   return {
     n,
     count,
+    inProgress: c.notReached.find((group) => group.key === 'inProgress')?.count ?? 0,
+    held: c.notReached.find((group) => group.key === 'held')?.count ?? 0,
     unconfirmed: c.notReached.find((group) => group.key === 'notConfirmed')?.count ?? 0,
     still: n - count,
     names:
