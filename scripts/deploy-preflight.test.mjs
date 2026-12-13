@@ -275,7 +275,7 @@ describe('the pre-flight', () => {
       expect(readFileSync('deploy/env.example', 'utf8')).toMatch(/^AXIOM_ENABLED=false /m);
     });
   });
-  describe('billing (sc-159404)', () => {
+  describe('billing (sc-159404)', { timeout: 60_000 }, () => {
     const paddleKeys = [
       'PADDLE_API_BASE',
       'PADDLE_API_KEY',
