@@ -856,7 +856,7 @@ function Messages({
     credits == null ? (
       panes
     ) : (
-      <div className="cw-page">
+      <div className="cwn-page">
         <CreditsBanners />
         {panes}
       </div>

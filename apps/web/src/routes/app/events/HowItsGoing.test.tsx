@@ -191,7 +191,7 @@ describe('How it’s going (sc-34107)', () => {
     expect(onGoToTable).toHaveBeenCalledWith(expect.objectContaining({ table: 'table:12' }));
   });
 
-  it('pauses a tray at once, with every plate on it as the lead saw it', async () => {
+  it('pauses a tray at once, with its waiter and every plate on it as the lead saw them', async () => {
     const pause = vi.spyOn(api, 'leadPauseTray').mockResolvedValue();
     show();
 
@@ -201,6 +201,7 @@ describe('How it’s going (sc-34107)', () => {
       expect(pause).toHaveBeenCalledWith(
         'e1',
         't9',
+        'u1',
         { plates: { p1: 'checked', p2: 'checked' } },
         expect.any(String),
       ),
@@ -220,6 +221,44 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByRole('status').textContent).toBe(
       'Pausing a tray and Give to… need a connection. Nothing is kept to send later.',
     );
+  });
+
+  it('drops the offline line once back online, with nothing sent, and sends the next press', async () => {
+    const pause = vi.spyOn(api, 'leadPauseTray').mockResolvedValue();
+    const { rerender, container } = show(false);
+    const view = (online: boolean) => (
+      <HowItsGoing eventId="e1" online={online} onGoToTable={vi.fn()} onChoose={vi.fn()} />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Kunle Ajayi’s tray for Table 9' }));
+    expect(container.querySelector('.hg-refused')?.textContent).toMatch(/need a connection/u);
+    rerender(view(true));
+
+    expect(container.querySelector('.hg-refused')).toBeNull();
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Kunle Ajayi’s tray for Table 9' }));
+    await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps a refused give’s line when the connection comes back', async () => {
+    vi.spyOn(api, 'giveServiceTray').mockRejectedValue(
+      new ApiError({
+        type: 'https://soirely.com/errors/tray_given',
+        title: 'Grace Udo has this tray now.',
+        status: 409,
+        waiter: { id: 'u3', name: 'Grace Udo' },
+        givenBy: null,
+      } as never),
+    );
+    const { rerender } = show();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Give to…' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bisi Lawal/u }));
+    expect((await screen.findAllByText('Grace Udo has this tray now.')).length).toBeGreaterThan(0);
+    rerender(<HowItsGoing eventId="e1" online={false} onGoToTable={vi.fn()} onChoose={vi.fn()} />);
+    rerender(<HowItsGoing eventId="e1" online onGoToTable={vi.fn()} onChoose={vi.fn()} />);
+
+    expect(screen.getAllByText('Grace Udo has this tray now.').length).toBeGreaterThan(0);
   });
 
   it('gives the paused tray to a waiter on its section by name', async () => {

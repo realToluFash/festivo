@@ -276,6 +276,7 @@ import {
 import {
   type Dish,
   type DishDetails,
+  type DishPrice,
   type DishLibrary,
   type VariantDetails,
   asDish,
@@ -321,9 +322,11 @@ import { type AgainstPlan, asAgainstPlan } from './againstPlan.ts';
 import {
   type BudgetSourceKind,
   type BudgetSources,
+  type SavedTemplates,
   type Calibration,
   type SourcePreview,
   asBudgetSources,
+  asSavedTemplates,
   asCalibration,
   asSourcePreview,
 } from './budgetSources.ts';
@@ -5604,11 +5607,15 @@ export class ApiClient {
     );
   }
 
-  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. */
+  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. Without `cost` the Cost per cover stays as it was; one in another currency is refused 422 naming the event's `currency` (sc-100). */
   async changeMenuDish(
     eventId: string,
     dishId: string,
-    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & { items?: MenuItem[] },
+    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & {
+      items?: MenuItem[];
+      cost?: DishPrice | null;
+      toLibrary?: boolean;
+    },
     askAgain = false,
   ): Promise<MenuChange> {
     return this.menuOf(
@@ -6566,10 +6573,11 @@ export class ApiClient {
     return asServiceRead(body.service);
   }
 
-  /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
+  /** A lead's Pause the tray (sc-34107): `waiter` is the user the lead saw on the tray; sent at once and never kept, as it needs a connection. */
   async leadPauseTray(
     eventId: string,
     trayId: string,
+    waiter: string,
     expected: TapExpected,
     key: string,
   ): Promise<void> {
@@ -6577,7 +6585,7 @@ export class ApiClient {
       `${this.servicePath(eventId)}/trays/${encodeURIComponent(trayId)}/pause`,
       {
         method: 'POST',
-        body: { expected },
+        body: { expected, waiter },
         headers: { 'Idempotency-Key': key },
       },
     );
@@ -7635,6 +7643,24 @@ export class ApiClient {
   /** `name` refused `validation_failed` when blank, over 80 characters or taken ignoring case. */
   async saveBudgetTemplate(eventId: string, name: string): Promise<void> {
     await this.post<unknown>(`${this.budgetPath(eventId)}/templates`, { name });
+  }
+
+  /** The organisation's templates most recent first (sc-2016). 403 without budget.manage. */
+  async budgetTemplates(eventId: string): Promise<SavedTemplates> {
+    return asSavedTemplates(await this.get<unknown>(`${this.budgetPath(eventId)}/templates`));
+  }
+
+  /** `name` refused as Save as template's; 403 `permission_required` for a template the caller may not change; 404 for one already deleted. */
+  async renameBudgetTemplate(eventId: string, templateId: string, name: string): Promise<void> {
+    await this.patch<unknown>(
+      `${this.budgetPath(eventId)}/templates/${encodeURIComponent(templateId)}`,
+      { name },
+    );
+  }
+
+  /** Permanent; refused as a rename is. */
+  async deleteBudgetTemplate(eventId: string, templateId: string): Promise<void> {
+    await this.delete(`${this.budgetPath(eventId)}/templates/${encodeURIComponent(templateId)}`);
   }
 
   /** Concluded events' planned against paid, one set per currency; 403 `plan_required` without `vendors`. */

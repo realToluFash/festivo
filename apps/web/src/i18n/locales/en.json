@@ -5625,6 +5625,7 @@
     "cost": "Cost",
     "costHelp": "Only people who can see Budget see this.",
     "pricedIn": "Last priced in {{code}}. Set this event’s cost.",
+    "staleCurrency": "This event’s currency is now {{code}}. Check the cost and save again.",
     "editAria": "Edit {{variant}}",
     "removeAria": "Remove {{variant}}…",
     "actionsFor": "Actions for {{variant}}",
@@ -5664,6 +5665,23 @@
     "failedChange_one": "Nothing was changed: {{dish}} still comes {{count, number}} way. Check your connection, then try again.",
     "failedChange_other": "Nothing was changed: {{dish}} still comes {{count, number}} ways. Check your connection, then try again.",
     "guestsPickTheWay": "Everyone gets {{dish}}. Guests pick the way."
+  },
+  "dishCost": {
+    "section": "Cost",
+    "perCover": "Cost per cover",
+    "noCostYet": "No cost yet",
+    "blank": "Blank means no cost yet, not 0. A typed 0 is a real cost of nothing.",
+    "filled": "Filled from the library’s last price. Change it if this caterer quoted differently.",
+    "pricedInTyped": "Last priced in {{code}}. Nothing is converted.",
+    "lock": "Only people who can see budgets see costs. Guests never do.",
+    "toLibrary": "Also make this the library’s last price",
+    "toLibraryReplaces": "Replaces {{money}}. Events already using this dish keep their own cost.",
+    "toLibraryNone": "The library has no last price for it yet. Events already using it keep their own cost.",
+    "saved": "{{dish}} now costs {{money}} a cover at this event.",
+    "savedLibraryStays": "{{dish}} now costs {{money}} a cover at this event. Its last price in the library stays {{was}}.",
+    "savedToLibrary": "{{dish}} now costs {{money}} a cover at this event, and that is its last price in the library.",
+    "cleared": "{{dish}} has no cost at this event now.",
+    "setTheCost": "Set the cost"
   },
   "eventMenu": {
     "title": "Menu",
@@ -10596,6 +10614,31 @@
       "save": "Save",
       "saving": "Saving…",
       "failed": "The template was not saved. Check your connection and try again."
+    },
+    "list": {
+      "title": "Templates",
+      "caption": "Rename or delete saved templates",
+      "costsIn_one": "{{count, number}} cost, in {{currency}}",
+      "costsIn_other": "{{count, number}} costs, in {{currency}}",
+      "empty": "No templates yet. Save one from a budget with Save as template.",
+      "leadLine": "You can rename or delete the templates you saved. An Owner or Admin can change the rest.",
+      "loading": "Loading templates…",
+      "failed": "Templates did not load. Check your connection and try again.",
+      "rename": "Rename",
+      "delete": "Delete",
+      "renameNamed": "Rename {{name}}",
+      "deleteNamed": "Delete {{name}}",
+      "renameTitle": "Rename template",
+      "renameLine": "Only the name changes. Its costs and rates stay as they are.",
+      "deleteTitle": "Delete template",
+      "deleteVerb": "Delete template",
+      "deleting": "Deleting…",
+      "deleteAsk": "Delete the template “{{name}}”? Budgets already started from it keep their costs. This cannot be undone.",
+      "notDeleted": "The template was not deleted. Check your connection and try again.",
+      "deleted": "“{{name}}” was deleted.",
+      "alreadyDeleted": "That template was already deleted.",
+      "noLonger": "You can no longer change that template.",
+      "startDeleted": "That template was deleted, so nothing was brought across."
     }
   },
   "pricing": {

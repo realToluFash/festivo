@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked, focusRefused } from './Field.tsx';
-import { putKeysAway, raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn, useKeysUp, useWindowKeysCover } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import {
@@ -140,6 +140,7 @@ export function CreateWalkWindow<Made>({
   const accessibilitySizes = useAccessibilitySizes();
   const phone = kind === 'phone';
   const keysUp = useKeysUp();
+  const [windowHeight, setWindowHeight] = useState<number | null>(null);
   const sideways = onItsSideTyping({ phone, width, height, keysUp });
   const look = useMemo<Look>(
     () => ({ phone, large: phone && accessibilitySizes, sideways }),
@@ -169,6 +170,7 @@ export function CreateWalkWindow<Made>({
   if (open && !present) setPresent(true);
   const wanted = phone ? open : present;
   const { shown, gone } = useWindowTurn(useModalOpen(wanted && here));
+  const keysCover = useWindowKeysCover(shown && !phone ? windowHeight : null, keysUp);
   const [onScreen, setOnScreen] = useState(false);
   if (!shown && onScreen) setOnScreen(false);
   const readerOn = useScreenReaderOn();
@@ -675,7 +677,11 @@ export function CreateWalkWindow<Made>({
               testID="createWalk.scrim"
             />
           </Animated.View>
-          <KeyboardAvoidingView behavior="padding" style={styles.fill} pointerEvents="box-none">
+          <View
+            style={[styles.fill, { paddingBottom: keysCover }]}
+            onLayout={(event) => setWindowHeight(event.nativeEvent.layout.height)}
+            pointerEvents="box-none"
+          >
             <View
               style={[styles.room, roomPadding(kind === 'tabletLandscape', keysUp)]}
               pointerEvents="box-none"
@@ -763,7 +769,7 @@ export function CreateWalkWindow<Made>({
                 </View>
               </Animated.View>
             </View>
-          </KeyboardAvoidingView>
+          </View>
         </>
       )}
       {walk.asking && (

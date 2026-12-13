@@ -497,7 +497,10 @@ export function DetailsScreen({
       open={open}
       title={t('orgGeneral.editTitle')}
       verb={{
-        label: saving ? t('orgGeneral.saving') : t('orgGeneral.saveVerb'),
+        label: t('orgGeneral.saveVerb'),
+        busy: saving,
+        busyLabel: t('orgGeneral.saving'),
+        marked: false,
         on: changes > 0 && !saving,
         onPress: () => void save(),
         testID: 'organisation.details.save',

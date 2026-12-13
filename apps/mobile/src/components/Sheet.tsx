@@ -44,6 +44,7 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { sheetKeepsScroll } from './sheetKeepsScroll.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -187,6 +188,7 @@ function SheetFrame({
     onClose,
     holdStrip: setStripHeld,
   });
+  const fingers = useRef(0);
   const { shown, gone } = useWindowTurn(useModalOpen(present));
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && headingTakesFocus && shown,
@@ -220,6 +222,18 @@ function SheetFrame({
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
         }}
+        onTouchStart={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchEnd={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchCancel={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        // The sheet is a child of the screen in the responder tree, so without these the screen's scroll takes a drag that started on a sheet's text and closes the keys at the lift. The claim wins the first scroll event; once this view holds the finger it is never asked again, and the refusal keeps the screen from taking it on the next one. View passes the claim to its host, where the responder reads it, but its type leaves it out.
+        {...{ onScrollShouldSetResponder: () => sheetKeepsScroll(fingers.current) }}
+        onResponderTerminationRequest={() => false}
       >
         <View
           style={[

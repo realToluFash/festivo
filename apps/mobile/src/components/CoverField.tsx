@@ -36,7 +36,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { EventCover } from './EventCover.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
-import { ReadOut } from './ReadOut.tsx';
+import { ReadOut, useSendingWords } from './ReadOut.tsx';
 import { Sheet } from './Sheet.tsx';
 import { Text } from './Text.tsx';
 
@@ -202,6 +202,7 @@ function CoverDialog({
   const [descriptionError, setDescriptionError] = useState<string | undefined>();
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  useSendingWords(pending ? t('eventCover.saving') : undefined);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const [natural, setNatural] = useState(
     photo == null ? { width: 0, height: 0 } : { width: photo.width, height: photo.height },
@@ -395,7 +396,8 @@ function CoverDialog({
       )}
 
       <PrimaryButton
-        label={pending ? t('eventCover.saving') : t('eventCover.use')}
+        label={t('eventCover.use')}
+        busyLabel={t('eventCover.saving')}
         onPress={() => void use()}
         busy={pending}
         off={!ready}

@@ -9,6 +9,7 @@ import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { CodeField, Field, focusChecked } from './Field.tsx';
 import { Notice } from './Notice.tsx';
 import { PasteCode, usePasteCode } from './PasteCode.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { AnswerInView, useFocusOnAnswer } from './Screen.tsx';
 import { Text } from './Text.tsx';
 
@@ -45,6 +46,7 @@ export function CodeForm({
   const { t } = useTranslation();
   const typed = useRef('');
   const verifying = status.kind === 'verifying';
+  useSendingWords(verifying ? t(`${copy}.submitting`) : undefined);
   const answer = 'opened' in status ? undefined : status;
   const ownInput = useRef<TextInputInstance>(null);
   const input = inputRef ?? ownInput;
@@ -154,7 +156,8 @@ export function CodeForm({
           {pastes && <PasteCode nothing={paste.nothing} onText={paste.onText} />}
 
           <PrimaryButton
-            label={verifying ? t(`${copy}.submitting`) : t(`${copy}.submit`)}
+            label={t(`${copy}.submit`)}
+            busyLabel={t(`${copy}.submitting`)}
             onPress={() => {
               setResentInPlace(undefined);
               onVerify(typed.current);

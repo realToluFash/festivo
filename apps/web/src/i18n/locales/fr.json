@@ -5951,6 +5951,7 @@
     "cost": "Coût",
     "costHelp": "Seules les personnes qui peuvent voir Budget le voient.",
     "pricedIn": "Dernier prix en {{code}}. Indiquez le coût pour cet événement.",
+    "staleCurrency": "This event’s currency is now {{code}}. Check the cost and save again.",
     "editAria": "Modifier {{variant}}",
     "removeAria": "Retirer {{variant}}…",
     "actionsFor": "Actions pour {{variant}}",
@@ -5992,6 +5993,23 @@
     "failedChange_other": "Rien n’a été modifié : {{dish}} compte toujours {{count, number}} variantes. Vérifiez votre connexion, puis réessayez.",
     "failedChange_many": "Rien n’a été modifié : {{dish}} compte toujours {{count, number}} de variantes. Vérifiez votre connexion, puis réessayez.",
     "guestsPickTheWay": "Le même plat pour tous : {{dish}}. Chaque invité choisit sa variante."
+  },
+  "dishCost": {
+    "section": "Cost",
+    "perCover": "Cost per cover",
+    "noCostYet": "No cost yet",
+    "blank": "Blank means no cost yet, not 0. A typed 0 is a real cost of nothing.",
+    "filled": "Filled from the library’s last price. Change it if this caterer quoted differently.",
+    "pricedInTyped": "Last priced in {{code}}. Nothing is converted.",
+    "lock": "Only people who can see budgets see costs. Guests never do.",
+    "toLibrary": "Also make this the library’s last price",
+    "toLibraryReplaces": "Replaces {{money}}. Events already using this dish keep their own cost.",
+    "toLibraryNone": "The library has no last price for it yet. Events already using it keep their own cost.",
+    "saved": "{{dish}} now costs {{money}} a cover at this event.",
+    "savedLibraryStays": "{{dish}} now costs {{money}} a cover at this event. Its last price in the library stays {{was}}.",
+    "savedToLibrary": "{{dish}} now costs {{money}} a cover at this event, and that is its last price in the library.",
+    "cleared": "{{dish}} has no cost at this event now.",
+    "setTheCost": "Set the cost"
   },
   "eventMenu": {
     "title": "Menu",
@@ -11310,6 +11328,32 @@
       "save": "Enregistrer",
       "saving": "Enregistrement…",
       "failed": "Le modèle n’a pas été enregistré. Vérifiez votre connexion et réessayez."
+    },
+    "list": {
+      "title": "Templates",
+      "caption": "Rename or delete saved templates",
+      "costsIn_one": "{{count, number}} cost, in {{currency}}",
+      "costsIn_other": "{{count, number}} costs, in {{currency}}",
+      "empty": "No templates yet. Save one from a budget with Save as template.",
+      "leadLine": "You can rename or delete the templates you saved. An Owner or Admin can change the rest.",
+      "loading": "Loading templates…",
+      "failed": "Templates did not load. Check your connection and try again.",
+      "rename": "Rename",
+      "delete": "Delete",
+      "renameNamed": "Rename {{name}}",
+      "deleteNamed": "Delete {{name}}",
+      "renameTitle": "Rename template",
+      "renameLine": "Only the name changes. Its costs and rates stay as they are.",
+      "deleteTitle": "Delete template",
+      "deleteVerb": "Delete template",
+      "deleting": "Deleting…",
+      "deleteAsk": "Delete the template “{{name}}”? Budgets already started from it keep their costs. This cannot be undone.",
+      "notDeleted": "The template was not deleted. Check your connection and try again.",
+      "deleted": "“{{name}}” was deleted.",
+      "alreadyDeleted": "That template was already deleted.",
+      "noLonger": "You can no longer change that template.",
+      "startDeleted": "That template was deleted, so nothing was brought across.",
+      "costsIn_many": "{{count, number}} costs, in {{currency}}"
     }
   },
   "pricing": {
@@ -12101,7 +12145,7 @@
     "saved": "Enregistré",
     "changedSince": "Modifié depuis la proposition",
     "deletedSince": "Supprimé depuis la proposition",
-    "refusedLine": "{{title}}: {{words}}",
+    "refusedLine": "{{title}} : {{words}}",
     "notBack": "Impossible de remettre en place « {{title}} ».",
     "discarded": "Écarté : « {{title}} ».",
     "savedAll_one": "{{count, number}} modification enregistrée.",
@@ -12111,7 +12155,7 @@
     "undoneAll_other": "{{count, number}} modifications annulées.",
     "undoneAll_many": "{{count, number}} de modifications annulées.",
     "leftOut": "Laissés de côté",
-    "leftOutLine": "Laissés de côté :",
+    "leftOutLine": "Hors proposition :",
     "leftWhat": "{{when}} · {{title}}"
   },
   "budgetAssist": {

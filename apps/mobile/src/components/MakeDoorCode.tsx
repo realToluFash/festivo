@@ -284,7 +284,8 @@ export function MakeDoorCode({
       open={open}
       title={t('doorCodes.doorCode')}
       verb={{
-        label: t(sending ? 'doorCodes.making' : 'doorCodes.make'),
+        label: t('doorCodes.make'),
+        busyLabel: t('doorCodes.making'),
         on: !sending,
         busy: sending,
         onPress: () => void make(),
