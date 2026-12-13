@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Assistant;
 
+use App\AI\Interfaces\CostWithoutBudgetInterface;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolRegistry;
 use App\Enum\AssistantContext;
@@ -12,7 +13,7 @@ use Psl\Iter;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** The answer to a cost question asked in an area that costs changes, by somebody who may not read the event's budget (sc-108, Permission and cost). */
-final readonly class CostWithoutBudget
+final readonly class CostWithoutBudget implements CostWithoutBudgetInterface
 {
     public function __construct(
         private ToolRegistry $toolRegistry,
@@ -20,7 +21,6 @@ final readonly class CostWithoutBudget
     ) {
     }
 
-    /** @param list<Tool> $offered what this turn offers the model */
     public function section(AssistantContext $context, array $offered, string $locale): ?string
     {
         $costing = $this->toolRegistry->named(BudgetLookup::COST_CHANGE);

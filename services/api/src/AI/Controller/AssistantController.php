@@ -15,6 +15,7 @@ use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AskerConnectionInterface;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Interfaces\AssistantSwitchInterface;
+use App\AI\Interfaces\CostWithoutBudgetInterface;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
@@ -35,7 +36,6 @@ use App\AI\SystemPrompt;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
-use App\Domain\Budget\Assistant\CostWithoutBudget;
 use App\Domain\User\Device\DeviceIdentity;
 use App\Entity\User;
 use App\Enum\AssistantContext;
@@ -100,7 +100,7 @@ final class AssistantController
         private readonly AskerConnectionInterface $connection,
         private readonly ProblemRenderer $problemRenderer,
         private readonly ClockInterface $clock,
-        private readonly CostWithoutBudget $costWithoutBudget,
+        private readonly CostWithoutBudgetInterface $costWithoutBudget,
     ) {
     }
 
