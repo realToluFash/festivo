@@ -186,7 +186,19 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
     await billing('?state=packs');
 
     expect(screen.getByText(/What a message costs depends on the country\.$/)).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Message rates' }));
+    const [onCard, inPacks] = within(credits()).getAllByRole('button', { name: 'Message rates' });
+    fireEvent.click(inPacks as HTMLElement);
     expect(view()).toBeDefined();
+    expect(onCard).toBeDefined();
+  });
+
+  it('keeps Message rates on the Credits card before Add credits while the packs are open', async () => {
+    await billing('?state=packs');
+
+    const [onCard] = within(credits()).getAllByRole('button', { name: 'Message rates' });
+    const add = within(credits()).getByRole('button', { name: 'Add credits' });
+    expect(
+      (onCard as HTMLElement).compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
