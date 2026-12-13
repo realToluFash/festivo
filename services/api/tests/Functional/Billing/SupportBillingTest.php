@@ -25,6 +25,7 @@ use App\Integrations\Paddle\PaddleApi;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPaymentProvider;
+use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -42,6 +43,7 @@ use Symfony\Component\Uid\Uuid;
 final class SupportBillingTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use OffersEnterpriseTrials;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
@@ -83,6 +85,7 @@ final class SupportBillingTest extends ApiTestCase
         $this->total('2026-11-01 12:00:00', 'storage_bytes', 18_400_000_000);
         $this->total('2026-11-01 12:00:00', 'email', 12_480);
         self::mockTime(new DateTimeImmutable('2026-11-15T09:00:00Z'));
+        self::offerEnterpriseTrialsNow();
         $audited = $this->audited();
         $this->signIn($this->staff);
 
@@ -133,6 +136,7 @@ final class SupportBillingTest extends ApiTestCase
         $account->setProviderCustomerRef('ctm_02');
         self::em()->flush();
         self::mockTime(new DateTimeImmutable('2026-10-20T09:00:00Z'));
+        self::offerEnterpriseTrialsNow();
         $this->signIn($this->staff);
 
         $card = $this->read('/subscription');

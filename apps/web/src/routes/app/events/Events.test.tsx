@@ -53,6 +53,8 @@ function event(overrides: Record<string, unknown> = {}) {
 
 /** As the API answers: an organisation-wide role reads its own permissions on every event. */
 let holding: string[] = OWNER_PERMISSIONS;
+/** Reports is still coming for anyone without budget.read; with it, Reports shows What it costs (sc-106). */
+const NO_BUDGET = OWNER_PERMISSIONS.filter((permission) => permission !== 'budget.read');
 
 function signedIn(organisation = IRE, organisations = [organisation]): void {
   holding = organisation.permissions;
@@ -1902,7 +1904,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('opens an area that is not built as a panel saying it is coming, with nothing to press, and marks it current', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     at('/app/events/ev_1');
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
 
@@ -1958,7 +1960,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('returns to the page on Overview by Back, however many areas were chosen on the way', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     const router = createMemoryRouter(routes, {
       initialEntries: ['/app/events', '/app/events/ev_1'],
       initialIndex: 1,
@@ -2307,7 +2309,9 @@ describe("An event's Overview (sc-22103)", () => {
   it('keeps the Top above an area, with the area in a panel under it', async () => {
     const ahead = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event(ahead) }) });
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, permissions: NO_BUDGET }) }),
+    });
     at('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });

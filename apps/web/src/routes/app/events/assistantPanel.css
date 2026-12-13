@@ -92,18 +92,6 @@
     border-radius: 0;
     box-shadow: none;
   }
-
-  .ap-head {
-    flex-wrap: wrap;
-  }
-
-  .ap-titles {
-    flex-basis: 8rem;
-  }
-
-  .ap-head > .ap-text {
-    order: 1;
-  }
 }
 
 /* The area header's end: Assistant before the bell, in every area. */
@@ -604,4 +592,18 @@
   margin: 0;
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
+}
+
+@media (width <= 40rem) {
+  .ap-head {
+    flex-wrap: wrap;
+  }
+
+  .ap-titles {
+    flex-basis: 8rem;
+  }
+
+  .ap-head > .ap-text {
+    order: 1;
+  }
 }

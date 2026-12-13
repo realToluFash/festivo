@@ -6,6 +6,7 @@ import {
   type DraftState,
   type DraftValues,
   draftAccepted,
+  draftAllowedAgain,
   draftCallToName,
   draftCost,
   draftDelivered,
@@ -26,6 +27,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { changedWords } from '../enquiries/enquiryWords.ts';
+import { OFF_CHECK_MS } from './assistantParts.ts';
 import './enquiryDraft.css';
 
 export const DRAFT_CONTEXT = 'enquiry_event';
@@ -69,26 +71,35 @@ export function useEnquiryDraft({
   useEffect(() => {
     if (enquiryId == null) return undefined;
     let current = true;
-    void readAllowance().then((read) => current && setAllowance(read));
+    const check = () =>
+      readAllowance().then(
+        (read) => current && allow(read),
+        () => undefined,
+      );
+    void check();
+    const every = setInterval(() => void check(), OFF_CHECK_MS);
 
     return () => {
       current = false;
+      clearInterval(every);
       running.current?.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, when the form opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the form opens, then on the areas' beat
   }, [organisationId, enquiryId]);
 
+  /** Rejects when the read fails, so a blip keeps the allowance last read. */
   async function readAllowance(): Promise<DraftAllowance | null> {
-    try {
-      const [assistant, tools] = await Promise.all([
-        api.assistantSwitch(organisationId),
-        api.assistantOrganisationTools(organisationId, DRAFT_CONTEXT),
-      ]);
+    const [assistant, tools] = await Promise.all([
+      api.assistantSwitch(organisationId),
+      api.assistantOrganisationTools(organisationId, DRAFT_CONTEXT),
+    ]);
 
-      return assistant.on ? tools.drafting : null;
-    } catch {
-      return null;
-    }
+    return assistant.on && assistant.notOfferedIn == null ? tools.drafting : null;
+  }
+
+  function allow(read: DraftAllowance | null): void {
+    setAllowance(read);
+    if (read != null) setState((was) => draftAllowedAgain(was));
   }
 
   /** After the commit, so the field is there to take focus. */
@@ -124,11 +135,14 @@ export function useEnquiryDraft({
       );
       setState(done.state);
       put(done.values);
-      setAllowance(await readAllowance());
+      await readAllowance().then(allow, () => undefined);
     } catch (error) {
       if (controller.signal.aborted && running.current !== controller) return;
       const gone =
-        error instanceof ApiError && (error.is('assistant_off') || error.is('drafting_off'));
+        error instanceof ApiError &&
+        (error.is('assistant_off') ||
+          error.is('assistant_not_offered') ||
+          error.is('drafting_off'));
       setState((was) => draftFailed(was, gone));
       if (gone) setAllowance(null);
     } finally {

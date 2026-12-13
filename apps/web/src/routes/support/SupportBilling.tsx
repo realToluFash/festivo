@@ -21,6 +21,7 @@ import { ChangePlansVersion } from './ChangePlansVersion.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverrides.tsx';
 import { PaymentsCard } from './SupportPayments.tsx';
+import { TrialAction, TrialDialog, TrialFact } from './SupportTrial.tsx';
 import { CardOf, CardState } from './supportBillingCards.tsx';
 import { type CardRead, useCard } from './supportBillingRead.ts';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
@@ -177,7 +178,7 @@ function BillingPage({
   );
 }
 
-/** The Subscription card, with Change plans version… in its header and the notice a move leaves (sc-147458). */
+/** The Subscription card: the trial (sc-147457) and Change plans version… (sc-147458) in its header, and the notice either leaves. */
 function SubscriptionCard({
   organisationId,
   name,
@@ -188,26 +189,35 @@ function SubscriptionCard({
   read: CardRead<SupportSubscription>;
 }) {
   const { t } = useTranslation();
+  const [asking, setAsking] = useState<'start' | 'extend' | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const notice = useRef<HTMLDivElement>(null);
   const { readAgain } = read;
+
+  const changed = (words: string) => {
+    setAsking(null);
+    setTold(words);
+    readAgain();
+    focusWhenFree(() => notice.current);
+  };
 
   return (
     <CardOf
       card="subscription"
       read={read}
       renderActions={(value) => (
-        <ChangePlansVersion
-          organisationId={organisationId}
-          organisation={name}
-          on={value.plansVersion.name}
-          timeZone={value.timeZone}
-          onMoved={(to) => {
-            setTold(t('support.billing.plansVersion.moved', { organisation: name, name: to }));
-            readAgain();
-            focusWhenFree(() => notice.current);
-          }}
-        />
+        <>
+          <TrialAction trial={value.trial} onAsk={setAsking} />
+          <ChangePlansVersion
+            organisationId={organisationId}
+            organisation={name}
+            on={value.plansVersion.name}
+            timeZone={value.timeZone}
+            onMoved={(to) =>
+              changed(t('support.billing.plansVersion.moved', { organisation: name, name: to }))
+            }
+          />
+        </>
       )}
     >
       {(value) => (
@@ -221,6 +231,17 @@ function SubscriptionCard({
             </div>
           )}
           <Subscription subscription={value} />
+          {asking != null && (
+            <TrialDialog
+              asking={asking}
+              organisationId={organisationId}
+              organisation={name}
+              timeZone={value.timeZone}
+              trial={value.trial}
+              onDismiss={() => setAsking(null)}
+              onDone={changed}
+            />
+          )}
         </>
       )}
     </CardOf>
@@ -279,6 +300,9 @@ function Subscription({ subscription }: { subscription: SupportSubscription }) {
         <Fact name={t('support.billing.facts.period')}>{period}</Fact>
         <Fact name={t('support.billing.facts.source')}>
           {t(`support.billing.source.${subscription.source}`)}
+        </Fact>
+        <Fact name={t('support.billing.facts.trial')}>
+          <TrialFact trial={subscription.trial} />
         </Fact>
       </dl>
       <h3 className="sb-sub">{t('support.billing.facts.history')}</h3>

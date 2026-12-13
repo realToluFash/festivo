@@ -50,6 +50,7 @@ import {
 } from './assistantModel.ts';
 import { BA, type CostCard, changeOf, headlineOf, movedWords, movesNothing } from './budgetAsk.ts';
 import { RunChips, RunDemo, RunTalk, RunToast, useRun } from './RunningOrder.tsx';
+import { SeatDemo, SeatOffer, SeatTalk, seatDrafts, useSeatAssist } from './SeatProposal.tsx';
 
 const LOCALE = 'en-GB';
 const BODY = 16;
@@ -67,14 +68,21 @@ export interface Areas {
   onDates: () => void;
 }
 
-export function AssistantButton({ assistant }: { assistant: Assistant }) {
+export function AssistantButton({
+  assistant,
+  label = AA.assistant,
+}: {
+  assistant: Assistant;
+  /** sc-147449: Assistant · proposal, in Seating on a tablet on its side while a row is pending. */
+  label?: string;
+}) {
   const opener = useAssistantOpener();
   if (assistant.off) return null;
 
   return (
     <Pill
       ref={opener}
-      label={AA.assistant}
+      label={label}
       glyph="sparkle"
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
@@ -367,8 +375,9 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
   const only = assistant.questionsOnly;
   const sentRef = useOwnerSentRef();
   const run = useRun();
+  const seat = useSeatAssist();
   if (only == null)
-    return run?.drafting === true ? null : (
+    return run?.drafting === true || seatDrafts(seat) ? null : (
       <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
         {AA.explainsOnly}
       </Text>
@@ -465,20 +474,24 @@ export function AssistantBody({
   const shared = useDraftMessage();
   const draft = shared != null && (area === 'messages' || area === 'overview') ? shared : null;
   const run = useRun();
+  const seat = useSeatAssist();
   const [footHeight, setFootHeight] = useState(0);
   const restartable =
     showsStartAgain(assistant.turns, assistant.pending) ||
     draft?.asked != null ||
-    (run != null && run.asked != null);
+    (run != null && run.asked != null) ||
+    (seat != null && seat.asked != null);
   const restart = () => {
     assistant.restart();
     draft?.restart();
     run?.restart();
+    seat?.restart();
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
 
   const send = () => {
-    if (run?.typedAsk(assistant.typed) === true) assistant.type('');
+    if (run?.typedAsk(assistant.typed) === true || seat?.typedAsk(assistant.typed) === true)
+      assistant.type('');
     else assistant.send(area);
   };
 
@@ -540,6 +553,8 @@ export function AssistantBody({
     line,
     draft?.card,
     draft?.working,
+    seat?.card,
+    seat?.said,
   ]);
 
   const head = (
@@ -599,6 +614,7 @@ export function AssistantBody({
         </View>
         {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {run != null && <RunTalk run={run} />}
+        {seat != null && <SeatTalk seat={seat} />}
         {draft != null && <DraftTurn draft={draft} />}
         {assistant.turns.map((turn, at) => (
           <TurnView
@@ -635,6 +651,7 @@ export function AssistantBody({
           </View>
         )}
         {run != null && <RunDemo run={run} />}
+        {seat != null && <SeatDemo seat={seat} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
       </ScrollView>
       {run != null && <RunToast run={run} bottom={footHeight + tokens.spaceMd} />}
@@ -668,6 +685,7 @@ export function AssistantBody({
             {line != null && <Notice assistant={assistant} line={line} area={area} />}
             {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
             {run != null && <RunChips run={run} />}
+            {seat != null && <SeatOffer seat={seat} />}
             <View style={styles.form}>
               <TextField
                 ref={input}

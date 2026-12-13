@@ -31,6 +31,7 @@ const FREE: Record<string, unknown> = {
     periodEnd: null,
     source: 'manual',
     history: [],
+    trial: { ...(ENTERPRISE.subscription?.trial as object), state: 'never' },
   },
   rail: { source: 'manual', customerRef: null, subscriptionRef: null, paddleUrl: null },
   invoices: { timeZone: 'UTC', invoices: [] },
@@ -255,6 +256,211 @@ describe('Billing in the support console (sc-3952)', () => {
     const router = open();
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
+  });
+});
+
+const ON_TRIAL = {
+  ...(FREE.subscription as Record<string, unknown>),
+  plan: 'enterprise',
+  periodEnd: '2027-01-10T10:42:00+00:00',
+  trial: {
+    state: 'on',
+    endsAt: '2027-01-10T10:42:00+00:00',
+    extendedDays: 0,
+    canExtend: true,
+    days: 30,
+    extensionDays: 30,
+  },
+};
+
+/** Answers the cards from `subscriptions` in turn, the last again, and each trial POST with `posted`. */
+function answeringTrial(
+  subscriptions: readonly Record<string, unknown>[],
+  posted: Response | (() => Response),
+) {
+  const sent: { path: string; body: unknown }[] = [];
+  let read = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    const base = `/api/support/organisations/${ORG}`;
+    if (init?.method === 'POST' && path.startsWith(`${base}/trial`)) {
+      sent.push({ path: path.slice(base.length), body: JSON.parse(String(init.body)) });
+
+      return typeof posted === 'function' ? posted() : posted;
+    }
+    const card = path.slice(`${base}/billing`.length).replace(/^\//u, '') || 'organisation';
+    if (card === 'subscription') {
+      const body = subscriptions[Math.min(read, subscriptions.length - 1)];
+      read += 1;
+
+      return json(body);
+    }
+    const body = FREE[card];
+
+    return body === undefined ? json(NOT_FOUND, 404) : json(body);
+  });
+
+  return sent;
+}
+
+describe('the Enterprise trial on the Subscription card (sc-147457)', () => {
+  it('starts a trial on a Free organisation never trialled, with a reason and no card', async () => {
+    signedIn();
+    const sent = answeringTrial([FREE.subscription as Record<string, unknown>, ON_TRIAL], () =>
+      json(
+        {
+          startedAt: '2026-12-11T10:42:00+00:00',
+          endsAt: '2027-01-10T10:42:00+00:00',
+          extendedDays: 0,
+        },
+        201,
+      ),
+    );
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
+
+    const subscription = card('Subscription');
+    expect(
+      await within(subscription).findByText(
+        'Never had one. It can have one 30-day Enterprise trial.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(subscription).getByRole('button', { name: 'Start Enterprise trial…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Start Enterprise trial' });
+    expect(within(dialog).getByText('Free to Enterprise')).toBeTruthy();
+    expect(within(dialog).getByText('Manual, no card')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start trial' }));
+    expect(within(dialog).getByText('Enter a reason.')).toBeTruthy();
+    expect(sent).toHaveLength(0);
+
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Trial agreed on a sales call, ticket 4296' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start trial' }));
+
+    expect(
+      await screen.findByText('Ìrè Events is on an Enterprise trial until Jan 10, 2027.'),
+    ).toBeTruthy();
+    expect(sent).toEqual([
+      { path: '/trial', body: { reason: 'Trial agreed on a sales call, ticket 4296' } },
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await within(card('Subscription')).findByRole('button', { name: 'Extend trial…' }),
+    ).toBeTruthy();
+    expect(
+      within(card('Subscription')).getByText(
+        'Not extended. It can be extended once, by up to 30 days.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('extends a trial once by whole days from 1 to the most, showing the new end', async () => {
+    signedIn();
+    const extended = {
+      ...ON_TRIAL,
+      periodEnd: '2027-01-24T10:42:00+00:00',
+      trial: {
+        ...ON_TRIAL.trial,
+        endsAt: '2027-01-24T10:42:00+00:00',
+        extendedDays: 14,
+        canExtend: false,
+      },
+    };
+    const sent = answeringTrial([ON_TRIAL, extended], () =>
+      json({
+        startedAt: '2026-12-11T10:42:00+00:00',
+        endsAt: '2027-01-24T10:42:00+00:00',
+        extendedDays: 14,
+      }),
+    );
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
+
+    fireEvent.click(
+      await within(card('Subscription')).findByRole('button', { name: 'Extend trial…' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Extend trial' });
+    expect(within(dialog).getByText('Jan 10, 2027, 10:42 UTC')).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Days to add'), { target: { value: '45' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Extend' }));
+    expect(within(dialog).getByText('Enter a whole number of days from 1 to 30.')).toBeTruthy();
+    expect(within(dialog).getByText('Enter a reason.')).toBeTruthy();
+    expect(within(dialog).getByText('New end: shown once the days are from 1 to 30.')).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Days to add'), { target: { value: '14' } });
+    expect(within(dialog).getByText('New end: Jan 24, 2027, 10:42 UTC')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Their board meets on 12 Jan to sign, ticket 4302' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Extend' }));
+
+    expect(await screen.findByText('The trial now ends on Jan 24, 2027.')).toBeTruthy();
+    expect(sent).toEqual([
+      {
+        path: '/trial/extension',
+        body: { days: 14, reason: 'Their board meets on 12 Jan to sign, ticket 4302' },
+      },
+    ]);
+    expect(
+      await within(card('Subscription')).findByText(
+        'Extended by 14 days. This trial has been extended once already.',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(card('Subscription')).queryByRole('button', { name: 'Extend trial…' }),
+    ).toBeNull();
+  });
+
+  it('offers no Start once the organisation has had its trial, nor on a paid plan', async () => {
+    signedIn();
+    answeringTrial(
+      [
+        {
+          ...(FREE.subscription as object),
+          trial: { ...ON_TRIAL.trial, state: 'had', endsAt: null },
+        },
+      ],
+      json({}),
+    );
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
+
+    const subscription = card('Subscription');
+    expect(
+      await within(subscription).findByText('This organisation has had its trial.'),
+    ).toBeTruthy();
+    expect(within(subscription).queryByRole('button', { name: /trial/u })).toBeNull();
+  });
+
+  it('says why the API refused, under the reason, and keeps the dialog open', async () => {
+    signedIn();
+    answeringTrial(
+      [FREE.subscription as Record<string, unknown>],
+      json(
+        {
+          type: 'https://soirely.com/errors/conflict',
+          title: 'Conflict',
+          status: 409,
+          detail: 'This organisation has had its trial.',
+        },
+        409,
+      ),
+    );
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
+
+    fireEvent.click(
+      await within(card('Subscription')).findByRole('button', { name: 'Start Enterprise trial…' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Start Enterprise trial' });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Ticket 4296' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start trial' }));
+
+    expect(await within(dialog).findByText('This organisation has had its trial.')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Start Enterprise trial' })).toBeTruthy();
   });
 });
 

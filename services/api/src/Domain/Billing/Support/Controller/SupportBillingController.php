@@ -16,6 +16,7 @@ use App\Domain\Billing\Meter\UsageReader;
 use App\Domain\Billing\Model\CreditLine;
 use App\Domain\Billing\Refund\Interfaces\EuroRatesInterface;
 use App\Domain\Billing\Refund\PaymentRefunds;
+use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Entity\CreditCorrection;
 use App\Entity\Invoice;
@@ -65,6 +66,7 @@ final readonly class SupportBillingController
         private CreditLineReader $creditLineReader,
         private WaitingForCredits $waitingForCredits,
         private ProviderDashboardInterface $providerDashboard,
+        private EnterpriseTrials $enterpriseTrials,
         private CreditCorrections $creditCorrections,
         private CreditBackLines $creditBackLines,
         private CreditCorrectionRepository $creditCorrectionRepository,
@@ -107,6 +109,7 @@ final readonly class SupportBillingController
             'source' => $subscription->getSource()->value,
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
             'history' => Vec\map($this->subscriptionRepository->findChangesOf($subscription), self::change(...)),
+            'trial' => $this->enterpriseTrials->standing($subscription),
         ]);
     }
 

@@ -5784,7 +5784,23 @@
       "markedPaid_other": "{{count, number}} payments marked paid",
       "scheduled_one": "{{count, number}} payment scheduled",
       "scheduled_other": "{{count, number}} payments scheduled",
-      "notScheduled": "{{amount}} of the quotes is not scheduled yet"
+      "notScheduled": "{{amount}} of the quotes is not scheduled yet",
+      "across": "Quotes not wholly in one category",
+      "coversNoCost": "Covers no budget line",
+      "nothingPlannedShort": "Nothing planned",
+      "plannedPerHead": "Planned per head",
+      "paidPerHead": "Paid to vendors, per head",
+      "paidToVendorsLower": "paid to vendors",
+      "paidToVendors": "Paid to vendors",
+      "noVendorLeftOut": "Costs with no vendor are not in it",
+      "unrecorded": "Attendance was not recorded, so there is no cost per head of those who came.",
+      "openBudget": "Open the budget",
+      "came_one": "for the {{count, number}} who came",
+      "came_other": "for the {{count, number}} who came",
+      "perHeadSaidYes_one": "Per head of the {{count, number}} who said yes",
+      "perHeadSaidYes_other": "Per head of the {{count, number}} who said yes",
+      "saidYes_one": "settled, for the {{count, number}} who said yes",
+      "saidYes_other": "settled, for the {{count, number}} who said yes"
     },
     "costs": "Costs",
     "category": {
@@ -5946,7 +5962,8 @@
       "subline_other": "From the reminder sent {{day}} · {{count, number}} payments",
       "sublineAcross_one": "From the reminder sent {{day}} · {{count, number}} payment across {{events, number}} events",
       "sublineAcross_other": "From the reminder sent {{day}} · {{count, number}} payments across {{events, number}} events"
-    }
+    },
+    "nobodyYes": "Nobody has said yes"
   },
   "sso": {
     "title": "Single sign-on",
@@ -6956,6 +6973,10 @@
     "opened": "In New message. Nothing is sent until you send it.",
     "leftOut": "Left out:",
     "incomplete": "it was incomplete"
+  },
+  "reportsCosts": {
+    "title": "What it costs",
+    "plannedOnly": "Planned only"
   },
   "budgetAssist": {
     "costChip": {

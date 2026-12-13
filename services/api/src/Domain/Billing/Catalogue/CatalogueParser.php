@@ -12,6 +12,7 @@ use App\Domain\Billing\Catalogue\Model\NonPayment;
 use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Catalogue\Model\Price;
+use App\Domain\Billing\Catalogue\Model\TrialTerms;
 use App\Domain\Billing\Catalogue\Model\UnitCosts;
 use App\Domain\Organisation\Regions;
 use App\Enum\CatalogueLimit;
@@ -101,6 +102,12 @@ final readonly class CatalogueParser
                     'read_only_days' => Type\positive_int(),
                 ])),
                 'support_override_days' => Type\optional(Type\positive_int()),
+                'trial' => Type\optional(Type\shape([
+                    'days' => Type\positive_int(),
+                    'per_organisation' => Type\positive_int(),
+                    'extensions' => Type\uint(),
+                    'extension_days' => Type\positive_int(),
+                ])),
             ]))->coerce($terms);
         } catch (CoercionException $e) {
             throw self::unreadable($e);
@@ -157,6 +164,7 @@ final readonly class CatalogueParser
                 $plan['list_price_published'] ?? true,
                 null === ($plan['non_payment'] ?? null) ? null : new NonPayment($plan['non_payment']['retry_days'], $plan['non_payment']['read_only_days']),
                 $plan['support_override_days'] ?? null,
+                null === ($plan['trial'] ?? null) ? null : new TrialTerms($plan['trial']['days'], $plan['trial']['per_organisation'], $plan['trial']['extensions'], $plan['trial']['extension_days']),
             );
         }
 

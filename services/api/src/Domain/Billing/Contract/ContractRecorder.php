@@ -11,6 +11,7 @@ use App\Domain\Billing\Contract\Exception\InvoiceRefused;
 use App\Domain\Billing\Contract\Exception\InvoiceUnread;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Model\ContractDetails;
+use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\CatalogueVersion;
 use App\Entity\Contract;
@@ -46,6 +47,7 @@ final readonly class ContractRecorder
         private Catalogue $catalogue,
         private InvoiceProviderInterface $invoiceProvider,
         private ContractTerms $contractTerms,
+        private EnterpriseTrials $enterpriseTrials,
         private Auditor $auditor,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -116,6 +118,7 @@ final readonly class ContractRecorder
                 ));
                 $this->invoiceProvider->list($contract, $issued);
                 $this->contractSaveRepository->settle($contract->getId(), $this->clock->now());
+                $this->enterpriseTrials->replaceBy($contract);
                 $this->auditor->record(self::SET_UP, PlanChanger::SUBJECT, $organisation->getId(), Actor::Agent, $staff->getId(), $staff->getName(), self::changes($before, $contract));
             });
         } catch (Throwable $failure) {
