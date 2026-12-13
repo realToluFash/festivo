@@ -11,6 +11,16 @@ export function legalWord(doc: LegalDoc, t: ((key: `legal.${LegalDoc}`) => strin
   return t == null ? LEGAL_WORDS[doc] : t(`legal.${doc}`);
 }
 
+/** Whether Terms · Privacy no longer fits on one line in `room`, as French does at the largest text sizes, and so sits as one link above the other with no dot (sc-167966). */
+export function legalStacks(widths: { terms: number; dot: number; privacy: number }, room: number) {
+  return room > 0 && widths.terms + widths.dot + widths.privacy > room;
+}
+
+/** The width one link's word has once the line's `room` is known: the line less the link's padding either side, which is what it has stacked as well (sc-167966). */
+export function wordRoom(room: number, pad: number): number | undefined {
+  return room > 0 ? Math.max(0, room - 2 * pad) : undefined;
+}
+
 export function legalDoc(asked: string | undefined): LegalDoc {
   return asked === 'privacy' ? 'privacy' : 'terms';
 }
