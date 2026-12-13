@@ -417,6 +417,26 @@ describe('Service on the web (sc-4009)', () => {
     vi.useRealTimers();
   });
 
+  it('keeps Not started yet on an event with no menu, its floor silent with no course', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    signedIn();
+    await onService({
+      'GET /api/events/ev_1/service': () =>
+        json({
+          room: room({ phase: 'notStarted', course: null, startedAt: null, courses: [] }),
+        }),
+      'GET /api/events/ev_1/service/floor': () =>
+        json({ event: EVENT.name, courses: [], yours: [], floorLead: null, manage: true }),
+    });
+    expect(await screen.findByText('Not started yet')).toBeDefined();
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    expect(screen.getByText('Not started yet')).toBeDefined();
+    expect(screen.queryByText(/^No connection/u)).toBeNull();
+    vi.useRealTimers();
+  });
+
   it('turns its strip to No connection when its own read again fails on the server', async () => {
     signedIn();
     let down = false;

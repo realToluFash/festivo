@@ -184,7 +184,7 @@ function Room({
   const manage = canOn(event, 'service.manage');
   const happening = event.phase === 'happening_now' || event.phase === 'paused';
   const [floorFreshness, setFloorFreshness] = useState<Freshness | null>(null);
-  const freshness = withFloor(roomFreshness, floorFreshness);
+  const freshness = withFloor(roomFreshness, room.phase === 'on' ? floorFreshness : null);
   const online = freshness.state !== 'noConnection';
   const controls = roomControls(room, manage, happening);
   const cues = shownCues(room, { manage, online, now });
@@ -564,7 +564,7 @@ function RefusalCard({ title, line, inline }: { title: string; line: string; inl
   );
 }
 
-/** One strip for the page: the floor below it reading No connection turns it too, as of the floor's last read. */
+/** One strip for the page: while service is on, the floor below it reading No connection turns it too, as of the floor's last read. Off, a floor with no course guesses on and goes silent, so the room alone says (sc-34107). */
 function withFloor(room: Freshness, floor: Freshness | null): Freshness {
   if (room.state === 'noConnection' || floor?.state !== 'noConnection' || floor.asOf == null)
     return room;
