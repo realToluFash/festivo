@@ -1,13 +1,24 @@
+# sc-160678: with the API stopped, Ask sends nothing: no turn, no cut-off, and the question stays in the input; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - runFlow: _sc160678-fresh.yaml
-- runScript:
-    file: ../scripts/sc160678-api-ctl.js
-    env:
-      P: stop
 - tapOn:
     id: assistant.input
 - inputText: 'Who is coming?'
+- takeScreenshot: nostream-typed
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
 - tapOn:
     id: assistant.ask
 - extendedWaitUntil:
@@ -15,9 +26,14 @@ appId: host.exp.Exponent
       id: assistant.notice
     timeout: 30000
 - assertNotVisible:
+    id: assistant.turn
+- assertNotVisible:
     id: assistant.cutOff
+- assertVisible:
+    id: assistant.input
+    text: 'Who is coming?'
 - takeScreenshot: nostream
 - runScript:
-    file: ../scripts/sc160678-api-ctl.js
+    file: ../batch/helper.js
     env:
-      P: start
+      ASK: /api?to=up

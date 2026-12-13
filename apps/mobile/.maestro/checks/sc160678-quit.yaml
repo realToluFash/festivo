@@ -1,3 +1,4 @@
+# sc-160678: quitting the app mid-answer shows the cut-off on return; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
 appId: host.exp.Exponent
 ---
 - runFlow: _sc160678-fresh.yaml

@@ -1,3 +1,4 @@
+# sc-160678: leave the sheet, the event and the list mid-answer and come back to it still written; EV2 is a second event whose Guests has the assistant; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
 appId: host.exp.Exponent
 ---
 - runFlow: _sc160678-fresh.yaml
@@ -45,7 +46,7 @@ appId: host.exp.Exponent
     id: assistant.button
 - extendedWaitUntil:
     visible:
-      id: assistant.turn
+      id: assistant.sheet
     timeout: 10000
 - takeScreenshot: away-back
 - extendedWaitUntil:

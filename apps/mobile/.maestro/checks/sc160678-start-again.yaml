@@ -1,3 +1,4 @@
+# sc-160678: Start again clears the turn mid-answer; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
 appId: host.exp.Exponent
 ---
 - runFlow: _sc160678-fresh.yaml

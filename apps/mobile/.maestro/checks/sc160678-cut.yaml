@@ -1,4 +1,10 @@
+# sc-160678: the stream is cut mid-answer; Try again is refused offline and works once the API is back, then Stop; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - runFlow: _sc160678-fresh.yaml
 - tapOn:
@@ -11,9 +17,13 @@ appId: host.exp.Exponent
       id: assistant.writing
     timeout: 8000
 - runScript:
-    file: ../scripts/sc160678-api-ctl.js
+    file: ../batch/helper.js
     env:
-      P: stop
+      ASK: /api?to=paused
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
 - extendedWaitUntil:
     visible:
       id: assistant.cutOff
@@ -31,9 +41,9 @@ appId: host.exp.Exponent
     id: assistant.cutOff
 - takeScreenshot: cut-offline-tapped
 - runScript:
-    file: ../scripts/sc160678-api-ctl.js
+    file: ../batch/helper.js
     env:
-      P: start
+      ASK: /api?to=up
 - extendedWaitUntil:
     visible:
       id: assistant.cutOff.tryAgain

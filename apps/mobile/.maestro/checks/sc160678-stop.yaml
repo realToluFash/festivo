@@ -1,3 +1,4 @@
+# sc-160678: Stop on a streaming answer leaves Stopped and Ask back; OUT names the screenshots; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
