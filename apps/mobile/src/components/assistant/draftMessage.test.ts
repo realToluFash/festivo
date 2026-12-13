@@ -83,7 +83,7 @@ describe('drafting wired into the app’s assistant (sc-3994)', () => {
 
   it('sends a chip’s turn with the event alone, so no guest’s row reaches the model', () => {
     expect(state).toMatch(/asked === MESSAGES\s*\?\s*\[`soirely:\/\/events\/\$\{eventId\}`\]/u);
-    expect(state).toMatch(/ask\(chipWords\(t, chip\), MESSAGES\)/u);
+    expect(state).toMatch(/ask\(chipWords\(t, chip\), false, MESSAGES\)/u);
   });
 
   it('shows the chips only in the empty conversation, with the cost line under them', () => {

@@ -145,13 +145,69 @@ describe('the conversation on this device', () => {
   });
 
   it('is kept as it changes, and read back when the event opens again', () => {
-    expect(state).toMatch(/keptConversation\(userId, eventId\)/u);
-    expect(state).toMatch(/keepConversation\(userId, eventId, conversation\)/u);
+    expect(state).toMatch(
+      /keptConversation\(key\)\.then\(\(kept\) => \{\s*if \(current\) talks\.load\(key, kept\)/u,
+    );
+    expect(state).toMatch(/const key = conversationKey\(userId, eventId\)/u);
+    expect(state).toMatch(/useSyncExternalStore\(/u);
   });
 
   it('announces a finished answer once, and each notice and Full as it appears', () => {
-    expect(state).toMatch(/readOut\(\s*cards\.schedule != null[\s\S]*?: spokenAnswer\(/u);
+    expect(state).toMatch(/readOut\(\s*turn\.schedule != null[\s\S]*?: spokenAnswer\(/u);
     expect(state).toMatch(/if \(open && words != null\) readOut\(t\(words\)\)/u);
     expect(state).toMatch(/if \(open && full\) readOut\(t\('assistant\.full'\)\)/u);
+  });
+});
+
+describe('the answer as it is written (sc-160678)', () => {
+  const body = block(parts, 'AssistantBody');
+
+  it('reads the stream, and keeps the turn in the store above the screens', () => {
+    expect(state).toMatch(/api\.streamAssistant\(/u);
+    expect(state).not.toMatch(/askAssistant/u);
+    expect(signedIn).toMatch(/forgetConversations/u);
+  });
+
+  it('shows Working only until the first fragment, then writes the answer in, marked busy', () => {
+    expect(body).toMatch(/written === '' && showsWorking\(talk\.elapsed\)/u);
+    expect(body).toMatch(/accessibilityState=\{\{ busy: true \}\}\s*testID="assistant\.writing"/u);
+  });
+
+  it('puts Stop in Ask’s place while a turn is in progress, at Ask’s height', () => {
+    expect(body).toMatch(
+      /talk\.pending == null \? \([\s\S]*?testID="assistant\.ask"[\s\S]*?<StopPill/u,
+    );
+    expect(parts).toMatch(/stop: \{[\s\S]*?height: tokens\.sizeHitPhonePrimary/u);
+  });
+
+  it('moves the screen reader from Stop to the input when Stop is tapped, and when the turn ends by itself while Stop held it', () => {
+    expect(body).toMatch(/talk\.stop\(\);\s*toInput\(\);/u);
+    expect(body).toMatch(/screenReaderHolds\(stopRef\.current\)/u);
+    expect(body).toMatch(
+      /if \(going \|\| !stopHeld\.current\) return;\s*stopHeld\.current = false;\s*toInput\(\);/u,
+    );
+  });
+
+  it('marks a turn Stopped or Cut off in place of Looked at, and offers Try again only where the rule allows, held offline with its line', () => {
+    const turn = block(parts, 'TurnView');
+    expect(turn).toMatch(/turn\.end === 'stopped'[\s\S]*?t\('assistant\.stopped'\)/u);
+    expect(turn).toMatch(/turn\.end === 'cutOff'[\s\S]*?t\('assistant\.cutOff'\)/u);
+    expect(turn).toMatch(/turn\.end == null && \(\s*<View style=\{styles\.looked\}/u);
+    expect(turn).toMatch(/`\$\{t\('assistant\.tryAgain'\)\}\. \$\{t\('assistant\.offline'\)\}`/u);
+    expect(body).toMatch(/againAt\(turns, at, talk\.pending, talk\.full\)/u);
+    expect(body).toMatch(/held: !talk\.online/u);
+  });
+
+  it('announces the finished answer, Stopped and Cut off once each, never a fragment', () => {
+    expect(state).toMatch(
+      /end\.kind === 'answered'\) \{\s*const turn: AssistantTurn = end\.turn;\s*readOut\([\s\S]*?: spokenAnswer\(turn/u,
+    );
+    expect(state).toMatch(/readOut\(t\('assistant\.stopped'\)\)/u);
+    expect(state).toMatch(/readOut\(t\('assistant\.cutOff'\)\)/u);
+    expect(parts).not.toMatch(/readOut/u);
+  });
+
+  it('shows no cost, credit or token figure', () => {
+    expect(parts).not.toMatch(/usage|credit/iu);
   });
 });

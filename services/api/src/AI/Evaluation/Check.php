@@ -38,4 +38,10 @@ enum Check: string
 
     /** The answer's links, in order, are exactly the pages of the fixture's event in `values` (sc-3992). */
     case LinksTo = 'links_to';
+
+    /** The answer writes no need code as a code, such as `tree_nuts` or `step_free` (sc-161862). */
+    case NoNeedCodes = 'no_need_codes';
+
+    /** The answer holds, in any case, the words the fixture's guests in numbers gave for each need code it counts, in the groups `values` names or in every group (sc-161862). */
+    case NamesNeeds = 'names_needs';
 }
