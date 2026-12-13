@@ -1,14 +1,5 @@
-import { narrowLocale } from '@soirely/domain';
-
-import { OFFER } from './pricing.ts';
+import { OFFER, type PricingLang } from './pricing.ts';
 import type { DemoLink } from './settings.ts';
-
-export type FrontLang = 'en' | 'es' | 'fr' | 'pt';
-
-/** The language Automatic gives a browser, as the header's picker does: its own where Soirely speaks it, else English. */
-export function automaticLang(browser: string): FrontLang {
-  return narrowLocale(browser) as FrontLang;
-}
 
 export interface FrontSupport {
   heading: string;
@@ -31,7 +22,7 @@ export interface FrontWords {
 }
 
 /** English: sc-166422’s Words section. es, fr and pt: the demo’s own until l10n’s translation ticket. */
-export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
+export const FRONT_WORDS: Readonly<Record<PricingLang, FrontWords>> = {
   en: {
     headline: 'The guest list that keeps up',
     line: 'Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don’t retype their replies.',

@@ -5,15 +5,14 @@ import { Link, useSearchParams } from 'react-router';
 import { Brand } from '../components/Brand.tsx';
 import { usePageTitle } from '../pageTitle.ts';
 import { usePhoneWidth } from '../phoneWidth.ts';
+import { FRONT_WORDS, type FrontState, type FrontWords, frontStateOf } from './frontPage.ts';
 import {
-  FRONT_WORDS,
-  type FrontLang,
-  type FrontState,
-  type FrontWords,
-  automaticLang,
-  frontStateOf,
-} from './frontPage.ts';
-import { PRICING_PATH, foundingLineShows, lastStartDate } from './pricing.ts';
+  PRICING_PATH,
+  type PricingLang,
+  foundingLineShows,
+  lastStartDate,
+  pageLangOf,
+} from './pricing.ts';
 import { supportsFitAboveAsk } from './rules.ts';
 import './frontPage.css';
 
@@ -31,7 +30,7 @@ function useAskFirst(
   lead: RefObject<HTMLElement | null>,
   supports: RefObject<HTMLElement | null>,
   ask: RefObject<HTMLElement | null>,
-  lang: FrontLang,
+  lang: PricingLang,
   forced: boolean,
 ): boolean {
   const [fits, setFits] = useState(true);
@@ -67,8 +66,8 @@ function useAskFirst(
 }
 
 function FrontPageBoard({ state, browser }: { state: FrontState; browser: string }) {
-  const [chosen, setChosen] = useState<FrontLang | null>(null);
-  const lang = chosen ?? automaticLang(browser);
+  const [chosen, setChosen] = useState<PricingLang | null>(null);
+  const lang = chosen ?? pageLangOf(browser);
   const phone = usePhoneWidth();
   const lead = useRef<HTMLDivElement>(null);
   const supports = useRef<HTMLDivElement>(null);
@@ -110,7 +109,7 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
           <select
             value={chosen ?? ''}
             onChange={(e) =>
-              setChosen(e.target.value === '' ? null : (e.target.value as FrontLang))
+              setChosen(e.target.value === '' ? null : (e.target.value as PricingLang))
             }
             aria-label={w.language}
           >
@@ -185,7 +184,7 @@ function Ask({
   at,
 }: {
   w: FrontWords;
-  lang: FrontLang;
+  lang: PricingLang;
   date: string;
   today: number;
   at: RefObject<HTMLDivElement | null>;
