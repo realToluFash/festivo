@@ -71,7 +71,7 @@ final readonly class CostRules
     }
 
     /** @param list<Violation> $violations */
-    public static function refused(array $violations, string $eventCurrency): ApiException
+    public static function refusedIn(array $violations, string $eventCurrency): ApiException
     {
         return new ApiException(ErrorCode::ValidationFailed, '', $violations, members: ['currency' => $eventCurrency]);
     }

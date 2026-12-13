@@ -218,7 +218,7 @@ final readonly class MenuController
             [$price, $refused] = $this->costRules->cost($body['cost'], $event->getCurrency(), 'cost');
 
             if ([] !== $refused) {
-                throw CostRules::refused($refused, $event->getCurrency());
+                throw CostRules::refusedIn($refused, $event->getCurrency());
             }
 
             $cost = new DishCost($price, $toLibrary);

@@ -117,7 +117,7 @@ final readonly class VariantRules
         }
 
         if ([] !== $violations) {
-            throw null === $eventCurrency ? ApiException::validation($violations) : CostRules::refused($violations, $eventCurrency);
+            throw null === $eventCurrency ? ApiException::validation($violations) : CostRules::refusedIn($violations, $eventCurrency);
         }
 
         return $made;
