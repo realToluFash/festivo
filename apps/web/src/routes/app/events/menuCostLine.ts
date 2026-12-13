@@ -94,7 +94,13 @@ export function perHeadHint(
   locale: string,
 ): string | null {
   const named = lines
-    .filter((one) => one.category === 'catering' && one.basis === 'per_head' && one.rate != null)
+    .filter(
+      (one) =>
+        one.category === 'catering' &&
+        one.basis === 'per_head' &&
+        !one.notPriced &&
+        one.rate != null,
+    )
     .map((one) =>
       t('budgetMenu.perHeadNamed', {
         name: one.label,

@@ -154,5 +154,6 @@ describe('the From the menu line', () => {
       'Catering, £48.00 a head, and Canapés, £12.00 a head, are also on the budget, so the same guests may be counted twice.',
     );
     expect(perHeadHint(t, [], EN)).toBeNull();
+    expect(perHeadHint(t, [{ ...perHead('Canapés', '0.00'), notPriced: true }], EN)).toBeNull();
   });
 });
