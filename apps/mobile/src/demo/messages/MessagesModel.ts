@@ -278,10 +278,10 @@ export const MESSAGES_STATES = [
   ...BELL_STATES,
   ...HELD_STATES,
   ...NOT_CANCELLED_STATES,
-  ...CREDITS_STATES,
   'invitedNote',
   'invitedPlain',
   'invitedLoading',
+  ...CREDITS_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
