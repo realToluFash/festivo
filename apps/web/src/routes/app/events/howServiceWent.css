@@ -165,6 +165,11 @@
   color: var(--colorInkSecondary);
 }
 
+.went-not-fired-word {
+  min-width: min-content;
+  overflow-wrap: normal;
+}
+
 .went-ring {
   box-sizing: border-box;
   width: 12px;
