@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Domain\Enquiry\Controller;
 
 use App\Domain\Enquiry\EnquiryEditor;
+use App\Domain\Enquiry\EnquiryEventMaker;
 use App\Domain\Enquiry\EnquirySearchReader;
 use App\Domain\Enquiry\EnquiryViewers;
 use App\Domain\Enquiry\Http\EnquirySerialiser;
 use App\Domain\Enquiry\Model\EnquiryViewer;
 use App\Domain\Enquiry\SameClientFinder;
+use App\Domain\Event\Http\EventSerialiser;
 use App\Entity\Enquiry;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -21,6 +23,8 @@ use App\Enum\EnquiryStatus;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
 use App\Enum\PlanFeature;
+use App\Http\Access\Grants;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -57,6 +61,9 @@ final readonly class EnquiriesController
         private ConsultationRepository $consultationRepository,
         private ClockInterface $clock,
         private EnquirySearchReader $enquirySearchReader,
+        private EnquiryEventMaker $enquiryEventMaker,
+        private EventSerialiser $eventSerialiser,
+        private MembershipDirectoryInterface $membershipDirectory,
     ) {
     }
 
@@ -134,6 +141,19 @@ final readonly class EnquiriesController
         $others = Vec\filter($members, static fn (Membership $one): bool => !$one->getId()->equals($viewer->membership->getId()));
 
         return new JsonResponse(['assignees' => Vec\map([...$own, ...$others], fn (Membership $one): ?array => $this->enquirySerialiser->assigneeOf($one, $viewer))]);
+    }
+
+    /** Who Create event may make the event's Lead (sc-31232): the organisation's active Members, never an Owner or an Admin. */
+    #[Route('/api/orgs/{organisationId}/enquiries/leads', name: 'orgs_enquiries_leads', methods: ['GET'])]
+    public function leads(string $organisationId): JsonResponse
+    {
+        [$organisation, $viewer] = $this->viewer($organisationId);
+
+        if (!$viewer->manages) {
+            throw ApiException::forbidden('enquiries.create_event_refused');
+        }
+
+        return new JsonResponse(['leads' => Vec\map($this->enquiryEventMaker->leadsIn($organisation), fn (Membership $one): ?array => $this->enquirySerialiser->assigneeOf($one, $viewer))]);
     }
 
     /** 201 with the enquiry; 422 on each field refused, everything typed left to the client to keep. */
@@ -277,6 +297,47 @@ final readonly class EnquiriesController
         $this->enquiryEditor->closeAsLost($enquiry, $viewer, $body['reason'], $body['line'] ?? null);
 
         return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
+    }
+
+    /** Create event (sc-31232): New event's body and its refusals, with `lead` a Member to give the role Lead. 201 with the Draft and the enquiry now Won; 403 to a Member, and `enquiry_not_open` (409) with nothing created once it is Won or Lost. */
+    #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}/event', name: 'orgs_enquiries_event', requirements: ['enquiryId' => self::ID], methods: ['POST'])]
+    public function createEvent(Request $request, string $organisationId, string $enquiryId): JsonResponse
+    {
+        [$organisation, $viewer] = $this->viewer($organisationId);
+        $enquiry = $this->enquiryViewers->enquiry($organisation, $viewer, $enquiryId);
+        $body = Input::body($request, Type\shape([
+            'name' => Type\optional(Type\nullable(Type\string())),
+            'type' => Type\optional(Type\nullable(Type\string())),
+            'startsAt' => Type\optional(Type\nullable(Type\string())),
+            'endsAt' => Type\optional(Type\nullable(Type\string())),
+            'timeZone' => Type\optional(Type\nullable(Type\string())),
+            'currency' => Type\optional(Type\nullable(Type\string())),
+            'venue' => Type\optional(Type\nullable(Type\shape([
+                'name' => Type\optional(Type\nullable(Type\string())),
+                'address' => Type\optional(Type\nullable(Type\string())),
+                'addressId' => Type\optional(Type\nullable(Type\string())),
+            ]))),
+            'arrivalNote' => Type\optional(Type\nullable(Type\string())),
+            'hosts' => Type\optional(Type\vec(Type\string())),
+            'lead' => Type\optional(Type\nullable(Type\string())),
+        ]));
+        $event = $this->enquiryEventMaker->make($enquiry, $viewer, [
+            'name' => $body['name'] ?? null,
+            'type' => $body['type'] ?? null,
+            'startsAt' => $body['startsAt'] ?? null,
+            'endsAt' => $body['endsAt'] ?? null,
+            'timeZone' => $body['timeZone'] ?? null,
+            'currency' => $body['currency'] ?? null,
+            'venue' => $body['venue'] ?? null,
+            'arrivalNote' => $body['arrivalNote'] ?? null,
+            'hosts' => $body['hosts'] ?? [],
+        ], $body['lead'] ?? null);
+        $grants = $this->membershipDirectory->grantsOnEvent($viewer->user, $organisation->getId(), $event->getId()) ?? Grants::only([]);
+
+        return new JsonResponse([
+            'event' => $this->eventSerialiser->event($event, $grants),
+            'enquiry' => $this->enquirySerialiser->enquiryPage($enquiry, $viewer),
+        ], Response::HTTP_CREATED);
     }
 
     #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}/reopen', name: 'orgs_enquiries_reopen', requirements: ['enquiryId' => self::ID], methods: ['POST'])]

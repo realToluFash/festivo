@@ -35,6 +35,7 @@ final class AssistantContextTest extends TestCase
     private const array PINNED = [
         'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
         'overview' => 'edb60ed4aa3350cb1617a739570a0d5212a0be46a946ecb325483d1cf93498f7',
+        'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
     ];
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
@@ -46,6 +47,17 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Organiser->models(),
         );
         self::assertSame(40, AssistantContext::Organiser->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Seating's row, whose worst case is 180 s. */
+    #[Test]
+    public function seatingRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
+            AssistantContext::Seating->models(),
+        );
+        self::assertSame(180, AssistantContext::Seating->worstCaseSeconds());
     }
 
     /** One model's overload must not take both attempts down. */

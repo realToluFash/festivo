@@ -49,31 +49,35 @@ final class AssistantToolContextsTest extends ApiTestCase
     #[Test]
     public function aMethodsContextsAddToItsClasssRatherThanReplacingThem(): void
     {
-        $tool = $this->tool('test_in_own_context');
-        $scope = $this->ownersScope();
-        $listed = static fn (AssistantContext $context): array => Vec\keys(self::service(ToolRunner::class)->available($scope, $context));
-
-        self::assertSame([AssistantContext::Organiser, AssistantContext::Overview], $tool->contexts);
-        self::assertContains('test_in_own_context', $listed(AssistantContext::Organiser));
-        self::assertContains('test_in_own_context', $listed(AssistantContext::Overview));
+        self::assertSame([AssistantContext::Organiser, AssistantContext::Seating], $this->tool('test_in_own_context')->contexts);
     }
 
-    /** sc-77's test that one context could not have: the filter in `ToolRunner::available` keeps a tool out of every context it does not name. */
     #[Test]
-    public function aToolDeclaredInOneContextIsNeitherListedNorRunInAnother(): void
+    public function aMethodNamingTheSecondContextBesideItsClasssIsListedInBoth(): void
+    {
+        $scope = $this->ownersScope();
+
+        foreach ([AssistantContext::Organiser, AssistantContext::Seating] as $context) {
+            self::assertArrayHasKey('test_in_own_context', self::service(ToolRunner::class)->available($scope, $context), $context->value);
+        }
+    }
+
+    #[Test]
+    public function aToolDeclaredInOneContextOnlyIsNeitherListedOfferedNorRunInTheOther(): void
     {
         $scope = $this->ownersScope();
         $runner = self::service(ToolRunner::class);
 
-        self::assertContains('test_in_class_context', Vec\keys($runner->available($scope, AssistantContext::Organiser)));
-        self::assertNotContains('test_in_class_context', Vec\keys($runner->available($scope, AssistantContext::Overview)));
+        self::assertArrayHasKey('test_in_class_context', $runner->available($scope, AssistantContext::Organiser));
+        self::assertArrayNotHasKey('test_in_class_context', $runner->available($scope, AssistantContext::Seating));
 
         try {
-            $runner->run($scope, AssistantContext::Overview, 'test_in_class_context', [], 'en');
-            self::fail('a tool ran in a context it does not name');
+            $runner->run($scope, AssistantContext::Seating, 'test_in_class_context', [], 'en');
+            self::fail('a tool of another context ran');
         } catch (ApiException $e) {
             self::assertSame(ErrorCode::BadRequest, $e->errorCode);
             self::assertSame('assistant.tool_unknown', $e->getMessage());
+            self::assertSame(['{tool}' => 'test_in_class_context'], $e->parameters);
         }
     }
 

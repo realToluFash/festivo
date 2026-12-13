@@ -19,6 +19,7 @@ import { Swatch } from './SeatingParts.tsx';
 import { ChairMore, ColleagueOutline } from './SeatingPresence.tsx';
 import { RingsContext, sayChosen } from './seatingRings.ts';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
+import { isAssistants } from './seatAssist.ts';
 import { hasProposed } from './autoSeat.ts';
 
 export type SeatingView = 'plan' | 'tables' | 'list';
@@ -367,7 +368,14 @@ export function TablesView({
           const taken = takenAt(plan, item.one.id);
           const proposed = hasProposed(plan, item.one.id);
           const counted = `${itemName(t, item)}, ${t('seating.takenOf', { taken, seats: seatsOf(item) })}`;
-          const name = proposed ? t('autoSeat.tableProposed', { name: counted }) : counted;
+          const name = proposed
+            ? t(
+                isAssistants(plan.proposal) ? 'seatAssist.tableProposed' : 'autoSeat.tableProposed',
+                {
+                  name: counted,
+                },
+              )
+            : counted;
           const broken = notes?.byPlace.get(item.one.id) ?? [];
           const rings = ringsOn[item.one.id] ?? [];
           const named = at == null ? name : t('seating.inSection', { name, section: at.name });

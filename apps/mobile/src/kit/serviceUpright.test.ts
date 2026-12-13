@@ -114,7 +114,7 @@ describe('Service on a tablet upright (sc-114849)', () => {
     );
     expect(room).toMatch(/const docked = !column && openTable != null;/u);
     expect(room).toMatch(/const dockedPanel = !docked \? null/u);
-    expect(panel).toMatch(/onPress=\{onClose\}\s*testID="room\.close"/u);
+    expect(panel).toMatch(/onPress=\{onClose\}\s*\{\.\.\.closeHeard\}\s*testID="room\.close"/u);
   });
 
   it('hands focus back to what opened the card: the tile, the List row or Go to table', () => {

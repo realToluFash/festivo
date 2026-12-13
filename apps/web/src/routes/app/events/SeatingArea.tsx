@@ -223,6 +223,14 @@ import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seat
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { AssistBanner } from './SeatAssist.tsx';
+import { withAssistSeats } from './seatAssist.ts';
+import {
+  type SeatingBridge,
+  shareBridge,
+  sharePlan,
+  useSeatAssistShared,
+} from './seatAssistStore.ts';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
@@ -822,7 +830,12 @@ function Plan({
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const shown = plan == null ? null : withPlacements(plan, placements);
+  const assistCard = useSeatAssistShared(event.id).card;
+  const assisted = useMemo(
+    () => (plan == null ? null : withAssistSeats(plan, assistCard)),
+    [plan, assistCard],
+  );
+  const shown = assisted == null ? null : withPlacements(assisted, placements);
   const overlaps = shown == null ? new Set<string>() : overlappingIds(shown);
   const where = useRef({ s: 1, ox: 0, oy: 0, snap: true });
   const [adding, setAdding] = useState(false);
@@ -1767,12 +1780,13 @@ function Plan({
         movingAll.current = false;
       });
   };
-  const undoMoves = (moves: SeatingMove[]) =>
+  const undoMoves = (moves: SeatingMove[], after?: () => void) =>
     api.undoSeating(event.id, moves).then(
       (moved) => {
         onSeating(moved.seating);
         barTakesFocus.current = false;
         undone();
+        after?.();
       },
       (error: unknown) =>
         refuseStep(
@@ -1838,6 +1852,28 @@ function Plan({
       );
     },
   };
+  const lent = useRef<SeatingBridge | null>(null);
+  useEffect(() => {
+    lent.current = {
+      take: onSeating,
+      seated: (words, moves, after) => {
+        setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
+        setHeard(words);
+      },
+      clear: () => setBar(null),
+    };
+  });
+  useEffect(() => {
+    shareBridge(event.id, {
+      take: (next) => lent.current?.take(next),
+      seated: (words, moves, after) => lent.current?.seated(words, moves, after),
+      clear: () => lent.current?.clear(),
+    });
+
+    return () => shareBridge(event.id, null);
+  }, [event.id]);
+  useEffect(() => sharePlan(event.id, plan), [event.id, plan]);
+  useEffect(() => () => sharePlan(event.id, null), [event.id]);
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -2803,9 +2839,10 @@ function Plan({
               )}
             </div>
           )}
+          {seatingView === 'list' && <AssistBanner plan={assisted ?? plan} />}
           {seatingView === 'list' ? (
             <ListView
-              plan={plan}
+              plan={assisted ?? plan}
               readOnly={readOnly}
               picking={party == null ? null : peopleIn(party)}
               picked={party?.lead.id ?? null}
@@ -2823,7 +2860,7 @@ function Plan({
             />
           ) : (
             <TablesView
-              plan={plan}
+              plan={assisted ?? plan}
               section={cardSection}
               onSection={setCardSection}
               lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}

@@ -1,10 +1,13 @@
-import type { OrganisationEvent } from '@soirely/api-client';
+import {
+  type AssistantTools,
+  type OrganisationEvent,
+  type SeatingPlan,
+  ApiError,
+} from '@soirely/api-client';
 import {
   type AnswerBlock,
   type AnswerLinkScope,
   type AnswerPart,
-  type AssistantTurn,
-  type Conversation,
   type Notice,
   answerBlocks,
   answerGuestName,
@@ -41,15 +44,49 @@ import { api } from '../../../api.ts';
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import type { NavArea } from '../../../components/eventSideAreas.ts';
-import { canOn, useSession } from '../../../session.ts';
-import { freshConversation, keepConversation, keptConversation } from './assistantConversation.ts';
+import { currentLocale } from '../../../i18n/index.ts';
+import { useHandOver } from '../../../layers.ts';
+import { can, canOn, useSession } from '../../../session.ts';
+import {
+  type AssistantTurn,
+  type Conversation,
+  freshConversation,
+  keepConversation,
+  keptConversation,
+} from './assistantConversation.ts';
 import { eventAreaPath, shownAreas, useShownEvent } from './EventNav.tsx';
+import {
+  type SeatCardActs,
+  QuestionsOnly,
+  SeatCardView,
+  SeatChips,
+  SeatInstead,
+} from './SeatAssist.tsx';
+import {
+  type SeatCard,
+  SEATING_RESOURCES,
+  SEATS_TOOL,
+  acceptedTables,
+  autoProposalOn,
+  cardOf,
+  changedLine,
+  chipsOf,
+  costWords,
+  groupChip,
+  offerOf,
+  pendingRows,
+  planLine,
+  settledOutcome,
+  withRows,
+} from './seatAssist.ts';
+import { shareCard, sharedNow, useSeatAssistShared } from './seatAssistStore.ts';
+import { unseatedComing } from './seatingGuests.ts';
 import './assistantPanel.css';
 
 /** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
 const OFF_CHECK_MS = 45_000;
 
-/** Every area is Explains only until its flow lands (sc-3993 to sc-3996, sc-108); Overview asks in its own context (sc-3992). */
+/** Every area but Seating is Explains only until its flow lands (sc-3994 to sc-3996, sc-108); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';
 const OVERVIEW_CONTEXT = 'overview';
 
@@ -260,6 +297,7 @@ export function AssistantPanel({ area }: { area: NavArea }) {
   const event = useShownEvent(shared?.eventId);
 
   if (shared == null || event == null) return null;
+  const seating = area === 'seating';
 
   return (
     <Panel
@@ -273,7 +311,14 @@ export function AssistantPanel({ area }: { area: NavArea }) {
         areas: [...shownAreas(event), 'dates'],
         origin: window.location.origin,
       }}
-      resources={resourcesOf(event, shared.eventId, area)}
+      context={seating ? 'seating' : area === 'overview' ? OVERVIEW_CONTEXT : CONTEXT}
+      resources={
+        seating ? SEATING_RESOURCES(shared.eventId) : resourcesOf(event, shared.eventId, area)
+      }
+      seating={seating}
+      manage={seating && canOn(event, 'seating.manage')}
+      organisationId={event.organisationId}
+      canBuy={session.organisation?.id === event.organisationId && can(session, 'billing.manage')}
     />
   );
 }
@@ -284,16 +329,28 @@ function Panel({
   eventName,
   area,
   scope,
+  context,
   resources,
+  seating,
+  manage,
+  organisationId,
+  canBuy,
 }: {
   shared: Shared;
   userId: string;
   eventName: string;
   area: NavArea;
   scope: AnswerLinkScope<LinkArea>;
+  context: string;
   resources: readonly string[];
+  seating: boolean;
+  manage: boolean;
+  organisationId: string;
+  canBuy: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const locale = currentLocale();
+  const handOver = useHandOver();
   const { eventId, open } = shared;
   const [conversation, setConversation] = useState<Conversation>(() =>
     keptConversation(userId, eventId),
@@ -316,6 +373,64 @@ function Panel({
   const turns = conversation.turns;
   const full = isFull(turns);
   const unseen = t('assistant.unseen');
+  const plan = useSeatAssistShared(eventId).plan;
+  const [tools, setTools] = useState<AssistantTools | null>(null);
+  const [toolsAgain, setToolsAgain] = useState(0);
+  const autoOn = autoProposalOn(plan);
+  const waiting = plan == null ? null : unseatedComing(plan.guests).length > 0;
+  const toolsKey = manage ? `${String(waiting)}:${String(autoOn)}:${toolsAgain}` : null;
+  const offer = seating ? offerOf({ manage, tools, plan }) : null;
+  const card = [...turns].reverse().find((turn) => turn.seats != null)?.seats ?? null;
+  const outcome = card == null ? null : settledOutcome(card, plan);
+  const recording = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (toolsKey == null) return;
+    let current = true;
+    api.assistantTools(eventId, 'seating').then(
+      (now) => {
+        if (current) setTools(now);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, toolsKey]);
+
+  useEffect(() => shareCard(eventId, card), [eventId, card]);
+  useEffect(() => () => shareCard(eventId, null), [eventId]);
+
+  const updateCard = useCallback((callId: string, change: (now: SeatCard) => SeatCard) => {
+    setConversation((now) => ({
+      ...now,
+      turns: now.turns.map((turn) =>
+        turn.seats?.callId === callId ? { ...turn, seats: change(turn.seats) } : turn,
+      ),
+    }));
+  }, []);
+
+  if (card != null && autoOn && pendingRows(card, plan).length > 0) {
+    updateCard(card.callId, (now) => ({ ...now, ended: true }));
+    setSpoken(t('seatAssist.autoEnded'));
+  }
+
+  const recordOutcome = useEffectEvent((settled: SeatCard, now: NonNullable<typeof outcome>) => {
+    const key = `${settled.callId}:${now}`;
+    if (recording.current === key) return;
+    recording.current = key;
+    api.recordProposalOutcome(settled.interactionId, now).then(
+      () => updateCard(settled.callId, (was) => ({ ...was, recorded: now })),
+      () => {
+        recording.current = null;
+      },
+    );
+  });
+
+  useEffect(() => {
+    if (card != null && outcome != null && outcome !== card.recorded) recordOutcome(card, outcome);
+  }, [card, outcome]);
 
   useEffect(() => {
     live.current = true;
@@ -391,7 +506,7 @@ function Panel({
     setSpoken('');
     api
       .askAssistant(eventId, {
-        context: area === 'overview' ? OVERVIEW_CONTEXT : CONTEXT,
+        context,
         messages: messagesOf(turns, question),
         resources,
         sessionId,
@@ -399,17 +514,166 @@ function Panel({
       .then(
         (answer) => {
           if (!live.current || session.current !== sessionId) return;
-          const turn = turnOf(question, answer);
-          setConversation((now) =>
-            now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
-          );
-          setSpoken(spokenTurn(turn));
-          setPending(null);
-          setElapsed(0);
+          const land = (seats?: SeatCard) => {
+            const turn: AssistantTurn = {
+              ...turnOf(question, answer),
+              ...(seats == null ? {} : { seats }),
+            };
+            setConversation((now) =>
+              now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
+            );
+            setSpoken(seats == null ? spokenTurn(turn) : planLine(t, seats));
+            setPending(null);
+            setElapsed(0);
+          };
+          const call = answer.toolCall;
+
+          if (!manage || call?.name !== SEATS_TOOL) return land();
+          api
+            .callAssistantTool(eventId, {
+              sessionId,
+              callId: call.callId,
+              name: call.name,
+              args: call.args,
+            })
+            .then(
+              (result) => {
+                setToolsAgain((n) => n + 1);
+                if (!live.current || session.current !== sessionId) return;
+                land(cardOf(answer, call, result, sharedNow(eventId).plan));
+              },
+              (error: unknown) => {
+                setToolsAgain((n) => n + 1);
+                refusedWith(error, question, sessionId);
+              },
+            );
         },
         (error: unknown) => refusedWith(error, question, sessionId),
       );
   };
+
+  const tableNameOf = (tableId: string, fallback: string) =>
+    sharedNow(eventId).plan?.tables.find((one) => one.id === tableId)?.name ?? fallback;
+  const rowAt = (callId: string, tableId: string) => () =>
+    document.querySelector<HTMLElement>(`[data-card="${callId}"] [data-row="${tableId}"]`);
+
+  const actsOn = (shown: SeatCard): SeatCardActs => ({
+    onAccept: (tableIds) => {
+      const rows = pendingRows(shown, sharedNow(eventId).plan).filter(
+        (row) => row.at === 'pending' && (tableIds == null || tableIds.includes(row.tableId)),
+      );
+      if (rows.length === 0) return;
+      const names = (ids: readonly string[]) =>
+        ids.map((id) => tableNameOf(id, rows.find((row) => row.tableId === id)?.name ?? ''));
+      const settle = (accepted: readonly string[], refused: readonly string[]) =>
+        updateCard(shown.callId, (now) =>
+          withRows(now, (row) => {
+            const sent = rows.find((one) => one.tableId === row.tableId);
+            if (sent == null || row.at !== 'pending') return row;
+            if (accepted.includes(row.tableId))
+              return { ...row, at: 'accepted', people: sent.people };
+            return refused.includes(row.tableId) ? { ...row, at: 'stale', refused: true } : row;
+          }),
+        );
+      const focusAfter = () =>
+        handOver(
+          tableIds?.length === 1
+            ? rowAt(shown.callId, tableIds[0] ?? '')
+            : () => document.querySelector<HTMLElement>(`[data-card="${shown.callId}"] .sa-first`),
+        );
+
+      sharedNow(eventId).bridge?.clear();
+      api.acceptAssistantSeats(eventId, shown.callId, acceptedTables(rows)).then(
+        (done) => {
+          const bridge = sharedNow(eventId).bridge;
+          bridge?.take(done.seating);
+          settle(done.accepted, done.refused);
+          focusAfter();
+          const refusal =
+            done.refused.length > 0 ? changedLine(t, locale, names(done.refused)) : null;
+          if (done.accepted.length === 0) return setSpoken(refusal ?? '');
+          const words =
+            tableIds != null && done.accepted.length === 1 && refusal == null
+              ? t('seatAssist.seatedAt', {
+                  count: done.moves.length,
+                  table: names(done.accepted)[0],
+                })
+              : [
+                  t('seatAssist.seatedAll', {
+                    guests: t('seatAssist.guests', { count: done.moves.length }),
+                    tables: t('seatAssist.tables', { count: done.accepted.length }),
+                  }),
+                  refusal,
+                ]
+                  .filter((line) => line != null)
+                  .join(' ');
+          const accepted = done.accepted;
+          const undone = () =>
+            updateCard(shown.callId, (now) =>
+              withRows(now, (row) =>
+                accepted.includes(row.tableId) && row.at === 'accepted'
+                  ? { ...row, at: 'pending' }
+                  : row,
+              ),
+            );
+
+          if (bridge == null) setSpoken(words);
+          else bridge.seated(words, done.moves, undone);
+        },
+        (error: unknown) => {
+          if (error instanceof ApiError && error.is('seating_proposal_changed')) {
+            settle(
+              [],
+              rows.map((row) => row.tableId),
+            );
+            focusAfter();
+            setSpoken(changedLine(t, locale, names(rows.map((row) => row.tableId))));
+          } else setSpoken(t('seating.notSaved'));
+        },
+      );
+    },
+    onDiscard: (tableId) => {
+      const open = pendingRows(shown, sharedNow(eventId).plan);
+      sharedNow(eventId).bridge?.clear();
+      if (tableId != null) {
+        const row = open.find((one) => one.tableId === tableId);
+        if (row == null) return;
+        const words = t('seatAssist.discardedRow', {
+          table: tableNameOf(row.tableId, row.name),
+          count: row.people,
+        });
+        updateCard(shown.callId, (now) =>
+          withRows(now, (one) =>
+            one.tableId === tableId ? { ...one, at: 'discarded', people: row.people } : one,
+          ),
+        );
+        setSpoken(words);
+        handOver(rowAt(shown.callId, tableId));
+        return;
+      }
+      const people = open.reduce((sum, row) => sum + row.people, 0);
+      const handled = shown.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
+      const words = t(handled ? 'seatAssist.discardedRest' : 'seatAssist.discardedCard', {
+        count: people,
+      });
+      updateCard(shown.callId, (now) => ({
+        ...withRows(now, (one) =>
+          one.at === 'pending' || one.at === 'stale'
+            ? {
+                ...one,
+                at: 'cleared',
+                people: open.find((row) => row.tableId === one.tableId)?.people ?? 0,
+              }
+            : one,
+        ),
+        said: words,
+      }));
+      setSpoken(words);
+      handOver(() =>
+        document.querySelector<HTMLElement>(`[data-card="${shown.callId}"] [data-said="card"]`),
+      );
+    },
+  });
 
   if (!open) return null;
 
@@ -424,6 +688,7 @@ function Panel({
   const restart = () => {
     const fresh = freshConversation();
     session.current = fresh.sessionId;
+    setToolsAgain((n) => n + 1);
     flushSync(() => {
       setConversation(fresh);
       setPending(null);
@@ -490,10 +755,30 @@ function Panel({
           <Glyph name="info" size={18} weight={2.2} />
           <span>{t('assistant.aiLine')}</span>
         </p>
-        <p className="ap-explains">{t('assistant.explainsOnly')}</p>
+        {(offer == null || offer === 'explainsOnly') && (
+          <p className="ap-explains">{t('assistant.explainsOnly')}</p>
+        )}
+        {offer === 'questionsOnly' && tools != null && (
+          <QuestionsOnly
+            drafting={tools.drafting}
+            event={{ id: eventId, organisationId }}
+            canBuy={canBuy}
+          />
+        )}
+        {empty && offer != null && <SeatInstead offer={offer} />}
         <ol ref={talk} className="ap-talk" aria-label={t('assistant.title')}>
           {turns.map((turn, at) => (
-            <TurnView key={at} turn={turn} scope={scope} unseen={unseen} />
+            <TurnView
+              key={at}
+              turn={turn}
+              scope={scope}
+              unseen={unseen}
+              seats={
+                seating && turn.seats != null
+                  ? { card: turn.seats, plan, acts: actsOn(turn.seats) }
+                  : null
+              }
+            />
           ))}
           {pending != null && (
             <li className="ap-turn">
@@ -556,6 +841,16 @@ function Panel({
                   </button>
                 ))}
               </div>
+            )}
+            {empty && offer === 'chips' && tools != null && plan != null && (
+              <SeatChips
+                chips={chipsOf(groupChip(plan.guests, locale))}
+                group={groupChip(plan.guests, locale)}
+                cost={costWords(t, tools.drafting)}
+                onAsk={(words) => {
+                  if (online && pending == null) ask(words);
+                }}
+              />
             )}
             <form
               className="ap-form"
@@ -628,13 +923,15 @@ function TurnView({
   turn,
   scope,
   unseen,
+  seats,
 }: {
   turn: AssistantTurn;
   scope: AnswerLinkScope<LinkArea>;
   unseen: string;
+  seats: { card: SeatCard; plan: SeatingPlan | null; acts: SeatCardActs } | null;
 }) {
   const { t } = useTranslation();
-  const blocks = answerBlocks(turn.answer, scope);
+  const blocks = seats == null ? answerBlocks(turn.answer, scope) : [];
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
   return (
@@ -645,6 +942,11 @@ function TurnView({
         {blocks.map((block, at) => (
           <BlockView key={at} block={block} scope={scope} names={turn.names} unseen={unseen} />
         ))}
+        {seats != null && (
+          <div data-card={seats.card.callId}>
+            <SeatCardView card={seats.card} plan={seats.plan} acts={seats.acts} />
+          </div>
+        )}
         <p className="ap-looked">
           <span className="ap-looked-label">{t('assistant.lookedAt')}</span>{' '}
           {looked.map((label, at) => (

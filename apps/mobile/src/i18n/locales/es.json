@@ -5764,16 +5764,16 @@
       "isOff": "Envío desactivado: {{name}}.",
       "sentTitle": "Automático · {{name}}",
       "sentWhat": "Un recordatorio a cada invitado de lo que aún le quedaba por hacer ese día.",
-      "before": "Before you come",
-      "beforeWhen": "To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.",
-      "beforeTexts": "Also by SMS and WhatsApp",
-      "beforeTitle": "Turn off Before you come?",
-      "beforeBody_one": "1 guest who is coming will not get it.",
-      "beforeBody_other": "{{count, number}} guests who are coming will not get it.",
-      "gone_one": "Sent on {{date}}, to 1 guest.",
-      "gone_other": "Sent on {{date}}, to {{count, number}} guests.",
-      "beforeBody_many": "{{count, number}} guests who are coming will not get it.",
-      "gone_many": "Sent on {{date}}, to {{count, number}} guests."
+      "before": "Antes de ir",
+      "beforeWhen": "A los invitados que vienen, el día antes del evento. Quien diga que viene después lo recibe también, antes de que empiece el evento.",
+      "beforeTexts": "También por SMS y WhatsApp",
+      "beforeTitle": "¿Desactivar «Antes de ir»?",
+      "beforeBody_one": "1 invitado que viene no lo recibirá.",
+      "beforeBody_other": "{{count, number}} invitados que vienen no lo recibirán.",
+      "gone_one": "Enviado el {{date}} a 1 invitado.",
+      "gone_other": "Enviado el {{date}} a {{count, number}} invitados.",
+      "beforeBody_many": "{{count, number}} de invitados que vienen no lo recibirán.",
+      "gone_many": "Enviado el {{date}} a {{count, number}} de invitados."
     },
     "receipt": {
       "inProgress": "En curso",
@@ -7079,6 +7079,27 @@
         "booked": "Reunión con {{org}}, {{day}}",
         "cancelled": "Reunión cancelada, {{day}}"
       }
+    },
+    "event": {
+      "create": "Create event",
+      "memberLine": "An owner or admin creates the event from this enquiry.",
+      "became": "Became {{event}}",
+      "notReopened": "Not reopened. This enquiry became an event meanwhile, so it stays Won.",
+      "notClosed": "Not closed. This enquiry became an event meanwhile, so it stays Won.",
+      "notOpen": "Not created. This enquiry was closed while you were filling this in, so no event was made from it.",
+      "eventDeleted": "The event made from this enquiry was deleted.",
+      "filled": "Filled in from {{client}}’s enquiry. Check each field before you create the event.",
+      "fromBudget": "From the budget in the enquiry.",
+      "lead": "Lead",
+      "leadLine": "They get the event role Lead when you create the event.",
+      "leadLabel": "Lead: {{member}}",
+      "change": "Change",
+      "remove": "Remove",
+      "noLead": "No lead",
+      "notGiven": "{{member}} won’t be given a role on this event.",
+      "chooseLead": "Choose a lead",
+      "forbidden": "Not created. Only an owner or admin can create an event from an enquiry.",
+      "fromEnquiry": "From an enquiry · {{client}}"
     }
   },
   "howServiceWent": {

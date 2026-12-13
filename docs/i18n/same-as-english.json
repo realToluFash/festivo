@@ -478,7 +478,9 @@
     "mobile:howServiceWent.column.tables",
     "mobile:howServiceWent.column.table",
     "messagesCounts:how_service_went.column.tables",
-    "messagesCounts:how_service_went.column.table"
+    "messagesCounts:how_service_went.column.table",
+    "web:seatAssist.tables_one",
+    "web:seatAssist.tables_other"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
