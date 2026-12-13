@@ -74,6 +74,17 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(mail()).getByRole('heading', { name: 'Your check-in code' })).toBeTruthy();
   });
 
+  it('lists where the household sits in place of the guest’s own table (sc-5223)', async () => {
+    await open('emailHouseholdSeated');
+    expect(within(mail()).queryByRole('heading', { name: 'Your table' })).toBeNull();
+    const seats = within(mail()).getByRole('heading', { name: 'Where your household sits' });
+    expect(within(mail()).getByText('Esi Mensah: Table 6')).toBeTruthy();
+    expect(within(mail()).getByText('Your guest: Table 9')).toBeTruthy();
+    const coming = within(mail()).getByRole('heading', { name: 'Coming with you' });
+    expect(seats.compareDocumentPosition(coming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'The day' })).toBeTruthy();
+  });
+
   it('lists what a guest due both still owes between the opening line and When, with the reminder’s link (sc-160229)', async () => {
     await open('emailOwesBoth');
     const owes = within(mail()).getByRole('heading', { name: 'Your hosts still need:' });

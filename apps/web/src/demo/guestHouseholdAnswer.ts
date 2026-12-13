@@ -8,6 +8,7 @@ import {
   partyOf,
 } from './guestCompanions.ts';
 import { demoWords } from './demoWords.ts';
+import { type GuestSeating, TABLE_4, TABLE_6 } from './guestTable.ts';
 import type { DemoLink } from './settings.ts';
 
 /** sc-5223: Who's coming? replaces the three answers only for a household with places. */
@@ -122,6 +123,16 @@ const CHECK = {
 } as const;
 const ON = '2026-10-27';
 
+/** The API's seating for the Chief case once the tables are shared (PR #6691): no seat of the named guest's, each Coming companion's seat, the unnamed place with no name. */
+const CHIEF_SEATED: GuestSeating = {
+  seat: null,
+  elsewhere: [
+    { name: IFEOMA.name, seat: TABLE_4 },
+    { name: KAMSI.name, seat: TABLE_4 },
+    { name: null, seat: TABLE_6 },
+  ],
+};
+
 function recorded(answer: Answer, party: Party): Partial<Visit> {
   return {
     recorded: { answer, on: ON },
@@ -184,6 +195,21 @@ export const GUEST_HOUSEHOLD_STATES = {
   householdReturning: {
     name: 'Returning, Coming without the named guest: Change my answer reopens the toggles',
     starts: recorded('coming', CHIEF_CASE),
+  },
+  householdChiefSeated: {
+    name: 'Tables shared, Coming without the named guest: where the household sits, under the answer',
+    starts: { ...recorded('coming', CHIEF_CASE), seating: CHIEF_SEATED },
+  },
+  householdChiefSeatedOnTheDay: {
+    name: 'Tables shared, Coming without the named guest, on the day: where the household sits',
+    starts: {
+      ...recorded('coming', CHIEF_CASE),
+      seating: CHIEF_SEATED,
+      programme: 'days',
+      day: 'onTheDay',
+      now: '2026-11-05T09:00:00Z',
+      replyBy: null,
+    },
   },
   householdNotComing: {
     name: 'Returning, Not coming: nobody from the household',

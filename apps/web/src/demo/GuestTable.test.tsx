@@ -133,3 +133,44 @@ describe('Your table on the guest’s page (sc-4022)', () => {
     expect(card().textContent).toContain('Table 4 · Main hall');
   });
 });
+
+describe('a household Coming without its named guest (sc-5223)', () => {
+  const HOUSEHOLD = 'Where your household sits';
+  const SEATS = [
+    'Ifeoma Okonkwo-Williams: Table 4 · Main hall',
+    'Kamsi Okonkwo-Williams: Table 4 · Main hall',
+    'Your guest: Table 6 · Main hall',
+  ];
+
+  it('shows the household’s seats once shared, with no seat of the guest’s own', () => {
+    const coming = { answer: 'coming', on: '2026-10-27' } as const;
+    const seat = { kind: 'table', table: 'Table 6', section: null } as const;
+
+    expect(
+      shownSeat({ seating: { seat: null, elsewhere: [{ name: null, seat }] }, recorded: coming }),
+    ).not.toBeNull();
+    expect(shownSeat({ seating: { seat: null, elsewhere: [] }, recorded: coming })).toBeNull();
+  });
+
+  it('lists where each of them sits, under the answer', SLOW, async () => {
+    await guest('householdChiefSeated');
+    const lines = within(card(HOUSEHOLD))
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+
+    expect(lines).toEqual(SEATS);
+    expect(screen.queryByText(/^Your (table|seat):/u)).toBeNull();
+  });
+
+  it('sits between Where and The day on the event’s day', SLOW, async () => {
+    await guest('householdChiefSeatedOnTheDay');
+    const order = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
+
+    expect(order.slice(0, 3)).toEqual(['Your code', 'Where', HOUSEHOLD]);
+    expect(
+      within(card(HOUSEHOLD))
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual(SEATS);
+  });
+});

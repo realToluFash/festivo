@@ -15,6 +15,7 @@ export interface GuestSeating {
 export const TABLE_WORDS = {
   yourTable: 'Your table',
   yourSeat: 'Your seat',
+  household: 'Where your household sits',
   yourGuest: 'Your guest',
   demoMove:
     'Demo only: the host moves this guest to another table while the page is open. The page shows it within 2 seconds.',
@@ -27,7 +28,8 @@ export function placeOf(seat: Seat): string {
   return seat.section == null ? place : `${place} · ${seat.section}`;
 }
 
-export function headingOf(seat: Seat): string {
+export function headingOf(seat: Seat | null): string {
+  if (seat == null) return TABLE_WORDS.household;
   return seat.kind === 'table' ? TABLE_WORDS.yourTable : TABLE_WORDS.yourSeat;
 }
 
@@ -38,11 +40,17 @@ export function companionLine(one: { name: string | null; seat: Seat }): string 
   return `${one.name ?? TABLE_WORDS.yourGuest}: ${place}`;
 }
 
-/** Only a Coming guest with a taken seat sees the card; Not sure yet, Not coming and every guest before sharing see sc-1439's page as it is. */
+/** sc-5223: with no seat of the link holder's to carry the section, each line carries its own. */
+export function householdLine(one: { name: string | null; seat: Seat }): string {
+  return `${one.name ?? TABLE_WORDS.yourGuest}: ${placeOf(one.seat)}`;
+}
+
+/** Only a Coming guest with a taken seat sees the card; Not sure yet, Not coming and every guest before sharing see sc-1439's page as it is. A household Coming without its named guest (sc-5223) has no seat, and sees its companions' seats instead. */
 export function shownSeat(visit: Pick<Visit, 'seating' | 'recorded'>): GuestSeating | null {
   const { seating, recorded } = visit;
 
-  if (seating?.seat == null || recorded?.answer !== 'coming') return null;
+  if (seating == null || recorded?.answer !== 'coming') return null;
+  if (seating.seat == null && seating.elsewhere.length === 0) return null;
   return seating;
 }
 
