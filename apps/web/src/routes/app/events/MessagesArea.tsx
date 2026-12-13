@@ -197,6 +197,7 @@ import {
   waitInMessages,
 } from './messageDraftStore.ts';
 import { gate } from './messagesGate.ts';
+import { ToRow } from './MessagesToRow.tsx';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -1850,58 +1851,54 @@ function ComposePane({
       {!follows && <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>}
       {first.follows == null && (
         <header className="mg-to-head">
-          <div className="mg-to-row">
-            <span className="mg-to-label">{t('eventMessages.to')}</span>
-            <div className="mg-to-at">
-              <button
-                ref={chip}
-                type="button"
-                className={wrong.who == null ? 'mg-to-chip' : 'mg-to-chip is-wrong'}
-                aria-haspopup="dialog"
-                aria-expanded={toOpen}
-                aria-describedby={wrong.who == null ? desk.whyOff : `${ids}-who`}
-                data-focus="to-chip"
-                onClick={() => {
-                  setChoosing(false);
-                  setToOpen((open) => !open);
+          <ToRow pill={chipWords}>
+            <button
+              ref={chip}
+              type="button"
+              className={wrong.who == null ? 'mg-to-chip' : 'mg-to-chip is-wrong'}
+              aria-haspopup="dialog"
+              aria-expanded={toOpen}
+              aria-describedby={wrong.who == null ? desk.whyOff : `${ids}-who`}
+              data-focus="to-chip"
+              onClick={() => {
+                setChoosing(false);
+                setToOpen((open) => !open);
+              }}
+              {...offButton(off)}
+            >
+              <span className="mg-to-words">{chipWords}</span>
+              <Glyph name="chevdown" size={14} weight={2.6} />
+            </button>
+            {toOpen && (
+              <ToPopover
+                who={who}
+                guests={guests}
+                addresses={desk.addresses}
+                chip={chip}
+                choosingFirst={choosing}
+                eventId={desk.event.id}
+                book={book}
+                setBook={setBook}
+                counted={counted}
+                groups={groups}
+                say={desk.say}
+                onPick={(next) => {
+                  setWho(next);
+                  setRefused(null);
+                  fixed('who', { who: next });
                 }}
-                {...offButton(off)}
-              >
-                {chipWords}
-                <Glyph name="chevdown" size={14} weight={2.6} />
-              </button>
-              {toOpen && (
-                <ToPopover
-                  who={who}
-                  guests={guests}
-                  addresses={desk.addresses}
-                  chip={chip}
-                  choosingFirst={choosing}
-                  eventId={desk.event.id}
-                  book={book}
-                  setBook={setBook}
-                  counted={counted}
-                  groups={groups}
-                  say={desk.say}
-                  onPick={(next) => {
-                    setWho(next);
-                    setRefused(null);
-                    fixed('who', { who: next });
-                  }}
-                  onClose={(toChip) => {
-                    setToOpen(false);
-                    if (toChip) desk.focus('to-chip');
-                  }}
-                  onNobody={() => {
-                    setToOpen(false);
-                    setWrong((was) => ({ ...was, who: t('eventMessages.chooseOne') }));
-                    desk.focus('to-chip');
-                  }}
-                />
-              )}
-            </div>
-            <PaneBell />
-          </div>
+                onClose={(toChip) => {
+                  setToOpen(false);
+                  if (toChip) desk.focus('to-chip');
+                }}
+                onNobody={() => {
+                  setToOpen(false);
+                  setWrong((was) => ({ ...was, who: t('eventMessages.chooseOne') }));
+                  desk.focus('to-chip');
+                }}
+              />
+            )}
+          </ToRow>
           <ChosenChips
             ids={chosen}
             guests={guests}
@@ -2380,59 +2377,55 @@ function InviteCompose({
     <div className="mg-in is-compose">
       <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
       <header className="mg-to-head">
-        <div className="mg-to-row">
-          <span className="mg-to-label">{t('eventMessages.to')}</span>
-          <div className="mg-to-at">
-            <button
-              ref={chip}
-              type="button"
-              className={whoWrong == null ? 'mg-to-chip' : 'mg-to-chip is-wrong'}
-              aria-haspopup="dialog"
-              aria-expanded={toOpen}
-              aria-describedby={whoWrong == null ? desk.whyOff : `${ids}-who`}
-              data-focus="to-chip"
-              onClick={() => {
-                setChoosing(false);
-                setToOpen((open) => !open);
+        <ToRow pill={chipWords}>
+          <button
+            ref={chip}
+            type="button"
+            className={whoWrong == null ? 'mg-to-chip' : 'mg-to-chip is-wrong'}
+            aria-haspopup="dialog"
+            aria-expanded={toOpen}
+            aria-describedby={whoWrong == null ? desk.whyOff : `${ids}-who`}
+            data-focus="to-chip"
+            onClick={() => {
+              setChoosing(false);
+              setToOpen((open) => !open);
+            }}
+            {...offButton(off)}
+          >
+            <span className="mg-to-words">{chipWords}</span>
+            <Glyph name="chevdown" size={14} weight={2.6} />
+          </button>
+          {toOpen && (
+            <ToPopover
+              who={who}
+              guests={guests}
+              addresses={desk.addresses}
+              chip={chip}
+              choosingFirst={choosing}
+              eventId={desk.event.id}
+              book={book}
+              setBook={setBook}
+              counted={counted}
+              groups={groups}
+              say={desk.say}
+              invite
+              onPick={(next) => {
+                setWho(next);
+                setRefused(null);
+                setWhoWrong(null);
               }}
-              {...offButton(off)}
-            >
-              {chipWords}
-              <Glyph name="chevdown" size={14} weight={2.6} />
-            </button>
-            {toOpen && (
-              <ToPopover
-                who={who}
-                guests={guests}
-                addresses={desk.addresses}
-                chip={chip}
-                choosingFirst={choosing}
-                eventId={desk.event.id}
-                book={book}
-                setBook={setBook}
-                counted={counted}
-                groups={groups}
-                say={desk.say}
-                invite
-                onPick={(next) => {
-                  setWho(next);
-                  setRefused(null);
-                  setWhoWrong(null);
-                }}
-                onClose={(toChip) => {
-                  setToOpen(false);
-                  if (toChip) desk.focus('to-chip');
-                }}
-                onNobody={() => {
-                  setToOpen(false);
-                  setWhoWrong(t('eventMessages.chooseOne'));
-                  desk.focus('to-chip');
-                }}
-              />
-            )}
-          </div>
-          <PaneBell />
-        </div>
+              onClose={(toChip) => {
+                setToOpen(false);
+                if (toChip) desk.focus('to-chip');
+              }}
+              onNobody={() => {
+                setToOpen(false);
+                setWhoWrong(t('eventMessages.chooseOne'));
+                desk.focus('to-chip');
+              }}
+            />
+          )}
+        </ToRow>
         {chosen.length > 1 && (
           <ChosenChips
             ids={chosen}
