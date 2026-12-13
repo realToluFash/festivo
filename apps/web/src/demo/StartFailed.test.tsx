@@ -46,7 +46,7 @@ describe('the web’s start-up failure in the design demo (sc-162066)', () => {
     expect(pill().textContent).toBe(EN.tryAgain);
     expect(pill().getAttribute('aria-busy')).toBe('false');
     expect(content().textContent).toBe(EN.line + EN.tryAgain);
-    expect(document.querySelector('.sf')?.getAttribute('lang')).toBe('en');
+    expect(document.querySelector('.stf')?.getAttribute('lang')).toBe('en');
     expect(status().textContent).toBe('');
   });
 
@@ -58,7 +58,7 @@ describe('the web’s start-up failure in the design demo (sc-162066)', () => {
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.textContent).toBe(EN.trying);
-    expect(button.querySelector('.sf-turn')?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.querySelector('.stf-turn')?.getAttribute('aria-hidden')).toBe('true');
     expect(status().textContent).toBe(EN.trying);
 
     await wait(TRY_MS / 2);
@@ -98,18 +98,18 @@ describe('the web’s start-up failure in the design demo (sc-162066)', () => {
   it('draws the longest language with the page in it', async () => {
     await open('pt');
 
-    expect(document.querySelector('.sf')?.getAttribute('lang')).toBe('pt');
+    expect(document.querySelector('.stf')?.getAttribute('lang')).toBe('pt');
     expect(pill().textContent).toBe(PT_LENGTH.tryAgain);
   });
 
   it('draws dark, as a browser asking for it would', async () => {
     await open('dark');
-    expect(document.querySelector('.sf')?.classList.contains('sf-dark')).toBe(true);
+    expect(document.querySelector('.stf')?.classList.contains('stf-dark')).toBe(true);
   });
 
   it('draws the ring on ?state=focus', async () => {
     await open('focus');
-    expect(pill().classList.contains('sf-ring')).toBe(true);
+    expect(pill().classList.contains('stf-ring')).toBe(true);
     expect(document.activeElement).toBe(pill());
   });
 });

@@ -50,16 +50,16 @@ function StartFailedBoard({ state }: { state: string | null }) {
 
   return (
     <div
-      className={['sf', opening.dark && 'sf-dark', fallback && 'sf-fallback']
+      className={['stf', opening.dark && 'stf-dark', fallback && 'stf-fallback']
         .filter(Boolean)
         .join(' ')}
       lang={opening.lang}
     >
-      <main id="content" className="sf-main">
-        <p className="sf-line">{words.line}</p>
+      <main id="content" className="stf-main">
+        <p className="stf-line">{words.line}</p>
         <button
           ref={button}
-          className={['button button-primary sf-try', state === 'focus' && 'sf-ring']
+          className={['button button-primary stf-try', state === 'focus' && 'stf-ring']
             .filter(Boolean)
             .join(' ')}
           type="button"
@@ -67,16 +67,16 @@ function StartFailedBoard({ state }: { state: string | null }) {
           {...offButton(trying, { dim: false })}
           onClick={tryAgain}
         >
-          {trying && <span className="sf-turn" aria-hidden="true" />}
+          {trying && <span className="stf-turn" aria-hidden="true" />}
           <span className="button-label">{trying ? words.trying : words.tryAgain}</span>
         </button>
         <p className="visually-hidden" role="status">
           {said}
         </p>
       </main>
-      <div className="sf-demo" lang="en">
+      <div className="stf-demo" lang="en">
         <p>Design demo only. Each try takes {TRY_MS / 1000} seconds here; nothing is fetched.</p>
-        <label className="demo-switch">
+        <label className="demo-switch stf-switch">
           <input
             type="checkbox"
             role="switch"
@@ -85,7 +85,7 @@ function StartFailedBoard({ state }: { state: string | null }) {
           />
           The connection is back: the next try opens Soirely
         </label>
-        <label className="demo-switch">
+        <label className="demo-switch stf-switch">
           <input
             type="checkbox"
             role="switch"
@@ -94,7 +94,7 @@ function StartFailedBoard({ state }: { state: string | null }) {
           />
           The web font has not arrived
         </label>
-        <Link className="link-button sf-demo-link" to="/demo">
+        <Link className="link-button stf-demo-link" to="/demo">
           All states in the demo
         </Link>
       </div>
