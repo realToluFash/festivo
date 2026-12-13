@@ -34,6 +34,7 @@ import {
   waiterLine,
   waitersOn,
 } from './howItsGoing.ts';
+import { OFFLINE_BEFORE_LINE } from './serviceFire.ts';
 import { SHOW_WORDS, showLangOf, showViews, type ShowLang, type ShowView } from './serviceShow.ts';
 import './howItsGoing.css';
 import './serviceFire.css';
@@ -187,7 +188,11 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
             </div>
           </header>
           {!state.started && (
-            <NotStarted manage={state.manage} online={state.online} note={note} setNote={setNote} />
+            <ServiceNotStarted
+              manage={state.manage}
+              online={state.online}
+              className="hig-service-line"
+            />
           )}
           <div className="hig-views" role="group" aria-label={words.show}>
             {views.map((v) => (
@@ -371,20 +376,20 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
   );
 }
 
-function NotStarted({
+/** The service line before Start service, as the product's Service page draws it: How it's going and the room both use this one. */
+export function ServiceNotStarted({
   manage,
   online,
-  note,
-  setNote,
+  className,
 }: {
   manage: boolean;
   online: boolean;
-  note: string;
-  setNote: (n: string) => void;
+  className?: string;
 }) {
+  const [pressed, setPressed] = useState<'online' | 'offline' | null>(null);
   const offProps = online ? {} : { 'aria-disabled': true, 'data-off': true };
   return (
-    <div className="sf-bar hig-service-line">
+    <div className={className == null ? 'sf-bar' : `sf-bar ${className}`}>
       <div className="sf-bar-row">
         <p className="sf-line" data-phase="notStarted">
           <span className="sf-phase" data-phase="notStarted" aria-hidden="true" />
@@ -396,17 +401,22 @@ function NotStarted({
               type="button"
               className="button button-primary sf-control"
               {...offProps}
-              onClick={() => setNote(online ? 'Starting service and firing are sc-4009’s.' : '')}
+              onClick={() => setPressed(online ? 'online' : 'offline')}
             >
               Start service
             </button>
           </div>
         )}
       </div>
-      {manage && !online && <p className="sf-offline">Starting service needs a connection.</p>}
-      {note !== '' && (
+      {manage && !online && (
+        <p className="sf-offline" data-tried={pressed === 'offline' || undefined}>
+          <Glyph paths={OFFLINE_GLYPH} size={16} />
+          <span>{OFFLINE_BEFORE_LINE}</span>
+        </p>
+      )}
+      {pressed === 'online' && online && (
         <p className="hig-note" role="status">
-          {note}
+          Starting service and firing are sc-4009’s.
         </p>
       )}
     </div>

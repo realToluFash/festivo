@@ -142,7 +142,10 @@ describe('/demo/how-its-going (sc-34107)', () => {
     await open('notStarted');
     fireEvent.click(button('Go offline') as HTMLElement);
     expect(button('Start service')?.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText('Starting service needs a connection.')).toBeTruthy();
+    const line = screen.getByText('Starting service needs a connection.').closest('.sf-offline');
+    expect(line?.hasAttribute('data-tried')).toBe(false);
+    fireEvent.click(button('Start service') as HTMLElement);
+    expect(line?.hasAttribute('data-tried')).toBe(true);
   });
 
   it('keeps the figures offline and refuses the pause with a line', async () => {
