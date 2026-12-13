@@ -3,6 +3,11 @@
     "name": "Soirely",
     "skipToContent": "Ir al contenido"
   },
+  "startFailed": {
+    "line": "Soirely no se ha podido abrir. Compruebe su conexión y vuelva a intentarlo.",
+    "tryAgain": "Reintentar",
+    "trying": "Intentándolo de nuevo…"
+  },
   "offline": {
     "asOf": "Sin conexión · actualizado: {{time}}",
     "asOfDay": "Sin conexión · actualizado: {{day}}, {{time}}",

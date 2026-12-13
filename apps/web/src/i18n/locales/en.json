@@ -3,6 +3,11 @@
     "name": "Soirely",
     "skipToContent": "Skip to content"
   },
+  "startFailed": {
+    "line": "Soirely could not open. Check your connection, then try again.",
+    "tryAgain": "Try again",
+    "trying": "Trying again…"
+  },
   "offline": {
     "asOf": "Offline · as of {{time}}",
     "asOfDay": "Offline · as of {{day}} at {{time}}",

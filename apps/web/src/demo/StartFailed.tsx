@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { holdScheme } from '../colourScheme.ts';
 import { offButton } from '../offButton.ts';
 import { TRY_MS, openingOf } from './startFailed.ts';
+import '../components/StartFailed.css';
 import './startFailed.css';
 
 /** /demo/start-failed (sc-162066): what the web shows when it cannot start, in place of main.tsx's raw "Soirely could not start: …". */
