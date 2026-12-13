@@ -34,6 +34,10 @@ final readonly class ReferencePlacement
 
     private const float CLEAR = 0.3;
 
+    private const int RETRIES = 24;
+
+    private const float REACH = 8.0;
+
     /**
      * @param list<PlanItem>        $items
      * @param array<string, string> $refs
@@ -68,13 +72,77 @@ final readonly class ReferencePlacement
      * @param list<Chip> $chips
      * @param int        $misses how many may miss a line before the placement gives up, as one that can no longer be the best
      *
-     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the most hemmed-in first, at the nearest spot its line allows
+     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the most hemmed-in first, at the nearest spot its line allows. Then, sc-158577, the later of two that share a line closer than half the reference size is placed again with every other held where it is, so the rule costs no grid the 1 pt gap allowed: one that misses goes first next time, and the references round where it was, on their tops or off them, move with it to make room. Where that still misses, every reference is placed again keeping the gap as it goes
      */
     public function place(Frame $fit, array $chips, int $misses): array
     {
         $px = $this->refSize($fit);
         $inside = $this->onTops($fit, $px, $this->within);
         $parts = $this->partsOf($fit);
+        $placed = $this->offTops($fit, $chips, $misses, $px, $parts, $inside, $this->outsideIn($fit, $parts, $inside), false);
+        $out = [...$inside, ...$placed];
+        if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits)) {
+            return $out;
+        }
+        $held = [];
+        $moving = [];
+        foreach ($out as $ref) {
+            if (Iter\any($held, static fn (Ref $other): bool => self::tooNear($ref->box, $other->box, $px))) {
+                $moving[$ref->id] = true;
+            } else {
+                $held[] = $ref;
+            }
+        }
+        if ([] === $moving) {
+            return $out;
+        }
+        $was = Dict\from_entries(Vec\map($out, static fn (Ref $ref): array => [$ref->id, $ref->box]));
+        $order = $this->outsideIn($fit, $parts, []);
+        $byId = Dict\from_entries(Vec\map($order, static fn (PlanItem $item): array => [$item->id, $item]));
+        $first = [];
+        $reach = [];
+        foreach (Vec\range(1, self::RETRIES) as $_) {
+            $kept = Vec\filter($out, static fn (Ref $ref): bool => !isset($moving[$ref->id]));
+            $movers = [...Vec\map(Vec\keys($first), static fn (string $id): PlanItem => $byId[$id]), ...Vec\filter($order, static fn (PlanItem $item): bool => isset($moving[$item->id]) && !isset($first[$item->id]))];
+            $moved = Dict\from_entries(Vec\map(
+                $this->offTops($fit, $chips, $misses, $px, $parts, $kept, $movers, true),
+                static fn (Ref $ref): array => [$ref->id, $ref],
+            ));
+            $again = Vec\map($out, static fn (Ref $ref): Ref => isset($moving[$ref->id]) ? $moved[$ref->id] ?? new Ref($ref->id, $ref->text, $px, $ref->box, false, false, $ref->leader) : $ref);
+            $missed = Iter\search($again, static fn (Ref $ref): bool => !$ref->fits);
+            if (null === $missed) {
+                return $again;
+            }
+            $round = $was[$missed->id];
+            $near = isset($first[$missed->id]) ? [] : Vec\filter($kept, static fn (Ref $other): bool => self::tooNear($round, $other->box, $px));
+            while ([] === $near && ($reach[$missed->id] ?? 0.0) < self::REACH * $px) {
+                $reach[$missed->id] = ($reach[$missed->id] ?? 0.0) + 2 * $px;
+                $area = $round->grown($reach[$missed->id]);
+                $near = Vec\filter($kept, static fn (Ref $other): bool => $other->box->crosses($area));
+            }
+            if ([] === $near) {
+                break;
+            }
+            $first = [$missed->id => true, ...Dict\filter_keys($first, static fn (string $id): bool => $id !== $missed->id)];
+            foreach ($near as $other) {
+                $moving[$other->id] = true;
+            }
+        }
+
+        return [...$inside, ...$this->offTops($fit, $chips, $misses, $px, $parts, $inside, $this->outsideIn($fit, $parts, $inside), true)];
+    }
+
+    /**
+     * @param list<Chip>     $chips
+     * @param list<Part>     $parts
+     * @param list<Ref>      $held  already placed, each kept where it is and in the way of the others
+     * @param list<PlanItem> $order
+     * @param bool           $apart whether two that share a line keep half the reference size apart, or only the 1 pt every reference keeps
+     *
+     * @return list<Ref>
+     */
+    private function offTops(Frame $fit, array $chips, int $misses, float $px, array $parts, array $held, array $order, bool $apart): array
+    {
         $lines = new ReferenceLines($parts);
         /** @var Grid<Box> $taken */
         $taken = new Grid();
@@ -90,10 +158,13 @@ final readonly class ReferencePlacement
             $on = $solid->scaled($fit->s)->moved($fit->ox, $fit->oy);
             $furniture->add($on->box, $on);
         }
-        foreach ($inside as $one) {
+        foreach ($held as $one) {
             $taken->add($one->box, $one->box);
             $marks->add($one->box, $one->box);
-            $lines->placed($one->box, null);
+            $lines->placed($one->box, $one->leader);
+            foreach (Segment::path($one->leader ?? []) as $segment) {
+                $drawn->add(ReferenceLines::boxOf($segment, 0.0), $segment);
+            }
         }
         foreach ($chips as $chip) {
             $box = $chip->box()->moved($fit->ox, $fit->oy);
@@ -108,18 +179,18 @@ final readonly class ReferencePlacement
         $sheet = new Box(Sheet::PRINTABLE, $this->top, $fit->right(), $foot);
         $within = $this->within ?? $sheet;
         $bounds = new Box(Math\maxva($within->x0, $sheet->x0), Math\maxva($within->y0, $sheet->y0), Math\minva($within->x1, $sheet->x1), Math\minva($within->y1, $sheet->y1));
-        $free = static function (Box $box) use ($furniture, $taken, $drawn, $marks, $px): bool {
+        $free = static function (Box $box) use ($furniture, $taken, $drawn, $marks, $px, $apart): bool {
             $wide = $box->grown(1.0);
 
             return null === $furniture->first($wide, static fn (Solid $solid): bool => $solid->hits($wide))
                 && null === $taken->first($wide, $wide->crosses(...))
-                && null === $marks->first($box->grown($px / 2), static fn (Box $other): bool => self::tooNear($box, $other, $px))
+                && (!$apart || null === $marks->first($box->grown($px / 2), static fn (Box $other): bool => self::tooNear($box, $other, $px)))
                 && null === $drawn->first($wide, static fn (Segment $segment): bool => $segment->cuts($wide));
         };
 
         $placed = [];
         $missed = 0;
-        foreach ($this->outsideIn($fit, $parts, $inside) as $item) {
+        foreach ($order as $item) {
             $this->deadline?->check();
             $text = $this->refs[$item->id] ?? '';
             $dot = $this->dotOf($item, $fit);
@@ -141,7 +212,7 @@ final readonly class ReferencePlacement
             }
         }
 
-        return [...$inside, ...$placed];
+        return $placed;
     }
 
     /** @return list<Box> on the paper, what a feature's name keeps off on a keyed sheet: every reference on its top, and round every dot a line will end on */
