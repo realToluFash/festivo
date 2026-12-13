@@ -43,6 +43,8 @@ export interface RunLine {
   before: ScheduleItemDetails | null;
   notBack: boolean;
   refused: boolean;
+  /** An open line whose last Accept failed with a network error or a 422. */
+  notSaved: boolean;
 }
 
 /** A line the server took out. `shown` is the line itself for the schedule's own rules, and none for sc-3985's two, which may name what the person cannot see. */
@@ -115,6 +117,7 @@ function lineOf(raw: unknown, at: number): RunLine | null {
     before: null,
     notBack: false,
     refused: false,
+    notSaved: false,
   };
 }
 

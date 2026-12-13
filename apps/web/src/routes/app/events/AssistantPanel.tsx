@@ -843,7 +843,7 @@ function Panel({
       if (line == null || !isOpen(line)) return;
       const next = after(key);
       try {
-        const done = await saveLine(callId, line);
+        const done = { ...(await saveLine(callId, line)), notSaved: false };
         updateRun(callId, (now) => withLine(now, key, () => done));
         if (isSaved(done)) {
           setRunToast({
@@ -857,7 +857,8 @@ function Panel({
         } else setSpoken(refusedLine(done));
         handOver(acceptOf(callId, next));
       } catch {
-        setSpoken(t('schedule.notSaved'));
+        updateRun(callId, (now) => withLine(now, key, (one) => ({ ...one, notSaved: true })));
+        setSpoken(t('guestList.notSaved'));
       }
     };
 
@@ -866,9 +867,10 @@ function Panel({
       let failed = false;
       for (const line of inTimeOrder(shown.lines).filter(isOpen)) {
         try {
-          done.push(await saveLine(callId, line));
+          done.push({ ...(await saveLine(callId, line)), notSaved: false });
         } catch {
           failed = true;
+          done.push({ ...line, notSaved: true });
         }
       }
       updateRun(callId, merged(done));
@@ -882,7 +884,7 @@ function Panel({
       setSpoken(
         [
           ...done.filter(isRefused).map(refusedLine),
-          ...(failed ? [t('schedule.notSaved')] : []),
+          ...(failed ? [t('guestList.notSaved')] : []),
         ].join(' '),
       );
       handOver(acceptOf(callId, undefined));

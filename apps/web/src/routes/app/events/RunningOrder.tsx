@@ -57,6 +57,7 @@ function Status({ line, itemsMaximum }: { line: RunLine; itemsMaximum: number })
         {line.notBack && <Refused words={t('runningOrder.notBack', { title: line.title })} />}
       </>
     );
+  if (line.notSaved) return <Refused words={t('guestList.notSaved')} />;
   if (!isRefused(line)) return null;
 
   return <Refused words={refusedWords(line, t, itemsMaximum)} />;

@@ -557,6 +557,48 @@ describe('the running order card (sc-3995)', () => {
     expect(button('Accept all')).toBeTruthy();
   });
 
+  it.each([
+    ['a 422', problem(422, 'validation_failed')],
+    ['a network error', new TypeError('Failed to fetch')],
+  ])(
+    'leaves a line open under Not saved after %s, and saves it on the next Accept',
+    async (_, error) => {
+      const spied = spies();
+      spied.add.mockRejectedValueOnce(error);
+      open();
+      await proposed(spied);
+
+      const accept = button('Accept Signing the register, 14:45');
+      accept.focus();
+      fireEvent.click(accept);
+      const words = 'Not saved. Nothing was changed. Try again.';
+      await waitFor(() => expect(status()).toBe(words));
+      const line = lineOf('Signing the register');
+      expect(within(line).getByText(words)).toBeTruthy();
+      expect(document.activeElement).toBe(button('Accept Signing the register, 14:45'));
+      expect(within(line).getByRole('button', { name: 'Discard Signing the register, 14:45' }));
+
+      fireEvent.click(button('Accept Signing the register, 14:45'));
+      await waitFor(() => expect(within(lineOf('Signing the register')).getByText('Added')));
+      expect(within(lineOf('Signing the register')).queryByText(words)).toBeNull();
+    },
+  );
+
+  it('says Not saved under each line Accept all could not save, and saves the rest', async () => {
+    const spied = spies();
+    spied.change.mockRejectedValueOnce(problem(422, 'validation_failed'));
+    open();
+    await proposed(spied);
+
+    fireEvent.click(button('Accept all'));
+    await screen.findByText('3 changes saved.');
+    const words = 'Not saved. Nothing was changed. Try again.';
+    expect(status()).toBe(words);
+    expect(within(lineOf('Photos')).getByText(words)).toBeTruthy();
+    expect(button('Accept Photos, 15:05')).toBeTruthy();
+    expect(within(lineOf('Speeches')).getByText('Saved')).toBeTruthy();
+  });
+
   it('saves every open line on Accept all in time order, keeping the refused one', async () => {
     const spied = spies();
     spied.change.mockRejectedValueOnce(problem(412, 'precondition_failed'));
