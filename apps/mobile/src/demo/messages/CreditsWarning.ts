@@ -22,6 +22,7 @@ export const CREDITS_STATES = [
   'creditsWarningAsk',
   'creditsWarningAsking',
   'creditsWarningAsked',
+  'creditsWarningAskedOne',
   'creditsWarningAskFailed',
   'creditsWarningTwo',
   'creditsWarningTwoAsk',
@@ -30,7 +31,15 @@ export const CREDITS_STATES = [
   'creditsWarningTwoAskFailed',
   'creditsWarningMoved',
   'creditsWarningCleared',
+  'creditsWarningBell',
+  'creditsWarningBellMuted',
 ] as const;
+
+/** The states that open the bell over Messages, as `bell` does. */
+export const CREDITS_BELL_STATES: readonly CreditsState[] = [
+  'creditsWarningBell',
+  'creditsWarningBellMuted',
+];
 
 export type CreditsState = (typeof CREDITS_STATES)[number];
 
@@ -48,6 +57,10 @@ export const CREDITS_BOARDS: Record<CreditsState, readonly [string, string]> = {
     'The turning mark; a second press sends nothing',
   ],
   creditsWarningAsked: ['not enough credits, asked', 'The owners have been sent the link'],
+  creditsWarningAskedOne: [
+    'not enough credits, asked, one owner',
+    'The owner has been sent the link',
+  ],
   creditsWarningAskFailed: ['not enough credits, not sent', 'Not sent. Try again in a moment.'],
   creditsWarningTwo: ['two sends short', 'Two banners in send order, the app’s line on each'],
   creditsWarningTwoAsk: ['two sends short, Ask an owner', 'Ask an owner on each banner'],
@@ -67,6 +80,14 @@ export const CREDITS_BOARDS: Record<CreditsState, readonly [string, string]> = {
   creditsWarningCleared: [
     'not enough credits, live',
     'A banner arrives, then credits are added and it clears',
+  ],
+  creditsWarningBell: [
+    'not enough credits, the bell',
+    'One item per warned send, under Messages, opening its banner',
+  ],
+  creditsWarningBellMuted: [
+    'not enough credits, the bell on a muted event',
+    'Each warning’s item marked Muted',
   ],
 };
 
@@ -89,6 +110,8 @@ export interface CreditsStart extends AskState {
   canBill: boolean;
   owners: number;
   live: boolean;
+  /** The bell opens on a muted event: the warnings arrived after it was muted, so each item is marked Muted. */
+  bellMuted?: boolean;
 }
 
 /** One day's Reminders to answer by SMS and WhatsApp, as the web's demo derives it from the same sample guests: Kemi 124, Oliver 5, Ana 4. */
@@ -143,6 +166,8 @@ export function creditsStart(state: CreditsState): CreditsStart {
       return { ...ONE, canBill: false, ask: 'asking', pressed: 'reminders' };
     case 'creditsWarningAsked':
       return { ...ONE, canBill: false, ask: 'sent', pressed: 'reminders', live: true };
+    case 'creditsWarningAskedOne':
+      return { ...ONE, canBill: false, ask: 'sent', pressed: 'reminders', owners: 1 };
     case 'creditsWarningAskFailed':
       return { ...ONE, canBill: false, ask: 'failed', pressed: 'reminders' };
     case 'creditsWarningTwo':
@@ -159,6 +184,10 @@ export function creditsStart(state: CreditsState): CreditsStart {
       return { ...ONE, warnings: [remindersWarning('2026-12-11')] };
     case 'creditsWarningCleared':
       return { ...ONE, warnings: [], live: true };
+    case 'creditsWarningBell':
+      return TWO;
+    case 'creditsWarningBellMuted':
+      return { ...TWO, bellMuted: true };
   }
 }
 

@@ -122,4 +122,9 @@ describe('the states', () => {
     expect(warnStartOf('creditsWarningTwoAsk')?.way).toBe('ask');
     expect(warnStartOf(null)).toBeNull();
   });
+
+  it('opens the bell on a muted event with the warnings marked Muted', () => {
+    expect(warnStartOf('creditsWarningBell')).toMatchObject({ bell: true, bellMuted: false });
+    expect(warnStartOf('creditsWarningBellMuted')).toMatchObject({ bell: true, bellMuted: true });
+  });
 });

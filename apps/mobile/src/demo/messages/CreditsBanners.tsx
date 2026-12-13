@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, View, type ViewInstance } from 'react-native';
+import { getNetworkStateAsync } from 'expo-network';
 
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -44,41 +45,74 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
   });
   const sentRef = useRef<ViewInstance>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+  const reduced = useReducedMotion();
+  const [stackShown] = useState(() => new Animated.Value(1));
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       if (answer.current != null) clearTimeout(answer.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   if (start == null) return null;
 
+  const later = (ms: number, then: () => void) => {
+    if (answer.current != null) clearTimeout(answer.current);
+    answer.current = setTimeout(then, ms);
+  };
+  /** Answered from the device's network, as the web's demo answers from `navigator.onLine`: offline, Not sent. */
   const onAsk = (key: AutoKey) => {
     const next = pressAsk(ask, key);
     if (next === ask) return;
     setAsk(next);
-    answer.current = setTimeout(() => {
-      setAsk((now) => answerAsk(now, true));
-      setTimeout(() => moveScreenReaderFocus(sentRef.current), 350);
-    }, ASK_MS);
+    later(ASK_MS, () => {
+      void getNetworkStateAsync()
+        .then((network) => network.isConnected !== false)
+        .catch(() => true)
+        .then((sent) => {
+          if (!mounted.current) return;
+          setAsk((now) => answerAsk(now, sent));
+          if (sent) later(350, () => moveScreenReaderFocus(sentRef.current));
+        });
+    });
+  };
+  const clear = () => {
+    setWarnings([]);
+    setArrived([]);
+  };
+  /** A cleared banner fades out over 120 ms; Reduce motion clears it at once. */
+  const onClear = () => {
+    if (reduced) {
+      clear();
+      return;
+    }
+    Animated.timing(stackShown, { toValue: 0, duration: 120, useNativeDriver: true }).start(() => {
+      if (!mounted.current) return;
+      clear();
+      stackShown.setValue(1);
+    });
   };
   const next = nextShort(warnings);
 
   const banners = (
     <View style={styles.stack} testID="messages.credits">
-      {warnings.map((warning) => (
-        <Banner
-          key={warning.key}
-          warning={warning}
-          arriving={arrived.includes(warning.key)}
-          canBill={start.canBill}
-          owners={start.owners}
-          ask={ask}
-          onAsk={onAsk}
-          sentRef={sentRef}
-        />
-      ))}
+      <Animated.View style={[styles.stack, { opacity: stackShown }]}>
+        {warnings.map((warning) => (
+          <Banner
+            key={warning.key}
+            warning={warning}
+            arriving={arrived.includes(warning.key)}
+            canBill={start.canBill}
+            owners={start.owners}
+            ask={ask}
+            onAsk={onAsk}
+            sentRef={sentRef}
+          />
+        ))}
+      </Animated.View>
       {start.live && (
         <DemoOnly title="Demo only: what sc-3980’s topics bring to an open page">
           <SecondaryButton
@@ -92,10 +126,7 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
           />
           <SecondaryButton
             label="Credits are added"
-            onPress={() => {
-              setWarnings([]);
-              setArrived([]);
-            }}
+            onPress={onClear}
             testID="messages.credits.clear"
           />
         </DemoOnly>
@@ -110,6 +141,7 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
       key: one.key,
       title: CW.title(one.message),
       when: CW.sendsOn(one.date),
+      muted: start.bellMuted === true,
     })),
   };
 }

@@ -25,6 +25,7 @@ export interface CreditsWarnings {
   live: boolean;
   /** The bell lists one item per warned send, under Messages. */
   bell: boolean;
+  bellMuted: boolean;
   onAsk: (key: AutoKey) => void;
   onArrive: () => void;
   onClear: () => void;
@@ -75,6 +76,7 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
     owners: start.owners,
     live: start.live,
     bell: start.bell,
+    bellMuted: start.bellMuted,
     onAsk(key) {
       const next = pressAsk(ask, key);
 

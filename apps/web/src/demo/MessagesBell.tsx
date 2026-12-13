@@ -349,7 +349,9 @@ function Bell() {
               lines: [],
               where: item.line,
               unread: item.unread,
-              muted: start.marked.includes(item.key),
+              muted:
+                start.marked.includes(item.key) ||
+                (credits?.bellMuted === true && item.key.startsWith('credits-')),
               more:
                 item.event == null
                   ? null

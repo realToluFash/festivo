@@ -75,14 +75,14 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s four, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends, sc-31556’s 28, sc-152467’s three invitations, sc-156159’s four stops and sc-163882’s twelve warnings, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(283);
-    expect(MESSAGES_STATES.slice(-12)).toEqual([...CREDITS_STATES]);
-    expect(MESSAGES_STATES.slice(-56, -52)).toEqual([...SOIRELY_STOP_STATES]);
-    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 18, -18)).toEqual([...HELD_STATES]);
-    expect(MESSAGES_STATES.slice(-45, -33)).toEqual([...BELL_STATES]);
-    expect(MESSAGES_STATES.slice(-48, -45)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
-    expect(MESSAGES_STATES.slice(-52, -48)).toEqual([
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s four, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends, sc-31556’s 28, sc-152467’s three invitations, sc-156159’s four stops and sc-163882’s fifteen warnings, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(286);
+    expect(MESSAGES_STATES.slice(-15)).toEqual([...CREDITS_STATES]);
+    expect(MESSAGES_STATES.slice(-59, -55)).toEqual([...SOIRELY_STOP_STATES]);
+    expect(MESSAGES_STATES.slice(-HELD_STATES.length - 21, -21)).toEqual([...HELD_STATES]);
+    expect(MESSAGES_STATES.slice(-48, -36)).toEqual([...BELL_STATES]);
+    expect(MESSAGES_STATES.slice(-51, -48)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
+    expect(MESSAGES_STATES.slice(-55, -51)).toEqual([
       'checkWaiting',
       'checkOffline',
       'checkRefused',
@@ -171,7 +171,7 @@ describe('the states', () => {
     expect(startOf('tell', false).telling).toBe(true);
     expect(startOf('untold', false).untold).toBe(true);
     expect(startOf('invited', false).open).toEqual({ kind: 'many', key: 'invite' });
-    expect(MESSAGES_STATES.slice(-15, -12)).toEqual([
+    expect(MESSAGES_STATES.slice(-18, -15)).toEqual([
       'invitedNote',
       'invitedPlain',
       'invitedLoading',
@@ -194,6 +194,10 @@ describe('the states', () => {
       thread: { id: 'sched' },
     });
     expect(startOf('bell', false).bell).toBe(true);
+    expect(startOf('creditsWarningBellMuted', false)).toMatchObject({
+      bell: true,
+      credits: 'creditsWarningBellMuted',
+    });
   });
 
   it('keep Inês open beside the list on the iPad, and the list alone on the phone', () => {

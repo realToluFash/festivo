@@ -135,7 +135,12 @@ import {
   isHeldState,
 } from './Held.ts';
 import { TAP_STATES, type TapCase, isTapState, tapStart } from './TapStates.ts';
-import { CREDITS_STATES, type CreditsState, isCreditsState } from './CreditsWarning.ts';
+import {
+  CREDITS_BELL_STATES,
+  CREDITS_STATES,
+  type CreditsState,
+  isCreditsState,
+} from './CreditsWarning.ts';
 import {
   REASON_STATES,
   type ReachSample,
@@ -933,7 +938,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       autoBefore: BEFORE_CASE[state],
       open: { kind: 'many', key: 'auto' },
     };
-  if (isCreditsState(state)) return { ...BASE, credits: state };
+  if (isCreditsState(state))
+    return CREDITS_BELL_STATES.includes(state)
+      ? { ...BASE, credits: state, bell: true, open: wide ? { kind: 'guest', key: 'ines' } : null }
+      : { ...BASE, credits: state };
   if (isHeldState(state))
     return {
       ...(heldAfterSendOf(state) == null ? BASE : startOf('sent', wide)),

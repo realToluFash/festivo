@@ -62,6 +62,10 @@ export const CREDITS_WARNING_STATES = [
     name: 'Live: a banner arrives, then credits are added and every mark clears',
   },
   { key: 'creditsWarningBell', name: 'The bell: the warning’s item, opening Messages' },
+  {
+    key: 'creditsWarningBellMuted',
+    name: 'The bell on a muted event: the warning’s item marked Muted',
+  },
 ] as const;
 
 export type CreditsWarningState = (typeof CREDITS_WARNING_STATES)[number]['key'];
@@ -93,6 +97,8 @@ export interface WarnStart extends AskState {
   owners: number;
   live: boolean;
   bell: boolean;
+  /** The bell opens on a muted event: the warning's items arrived after it was muted, so each is marked Muted. */
+  bellMuted: boolean;
   card: AutoStateName;
 }
 
@@ -157,6 +163,7 @@ const ONE: WarnStart = {
   owners: 2,
   live: false,
   bell: false,
+  bellMuted: false,
   card: 'bycPaidOn',
 };
 
@@ -194,6 +201,8 @@ export function warnStartOf(state: string | null): WarnStart | null {
       return { ...ONE, warnings: [], live: true };
     case 'creditsWarningBell':
       return { ...TWO, bell: true };
+    case 'creditsWarningBellMuted':
+      return { ...TWO, bell: true, bellMuted: true };
   }
 }
 

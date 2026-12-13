@@ -39,6 +39,8 @@ export interface Warned {
   key: string;
   title: string;
   when: string;
+  /** Arrived on a muted event, so marked Muted as it lands (sc-3980). */
+  muted: boolean;
 }
 
 interface BellItem {
@@ -50,6 +52,7 @@ interface BellItem {
   /** The event it belongs to, for its More; null when it has none or the event has gone. */
   event: string | null;
   gone?: boolean;
+  muted?: boolean;
 }
 
 function itemsOf(
@@ -70,6 +73,7 @@ function itemsOf(
       line: say.whereWhen(EVENT, one.when),
       unread: !allRead,
       event: EVENT,
+      muted: one.muted,
     })),
     {
       key: 'replies',
@@ -254,7 +258,7 @@ export function BellPlace({
         lines: [],
         where: item.line,
         unread: item.unread,
-        muted: mutedOf(start, item),
+        muted: item.muted === true || mutedOf(start, item),
         more:
           item.event == null
             ? null

@@ -362,7 +362,9 @@ function Messages({
   const [keys, setKeys] = useState(singleKeys);
   const [keysSaid, setKeysSaid] = useState('');
   const [bellRead, setBellRead] = useState(false);
-  const bellFirst = useRef(isBellState(state) || state === 'creditsWarningBell');
+  const bellFirst = useRef(
+    isBellState(state) || state === 'creditsWarningBell' || state === 'creditsWarningBellMuted',
+  );
   const takeFirst = useCallback(() => {
     const first = bellFirst.current;
 
@@ -654,7 +656,11 @@ function Messages({
       read: bellRead,
       markRead: () => setBellRead(true),
       takeFirst,
-      state: isBellState(state) ? state : 'bell',
+      state: isBellState(state)
+        ? state
+        : state === 'creditsWarningBellMuted'
+          ? 'bellMuted'
+          : 'bell',
     },
     to,
     onePane,

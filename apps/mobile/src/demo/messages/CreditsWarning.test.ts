@@ -63,4 +63,12 @@ describe('the credits warning in the app (sc-163882)', () => {
     expect(nextShort([remindersWarning()])?.key).toBe('before');
     expect(nextShort([remindersWarning(), beforeWarning()])).toBeNull();
   });
+
+  it('has the web’s states, the one-owner confirmation and the bell on a muted event among them', () => {
+    expect(CREDITS_STATES).toHaveLength(15);
+    expect(creditsStart('creditsWarningAskedOne')).toMatchObject({ ask: 'sent', owners: 1 });
+    expect(CW.asked(1)).toBe('The owner has been sent the link to Plan and billing.');
+    expect(creditsStart('creditsWarningBell').bellMuted).not.toBe(true);
+    expect(creditsStart('creditsWarningBellMuted').bellMuted).toBe(true);
+  });
 });

@@ -980,7 +980,11 @@ export function EventScreen({
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',
-          bell: isBellState(messages) ? messages : 'bell',
+          bell: isBellState(messages)
+            ? messages
+            : messages === 'creditsWarningBellMuted'
+              ? 'bellMuted'
+              : 'bell',
           keys:
             messages === 'write' ||
             messages === 'cancelled' ||
