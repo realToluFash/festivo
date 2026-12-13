@@ -752,7 +752,7 @@ describe('Who gets it: To with its conditions, at a desk (sc-3957)', () => {
       await messages('resolvedRow');
       const list = screen.getByRole('region', { name: 'Messages' });
       const row = within(list).getByRole('link', {
-        name: 'Please reply by Friday, To Guests who… Hasn’t replied · Is in group: Family · Reached 6 of 6, Oct 29',
+        name: 'Please reply by Friday, To Guests who… Hasn’t replied · Is in group: Family · Folake Adeyemi · Email and SMS · Reached 6 of 6, Oct 29',
       });
 
       expect(row.getAttribute('aria-current')).toBe('true');

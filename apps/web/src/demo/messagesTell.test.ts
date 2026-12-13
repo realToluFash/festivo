@@ -172,7 +172,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(done).toMatchObject({
       title: 'Change · Menu choices to make again',
-      line: 'Reached 6 of 6',
+      line: 'To all guests · Folake Adeyemi · Email · Reached 6 of 6',
     });
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,
