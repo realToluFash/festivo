@@ -684,6 +684,7 @@ export function quotesStart(
     case 'earlier':
       return { ...start, earlier: true };
     case 'read_only':
+    case 'switch_read_only':
       return { ...start, readOnly: true };
     case 'add':
       return { ...start, quote: opened('add', BLANK_QUOTE, { list: true }) };

@@ -25,6 +25,7 @@ import {
   sampleOf,
 } from './menuLine.ts';
 import { headlineOf, ratesSample } from './staffRates.ts';
+import { SWITCH_PAGES, isSwitchState, switchLinesOf } from './switchToMenu.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
 
 /** The Budget home's states (spec §9: the Web board, the Ceiling board, and the margin and templates states drawn on the home). */
@@ -195,7 +196,8 @@ export function sumLines(
 }
 
 export function headsOf(state: string): Heads {
-  if (Object.hasOwn(MENU_STATES, state) || ADD_MENU_STATES.includes(state)) return menuHeads(state);
+  if (Object.hasOwn(MENU_STATES, state) || ADD_MENU_STATES.includes(state) || isSwitchState(state))
+    return menuHeads(state);
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
   if (state === 'one_figure' || state === 'live_upper_down')
@@ -252,6 +254,7 @@ export function linesOf(state: string): CostLine[] {
   if (state === 'add_cost_added') return [...lines, { ...WELCOME_DRINKS }];
   if (state === 'staff_line') return [...lines, { ...STAFF_LINE }];
   if (state === 'add_cost_menu_one') return lines.filter((one) => one.id !== 'drinks');
+  if (isSwitchState(state)) return switchLinesOf(state, lines);
   const menu = MENU_STATES[state];
   if (menu != null) {
     const name = state === 'menu_undo_refused' ? 'Catering' : undefined;
@@ -639,6 +642,7 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
     states: [{ to: at('nothing_to_start'), name: 'First time with nothing to start from' }],
   },
   MENU_LINE_PAGES,
+  SWITCH_PAGES,
 ];
 
 export interface Markups {
