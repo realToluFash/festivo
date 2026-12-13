@@ -232,6 +232,10 @@ export interface Guest {
   arrival?: Arrival | null;
   /** When they were erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; null until then, and absent reads as null. */
   erasedAt?: string | null;
+  /** The host's Invited as a household (sc-5223): the reply is then the household's; absent reads as false. */
+  invitedAsHousehold?: boolean;
+  /** The named guest's own toggle (sc-5223): false only for a household whose named guest said Not coming; absent reads as true. */
+  coming?: boolean;
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
@@ -296,6 +300,8 @@ export interface NewGuest {
   /** Left out of an edit, they stay as they were; so does a kept companion's. */
   needs?: NeedsInput;
   group?: GroupChoice;
+  /** Invited as a household (sc-5223); stored off with no places, and left out of an edit it stays as it was. */
+  invitedAsHousehold?: boolean;
   /** Sent once the host pressed Add anyway on "<name> is already on the list". */
   allowDuplicate?: boolean;
 }
@@ -536,6 +542,10 @@ export interface GuestPage {
     unnamed: GuestPagePlace[];
     /** The named ones; the rest of `places` are unnamed. */
     companions: GuestPageCompanion[];
+    /** Invited as a household (sc-5223): the named guest has a Coming / Not coming toggle of their own; false from an API without it. */
+    household: boolean;
+    /** The named guest's own toggle: false only for a household whose named guest isn't coming. */
+    coming: boolean;
   };
   /** What the page's language is chosen from (guestLanguage, sc-3790), with the browser's own languages. */
   language: { chosen: string | null; host: string | null; organisation: string };
@@ -1021,6 +1031,8 @@ export function asGuest(value: unknown): Guest | null {
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
     erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
+    invitedAsHousehold: row.invitedAsHousehold === true,
+    coming: row.coming !== false,
   };
 }
 

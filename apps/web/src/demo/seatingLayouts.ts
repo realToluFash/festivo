@@ -30,7 +30,7 @@ export const LAYOUT_WORDS = {
   saved: 'What is saved',
   savedLine:
     'The room’s name and size, its sections, tables, rows and single seats, and its features and wheelchair spaces.',
-  never: 'What never is',
+  never: 'What is never saved',
   neverLine: 'Who sits where, notes and access needs.',
   save: 'Save',
   cancel: 'Cancel',

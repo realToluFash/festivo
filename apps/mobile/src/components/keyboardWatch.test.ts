@@ -3,7 +3,11 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Listener = (event: { endCoordinates: { screenY: number; height?: number } }) => void;
+type Listener = (event: {
+  endCoordinates: { screenY: number; height?: number };
+  duration?: number;
+  easing?: string;
+}) => void;
 
 const native = vi.hoisted(() => {
   const listeners = new Map<string, Set<Listener>>();
@@ -26,26 +30,38 @@ const native = vi.hoisted(() => {
   };
 });
 
+const layout = vi.hoisted(() => ({
+  configureNext: vi.fn(),
+  Types: { keyboard: 'keyboard', easeInEaseOut: 'easeInEaseOut' },
+}));
+
 const react = vi.hoisted(() => ({
   values: [] as unknown[],
   effects: [] as (() => (() => void) | undefined)[],
+  again: null as number | null,
 }));
 
-// One render, no renderer: state writes land in `values` in the order the hook declares them.
+// No renderer: state writes land in `values` in the order the hook declares them. A render again, with `again` at 0, reads them back and keeps the first render's effects.
 vi.mock('react', () => ({
   useCallback: (callback: unknown) => callback,
-  useEffect: (effect: () => (() => void) | undefined) => react.effects.push(effect),
+  useEffect: (effect: () => (() => void) | undefined) => {
+    if (react.again == null) react.effects.push(effect);
+  },
   useRef: (current: unknown) => ({ current }),
   useState: (initial: unknown) => {
-    const at = react.values.push(typeof initial === 'function' ? initial() : initial) - 1;
+    const at =
+      react.again == null
+        ? react.values.push(typeof initial === 'function' ? initial() : initial) - 1
+        : react.again++;
 
-    return [initial, (next: unknown) => (react.values[at] = next)];
+    return [react.values[at], (next: unknown) => (react.values[at] = next)];
   },
 }));
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Keyboard: native.keyboard,
+  LayoutAnimation: layout,
   TextInput: { State: { currentlyFocusedInput: native.focused } },
   Dimensions: { get: () => ({ height: SCREEN }) },
   codegenNativeCommands: () => native.commands,
@@ -57,6 +73,7 @@ const {
   useKeyboardTopAhead,
   useKeysCover,
   useOnScreenKeysUp,
+  useWindowKeysCover,
   watchKeyboardTop,
 } = await import('./keyboardWatch.ts');
 
@@ -88,7 +105,7 @@ describe('watchKeyboardTop on an iPad (sc-67886)', () => {
     expect(cover(changed.mock.lastCall![0])).toBe(164);
 
     send('keyboardDidChangeFrame', BAR_TOP);
-    expect(changed).toHaveBeenLastCalledWith(BAR_TOP);
+    expect(changed.mock.lastCall![0]).toBe(BAR_TOP);
     expect(cover(changed.mock.lastCall![0])).toBe(0);
   });
 
@@ -169,6 +186,139 @@ describe('useKeyboardTopAhead on an iPad (sc-103134)', () => {
 
     send('keyboardWillChangeFrame', KEYS_TOP);
     expect(top()).toBeNull();
+  });
+});
+
+describe('useWindowKeysCover on an iPad upright (sc-149666)', () => {
+  const WINDOW = 1376;
+  const IPAD_KEYS_TOP = 1010;
+
+  beforeEach(() => {
+    native.listeners.clear();
+    native.keyboard.isVisible.mockReturnValue(false);
+    layout.configureNext.mockClear();
+    react.values.length = 0;
+    react.effects.length = 0;
+  });
+
+  function eased(name: string, screenY = 0): void {
+    native.listeners
+      .get(name)
+      ?.forEach((listener) =>
+        listener({ endCoordinates: { screenY }, duration: 250, easing: 'keyboard' }),
+      );
+  }
+
+  function useMounted(height: number | null = WINDOW, keysUp = true): void {
+    useWindowKeysCover(height, keysUp);
+    react.effects.forEach((effect) => effect());
+  }
+
+  function useCoverAgain(height: number | null = WINDOW, keysUp = true): number {
+    react.again = 0;
+    try {
+      return useWindowKeysCover(height, keysUp);
+    } finally {
+      react.again = null;
+    }
+  }
+
+  it('lets the keys go at once as they start down, so nothing left over pads the window', () => {
+    useMounted();
+
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(useCoverAgain()).toBe(366);
+
+    eased('keyboardWillHide');
+    expect(useCoverAgain()).toBe(0);
+  });
+
+  it('pads nothing for keys reported at the top of the screen', () => {
+    useMounted();
+
+    eased('keyboardWillShow', 0);
+    expect(useCoverAgain()).toBe(0);
+    expect(layout.configureNext).not.toHaveBeenCalled();
+  });
+
+  it('eases the padding with the keys as they rise', () => {
+    useMounted();
+
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(layout.configureNext).toHaveBeenCalledWith({
+      duration: 250,
+      update: { duration: 250, type: 'keyboard' },
+    });
+  });
+
+  it('hears nothing and animates nothing for a walk not on screen', () => {
+    useMounted(null);
+
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(useCoverAgain(null)).toBe(0);
+    expect(layout.configureNext).not.toHaveBeenCalled();
+    expect(native.listeners.get('keyboardWillShow')?.size ?? 0).toBe(0);
+  });
+
+  it('reads where the keys are now when the walk is shown again, not where they were', () => {
+    useMounted();
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(useCoverAgain()).toBe(366);
+
+    expect(useCoverAgain(null)).toBe(0);
+    useCoverAgain();
+    expect(useCoverAgain()).toBe(0);
+  });
+
+  it('pads nothing for keys whose hide was heard before the walk was shown', () => {
+    native.keyboard.isVisible.mockReturnValue(true);
+    native.keyboard.metrics.mockReturnValue({ screenY: IPAD_KEYS_TOP } as never);
+    try {
+      useMounted(null, false);
+      useCoverAgain(WINDOW, false);
+      expect(useCoverAgain(WINDOW, false)).toBe(0);
+      expect(useCoverAgain(WINDOW, true)).toBe(366);
+    } finally {
+      native.keyboard.metrics.mockReturnValue(undefined);
+    }
+  });
+
+  it('eases the keys back up when the walk was shown before their hide was done', () => {
+    native.keyboard.isVisible.mockReturnValue(true);
+    native.keyboard.metrics.mockReturnValue({ screenY: IPAD_KEYS_TOP } as never);
+    try {
+      useMounted(WINDOW, false);
+      expect(useCoverAgain(WINDOW, false)).toBe(0);
+
+      eased('keyboardWillShow', IPAD_KEYS_TOP);
+      expect(layout.configureNext).toHaveBeenCalledWith({
+        duration: 250,
+        update: { duration: 250, type: 'keyboard' },
+      });
+      expect(useCoverAgain(WINDOW, true)).toBe(366);
+    } finally {
+      native.keyboard.metrics.mockReturnValue(undefined);
+    }
+  });
+
+  it('stops easing once unsubscribed, as the walk closes', () => {
+    useWindowKeysCover(WINDOW, true);
+    const stops = react.effects.map((effect) => effect());
+    stops.forEach((stop) => stop?.());
+
+    eased('keyboardWillShow', IPAD_KEYS_TOP);
+    expect(layout.configureNext).not.toHaveBeenCalled();
+  });
+
+  it("pads the tablet walk's measured window by it, only while the walk is shown", () => {
+    const walk = readFileSync(join('src', 'components', 'CreateWalkWindow.tsx'), 'utf8');
+    expect(walk).toMatch(/useWindowKeysCover\(shown && !phone \? windowHeight : null, keysUp\)/u);
+    const tablet = walk.slice(walk.indexOf('testID="createWalk.scrim"'));
+    expect(tablet).toMatch(/paddingBottom: keysCover/u);
+    expect(tablet).toMatch(
+      /onLayout=\{\(event\) => setWindowHeight\(event\.nativeEvent\.layout\.height\)\}/u,
+    );
+    expect(tablet).not.toMatch(/<KeyboardAvoidingView/u);
   });
 });
 

@@ -8,7 +8,13 @@ import type {
   SeatingPlan,
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
-import { type EventPhase, type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
+import {
+  type EventPhase,
+  type TrayFilter,
+  pickedParty,
+  seatedAt,
+  seatingName,
+} from '@soirely/domain';
 import {
   type ReactNode,
   type RefObject,
@@ -330,7 +336,7 @@ export function EventSeating({
   const seatAt = (row: ListRow, seat: number | null, justGuest = false, inPlace = false) => {
     if (party == null || plan == null) return;
     const lead = party.lead;
-    const name = lead.fullName ?? '';
+    const name = seatingName(t, lead);
     const there = seat == null ? null : seatedAt(plan, row.id, seat);
 
     if (there != null) {
@@ -385,7 +391,7 @@ export function EventSeating({
     const there = plan == null ? null : seatedAt(plan, id, seat);
 
     if (party == null || there == null) return;
-    const name = party.lead.fullName ?? '';
+    const name = seatingName(t, party.lead);
 
     send(
       () => api.swapGuests(event.id, party.lead.id, there.id),
@@ -786,9 +792,9 @@ export function EventSeating({
           tone: 'pick',
           words:
             party.companions.length === 0
-              ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
+              ? t('seating.pickOne', { name: seatingName(t, party.lead) })
               : t('seating.pickParty', {
-                  name: party.lead.fullName ?? '',
+                  name: seatingName(t, party.lead),
                   count: party.companions.length,
                 }),
         });
@@ -889,10 +895,10 @@ export function EventSeating({
         <ChoiceSheet
           title={t('seating.tableShort', { table: placeName(t, sheetRow), count: open.free })}
           line={t('seating.tableShortParty', {
-            name: party.lead.fullName ?? '',
+            name: seatingName(t, party.lead),
             party: open.party,
           })}
-          go={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
+          go={t('seating.seatJust', { name: seatingName(t, party.lead) })}
           offline={offline ? 'off' : null}
           onGo={() => {
             close();

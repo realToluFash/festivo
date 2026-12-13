@@ -5786,6 +5786,52 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     ).toHaveLength(2);
   });
 
+  const chiefs = [
+    guest({
+      id: 'g_place',
+      fullName: null,
+      leadId: 'g_chief',
+      household: 'Chief Okonkwo-Williams',
+      position: 2,
+    }),
+    guest({
+      id: 'g_ifeoma',
+      fullName: 'Ifeoma Okonkwo-Williams',
+      leadId: 'g_chief',
+      household: 'Chief Okonkwo-Williams',
+      position: 3,
+    }),
+    guest({
+      id: 'g_kamsi',
+      fullName: 'Kamsi Okonkwo-Williams',
+      leadId: 'g_chief',
+      household: 'Chief Okonkwo-Williams',
+      position: 4,
+    }),
+  ];
+
+  async function waitingRows(guests: unknown[]): Promise<(string | null)[]> {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withGuests(guests, table())),
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+
+    return within(screen.getByRole('list', { name: 'Without a seat' }))
+      .getAllByRole('button')
+      .map((one) => one.textContent);
+  }
+
+  it('leads a household waiting without its named guest by its first named companion (sc-5223)', async () => {
+    expect(await waitingRows(chiefs)).toEqual(['IOIfeoma Okonkwo-Williams + 2Family']);
+  });
+
+  it('names its unnamed place, left waiting alone, as the named guest’s (sc-5223)', async () => {
+    const seated = { kind: 'table', id: 't1', seat: 1 };
+    const left = chiefs.map((one) => (one.fullName == null ? one : { ...one, seat: seated }));
+
+    expect(await waitingRows(left)).toEqual(['GOGuest of Chief Okonkwo-WilliamsFamily']);
+  });
   it('says nobody matches under a search, not that everyone has a seat, when the last party is seated', async () => {
     signedIn();
     const seated = ADA_PARTY.map((one, index) =>

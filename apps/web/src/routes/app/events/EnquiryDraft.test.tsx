@@ -282,6 +282,25 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     expect(field('event-venue-name').getAttribute('aria-describedby')).toMatch(/-mark .*-from/);
   });
 
+  it('describes the Time zone button by its proposal, keeping its own help', async () => {
+    await drafted({
+      parts: [
+        {
+          field: 'timeZone',
+          value: 'Europe/London',
+          noteId: 'n7',
+          writtenAt: YESTERDAY,
+          quote: 'the guests fly in from London',
+        },
+      ],
+    });
+
+    expect(screen.getByText('1 field proposed.')).toBeTruthy();
+    expect(field('event-time-zone').getAttribute('aria-describedby')).toMatch(
+      /^event-time-zone-help .*-mark .*-from/,
+    );
+  });
+
   it('puts back what the enquiry filled on Dismiss, and keeps the proposal on Accept', async () => {
     await drafted();
 
