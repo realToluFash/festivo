@@ -16,6 +16,7 @@ final readonly class MenuCostRow
         public string $kind,
         public string $name,
         public ?string $dishName,
+        public string $dishId,
         public ?int $guests,
         public ?int $costMinor,
     ) {

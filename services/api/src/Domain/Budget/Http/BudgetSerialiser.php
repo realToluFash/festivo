@@ -39,10 +39,10 @@ use Psl\Vec;
  * @phpstan-type Held array{amount: string, state: string, confirmed: string, potential: string}
  * @phpstan-type CategoryHeld array{category: string, amount: string, state: string, confirmed: string, potential: string}
  * @phpstan-type Ceiling array{whole: ?Held, categories: list<CategoryHeld>}
- * @phpstan-type MenuRow array{id: string, kind: string, name: string, dish: ?string, guests: ?int, cost: ?string, subtotal: ?string}
+ * @phpstan-type MenuRow array{id: string, kind: string, name: string, dish: ?string, dishId: string, guests: ?int, cost: ?string, subtotal: ?string}
  * @phpstan-type AtAverageRow array{guests: int, subtotal: ?string}
  * @phpstan-type MenuCourse array{id: string, name: string, average: ?string, missing: list<string>, noneForEveryone: bool, rows: list<MenuRow>, kitchen: AtAverageRow, skipped: int, notChosen: AtAverageRow, needsHost: AtAverageRow, menuChanged: AtAverageRow, notNamed: AtAverageRow, subtotal: string}
- * @phpstan-type Menu array{hasMenu: bool, confirmed: string, potential: string, answered: int, room: int, courses: list<MenuCourse>, atAverage: array{notChosen: int, needsHost: int, menuChanged: int, notNamed: int}, notCounted: array{dishes: list<array{id: string, name: string, guests: int}>, courses: list<array{id: string, name: string, guests: int, noneForEveryone: bool}>, waiting: int}}
+ * @phpstan-type Menu array{hasMenu: bool, confirmed: string, potential: string, answered: int, room: int, courses: list<MenuCourse>, atAverage: array{notChosen: int, needsHost: int, menuChanged: int, notNamed: int}, notCounted: array{dishes: list<array{id: string, name: string, dishId: string, guests: int}>, courses: list<array{id: string, name: string, guests: int, noneForEveryone: bool}>, waiting: int}}
  * @phpstan-type Range array{currency: string, confirmed: string, potential: string, perHead: array{confirmed: PerHead, potential: PerHead}, notPriced: int, staff: StaffHeadline, quantities: array<string, Counted>, lines: list<CostedLine>, ceiling: Ceiling, menu: Menu}
  *
  * @phpstan-import-type Headline from StaffRatesSerialiser as StaffHeadline
@@ -134,6 +134,7 @@ final readonly class BudgetSerialiser
                     'kind' => $row->kind,
                     'name' => $row->name,
                     'dish' => $row->dishName,
+                    'dishId' => $row->dishId,
                     'guests' => $row->guests,
                     'cost' => $money($row->costMinor),
                     'subtotal' => $money($row->subtotalMinor()),
@@ -151,6 +152,7 @@ final readonly class BudgetSerialiser
                 'dishes' => Vec\flat_map($menu->courses, static fn (MenuCourseCost $course): array => Vec\map($course->unpricedRows(), static fn (MenuCostRow $row): array => [
                     'id' => $row->id,
                     'name' => null === $row->dishName ? $row->name : $row->dishName . ' · ' . $row->name,
+                    'dishId' => $row->dishId,
                     'guests' => $row->guests ?? 0,
                 ])),
                 'courses' => Vec\map($menu->coursesLeftOut(), static fn (MenuCourseCost $course): array => [

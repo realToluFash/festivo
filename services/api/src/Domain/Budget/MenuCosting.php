@@ -131,7 +131,7 @@ final readonly class MenuCosting
         foreach ($course['dishes'] as $dish) {
             if ([] === $dish['variants']) {
                 $cost = $dishCosts[$dish['id']] ?? null;
-                $rows[] = new MenuCostRow($dish['id'], MenuCostRow::DISH, $dish['name'], null, $count(static fn (array $spot): bool => $picked($spot) && ($spot['dish'] ?? null) === $dish['id']), $cost);
+                $rows[] = new MenuCostRow($dish['id'], MenuCostRow::DISH, $dish['name'], null, $dish['id'], $count(static fn (array $spot): bool => $picked($spot) && ($spot['dish'] ?? null) === $dish['id']), $cost);
 
                 if (null === $cost) {
                     $missing[] = $dish['name'];
@@ -142,13 +142,13 @@ final readonly class MenuCosting
                 continue;
             }
 
-            $rows[] = new MenuCostRow($dish['id'], MenuCostRow::DISH, $dish['name'], null, null, null);
+            $rows[] = new MenuCostRow($dish['id'], MenuCostRow::DISH, $dish['name'], null, $dish['id'], null, null);
             $everyone = [];
             $unpriced = [];
 
             foreach ($dish['variants'] as $variant) {
                 $cost = $variantCosts[$variant['id']] ?? null;
-                $rows[] = new MenuCostRow($variant['id'], MenuCostRow::VARIANT, $variant['name'], $dish['name'], $count(static fn (array $spot): bool => $picked($spot) && ($spot['variant'] ?? null) === $variant['id']), $cost);
+                $rows[] = new MenuCostRow($variant['id'], MenuCostRow::VARIANT, $variant['name'], $dish['name'], $dish['id'], $count(static fn (array $spot): bool => $picked($spot) && ($spot['variant'] ?? null) === $variant['id']), $cost);
 
                 if ('everyone' !== $variant['for']) {
                     continue;
