@@ -39,7 +39,7 @@ onFlowComplete:
     when: { platform: iOS }
     commands:
       - assertNotVisible:
-          text: 'space'
+          text: '(?i)(shift|delete|return)'
 - tapOn:
     id: messages.send
 - extendedWaitUntil:
