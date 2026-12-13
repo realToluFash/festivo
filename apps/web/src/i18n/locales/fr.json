@@ -10343,6 +10343,28 @@
         "count_one": "{{count, number}} message",
         "count_other": "{{count, number}} messages",
         "count_many": "{{count, number}} de messages"
+      },
+      "plansVersion": {
+        "action": "Change plans version…",
+        "title": "Change plans version",
+        "verb": "Move",
+        "moving": "Moving…",
+        "organisation": "Organisation",
+        "legend": "Plans version",
+        "published": "Published {{date}}",
+        "inForce": "In force",
+        "onIt": "This subscription is on it",
+        "reason": "Reason",
+        "reasonHelp": "Kept with your name for Soirely staff. The organisation’s Audit log shows Soirely support.",
+        "lineNone": "Only {{organisation}} moves, at once, onto the terms of the version you choose. Its plan and current period stay as they are.",
+        "line": "Only {{organisation}} moves, at once, from {{from}} to {{to}}. Its plan and current period stay as they are.",
+        "chooseOne": "Choose a plans version.",
+        "alreadyOn": "This subscription is already on {{name}}. Choose another version.",
+        "enterReason": "Enter a reason.",
+        "withdrawn": "{{name}} has been withdrawn since this list loaded, so nothing changed. Choose another version.",
+        "failed": "The move did not go through, so nothing changed. Try again.",
+        "listFailed": "The plans versions did not load. Close this and try again.",
+        "moved": "{{organisation}} is now on plans version {{name}}."
       }
     }
   },
