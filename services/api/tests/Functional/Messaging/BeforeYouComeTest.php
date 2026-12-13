@@ -291,8 +291,62 @@ final class BeforeYouComeTest extends ApiTestCase
 
         $this->sendAt('2026-12-19T16:00:00Z');
         self::assertSame([], $this->texted());
-        self::assertSame('too_late', $this->deliveriesOf($ada)[1][1] ?? null, 'held for credits to the minute it starts, it is too late, not no longer due');
+        self::assertSame(['sms', 'too_late', 'waited_for_credits'], $this->deliveriesOf($ada)[1] ?? null, 'held for credits to the minute it starts, it is too late, not no longer due');
         self::assertSame(0, self::connection()->fetchOne("SELECT COUNT(*) FROM usage_records WHERE kind = 'sms'"));
+        self::assertSame([['email', 'sent', null], ['sms', 'not_sent', 'credits']], $this->shownTo($ada), 'the host is told the credits ran out');
+    }
+
+    #[Test]
+    public function creditsBackAtTheStartMinuteStillDropTheText(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->setCredits(0);
+        $this->sendAt(self::DUE);
+
+        $this->setCredits(100000);
+        $this->sendAt('2026-12-19T16:00:00Z');
+
+        self::assertSame([], $this->texted());
+        self::assertSame(['sms', 'too_late', 'waited_for_credits'], $this->deliveriesOf($ada)[1] ?? null);
+        self::assertSame(0, self::connection()->fetchOne("SELECT COUNT(*) FROM usage_records WHERE kind = 'sms'"));
+    }
+
+    #[Test]
+    public function aGuestWhoSaysComingAtTheStartMinuteIsSentNothing(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001');
+        $this->sendAt(self::DUE);
+
+        $this->sendAt('2026-12-19T16:00:00Z', function () use ($ada): void {
+            $this->answer($ada, GuestReply::Coming);
+        });
+
+        self::assertSame([[], []], [$this->emailed(), $this->texted()]);
+        self::assertSame([], Vec\filter($this->deliveriesOf($ada), static fn (array $delivery): bool => 'sent' === $delivery[1]));
+    }
+
+    #[Test]
+    public function aTextWaitingForTheMorningPastTheStartSaysNothingOfCredits(): void
+    {
+        $this->publish();
+        $this->patch(['startsAt' => '2026-12-19T08:00', 'endsAt' => '2026-12-19T14:00']);
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001');
+
+        $this->sendAt('2026-12-18T20:30:00Z', function () use ($ada): void {
+            $this->answer($ada, GuestReply::Coming);
+        });
+        self::assertSame([['ada@example.test'], []], [$this->emailed(), $this->texted()]);
+
+        $this->sendAt('2026-12-19T09:00:00Z');
+
+        self::assertSame([], $this->texted());
+        self::assertSame(['sms', 'too_late', null], $this->deliveriesOf($ada)[1] ?? null);
+        self::assertSame([['email', 'sent', null], ['sms', 'not_sent', null]], $this->shownTo($ada));
     }
 
     #[Test]
@@ -751,6 +805,17 @@ final class BeforeYouComeTest extends ApiTestCase
         $sent = Iter\first(Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): bool => $number === $one['to'])) ?? self::fail('No text to ' . $number);
 
         return Type\string()->coerce($sent['body']);
+    }
+
+    /** @return list<array{mixed, mixed, mixed}> the host's channel, state and hold for the guest */
+    private function shownTo(string $guestId): array
+    {
+        $deliveries = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->send()['deliveries'] ?? null);
+
+        return Vec\map(
+            Vec\filter($deliveries, static fn (array $delivery): bool => $guestId === $delivery['guestId']),
+            static fn (array $delivery): array => [$delivery['channel'], $delivery['state'], $delivery['held'] ?? null],
+        );
     }
 
     /** @return list<array{string, string, ?string}> */

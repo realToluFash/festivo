@@ -34,6 +34,7 @@ use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
@@ -122,9 +123,10 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return false;
     }
 
+    /** A second before the start, so a text held to the start minute lapses there rather than going on the minute's tick. */
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
-        return $event?->startsAt;
+        return $event?->startsAt->sub(new DateInterval('PT1S'));
     }
 
     public function carriesCode(): bool
@@ -185,7 +187,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     {
         $event = $this->event($payload);
 
-        if (null === $event || !$event->sendsBeforeYouCome() || $this->clock->now() > $event->getStartsAt()) {
+        if (null === $event || !$event->sendsBeforeYouCome() || $this->clock->now() >= $event->getStartsAt()) {
             return false;
         }
 
@@ -380,7 +382,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     }
 
     /**
-     * A send waiting on another's is one of two, each of which would give way to the other, so the catch-up's waiting text never holds a guest's own send back (qa6 #163923).
+     * A guest's own send ignores the texts' catch-up while it waits; the catch-up still gives way to it, so one of the two always goes.
      *
      * @param list<NotificationChannel> $channels
      */
