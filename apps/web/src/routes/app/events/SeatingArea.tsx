@@ -212,6 +212,7 @@ import {
   type History,
   type Prepared,
   type Made,
+  type PlaceChange,
   type RoomStep,
   type Skip,
   type Way,
@@ -815,8 +816,9 @@ function Plan({
   useEffect(() => {
     if (readOnly) forgetKept(event.id, userId);
   }, [readOnly, event.id, userId]);
+  const [seatingView, setSeatingView] = useState<SeatingView>(keptView);
   /** Until Restore or Discard is chosen, the plan's items are held (sc-5029). */
-  const held = !readOnly && kept.length > 0 && plan != null;
+  const held = !readOnly && kept.length > 0 && plan != null && seatingView === 'plan';
   const locked = readOnly || held;
   const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
@@ -945,7 +947,6 @@ function Plan({
   const openMoveAll = (item: FloorItem) => {
     if (!movingAll.current) setMoveFrom(item.one.id);
   };
-  const [seatingView, setSeatingView] = useState<SeatingView>(keptView);
   const [rowDown, setRowDown] = useState(false);
 
   useLayoutEffect(() => {
@@ -998,7 +999,7 @@ function Plan({
     if (words.length > 0) setHeard(words.join(' '));
   }, [brokenIds, book, t]);
   const [tray, setTray] = useState<TrayFilter>({ unsure: false, search: '', groups: [] });
-  const party = plan == null || readOnly ? null : pickedParty(plan, pickedGuest);
+  const party = plan == null || locked ? null : pickedParty(plan, pickedGuest);
   const dropChoice = () => {
     choiceFrom.current = null;
     setChoice(null);
@@ -1104,6 +1105,7 @@ function Plan({
   const dropRefusal = () => setBar((was) => (was?.tone === 'amber' ? null : was));
   const tell = (words: string) => setBar({ tone: 'undo', words });
   const open = (next: Panel | null, onItem = false) => {
+    if (held && onItem) return;
     if (next == null) {
       const back = opener.current;
       const item = chosenAttribute == null ? null : `[${chosenAttribute}="${chosenItem}"]`;
@@ -1905,7 +1907,7 @@ function Plan({
 
   /** One step back or forward through the room's history, after the saves before it; a 412 leaves the step where it was. */
   const stepRoom = (way: Way, from: 'bar' | 'button' | 'key'): Promise<unknown> => {
-    if (locked || stepping.current) return queue.current;
+    if (readOnly || stepping.current) return queue.current;
     stepping.current = true;
     if (from !== 'bar') setBar(null);
     const refused = (words: string) => {
@@ -1984,7 +1986,7 @@ function Plan({
 
     setKept([]);
     queue.current = queue.current.then(async () => {
-      const made: RoomStep[] = [];
+      const made = new Map<string, PlaceChange>();
       const ids: string[] = [];
       let saved = 0;
       let lost = 0;
@@ -2011,7 +2013,11 @@ function Plan({
           onSeating(now);
           forget();
           saved += 1;
-          if (step != null) made.push(step);
+          for (const change of step?.kind === 'place' ? step.changes : [])
+            made.set(change.id, {
+              ...change,
+              before: made.get(change.id)?.before ?? change.before,
+            });
           ids.push(...one.items.map((item) => item.id));
         } catch (error) {
           if (error instanceof ApiError && error.status < 500) {
@@ -2024,13 +2030,9 @@ function Plan({
         }
       }
       setSave('saved');
-      if (made.length > 0)
+      if (made.size > 0)
         setHist(
-          recorded(
-            histNow(),
-            made.length === 1 ? made[0]! : { kind: 'many', steps: made },
-            newest.current,
-          ),
+          recorded(histNow(), { kind: 'place', changes: [...made.values()] }, newest.current),
         );
       if (rest.length > 0) {
         setKept(rest);
@@ -2045,7 +2047,7 @@ function Plan({
       barTakesFocus.current = false;
       pick([...new Set(ids)]);
       setBar(
-        made.length > 0
+        made.size > 0
           ? {
               tone: lost === 0 ? 'undo' : 'amber',
               words,
@@ -2054,7 +2056,6 @@ function Plan({
             }
           : { tone: 'amber', words },
       );
-      setHeard(words);
       focusWhenFree(() => {
         const first =
           [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find((item) =>
