@@ -185,6 +185,15 @@ export function undoSeedOf(ui: Ui, state: UndoState): Ui {
       return { ...skipOne(ui, 'pt'), focus: 'undoButton' };
     case 'skipNameless':
       return skipOne(ui, 'en', null);
+    case 'skipDeleted': {
+      const down = fourDown({ ...ui, undoLang: 'en' });
+      const gone = {
+        ...down,
+        plan: { ...down.plan, items: down.plan.items.filter((item) => item.id !== 't4') },
+      };
+
+      return settled(undoOn(gone));
+    }
     case 'skipMany': {
       const two = theirs(theirs(fourDown(ui), 't4', { x: 1650 }), 't3', { x: 1150 });
 

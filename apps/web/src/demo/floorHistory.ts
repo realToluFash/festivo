@@ -32,6 +32,7 @@ export const NO_HISTORY: History = { past: [], future: [], next: 1, seen: {} };
 export interface Skip {
   name: string;
   by: string | null;
+  gone: boolean;
 }
 
 export type Outcome =
@@ -159,7 +160,11 @@ function applied(
     const want = expect[key] ?? null;
 
     if (!same(now, want, seen[key])) {
-      skipped.push({ name: (now ?? want ?? goal)?.name ?? '', by: now?.changedBy ?? null });
+      skipped.push({
+        name: (now ?? want ?? goal)?.name ?? '',
+        by: now?.changedBy ?? null,
+        gone: now == null,
+      });
       continue;
     }
     done.push(key);

@@ -235,7 +235,7 @@ describe('items changed since', () => {
 
     expect(out.kind).toBe('done');
     if (out.kind !== 'done') return;
-    expect(out.skipped).toEqual([{ name: 'Table 4', by: PRIYA }]);
+    expect(out.skipped).toEqual([{ name: 'Table 4', by: PRIYA, gone: false }]);
     expect(out.back.sort()).toEqual(['t1', 't2', 't3']);
     expect(out.items.find((each) => each.id === 't4')?.x).toBe(1650);
   });
@@ -244,7 +244,9 @@ describe('items changed since', () => {
     const one = theirs(aligned(), 't4', { x: 1650 }, null);
     const out = undone(one.hist, one.plan.items, [], ME);
 
-    expect(out.kind === 'done' && out.skipped).toEqual([{ name: 'Table 4', by: null }]);
+    expect(out.kind === 'done' && out.skipped).toEqual([
+      { name: 'Table 4', by: null, gone: false },
+    ]);
   });
 
   it('skips one a colleague deleted, with no name to give', () => {
@@ -255,7 +257,7 @@ describe('items changed since', () => {
     };
     const out = undone(gone.hist, gone.plan.items, [], ME);
 
-    expect(out.kind === 'done' && out.skipped).toEqual([{ name: 'Table 4', by: null }]);
+    expect(out.kind === 'done' && out.skipped).toEqual([{ name: 'Table 4', by: null, gone: true }]);
   });
 
   it('skips several', () => {

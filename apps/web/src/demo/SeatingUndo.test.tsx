@@ -126,6 +126,8 @@ describe('Undo and Redo on the Floor plan (sc-5029)', () => {
     expect(line()).toBe('Priya Shah has changed Table 4 since. Undo skipped it.');
     await seating('skipNameless');
     expect(line()).toBe('Table 4 has changed since. Undo skipped it.');
+    await seating('skipDeleted');
+    expect(line()).toBe('Table 4 was deleted since. Undo skipped it.');
     await seating('keptDroppedFr');
     expect(line()).toContain('3 modifications restaurées.');
     await seating('keptDroppedPt');

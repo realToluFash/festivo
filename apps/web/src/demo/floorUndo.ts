@@ -10,6 +10,7 @@ export const UNDO_KEYS = [
   'undoneAdd',
   'skipOne',
   'skipNameless',
+  'skipDeleted',
   'skipMany',
   'skipAll',
   'undo412',
@@ -41,7 +42,8 @@ export const UNDO_STATES: Readonly<Record<UndoState, string>> = {
   roomRedone: 'Redone',
   undoneAdd: 'Undone after an add: nothing chosen, focus on the status line',
   skipOne: 'Undo skipped one item a colleague changed',
-  skipNameless: 'Undo skipped one item, no name to give (proposal, pm #163870)',
+  skipNameless: 'Undo skipped one item, no name to give (pm #163968)',
+  skipDeleted: 'Undo skipped one item a colleague deleted (pm #163968)',
   skipMany: 'Undo skipped two items',
   skipAll: 'Every item skipped: nothing changes, the step leaves',
   undo412: 'A colleague’s save lands during the Undo (412)',
@@ -68,10 +70,12 @@ const EN = {
   redone: 'Redone.',
   undoSkippedBy: '{{name}} has changed {{table}} since. Undo skipped it.',
   undoSkipped: '{{table}} has changed since. Undo skipped it.',
+  undoSkippedGone: '{{table}} was deleted since. Undo skipped it.',
   undoSkippedMany_one: '{{count}} item has changed since. Undo skipped it.',
   undoSkippedMany_other: '{{count}} items have changed since. Undo skipped them.',
   redoSkippedBy: '{{name}} has changed {{table}} since. Redo skipped it.',
   redoSkipped: '{{table}} has changed since. Redo skipped it.',
+  redoSkippedGone: '{{table}} was deleted since. Redo skipped it.',
   redoSkippedMany_one: '{{count}} item has changed since. Redo skipped it.',
   redoSkippedMany_other: '{{count}} items have changed since. Redo skipped them.',
   kept_one: '{{count}} change was not saved.',
@@ -98,10 +102,12 @@ const FR: Words = {
   redone: 'Rétabli.',
   undoSkippedBy: '{{name}} a modifié {{table}} entre-temps. Annuler n’y a pas touché.',
   undoSkipped: '{{table}} a changé entre-temps. Annuler n’y a pas touché.',
+  undoSkippedGone: 'On a supprimé {{table}} entre-temps. Annuler n’y a pas touché.',
   undoSkippedMany_one: '{{count}} élément a changé entre-temps. Annuler n’y a pas touché.',
   undoSkippedMany_other: '{{count}} éléments ont changé entre-temps. Annuler n’y a pas touché.',
   redoSkippedBy: '{{name}} a modifié {{table}} entre-temps. Rétablir n’y a pas touché.',
   redoSkipped: '{{table}} a changé entre-temps. Rétablir n’y a pas touché.',
+  redoSkippedGone: 'On a supprimé {{table}} entre-temps. Rétablir n’y a pas touché.',
   redoSkippedMany_one: '{{count}} élément a changé entre-temps. Rétablir n’y a pas touché.',
   redoSkippedMany_other: '{{count}} éléments ont changé entre-temps. Rétablir n’y a pas touché.',
   kept_one: '{{count}} modification n’a pas été enregistrée.',
@@ -125,10 +131,12 @@ const PT: Words = {
   redone: 'Refeito.',
   undoSkippedBy: '{{name}} alterou {{table}} entretanto. Anular não lhe mexeu.',
   undoSkipped: '{{table}} mudou entretanto. Anular não lhe mexeu.',
+  undoSkippedGone: 'Alguém eliminou {{table}} entretanto. Anular não lhe mexeu.',
   undoSkippedMany_one: '{{count}} item mudou entretanto. Anular não lhe mexeu.',
   undoSkippedMany_other: '{{count}} itens mudaram entretanto. Anular não lhes mexeu.',
   redoSkippedBy: '{{name}} alterou {{table}} entretanto. Refazer não lhe mexeu.',
   redoSkipped: '{{table}} mudou entretanto. Refazer não lhe mexeu.',
+  redoSkippedGone: 'Alguém eliminou {{table}} entretanto. Refazer não lhe mexeu.',
   redoSkippedMany_one: '{{count}} item mudou entretanto. Refazer não lhe mexeu.',
   redoSkippedMany_other: '{{count}} itens mudaram entretanto. Refazer não lhes mexeu.',
   kept_one: '{{count}} alteração não foi guardada.',
@@ -157,10 +165,17 @@ export function undoWords(lang: UndoLang = 'en') {
       const one = skipped[0];
 
       if (skipped.length === 1 && one != null)
-        return filled(one.by == null ? words[`${verb}Skipped`] : words[`${verb}SkippedBy`], {
-          name: one.by ?? '',
-          table: one.name,
-        });
+        return filled(
+          one.gone
+            ? words[`${verb}SkippedGone`]
+            : one.by == null
+              ? words[`${verb}Skipped`]
+              : words[`${verb}SkippedBy`],
+          {
+            name: one.by ?? '',
+            table: one.name,
+          },
+        );
       return many(`${verb}SkippedMany`, skipped.length);
     },
     kept(n: number): string {
