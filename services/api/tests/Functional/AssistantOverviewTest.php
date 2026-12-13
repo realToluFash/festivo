@@ -221,7 +221,6 @@ final class AssistantOverviewTest extends ApiTestCase
             ['menu', 'overdue', true, $events . '/menu'],
             ['vendors', 'overdue', false, $events . '/dates'],
             ['events', 'upcoming', false, $events . '/dates'],
-            ['events', 'upcoming', false, $events . '/dates'],
             ['run_of_show', 'upcoming', false, $events . '/schedule'],
         ], self::marks($dates));
         self::assertSame(2, $read['overdue']);
@@ -237,11 +236,11 @@ final class AssistantOverviewTest extends ApiTestCase
 
         $read = $this->read('/timeline');
         self::assertSame(0, $read['overdue']);
-        self::assertSame([false, true, false], Vec\map(Type\vec(Type\shape(['nextUp' => Type\bool()], true))->coerce($read['dates']), static fn (array $date): bool => $date['nextUp']));
+        self::assertSame([false, true], Vec\map(Type\vec(Type\shape(['nextUp' => Type\bool()], true))->coerce($read['dates']), static fn (array $date): bool => $date['nextUp']));
     }
 
     #[Test]
-    public function anEndedEventsOwnDatesHavePassed(): void
+    public function anEndedEventsOwnDateHasPassed(): void
     {
         $this->milestone('run_of_show.draft', '2030-01-14T18:00:00+01:00', MilestoneOwner::You, PermissionArea::RunOfShow);
         $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
@@ -252,7 +251,6 @@ final class AssistantOverviewTest extends ApiTestCase
 
         $events = '/app/events/' . $this->event->getId()->toRfc4122();
         self::assertSame([
-            ['events', 'passed', false, $events . '/dates'],
             ['events', 'passed', false, $events . '/dates'],
             ['run_of_show', 'upcoming', true, $events . '/schedule'],
         ], self::marks(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->read('/timeline')['dates'])));
