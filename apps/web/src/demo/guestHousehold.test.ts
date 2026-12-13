@@ -12,6 +12,7 @@ import {
   recordReply,
   saveGuest,
   valuesOf,
+  viewOf,
 } from './guests.ts';
 import {
   HW,
@@ -21,11 +22,12 @@ import {
   householdCount,
   householdRefused,
   householdReplyOf,
-  ownRecorded,
+  notComingRecorded,
   ownStateOf,
   recordRefused,
   settledPlaces,
   withHousehold,
+  withMark,
 } from './guestHousehold.ts';
 
 const DAY = '2026-11-03';
@@ -39,8 +41,16 @@ function only(list: readonly Guest[], id: string): Guest {
   return found;
 }
 
+function holderRows(list: readonly Guest[], choice: 'coming' | 'notComing'): number {
+  const { view } = viewOf(list, choice, '', new Set(), null);
+  if (view.kind !== 'rows') throw new Error(view.kind);
+
+  return view.rows.filter((row) => row.person.id === CHIEF).length;
+}
+
 describe('the named guest in a household (sc-5223)', () => {
   it('reads the Chief case: Not coming in a household on Coming, 3 of 4 coming', () => {
+    expect(CHIEF_CASE.notComingByGuest).toBe(true);
     expect(comingWithout(CHIEF_CASE)).toBe(true);
     expect(ownStateOf(CHIEF_CASE)).toBe('notComing');
     expect(householdCount(CHIEF_CASE)).toEqual({ coming: 3, people: 4 });
@@ -58,6 +68,7 @@ describe('the named guest in a household (sc-5223)', () => {
     expect(ownStateOf(notSure)).toBe('notSure');
     expect(notSure.companions.every((one) => one.reply === 'held')).toBe(true);
     expect(comingWithout(notComing) || comingWithout(notSure)).toBe(false);
+    expect('notComingByGuest' in notComing || 'notComingByGuest' in notSure).toBe(false);
   });
 
   it('has no own state, and no Answered as a household, for any other guest', () => {
@@ -65,7 +76,7 @@ describe('the named guest in a household (sc-5223)', () => {
 
     expect(ownStateOf(plain)).toBeNull();
     expect(answeredAsHousehold(plain)).toBe(false);
-    expect(answeredAsHousehold({ ...CHIEF_CASE, reply: 'noReply', ownReply: null })).toBe(false);
+    expect(answeredAsHousehold(withMark({ ...CHIEF_CASE, reply: 'noReply' }, false))).toBe(false);
   });
 
   it('derives the household’s reply: Coming when anyone is, Not coming when nobody is', () => {
@@ -98,9 +109,9 @@ describe('the guest form in the Chief case (sc-5223)', () => {
   it('refuses nothing outside the Chief case', () => {
     for (const reply of ['notComing', 'notSure'] as const)
       expect(householdRefused(chiefHousehold(reply), next(false, []))).toBe(false);
-    expect(
-      householdRefused({ ...CHIEF_CASE, ownReply: 'coming' }, next(false, [ADAEZE, KAMSI, PLACE])),
-    ).toBe(false);
+    expect(householdRefused(withMark(CHIEF_CASE, false), next(false, [ADAEZE, KAMSI, PLACE]))).toBe(
+      false,
+    );
   });
 
   it('turns the switch off when places go to 0, and leaves it alone otherwise', () => {
@@ -120,6 +131,7 @@ describe('saving the switch keeps the reply (sc-5223)', () => {
 
     expect(on.reply).toBe('coming');
     expect(ownStateOf(on)).toBe('coming');
+    expect(on.notComingByGuest).toBeUndefined();
     expect(householdCount(on)).toEqual({ coming: 4, people: 4 });
   });
 
@@ -135,7 +147,7 @@ describe('saving the switch keeps the reply (sc-5223)', () => {
 
   it('keeps Not sure yet as it is, and drops the named guest’s own state when off', () => {
     expect(withHousehold(plain('notSure'), true).companions).toEqual(plain('notSure').companions);
-    expect(withHousehold(CHIEF_CASE, false).ownReply).toBeNull();
+    expect(withHousehold(CHIEF_CASE, false).notComingByGuest).toBeUndefined();
   });
 
   it('is saved from the form, and forced off when the form has no places', () => {
@@ -179,9 +191,9 @@ describe('Record a reply on a household (sc-5223)', () => {
     const list = recordReply([CHIEF_CASE], CHIEF, 'coming', 'By phone', new Set(companions), DAY);
     const after = only(list, CHIEF);
 
-    expect(ownRecorded(CHIEF_CASE, 'coming', new Set(companions))).toBe('notComing');
+    expect(notComingRecorded(CHIEF_CASE, 'coming', new Set(companions))).toBe(true);
     expect(after.reply).toBe('coming');
-    expect(after.ownReply).toBe('notComing');
+    expect(after.notComingByGuest).toBe(true);
     expect(householdCount(after)).toEqual({ coming: 3, people: 4 });
   });
 
@@ -195,9 +207,9 @@ describe('Record a reply on a household (sc-5223)', () => {
       CHIEF,
     );
 
-    expect(notComing.ownReply).toBeNull();
+    expect(notComing.notComingByGuest).toBeUndefined();
     expect(ownStateOf(notComing)).toBe('notComing');
-    expect(notSure.ownReply).toBeNull();
+    expect(notSure.notComingByGuest).toBeUndefined();
     expect(notSure.companions.every((one) => one.reply === 'held')).toBe(true);
   });
 });
@@ -225,5 +237,16 @@ describe('the states (sc-5223)', () => {
 
     expect(only(list, CHIEF).reply).toBe('coming');
     expect(countsOf(list).all).toBe(countsOf(list.filter((one) => one.id !== CHIEF)).all + 4);
+  });
+
+  it('counts the named guest declined on sc-99’s card, and the row and its filter on Coming', () => {
+    const { list } = guestsStart('householdList', new URLSearchParams());
+    const others = countsOf(list.filter((one) => one.id !== CHIEF));
+    const counts = countsOf(list);
+
+    expect(counts.coming).toBe(others.coming + 3);
+    expect(counts.notComing).toBe(others.notComing + 1);
+    expect(holderRows(list, 'coming')).toBe(1);
+    expect(holderRows(list, 'notComing')).toBe(0);
   });
 });

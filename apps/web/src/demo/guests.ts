@@ -61,10 +61,11 @@ import {
 } from './guestGroups.ts';
 import {
   type HouseholdRefusal,
-  type Own,
+  comingWithout,
   householdReplyOf,
-  ownRecorded,
+  notComingRecorded,
   withHousehold,
+  withMark,
 } from './guestHousehold.ts';
 
 /** Guests in A · Summary first (page e30, board/guests-a-spec.md): the sample, its counts and the states; the words are in guestsWords.ts. */
@@ -178,8 +179,8 @@ export interface Guest {
   receiptDue?: string;
   /** sc-5223: the host's switch; the reply is then the household's. */
   invitedAsHousehold?: boolean;
-  /** sc-5223: the named guest's own Coming or Not coming while their household is Coming; null otherwise. */
-  ownReply?: Own | null;
+  /** sc-3779's mark, as sc-5223 settled it: the named guest is Not coming while their household is Coming; unset otherwise. */
+  notComingByGuest?: boolean;
 }
 
 /** sc-1363: when a guest who answered Not sure yet will be, or was, asked again; Not sent: too late reads as nothing chosen. */
@@ -622,7 +623,7 @@ export function chiefHousehold(reply: 'coming' | 'notComing' | 'notSure'): Guest
     email: 'chief.okonkwowilliams@gmail.com',
     phone: { country: 'NG', number: '803 718 2264' },
     invitedAsHousehold: true,
-    ownReply: reply === 'coming' ? 'notComing' : null,
+    ...(reply === 'coming' ? { notComingByGuest: true } : {}),
     companions: companions(
       CHIEF,
       ['Mrs Adaeze Okonkwo-Williams', 'Kamsi Okonkwo-Williams', null],
@@ -784,9 +785,16 @@ export type Counts = Record<Choice, number> & {
   haventCompanions: number;
 };
 
+/** sc-99 counts people, so a named guest on Not coming in a household on Coming counts declined; their row and its filter keep the household's reply (sc-5223, Decided 13 Dec). */
+function countedPeople(list: readonly Guest[]): Person[] {
+  return peopleOf(list).map((one) =>
+    one.companion == null && comingWithout(one.guest) ? { ...one, reply: 'notComing' } : one,
+  );
+}
+
 /** sc-99's counts, exclusive; "haven't replied" is everyone without an answer of their own: the guests who owe one and the companions held behind them (pm, 7 Nov night). */
 export function countsOf(list: readonly Guest[]): Counts {
-  const people = peopleOf(list);
+  const people = countedPeople(list);
   const count = (choice: Choice) => people.filter((one) => inChoice(one.reply, choice)).length;
   const haventCompanions = people.filter(
     (one) => one.companion != null && one.reply === 'held' && one.guest.reply === 'noReply',
@@ -1398,37 +1406,44 @@ export function recordReply(
   return list.map((one) =>
     one.id !== id
       ? one
-      : {
-          ...one,
-          reply:
-            answer === 'coming' && one.invitedAsHousehold === true
-              ? householdReplyOf(
-                  ticked.has(one.id),
-                  one.companions.filter((companion) => ticked.has(companion.id)).length,
-                )
-              : answer,
-          ...(one.invitedAsHousehold === true
-            ? { ownReply: ownRecorded(one, answer, ticked) }
-            : {}),
-          recorded: { by: READER, how, on },
-          replied: one.reply === 'notYet' ? on : one.replied,
-          reopened: null,
-          companions: one.companions.map((companion) => ({
-            ...companion,
-            ...(answer === 'coming'
-              ? { chose: ticked.has(companion.id) ? ('coming' as const) : ('notComing' as const) }
-              : {}),
-            reply:
-              answer === 'coming'
-                ? ticked.has(companion.id)
-                  ? 'coming'
-                  : 'notComing'
-                : answer === 'notSure'
-                  ? 'held'
-                  : 'notComing',
-          })),
-        },
+      : withMark(recorded(one, answer, how, ticked, on), notComingRecorded(one, answer, ticked)),
   );
+}
+
+function recorded(
+  one: Guest,
+  answer: Answer,
+  how: HowTold,
+  ticked: ReadonlySet<string>,
+  on: string,
+): Guest {
+  return {
+    ...one,
+    reply:
+      answer === 'coming' && one.invitedAsHousehold === true
+        ? householdReplyOf(
+            ticked.has(one.id),
+            one.companions.filter((companion) => ticked.has(companion.id)).length,
+          )
+        : answer,
+    recorded: { by: READER, how, on },
+    replied: one.reply === 'notYet' ? on : one.replied,
+    reopened: null,
+    companions: one.companions.map((companion) => ({
+      ...companion,
+      ...(answer === 'coming'
+        ? { chose: ticked.has(companion.id) ? ('coming' as const) : ('notComing' as const) }
+        : {}),
+      reply:
+        answer === 'coming'
+          ? ticked.has(companion.id)
+            ? 'coming'
+            : 'notComing'
+          : answer === 'notSure'
+            ? 'held'
+            : 'notComing',
+    })),
+  };
 }
 
 export function markInvited(
@@ -2223,7 +2238,7 @@ export const GUESTS_STATES = [
   { key: 'householdRefusedZero', name: 'Places typed down to 0: refused under the stepper' },
   {
     key: 'householdRefusedPlaces',
-    name: 'Fewer places would take the last place on Coming: refused under the stepper',
+    name: 'Fewer places would take the last place on Coming, with a new named place left: refused under the stepper',
   },
   {
     key: 'householdRefusedRemove',
@@ -3029,6 +3044,9 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
   }
 }
 
+/** A place the host has just added and named: held by its name, and not Coming, so it cannot keep the household's Coming. */
+const NEW_PLACE = { id: null, name: 'Obinna Okonkwo-Williams' };
+
 const UNNAMED_PLACES = Array.from({ length: 3 }, () => ({ id: null, name: '' }));
 
 /** sc-5223's states, each on the wedding's list with the Chief's household on it. */
@@ -3070,7 +3088,7 @@ function householdStart(
       return edit({ householdRefused: 'places', at: 'places' });
     case 'householdRefusedPlaces':
       return edit({
-        values: { companions: place == null ? [] : [place] },
+        values: { companions: [...(place == null ? [] : [place]), NEW_PLACE] },
         removed: kamsi?.name ?? '',
         householdRefused: 'places',
         at: 'places',

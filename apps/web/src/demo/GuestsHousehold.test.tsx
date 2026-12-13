@@ -115,7 +115,9 @@ describe('Guests, Edit in the Chief case (sc-5223)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Mrs Adaeze Okonkwo-Williams' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Kamsi Okonkwo-Williams' }));
     fireEvent.click(screen.getByRole('button', { name: 'More places' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fewer places' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Companion’s full name, 2 of 2' }), {
+      target: { value: 'Obinna Okonkwo-Williams' },
+    });
 
     expect(screen.queryByText(REFUSED)).toBeNull();
 
@@ -124,7 +126,7 @@ describe('Guests, Edit in the Chief case (sc-5223)', () => {
     const places = screen.getByRole('spinbutton', { name: 'Places for companions' });
 
     expect(screen.getByText(REFUSED)).toBeDefined();
-    expect((places as HTMLInputElement).value).toBe('1');
+    expect((places as HTMLInputElement).value).toBe('2');
     await waitFor(() => expect(document.activeElement).toBe(places));
   });
 
@@ -149,6 +151,15 @@ describe('Guests, Edit in the Chief case (sc-5223)', () => {
       expect(screen.getAllByText(REFUSED), state).toHaveLength(1);
       cleanup();
     }
+  });
+
+  it('opens Fewer places refused with a place still left', SLOW, async () => {
+    await guests('householdRefusedPlaces');
+
+    const places = screen.getByRole('spinbutton', { name: 'Places for companions' });
+
+    expect((places as HTMLInputElement).value).toBe('2');
+    expect(places.getAttribute('aria-invalid')).toBe('true');
   });
 });
 

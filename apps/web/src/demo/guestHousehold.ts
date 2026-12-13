@@ -34,13 +34,20 @@ export function isHousehold(guest: Guest): boolean {
 
 /** The Chief case: the named guest is Not coming and their household's reply is Coming. */
 export function comingWithout(guest: Guest): boolean {
-  return isHousehold(guest) && guest.reply === 'coming' && guest.ownReply === 'notComing';
+  return isHousehold(guest) && guest.reply === 'coming' && guest.notComingByGuest === true;
 }
 
-/** The named guest's own state: their own mark while the household is Coming, the household's reply otherwise; null for any other guest. */
+/** sc-3779's mark on the named guest's own row: set only while the household is Coming, and gone otherwise. */
+export function withMark(guest: Guest, mark: boolean): Guest {
+  const { notComingByGuest: _, ...rest } = guest;
+
+  return mark ? { ...rest, notComingByGuest: true } : rest;
+}
+
+/** The named guest's own state: Not coming when marked while the household is Coming, the household's reply otherwise; null for any other guest. */
 export function ownStateOf(guest: Guest): Reply | null {
   if (!isHousehold(guest)) return null;
-  if (guest.reply === 'coming') return guest.ownReply ?? 'coming';
+  if (guest.reply === 'coming') return guest.notComingByGuest === true ? 'notComing' : 'coming';
 
   return guest.reply;
 }
@@ -84,14 +91,15 @@ export function householdRefused(
   );
 }
 
-/** Saving the switch keeps the reply. On: Coming makes the named guest Coming, Not coming makes everyone Not coming. Off: the named guest's own state goes, and companions read as sc-3779 says, Held unless the reply is Coming. */
+/** Saving the switch keeps the reply. On: Coming makes the named guest Coming, Not coming makes everyone Not coming. Off: the named guest's mark goes, and companions read as sc-3779 says, Held unless the reply is Coming. */
 export function withHousehold(guest: Guest, on: boolean): Guest {
   if (on === isHousehold(guest)) return guest;
+  const unmarked = withMark(guest, false);
+
   if (on)
     return {
-      ...guest,
+      ...unmarked,
       invitedAsHousehold: true,
-      ownReply: guest.reply === 'coming' ? 'coming' : null,
       companions:
         guest.reply === 'notComing'
           ? guest.companions.map((one) => ({ ...one, reply: 'notComing' as const }))
@@ -99,9 +107,8 @@ export function withHousehold(guest: Guest, on: boolean): Guest {
     };
 
   return {
-    ...guest,
+    ...unmarked,
     invitedAsHousehold: false,
-    ownReply: null,
     companions:
       guest.reply === 'notComing'
         ? guest.companions.map((one) => ({ ...one, reply: 'held' as const }))
@@ -110,7 +117,7 @@ export function withHousehold(guest: Guest, on: boolean): Guest {
 }
 
 export function holderTicked(guest: Guest): boolean {
-  return isHousehold(guest) && guest.ownReply !== 'notComing';
+  return isHousehold(guest) && guest.notComingByGuest !== true;
 }
 
 export function recordRefused(
@@ -121,8 +128,11 @@ export function recordRefused(
   return isHousehold(guest) && answer === 'coming' && ticked.size === 0;
 }
 
-export function ownRecorded(guest: Guest, answer: Answer, ticked: ReadonlySet<string>): Own | null {
-  if (!isHousehold(guest) || answer !== 'coming') return null;
-
-  return ticked.has(guest.id) ? 'coming' : 'notComing';
+/** Coming with the named guest unticked marks them Not coming; every other answer leaves no mark. */
+export function notComingRecorded(
+  guest: Guest,
+  answer: Answer,
+  ticked: ReadonlySet<string>,
+): boolean {
+  return isHousehold(guest) && answer === 'coming' && !ticked.has(guest.id);
 }
