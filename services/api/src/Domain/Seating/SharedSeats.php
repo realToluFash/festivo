@@ -24,7 +24,7 @@ final readonly class SharedSeats
     }
 
     /**
-     * Null before sharing, after Stop sharing, and for a guest who is not Coming or has no seat, so the page's answer carries no seating field.
+     * Null before sharing, after Stop sharing, and for a guest who is not Coming or has no seat, so the page's answer carries no seating field. `seat` is null for a household Coming without its named guest, and the clients drop such a seating until #6707's demo is built.
      *
      * @return ?array{seat: ?array<string, mixed>, elsewhere: list<array{name: ?string, seat: array<string, mixed>}>}
      */
