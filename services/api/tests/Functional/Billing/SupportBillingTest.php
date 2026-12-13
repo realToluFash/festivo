@@ -25,6 +25,7 @@ use App\Integrations\Paddle\PaddleApi;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPaymentProvider;
+use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -42,6 +43,7 @@ use Symfony\Component\Uid\Uuid;
 final class SupportBillingTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use OffersEnterpriseTrials;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
@@ -66,6 +68,7 @@ final class SupportBillingTest extends ApiTestCase
         self::onboard($this->staff, withOrganisation: false);
         self::em()->persist(new SupportGrant($this->staff, SupportPermission::Billing));
         self::em()->flush();
+        self::offerEnterpriseTrialsNow();
     }
 
     #[Test]

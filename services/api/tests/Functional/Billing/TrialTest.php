@@ -20,6 +20,7 @@ use App\Enum\SubscriptionSource;
 use App\Enum\SupportPermission;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -38,6 +39,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final class TrialTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use OffersEnterpriseTrials;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
@@ -54,6 +56,7 @@ final class TrialTest extends ApiTestCase
         parent::setUp();
         $this->client->disableReboot();
         self::mockTime(new DateTimeImmutable(self::STARTED));
+        self::offerEnterpriseTrialsNow();
         $this->owner = self::service(UserRegistrar::class)->register('owner@casalumen.test', 'Funmi Adeyemi', self::PASSWORD)->user;
         self::onboard($this->owner, withOrganisation: false);
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Casa Lumen', 'GB', 'Europe/London');
