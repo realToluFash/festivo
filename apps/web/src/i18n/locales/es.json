@@ -12111,7 +12111,7 @@
     "undoneAll_other": "{{count, number}} cambios deshechos.",
     "undoneAll_many": "{{count, number}} de cambios deshechos.",
     "leftOut": "Dejados fuera",
-    "leftOutLine": "Dejados fuera:",
+    "leftOutLine": "Fuera de la propuesta:",
     "leftWhat": "{{when}} · {{title}}"
   },
   "budgetAssist": {
