@@ -68,5 +68,11 @@
     "billingAccount.link": "{label}: {url}",
     "billingAccount.footer": "You’re getting this because you’re an owner of {organisation}.",
     "retentionNotice.when": "{organisation} erases guests’ details {days, number, ::group-auto} days after an event ends. The next run is on {instant}.",
-    "retentionNotice.eventsMany": "These {count, number, ::group-auto} events’ guests are in the run:"
+    "retentionNotice.eventsMany": "These {count, number, ::group-auto} events’ guests are in the run:",
+    "trial.started.subject": "{organisation} is on an Enterprise trial until {endDate}",
+    "trial.started.line": "{organisation} is on an Enterprise trial, and Enterprise’s settings are on now. The trial ends on {endDate}.",
+    "trial.ending.subject": "{organisation}’s Enterprise trial ends on {endDate}",
+    "trial.ending.line": "{organisation}’s Enterprise trial ends in {days, plural, one {# day} other {# days}}, on {endDate}.",
+    "trial.afterwards": "Then {organisation} returns to the free plan. Nothing is deleted.",
+    "trial.keep": "To keep Enterprise after the trial, reply to this email and we’ll talk it through."
 }

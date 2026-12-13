@@ -11,6 +11,7 @@ use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
 use App\Domain\Billing\Meter\Model\UsageReading;
 use App\Domain\Billing\Meter\UsageReader;
 use App\Domain\Billing\Model\CreditLine;
+use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
@@ -52,6 +53,7 @@ final readonly class SupportBillingController
         private CreditLineReader $creditLineReader,
         private WaitingForCredits $waitingForCredits,
         private ProviderDashboardInterface $providerDashboard,
+        private EnterpriseTrials $enterpriseTrials,
         private Security $security,
     ) {
     }
@@ -87,6 +89,7 @@ final readonly class SupportBillingController
             'source' => $subscription->getSource()->value,
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
             'history' => Vec\map($this->subscriptionRepository->findChangesOf($subscription), self::change(...)),
+            'trial' => $this->enterpriseTrials->standing($subscription),
         ]);
     }
 

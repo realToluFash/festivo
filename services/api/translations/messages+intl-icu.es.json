@@ -1161,5 +1161,7 @@
     "before_you_come.email.my_page_line": "Su página siempre muestra los datos más recientes. Si ya no puede venir, puede cambiar allí su respuesta.",
     "before_you_come.email.forward": "Estos enlaces son personales: no reenvíe este correo.",
     "before_you_come.sms": "{hosts}: {event} es el {date}, a las {time}, en {venue}. Sus datos y su código de acceso: {link}",
-    "before_you_come.whatsapp": "{hosts}: {event} es el {date}, a las {time}, en {venue}. Pulse Mi página para ver sus datos y su código de acceso."
+    "before_you_come.whatsapp": "{hosts}: {event} es el {date}, a las {time}, en {venue}. Pulse Mi página para ver sus datos y su código de acceso.",
+    "audit.what.organisation.trial_started": "Started an Enterprise trial for {target}",
+    "audit.what.organisation.trial_extended": "Extended the Enterprise trial of {target}"
 }

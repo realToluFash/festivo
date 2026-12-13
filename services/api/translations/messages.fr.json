@@ -830,5 +830,12 @@
     "guest_data.owner_required": "Seul un propriétaire peut modifier ce réglage.",
     "guest_data.period_unknown": "Choisissez Désactivé, 30 jours, 90 jours, 180 jours ou 365 jours.",
     "guest_data.not_in_next_run": "Cet événement n’est pas dans la prochaine exécution.",
-    "guest_data.not_held": "Cet événement n’est pas en attente."
+    "guest_data.not_held": "Cet événement n’est pas en attente.",
+    "billing.trial_had": "This organisation has had its trial.",
+    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
+    "billing.trial_extended_once": "This trial has been extended once already.",
+    "billing.trial_none": "This organisation is not on a trial.",
+    "validation.trial_days_blank": "Enter the number of days, from 1 to {most}.",
+    "validation.trial_days_range": "Enter a whole number of days from 1 to {most}.",
+    "validation.trial_reason_blank": "Enter a reason."
 }

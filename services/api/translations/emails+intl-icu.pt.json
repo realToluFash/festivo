@@ -68,5 +68,11 @@
     "billingAccount.link": "{label}: {url}",
     "billingAccount.footer": "Recebe esta mensagem porque é proprietário de {organisation}.",
     "retentionNotice.when": "{organisation} elimina os dados dos convidados {days, number, ::group-auto} dias depois de um evento terminar. A próxima execução é em {instant}.",
-    "retentionNotice.eventsMany": "Os convidados destes {count, number, ::group-auto} eventos estão na execução:"
+    "retentionNotice.eventsMany": "Os convidados destes {count, number, ::group-auto} eventos estão na execução:",
+    "trial.started.subject": "{organisation} is on an Enterprise trial until {endDate}",
+    "trial.started.line": "{organisation} is on an Enterprise trial, and Enterprise’s settings are on now. The trial ends on {endDate}.",
+    "trial.ending.subject": "{organisation}’s Enterprise trial ends on {endDate}",
+    "trial.ending.line": "{organisation}’s Enterprise trial ends in {days, plural, one {# day} other {# days}}, on {endDate}.",
+    "trial.afterwards": "Then {organisation} returns to the free plan. Nothing is deleted.",
+    "trial.keep": "To keep Enterprise after the trial, reply to this email and we’ll talk it through."
 }

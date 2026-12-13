@@ -29,6 +29,8 @@ final readonly class PlanTerms
         public bool $listPricePublished = true,
         /** Null on a plan nobody pays for, and on a version written before sc-3937. */
         public ?NonPayment $nonPayment = null,
+        /** Null on a plan staff give no trial of, and on a version written before sc-147457. */
+        public ?TrialTerms $trial = null,
     ) {
     }
 
