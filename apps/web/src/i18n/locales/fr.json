@@ -761,6 +761,7 @@
     "table": {
       "yourTable": "Votre table",
       "yourSeat": "Votre place",
+      "household": "Where your household sits",
       "yourGuest": "Accompagnant",
       "row": "Rangée {{row}}, place {{seat}}",
       "placed": "{{place}} · {{section}}",
