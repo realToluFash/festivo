@@ -214,6 +214,27 @@ def close(p, pr, story, row):
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
+def loop(p, db, row):
+    found = next((each for each in W.blocking_loops(store.stories(db))
+                  if row["story_id"] in {s["id"] for s in each}), None)
+    if not found:
+        p.add("The loop is broken already: nothing to do.")
+        return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"already broken\"")
+    ids = {s["id"] for s in found}
+    p.add("These stories block each other, so none of them is ever offered to a builder:")
+    for story in found:
+        inside = [b for b in W.blockers(story) if b in ids]
+        p.add(f"  sc-{story['id']} [{story['state']}] {story['name']} · blocked by "
+              + ", ".join(f"sc-{b}" for b in inside))
+    p.add("", "Read each one, decide which is really built first, and remove the link that "
+              "says otherwise. Move any AC that depended on it to the story that now comes after.")
+    first = found[0]
+    other = next(b for b in W.blockers(first) if b in ids)
+    return next_lines(p, f"{SQ} {p.role} story sc-{first['id']}",
+                      f"{SQ} {p.role} relate sc-{other} sc-{first['id']} --verb blocks --remove",
+                      f"{SQ} {p.role} done {row['id']} --note \"<the order you chose>\"")
+
+
 def stranded(p, db, row):
     found = W.stranded(store.stories(db), store.prs(db), time.time())
     p.add(f"Open pull requests with no story, or untouched for a day ({len(found)}):")
@@ -363,6 +384,8 @@ def render(p, db, row, cache):
         return close(p, pr, story, row)
     if kind == "stranded":
         return stranded(p, db, row)
+    if kind == "loop":
+        return loop(p, db, row)
     if kind in ("pick", "sweep"):
         return digests.render(p, db, row)
     if kind == "held" and p.role not in R.TESTERS:

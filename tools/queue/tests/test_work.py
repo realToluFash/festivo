@@ -1555,6 +1555,27 @@ class HeldByBlockers(unittest.TestCase):
             stories = [self.held(blocks(7, 1)), self.blocker(state, done=state == "Done")]
             self.assertIn(1, self.offered(stories), state)
 
+    def test_stories_that_block_each_other_in_a_circle_wake_the_product_manager_once(self):
+        stories = [dict(story(3966, "Ready For Dev"), links=[blocks(3978, 3966)]),
+                   dict(story(3978, "Ready For Dev"), links=[blocks(3976, 3978)]),
+                   dict(story(3976, "Ready For Dev"), links=[blocks(3966, 3976)]),
+                   dict(story(4330, "Ready For Dev"), links=[blocks(3966, 4330)])]
+        self.assertEqual([[s["id"] for s in loop] for loop in work.blocking_loops(stories)],
+                         [[3966, 3976, 3978]])
+        found = [i for i in work.derive(stories, []) if i["kind"] == "loop"]
+        self.assertEqual([(i["roles"], i["story_id"], i["fingerprint"]) for i in found],
+                         [(["pm"], 3966, "pm:loop:3966-3976-3978")])
+        self.assertIn("sc-3966, sc-3976, sc-3978 block each other", found[0]["reason"])
+
+    def test_a_chain_or_a_loop_one_of_whose_stories_is_claimed_is_no_loop(self):
+        chain = [dict(story(1, "Ready For Dev"), links=[blocks(2, 1)]),
+                 dict(story(2, "Ready For Dev"), links=[blocks(3, 2)]),
+                 story(3, "Ready For Dev")]
+        self.assertEqual(work.blocking_loops(chain), [])
+        claimed = [dict(story(1, "Ready For Dev"), links=[blocks(2, 1)]),
+                   dict(story(2, "In Progress"), links=[blocks(1, 2)])]
+        self.assertEqual(work.blocking_loops(claimed), [])
+
     def test_an_archived_blocker_holds_nothing(self):
         stories = [self.held(blocks(7, 1)), self.blocker("To Do", archived=True, done=True)]
         self.assertIn(1, self.offered(stories))
