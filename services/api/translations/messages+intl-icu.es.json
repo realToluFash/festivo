@@ -1114,6 +1114,7 @@
     "how_service_went.diet.no_alcohol": "Sin alcohol",
     "how_service_went.diet.other": "Otra dieta",
     "before_you_come.email.subject": "{event}, el {date}: antes de ir",
+    "before_you_come.email.preview": "The time, the venue and your check-in code.",
     "before_you_come.email.opening": "El evento {event} se celebra el {date}. Aquí tiene todo lo que necesita para ese día.",
     "before_you_come.email.still_need": "Aún tiene pendiente:",
     "before_you_come.email.when": "Cuándo",
