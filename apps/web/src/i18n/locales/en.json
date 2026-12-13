@@ -3,6 +3,11 @@
     "name": "Soirely",
     "skipToContent": "Skip to content"
   },
+  "startFailed": {
+    "line": "Soirely could not open. Check your connection, then try again.",
+    "tryAgain": "Try again",
+    "trying": "Trying again…"
+  },
   "offline": {
     "asOf": "Offline · as of {{time}}",
     "asOfDay": "Offline · as of {{day}} at {{time}}",
@@ -5987,6 +5992,7 @@
     "backwards": "The start date must be on or before the end date.",
     "today": "Today · {{day}}",
     "rowLine": "{{who}} · {{type}}",
+    "proposedByAssistant": "Proposed by the assistant",
     "showMore": "Show more",
     "entry": "Entry",
     "done": "Done",

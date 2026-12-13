@@ -135,7 +135,9 @@
     "web:guestNeeds.dietAfterNothing.kosher",
     "web:dietaryNeeds.cannotEat.gluten",
     "web:howServiceWent.minutes",
-    "mobile:howServiceWent.minutes"
+    "mobile:howServiceWent.minutes",
+    "mobile:runningOrder.minutes_one",
+    "mobile:runningOrder.minutes_other"
   ],
   "fr": [
     "mobile:assistant.title",
@@ -480,7 +482,9 @@
     "messagesCounts:how_service_went.column.tables",
     "messagesCounts:how_service_went.column.table",
     "web:seatAssist.tables_one",
-    "web:seatAssist.tables_other"
+    "web:seatAssist.tables_other",
+    "mobile:runningOrder.minutes_one",
+    "mobile:runningOrder.minutes_other"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -623,6 +627,8 @@
     "web:guestNeeds.dietAfterNothing.halal",
     "web:guestNeeds.dietAfterNothing.kosher",
     "web:howServiceWent.minutes",
-    "mobile:howServiceWent.minutes"
+    "mobile:howServiceWent.minutes",
+    "mobile:runningOrder.minutes_one",
+    "mobile:runningOrder.minutes_other"
   ]
 }
