@@ -306,11 +306,15 @@ final class SignInMethodsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aProviderSignInOlderThanFiveMinutesProvesNothing(): void
+    #[TestWith(['google'])]
+    #[TestWith(['apple'])]
+    public function aProviderSignInOlderThanFiveMinutesProvesNothing(string $provider): void
     {
-        $user = $this->providerOnly([IdentityProvider::Google]);
+        $linked = IdentityProvider::from($provider);
+        $user = $this->providerOnly([$linked]);
+        $token = IdentityProvider::Google === $linked ? $this->googleToken('g-kemi', 'kemi@gmail.com', '-6 minutes') : $this->appleToken('a-kemi', 'kemi@icloud.com', '-6 minutes');
 
-        $body = $this->call('POST', '/api/auth/proof', ['provider' => 'google', 'providerSignIn' => ['idToken' => $this->googleToken('g-kemi', 'kemi@gmail.com', '-6 minutes')]], $user);
+        $body = $this->call('POST', '/api/auth/proof', ['provider' => $provider, 'providerSignIn' => ['idToken' => $token]], $user);
 
         self::assertSame(401, $this->statusCode());
         self::assertSame(ErrorCode::InvalidCredentials->type(), $body['type']);
@@ -625,9 +629,9 @@ final class SignInMethodsTest extends ApiTestCase
         return $this->signed('GOOGLE', $subject, $email, $signedIn, $verified, $extra);
     }
 
-    private function appleToken(string $subject, string $email): string
+    private function appleToken(string $subject, string $email, string $signedIn = '-1 minute'): string
     {
-        return $this->signed('APPLE', $subject, $email);
+        return $this->signed('APPLE', $subject, $email, $signedIn);
     }
 
     /**
