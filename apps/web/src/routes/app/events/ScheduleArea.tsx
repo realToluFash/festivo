@@ -74,6 +74,7 @@ import {
   windowLine,
   zoneNamed,
 } from './scheduleArea.ts';
+import { shareSchedule, shareScheduleBridge } from './assistantShared.ts';
 import { NightSwitch } from './NightSwitch.tsx';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
 import { CueLinks } from './CueLinks.tsx';
@@ -135,6 +136,16 @@ export function ScheduleArea({
     };
   }, [event.id, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.schedule(event.id), load.kind === 'loaded' ? load.schedule : null);
+  const shown = load.kind === 'loaded' ? load.schedule : null;
+  useEffect(() => shareSchedule(event.id, shown), [event.id, shown]);
+  useEffect(() => {
+    shareScheduleBridge(event.id, { take: (schedule) => setLoad({ kind: 'loaded', schedule }) });
+
+    return () => {
+      shareScheduleBridge(event.id, null);
+      shareSchedule(event.id, null);
+    };
+  }, [event.id]);
 
   const topics = useMemo(() => [realtimeTopic('EventSchedule', event.id)], [event.id]);
   useHubTopics(

@@ -27,6 +27,7 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Locale\DayAndMonth;
+use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -141,7 +142,7 @@ final readonly class AssistantToolController
         } catch (Throwable $e) {
             $outcome = match (true) {
                 $e instanceof ApiException && ErrorCode::NotFound === $e->errorCode => ToolCallOutcome::NotFound,
-                $e instanceof ApiException && ErrorCode::BadRequest === $e->errorCode => ToolCallOutcome::Refused,
+                $e instanceof ApiException && Iter\contains([ErrorCode::BadRequest, ErrorCode::ValidationFailed], $e->errorCode) => ToolCallOutcome::Refused,
                 default => ToolCallOutcome::Failed,
             };
             if (ToolCallOutcome::Failed === $outcome) {

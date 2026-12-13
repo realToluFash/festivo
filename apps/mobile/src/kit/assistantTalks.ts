@@ -12,6 +12,8 @@ import {
   turnOf,
 } from '@soirely/domain';
 
+import type { RunConversation, RunTurn } from './runningOrderDraft.ts';
+
 export interface Asking {
   question: string;
   written: string;
@@ -20,7 +22,7 @@ export interface Asking {
 }
 
 export interface Talk {
-  conversation: Conversation;
+  conversation: RunConversation;
   asking: Asking | null;
   typed: string;
   notice: Notice | null;
@@ -28,7 +30,7 @@ export interface Talk {
 }
 
 export type TalkEnd =
-  | { kind: 'answered'; turn: AssistantTurn }
+  | { kind: 'answered'; turn: RunTurn }
   | { kind: 'stopped' }
   | { kind: 'cutOff' }
   | { kind: 'refused'; refusal: Refusal };
@@ -40,11 +42,17 @@ interface Answer {
 }
 
 /** One request for a turn: `onText` for each fragment, aborting `signal` closes the stream. */
-export type Streamer = (
+export type Streamer<A extends Answer = Answer> = (
   ask: { messages: ReturnType<typeof messagesOf>; sessionId: string },
   onText: (fragment: string, references: Readonly<Record<string, { name: string }>>) => void,
   signal: AbortSignal,
-) => Promise<Answer>;
+) => Promise<A>;
+
+/** What a written answer still needs before its turn lands, such as the running order its tool call proposes; null lands it as it is. */
+export type FollowUp<A extends Answer> = (
+  answer: A,
+  sessionId: string,
+) => Promise<Pick<RunTurn, 'schedule'>> | null;
 
 /** What is kept on the device: the conversation, and a turn in progress, which reads back as cut off once the app that was writing it has gone. */
 export interface Kept extends Conversation {
@@ -209,7 +217,12 @@ export function assistantTalks({
     type: (key: string, text: string) =>
       set(key, (talk) => ({ ...talk, typed: text, notice: noticeAfterTyping(talk.notice) }), false),
 
-    ask: (key: string, question: string, stream: Streamer, { keepTyped = false } = {}) => {
+    ask: <A extends Answer>(
+      key: string,
+      question: string,
+      stream: Streamer<A>,
+      { keepTyped = false, follow }: { keepTyped?: boolean; follow?: FollowUp<A> } = {},
+    ) => {
       const one = heldAt(key);
       if (!one.loaded || one.talk.asking != null) return;
       const { sessionId, turns } = one.talk.conversation;
@@ -225,6 +238,26 @@ export function assistantTalks({
         typed: keepTyped ? talk.typed : '',
         notice: null,
       }));
+
+      const refused = (error: unknown) => {
+        if (!mine()) return undefined;
+        if (error instanceof AssistantCutOff) return ended(key, 'cutOff');
+        one.asked = null;
+        const refusal = refusalOf(error, now());
+        set(key, (talk) =>
+          refusal.kind === 'notice'
+            ? {
+                ...talk,
+                asking: null,
+                typed: question,
+                notice: refusal.notice,
+                heldUntil: now() + refusal.holdMs,
+              }
+            : { ...talk, asking: null },
+        );
+        tell(key, { kind: 'refused', refusal });
+        return undefined;
+      };
 
       stream(
         { messages: messagesOf(turns, question), sessionId },
@@ -244,39 +277,29 @@ export function assistantTalks({
           );
         },
         asked.signal,
-      ).then(
-        (answer) => {
+      ).then((answer) => {
+        if (!mine()) return;
+        const land = (more: Pick<RunTurn, 'schedule'> = {}) => {
           if (!mine()) return;
           one.asked = null;
-          const turn = turnOf(question, answer);
+          const turn: RunTurn = { ...turnOf(question, answer), ...more };
           set(key, (talk) => ({
             ...talk,
             asking: null,
             conversation: { ...talk.conversation, turns: [...talk.conversation.turns, turn] },
           }));
           tell(key, { kind: 'answered', turn });
-        },
-        (error: unknown) => {
-          if (!mine()) return;
-          if (error instanceof AssistantCutOff) return ended(key, 'cutOff');
-          one.asked = null;
-          const refusal = refusalOf(error, now());
-          set(key, (talk) =>
-            refusal.kind === 'notice'
-              ? {
-                  ...talk,
-                  asking: null,
-                  typed: question,
-                  notice: refusal.notice,
-                  heldUntil: now() + refusal.holdMs,
-                }
-              : { ...talk, asking: null },
-          );
-          tell(key, { kind: 'refused', refusal });
-          return undefined;
-        },
-      );
+        };
+        const following = follow?.(answer, sessionId) ?? null;
+        if (following == null) return land();
+        following.then(land, refused);
+        return undefined;
+      }, refused);
     },
+
+    /** A change to the conversation from outside a turn, such as a running order's line accepted. */
+    update: (key: string, change: (conversation: RunConversation) => RunConversation) =>
+      set(key, (talk) => ({ ...talk, conversation: change(talk.conversation) })),
 
     /** Closes the stream, which ends the turn on the server; what was already written stays. */
     stop: (key: string) => {

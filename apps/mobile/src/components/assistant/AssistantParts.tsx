@@ -1,14 +1,13 @@
 import {
   type AnswerBlock,
   type AnswerPart,
-  type AssistantTurn,
   againAt,
   answerBlocks,
   offersTryAgain,
   showsWorking,
   workingWords,
 } from '@soirely/domain';
-import { type ReactNode, type Ref, useEffect, useRef } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -30,6 +29,7 @@ import {
   showsStartAgain,
 } from '../../kit/assistantTalk.ts';
 import type { EventPlace } from '../../kit/eventNav.ts';
+import type { RunTurn } from '../../kit/runningOrderDraft.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -48,6 +48,7 @@ import {
   useEventAssistant,
 } from './EventAssistant.tsx';
 import { QuestionsOnly } from './QuestionsOnly.tsx';
+import { RunCardView, RunChips, RunUndoToast } from './RunningOrderCard.tsx';
 
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
@@ -205,12 +206,13 @@ function TurnView({
   assistant,
   again,
 }: {
-  turn: AssistantTurn;
+  turn: RunTurn;
   assistant: EventAssistantShared;
   again: null | { onPress: () => void; held: boolean };
 }) {
   const { t } = useTranslation();
-  const blocks = answerBlocks(turn.answer, assistant.scope);
+  const card = assistant.schedule != null ? (turn.schedule ?? null) : null;
+  const blocks = card == null ? answerBlocks(turn.answer, assistant.scope) : [];
   const looked = lookedAtLabels(turn.lookedAt, t('assistant.lookedAtNothing'));
 
   return (
@@ -220,6 +222,9 @@ function TurnView({
         {blocks.map((block, at) => (
           <BlockView key={at} block={block} names={turn.names} assistant={assistant} />
         ))}
+        {card != null && assistant.schedule != null && (
+          <RunCardView card={card} schedule={assistant.schedule} />
+        )}
         {turn.end === 'stopped' && (
           <View style={styles.ended} testID="assistant.stopped">
             <StopSquare filled={false} />
@@ -312,7 +317,9 @@ export function AssistantBody({
   const { fontScale } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
   const input = useRef<TextInputInstance>(null);
-  const { talk } = assistant;
+  const [footHeight, setFootHeight] = useState(0);
+  const { talk, schedule } = assistant;
+  const explains = schedule == null || schedule.offer === 'explainsOnly';
   const { turns } = talk.conversation;
   const notice = noticeKey(talk.notice, talk.online);
   const written = talk.asking?.written ?? '';
@@ -354,6 +361,13 @@ export function AssistantBody({
     stopHeld.current = false;
     toInput();
   });
+
+  useEffect(() => {
+    if (schedule == null) return undefined;
+    schedule.run.inputRef(input.current);
+
+    return () => schedule.run.inputRef(null);
+  }, [schedule]);
 
   const restart = () => {
     talk.restart();
@@ -423,9 +437,11 @@ export function AssistantBody({
           </Text>
         </View>
         {assistant.questionsOnly == null ? (
-          <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
-            {t('assistant.explainsOnly')}
-          </Text>
+          explains && (
+            <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
+              {t('assistant.explainsOnly')}
+            </Text>
+          )
         ) : (
           <QuestionsOnly
             only={assistant.questionsOnly}
@@ -482,7 +498,13 @@ export function AssistantBody({
           </View>
         )}
       </ScrollView>
-      <View style={styles.foot}>
+      {schedule != null && (
+        <RunUndoToast schedule={schedule} bottom={footHeight + tokens.spaceMd} />
+      )}
+      <View
+        style={styles.foot}
+        onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+      >
         {talk.full ? (
           <View style={styles.notice} testID="assistant.full">
             <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
@@ -500,6 +522,7 @@ export function AssistantBody({
         ) : (
           <>
             {notice != null && <Notice assistant={assistant} words={t(notice)} />}
+            {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
             <View style={styles.form}>
               <TextField
                 ref={input}

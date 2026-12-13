@@ -305,3 +305,65 @@ describe('leaving and coming back', () => {
     expect(h.talks.talk(KEY).conversation.turns).toEqual([]);
   });
 });
+
+describe('a running order proposed in Schedule (sc-3995)', () => {
+  const card = {
+    interactionId: 'i1',
+    callId: 'c1',
+    lines: [],
+    leftOut: [],
+    discarded: null,
+    recorded: null,
+  };
+
+  it('lands the turn with its card only once the proposal has come back', async () => {
+    const h = harness();
+    let proposed: (value: { schedule: typeof card }) => void = () => undefined;
+    h.talks.ask(KEY, 'Draft it', h.stream, {
+      follow: () =>
+        new Promise((resolve) => {
+          proposed = resolve;
+        }),
+    });
+    h.calls[0]!.done('Here is a draft.');
+    await h.settle();
+    expect(h.now().asking).not.toBeNull();
+    expect(h.now().conversation.turns).toEqual([]);
+
+    proposed({ schedule: card });
+    await h.settle();
+    expect(h.now().asking).toBeNull();
+    expect(h.now().conversation.turns[0]).toMatchObject({
+      answer: 'Here is a draft.',
+      schedule: card,
+    });
+    expect(h.ends).toEqual([{ kind: 'answered', turn: h.now().conversation.turns[0] }]);
+  });
+
+  it('gives the question back with its notice when the proposal is refused', async () => {
+    const h = harness();
+    h.talks.ask(KEY, 'Draft it', h.stream, {
+      follow: () => Promise.reject(h.refused(503, 'assistant_busy')),
+    });
+    h.calls[0]!.done('Here is a draft.');
+    await h.settle();
+    expect(h.now().asking).toBeNull();
+    expect(h.now().conversation.turns).toEqual([]);
+    expect(h.now().typed).toBe('Draft it');
+    expect(h.ends[0]).toMatchObject({ kind: 'refused' });
+  });
+
+  it('keeps a card change made after the turn has landed', async () => {
+    const h = harness();
+    h.talks.ask(KEY, 'Draft it', h.stream, { follow: async () => ({ schedule: card }) });
+    h.calls[0]!.done('Here is a draft.');
+    await h.settle();
+
+    h.talks.update(KEY, (now) => ({
+      ...now,
+      turns: now.turns.map((turn) => ({ ...turn, schedule: { ...card, discarded: 'all' } })),
+    }));
+    expect(h.now().conversation.turns[0]?.schedule?.discarded).toBe('all');
+    expect(h.kept.at(-1)?.turns[0]).toMatchObject({ schedule: { discarded: 'all' } });
+  });
+});
