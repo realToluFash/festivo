@@ -1,0 +1,29 @@
+# sc-158852: ${EV} no plan, ${ORIENT}: open the list and screenshot it (scrolled) without using.
+appId: host.exp.Exponent
+---
+- runFlow: sc158852-orient.yaml
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.startFromLayout' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: card
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.startFromLayout' }
+- extendedWaitUntil: { visible: { id: 'seating\.layouts' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: list
+- runFlow:
+    when:
+      visible: { id: 'seating\.layout\.${LAYOUT}' }
+    commands:
+      - tapOn: { id: 'seating\.layout\.${LAYOUT}' }
+      - waitForAnimationToEnd
+      - assertVisible: { id: 'seating\.layouts\.preview' }
+      - takeScreenshot: chosen
+- scrollUntilVisible:
+    {
+      element: { id: 'seating\.layouts\.cancel|seating\.layouts\.close|seating\.layouts\.retry' },
+      direction: DOWN,
+      timeout: 10000,
+    }
+- assertVisible: { id: 'seating\.layouts' }
+- takeScreenshot: list-foot
