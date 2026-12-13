@@ -11881,8 +11881,8 @@
     "draftChip": "Rédiger un budget",
     "draftAsked": "Rédigez un budget pour cet événement.",
     "costChip": {
-      "guests": "Que coûteraient 20 invités de plus ?",
-      "day": "Que coûterait un jour de plus ?"
+      "guests": "Que coûteraient 20 invités de plus ?",
+      "day": "Que coûterait un jour de plus ?"
     },
     "andFree": "· les questions sont gratuites",
     "explainsOnlyStatus": "Explications seulement",
@@ -11891,7 +11891,7 @@
     "intro_one": "Voici {{count, number}} coût pour commencer.",
     "intro_other": "Voici {{count, number}} coûts pour commencer.",
     "intro_many": "Voici {{count, number}} de coûts pour commencer.",
-    "noTotal": "Aucun total n’est indiqué : ce sont des tarifs. Une fois acceptés, le budget compte chacun d’après vos invités, vos tables et vos jours.",
+    "noTotal": "Aucun total n’est indiqué : ce sont des tarifs. Une fois acceptés, le budget compte chacun d’après vos invités, vos tables et vos jours.",
     "basis": {
       "per_head": "Par invité",
       "per_table": "Par table",
@@ -11942,7 +11942,7 @@
     "added": "Ajouté au budget",
     "undo": "Annuler",
     "discarded": "Écarté",
-    "leftOut": "Laissé de côté : {{name}}, car {{reason}}.",
+    "leftOut": "Laissé de côté : {{name}}, car {{reason}}.",
     "allDiscarded": "Écarté. Rien n’a été ajouté au budget.",
     "toastOne": "{{name}} a été ajouté au budget.",
     "toastMany_one": "{{count, number}} coût a été ajouté au budget.",
@@ -11956,7 +11956,7 @@
     "addedMany_one": "{{count, number}} coût a été ajouté, le dernier à {{time}}.",
     "addedMany_other": "{{count, number}} coûts ont été ajoutés, le dernier à {{time}}.",
     "addedMany_many": "{{count, number}} de coûts ont été ajoutés, le dernier à {{time}}.",
-    "notAdded": "Non ajouté : le budget a changé",
+    "notAdded": "Non ajouté : le budget a changé",
     "draftAgain": "Rédiger à nouveau",
     "proposedTag": "Proposé · non compté",
     "byAssistant": "Proposé par l’assistant",
