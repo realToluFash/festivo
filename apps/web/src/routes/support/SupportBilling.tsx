@@ -3,8 +3,6 @@ import {
   type SupportBillingAccount,
   type SupportBillingOrganisation,
   type SupportHeld,
-  type SupportInvoice,
-  type SupportInvoices,
   type SupportPaymentRail,
   type SupportSubscription,
   type SupportSubscriptionChange,
@@ -18,11 +16,11 @@ import { api } from '../../api.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { focusWhenFree, LayersContext, useDeskLayers } from '../../layers.ts';
-import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
 import { ChangePlansVersion } from './ChangePlansVersion.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverrides.tsx';
+import { PaymentsCard } from './SupportPayments.tsx';
 import { CardOf, CardState } from './supportBillingCards.tsx';
 import { type CardRead, useCard } from './supportBillingRead.ts';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
@@ -161,9 +159,7 @@ function BillingPage({
       <CardOf card="rail" read={rail}>
         {(value) => <Rail rail={value} />}
       </CardOf>
-      <CardOf card="invoices" read={invoices}>
-        {(value) => <Invoices organisationId={organisationId} invoices={value} />}
-      </CardOf>
+      <PaymentsCard organisationId={organisationId} read={invoices} />
       <CardOf card="usage" read={usage}>
         {(value) => <Usage usage={value} />}
       </CardOf>
@@ -404,100 +400,6 @@ function Rail({ rail }: { rail: SupportPaymentRail }) {
         </a>
       )}
     </>
-  );
-}
-
-const INVOICE_GLYPHS: Record<NonNullable<SupportInvoice['status']>, GlyphName | null> = {
-  paid: 'tick',
-  due: null,
-  failed: 'alert',
-  refunded: 'clear',
-};
-
-/** How long a download may take before the tab it opened closes and the row says so, as on Tax and invoices. */
-const BOUND_MS = 10_000;
-
-function Invoices({
-  organisationId,
-  invoices,
-}: {
-  organisationId: string;
-  invoices: SupportInvoices;
-}) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
-  const [failedOn, setFailedOn] = useState<string | null>(null);
-
-  if (invoices.invoices.length === 0)
-    return <p className="sb-none">{t('support.billing.none.invoices')}</p>;
-
-  const download = (invoice: SupportInvoice) => {
-    const tab = window.open('', '_blank');
-    let over = false;
-    const fail = () => {
-      over = true;
-      window.clearTimeout(bound);
-      tab?.close();
-      setFailedOn(invoice.id);
-    };
-    const bound = window.setTimeout(fail, BOUND_MS);
-    api.supportInvoicePdf(organisationId, invoice.id).then(
-      (url) => {
-        if (over) return;
-        window.clearTimeout(bound);
-        setFailedOn((was) => (was === invoice.id ? null : was));
-        if (tab == null) window.location.assign(url);
-        else {
-          tab.opener = null;
-          tab.location.href = url;
-        }
-      },
-      () => {
-        if (!over) fail();
-      },
-    );
-  };
-
-  return (
-    <ul className="sb-rows">
-      {invoices.invoices.map((invoice) => {
-        const glyph = invoice.status == null ? null : INVOICE_GLYPHS[invoice.status];
-
-        return (
-          <li key={invoice.id} className="sb-row sb-invoice">
-            <span className="sb-ref">{invoice.number}</span>
-            <span className="sb-when">
-              {supportDay(invoice.issuedAt, locale, invoices.timeZone)}
-            </span>
-            <span className="sb-amount">
-              {money(invoice.total.amount, invoice.total.currency, locale)}
-            </span>
-            <span className={`sb-status is-${invoice.status ?? 'due'}`}>
-              {glyph == null ? (
-                <span className="sb-ring" aria-hidden="true" />
-              ) : (
-                <Glyph name={glyph} size={15} weight={2.6} />
-              )}
-              {t(`support.billing.invoice.${invoice.status ?? 'due'}`)}
-            </span>
-            <button
-              type="button"
-              className="desk-text sb-download"
-              aria-label={t('support.billing.invoice.downloadName', { number: invoice.number })}
-              onClick={() => download(invoice)}
-            >
-              <Glyph name="download" size={15} weight={2.2} />
-              {t('support.billing.invoice.download')}
-            </button>
-            {failedOn === invoice.id && (
-              <p className="sb-download-failed" role="alert">
-                {t('planAndBilling.taxInvoices.downloadFailed')}
-              </p>
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

@@ -49,6 +49,21 @@ describe('support billing (sc-3952)', () => {
     });
   });
 
+  it('reads each payment’s refund and the refunds awaiting approval', () => {
+    const invoices = asSupportInvoices(cards.invoices);
+    expect(invoices.invoices[1]).toMatchObject({
+      refunded: 2500,
+      refund: { status: 'requested', amount: 3500 },
+    });
+    expect(invoices.refundAtOnceUpTo).toEqual([{ currency: 'USD', amount: 10000 }]);
+    expect(invoices.awaitingRefunds[0]).toMatchObject({
+      number: '2026-10-0291',
+      amount: 24900,
+      usdCents: null,
+      mine: true,
+    });
+  });
+
   it('reads the meter, the credits and the held messages', () => {
     expect(asSupportUsage(cards.usage).kinds[0]).toEqual({
       kind: 'storage_bytes',

@@ -157,8 +157,8 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(paddle.textContent).toContain('opens in a new tab');
 
     expect(
-      within(card('Payments and invoices')).getByRole('button', { name: /^Download invoice / }),
-    ).toBeTruthy();
+      within(card('Payments and invoices')).getAllByRole('button', { name: /^Download invoice / }),
+    ).toHaveLength(2);
     const usage = card('Usage');
     expect(within(usage).getByText('18.4 GB of 100 GB')).toBeTruthy();
     expect(
@@ -472,6 +472,214 @@ describe('Credits in the support console (sc-147455)', () => {
     expect(within(credit).queryByRole('button', { name: /^Approve/u })).toBeNull();
     expect(
       within(credit).getByText(
+        'Yours: another agent with the billing permission approves or declines it.',
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe('Refunds in the support console (sc-147456)', () => {
+  const OCTOBER = '019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b31';
+  const ASKED = '019b1a7e-4c21-7d10-9f3e-2b8c6d0e5a18';
+  const INVOICES = ENTERPRISE.invoices as Record<string, unknown>;
+  const [PAID, PARTLY] = INVOICES.invoices as Record<string, unknown>[];
+  const [WAITING] = INVOICES.awaitingRefunds as Record<string, unknown>[];
+  const REFUSAL = 'This transaction has a chargeback in progress and cannot be refunded.';
+
+  async function payments(cards: Record<string, unknown>) {
+    signedIn();
+    const asked = answering({ ...ENTERPRISE, ...cards });
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
+    await within(card('Payments and invoices')).findByText('2026-10-0291');
+
+    return asked;
+  }
+
+  const only = (rows: Record<string, unknown>[], awaiting: Record<string, unknown>[] = []) => ({
+    invoices: { ...INVOICES, invoices: rows, awaitingRefunds: awaiting },
+  });
+
+  async function refundDialog() {
+    fireEvent.click(
+      within(card('Payments and invoices')).getByRole('button', {
+        name: 'Refund invoice 2026-10-0291…',
+      }),
+    );
+
+    return screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+  }
+
+  it('asks Paddle for part of a payment, says so, and reads the card again', async () => {
+    const sent: unknown[] = [];
+    const asked = await payments({
+      ...only([PAID!]),
+      [`invoices/${OCTOBER}/refunds`]: (body: unknown) => {
+        sent.push(body);
+
+        return json({
+          id: 'r1',
+          status: 'requested',
+          amount: 6000,
+          currency: 'USD',
+          number: '2026-10-0291',
+        });
+      },
+    });
+
+    const dialog = await refundDialog();
+    expect(
+      within(dialog).getByText('Above $100, another agent approves it before Paddle is asked.'),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Part/u }));
+    fireEvent.change(within(dialog).getByLabelText('Amount, in US dollars'), {
+      target: { value: '60' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Charged twice on 14 Oct, ticket 4262' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    expect(
+      await within(card('Payments and invoices')).findByText(
+        'Paddle was asked to refund $60 of invoice 2026-10-0291. It shows as refunded once Paddle confirms it.',
+      ),
+    ).toBeTruthy();
+    expect(sent).toEqual([
+      { how: 'part', amount: '60', reason: 'Charged twice on 14 Oct, ticket 4262' },
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() =>
+      expect(asked.filter((path) => path.endsWith('/billing/invoices'))).toHaveLength(2),
+    );
+  });
+
+  it('refuses more than is left and a blank reason before asking anything', async () => {
+    const sent: unknown[] = [];
+    await payments({
+      ...only([PAID!]),
+      [`invoices/${OCTOBER}/refunds`]: (body: unknown) => {
+        sent.push(body);
+
+        return json({});
+      },
+    });
+
+    const dialog = await refundDialog();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Part/u }));
+    fireEvent.change(within(dialog).getByLabelText('Amount, in US dollars'), {
+      target: { value: '300' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    expect(
+      within(dialog).getByText('Enter $249 or less: that is what is left unrefunded.'),
+    ).toBeTruthy();
+    expect(within(dialog).getByText('Enter the reason.')).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  it('shows Paddle’s refusal in the dialog and keeps it open, with nothing changed', async () => {
+    await payments({
+      ...only([PAID!]),
+      [`invoices/${OCTOBER}/refunds`]: () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            title: 'Paddle refused this refund.',
+            status: 409,
+            paddle: REFUSAL,
+          },
+          409,
+        ),
+    });
+
+    const dialog = await refundDialog();
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Pack bought by mistake' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    expect(
+      await within(dialog).findByText(`Paddle refused this refund: “${REFUSAL}” Nothing changed.`),
+    ).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Refund invoice 2026-10-0291' })).toBeTruthy();
+    expect(within(card('Payments and invoices')).queryByRole('status')).toBeNull();
+  });
+
+  it('shows a refund in flight with what was refunded before, and offers no Refund on it', async () => {
+    await payments(
+      only([
+        PAID!,
+        PARTLY!,
+        {
+          ...PARTLY,
+          id: '019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b33',
+          number: '2026-12-0344',
+          refunded: 0,
+          refund: { id: 'r3', status: 'rejected', amount: 6000 },
+        },
+      ]),
+    );
+    const list = card('Payments and invoices');
+
+    expect(within(list).getByText('Refund requested · $35')).toBeTruthy();
+    expect(within(list).getByText('$25 refunded before')).toBeTruthy();
+    expect(within(list).queryByRole('button', { name: 'Refund invoice 2026-11-0318…' })).toBeNull();
+    expect(within(list).getByText('Refund declined · $60')).toBeTruthy();
+    expect(within(list).getByRole('button', { name: 'Refund invoice 2026-12-0344…' })).toBeTruthy();
+  });
+
+  it('keeps another agent’s request waiting when Paddle refuses its approval, with Paddle’s words', async () => {
+    const refusal = 'The refund amount exceeds the amount available to refund on this transaction.';
+    await payments({
+      ...only(
+        [{ ...PAID, refund: { id: ASKED, status: 'awaiting', amount: 24900 } }],
+        [{ ...WAITING, mine: false, askedBy: 'Ada Okafor' }],
+      ),
+      [`refunds/${ASKED}/approve`]: () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            title: 'Paddle refused this refund.',
+            status: 409,
+            paddle: refusal,
+          },
+          409,
+        ),
+    });
+    const list = card('Payments and invoices');
+    expect(within(list).getByText('Awaiting approval · $249')).toBeTruthy();
+    expect(within(list).queryByRole('button', { name: 'Refund invoice 2026-10-0291…' })).toBeNull();
+
+    fireEvent.click(
+      within(list).getByRole('button', {
+        name: 'Approve: Refund · $249 · invoice 2026-10-0291…',
+      }),
+    );
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve a refund of $249?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+    expect(
+      await within(ask).findByText(
+        `Paddle refused this refund: “${refusal}” Nothing changed, and it is still awaiting approval.`,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Approve a refund of $249?' })).toBeTruthy();
+  });
+
+  it('offers only Withdraw on the agent’s own request', async () => {
+    await payments(only([PAID!], [WAITING!]));
+    const list = card('Payments and invoices');
+
+    expect(
+      within(list).getByRole('button', {
+        name: 'Withdraw: Refund · $249 · invoice 2026-10-0291…',
+      }),
+    ).toBeTruthy();
+    expect(within(list).queryByRole('button', { name: /^Approve/u })).toBeNull();
+    expect(
+      within(list).getByText(
         'Yours: another agent with the billing permission approves or declines it.',
       ),
     ).toBeTruthy();
