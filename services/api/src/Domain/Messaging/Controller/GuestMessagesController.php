@@ -276,8 +276,13 @@ final readonly class GuestMessagesController
     {
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->notReached->assertTextable($message, $guestId);
+        $guest = $this->guestOn($event, $guestId);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), GuestMessageKind::Invitation === $message->getKind());
 
-        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts])));
+        return new JsonResponse([
+            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts])),
+            'sms' => null === $sms ? null : ['parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters],
+        ]);
     }
 
     /** Try SMS instead (sc-3966): Soirely's notice by text to one guest the message has not reached, never the message itself. */

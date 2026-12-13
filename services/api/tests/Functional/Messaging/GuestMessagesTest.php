@@ -992,6 +992,9 @@ final class GuestMessagesTest extends ApiTestCase
 
         $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
         self::assertSame([200, 1, 0], [$this->statusCode(), $check['toldByTexts'], $check['toldByEmail']], Json\encode($check));
+        $notices = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages() . '/preview/' . $emeka)['notices']);
+        $text = Type\shape(['parts' => Type\int(), 'unicode' => Type\bool(), 'characters' => Type\int()], true)->coerce(Iter\search($notices, static fn (array $notice): bool => 'sms' === $notice['channel']));
+        self::assertSame(['parts' => $text['parts'], 'unicode' => $text['unicode'], 'characters' => $text['characters']], $check['sms'], 'The guest\'s own notice, counted as their preview counts it.');
         $sent = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka, ['rates' => $check['rates']]);
         self::assertSame([202, ['sms' => 1]], [$this->statusCode(), $sent['queued']], Json\encode($sent));
         $this->work();
