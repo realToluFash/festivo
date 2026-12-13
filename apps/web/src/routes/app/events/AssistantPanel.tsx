@@ -1,5 +1,6 @@
 import {
   type AssistantTools,
+  type BudgetLine,
   type GuestCondition,
   type OrganisationEvent,
   type Schedule,
@@ -121,14 +122,40 @@ import {
   settledOutcome,
   withRows,
 } from './seatAssist.ts';
-import { shareCard, sharedNow, useAssistantShared } from './assistantShared.ts';
+import {
+  shareBudgetCard,
+  shareCard,
+  shareDraftActs,
+  sharedNow,
+  useAssistantShared,
+} from './assistantShared.ts';
+import { type BudgetCardActs, BudgetCardView, BudgetChips, CostCardView } from './BudgetAssist.tsx';
+import {
+  type BudgetCard,
+  type CostCard,
+  type DraftLine,
+  BUDGET_CONTEXT,
+  BUDGET_TOOL,
+  COST_TOOL,
+  budgetCardOf,
+  budgetResources,
+  costCardOf,
+  draftOfferOf,
+  everyDiscarded,
+  pendingOf,
+  priceLine,
+  refusedStale,
+  settledBudgetOutcome,
+  staleWords,
+  withFates,
+} from './budgetAssist.ts';
 import { unseatedComing } from './seatingGuests.ts';
 import './assistantPanel.css';
 
 /** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
 const OFF_CHECK_MS = 45_000;
 
-/** Every area but Seating, Schedule and Messages is Explains only until its flow lands (sc-3996, sc-108); Overview asks in its own context (sc-3992). */
+/** Every area but Seating, Schedule, Messages and Budget is Explains only until its flow lands (sc-3996); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';
 const OVERVIEW_CONTEXT = 'overview';
 
@@ -363,6 +390,7 @@ export function AssistantPanel({ area }: { area: NavArea }) {
   const seating = area === 'seating';
   const drafts = (area === 'messages' || area === 'overview') && canOn(event, 'messages.manage');
   const schedule = area === 'schedule';
+  const budget = area === 'budget' && canOn(event, 'budget.read');
 
   return (
     <Panel
@@ -381,23 +409,34 @@ export function AssistantPanel({ area }: { area: NavArea }) {
           ? 'seating'
           : schedule
             ? 'schedule'
-            : drafts && area === 'messages'
-              ? MESSAGES
-              : area === 'overview'
-                ? OVERVIEW_CONTEXT
-                : CONTEXT
+            : budget
+              ? BUDGET_CONTEXT
+              : drafts && area === 'messages'
+                ? MESSAGES
+                : area === 'overview'
+                  ? OVERVIEW_CONTEXT
+                  : CONTEXT
       }
       resources={
         seating
           ? SEATING_RESOURCES(shared.eventId)
           : schedule
             ? SCHEDULE_RESOURCES(shared.eventId)
-            : resourcesOf(event, shared.eventId, area)
+            : budget
+              ? budgetResources(shared.eventId, false)
+              : resourcesOf(event, shared.eventId, area)
       }
       seating={seating}
       schedule={schedule}
+      budget={
+        budget ? { currency: event.currency, type: event.type, timeZone: event.timeZone } : null
+      }
       manage={
-        seating ? canOn(event, 'seating.manage') : schedule && canOn(event, 'run_of_show.manage')
+        seating
+          ? canOn(event, 'seating.manage')
+          : schedule
+            ? canOn(event, 'run_of_show.manage')
+            : budget && canOn(event, 'budget.manage')
       }
       drafting={
         drafts
@@ -425,6 +464,7 @@ function Panel({
   resources,
   seating,
   schedule,
+  budget,
   manage,
   drafting,
   organisationId,
@@ -439,6 +479,8 @@ function Panel({
   resources: readonly string[];
   seating: boolean;
   schedule: boolean;
+  /** The Budget area's event, where the assistant drafts and costs (sc-108). */
+  budget: { currency: string; type: string; timeZone: string } | null;
   manage: boolean;
   drafting: DraftingEvent | null;
   organisationId: string;
@@ -480,7 +522,13 @@ function Panel({
     locale: dateLocale(),
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
-  const toolContext = seating ? 'seating' : schedule ? 'schedule' : null;
+  const toolContext = seating
+    ? 'seating'
+    : schedule
+      ? 'schedule'
+      : budget != null
+        ? BUDGET_CONTEXT
+        : null;
   const [toolsFor, setTools] = useState<{ context: string; tools: AssistantTools } | null>(null);
   const tools = toolsFor != null && toolsFor.context === toolContext ? toolsFor.tools : null;
   const [toolsAgain, setToolsAgain] = useState(0);
@@ -505,6 +553,17 @@ function Panel({
     keys: readonly string[];
   } | null>(null);
   const runBusy = useRef(false);
+  const budgetCard = [...turns].reverse().find((turn) => turn.budget != null)?.budget ?? null;
+  const budgetOutcome = budgetCard == null ? null : settledBudgetOutcome(budgetCard);
+  const draftOffer = budget == null ? null : draftOfferOf({ manage, tools, card: budgetCard });
+  const [budgetToast, setBudgetToast] = useState<{
+    words: string;
+    callId: string;
+    keys: readonly string[];
+    was: 'accepted' | 'discarded';
+  } | null>(null);
+  const budgetBusy = useRef(false);
+  const sharedBudget = lent.budget;
   const recording = useRef<string | null>(null);
   const navigate = useNavigate();
   const drafts = drafting != null;
@@ -589,6 +648,18 @@ function Panel({
     }));
   }, []);
 
+  const updateBudget = useCallback((callId: string, change: (now: BudgetCard) => BudgetCard) => {
+    setConversation((now) => ({
+      ...now,
+      turns: now.turns.map((turn) =>
+        turn.budget?.callId === callId ? { ...turn, budget: change(turn.budget) } : turn,
+      ),
+    }));
+  }, []);
+
+  useEffect(() => shareBudgetCard(eventId, budgetCard), [eventId, budgetCard]);
+  useEffect(() => () => shareBudgetCard(eventId, null), [eventId]);
+
   const updateRun = useCallback((callId: string, change: (now: RunCard) => RunCard) => {
     setConversation((now) => ({
       ...now,
@@ -624,6 +695,13 @@ function Panel({
         updateCard(card.callId, (was) => ({ ...was, recorded: outcome })),
       );
   }, [card, outcome, updateCard]);
+
+  useEffect(() => {
+    if (budgetCard != null && budgetOutcome != null && budgetOutcome !== budgetCard.recorded)
+      recordOutcome(budgetCard, budgetOutcome, () =>
+        updateBudget(budgetCard.callId, (was) => ({ ...was, recorded: budgetOutcome })),
+      );
+  }, [budgetCard, budgetOutcome, updateBudget]);
 
   useEffect(() => {
     if (runCard != null && runOutcome != null && runOutcome !== runCard.recorded)
@@ -719,7 +797,12 @@ function Panel({
     if (refusal.notice === 'busy429') setHeldFor(refusal.holdMs);
   };
 
-  const ask = (question: string, keepTyped = false, inContext: string = context) => {
+  const ask = (
+    question: string,
+    keepTyped = false,
+    inContext: string = context,
+    forDraft = draftOffer === 'chip',
+  ) => {
     const { sessionId } = conversation;
     const asked = new AbortController();
     let sofar = '';
@@ -738,7 +821,12 @@ function Panel({
         {
           context: inContext,
           messages: messagesOf(turns, question),
-          resources: inContext === MESSAGES ? [`soirely://events/${eventId}`] : resources,
+          resources:
+            inContext === MESSAGES
+              ? [`soirely://events/${eventId}`]
+              : budget != null
+                ? budgetResources(eventId, forDraft)
+                : resources,
           sessionId,
         },
         (fragment, references) => {
@@ -753,8 +841,21 @@ function Panel({
       .then(
         (answer) => {
           if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
-          const land = (cards: { seats?: SeatCard; run?: RunCard; message?: MessageCard } = {}) => {
-            const turn: AssistantTurn = { ...turnOf(question, answer), ...cards };
+          const land = (
+            cards: {
+              seats?: SeatCard;
+              run?: RunCard;
+              message?: MessageCard;
+              budget?: BudgetCard;
+              cost?: CostCard;
+            } = {},
+            said: string | null = null,
+          ) => {
+            const turn: AssistantTurn = {
+              ...turnOf(question, answer),
+              ...(said == null ? {} : { answer: said }),
+              ...cards,
+            };
             setConversation((now) =>
               now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
             );
@@ -765,12 +866,52 @@ function Panel({
                   ? runLine(cards.run)
                   : cards.message != null
                     ? draftLine(cards.message)
-                    : spokenTurn(turn),
+                    : cards.budget != null
+                      ? budgetLine(cards.budget)
+                      : cards.cost != null
+                        ? t('budgetAssist.figuresOurs')
+                        : spokenTurn(turn),
             );
             settle();
           };
           const call = answer.toolCall;
-          const offered = seating ? SEATS_TOOL : schedule ? RUN_TOOL : null;
+          const offered = seating
+            ? SEATS_TOOL
+            : schedule
+              ? RUN_TOOL
+              : budget != null
+                ? BUDGET_TOOL
+                : null;
+
+          if (call?.name === COST_TOOL) {
+            api
+              .callAssistantTool(eventId, {
+                sessionId,
+                callId: call.callId,
+                name: call.name,
+                args: call.args,
+              })
+              .then(
+                (result) => {
+                  if (!live.current || asked.signal.aborted || session.current !== sessionId)
+                    return;
+                  land({ cost: costCardOf(result) });
+                },
+                (error: unknown) => {
+                  if (asked.signal.aborted) return;
+                  refusedWith(error, question, sessionId);
+                },
+              );
+            return;
+          }
+
+          if (
+            budget != null &&
+            manage &&
+            call?.name === BUDGET_TOOL &&
+            pendingOf(budgetCard).length > 0
+          )
+            return land({}, t('budgetAssist.oneDraft'));
 
           if (drafts && call?.name === MESSAGE_TOOL) {
             api
@@ -811,7 +952,9 @@ function Panel({
                 land(
                   seating
                     ? { seats: cardOf(answer, call, result, sharedNow(eventId).plan) }
-                    : { run: runCardOf(answer, call, result) },
+                    : budget != null
+                      ? { budget: budgetCardOf(answer, call.callId, result, budget.currency) }
+                      : { run: runCardOf(answer, call, result) },
                 );
               },
               (error: unknown) => {
@@ -1235,6 +1378,171 @@ function Panel({
     });
   };
 
+  const typedOf = (line: DraftLine) => ({
+    label: line.name,
+    category: line.category,
+    basis: line.basis,
+    currency: budget?.currency ?? '',
+    ...(line.basis === 'fixed' ? { amount: line.rate } : { rate: line.rate }),
+  });
+  const budgetReload = () => sharedNow(eventId).budgetBridge?.reload() ?? Promise.resolve();
+  const firstOf = (callId: string, key: string | undefined) => () =>
+    (key == null
+      ? document.querySelector<HTMLElement>(`[data-card="${callId}"] .bx-first`)
+      : document.querySelector<HTMLElement>(`[data-card="${callId}"] [data-accept="${key}"]`)) ??
+    document.querySelector<HTMLElement>(`[data-card="${callId}"] [data-said="card"]`) ??
+    input.current;
+
+  /** Each line through the budget's own Add, naming the propose call; a changed budget refuses it, and every line still pending with it. */
+  const acceptBudget = async (shown: BudgetCard, keys: readonly string[]) => {
+    const lines = pendingOf(shown).filter((one) => keys.includes(one.key));
+    const added: DraftLine[] = [];
+    let stale: readonly { lineId: string; label: string; at: string }[] | null = null;
+    let failed = false;
+    for (const line of lines) {
+      try {
+        const lineId = await api.addBudgetLine(eventId, typedOf(line), shown.callId);
+        added.push({ ...line, fate: 'accepted', lineId });
+      } catch (error) {
+        if (error instanceof ApiError && error.is('budget_changed_since_draft'))
+          stale = error.problem.added ?? [];
+        else failed = true;
+        break;
+      }
+    }
+    updateBudget(shown.callId, (now) => {
+      const accepted = withFates(
+        now,
+        added.map((one) => one.key),
+        (one) => added.find((each) => each.key === one.key) ?? one,
+      );
+
+      return stale == null ? accepted : refusedStale(accepted, stale);
+    });
+    if (added.length > 0) {
+      await budgetReload();
+      setBudgetToast({
+        words:
+          added.length === 1
+            ? t('budgetAssist.toastOne', { name: added[0]?.name ?? '' })
+            : t('budgetAssist.toastMany', { count: added.length }),
+        callId: shown.callId,
+        keys: added.map((one) => one.key),
+        was: 'accepted',
+      });
+    }
+    setSpoken(
+      stale != null
+        ? staleWords(t, stale, budget?.timeZone ?? 'UTC', dateLocale())
+        : failed
+          ? t('guestList.notSaved')
+          : '',
+    );
+    handOver(firstOf(shown.callId, undefined));
+  };
+
+  const budgetPressed = (work: () => Promise<void>) => {
+    if (budgetBusy.current) return;
+    budgetBusy.current = true;
+    void work().finally(() => {
+      budgetBusy.current = false;
+    });
+  };
+
+  const discardBudget = (shown: BudgetCard, keys: readonly string[]) => {
+    if (budgetBusy.current) return;
+    const open = pendingOf(shown).filter((one) => keys.includes(one.key));
+    if (open.length === 0) return;
+    const next = withFates(
+      shown,
+      open.map((one) => one.key),
+      (one) => ({ ...one, fate: 'discarded' }),
+    );
+    updateBudget(shown.callId, () => next);
+    const words = t('budgetAssist.toastDiscarded');
+    setBudgetToast({
+      words,
+      callId: shown.callId,
+      keys: open.map((one) => one.key),
+      was: 'discarded',
+    });
+    setSpoken(everyDiscarded(next) ? t('budgetAssist.allDiscarded') : words);
+    handOver(firstOf(shown.callId, pendingOf(next)[0]?.key));
+  };
+
+  const budgetActsOn = (shown: BudgetCard) => ({
+    onAccept: (keys: readonly string[]) => budgetPressed(() => acceptBudget(shown, keys)),
+    onDiscard: (keys: readonly string[]) => discardBudget(shown, keys),
+    onUndo: () => undoBudget(),
+    onAgain:
+      draftOffer === 'out' || draftOffer == null
+        ? null
+        : () => {
+            if (online && pending == null) ask(t('budgetAssist.draftAsked'), false, context, true);
+          },
+    undoable: budgetToast?.callId === shown.callId ? budgetToast.keys : [],
+    againLine: tools == null ? null : costWords(t, tools.drafting),
+  });
+
+  /** Undo after an Accept takes the line it added back off, naming the same call so it stales nothing; after a Discard the lines are pending again. */
+  const undoBudget = () => {
+    const toast = budgetToast;
+    const shown = budgetCard;
+    setBudgetToast(null);
+    if (toast == null || shown == null || shown.callId !== toast.callId) return;
+    budgetPressed(async () => {
+      const back: string[] = [];
+      for (const line of shown.lines)
+        if (toast.keys.includes(line.key)) {
+          if (toast.was === 'discarded' && line.fate === 'discarded') back.push(line.key);
+          if (toast.was === 'accepted' && line.fate === 'accepted' && line.lineId != null) {
+            try {
+              await api.removeBudgetLine(eventId, line.lineId, shown.callId);
+              back.push(line.key);
+            } catch {
+              setSpoken(t('budget.notRemoved'));
+            }
+          }
+        }
+      updateBudget(shown.callId, (now) =>
+        withFates(now, back, (one) => ({ ...one, fate: 'pending', lineId: null })),
+      );
+      if (toast.was === 'accepted' && back.length > 0) await budgetReload();
+      handOver(firstOf(shown.callId, back[0]));
+    });
+  };
+
+  const acceptDraft = useEffectEvent(() => {
+    const shown = budgetCard;
+    if (shown != null)
+      budgetPressed(() =>
+        acceptBudget(
+          shown,
+          pendingOf(shown).map((one) => one.key),
+        ),
+      );
+  });
+  const discardDraft = useEffectEvent(() => {
+    if (budgetCard != null)
+      discardBudget(
+        budgetCard,
+        pendingOf(budgetCard).map((one) => one.key),
+      );
+  });
+  const budgetHere = budget != null;
+  useEffect(() => {
+    if (!budgetHere) return;
+    shareDraftActs(eventId, { accept: () => acceptDraft(), discard: () => discardDraft() });
+
+    return () => shareDraftActs(eventId, null);
+  }, [eventId, budgetHere]);
+
+  function budgetLine(card: BudgetCard): string {
+    return card.lines.length === 0
+      ? card.leftOut.map((one) => t('budgetAssist.leftOut', one)).join(' ')
+      : t('budgetAssist.intro', { count: card.lines.length });
+  }
+
   if (!open) return null;
 
   const again = offersTryAgain(notice);
@@ -1337,8 +1645,26 @@ function Panel({
           <Glyph name="info" size={18} weight={2.2} />
           <span>{t('assistant.aiLine')}</span>
         </p>
-        {!drafts && (offer == null || offer === 'explainsOnly') && (
+        {budget != null && !manage && (
+          <p className="bx-status">{t('budgetAssist.explainsOnlyStatus')}</p>
+        )}
+        {budget != null && draftOffer === 'out' && (
+          <p className="bx-status">{t('budgetAssist.questionsOnly')}</p>
+        )}
+        {budget != null && !manage && (
+          <p className="ap-explains">
+            {t('assistant.explainsOnly')} {t('budgetAssist.noManage')}
+          </p>
+        )}
+        {budget == null && !drafts && (offer == null || offer === 'explainsOnly') && (
           <p className="ap-explains">{t('assistant.explainsOnly')}</p>
+        )}
+        {budget != null && draftOffer === 'out' && tools != null && (
+          <QuestionsOnly
+            drafting={tools.drafting}
+            event={{ id: eventId, organisationId }}
+            canBuy={canBuy}
+          />
         )}
         {offer === 'questionsOnly' && tools != null && (
           <QuestionsOnly
@@ -1381,6 +1707,19 @@ function Panel({
                 schedule && turn.run != null
                   ? { card: turn.run, reader, itemsMaximum, acts: runActsOn(turn.run) }
                   : null
+              }
+              budget={
+                budget != null && turn.budget != null
+                  ? {
+                      card: turn.budget,
+                      eventType: budget.type,
+                      zone: budget.timeZone,
+                      acts: budgetActsOn(turn.budget),
+                    }
+                  : null
+              }
+              cost={
+                turn.cost == null ? null : { card: turn.cost, lines: sharedBudget?.lines ?? null }
               }
             />
           ))}
@@ -1479,6 +1818,20 @@ function Panel({
                 }}
               />
             )}
+            {empty && budget != null && (
+              <BudgetChips
+                offer={draftOffer}
+                price={
+                  draftOffer === 'chip' && tools != null
+                    ? priceLine(t, costWords(t, tools.drafting))
+                    : null
+                }
+                busy={!online || pending != null}
+                onAsk={(words, forDraft) => {
+                  if (online && pending == null) ask(words, false, context, forDraft);
+                }}
+              />
+            )}
             {empty && offer === 'chips' && tools != null && schedule && (
               <AssistChips
                 chips={RUN_CHIPS.map((chip) => runChipWords(t, chip))}
@@ -1534,6 +1887,15 @@ function Panel({
           </>
         )}
       </footer>
+      {budgetToast != null && (
+        <Toast
+          key={budgetToast.words + budgetToast.keys.join()}
+          words={budgetToast.words}
+          counted={{ said: t('budgetAssist.undoOpen') }}
+          onUndo={undoBudget}
+          onClose={() => setBudgetToast(null)}
+        />
+      )}
       {runToast != null && (
         <Toast
           key={runToast.words + runToast.keys.join()}
@@ -1609,6 +1971,8 @@ function TurnView({
   seats,
   message,
   run,
+  budget,
+  cost,
 }: {
   turn: AssistantTurn;
   scope: AnswerLinkScope<LinkArea>;
@@ -1617,10 +1981,14 @@ function TurnView({
   seats: { card: SeatCard; plan: SeatingPlan | null; acts: SeatCardActs } | null;
   message: { card: MessageCard; typed: boolean; acts: DraftCardActs } | null;
   run: { card: RunCard; reader: Reader; itemsMaximum: number; acts: RunCardActs } | null;
+  budget: { card: BudgetCard; eventType: string; zone: string; acts: BudgetCardActs } | null;
+  cost: { card: CostCard; lines: readonly BudgetLine[] | null } | null;
 }) {
   const { t } = useTranslation();
   const blocks =
-    seats == null && run == null && message == null ? answerBlocks(turn.answer, scope) : [];
+    seats == null && run == null && message == null && budget == null && cost == null
+      ? answerBlocks(turn.answer, scope)
+      : [];
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
   return (
@@ -1679,6 +2047,17 @@ function TurnView({
             />
           </div>
         )}
+        {budget != null && (
+          <div data-card={budget.card.callId}>
+            <BudgetCardView
+              card={budget.card}
+              eventType={budget.eventType}
+              zone={budget.zone}
+              acts={budget.acts}
+            />
+          </div>
+        )}
+        {cost != null && <CostCardView card={cost.card} lines={cost.lines} />}
         {turn.end == null && (
           <p className="ap-looked">
             <span className="ap-looked-label">{t('assistant.lookedAt')}</span>{' '}

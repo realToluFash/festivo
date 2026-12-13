@@ -142,6 +142,9 @@ import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { shareBudget, shareBudgetBridge, useAssistantShared } from './assistantShared.ts';
+import { DraftBanner, DraftTag, PendingRow } from './BudgetAssist.tsx';
+import { type DraftLine, addedAtWords, pendingOf } from './budgetAssist.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -380,6 +383,23 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       own.current -= 1;
     }
   }, [adopt, event.id]);
+
+  const lent = useAssistantShared(event.id);
+  const shownBudget = load.kind === 'loaded' ? load.budget : null;
+  useEffect(() => shareBudget(event.id, shownBudget), [event.id, shownBudget]);
+  useEffect(() => {
+    shareBudgetBridge(event.id, {
+      reload: async () => {
+        await readOwn();
+      },
+    });
+
+    return () => {
+      shareBudgetBridge(event.id, null);
+      shareBudget(event.id, null);
+    };
+  }, [event.id, readOwn]);
+  const draft = draftShownOf(lent.budgetCard, event.timeZone, dateLocale());
 
   const readQuotes = useCallback(async (): Promise<void> => {
     try {
@@ -815,6 +835,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {live != null && stale == null && <LiveLine words={live} />}
               {stale != null && <NotLive at={stale.at} onTry={stale.retry} />}
               {readOnly && <ReadOnlyLine />}
+              {draft.pending.length > 0 && lent.draftActs != null && (
+                <DraftBanner
+                  count={draft.pending.length}
+                  onAccept={lent.draftActs.accept}
+                  onDiscard={lent.draftActs.discard}
+                />
+              )}
               {budget.lines.length === 0 && undoBar}
               {budget.lines.length === 0 ? (
                 <>
@@ -877,12 +904,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   </div>
                 </div>
               )}
-              {budget.lines.length > 0 && !onMarginFace && (
+              {(budget.lines.length > 0 || draft.pending.length > 0) && !onMarginFace && (
                 <div className="ev-columns">
                   <div className="ev-left">
                     <Costs
                       eventId={event.id}
                       budget={budget}
+                      draft={draft}
                       opened={opened}
                       lit={lit}
                       said={said}
@@ -1283,9 +1311,35 @@ function FirstCard({
   );
 }
 
+/** The asker's draft as Budget shows it beside the panel: pending lines not counted, and the tags its Accept and a stale refusal leave (sc-108). */
+interface DraftShown {
+  pending: readonly DraftLine[];
+  byAssistant: ReadonlySet<string>;
+  addedAfter: ReadonlyMap<string, string>;
+}
+
+function draftShownOf(
+  card: ReturnType<typeof useAssistantShared>['budgetCard'],
+  zone: string,
+  locale: string,
+): DraftShown {
+  return {
+    pending: card?.stale == null ? pendingOf(card) : [],
+    byAssistant: new Set(
+      card?.lines.flatMap((one) =>
+        one.fate === 'accepted' && one.lineId != null ? [one.lineId] : [],
+      ) ?? [],
+    ),
+    addedAfter: new Map(
+      (card?.stale ?? []).map((one) => [one.lineId, addedAtWords(one.at, zone, locale)]),
+    ),
+  };
+}
+
 function Costs({
   eventId,
   budget,
+  draft,
   opened,
   lit,
   said,
@@ -1298,6 +1352,7 @@ function Costs({
 }: {
   eventId: string;
   budget: EventBudget;
+  draft: DraftShown;
   opened: string | null;
   lit: string | null;
   said: Said | null;
@@ -1316,7 +1371,7 @@ function Costs({
     <section className="desk-block bt-block" aria-labelledby={id}>
       <Head title={<span id={id}>{t('budget.costs')}</span>} />
       {bar}
-      {categoriesOf(VENDOR_CATEGORIES, budget.lines).map((category) => (
+      {categoriesOf(VENDOR_CATEGORIES, [...budget.lines, ...draft.pending]).map((category) => (
         <div key={category} className="bt-cat">
           <div className="bt-category">
             <h3>{t(`vendors.categories.${category}`)}</h3>
@@ -1351,7 +1406,23 @@ function Costs({
                       aria-expanded={false}
                       onClick={() => onOpen(one.id)}
                     >
-                      <RowWords title={one.label} lines={[rowLine(budgetWords(t), one, locale)]} />
+                      <RowWords
+                        title={one.label}
+                        lines={[
+                          rowLine(budgetWords(t), one, locale),
+                          ...(draft.byAssistant.has(one.id)
+                            ? [<DraftTag key="tag" kind="byAssistant" />]
+                            : draft.addedAfter.has(one.id)
+                              ? [
+                                  <DraftTag
+                                    key="tag"
+                                    kind="addedAfter"
+                                    time={draft.addedAfter.get(one.id) ?? ''}
+                                  />,
+                                ]
+                              : []),
+                        ]}
+                      />
                       <CostEnd line={one} />
                       <Chevron />
                     </button>
@@ -1362,6 +1433,13 @@ function Costs({
                       {said.words}
                     </p>
                   )}
+                </li>
+              ))}
+            {draft.pending
+              .filter((one) => one.category === category)
+              .map((one) => (
+                <li key={one.key} data-proposed={one.key}>
+                  <PendingRow line={one} currency={budget.currency} />
                 </li>
               ))}
           </ul>
