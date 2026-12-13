@@ -3801,6 +3801,171 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     await waitFor(() => expect(history('Undo')).toBe('false'));
   });
 
+  describe('each tool as one history step (sc-5029)', () => {
+    const history = (name: 'Undo' | 'Redo') =>
+      screen
+        .getAllByRole('button', { name })
+        .find((button) => button.closest('.st-history') != null)!;
+    const disabled = (name: 'Undo' | 'Redo') => history(name).getAttribute('aria-disabled');
+    const sections = [{ id: 's1', name: 'Terrace', colour: 'teal' }];
+
+    function room(start: ReturnType<typeof table>[]) {
+      let now = start;
+      const answer = () => seating({ ...withTables(...now), sections: plan(sections).sections });
+      const change = (body: unknown) => {
+        const items = (body as { items: ({ id: string } & Record<string, unknown>)[] }).items;
+
+        now = now.map((one) => {
+          const to = items.find((item) => item.id === one.id);
+
+          if (to == null) return one;
+          const { kind: _kind, version: _version, ...rest } = to;
+
+          return { ...one, ...rest, version: one.version + 1 };
+        });
+        return answer();
+      };
+
+      return {
+        'GET /api/events/ev_1/seating-plan': answer,
+        'PATCH /api/events/ev_1/seating-plan/furniture': change,
+        'PATCH /api/events/ev_1/seating-plan/furniture/names': change,
+        'PATCH /api/events/ev_1/seating-plan/furniture/sections': change,
+      };
+    }
+
+    function sentTo(sent: { line: string; body: unknown }[], path: string) {
+      return sent
+        .filter((one) => one.line === `PATCH /api/events/ev_1/seating-plan/furniture${path}`)
+        .map((one) => (one.body as { items: unknown[] }).items);
+    }
+
+    const third = () => table({ id: 't3', name: 'Table 3', xCm: 1800, yCm: 300 });
+
+    async function chooseAll(): Promise<void> {
+      await screen.findByRole('button', { name: TABLE_1 });
+      fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+      await screen.findByRole('heading', { level: 2, name: '3 chosen' });
+    }
+
+    async function undoThenRedo(): Promise<void> {
+      await waitFor(() => expect(disabled('Undo')).toBe('false'));
+      fireEvent.click(history('Undo'));
+      await screen.findByText('Undone. Everything is back as it was.');
+      await waitFor(() => expect(disabled('Redo')).toBe('false'));
+      expect(disabled('Undo')).toBe('true');
+      fireEvent.click(history('Redo'));
+      await screen.findByText('Redone.');
+      await waitFor(() => expect(disabled('Undo')).toBe('false'));
+      expect(disabled('Redo')).toBe('true');
+    }
+
+    it('undoes Space evenly, sending each table back, and Redo spaces them again', async () => {
+      signedIn();
+      const sent = await onSeating(room([table({ xCm: 300 }), second({ xCm: 600 }), third()]));
+
+      await chooseAll();
+      fireEvent.click(panel().getByRole('button', { name: 'Across' }));
+      await waitFor(() => expect(sentTo(sent, '')).toHaveLength(1));
+      const [spaced] = sentTo(sent, '');
+
+      await undoThenRedo();
+      const [, back, again] = sentTo(sent, '');
+
+      expect(back).toEqual([expect.objectContaining({ id: 't2', xCm: 600, version: 2 })]);
+      expect(again).toEqual([
+        expect.objectContaining({
+          id: 't2',
+          xCm: (spaced as { id: string; xCm: number }[]).find((one) => one.id === 't2')!.xCm,
+          version: 3,
+        }),
+      ]);
+    });
+
+    it('undoes Arrange in a grid, sending each table back, and Redo arranges them again', async () => {
+      signedIn();
+      const sent = await onSeating(room([table(), second(), third()]));
+
+      await chooseAll();
+      fireEvent.click(panel().getByRole('button', { name: 'Arrange in a grid' }));
+      fireEvent.change(panel().getByLabelText('Columns'), { target: { value: '3' } });
+      fireEvent.change(panel().getByLabelText('Gap (m)'), { target: { value: '1' } });
+      fireEvent.click(panel().getByRole('button', { name: 'Apply' }));
+      await waitFor(() => expect(sentTo(sent, '')).toHaveLength(1));
+      const arranged = sentTo(sent, '')[0] as { id: string }[];
+
+      await undoThenRedo();
+      const [, back, again] = sentTo(sent, '') as { id: string }[][];
+      const moved = arranged.map((one) => one.id);
+
+      expect(back!.map((one) => one.id).sort()).toEqual([...moved].sort());
+      expect(back).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 't1', xCm: 1200, yCm: 900 }),
+          expect.objectContaining({ id: 't3', xCm: 1800, yCm: 300 }),
+        ]),
+      );
+      expect(again!.map(({ version: _version, ...one }) => one)).toEqual(
+        arranged.map(({ version: _version, ...one }: Record<string, unknown>) => one),
+      );
+    });
+
+    it('undoes Renumber by sending the old names back, and Redo sends the new ones again', async () => {
+      signedIn();
+      const sent = await onSeating(room([table(), second()]));
+
+      await chooseBoth();
+      fireEvent.click(panel().getByRole('button', { name: 'Renumber' }));
+      fireEvent.change(panel().getByLabelText('Start at'), { target: { value: '5' } });
+      fireEvent.click(panel().getByRole('button', { name: 'Apply' }));
+      await waitFor(() => expect(sentTo(sent, '/names')).toHaveLength(1));
+
+      await undoThenRedo();
+      const [, back, again] = sentTo(sent, '/names');
+
+      expect(back).toEqual(
+        expect.arrayContaining([
+          { id: 't1', name: 'Table 1', version: 2 },
+          { id: 't2', name: 'Table 2', version: 2 },
+        ]),
+      );
+      expect(again).toEqual(
+        expect.arrayContaining([
+          { id: 't2', name: 'Table 5', version: 3 },
+          { id: 't1', name: 'Table 6', version: 3 },
+        ]),
+      );
+      expect(sentTo(sent, '')).toEqual([]);
+    });
+
+    it('undoes Section by sending each table back to no section, and Redo puts them in again', async () => {
+      signedIn();
+      const sent = await onSeating(room([table(), second()]));
+
+      await chooseBoth();
+      fireEvent.click(panel().getByRole('button', { name: 'Section' }));
+      fireEvent.click(panel().getByRole('button', { name: 'Apply' }));
+      await waitFor(() => expect(sentTo(sent, '/sections')).toHaveLength(1));
+
+      await undoThenRedo();
+      const [, back, again] = sentTo(sent, '/sections');
+
+      expect(back).toEqual(
+        expect.arrayContaining([
+          { kind: 'table', id: 't1', version: 2, sectionId: null },
+          { kind: 'table', id: 't2', version: 2, sectionId: null },
+        ]),
+      );
+      expect(again).toEqual(
+        expect.arrayContaining([
+          { kind: 'table', id: 't1', version: 3, sectionId: 's1' },
+          { kind: 'table', id: 't2', version: 3, sectionId: 's1' },
+        ]),
+      );
+      expect(sentTo(sent, '')).toEqual([]);
+    });
+  });
+
   it('hands focus to Try again when an Undo runs out of tries, and the next step keeps focus where it is', async () => {
     signedIn();
     let steps = 0;
