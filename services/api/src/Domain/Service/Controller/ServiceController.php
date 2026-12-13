@@ -430,8 +430,11 @@ final readonly class ServiceController
         $tray = $this->tray($eventId, $trayId);
 
         return $this->tapped($request, $tray->getEvent(), function () use ($request, $tray, $paused): JsonResponse {
-            $body = Input::body($request, Type\shape(['expected' => self::expectedShape(), 'waiter' => Type\optional(Type\string())]));
-            $this->serviceSteps->pause($tray, $paused, self::expected($body, 'plates'), $this->grants($tray->getEvent()), $this->user(), $body['waiter'] ?? null);
+            $body = $paused
+                ? Input::body($request, Type\shape(['expected' => self::expectedShape(), 'waiter' => Type\optional(Type\string())]))
+                : self::expectedBody($request);
+            $waiter = $paused ? $body['waiter'] ?? null : null;
+            $this->serviceSteps->pause($tray, $paused, self::expected($body, 'plates'), $this->grants($tray->getEvent()), $this->user(), $waiter);
 
             return $this->answered($tray->getCourse());
         });

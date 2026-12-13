@@ -214,6 +214,9 @@ final class HowItsGoingTest extends ServiceTestCase
 
         $this->as('DELETE', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/trays/' . $id . '/pause', ['expected' => ['plates' => $this->stagesOnTray($id)]]);
         $this->assertRefused(409, 'https://soirely.com/errors/tray_given');
+        $this->as('DELETE', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/trays/' . $id . '/pause', ['expected' => ['plates' => $this->stagesOnTray($id)], 'waiter' => $bisi->getId()->toRfc4122()]);
+        $this->assertRefused(409, 'https://soirely.com/errors/tray_given');
+        self::assertCount(1, $this->alertsOf('paused'), 'Carry on reads no waiter: a lead who was its first waiter is refused as any first waiter is');
 
         $this->give($id, $this->owner, $bisi);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
