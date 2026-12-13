@@ -85,6 +85,10 @@ export function AutomaticPane({
           Before you come and its SMS and WhatsApp setting are AC, not yet built: the API’s
           automatic messages have Reminders to answer only (sc-4329, sc-5937).
         </p>
+        <p>
+          Reminders to answer’s figure is AC, not yet built (sc-5937): what its sends still to go
+          would take by SMS and WhatsApp, as things stand.
+        </p>
         {!manage && <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>}
         {draft != null && manage && (
           <>
@@ -201,6 +205,12 @@ function Row({
         <p className="am-line">{row.when}</p>
         {row.limit != null && <p className="am-line">{row.limit}</p>}
         <p className="am-line">{row.time}</p>
+        {row.credits != null && (
+          <p className="am-line am-row-credits">
+            <Coin />
+            {row.credits}
+          </p>
+        )}
       </div>
       {row.paid != null && <Paid s={s} paid={row.paid} act={act} manage={manage} />}
       {row.gone != null && (

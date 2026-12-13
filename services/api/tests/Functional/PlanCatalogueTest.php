@@ -41,7 +41,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
-    /** The plans version a new subscription is sold on: the one Version20261213170000 published. */
+    /** The plans version a new subscription is sold on: the one Version20261213180000 published. */
     private const string IN_FORCE = '2026-12-13 enterprise trial';
 
     private Catalogue $catalogue;

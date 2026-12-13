@@ -386,6 +386,7 @@ import {
 import {
   type SupportBillingAccount,
   type SupportBillingOrganisation,
+  type SupportCorrected,
   type SupportCredits,
   type SupportHeld,
   type SupportInvoices,
@@ -395,6 +396,7 @@ import {
   type SupportTrialAnswer,
   type SupportUsage,
   asSupportBillingAccount,
+  asSupportCorrected,
   asSupportCredits,
   asSupportHeld,
   asSupportInvoices,
@@ -2796,6 +2798,61 @@ export class ApiClient {
   async supportCredits(organisationId: string): Promise<SupportCredits> {
     return asSupportCredits(
       await this.get<unknown>(this.supportBillingPath(organisationId, '/credits')),
+    );
+  }
+
+  /** Support's grant (sc-147455): applied at once, or above the catalogue's amount saved as awaiting a second agent. A field's refusal is a 422. */
+  async supportGrantCredits(
+    organisationId: string,
+    grant: { credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/credits/grants'), grant),
+    );
+  }
+
+  /** A credit back against one WhatsApp or SMS use line, named by its key; more than is left on it is a 422. */
+  async supportCreditBack(
+    organisationId: string,
+    creditBack: { line: string; credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, '/credits/credit-backs'),
+        creditBack,
+      ),
+    );
+  }
+
+  /** Another agent approves a waiting correction: a 409 with `left` when earlier credit backs left its line too little, and it still waits. */
+  async supportApproveCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'approve'), {}),
+    );
+  }
+
+  async supportDeclineCredits(
+    organisationId: string,
+    id: string,
+    reason: string,
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'decline'), {
+        reason,
+      }),
+    );
+  }
+
+  async supportWithdrawCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'withdraw'), {}),
+    );
+  }
+
+  private supportCorrectionPath(organisationId: string, id: string, how: string): string {
+    return this.supportBillingPath(
+      organisationId,
+      `/credits/corrections/${encodeURIComponent(id)}/${how}`,
     );
   }
 

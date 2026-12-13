@@ -123,7 +123,7 @@ final class SupportBillingTest extends ApiTestCase
         self::assertSame([null, null], [$kinds['sms']['nowLimit'], $kinds['whatsapp']['lastLimit']], 'paid in credits');
 
         $credits = $this->read('/credits');
-        self::assertSame([['key' => Type\string()->coerce(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($credits['lines'])[0]['key']), 'kind' => 'bought', 'credits' => 5000, 'at' => '2026-11-10T10:00:00+00:00', 'channel' => null, 'units' => null]], $credits['lines']);
+        self::assertSame([['key' => Type\string()->coerce(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($credits['lines'])[0]['key']), 'kind' => 'bought', 'credits' => 5000, 'at' => '2026-11-10T10:00:00+00:00', 'channel' => null, 'units' => null, 'creditBack' => null, 'corrects' => null]], $credits['lines']);
 
         self::assertSame(['held' => []], $this->read('/held'));
         self::assertSame($audited, $this->audited(), 'reading the page adds nothing to the Audit log');
@@ -150,7 +150,7 @@ final class SupportBillingTest extends ApiTestCase
         self::assertNull($kinds['storage_bytes']['last'], 'Not measured');
         self::assertSame(0, $kinds['email']['last']);
 
-        self::assertSame(['balance' => 0, 'timeZone' => 'UTC', 'lines' => []], $this->read('/credits'));
+        self::assertSame(['balance' => 0, 'timeZone' => 'UTC', 'approvalAbove' => 10_000, 'lines' => [], 'awaiting' => []], $this->read('/credits'));
     }
 
     #[Test]

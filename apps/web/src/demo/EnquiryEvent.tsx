@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router';
+import { Link, useLocation, useOutletContext, useParams } from 'react-router';
 
-import { Broken, Quiet } from '../components/EventPageParts.tsx';
+import { Broken, Crumb, Quiet } from '../components/EventPageParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Mark, type Tell } from '../components/SettingsParts.tsx';
 import { usePhoneWidth } from '../phoneWidth.ts';
+import { DemoBell } from './DemoBell.tsx';
 import { ENQUIRY_WORDS } from './enquiries.ts';
+import { listPath } from './enquiryPage.ts';
+import { StatusMark } from './EnquiryStatusMark.tsx';
 import {
   ENQUIRY_EVENT_WORDS as W,
   type EnquiryEventState,
@@ -24,12 +27,8 @@ type Status = 'open' | 'won' | 'lost';
 
 function StatusLine({ status }: { status: Status }) {
   return (
-    <p className="enq-status">
-      {status === 'open' ? (
-        <span className="desk-mark enq-mark-open" aria-hidden="true" />
-      ) : (
-        <Mark kind={status === 'won' ? 'yes' : 'ended'} />
-      )}
+    <p className={status === 'lost' ? 'enq-page-status is-lost' : 'enq-page-status'}>
+      {status === 'won' ? <Mark kind="yes" /> : <StatusMark lost={status === 'lost'} />}
       {W[status]}
     </p>
   );
@@ -48,7 +47,6 @@ function statusOf(state: EnquiryEventState, stale: boolean): Status {
 /** An enquiry's page with sc-31232's parts: Create event in the head, or what it became once Won. Close as lost stays at the foot, where sc-31226 has it. */
 export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   const { id } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const { tell } = useOutletContext<{ tell: Tell }>();
   const phone = usePhoneWidth();
@@ -114,18 +112,9 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   return (
     <div className="desk-page">
       <div className={phone ? 'ev-column enq-made is-phone' : 'ev-column enq-made'}>
-        <div className="desk-top">
-          <button
-            type="button"
-            className="desk-back"
-            onClick={() =>
-              location.key === 'default' ? void navigate('/demo/enquiries') : void navigate(-1)
-            }
-          >
-            <Glyph name="back" size={17} weight={2.4} />
-            {ENQUIRY_WORDS.enquiries}
-          </button>
-        </div>
+        <Crumb to={listPath(location.search)} back={ENQUIRY_WORDS.enquiries} name={source.client}>
+          <DemoBell tell={tell} />
+        </Crumb>
         <div className="enq-made-head">
           <div className="enq-made-words">
             <h1 ref={title} className="desk-title enq-made-title" tabIndex={-1}>

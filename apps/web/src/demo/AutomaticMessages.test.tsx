@@ -542,3 +542,25 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
     ).toBeTruthy();
   });
 });
+
+describe('Reminders to answer’s figure (sc-5937)', () => {
+  const words = () => document.getElementById('am-reminders-when');
+
+  it('shows what its sends still to go would take under its description, and nothing once off', async () => {
+    await open('live');
+    expect(words()?.textContent).toContain('About 268 credits');
+    expect(toggle('Reminders to answer').getAttribute('aria-describedby')).toContain(
+      'am-reminders-when',
+    );
+  });
+
+  it('shows none once switched off', async () => {
+    await open('oneOff');
+    expect(words()?.textContent).not.toContain('credits');
+  });
+
+  it('shows none when nobody owing is texted', async () => {
+    await open('nextOne');
+    expect(words()?.textContent).not.toContain('credits');
+  });
+});

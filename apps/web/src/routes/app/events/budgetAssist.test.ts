@@ -1,20 +1,24 @@
 import i18next from 'i18next';
-import type { BudgetLine, MovedLine, WhatIf } from '@soirely/api-client';
+import {
+  type BudgetLine,
+  type MovedLine,
+  type WhatIf,
+  askedAsWords,
+  costCardOf,
+  costRefusalWords,
+  headlineWords,
+  movedWords,
+  rateFigure,
+} from '@soirely/api-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import '../../../i18n/index.ts';
 import {
   addedAtWords,
-  askedAsWords,
   budgetCardOf,
   budgetResources,
-  costCardOf,
-  costRefusalWords,
   draftOfferOf,
-  headlineWords,
-  movedWords,
   pendingOf,
-  rateFigure,
   refusedStale,
   settledBudgetOutcome,
   sourceWords,
