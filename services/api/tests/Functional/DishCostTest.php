@@ -23,9 +23,12 @@ use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Uid\Uuid;
 
 /** A dish's Cost per cover on an event's menu (sc-100): held per event in its currency, filled from a same-currency Last price, and given to the library only when asked. */
@@ -257,6 +260,24 @@ final class DishCostTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPricedMenuOfSeveralLibraryDishesReadsNoMoreThanAMenuOfOne(): void
+    {
+        $this->fromLibrary($this->libraryDish('Beef suya skewers', 1400, 'GBP'));
+        self::em()->clear();
+        $this->courses();
+        $one = $this->queries();
+
+        foreach (['Coconut rice', 'Fried plantain', 'Pepper soup', 'Moin moin'] as $name) {
+            $this->fromLibrary($this->libraryDish($name, 1200, 'GBP'));
+        }
+        self::em()->clear();
+        $this->courses();
+
+        self::assertGreaterThan(0, $one, 'the query log is empty, so this proves nothing');
+        self::assertSame($one, $this->queries(), 'a query a library dish is back on the priced menu');
+    }
+
+    #[Test]
     public function anArchivedLibraryDishIsNotOfferedTheCost(): void
     {
         $library = $this->libraryDish('Beef suya skewers', 1400, 'GBP');
@@ -352,6 +373,13 @@ final class DishCostTest extends ApiTestCase
         self::em()->flush();
 
         return $dish;
+    }
+
+    private function queries(): int
+    {
+        $queries = Type\instance_of(DebugDataHolder::class)->coerce(self::getContainer()->get('test.doctrine.debug_data_holder'))->getData();
+
+        return Math\sum(Vec\map($queries, Iter\count(...)));
     }
 
     private function lastPriceOf(Dish $dish): ?int
