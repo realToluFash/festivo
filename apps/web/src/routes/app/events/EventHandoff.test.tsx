@@ -245,6 +245,24 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
     expect(screen.queryByRole('button', { name: 'Show this page anyway' })).toBeNull();
   });
 
+  it('Service names Service as its area, and hands over only to whoever can open it (sc-164065)', async () => {
+    serving({ ev_1: event('ev_1', { permissions: [...OWNER_PERMISSIONS, 'service.work'] }) });
+    open('/app/events/ev_1/service');
+
+    await screen.findByRole('heading', { level: 1, name: NAME });
+
+    expect(document.querySelector('.ho-area')?.textContent).toBe('Service');
+    expect(within(screen.getByRole('main')).getAllByRole('button')).toEqual([anyway()]);
+  });
+
+  it('Service shows what it shows on main to whoever cannot open it (sc-164065)', async () => {
+    serving({ ev_1: event('ev_1') });
+    open('/app/events/ev_1/service');
+
+    expect(await screen.findByRole('heading', { name: 'This page does not exist' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show this page anyway' })).toBeNull();
+  });
+
   it('an event of another organisation never shows its name', async () => {
     serving({ ev_1: event('ev_1', { organisationId: 'org_2' }) });
     open('/app/events/ev_1/budget');
@@ -270,6 +288,14 @@ describe('which pages hand over', () => {
     ['/app/events/e1/run', { kind: 'event', eventId: 'e1', area: null, needs: 'run_of_show.read' }],
     ['/app/events/e1/staff', { kind: 'event', eventId: 'e1', area: 'staff', needs: 'staff.read' }],
     ['/app/events/e1/menu', { kind: 'event', eventId: 'e1', area: 'menu', needs: 'menu.read' }],
+    [
+      '/app/events/e1/service',
+      { kind: 'event', eventId: 'e1', area: 'service', needs: 'service.work' },
+    ],
+    [
+      '/app/events/e1/how-service-went',
+      { kind: 'event', eventId: 'e1', area: 'overview', needs: null },
+    ],
     [
       '/app/events/e1/budget',
       { kind: 'event', eventId: 'e1', area: 'budget', needs: 'budget.read' },
