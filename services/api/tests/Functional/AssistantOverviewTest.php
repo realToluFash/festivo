@@ -74,10 +74,10 @@ final class AssistantOverviewTest extends ApiTestCase
     #[Test]
     public function anOwnersTurnReadsAllSixAndSaysNothingWasLeftOut(): void
     {
-        $body = $this->chat($this->event, self::uris($this->event, self::SIX));
+        $body = $this->chat($this->event, self::uris($this->event, ...self::SIX));
 
         self::assertResponseIsSuccessful();
-        self::assertSame(self::uris($this->event, self::SIX), $body['data']['resources']);
+        self::assertSame(self::uris($this->event, ...self::SIX), $body['data']['resources']);
         self::assertSame(['the event’s details', 'counts only: 0 guests', 'the room in numbers'], Vec\slice(Type\vec(Type\string())->coerce($body['data']['lookedAt']), 0, 3));
         self::assertSame(['message counts', 'the budget’s totals'], Vec\slice(Type\vec(Type\string())->coerce($body['data']['lookedAt']), 4));
         $section = $this->section();
@@ -93,11 +93,11 @@ final class AssistantOverviewTest extends ApiTestCase
         self::onEvent($member, $this->event->getId()->toRfc4122(), EventRole::CanView);
         $this->signIn($member);
 
-        $this->chat($this->event, self::uris($this->event, ['', '/guests/counts', '/seating-numbers', '/timeline', '/messages/counts']));
+        $this->chat($this->event, self::uris($this->event, '', '/guests/counts', '/seating-numbers', '/timeline', '/messages/counts'));
 
         self::assertResponseIsSuccessful();
         $section = $this->section();
-        $uri = self::uris($this->event, [''])[0];
+        $uri = self::uris($this->event, '')[0];
         self::assertStringContainsString("\n- {$uri}/budget/totals\n", $section);
         self::assertStringContainsString("\n- {$uri}/guests/counts allergies\n- {$uri}/guests/counts diet\n- {$uri}/guests/counts access", $section);
         self::assertStringNotContainsString('"ceiling"', $section);
@@ -125,7 +125,7 @@ final class AssistantOverviewTest extends ApiTestCase
         $this->signIn($member);
         $bodies = [];
 
-        $bodies[] = $this->chatIn($this->event, [self::uris($this->event, [$path])[0]]);
+        $bodies[] = $this->chatIn($this->event, [self::uris($this->event, $path)[0]]);
         self::assertResponseStatusCodeSame(404);
         $this->signIn($this->owner);
         $bodies[] = $this->chatIn($this->event, ['soirely://events/' . $elsewhere->getId()->toRfc4122() . $path]);
@@ -151,7 +151,7 @@ final class AssistantOverviewTest extends ApiTestCase
     {
         $this->guests($this->event, $guests);
 
-        $body = $this->chat($this->event, self::uris($this->event, ['/guests/counts']));
+        $body = $this->chat($this->event, self::uris($this->event, '/guests/counts'));
 
         self::assertResponseIsSuccessful();
         $section = $this->section();
@@ -177,7 +177,7 @@ final class AssistantOverviewTest extends ApiTestCase
         self::em()->flush();
         self::em()->clear();
 
-        $this->chat($this->event, self::uris($this->event, ['/guests/counts']));
+        $this->chat($this->event, self::uris($this->event, '/guests/counts'));
         $reply = Type\shape(['counts' => Type\shape(['reply' => Type\dict(Type\string(), Type\int())], true)], true)->coerce($this->read('/guests/counts'))['counts']['reply'];
         $this->client->request('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/headcount');
         $headcount = Json\typed((string) $this->client->getResponse()->getContent(), Type\shape(['headcount' => Type\shape(['counts' => Type\dict(Type\string(), Type\mixed())], true)], true))['headcount']['counts'];
@@ -203,7 +203,7 @@ final class AssistantOverviewTest extends ApiTestCase
         $this->milestone('vendors.deposit', '2020-01-12T09:00:00+01:00', MilestoneOwner::You, PermissionArea::Vendors);
         $this->milestone('run_of_show.draft', '2030-01-14T18:00:00+01:00', MilestoneOwner::You, PermissionArea::RunOfShow);
 
-        $this->chat($this->event, self::uris($this->event, ['/timeline']));
+        $this->chat($this->event, self::uris($this->event, '/timeline'));
 
         self::assertResponseIsSuccessful();
         $read = $this->read('/timeline');
@@ -232,7 +232,7 @@ final class AssistantOverviewTest extends ApiTestCase
     {
         $this->milestone('messages.saved', '2020-01-08T09:00:00+01:00', MilestoneOwner::Automatic, PermissionArea::Messages);
 
-        $this->chat($this->event, self::uris($this->event, ['/timeline']));
+        $this->chat($this->event, self::uris($this->event, '/timeline'));
 
         $read = $this->read('/timeline');
         self::assertSame(0, $read['overdue']);
@@ -247,7 +247,7 @@ final class AssistantOverviewTest extends ApiTestCase
         $event->end(new DateTimeImmutable());
         self::em()->flush();
 
-        $this->chat($this->event, self::uris($this->event, ['/timeline']));
+        $this->chat($this->event, self::uris($this->event, '/timeline'));
 
         $events = '/app/events/' . $this->event->getId()->toRfc4122();
         self::assertSame([
@@ -259,7 +259,7 @@ final class AssistantOverviewTest extends ApiTestCase
     #[Test]
     public function messagesAndTheBudgetSendOnlyTheirNumbers(): void
     {
-        $this->chat($this->event, self::uris($this->event, ['/messages/counts', '/budget/totals']));
+        $this->chat($this->event, self::uris($this->event, '/messages/counts', '/budget/totals'));
 
         self::assertResponseIsSuccessful();
         self::assertSame(['scheduled', 'nextGoesAt', 'bounced', 'notSent', 'heldForCredits'], Vec\keys($this->read('/messages/counts')));
@@ -269,7 +269,7 @@ final class AssistantOverviewTest extends ApiTestCase
     #[Test]
     public function aResourceWithNothingInItIsStillReadAndListed(): void
     {
-        $body = $this->chat($this->event, self::uris($this->event, ['/seating-numbers', '/messages/counts', '/budget/totals']));
+        $body = $this->chat($this->event, self::uris($this->event, '/seating-numbers', '/messages/counts', '/budget/totals'));
 
         self::assertResponseIsSuccessful();
         self::assertCount(3, $body['data']['lookedAt']);
@@ -280,7 +280,7 @@ final class AssistantOverviewTest extends ApiTestCase
     #[Test]
     public function aQuestionInOverviewIsNeverCharged(): void
     {
-        $this->chat($this->event, self::uris($this->event, self::SIX));
+        $this->chat($this->event, self::uris($this->event, ...self::SIX));
 
         self::assertResponseIsSuccessful();
         self::em()->clear();
@@ -301,14 +301,10 @@ final class AssistantOverviewTest extends ApiTestCase
         self::assertStringContainsString("1\u{202F}500", $label(1500, 'fr'), 'French groups thousands with a narrow space');
     }
 
-    /**
-     * @param list<string> $paths
-     *
-     * @return list<string>
-     */
-    private static function uris(Event $event, array $paths): array
+    /** @return list<string> */
+    private static function uris(Event $event, string ...$paths): array
     {
-        return Vec\map($paths, static fn (string $path): string => 'soirely://events/' . $event->getId()->toRfc4122() . $path);
+        return Vec\map(Vec\values($paths), static fn (string $path): string => 'soirely://events/' . $event->getId()->toRfc4122() . $path);
     }
 
     /**
@@ -341,7 +337,7 @@ final class AssistantOverviewTest extends ApiTestCase
     /** @return array<string, mixed> */
     private function read(string $path): array
     {
-        $uri = self::uris($this->event, [$path])[0];
+        $uri = self::uris($this->event, $path)[0];
         $after = Str\after($this->section(), $uri . "\n") ?? self::fail("{$uri} was not read");
         $json = Str\before($after, "\n\n") ?? $after;
 
