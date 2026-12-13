@@ -5,18 +5,23 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Billing\Meter\UnitPricer;
+use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Domain\User\Verification\RecordingWhatsAppSender;
+use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Organisation;
 use App\Entity\User;
+use App\Enum\AnswerDue;
 use App\Enum\WhatsAppConsentHow;
+use App\Locale\GuestLanguage;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -27,6 +32,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
 use Psl\SecureRandom;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -77,6 +83,7 @@ final class AutomaticCreditsTest extends ApiTestCase
         self::assertSame($reminders, $this->check(['email', 'sms', 'whatsapp'])['reminders'], 'a guest invited by WhatsApp is reminded by email');
 
         $this->invite(['email', 'sms', 'whatsapp']);
+        self::assertSame($reminders, $this->row('reminders')['credits'], 'the check before the invitation is the row after it');
         $spent = $this->spent();
 
         foreach (self::REPLY_DAYS as $day) {
@@ -190,6 +197,102 @@ final class AutomaticCreditsTest extends ApiTestCase
 
         self::mockTime(new DateTimeImmutable('2026-12-19T16:00:00Z'));
         self::assertNull($this->row('beforeYouCome')['textsCredits'], 'not once the event has started');
+    }
+
+    #[Test]
+    public function theRemindersLineRendersEachGuestsTextInTheirOwnLanguage(): void
+    {
+        $english = $this->add('Ada Obi', null, '+2348031234567');
+        $french = $this->add('Ade Obi', null, '+2348031234568');
+        self::connection()->executeStatement('UPDATE guests SET language = :fr WHERE id = :id', ['fr' => 'fr', 'id' => $french]);
+        $this->nameEventSoTheReminderIs(2, $english, 3, $french);
+
+        $reminders = Type\positive_int()->coerce($this->check(['sms'])['reminders']);
+        $this->invite(['sms']);
+        $spent = $this->spent();
+
+        foreach (self::REPLY_DAYS as $day) {
+            $this->sendAt($day);
+            self::assertSame([2, 3], Vec\sort(Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): int => SmsSegmentCounter::count($one['body'])->parts)));
+        }
+
+        self::assertSame($reminders, $this->spent() - $spent);
+    }
+
+    #[Test]
+    public function sendAgainCountsOnlyWhatTheChosenGuestsStillOweAsTheRowDoes(): void
+    {
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+2348031234567');
+        $bisi = $this->add('Bisi Bello', null, '+12025550123');
+        $chidi = $this->add('Chidi Eze', 'chidi@example.test', '+2348031234569');
+        $this->invite(['email', 'sms']);
+        $this->reply($ada, 'coming');
+        $this->reply($chidi, 'maybe');
+
+        self::assertSame(0, $this->again([$ada])['reminders'], 'a guest who has answered is reminded of nothing');
+        self::assertSame($this->row('reminders')['credits'], $this->again([$ada, $bisi, $chidi])['reminders'], 'Bisi on each reply day, Chidi on the Not sure yet day');
+
+        $this->sendAt(self::REPLY_DAYS[0]);
+        self::assertSame($this->row('reminders')['credits'], $this->again([$bisi, $chidi])['reminders'], 'a guest already reminded has used one of their days');
+    }
+
+    #[Test]
+    public function beforeYouComeLeavesOutAGuestWithNoEmailItsDaysSendAlreadyTexted(): void
+    {
+        $this->reply($this->add('Funke Ade', null, '+2348031234568'), 'coming');
+        $this->reply($this->add('Bisi Bello', null, '+12025550123'), 'coming');
+        $dayo = $this->add('Dayo Ade', null, '+447700900004');
+        $this->reply($dayo, 'coming');
+        self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $dayo) ?? self::fail('no guest'), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+        $this->as('PUT', $this->beforePath() . '/texts', ['on' => true]);
+        $spent = $this->spent();
+        $figure = Type\positive_int()->coerce($this->row('beforeYouCome')['textsCredits']);
+
+        $this->sendAt(self::BEFORE_DAY);
+
+        self::assertSame(['+12025550123', '+2348031234568'], $this->texted(), 'a US and a Nigerian text, and Dayo on WhatsApp');
+        self::assertCount(1, self::service(RecordingWhatsAppSender::class)->templates);
+        $whatsApp = WhatsAppMeteredUse::of('+447700900004', self::service(WhatsAppNoticeTemplate::class)->category) ?? self::fail('no WhatsApp price');
+        self::assertSame($figure, $this->spent() - $spent + self::service(UnitPricer::class)->credits($whatsApp));
+
+        $this->as('PUT', $this->beforePath() . '/texts', ['on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertNull($this->row('beforeYouCome')['textsCredits'], 'switching back on would send nothing');
+    }
+
+    /**
+     * @param list<string> $guestIds
+     *
+     * @return array<string, mixed>
+     */
+    private function again(array $guestIds): array
+    {
+        $check = $this->as('POST', '/api/events/' . $this->eventId . '/messages/check', ['kind' => 'invitation', 'audience' => 'chosen', 'guestIds' => $guestIds, 'channels' => ['email', 'sms'], 'again' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+
+        return $check;
+    }
+
+    /** Lengthens the event's name until each guest's reply reminder takes the parts asked, in their own language. */
+    private function nameEventSoTheReminderIs(int $parts, string $guestId, int $otherParts, string $otherId): void
+    {
+        foreach (Vec\range(0, 220) as $extra) {
+            self::connection()->executeStatement('UPDATE events SET name = :name WHERE id = :id', ['name' => "Amara and Tobi's wedding" . Str\repeat(' x', $extra), 'id' => $this->eventId]);
+            self::em()->clear();
+            $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+            $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
+            $other = self::em()->find(Guest::class, $otherId) ?? self::fail('no guest');
+            $reminder = self::service(AnswerReminder::class);
+            $one = SmsSegmentCounter::count($reminder->smsText($event, $guest, [AnswerDue::Reply], Type\string()->coerce($guest->getMobile()), GuestLanguage::forMessage($guest), false))->parts;
+            $two = SmsSegmentCounter::count($reminder->smsText($event, $other, [AnswerDue::Reply], Type\string()->coerce($other->getMobile()), GuestLanguage::forMessage($other), false))->parts;
+
+            if ($parts === $one && $otherParts === $two) {
+                return;
+            }
+        }
+
+        self::fail('no name gives those parts');
     }
 
     /**
