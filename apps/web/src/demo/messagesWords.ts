@@ -196,6 +196,11 @@ export const MW = {
   wasAddress: 'Was {{address}}.',
   sendAgain: 'Send to {{name}} again',
   alreadyOnPage: 'The message is already on their page. Soirely tells them again by:',
+  leftOutInProgress_one: 'Leaves out one guest whose delivery is still in progress.',
+  leftOutInProgress_other:
+    'Leaves out {{count, number}} guests whose delivery is still in progress.',
+  leftOutHeld_one: 'Leaves out one guest whose delivery is held for credits.',
+  leftOutHeld_other: 'Leaves out {{count, number}} guests whose delivery is held for credits.',
   notConfirmedIncluded_one:
     'Includes {{count, number}} guest whose delivery was not confirmed. They may already have this message.',
   notConfirmedIncluded_other:

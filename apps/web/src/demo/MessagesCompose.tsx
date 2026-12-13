@@ -942,6 +942,10 @@ export function ResendCard() {
           ))}
         </div>
       )}
+      {check.inProgress > 0 && (
+        <p className="mg-check-ink">{many('leftOutInProgress', check.inProgress)}</p>
+      )}
+      {check.held > 0 && <p className="mg-check-ink">{many('leftOutHeld', check.held)}</p>}
       {!none && check.unconfirmed > 0 && (
         <p className="mg-check-ink">{many('notConfirmedIncluded', check.unconfirmed)}</p>
       )}

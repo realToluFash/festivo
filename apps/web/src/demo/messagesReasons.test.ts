@@ -213,6 +213,18 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     expect(who(held).line).toContain('1 held');
   });
 
+  it('says in the resend check how many in progress and held it left out', () => {
+    const leftOut = seedOf('resendLeftOut');
+
+    expect(personIn(leftOut, 'chidi')?.kind).toBe('inProgress');
+    expect(personIn(leftOut, 'olumide')?.kind).toBe('held');
+    expect(resendOf(leftOut, 'parking', TICKS, GROUPS)).toMatchObject({ inProgress: 1, held: 1 });
+    expect(resendOf(seedOf('reasons'), 'parking', TICKS, GROUPS)).toMatchObject({
+      inProgress: 0,
+      held: 0,
+    });
+  });
+
   it('decides what Send by SMS does from the credits and their time', () => {
     expect(textedOf({ perPart: 62, theirTime: '10:41' }, 1500)).toBe('sent');
     expect(textedOf({ perPart: 10, theirTime: '06:41' }, 1500)).toBe('waiting');

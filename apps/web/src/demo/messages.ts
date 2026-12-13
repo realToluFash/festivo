@@ -324,6 +324,7 @@ export const MESSAGE_STATES = [
   ...STOPPED_STATES,
   ...TO_ROW_STATES,
   ...CREDITS_WARNING_STATES,
+  { key: 'resendLeftOut', name: 'A resend, one in progress and one held' },
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -377,6 +378,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isNotCancelledState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
+        one.key !== 'resendLeftOut' &&
         !TO_ROW_STATES.some((row) => row.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -491,6 +493,12 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         to: `${MESSAGES_AT}/automatic?state=creditsWarningTwo`,
         name: 'Automatic messages open: the row mark on each warned row',
       },
+    ],
+  },
+  {
+    name: 'Resend: who it left out (sc-3966)',
+    states: [
+      { to: `${MESSAGES_AT}?state=resendLeftOut`, name: 'A resend, one in progress and one held' },
     ],
   },
 ];
@@ -2843,6 +2851,8 @@ const STILL_FIRST: readonly string[] = ['joaquin', 'sophie'];
 export interface ResendCheck {
   waiting: number;
   count: number;
+  inProgress: number;
+  held: number;
   unconfirmed: number;
   still: number;
   cant: readonly string[];
@@ -2857,7 +2867,8 @@ export function resendOf(
   groups: readonly Group[],
 ): ResendCheck {
   const of = reachedOfThread(thread, inbox);
-  const { waiting } = whoOf(inbox, of, thread, groups);
+  const { waiting, groups: listed } = whoOf(inbox, of, thread, groups);
+  const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
   const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
   const tellable = waiting.filter(
     (one) =>
@@ -2881,6 +2892,8 @@ export function resendOf(
   return {
     waiting: waiting.length,
     count: tellable.length,
+    inProgress: countIn('inProgress'),
+    held: countIn('held'),
     unconfirmed: tellable.filter((one) => one.kind === 'notConfirmed').length,
     still: still.length,
     cant: shown.map((one) =>
@@ -3646,6 +3659,15 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...reasons, balance: 0 };
     case 'trySmsSent':
       return changed(reasons, { kind: 'textSms', id: 'olumide' });
+    case 'resendLeftOut':
+      return {
+        ...changed(
+          { ...changed(reasons, { kind: 'textSms', id: 'chidi' }), balance: 0 },
+          { kind: 'textSms', id: 'olumide' },
+        ),
+        pane: open('parking'),
+        resend: { thread: 'parking', ticks: { ...TICKS, sms: false } },
+      };
     case 'closedReached':
       return {
         ...reasons,

@@ -939,6 +939,18 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       ['filtered', () => screen.getByRole('heading', { level: 3, name: 'Bounced · 3' })],
       ['resendInvited', () => screen.getByText('None of the 2 can be told yet')],
       ['resendSent', () => screen.getByText('None of the 2 can be told yet')],
+      [
+        'resendSent',
+        () => screen.getByText('Leaves out 56 guests whose delivery is still in progress.'),
+      ],
+      [
+        'resendLeftOut',
+        () => screen.getByText('Leaves out one guest whose delivery is still in progress.'),
+      ],
+      [
+        'resendLeftOut',
+        () => screen.getByText('Leaves out one guest whose delivery is held for credits.'),
+      ],
     ];
 
     for (const [state, shown] of opens) {
