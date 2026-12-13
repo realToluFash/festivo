@@ -1,7 +1,6 @@
-import { LOCALE } from './budget.ts';
 import { type DemoGroup, type Viewer, type ViewerKey, budgetAt } from './budgetSample.ts';
 import { TEMPLATE_LIST_WORDS as W } from './templateListWords.ts';
-import { NAME_MOST } from './templates.ts';
+import { type NameProblem, nameProblem, nameTaken } from './templates.ts';
 
 export const TEMPLATE_LIST_STATES: readonly string[] = [
   'templates',
@@ -86,20 +85,17 @@ export function nameTakenBy(
   templates: readonly SavedTemplate[],
   own: string,
 ): boolean {
-  const typed = name.trim().toLocaleLowerCase(LOCALE);
-
-  return templates.some((one) => one.id !== own && one.name.toLocaleLowerCase(LOCALE) === typed);
+  return nameTaken(
+    name,
+    templates.filter((one) => one.id !== own).map((one) => one.name),
+  );
 }
 
-export type RenameProblem = 'blank' | 'long' | 'taken';
+export type RenameProblem = NameProblem;
 
+/** Save as template's rule, unchanged; only Save with the same name is its own. */
 export function renameCheck(name: string, current: string): RenameProblem | 'unchanged' | null {
-  const typed = name.trim();
-  if (typed === '') return 'blank';
-  if ([...typed].length > NAME_MOST) return 'long';
-  if (typed === current) return 'unchanged';
-
-  return null;
+  return nameProblem(name) ?? (name.trim() === current ? 'unchanged' : null);
 }
 
 export type Phase = 'list' | 'loading' | 'failed';
