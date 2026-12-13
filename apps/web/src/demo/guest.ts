@@ -15,6 +15,7 @@ import type { GuestNote } from './arrivalNote.ts';
 import { guestNoteStarts, isGuestNoteState } from './guestNote.ts';
 import { type ChangeLine, guestChangeStarts, isGuestChangeState } from './guestChange.ts';
 import { NO_PLACES, type Party, guestPartyStarts, isGuestPartyState } from './guestCompanions.ts';
+import { guestHouseholdStarts, isGuestHouseholdState } from './guestHouseholdAnswer.ts';
 import {
   type Day,
   type WhereShown,
@@ -185,7 +186,15 @@ export type StepFrom = 'answer' | 'changing' | 'link';
 
 export type View =
   | { kind: 'answer'; busy: Answer | null; note: 'unsent' | 'notSentTap' | null }
-  | { kind: 'check'; busy: boolean; failed: boolean; refused: boolean; from: StepFrom }
+  | {
+      kind: 'check';
+      busy: boolean;
+      failed: boolean;
+      refused: boolean;
+      from: StepFrom;
+      /** sc-5223: a household's Not coming refused (422) because the hosts changed the invitation. */
+      changed?: true;
+    }
   | { kind: 'kitchen'; busy?: boolean }
   | { kind: 'recorded'; same: boolean; downAs?: true }
   | { kind: 'link'; picked: Answer; busy: boolean; failed?: true }
@@ -837,6 +846,7 @@ function startsOf(
   if (isGuestLinkState(value)) return guestLinkStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
   if (isGuestPartyState(value)) return guestPartyStarts(value);
+  if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
   if (isGuestDayState(value)) return guestDayStarts(value);
   if (isGuestProgrammeState(value)) return guestProgrammeStarts(value);
   const table = guestTableStateOf(value);

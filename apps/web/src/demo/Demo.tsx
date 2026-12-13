@@ -93,6 +93,7 @@ import { GUEST_PAGES } from './guest.ts';
 import { LINK_CARD_PAGES } from './linkCard.ts';
 import { GUEST_KITCHEN_PAGES } from './guestKitchen.ts';
 import { GUEST_PARTY_PAGES } from './guestCompanions.ts';
+import { GUEST_HOUSEHOLD_PAGES } from './guestHouseholdAnswer.ts';
 import { GUEST_ASK_PAGES } from './guestAskStates.ts';
 import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
@@ -214,6 +215,7 @@ import { DECIDE_PAGES } from './decide.ts';
 import { PAYERS_PAGES } from './payers.ts';
 import { PAYMENTS_PAGES } from './payments.ts';
 import { PLAN_PAGES } from './plan.ts';
+import { COSTS_PAGES } from './whatItCosts.ts';
 import { SHARE_PAGES } from './share.ts';
 import { ShareRecipient } from './ShareRecipient.tsx';
 import { STAFF_RATES_PAGES } from './staffRates.ts';
@@ -631,6 +633,10 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PARTY_PAGES} />
           <h3>
+            A household answers together, on the guest’s page · sc-5223 · phone, tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_HOUSEHOLD_PAGES} />
+          <h3>
             An answer link from the invitation, on the guest’s page · sc-1291 · phone, tablet and
             desk
           </h3>
@@ -828,6 +834,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={PAYERS_PAGES} />
           <h3>Against plan · desktop and A4</h3>
           <BoardPages pages={PLAN_PAGES} />
+          <h3>What it costs, on the event’s Reports (sc-106) · desktop</h3>
+          <BoardPages pages={COSTS_PAGES} />
           <h3>Templates and calibration · desktop</h3>
           <BoardPages pages={TEMPLATES_PAGES} />
           <h3>Staff rates · desktop</h3>

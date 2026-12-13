@@ -59,6 +59,14 @@ import {
   withGroup,
   withLongNamedGuest,
 } from './guestGroups.ts';
+import {
+  type HouseholdRefusal,
+  comingWithout,
+  householdReplyOf,
+  notComingRecorded,
+  withHousehold,
+  withMark,
+} from './guestHousehold.ts';
 
 /** Guests in A · Summary first (page e30, board/guests-a-spec.md): the sample, its counts and the states; the words are in guestsWords.ts. */
 export { GW };
@@ -169,6 +177,10 @@ export interface Guest {
   receiptLang?: RowLang;
   /** sc-4328: a receipt still in its 5 minutes, when it goes; the demo says so, the product shows nothing. */
   receiptDue?: string;
+  /** sc-5223: the host's switch; the reply is then the household's. */
+  invitedAsHousehold?: boolean;
+  /** sc-3779's mark, as sc-5223 settled it: the named guest is Not coming while their household is Coming; unset otherwise. */
+  notComingByGuest?: boolean;
 }
 
 /** sc-1363: when a guest who answered Not sure yet will be, or was, asked again; Not sent: too late reads as nothing chosen. */
@@ -602,6 +614,24 @@ export const WALK_IN: Guest = guest('kofi', 'Kofi Asante', 'walkIn', {
   arrived: '18:20',
 });
 
+export const CHIEF = 'chief';
+
+/** sc-5223's household, as its reply stands: on Coming, the Chief case, the named guest Not coming and every place Coming. */
+export function chiefHousehold(reply: 'coming' | 'notComing' | 'notSure'): Guest {
+  return guest(CHIEF, 'Chief Okonkwo-Williams', reply, {
+    replied: '2026-10-15',
+    email: 'chief.okonkwowilliams@gmail.com',
+    phone: { country: 'NG', number: '803 718 2264' },
+    invitedAsHousehold: true,
+    ...(reply === 'coming' ? { notComingByGuest: true } : {}),
+    companions: companions(
+      CHIEF,
+      ['Mrs Adaeze Okonkwo-Williams', 'Kamsi Okonkwo-Williams', null],
+      placeReply(reply),
+    ),
+  });
+}
+
 interface Sample {
   replyBy: string | null;
   list: () => Guest[];
@@ -755,9 +785,16 @@ export type Counts = Record<Choice, number> & {
   haventCompanions: number;
 };
 
+/** sc-99 counts people, so a named guest on Not coming in a household on Coming counts declined; their row and its filter keep the household's reply (sc-5223, Decided 13 Dec). */
+function countedPeople(list: readonly Guest[]): Person[] {
+  return peopleOf(list).map((one) =>
+    one.companion == null && comingWithout(one.guest) ? { ...one, reply: 'notComing' } : one,
+  );
+}
+
 /** sc-99's counts, exclusive; "haven't replied" is everyone without an answer of their own: the guests who owe one and the companions held behind them (pm, 7 Nov night). */
 export function countsOf(list: readonly Guest[]): Counts {
-  const people = peopleOf(list);
+  const people = countedPeople(list);
   const count = (choice: Choice) => people.filter((one) => inChoice(one.reply, choice)).length;
   const haventCompanions = people.filter(
     (one) => one.companion != null && one.reply === 'held' && one.guest.reply === 'noReply',
@@ -1111,6 +1148,7 @@ export interface Values {
   companions: readonly { id: string | null; name: string; needs?: Needs }[];
   /** sc-3775's Group field: a group chosen, or a new name made on save. */
   group?: GroupPick;
+  household: boolean;
 }
 
 export function valuesOf(one: Guest | null): Values {
@@ -1129,6 +1167,7 @@ export function valuesOf(one: Guest | null): Values {
         needs: companion.needs ?? NO_NEEDS,
       })) ?? [],
     group: one?.group == null ? null : { id: one.group },
+    household: one?.invitedAsHousehold === true,
   };
 }
 
@@ -1286,19 +1325,22 @@ export function saveGuest(list: readonly Guest[], id: string, values: Values, on
     });
 
     return groupOfPick(
-      {
-        ...one,
-        name: values.name.trim(),
-        email: values.email.trim() === '' ? null : values.email.trim(),
-        phone:
-          values.number.trim() === ''
-            ? null
-            : { country: values.country, number: values.number.trim() },
-        language: values.language,
-        greetAs: greetAsOf(values),
-        needs: hostsSaved(one.needs, values.needs, on),
-        companions: kept,
-      },
+      withHousehold(
+        {
+          ...one,
+          name: values.name.trim(),
+          email: values.email.trim() === '' ? null : values.email.trim(),
+          phone:
+            values.number.trim() === ''
+              ? null
+              : { country: values.country, number: values.number.trim() },
+          language: values.language,
+          greetAs: greetAsOf(values),
+          needs: hostsSaved(one.needs, values.needs, on),
+          companions: kept,
+        },
+        values.household && kept.length > 0,
+      ),
       values.group,
     );
   });
@@ -1332,6 +1374,7 @@ export function addGuest(list: readonly Guest[], values: Values, on: string): Gu
           reply: 'notYet' as const,
           needs: savedNeeds(companion.needs ?? NO_NEEDS),
         })),
+        ...(values.household && values.companions.length > 0 ? { invitedAsHousehold: true } : {}),
       },
       values.group,
     ),
@@ -1362,28 +1405,44 @@ export function recordReply(
   return list.map((one) =>
     one.id !== id
       ? one
-      : {
-          ...one,
-          reply: answer,
-          recorded: { by: READER, how, on },
-          replied: one.reply === 'notYet' ? on : one.replied,
-          reopened: null,
-          companions: one.companions.map((companion) => ({
-            ...companion,
-            ...(answer === 'coming'
-              ? { chose: ticked.has(companion.id) ? ('coming' as const) : ('notComing' as const) }
-              : {}),
-            reply:
-              answer === 'coming'
-                ? ticked.has(companion.id)
-                  ? 'coming'
-                  : 'notComing'
-                : answer === 'notSure'
-                  ? 'held'
-                  : 'notComing',
-          })),
-        },
+      : withMark(recorded(one, answer, how, ticked, on), notComingRecorded(one, answer, ticked)),
   );
+}
+
+function recorded(
+  one: Guest,
+  answer: Answer,
+  how: HowTold,
+  ticked: ReadonlySet<string>,
+  on: string,
+): Guest {
+  return {
+    ...one,
+    reply:
+      answer === 'coming' && one.invitedAsHousehold === true
+        ? householdReplyOf(
+            ticked.has(one.id),
+            one.companions.filter((companion) => ticked.has(companion.id)).length,
+          )
+        : answer,
+    recorded: { by: READER, how, on },
+    replied: one.reply === 'notYet' ? on : one.replied,
+    reopened: null,
+    companions: one.companions.map((companion) => ({
+      ...companion,
+      ...(answer === 'coming'
+        ? { chose: ticked.has(companion.id) ? ('coming' as const) : ('notComing' as const) }
+        : {}),
+      reply:
+        answer === 'coming'
+          ? ticked.has(companion.id)
+            ? 'coming'
+            : 'notComing'
+          : answer === 'notSure'
+            ? 'held'
+            : 'notComing',
+    })),
+  };
 }
 
 export function markInvited(
@@ -1613,6 +1672,8 @@ export interface EditStart {
   needs?: string[];
   /** sc-3775: the Group field as it opens. */
   group?: GroupFieldStart;
+  /** sc-5223: a change refused in the Chief case, under the control that made it. */
+  householdRefused?: HouseholdRefusal;
 }
 
 export interface RecordStart {
@@ -1621,6 +1682,9 @@ export interface RecordStart {
   tried?: boolean;
   replace?: boolean;
   notSaved?: boolean;
+  /** sc-5223: the rows ticked as it opens, and Coming with none ticked refused. */
+  ticked?: string[];
+  householdRefused?: boolean;
 }
 
 export interface AgreeStart {
@@ -2165,6 +2229,26 @@ export const GUESTS_STATES = [
   { key: 'removeGoes', name: 'Someone else removed them first: Remove meets a 404' },
   { key: 'removeRefusedGone', name: 'Refused: already removed by someone else, Back to guests' },
   { key: 'removeViewer', name: 'Without guests.manage: no Remove' },
+  { key: 'householdAddOff', name: 'Add guest: Invited as a household, Off' },
+  { key: 'householdAddOn', name: 'Add guest: Invited as a household, On' },
+  { key: 'householdAddZero', name: 'Add guest at 0 places: no switch' },
+  { key: 'householdEdit', name: 'Edit Chief Okonkwo-Williams: a household, On' },
+  { key: 'householdRefusedSwitch', name: 'Turning the switch off: refused under it' },
+  { key: 'householdRefusedZero', name: 'Places typed down to 0: refused under the stepper' },
+  {
+    key: 'householdRefusedPlaces',
+    name: 'Fewer places would take the last place on Coming, with a new named place left: refused under the stepper',
+  },
+  {
+    key: 'householdRefusedRemove',
+    name: 'Remove on Kamsi, the last companion on Coming: refused under it',
+  },
+  { key: 'householdDetails', name: 'Answered as a household: 3 of 4 coming, Chief Not coming' },
+  { key: 'householdNotComing', name: 'A household Not coming: everyone Not coming' },
+  { key: 'householdNotSure', name: 'A household Not sure yet: companions Held' },
+  { key: 'householdRecord', name: 'Record a reply: Chief first, unticked, the rest Coming' },
+  { key: 'householdRecordRefused', name: 'Record a reply: Coming with every row unticked' },
+  { key: 'householdList', name: 'The list: the household’s reply on its row and filter' },
 ] as const;
 
 export type GuestsState = (typeof GUESTS_STATES)[number]['key'];
@@ -2941,6 +3025,91 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       });
     case 'removeViewer':
       return column(guestPane('kwame'), { choice: 'coming', ...CAN_VIEW });
+    case 'householdAddOff':
+    case 'householdAddOn':
+    case 'householdAddZero':
+    case 'householdEdit':
+    case 'householdRefusedSwitch':
+    case 'householdRefusedZero':
+    case 'householdRefusedPlaces':
+    case 'householdRefusedRemove':
+    case 'householdDetails':
+    case 'householdNotComing':
+    case 'householdNotSure':
+    case 'householdRecord':
+    case 'householdRecordRefused':
+    case 'householdList':
+      return householdStart(state, start);
+  }
+}
+
+/** A place the host has just added and named: held by its name, and not Coming, so it cannot keep the household's Coming. */
+const NEW_PLACE = { id: null, name: 'Obinna Okonkwo-Williams' };
+
+const UNNAMED_PLACES = Array.from({ length: 3 }, () => ({ id: null, name: '' }));
+
+/** sc-5223's states, each on the wedding's list with the Chief's household on it. */
+function householdStart(
+  state: GuestsState & `household${string}`,
+  start: GuestsStart,
+): GuestsStart {
+  const reply =
+    state === 'householdNotComing'
+      ? 'notComing'
+      : state === 'householdNotSure'
+        ? 'notSure'
+        : 'coming';
+  const list = [...start.list, chiefHousehold(reply)];
+  const on = (pane: Pane, more: Partial<GuestsStart> = {}): GuestsStart => ({
+    ...start,
+    list,
+    choice: reply,
+    pane,
+    ...more,
+  });
+  const edit = (from: EditStart): GuestsStart => on({ kind: 'edit', id: CHIEF, start: from });
+  const add = (values: Partial<Values>, at: string): GuestsStart =>
+    on({ kind: 'add', start: { values: { name: 'Chief Okonkwo-Williams', ...values }, at } });
+  const [, kamsi, place] = valuesOf(chiefHousehold('coming')).companions;
+
+  switch (state) {
+    case 'householdAddOff':
+      return add({ companions: UNNAMED_PLACES }, 'household');
+    case 'householdAddOn':
+      return add({ companions: UNNAMED_PLACES, household: true }, 'household');
+    case 'householdAddZero':
+      return add({ companions: [] }, 'places');
+    case 'householdEdit':
+      return edit({ at: 'household' });
+    case 'householdRefusedSwitch':
+      return edit({ householdRefused: 'household', at: 'household' });
+    case 'householdRefusedZero':
+      return edit({ householdRefused: 'places', at: 'places' });
+    case 'householdRefusedPlaces':
+      return edit({
+        values: { companions: [...(place == null ? [] : [place]), NEW_PLACE] },
+        removed: kamsi?.name ?? '',
+        householdRefused: 'places',
+        at: 'places',
+      });
+    case 'householdRefusedRemove':
+      return edit({
+        values: { companions: kamsi == null ? [] : [kamsi] },
+        householdRefused: 'remove-0',
+        at: 'remove-0',
+      });
+    case 'householdRecord':
+      return on({ kind: 'record', id: CHIEF, start: { answer: 'coming', how: 'By phone' } });
+    case 'householdRecordRefused':
+      return on({
+        kind: 'record',
+        id: CHIEF,
+        start: { answer: 'coming', how: 'By phone', ticked: [], householdRefused: true },
+      });
+    case 'householdList':
+      return on({ kind: 'none' }, { q: 'Okonkwo-Williams' });
+    default:
+      return on({ kind: 'guest', id: CHIEF });
   }
 }
 
@@ -3217,6 +3386,22 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'removeGoes',
     'removeRefusedGone',
     'removeViewer',
+  ]),
+  group('A household invited together (sc-5223)', [
+    'householdAddOff',
+    'householdAddOn',
+    'householdAddZero',
+    'householdEdit',
+    'householdRefusedSwitch',
+    'householdRefusedZero',
+    'householdRefusedPlaces',
+    'householdRefusedRemove',
+    'householdDetails',
+    'householdNotComing',
+    'householdNotSure',
+    'householdRecord',
+    'householdRecordRefused',
+    'householdList',
   ]),
   group('Send on WhatsApp (sc-26025)', [
     'sendNone',

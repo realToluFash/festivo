@@ -317,6 +317,9 @@ services:
     App\Domain\Organisation\SignInRules\SignInRulesMailer:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Billing\Support\Mail\SupportOverrideNotice:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\User\TwoFactor\Recovery\NotMeLink:
         arguments:
             $secret: '%kernel.secret%'

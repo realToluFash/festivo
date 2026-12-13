@@ -24,11 +24,12 @@ import { dateLocale } from '../../i18n/index.ts';
 import {
   areaActions,
   lookedAtLabels,
+  type AnswerPlace,
   noticeKey,
   partsWords,
+  questionChips,
   showsStartAgain,
 } from '../../kit/assistantTalk.ts';
-import type { EventPlace } from '../../kit/eventNav.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -41,7 +42,7 @@ import {
   useScreenReaderOn,
 } from '../screenReaderFocus.ts';
 import { CostAnswer, CostChips } from './CostCard.tsx';
-import { DraftCard, DraftChips } from './DraftParts.tsx';
+import { DraftCard, OpeningChips } from './DraftParts.tsx';
 import {
   type AssistantTurn,
   type EventAssistantShared,
@@ -101,13 +102,13 @@ export function AssistantUnavailableLine() {
   );
 }
 
-/** Plain text (OWASP LLM05) in one Text; an area link follows its paragraph as its own 44 pt action, labelled as the navigation names the area. */
+/** Plain text (OWASP LLM05) in one Text; a link follows its paragraph as its own 44 pt action, labelled as the navigation names the area, or All dates. */
 function Prose({
   parts,
   names,
   assistant,
 }: {
-  parts: readonly AnswerPart<EventPlace>[];
+  parts: readonly AnswerPart<AnswerPlace>[];
   names: Readonly<Record<string, string>>;
   assistant: EventAssistantShared;
 }) {
@@ -121,16 +122,20 @@ function Prose({
       </Text>
       {links.length > 0 && (
         <View style={styles.links}>
-          {links.map((area) => (
-            <TextAction
-              key={area}
-              label={t(`eventNav.${area}`)}
-              after="arrow"
-              accessibilityLabel={t(`eventNav.${area}`)}
-              onPress={() => assistant.onArea(area)}
-              testID={`assistant.link.${area}`}
-            />
-          ))}
+          {links.map((place) => {
+            const label = place === 'dates' ? t('timeline.allDates') : t(`eventNav.${place}`);
+
+            return (
+              <TextAction
+                key={place}
+                label={label}
+                after="arrow"
+                accessibilityLabel={label}
+                onPress={() => (place === 'dates' ? assistant.onDates() : assistant.onArea(place))}
+                testID={`assistant.link.${place}`}
+              />
+            );
+          })}
         </View>
       )}
     </View>
@@ -142,7 +147,7 @@ function BlockView({
   names,
   assistant,
 }: {
-  block: AnswerBlock<EventPlace>;
+  block: AnswerBlock<AnswerPlace>;
   names: Readonly<Record<string, string>>;
   assistant: EventAssistantShared;
 }) {
@@ -342,8 +347,19 @@ export function AssistantBody({
   const stopHeld = useRef(false);
   const reading = useScreenReaderOn();
   const going = talk.pending != null;
+  const empty = turns.length === 0 && !going;
+  const questions = questionChips(assistant.area, empty);
+  const drafting =
+    empty && assistant.drafts != null && assistant.questionsOnly == null
+      ? assistant.drafts.chips
+      : [];
 
+  const opening = useRef(true);
   useEffect(() => {
+    if (opening.current) {
+      opening.current = false;
+      return;
+    }
     scroll.current?.scrollToEnd({ animated: true });
   }, [turns.length, talk.pending, notice, written]);
 
@@ -536,17 +552,16 @@ export function AssistantBody({
           </View>
         ) : (
           <>
-            {turns.length === 0 &&
-              talk.pending == null &&
-              assistant.drafts != null &&
-              assistant.questionsOnly == null &&
-              assistant.drafts.chips.length > 0 && (
-                <DraftChips
-                  chips={assistant.drafts.chips}
-                  cost={assistant.drafts.cost}
-                  onAsk={assistant.drafts.ask}
-                />
-              )}
+            {(questions.length > 0 || drafting.length > 0) && (
+              <OpeningChips
+                questions={questions}
+                onQuestion={talk.ask}
+                chips={drafting}
+                cost={assistant.drafts?.cost ?? null}
+                onAsk={(chip) => assistant.drafts?.ask(chip)}
+                offline={!talk.online}
+              />
+            )}
             {notice != null && <Notice assistant={assistant} words={t(notice)} />}
             {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
             {assistant.costChips && (

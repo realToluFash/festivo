@@ -280,7 +280,7 @@ describe('choosing many (sc-4717)', () => {
     fireEvent.click(left);
     expect(said()).toContain('6 tables lined up on their left edges.');
     expect(across(/^Table 2,/u)).toBe('4.20 m');
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     expect(across(/^Table 2,/u)).toBe('8.10 m');
   });
 
@@ -345,10 +345,40 @@ describe('choosing many (sc-4717)', () => {
     expect(item(/^Table 21, round, 10 of 10 seats taken, Stage side$/u)).toBeDefined();
   });
 
+  it('undoes and redoes a renumber as one step (sc-5029)', SLOW, async () => {
+    await seating('renumberClash');
+    fireEvent.change(within(panel()).getByLabelText('Start at'), { target: { value: '21' } });
+    apply();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
+    expect(said()).toContain('Undone. Everything is back as it was.');
+    expect(within(room()).queryAllByRole('button', { name: /^Table 21,/u })).toHaveLength(0);
+    expect(item(/^Table 1, round,/u)).toBeDefined();
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Undo and Redo' })).getByRole('button', {
+        name: 'Redo',
+      }),
+    );
+    expect(item(/^Table 21, round,/u)).toBeDefined();
+  });
+
   it('sets one section for every chosen table', SLOW, async () => {
     await seating('sectionOpen');
     apply();
     expect(said()).toContain('5 tables now in Stage side.');
+    expect(item(/^Table 9,.*Stage side$/u)).toBeDefined();
+  });
+
+  it('undoes and redoes a section as one step (sc-5029)', SLOW, async () => {
+    await seating('sectionOpen');
+    apply();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
+    expect(said()).toContain('Undone. Everything is back as it was.');
+    expect(item(/^Table 9,.*Garden side$/u)).toBeDefined();
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Undo and Redo' })).getByRole('button', {
+        name: 'Redo',
+      }),
+    );
     expect(item(/^Table 9,.*Stage side$/u)).toBeDefined();
   });
 
@@ -513,7 +543,7 @@ describe('choosing many (sc-4717)', () => {
   it('says Undone once Undo has put the step back', SLOW, async () => {
     await seating('selection');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Left' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     await waitFor(() => expect(said()).toContain('Undone. Everything is back as it was.'));
   });
 
@@ -524,7 +554,7 @@ describe('choosing many (sc-4717)', () => {
     expect(ask.textContent).toContain('55 guests will be moved to Without a seat.');
     fireEvent.click(within(ask).getByRole('button', { name: 'Delete 6 tables' }));
     expect(said()).toContain('6 tables deleted. 55 guests moved to Without a seat.');
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     expect(item(/^Table 1,/u)).toBeDefined();
     await seating('deleteManyEmpty');
     expect(screen.getByRole('alertdialog').textContent).toContain('Nobody is seated in them.');
@@ -540,7 +570,7 @@ describe('choosing many (sc-4717)', () => {
       const ask = screen.getByRole('alertdialog', { name: 'Delete 6 tables?' });
 
       fireEvent.click(within(ask).getByRole('button', { name: 'Delete 6 tables' }));
-      const undo = screen.getByRole('button', { name: 'Undo' });
+      const undo = screen.getByRole('button', { name: 'Undo', description: '' });
 
       await waitFor(() => expect(document.activeElement).toBe(undo));
       fireEvent.click(undo);
@@ -566,11 +596,11 @@ describe('choosing many (sc-4717)', () => {
     SLOW,
     async () => {
       await seating('deleteManyChanged');
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
       const line = await screen.findByText('These seats changed since. Nothing was undone.');
 
       await waitFor(() => expect(document.activeElement).toBe(line));
-      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Undo', description: '' })).toBeNull();
       expect(within(room()).queryAllByRole('button', { name: /^Table 1,/u })).toHaveLength(0);
     },
   );

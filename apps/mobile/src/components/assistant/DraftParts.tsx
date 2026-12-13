@@ -20,45 +20,107 @@ const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
 const SMALL = 14.5;
 
-/** sc-3994's chips, above the input in the empty conversation, with the cost line under them. */
-export function DraftChips({
+/** The empty conversation's chips, one per row above the input: Overview's two questions (sc-147479), then sc-3994's drafting chips with the cost line under them all, read only as the drafting chips' hint; disabled offline, as Ask is. */
+export function OpeningChips({
+  questions,
+  onQuestion,
   chips,
   cost,
   onAsk,
+  offline,
 }: {
+  questions: readonly string[];
+  onQuestion: (question: string) => void;
   chips: readonly DraftChip[];
   cost: string | null;
   onAsk: (chip: DraftChip) => void;
+  offline: boolean;
 }) {
   const { t } = useTranslation();
 
   return (
     <View style={styles.chips} testID="draft.chips">
-      {chips.map((chip) => (
-        <Pressable
-          key={chip}
-          onPress={() => onAsk(chip)}
-          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
-          accessibilityRole="button"
-          testID={`draft.chip.${chip}`}
-        >
-          <Glyph name="sparkle" size={16} ink={tokens.colorAccentText} weight={2} />
-          <Text size={15} weight="semibold" style={[styles.chipWords, styles.ink]}>
-            {chipWords(t, chip)}
-          </Text>
-        </Pressable>
+      {questions.map((key) => (
+        <Chip
+          key={key}
+          words={t(key)}
+          sparkle={false}
+          hint={null}
+          offline={offline}
+          onPress={() => onQuestion(t(key))}
+          testID={`assistant.chip.${key.replace('assistant.', '')}`}
+        />
       ))}
-      {cost != null && (
+      {chips.map((chip) => (
+        <Chip
+          key={chip}
+          words={chipWords(t, chip)}
+          sparkle
+          hint={cost}
+          offline={offline}
+          onPress={() => onAsk(chip)}
+          testID={`draft.chip.${chip}`}
+        />
+      ))}
+      {chips.length > 0 && cost != null && (
         <Text
           size={14}
           weight="medium"
           style={[styles.small, styles.secondary]}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
           testID="draft.cost"
         >
           {cost}
         </Text>
       )}
     </View>
+  );
+}
+
+function Chip({
+  words,
+  sparkle,
+  hint,
+  offline,
+  onPress,
+  testID,
+}: {
+  words: string;
+  sparkle: boolean;
+  hint: string | null;
+  offline: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={offline}
+      style={({ pressed }) => [styles.chip, offline && styles.chipOff, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={words}
+      accessibilityHint={hint ?? undefined}
+      accessibilityState={{ disabled: offline }}
+      testID={testID}
+    >
+      {sparkle && (
+        <Glyph
+          name="sparkle"
+          size={16}
+          ink={offline ? tokens.colorInkSecondary : tokens.colorAccentText}
+          weight={2}
+        />
+      )}
+      <Text
+        size={15}
+        weight="semibold"
+        style={[styles.chipWords, offline ? styles.secondary : styles.ink]}
+      >
+        {words}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -333,6 +395,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAccentTintBorder,
     backgroundColor: tokens.colorAccentTint,
   },
+  chipOff: { borderColor: tokens.colorBorder, backgroundColor: tokens.colorNeutralFill },
   chipWords: { flexShrink: 1, lineHeight: 15 * 1.35 },
   card: {
     gap: tokens.spaceLg,

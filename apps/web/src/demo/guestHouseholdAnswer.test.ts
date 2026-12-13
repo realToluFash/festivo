@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+
+import { startOf } from './guest.ts';
+import { labelOf, placeOf, toggled } from './guestCompanions.ts';
+import {
+  CHIEF_CASE,
+  GUEST_HOUSEHOLD_PAGES,
+  GUEST_HOUSEHOLD_STATES,
+  HOUSEHOLD,
+  asksWho,
+  householdCount,
+  householdNames,
+  householdReply,
+  ownToggled,
+} from './guestHouseholdAnswer.ts';
+
+const nobody = toggled(toggled(toggled(CHIEF_CASE, 'ifeoma'), 'kamsi'), 'place-3');
+
+describe('a household’s reply (sc-5223)', () => {
+  it('is Coming while any row is, the named guest’s own toggle included', () => {
+    expect(householdReply(HOUSEHOLD)).toBe('coming');
+    expect(householdReply(CHIEF_CASE)).toBe('coming');
+    expect(householdReply(ownToggled(nobody))).toBe('coming');
+    expect(householdReply(nobody)).toBe('notComing');
+  });
+
+  it('counts each person once: the Chief case is 3 of 4 coming', () => {
+    expect(householdCount(HOUSEHOLD)).toEqual({ coming: 4, people: 4 });
+    expect(householdCount(CHIEF_CASE)).toEqual({ coming: 3, people: 4 });
+    expect(householdCount(nobody)).toEqual({ coming: 0, people: 4 });
+  });
+
+  it('lists who is coming and who is not, the named guest first', () => {
+    expect(householdNames(CHIEF_CASE, 'en')).toEqual({
+      coming: ['Ifeoma Okonkwo-Williams', 'Kamsi Okonkwo-Williams', 'Your guest 4'],
+      notComing: ['Maria Fernanda Albuquerque Santos'],
+    });
+  });
+
+  it('numbers an unnamed place from the named guest, so the fourth row is Your guest 4', () => {
+    const unnamed = HOUSEHOLD.people[2]!;
+    expect(placeOf(HOUSEHOLD, unnamed)).toBe(4);
+    expect(labelOf(HOUSEHOLD, unnamed, 'en')).toBe('Your guest 4');
+  });
+
+  it('asks Who’s coming? only of a household with places', () => {
+    expect(asksWho(HOUSEHOLD)).toBe(true);
+    expect(asksWho({ ...HOUSEHOLD, household: false })).toBe(false);
+    expect(asksWho({ ...HOUSEHOLD, places: 0, people: [] })).toBe(false);
+  });
+});
+
+describe('the household’s demo states', () => {
+  it('links each state once, and each opens as itself', () => {
+    const linked = GUEST_HOUSEHOLD_PAGES.flatMap((page) => page.states).map((one) => one.to);
+    expect(linked).toEqual(
+      Object.keys(GUEST_HOUSEHOLD_STATES).map((state) => `/demo/guest?state=${state}`),
+    );
+    expect(startOf('householdChief').party).toEqual(CHIEF_CASE);
+  });
+
+  it('gives the kitchen no card for a named guest on Not coming', () => {
+    const people = startOf('householdCheckChief').kitchen?.people.map((one) => one.key);
+    expect(people).toEqual(['ifeoma', 'kamsi', 'place-3']);
+  });
+});

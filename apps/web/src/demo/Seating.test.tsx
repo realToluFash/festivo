@@ -1827,7 +1827,7 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
     press(item(/^Table 8,/u));
     expect(await screen.findByText('Kwame Mensah and 1 guest are at Table 8.')).toBeDefined();
     expect(tray()).toContain('10');
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     expect(tray()).toContain('12');
   });
 
@@ -2173,7 +2173,7 @@ describe('seating guests (sc-4013, sc-4016, sc-5030)', () => {
       fireEvent.click(within(panel()).getByRole('button', { name: 'Unseat everyone' }));
       expect(item(/^Table 10, round, 0 of 10 seats taken/u)).toBeDefined();
       expect(screen.getByText('Table 10 is empty now.')).toBeDefined();
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
       expect(item(/^Table 10, round, 8 of 10 seats taken/u)).toBeDefined();
     },
   );
@@ -2257,7 +2257,7 @@ describe('the Tables and List views (sc-4013, sc-4016)', () => {
     expect(await screen.findByText('Funmi Adeyemi is at Table 8.')).toBeDefined();
     expect(screen.getByRole('button', { name: /^Table 4, round, 7 of 10/u })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Table 8, Seat 6, Funmi Adeyemi' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
     expect(screen.getByRole('button', { name: 'Table 4, Seat 3, Funmi Adeyemi' })).toBeDefined();
   });
 
@@ -2890,7 +2890,9 @@ describe('room features (sc-4010)', () => {
     const bar = screen.getByText('Exit deleted. Access notes updated.').closest('.st-bar');
 
     expect(bar?.classList.contains('is-undo')).toBe(true);
-    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(
+      within(bar as HTMLElement).queryByRole('button', { name: 'Undo', description: '' }),
+    ).toBeNull();
   });
 
   it('ticks an exit deleted from its ask, with no Undo', SLOW, async () => {
@@ -2901,6 +2903,8 @@ describe('room features (sc-4010)', () => {
     const bar = (await screen.findByText('Exit deleted. Access notes updated.')).closest('.st-bar');
 
     expect(bar?.classList.contains('is-undo')).toBe(true);
-    expect(within(bar as HTMLElement).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(
+      within(bar as HTMLElement).queryByRole('button', { name: 'Undo', description: '' }),
+    ).toBeNull();
   });
 });

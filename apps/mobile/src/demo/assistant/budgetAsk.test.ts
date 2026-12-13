@@ -16,12 +16,13 @@ import {
 } from './budgetAsk.ts';
 
 describe('sc-108 in the app', () => {
-  it('answers a draft with the web, proposing and reading nothing', () => {
+  it('answers a draft with the web, proposing nothing, having looked at the budget it was sent', () => {
     expect(budgetReplyOf(BA.draftAsked, true)).toEqual({
       words: [BA.onComputer],
       cost: null,
-      lookedAt: [],
+      lookedAt: ['the budget'],
     });
+    expect(budgetReplyOf(BA.draftAsked, false)?.lookedAt).toEqual([]);
   });
 
   it('prices 20 more guests on If all come only, from sc-86’s heads if all come', () => {
@@ -71,6 +72,7 @@ describe('sc-108 in the app', () => {
 
   it('gives no figure for a change sc-86 cannot take or refuses', () => {
     expect(budgetReplyOf(Q_REMOVE, true)?.words).toEqual([BA.unmatched]);
+    expect(budgetReplyOf(Q_REMOVE, true)?.lookedAt).toEqual(['the budget']);
     expect(budgetReplyOf(Q_HUGE, true)?.words).toEqual([BA.couldNotCost, BA.overLimit]);
     expect(budgetReplyOf(Q_REMOVE, true)?.cost).toBeNull();
     expect(budgetReplyOf(Q_HUGE, true)?.cost).toBeNull();

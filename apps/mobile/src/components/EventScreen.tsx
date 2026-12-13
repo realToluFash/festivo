@@ -891,7 +891,8 @@ export function EventScreen({
       area={area}
       shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
       onArea={chooseArea}
-      readsGuests={event?.permissions.includes('guests.read') === true}
+      onDates={() => router.push(`/events/${encodeURIComponent(eventId)}/dates`)}
+      permissions={event?.permissions ?? []}
       drafting={
         event != null &&
         (area === 'messages' || area === 'overview') &&
