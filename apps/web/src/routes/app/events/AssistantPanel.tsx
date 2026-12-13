@@ -1,14 +1,17 @@
 import {
   type AssistantTools,
   type OrganisationEvent,
+  type Schedule,
   type SeatingPlan,
   ApiError,
+  AssistantCutOff,
 } from '@soirely/api-client';
 import {
   type AnswerBlock,
   type AnswerLinkScope,
   type AnswerPart,
   type Notice,
+  type TurnEnd,
   answerBlocks,
   answerGuestName,
   answerSpokenText,
@@ -43,8 +46,9 @@ import { Link } from 'react-router';
 import { api } from '../../../api.ts';
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { Toast } from '../../../components/Toast.tsx';
 import type { NavArea } from '../../../components/eventSideAreas.ts';
-import { currentLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { useHandOver } from '../../../layers.ts';
 import { can, canOn, useSession } from '../../../session.ts';
 import {
@@ -55,13 +59,32 @@ import {
   keptConversation,
 } from './assistantConversation.ts';
 import { eventAreaPath, shownAreas, useShownEvent } from './EventNav.tsx';
+import { AssistChips, QuestionsOnly } from './AssistantParts.tsx';
+import { costWords } from './assistantParts.ts';
+import { type RunCardActs, RunCardView } from './RunningOrder.tsx';
 import {
-  type SeatCardActs,
-  QuestionsOnly,
-  SeatCardView,
-  SeatChips,
-  SeatInstead,
-} from './SeatAssist.tsx';
+  type RunCard,
+  type RunLine,
+  RUN_CHIPS,
+  RUN_TOOL,
+  SCHEDULE_RESOURCES,
+  changeDetails,
+  discardRest,
+  inTimeOrder,
+  isOpen,
+  isRefused,
+  isSaved,
+  newDetails,
+  nextOpen,
+  refusedWords,
+  runCardOf,
+  runChipWords,
+  runOfferOf,
+  settledRunOutcome,
+  withLine,
+} from './runningOrder.ts';
+import { type Reader, detailsOfItem } from './scheduleArea.ts';
+import { type SeatCardActs, SeatCardView, SeatInstead } from './SeatAssist.tsx';
 import {
   type SeatCard,
   SEATING_RESOURCES,
@@ -70,8 +93,8 @@ import {
   autoProposalOn,
   cardOf,
   changedLine,
+  chipWords,
   chipsOf,
-  costWords,
   groupChip,
   offerOf,
   pendingRows,
@@ -79,14 +102,14 @@ import {
   settledOutcome,
   withRows,
 } from './seatAssist.ts';
-import { shareCard, sharedNow, useSeatAssistShared } from './seatAssistStore.ts';
+import { shareCard, sharedNow, useAssistantShared } from './assistantShared.ts';
 import { unseatedComing } from './seatingGuests.ts';
 import './assistantPanel.css';
 
 /** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
 const OFF_CHECK_MS = 45_000;
 
-/** Every area but Seating is Explains only until its flow lands (sc-3994 to sc-3996, sc-108); Overview asks in its own context (sc-3992). */
+/** Every area but Seating and Schedule is Explains only until its flow lands (sc-3994, sc-3996, sc-108); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';
 const OVERVIEW_CONTEXT = 'overview';
 
@@ -117,6 +140,9 @@ function resourcesOf(event: OrganisationEvent, eventId: string, area: NavArea): 
     ...(canOn(event, 'budget.read') ? [`${at}/budget/totals`] : []),
   ];
 }
+
+/** Epic 33's most items on an event, for the limit's words before the Schedule page has answered. */
+const ITEMS_MOST = 200;
 
 interface Shared {
   eventId: string;
@@ -298,6 +324,7 @@ export function AssistantPanel({ area }: { area: NavArea }) {
 
   if (shared == null || event == null) return null;
   const seating = area === 'seating';
+  const schedule = area === 'schedule';
 
   return (
     <Panel
@@ -311,12 +338,27 @@ export function AssistantPanel({ area }: { area: NavArea }) {
         areas: [...shownAreas(event), 'dates'],
         origin: window.location.origin,
       }}
-      context={seating ? 'seating' : area === 'overview' ? OVERVIEW_CONTEXT : CONTEXT}
+      context={
+        seating
+          ? 'seating'
+          : schedule
+            ? 'schedule'
+            : area === 'overview'
+              ? OVERVIEW_CONTEXT
+              : CONTEXT
+      }
       resources={
-        seating ? SEATING_RESOURCES(shared.eventId) : resourcesOf(event, shared.eventId, area)
+        seating
+          ? SEATING_RESOURCES(shared.eventId)
+          : schedule
+            ? SCHEDULE_RESOURCES(shared.eventId)
+            : resourcesOf(event, shared.eventId, area)
       }
       seating={seating}
-      manage={seating && canOn(event, 'seating.manage')}
+      schedule={schedule}
+      manage={
+        seating ? canOn(event, 'seating.manage') : schedule && canOn(event, 'run_of_show.manage')
+      }
       organisationId={event.organisationId}
       canBuy={session.organisation?.id === event.organisationId && can(session, 'billing.manage')}
     />
@@ -332,6 +374,7 @@ function Panel({
   context,
   resources,
   seating,
+  schedule,
   manage,
   organisationId,
   canBuy,
@@ -344,6 +387,7 @@ function Panel({
   context: string;
   resources: readonly string[];
   seating: boolean;
+  schedule: boolean;
   manage: boolean;
   organisationId: string;
   canBuy: boolean;
@@ -357,6 +401,8 @@ function Panel({
   );
   const [typed, setTyped] = useState('');
   const [pending, setPending] = useState<string | null>(null);
+  const [written, setWritten] = useState('');
+  const [writtenNames, setWrittenNames] = useState<Readonly<Record<string, string>>>({});
   const [elapsed, setElapsed] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [heldFor, setHeldFor] = useState(0);
@@ -365,6 +411,8 @@ function Panel({
   const aside = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const startAgain = useRef<HTMLButtonElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const asking = useRef<AbortController | null>(null);
   const talk = useRef<HTMLOListElement>(null);
   const titleId = useId();
   const noticeId = useId();
@@ -373,23 +421,46 @@ function Panel({
   const turns = conversation.turns;
   const full = isFull(turns);
   const unseen = t('assistant.unseen');
-  const plan = useSeatAssistShared(eventId).plan;
-  const [tools, setTools] = useState<AssistantTools | null>(null);
+  const lent = useAssistantShared(eventId);
+  const plan = lent.plan;
+  const itemsMaximum = lent.schedule?.itemsMaximum ?? ITEMS_MOST;
+  const reader: Reader = {
+    locale: dateLocale(),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+  const toolContext = seating ? 'seating' : schedule ? 'schedule' : null;
+  const [toolsFor, setTools] = useState<{ context: string; tools: AssistantTools } | null>(null);
+  const tools = toolsFor != null && toolsFor.context === toolContext ? toolsFor.tools : null;
   const [toolsAgain, setToolsAgain] = useState(0);
   const autoOn = autoProposalOn(plan);
   const waiting = plan == null ? null : unseatedComing(plan.guests).length > 0;
-  const toolsKey = manage ? `${String(waiting)}:${String(autoOn)}:${toolsAgain}` : null;
-  const offer = seating ? offerOf({ manage, tools, plan }) : null;
+  const toolsKey =
+    manage && toolContext != null
+      ? `${toolContext}:${seating ? `${String(waiting)}:${String(autoOn)}` : ''}:${toolsAgain}`
+      : null;
+  const offer = seating
+    ? offerOf({ manage, tools, plan })
+    : schedule
+      ? runOfferOf({ manage, tools })
+      : null;
   const card = [...turns].reverse().find((turn) => turn.seats != null)?.seats ?? null;
   const outcome = card == null ? null : settledOutcome(card, plan);
+  const runCard = [...turns].reverse().find((turn) => turn.run != null)?.run ?? null;
+  const runOutcome = runCard == null ? null : settledRunOutcome(runCard);
+  const [runToast, setRunToast] = useState<{
+    words: string;
+    callId: string;
+    keys: readonly string[];
+  } | null>(null);
+  const runBusy = useRef(false);
   const recording = useRef<string | null>(null);
 
   useEffect(() => {
-    if (toolsKey == null) return;
+    if (toolsKey == null || toolContext == null) return;
     let current = true;
-    api.assistantTools(eventId, 'seating').then(
+    api.assistantTools(eventId, toolContext).then(
       (now) => {
-        if (current) setTools(now);
+        if (current) setTools({ context: toolContext, tools: now });
       },
       () => undefined,
     );
@@ -397,7 +468,7 @@ function Panel({
     return () => {
       current = false;
     };
-  }, [eventId, toolsKey]);
+  }, [eventId, toolContext, toolsKey]);
 
   useEffect(() => shareCard(eventId, card), [eventId, card]);
   useEffect(() => () => shareCard(eventId, null), [eventId]);
@@ -411,32 +482,55 @@ function Panel({
     }));
   }, []);
 
+  const updateRun = useCallback((callId: string, change: (now: RunCard) => RunCard) => {
+    setConversation((now) => ({
+      ...now,
+      turns: now.turns.map((turn) =>
+        turn.run?.callId === callId ? { ...turn, run: change(turn.run) } : turn,
+      ),
+    }));
+  }, []);
+
   if (card != null && autoOn && pendingRows(card, plan).length > 0) {
     updateCard(card.callId, (now) => ({ ...now, ended: true }));
     setSpoken(t('seatAssist.autoEnded'));
   }
 
-  const recordOutcome = useEffectEvent((settled: SeatCard, now: NonNullable<typeof outcome>) => {
-    const key = `${settled.callId}:${now}`;
-    if (recording.current === key) return;
-    recording.current = key;
-    api.recordProposalOutcome(settled.interactionId, now).then(
-      () => updateCard(settled.callId, (was) => ({ ...was, recorded: now })),
-      () => {
+  const recordOutcome = useEffectEvent(
+    (
+      settled: { callId: string; interactionId: string },
+      now: NonNullable<typeof outcome>,
+      recorded: () => void,
+    ) => {
+      const key = `${settled.callId}:${now}`;
+      if (recording.current === key) return;
+      recording.current = key;
+      api.recordProposalOutcome(settled.interactionId, now).then(recorded, () => {
         recording.current = null;
-      },
-    );
-  });
+      });
+    },
+  );
 
   useEffect(() => {
-    if (card != null && outcome != null && outcome !== card.recorded) recordOutcome(card, outcome);
-  }, [card, outcome]);
+    if (card != null && outcome != null && outcome !== card.recorded)
+      recordOutcome(card, outcome, () =>
+        updateCard(card.callId, (was) => ({ ...was, recorded: outcome })),
+      );
+  }, [card, outcome, updateCard]);
+
+  useEffect(() => {
+    if (runCard != null && runOutcome != null && runOutcome !== runCard.recorded)
+      recordOutcome(runCard, runOutcome, () =>
+        updateRun(runCard.callId, (was) => ({ ...was, recorded: runOutcome })),
+      );
+  }, [runCard, runOutcome, updateRun]);
 
   useEffect(() => {
     live.current = true;
 
     return () => {
       live.current = false;
+      asking.current?.abort();
     };
   }, []);
 
@@ -466,12 +560,12 @@ function Panel({
   }, [open]);
 
   useEffect(() => {
-    if (pending == null) return;
+    if (pending == null || written !== '') return;
     const started = Date.now();
     const tick = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
 
     return () => clearInterval(tick);
-  }, [pending]);
+  }, [pending, written]);
 
   useEffect(() => {
     if (heldFor <= 0) return;
@@ -482,12 +576,33 @@ function Panel({
 
   useEffect(() => {
     talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice]);
+  }, [turns, pending, notice, written]);
+
+  /** The turn is over and Ask comes back: if Stop held focus, the input takes it rather than the page. */
+  const settle = () => {
+    if (document.activeElement === stopButton.current) input.current?.focus();
+    asking.current = null;
+    setPending(null);
+    setWritten('');
+    setWrittenNames({});
+    setElapsed(0);
+  };
+
+  const ended = (
+    question: string,
+    answer: string,
+    names: Readonly<Record<string, string>>,
+    end: TurnEnd,
+  ) => {
+    const turn: AssistantTurn = { question, answer, lookedAt: [], names, end };
+    setConversation((now) => ({ ...now, turns: [...now.turns, turn] }));
+    setSpoken(end === 'stopped' ? t('assistant.stopped') : t('assistant.cutOff'));
+    settle();
+  };
 
   const refusedWith = (error: unknown, question: string, sessionId: string) => {
     if (!live.current) return;
-    setPending(null);
-    setElapsed(0);
+    settle();
     const refusal = refusalOf(error);
     if (refusal.kind === 'off') return shared.setOff();
     if (refusal.kind === 'unavailable') return shared.setUnavailable();
@@ -497,38 +612,53 @@ function Panel({
     if (refusal.notice === 'busy429') setHeldFor(refusal.holdMs);
   };
 
-  const ask = (question: string) => {
+  const ask = (question: string, keepTyped = false) => {
     const { sessionId } = conversation;
+    const asked = new AbortController();
+    let sofar = '';
+    let named: Readonly<Record<string, string>> = {};
+    asking.current = asked;
     setPending(question);
-    setTyped('');
+    if (!keepTyped) setTyped('');
     setNotice(null);
     setElapsed(0);
     setSpoken('');
+    setWritten('');
+    setWrittenNames({});
     api
-      .askAssistant(eventId, {
-        context,
-        messages: messagesOf(turns, question),
-        resources,
-        sessionId,
-      })
+      .streamAssistant(
+        eventId,
+        { context, messages: messagesOf(turns, question), resources, sessionId },
+        (fragment, references) => {
+          if (asked.signal.aborted) return;
+          sofar += fragment;
+          named = { ...named, ...nameOf(references) };
+          setWritten(sofar);
+          setWrittenNames(named);
+        },
+        asked.signal,
+      )
       .then(
         (answer) => {
-          if (!live.current || session.current !== sessionId) return;
-          const land = (seats?: SeatCard) => {
-            const turn: AssistantTurn = {
-              ...turnOf(question, answer),
-              ...(seats == null ? {} : { seats }),
-            };
+          if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
+          const land = (cards: { seats?: SeatCard; run?: RunCard } = {}) => {
+            const turn: AssistantTurn = { ...turnOf(question, answer), ...cards };
             setConversation((now) =>
               now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
             );
-            setSpoken(seats == null ? spokenTurn(turn) : planLine(t, seats));
-            setPending(null);
-            setElapsed(0);
+            setSpoken(
+              cards.seats != null
+                ? planLine(t, cards.seats)
+                : cards.run != null
+                  ? runLine(cards.run)
+                  : spokenTurn(turn),
+            );
+            settle();
           };
           const call = answer.toolCall;
+          const offered = seating ? SEATS_TOOL : schedule ? RUN_TOOL : null;
 
-          if (!manage || call?.name !== SEATS_TOOL) return land();
+          if (!manage || call == null || call.name !== offered) return land();
           api
             .callAssistantTool(eventId, {
               sessionId,
@@ -539,17 +669,34 @@ function Panel({
             .then(
               (result) => {
                 setToolsAgain((n) => n + 1);
-                if (!live.current || session.current !== sessionId) return;
-                land(cardOf(answer, call, result, sharedNow(eventId).plan));
+                if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
+                land(
+                  seating
+                    ? { seats: cardOf(answer, call, result, sharedNow(eventId).plan) }
+                    : { run: runCardOf(answer, call, result) },
+                );
               },
               (error: unknown) => {
                 setToolsAgain((n) => n + 1);
+                if (asked.signal.aborted) return;
                 refusedWith(error, question, sessionId);
               },
             );
         },
-        (error: unknown) => refusedWith(error, question, sessionId),
+        (error: unknown) => {
+          if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
+          if (error instanceof AssistantCutOff) return ended(question, sofar, named, 'cutOff');
+          refusedWith(error, question, sessionId);
+        },
       );
+  };
+
+  /** Stop closes the stream, which ends the turn on the server; what was already written stays. */
+  const stop = () => {
+    if (pending == null) return;
+    asking.current?.abort();
+    input.current?.focus();
+    ended(pending, written, writtenNames, 'stopped');
   };
 
   const tableNameOf = (tableId: string, fallback: string) =>
@@ -675,6 +822,232 @@ function Panel({
     },
   });
 
+  const scheduleNow = async (): Promise<Schedule> =>
+    sharedNow(eventId).schedule ?? (await api.schedule(eventId));
+  const showSchedule = (next: Schedule) => sharedNow(eventId).scheduleBridge?.take(next);
+  const versionIn = (next: Schedule, itemId: string, was: number) =>
+    next.items.find((one) => one.id === itemId)?.version ?? was;
+  const acceptOf = (callId: string, key: string | undefined) => () =>
+    (key == null
+      ? null
+      : document.querySelector<HTMLElement>(`[data-card="${callId}"] [data-accept="${key}"]`)) ??
+    input.current ??
+    startAgain.current;
+  const refusedLine = (line: RunLine) =>
+    t('runningOrder.refusedLine', {
+      title: line.title,
+      words: refusedWords(line, t, itemsMaximum),
+    });
+
+  /** One Accept through the Schedule's own routes, naming the propose call; a refusal comes back as the line's state, and anything else is thrown. */
+  const saveLine = async (callId: string, line: RunLine): Promise<RunLine> => {
+    if (line.kind === 'new') {
+      try {
+        const done = await api.addScheduleItem(eventId, newDetails(line), callId);
+        showSchedule(done.schedule);
+        return {
+          ...line,
+          at: 'added',
+          itemId: done.itemId,
+          version: versionIn(done.schedule, done.itemId, 0),
+          notBack: false,
+        };
+      } catch (error) {
+        if (error instanceof ApiError && error.is('schedule_item_limit'))
+          return { ...line, at: 'limit', refused: true };
+        throw error;
+      }
+    }
+    const itemId = line.itemId ?? '';
+    const shared = sharedNow(eventId).schedule?.items.find((one) => one.id === itemId);
+    const item =
+      shared?.version === line.version
+        ? shared
+        : (await api.schedule(eventId)).items.find((one) => one.id === itemId);
+    if (item == null) return { ...line, at: 'deleted', refused: true };
+    try {
+      const done = await api.changeScheduleItem(
+        eventId,
+        itemId,
+        changeDetails(line, item),
+        line.version,
+        callId,
+      );
+      showSchedule(done.schedule);
+      return {
+        ...line,
+        at: 'saved',
+        version: versionIn(done.schedule, itemId, line.version),
+        before: detailsOfItem(item),
+        notBack: false,
+      };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 412)
+        return { ...line, at: 'changed', refused: true };
+      if (error instanceof ApiError && error.status === 404)
+        return { ...line, at: 'deleted', refused: true };
+      throw error;
+    }
+  };
+
+  /** Undo is the person's own change and names no call: an added item comes off, a changed one gets its before back. */
+  const undoLine = async (line: RunLine): Promise<RunLine> => {
+    const itemId = line.itemId ?? '';
+    try {
+      if (line.kind === 'new') {
+        const there = (await scheduleNow()).items.find((one) => one.id === itemId);
+        if (there?.version !== line.version) return { ...line, notBack: true };
+        showSchedule(await api.deleteScheduleItem(eventId, itemId));
+        return { ...line, at: 'open', itemId: null, version: 0, notBack: false };
+      }
+      if (line.before == null) return { ...line, notBack: true };
+      const done = await api.changeScheduleItem(eventId, itemId, line.before, line.version);
+      showSchedule(done.schedule);
+      return {
+        ...line,
+        at: 'open',
+        version: versionIn(done.schedule, itemId, line.version),
+        before: null,
+        notBack: false,
+      };
+    } catch {
+      return { ...line, notBack: true };
+    }
+  };
+
+  const runActsOn = (shown: RunCard): RunCardActs => {
+    const { callId } = shown;
+    const after = (key: string) =>
+      nextOpen(
+        shown.lines.map((one) => (one.key === key ? { ...one, at: 'discarded' as const } : one)),
+        key,
+      )?.key;
+    const merged = (done: readonly RunLine[]) => (now: RunCard) => ({
+      ...now,
+      lines: now.lines.map((one) => done.find((each) => each.key === one.key) ?? one),
+    });
+
+    const acceptOne = async (key: string) => {
+      const line = shown.lines.find((one) => one.key === key);
+      if (line == null || !isOpen(line)) return;
+      const next = after(key);
+      try {
+        const done = { ...(await saveLine(callId, line)), notSaved: false };
+        updateRun(callId, (now) => withLine(now, key, () => done));
+        if (isSaved(done)) {
+          setRunToast({
+            words: t(done.at === 'added' ? 'schedule.added' : 'schedule.saved', {
+              title: line.title,
+            }),
+            callId,
+            keys: [key],
+          });
+          setSpoken('');
+        } else setSpoken(refusedLine(done));
+        handOver(acceptOf(callId, next));
+      } catch {
+        updateRun(callId, (now) => withLine(now, key, (one) => ({ ...one, notSaved: true })));
+        setSpoken(t('guestList.notSaved'));
+      }
+    };
+
+    const acceptEvery = async () => {
+      const done: RunLine[] = [];
+      let failed = false;
+      for (const line of inTimeOrder(shown.lines).filter(isOpen)) {
+        try {
+          done.push({ ...(await saveLine(callId, line)), notSaved: false });
+        } catch {
+          failed = true;
+          done.push({ ...line, notSaved: true });
+        }
+      }
+      updateRun(callId, merged(done));
+      const saved = done.filter(isSaved);
+      if (saved.length > 0)
+        setRunToast({
+          words: t('runningOrder.savedAll', { count: saved.length }),
+          callId,
+          keys: saved.map((one) => one.key),
+        });
+      setSpoken(
+        [
+          ...done.filter(isRefused).map(refusedLine),
+          ...(failed ? [t('guestList.notSaved')] : []),
+        ].join(' '),
+      );
+      handOver(acceptOf(callId, undefined));
+    };
+
+    const pressed = (work: () => Promise<void>) => {
+      if (runBusy.current) return;
+      runBusy.current = true;
+      void work().finally(() => {
+        runBusy.current = false;
+      });
+    };
+
+    return {
+      onAccept: (key) => pressed(() => (key == null ? acceptEvery() : acceptOne(key))),
+      onDiscard: (key) => {
+        if (runBusy.current) return;
+        if (key == null) {
+          const cleared = discardRest(shown);
+          updateRun(callId, discardRest);
+          setSpoken(
+            t(
+              cleared.discarded === 'all'
+                ? 'runningOrder.allDiscarded'
+                : 'runningOrder.restDiscarded',
+            ),
+          );
+          handOver(acceptOf(callId, undefined));
+          return;
+        }
+        const line = shown.lines.find((one) => one.key === key);
+        if (line == null) return;
+        const next = after(key);
+        updateRun(callId, (now) => withLine(now, key, (one) => ({ ...one, at: 'discarded' })));
+        setSpoken(t('runningOrder.discarded', { title: line.title }));
+        handOver(acceptOf(callId, next));
+      },
+    };
+  };
+
+  const undoRun = () => {
+    const toast = runToast;
+    const shown = runCard;
+    setRunToast(null);
+    if (toast == null || shown == null || shown.callId !== toast.callId || runBusy.current) return;
+    runBusy.current = true;
+    void (async () => {
+      const done: RunLine[] = [];
+      for (const line of inTimeOrder(shown.lines))
+        if (toast.keys.includes(line.key) && isSaved(line)) done.push(await undoLine(line));
+      const opened = done.filter(isOpen);
+      updateRun(toast.callId, (now) => {
+        const lines = now.lines.map((one) => done.find((each) => each.key === one.key) ?? one);
+
+        return {
+          ...now,
+          lines,
+          discarded: lines.some(isSaved) ? now.discarded : null,
+        };
+      });
+      setSpoken(
+        [
+          ...(opened.length > 0 ? [t('runningOrder.undoneAll', { count: opened.length })] : []),
+          ...done
+            .filter((one) => one.notBack)
+            .map((one) => t('runningOrder.notBack', { title: one.title })),
+        ].join(' '),
+      );
+      handOver(acceptOf(toast.callId, opened[0]?.key));
+    })().finally(() => {
+      runBusy.current = false;
+    });
+  };
+
   if (!open) return null;
 
   const again = offersTryAgain(notice);
@@ -686,12 +1059,16 @@ function Panel({
     if (retryable({ typed, online, pending, heldMs: heldFor })) ask(typed.trim());
   };
   const restart = () => {
+    asking.current?.abort();
+    asking.current = null;
     const fresh = freshConversation();
     session.current = fresh.sessionId;
     setToolsAgain((n) => n + 1);
     flushSync(() => {
       setConversation(fresh);
       setPending(null);
+      setWritten('');
+      setWrittenNames({});
       setNotice(null);
       setTyped('');
       setSpoken('');
@@ -699,6 +1076,12 @@ function Panel({
     });
     input.current?.focus();
   };
+
+  function runLine(shown: RunCard): string {
+    return shown.lines.length === 0
+      ? t('runningOrder.nothingToAccept')
+      : t('runningOrder.changes', { count: shown.lines.length });
+  }
 
   function spokenTurn(turn: AssistantTurn): string {
     const words = answerSpokenText(answerBlocks(turn.answer, scope), turn.names, unseen);
@@ -718,7 +1101,7 @@ function Panel({
           ? t('assistant.failed')
           : null;
   const working =
-    pending != null && showsWorking(elapsed)
+    pending != null && written === '' && showsWorking(elapsed)
       ? t('assistant.working', { duration: workingWords(elapsed, i18n.language) })
       : null;
 
@@ -773,9 +1156,19 @@ function Panel({
               turn={turn}
               scope={scope}
               unseen={unseen}
+              again={
+                at === turns.length - 1 && turn.end === 'cutOff' && pending == null && !full
+                  ? { ask: () => ask(turn.question, true), heldBy: online ? null : noticeId }
+                  : null
+              }
               seats={
                 seating && turn.seats != null
                   ? { card: turn.seats, plan, acts: actsOn(turn.seats) }
+                  : null
+              }
+              run={
+                schedule && turn.run != null
+                  ? { card: turn.run, reader, itemsMaximum, acts: runActsOn(turn.run) }
                   : null
               }
             />
@@ -792,6 +1185,19 @@ function Panel({
                   </span>
                   {working}
                 </p>
+              )}
+              {written !== '' && (
+                <div className="ap-answer" aria-busy="true">
+                  {answerBlocks(written, scope).map((block, at) => (
+                    <BlockView
+                      key={at}
+                      block={block}
+                      scope={scope}
+                      names={writtenNames}
+                      unseen={unseen}
+                    />
+                  ))}
+                </div>
               )}
             </li>
           )}
@@ -842,11 +1248,22 @@ function Panel({
                 ))}
               </div>
             )}
-            {empty && offer === 'chips' && tools != null && plan != null && (
-              <SeatChips
-                chips={chipsOf(groupChip(plan.guests, locale))}
-                group={groupChip(plan.guests, locale)}
+            {empty && offer === 'chips' && tools != null && seating && plan != null && (
+              <AssistChips
+                chips={chipsOf(groupChip(plan.guests, locale)).map((chip) =>
+                  chipWords(t, chip, groupChip(plan.guests, locale)),
+                )}
                 cost={costWords(t, tools.drafting)}
+                onAsk={(words) => {
+                  if (online && pending == null) ask(words);
+                }}
+              />
+            )}
+            {empty && offer === 'chips' && tools != null && schedule && (
+              <AssistChips
+                chips={RUN_CHIPS.map((chip) => runChipWords(t, chip))}
+                cost={costWords(t, tools.drafting)}
+                described
                 onAsk={(words) => {
                   if (online && pending == null) ask(words);
                 }}
@@ -878,13 +1295,34 @@ function Panel({
                   }
                 }}
               />
-              <button type="submit" className="ap-pill is-primary" disabled={!askable}>
-                {t('assistant.ask')}
-              </button>
+              {pending == null ? (
+                <button type="submit" className="ap-pill is-primary" disabled={!askable}>
+                  {t('assistant.ask')}
+                </button>
+              ) : (
+                <button
+                  ref={stopButton}
+                  type="button"
+                  className="ap-pill is-secondary ap-stop"
+                  onClick={stop}
+                >
+                  <StopSquare filled />
+                  {t('assistant.stop')}
+                </button>
+              )}
             </form>
           </>
         )}
       </footer>
+      {runToast != null && (
+        <Toast
+          key={runToast.words + runToast.keys.join()}
+          words={runToast.words}
+          counted={{ said: t('schedule.undoOpen') }}
+          onUndo={undoRun}
+          onClose={() => setRunToast(null)}
+        />
+      )}
     </aside>
   );
 }
@@ -919,44 +1357,107 @@ function Question({ text }: { text: string }) {
   );
 }
 
+/** Stop's square, filled on the button and an outline on a Stopped turn, so the mark never reads as a control. */
+function StopSquare({ filled }: { filled: boolean }) {
+  return (
+    <svg width={16} height={16} viewBox="0 0 16 16" aria-hidden="true">
+      <rect
+        x={filled ? 3 : 3.75}
+        y={filled ? 3 : 3.75}
+        width={filled ? 10 : 8.5}
+        height={filled ? 10 : 8.5}
+        rx={2}
+        fill={filled ? 'currentColor' : 'none'}
+        stroke={filled ? 'none' : 'currentColor'}
+        strokeWidth={1.5}
+      />
+    </svg>
+  );
+}
+
+function nameOf(
+  references: Readonly<Record<string, { guestId: string; name: string }>>,
+): Record<string, string> {
+  return Object.fromEntries(Object.entries(references).map(([ref, guest]) => [ref, guest.name]));
+}
+
 function TurnView({
   turn,
   scope,
   unseen,
+  again,
   seats,
+  run,
 }: {
   turn: AssistantTurn;
   scope: AnswerLinkScope<LinkArea>;
   unseen: string;
+  again: { ask: () => void; heldBy: string | null } | null;
   seats: { card: SeatCard; plan: SeatingPlan | null; acts: SeatCardActs } | null;
+  run: { card: RunCard; reader: Reader; itemsMaximum: number; acts: RunCardActs } | null;
 }) {
   const { t } = useTranslation();
-  const blocks = seats == null ? answerBlocks(turn.answer, scope) : [];
+  const blocks = seats == null && run == null ? answerBlocks(turn.answer, scope) : [];
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
   return (
     <li className="ap-turn">
       <Question text={turn.question} />
       <div className="ap-answer">
-        <span className="visually-hidden">{t('assistant.answered')}: </span>
+        {blocks.length > 0 && <span className="visually-hidden">{t('assistant.answered')}: </span>}
         {blocks.map((block, at) => (
           <BlockView key={at} block={block} scope={scope} names={turn.names} unseen={unseen} />
         ))}
+        {turn.end === 'stopped' && (
+          <p className="ap-ended">
+            <StopSquare filled={false} />
+            {t('assistant.stopped')}
+          </p>
+        )}
+        {turn.end === 'cutOff' && (
+          <div className="ap-cut">
+            <Glyph name="alert" size={18} weight={2.2} />
+            <p>{t('assistant.cutOff')}</p>
+            {again != null && (
+              <button
+                type="button"
+                className="ap-pill is-secondary"
+                disabled={again.heldBy != null}
+                aria-describedby={again.heldBy ?? undefined}
+                onClick={again.ask}
+              >
+                {t('assistant.tryAgain')}
+              </button>
+            )}
+          </div>
+        )}
         {seats != null && (
           <div data-card={seats.card.callId}>
             <SeatCardView card={seats.card} plan={seats.plan} acts={seats.acts} />
           </div>
         )}
-        <p className="ap-looked">
-          <span className="ap-looked-label">{t('assistant.lookedAt')}</span>{' '}
-          {looked.map((label, at) => (
-            <span key={at}>
-              {at > 0 && <span aria-hidden="true">{' · '}</span>}
-              {at > 0 && <span className="visually-hidden">, </span>}
-              {label}
-            </span>
-          ))}
-        </p>
+        {run != null && (
+          <div data-card={run.card.callId}>
+            <RunCardView
+              card={run.card}
+              reader={run.reader}
+              itemsMaximum={run.itemsMaximum}
+              acts={run.acts}
+            />
+          </div>
+        )}
+        {turn.end == null && (
+          <p className="ap-looked">
+            <span className="ap-looked-label">{t('assistant.lookedAt')}</span>{' '}
+            {looked.map((label, at) => (
+              <span key={at}>
+                {at > 0 && <span aria-hidden="true">{' · '}</span>}
+                {at > 0 && <span className="visually-hidden">, </span>}
+                {label}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
     </li>
   );

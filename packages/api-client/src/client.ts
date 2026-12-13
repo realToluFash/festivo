@@ -143,6 +143,7 @@ import {
   type ProposalOutcome,
   asAssistantAnswer,
   asAssistantTools,
+  readAssistantStream,
 } from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
@@ -3511,6 +3512,29 @@ export class ApiClient {
     );
   }
 
+  /** The same turn as it is written (sc-3988): refused before it starts as askAssistant is; once started, an `error` event throws the same ApiError, a dropped stream AssistantCutOff, and aborting `signal` is Stop. */
+  async streamAssistant(
+    eventId: string,
+    ask: AssistantAsk,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const response = await this.answered(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/chat`,
+      { method: 'POST', body: ask, headers: { Accept: 'text/event-stream' }, signal },
+    );
+
+    if (response.body == null) {
+      throw new Error('The API streamed /api/assistant/events/{id}/chat with no body.');
+    }
+
+    return readAssistantStream(
+      response.body,
+      onText,
+      (problem) => new ApiError(problem as unknown as Problem, response),
+    );
+  }
+
   /** Data and control › Assistant (sc-3991): any member reads it. */
   async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(
@@ -5437,9 +5461,13 @@ export class ApiClient {
   }
 
   /** Choose guests (sc-3942): every guest a message can go to, A to Z, each flagged with why email can't tell them. */
-  async guestMessageGuests(eventId: string): Promise<PickableGuest[]> {
+  async guestMessageGuests(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<PickableGuest[]> {
     const body = await this.get<{ guests?: PickableGuest[] }>(
       `${this.messagesPath(eventId)}/guests`,
+      signal == null ? undefined : { signal },
     );
 
     return body.guests ?? [];
@@ -5490,8 +5518,14 @@ export class ApiClient {
     return this.post<AudienceMatch>(`${this.messagesPath(eventId)}/audience`, { conditions });
   }
 
-  audienceBook(eventId: string): Promise<AudienceBook> {
-    return this.get<AudienceBook>(`${this.messagesPath(eventId)}/audiences`);
+  audienceBook(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AudienceBook> {
+    return this.get<AudienceBook>(
+      `${this.messagesPath(eventId)}/audiences`,
+      signal == null ? undefined : { signal },
+    );
   }
 
   /** 422 on a blank or too long name, 409 on a used one or a 21st. */
@@ -5788,10 +5822,18 @@ export class ApiClient {
     return this.scheduleOf(await this.get<unknown>(this.schedulePath(eventId)));
   }
 
-  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. */
-  async addScheduleItem(eventId: string, details: ScheduleItemDetails): Promise<ScheduleWithItem> {
+  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. `callId` names the assistant's propose call whose line this accepts (sc-3995). */
+  async addScheduleItem(
+    eventId: string,
+    details: ScheduleItemDetails,
+    callId?: string,
+  ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
-      await this.post<unknown>(`${this.schedulePath(eventId)}/items`, details),
+      await this.post<unknown>(
+        `${this.schedulePath(eventId)}/items`,
+        details,
+        callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+      ),
     );
   }
 
@@ -5801,12 +5843,18 @@ export class ApiClient {
     itemId: string,
     details: ScheduleItemDetails,
     version: number,
+    callId?: string,
   ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
       await this.put<unknown>(
         `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}`,
         details,
-        { headers: { 'If-Match': versionTag(version) } },
+        {
+          headers: {
+            'If-Match': versionTag(version),
+            ...(callId == null ? {} : { 'Assistant-Call-Id': callId }),
+          },
+        },
       ),
     );
   }

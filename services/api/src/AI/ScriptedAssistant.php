@@ -8,10 +8,12 @@ use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
 use App\AI\Model\ToolCall;
+use DateTimeImmutable;
 use Psl\Async;
 use Psl\DateTime\Duration;
 use Psl\Dict;
@@ -24,6 +26,11 @@ use Psl\Vec;
 
 final readonly class ScriptedAssistant implements AssistantInterface
 {
+    /** Ten sentences written a word at a time at this pace take about thirty seconds, time to press Stop part way (sc-3988). */
+    private const string LONG_SENTENCE = 'This is a long scripted answer, written slowly so that it can be stopped part way. ';
+    private const int LONG_SENTENCES = 10;
+    private const int LONG_PACE_MS = 200;
+
     public function __construct(private Availability $availability)
     {
     }
@@ -38,8 +45,8 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Availability::STAND_IN;
     }
 
-    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). */
-    public function chat(Ask $ask, Setting $setting): Answer
+    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987); `!long` streams slowly enough to Stop (sc-3988). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). `!draft` puts a 30-minute speech before the schedule's dinner, or says there is none to place it before; `!draft {…}` proposes the running order its JSON gives (sc-3995). */
+    public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
     {
         $message = Str\trim($ask->lastUserMessage() ?? '');
         [$directive, $argument] = $this->directive($message);
@@ -49,15 +56,32 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!refuse' === $directive => throw new AssistantRefused('assistant.refused'),
             '!busy' === $directive => throw new AssistantUnavailable('The assistant is busy. Please try again.', retryAfter: $argument),
             '!busy-primary' === $directive && $onPrimary => throw new AssistantUnavailable('The assistant is busy. Please try again.'),
-            '!slow-primary' === $directive => $this->slow($ask, $setting, $onPrimary, $message),
+            '!slow-primary' === $directive => $this->slow($ask, $setting, $onPrimary, $message, $writer),
             '!fail' === $directive => throw new AssistantFailed('A scripted failure.'),
             '!tool' === $directive => $this->toolCall($ask, $argument),
+            '!long' === $directive => $this->written(Str\trim(Str\repeat(self::LONG_SENTENCE, self::LONG_SENTENCES)), $writer, self::LONG_PACE_MS),
             '!seat' === $directive => $this->seat($ask),
-            default => Answer::text($this->reply($ask, $setting, $message)),
+            '!draft' === $directive => $this->draft($ask, $argument, $writer),
+            default => $this->written($this->reply($ask, $setting, $message), $writer, 0),
         };
     }
 
-    private function slow(Ask $ask, Setting $setting, bool $onPrimary, string $message): Answer
+    private function written(string $reply, ?FragmentWriterInterface $writer, int $paceMs): Answer
+    {
+        if (null !== $writer) {
+            foreach (Regex\split($reply, '/(?<= )/') as $word) {
+                if ($paceMs > 0) {
+                    Async\sleep(Duration::milliseconds($paceMs));
+                }
+
+                $writer->write($word);
+            }
+        }
+
+        return Answer::text($reply);
+    }
+
+    private function slow(Ask $ask, Setting $setting, bool $onPrimary, string $message, ?FragmentWriterInterface $writer): Answer
     {
         if ($onPrimary) {
             Async\sleep(Duration::seconds($setting->timeoutSeconds));
@@ -67,7 +91,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
 
         Async\sleep(Duration::seconds($setting->timeoutSeconds - 1));
 
-        return Answer::text($this->reply($ask, $setting, $message));
+        return $this->written($this->reply($ask, $setting, $message), $writer, 0);
     }
 
     /** @return array{0: string, 1: ?string} */
@@ -109,13 +133,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
 
     private function seat(Ask $ask): Answer
     {
-        $read = [];
-
-        foreach (Str\split($ask->resourceContext ?? '', "\n\n") as $chunk) {
-            [$uri, $json] = Str\split($chunk, "\n", 2) + ['', ''];
-            $read[Str\trim($uri)] = Str\starts_with($json, '{') ? Json\decode($json) : null;
-        }
-
+        $read = $this->read($ask);
         $plan = null;
         $without = null;
         $eventId = '';
@@ -174,6 +192,53 @@ final readonly class ScriptedAssistant implements AssistantInterface
             ],
             callId: 'scripted_call_1',
         ));
+    }
+
+    private function draft(Ask $ask, ?string $argument, ?FragmentWriterInterface $writer): Answer
+    {
+        $schedule = null;
+        $eventId = '';
+
+        foreach ($this->read($ask) as $uri => $data) {
+            $on = Regex\first_match($uri, '#^soirely://events/(?<event>[^/]+)/schedule$#', Regex\capture_groups(['event']));
+
+            if (null !== $on) {
+                $schedule = Type\shape(['items' => Type\vec(Type\shape(['title' => Type\string(), 'startsAt' => Type\string()], true))], true)->coerce($data);
+                $eventId = $on['event'];
+            }
+        }
+
+        if (null === $schedule) {
+            throw new AssistantFailed('No schedule to draft from: name Schedule\'s resource.');
+        }
+
+        if (null !== $argument) {
+            $args = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($argument));
+        } else {
+            $dinner = Iter\first(Vec\filter($schedule['items'], static fn (array $item): bool => Str\contains_ci($item['title'], 'dinner')));
+
+            if (null === $dinner) {
+                return $this->written('There is no dinner in the schedule to put a speech before. Add dinner first, and I can fit the speech in.', $writer, 0);
+            }
+
+            $starts = new DateTimeImmutable($dinner['startsAt'])->modify('-30 minutes')->format('Y-m-d\TH:i');
+            $args = ['additions' => [['startsAt' => $starts, 'lengthMinutes' => 30, 'title' => 'Speech']]];
+        }
+
+        return Answer::call(new ToolCall(name: 'propose_running_order', args: ['eventId' => $eventId, ...$args], callId: 'scripted_call_1'));
+    }
+
+    /** @return array<string, mixed> each resource the turn read, by its URI */
+    private function read(Ask $ask): array
+    {
+        $read = [];
+
+        foreach (Str\split($ask->resourceContext ?? '', "\n\n") as $chunk) {
+            [$uri, $json] = Str\split($chunk, "\n", 2) + ['', ''];
+            $read[Str\trim($uri)] = Str\starts_with($json, '{') ? Json\decode($json) : null;
+        }
+
+        return $read;
     }
 
     private function reply(Ask $ask, Setting $setting, string $message): string

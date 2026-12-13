@@ -22,6 +22,7 @@ use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Exception\CeilingUnkept;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
@@ -284,7 +285,7 @@ final class AssistantEvaluationTest extends TestCase
             {
             }
 
-            public function chat(Ask $ask, Setting $setting): Answer
+            public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
             {
                 $this->asked[] = $ask;
                 $this->clock->sleep(1.5);
@@ -375,7 +376,7 @@ final class AssistantEvaluationTest extends TestCase
                 return 'stub';
             }
 
-            public function chat(Ask $ask, Setting $setting): Answer
+            public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
             {
                 throw $this->e;
             }

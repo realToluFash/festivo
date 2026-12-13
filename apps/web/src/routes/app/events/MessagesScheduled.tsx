@@ -41,6 +41,7 @@ import {
   MessagePreview,
   MessageWords,
 } from './MessagesWriteItOnce.tsx';
+import { gate } from './messagesGate.ts';
 import { zoneWords } from './messagesLater.ts';
 
 /** What a Scheduled message's row needs from its pane: the event's zone, whether the reader may act, and how to say and show a change. */
@@ -451,26 +452,28 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
     waiting.current = true;
     setGoing(true);
     setNotSent(null);
-    api.sendGuestMessageNow(eventId, message.id, without, check?.rates).then(
-      () => {
-        onKeep();
-        changed();
-        focus('cancel');
-      },
-      (error: unknown) => {
-        waiting.current = false;
-        setGoing(false);
-        if (!(error instanceof ApiError)) return setNotSent(t('eventMessages.failOffline'));
-        if (error.status >= 500 || error.status === 429)
-          return setNotSent(t('eventMessages.failRefused'));
-        onKeep();
-        changed();
-        if (halt.learn(error)) {
-          held.onStopRefused(message.id);
-          focus(STOPPED_FOCUS);
-        }
-      },
-    );
+    gate
+      .write(() => api.sendGuestMessageNow(eventId, message.id, without, check?.rates))
+      .then(
+        () => {
+          onKeep();
+          changed();
+          focus('cancel');
+        },
+        (error: unknown) => {
+          waiting.current = false;
+          setGoing(false);
+          if (!(error instanceof ApiError)) return setNotSent(t('eventMessages.failOffline'));
+          if (error.status >= 500 || error.status === 429)
+            return setNotSent(t('eventMessages.failRefused'));
+          onKeep();
+          changed();
+          if (halt.learn(error)) {
+            held.onStopRefused(message.id);
+            focus(STOPPED_FOCUS);
+          }
+        },
+      );
   }
 
   if (check == null)
