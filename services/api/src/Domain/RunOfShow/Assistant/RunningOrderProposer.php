@@ -159,12 +159,15 @@ final readonly class RunningOrderProposer
 
             $moved[$one['itemId']] = true;
             $line = self::line($eventId, $item, $one['startsAt'], $one['lengthMinutes']);
-            $reason = match (true) {
-                $item->isFixedTime() => self::FIXED,
-                default => self::refusalOf($event, $line),
-            };
+            $reason = $item->isFixedTime() ? self::FIXED : self::refusalOf($event, $line);
 
-            null === $reason ? $lines[] = $line : $out($line, $reason);
+            if (null !== $reason) {
+                $out($line, $reason);
+
+                continue;
+            }
+
+            $lines[] = $line;
         }
 
         $room = ScheduleItem::PER_EVENT_MAXIMUM - Iter\count($items);
@@ -193,13 +196,25 @@ final readonly class RunningOrderProposer
             ];
             $reason = self::refusalOf($event, $line);
 
-            null === $reason ? $added[] = $line : $out($line, $reason);
+            if (null !== $reason) {
+                $out($line, $reason);
+
+                continue;
+            }
+
+            $added[] = $line;
         }
 
         $added = Vec\sort_by($added, static fn (array $line): string => $line['startsAt']);
 
         foreach ($added as $at => $line) {
-            $at < $room ? $lines[] = $line : $out($line, self::FULL);
+            if ($at >= $room) {
+                $out($line, self::FULL);
+
+                continue;
+            }
+
+            $lines[] = $line;
         }
 
         return new Proposal(Vec\sort_by($lines, static fn (array $line): string => $line['startsAt']), $leftOut);
