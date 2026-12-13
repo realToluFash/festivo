@@ -109,7 +109,7 @@ final readonly class PaymentRefunds
                     };
 
                     if (null !== $violation) {
-                        $violations[] = self::violation('amount', $violation, ['left' => $this->cash($left, $invoice->getCurrency())]);
+                        $violations[] = self::violation('amount', $violation, ['remaining' => $this->cash($left, $invoice->getCurrency())]);
                     }
                 }
 

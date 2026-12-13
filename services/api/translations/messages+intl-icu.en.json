@@ -1201,7 +1201,7 @@
     "validation.refund_amount_blank": "Enter the amount.",
     "validation.refund_amount_like": "Enter an amount like 49.50.",
     "validation.refund_amount_more": "Enter more than 0.",
-    "validation.refund_amount_left": "Enter {left} or less: that is what is left unrefunded.",
+    "validation.refund_amount_left": "Enter {remaining} or less: that is what is left unrefunded.",
     "validation.refund_reason_blank": "Enter the reason.",
     "refund.in_flight": "A refund of this payment is already asked for and not yet settled, so this one was not saved. Reload the page to see where it stands.",
     "refund.refused": "Paddle refused this refund: “{paddle}” Nothing changed.",

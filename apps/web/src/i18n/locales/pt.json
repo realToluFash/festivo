@@ -10437,8 +10437,8 @@
         "left": "Left unrefunded",
         "how": "How much",
         "full": "Full",
-        "fullWhole": "{{left}}, the whole payment",
-        "fullLeft": "{{left}}, all that is left unrefunded",
+        "fullWhole": "{{remaining}}, the whole payment",
+        "fullLeft": "{{remaining}}, all that is left unrefunded",
         "part": "Part",
         "partLine": "An amount you enter",
         "amount": "Amount, in {{currency}}",
@@ -10447,7 +10447,7 @@
           "EUR": "euros",
           "GBP": "pounds sterling"
         },
-        "amountHelp": "More than 0, up to {{left}}, what is left unrefunded.",
+        "amountHelp": "More than 0, up to {{remaining}}, what is left unrefunded.",
         "reason": "Reason",
         "reasonHelp": "Kept with your name for Soirely staff. The organisation’s Audit log shows Soirely support.",
         "approvalHelp": "Above {{upTo}}, another agent approves it before Paddle is asked.",
@@ -10488,7 +10488,7 @@
         "amountBlank": "Enter the amount.",
         "amountLike": "Enter an amount like 49.50.",
         "amountMore": "Enter more than 0.",
-        "amountLeft": "Enter {{left}} or less: that is what is left unrefunded.",
+        "amountLeft": "Enter {{remaining}} or less: that is what is left unrefunded.",
         "reasonBlank": "Enter the reason."
       },
       "held": {

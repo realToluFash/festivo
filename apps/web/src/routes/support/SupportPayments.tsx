@@ -120,7 +120,7 @@ function checkRefund(form: RefundForm, invoice: SupportInvoice, locale: string, 
     else if (Number(amount) <= 0) errors.amount = t(k('amountMore'));
     else if ((amount.split('.')[1] ?? '').length > 2) errors.amount = t(k('amountLike'));
     else if (minorOf(amount, currency) > leftOf(invoice))
-      errors.amount = t(k('amountLeft'), { left: money(leftOf(invoice), currency, locale) });
+      errors.amount = t(k('amountLeft'), { remaining: money(leftOf(invoice), currency, locale) });
   }
   if (form.reason.trim() === '') errors.reason = t(k('reasonBlank'));
 
@@ -616,7 +616,7 @@ function RefundDialog({
             id: 'full',
             name: t(k('full')),
             line: t(k(invoice.refunded === 0 ? 'fullWhole' : 'fullLeft'), {
-              left: money(left, currency, locale),
+              remaining: money(left, currency, locale),
             }),
           },
           { id: 'part', name: t(k('part')), line: t(k('partLine')) },
@@ -632,7 +632,7 @@ function RefundDialog({
           value={form.amount}
           inputRef={first}
           onChange={(amount) => change({ ...form, amount })}
-          help={t(k('amountHelp'), { left: money(left, currency, locale) })}
+          help={t(k('amountHelp'), { remaining: money(left, currency, locale) })}
           error={errors.amount ?? null}
         />
       )}
