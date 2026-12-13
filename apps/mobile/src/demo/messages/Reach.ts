@@ -110,7 +110,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   const address = m.fixed[person.key];
   if (address == null) return { ...person, offer: false };
 
-  const how = m.how[person.key] ?? 'fixEmail';
+  const how = m.hows[person.key]?.at(-1) ?? 'fixEmail';
   const at = personAt(of, person.key);
   const sentAt = m.again[at];
   if (sentAt == null) {
@@ -554,7 +554,7 @@ function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly 
   if (person.tellable !== true) return wa;
   const texts = person.mobile != null && person.mobile.stopped !== true;
   if (m.fixed[person.key] != null) {
-    const hows = [...(m.hows[person.key] ?? []), m.how[person.key] ?? 'fixEmail'];
+    const hows = m.hows[person.key] ?? ['fixEmail'];
     const given = CHANNELS.filter((key) =>
       key === 'sms'
         ? texts || hows.includes('addPhone')

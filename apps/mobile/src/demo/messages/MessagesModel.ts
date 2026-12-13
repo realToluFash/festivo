@@ -471,8 +471,7 @@ export interface Messages {
   changeRow: ChangeRow | null;
   fixing: boolean;
   fixed: Partial<Record<PersonKey, string>>;
-  how: Partial<Record<PersonKey, FixKind>>;
-  /** Every fix and add made for a person, so a resend can tell them on each channel they were given. */
+  /** Every fix and add made for a person, the latest last, so a resend can tell them on each channel they were given. */
   hows: Partial<Record<PersonKey, readonly FixKind[]>>;
   again: Partial<Record<string, string>>;
   waiting: readonly string[];
@@ -685,7 +684,6 @@ const BASE: Messages = {
   changeRow: null,
   fixing: false,
   fixed: {},
-  how: {},
   hows: {},
   again: {},
   waiting: [],
@@ -1042,12 +1040,18 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     case 'fix':
       return { ...BASE, open: parking, fixing: true };
     case 'fixed':
-      return { ...BASE, open: parking, fixed: { tomas: FIXED_ADDRESS } };
+      return {
+        ...BASE,
+        open: parking,
+        fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
+      };
     case 'sentAgain':
       return {
         ...BASE,
         open: parking,
         fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
         again: { 'parking.tomas': SENT_AGAIN_AT },
         said: 'parking.tomas',
       };
@@ -1056,7 +1060,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         open: parking,
         fixed: { joaquin: ADDED.email },
-        how: { joaquin: 'addEmail' },
+        hows: { joaquin: ['addEmail'] },
         filter: 'none',
       };
     case 'addedPhone':
@@ -1064,7 +1068,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         open: parking,
         fixed: { lars: ADDED.phone },
-        how: { lars: 'addPhone' },
+        hows: { lars: ['addPhone'] },
         filter: 'optedOut',
       };
     case 'notNow':
@@ -1072,6 +1076,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         open: parking,
         fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
         waiting: ['parking.tomas'],
       };
     case 'told':
@@ -1215,6 +1220,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         kept: [],
         filter: 'bounced',
         fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
       };
     case 'reachedQuiet':
       return { ...startOf('sentReached', wide), sample: 'nightText' };
@@ -1784,7 +1790,6 @@ export function reduce(m: Messages, action: Action): Messages {
         ...m,
         fixing: false,
         fixed: { ...m.fixed, [action.key]: action.address },
-        how: { ...m.how, [action.key]: action.how ?? 'fixEmail' },
         hows: {
           ...m.hows,
           [action.key]: [...(m.hows[action.key] ?? []), action.how ?? 'fixEmail'],

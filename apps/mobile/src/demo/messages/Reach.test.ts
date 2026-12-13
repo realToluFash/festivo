@@ -468,6 +468,25 @@ describe('the resend', () => {
     expect(check({ email: true, sms: true })).toMatchObject({ count: 6, still: 3 });
   });
 
+  it.each([
+    ['added', 'joaquin'],
+    ['fixed', 'tomas'],
+  ] as const)('keeps the email of someone %s when a phone is added after it', (state, key) => {
+    const before = run(startOf(state, false), { type: 'notNowFor', key });
+    const after = run(
+      before,
+      { type: 'fixed', key, address: '+34 612 345 678', how: 'addPhone' },
+      { type: 'notNowFor', key },
+    );
+    const emailOnly = { email: true, sms: false, wa: false };
+
+    const told = (m: Messages) => resendOf(m, 'parking', emailOnly);
+
+    expect(told(before).count).toBe(2);
+    expect(told(after).count).toBe(2);
+    expect(told(after).names).toEqual(told(before).names);
+  });
+
   it('counts the credits of every text, and of WhatsApp in place of a text', () => {
     const m = startOf('reasons', false);
     const sms = { email: true, sms: true, wa: false };
