@@ -137,7 +137,16 @@
     "web:howServiceWent.minutes",
     "mobile:howServiceWent.minutes",
     "mobile:runningOrder.minutes_one",
-    "mobile:runningOrder.minutes_other"
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.source.paddle",
+    "web:support.billing.source.stripe",
+    "web:support.billing.source.apple",
+    "web:support.billing.source.google",
+    "web:support.billing.held.channel.sms",
+    "web:support.billing.held.channel.whatsapp",
+    "web:support.billing.facts.plan",
+    "web:support.billing.source.manual",
+    "web:support.billing.change.plan"
   ],
   "fr": [
     "mobile:assistant.title",
@@ -484,7 +493,21 @@
     "web:seatAssist.tables_one",
     "web:seatAssist.tables_other",
     "mobile:runningOrder.minutes_one",
-    "mobile:runningOrder.minutes_other"
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.source.paddle",
+    "web:support.billing.source.stripe",
+    "web:support.billing.source.apple",
+    "web:support.billing.source.google",
+    "web:support.billing.held.channel.sms",
+    "web:support.billing.held.channel.whatsapp",
+    "web:support.billing.held.count_one",
+    "web:support.billing.held.count_other",
+    "web:support.billing.plansVersion.organisation",
+    "web:assistant.title",
+    "mobile:eventMessages.invite.title",
+    "mobile:seating.layouts.tables_one",
+    "mobile:seating.layouts.tables_other",
+    "messagesCounts:guest.programme"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -629,6 +652,13 @@
     "web:howServiceWent.minutes",
     "mobile:howServiceWent.minutes",
     "mobile:runningOrder.minutes_one",
-    "mobile:runningOrder.minutes_other"
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.source.paddle",
+    "web:support.billing.source.stripe",
+    "web:support.billing.source.apple",
+    "web:support.billing.source.google",
+    "web:support.billing.held.channel.sms",
+    "web:support.billing.held.channel.whatsapp",
+    "web:support.billing.source.manual"
   ]
 }
