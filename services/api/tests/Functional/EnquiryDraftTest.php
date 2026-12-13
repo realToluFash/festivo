@@ -76,6 +76,7 @@ final class EnquiryDraftTest extends ApiTestCase
         $enquiry = $this->enquiry();
         $this->note($enquiry, 'Her mum wants the Civic Centre. Call Kemi on +234 803 555 0101 or kemi.ojo@example.com.');
         $this->note($enquiry, "They've moved it to the 19th. Folake's number is 0803 999 1234, the deposit is 2027-02-01.");
+        $this->note($enquiry, 'Her cell is 999 1234, the office 803 999 123.');
         $assistant = new RecordingAssistant();
         self::getContainer()->set(AssistantInterface::class, $assistant);
 
@@ -83,11 +84,12 @@ final class EnquiryDraftTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         $sent = $assistant->asked?->resourceContext ?? self::fail('nothing was sent');
-        foreach (['8031234567', '0803 123 4567', 'bisi@example.com', '+234 803 555 0101', 'kemi.ojo@example.com', '0803 999 1234'] as $contact) {
+        foreach (['8031234567', '0803 123 4567', 'bisi@example.com', '+234 803 555 0101', 'kemi.ojo@example.com', '0803 999 1234', '999 1234', '803 999 123'] as $contact) {
             self::assertStringNotContainsString($contact, $sent);
         }
         self::assertStringContainsString('Call Kemi on [phone] or [email].', $sent);
         self::assertStringContainsString("Folake's number is [phone], the deposit is 2027-02-01.", $sent);
+        self::assertStringContainsString('Her cell is [phone], the office [phone].', $sent);
         self::assertStringContainsString('Bisi Adeyemi', $sent);
         self::assertLessThan(Str\search($sent, 'Civic Centre') ?? 0, Str\search($sent, 'moved it to the 19th') ?? \PHP_INT_MAX, 'the newest note goes first');
         self::assertSame(['the enquiry and its notes'], $this->decode()['data']['lookedAt'] ?? null);

@@ -27,7 +27,7 @@ final class ContactScrub
         return Regex\replace_with($text, self::NUMBERS, static fn (array $match): string => self::isPhone($match[0]) ? self::PHONE : $match[0]);
     }
 
-    /** Ten digits or more, or seven or more written as a number is dialled, with + or a trunk 0. */
+    /** Ten digits or more, or seven or more dialled with + or a trunk 0, or grouped by a space or a dash as a local number is. */
     private static function isPhone(string $candidate): bool
     {
         if (Regex\matches(Str\trim($candidate), self::DAYS)) {
@@ -36,7 +36,8 @@ final class ContactScrub
 
         $digits = Str\length(Regex\replace($candidate, '/\D/', ''));
         $dialled = Str\starts_with($candidate, '+') || Str\starts_with($candidate, '0') || Str\starts_with($candidate, '(');
+        $grouped = Regex\matches(Str\trim($candidate), '/\d[\s\-]+\d/');
 
-        return $digits >= 10 || ($dialled && $digits >= 7);
+        return $digits >= 10 || (($dialled || $grouped) && $digits >= 7);
     }
 }
