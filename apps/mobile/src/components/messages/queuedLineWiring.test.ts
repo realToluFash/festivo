@@ -47,7 +47,7 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
   });
 
   it('draws it under a sending message only when its countdown ran here, between Sending… and a not-cancelled line', () => {
-    expect(countdown).toMatch(/useEffect\(\(\) => \{\s*countdownHere\(id\);/);
+    expect(countdown).toMatch(/useEffect\(\(\) => \{\s*countdownHere\(counting\.current\);/);
     expect(sentMessage).toMatch(
       /<SendingLine[\s\S]*?\{sending && queuedHere\(id\) && \(?\s*<QueuedLine[\s\S]*?\{sending \? \(\s*notCancelled/,
     );
@@ -64,6 +64,11 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
 
   it('forgets it when Messages is left, so coming back says none', () => {
     expect(page).toContain('useEffect(() => forgetQueued, []);');
+  });
+
+  it('forgets it when its conversation is left, so opening it again once done shows the receipt', () => {
+    expect(page).toContain("const lit = open?.kind === 'reached' ? open.of : openId;");
+    expect(page).toContain('useEffect(() => forgetQueued, [lit]);');
   });
 
   it('draws no Who it reached while a message sends: it comes with the receipt once it reads as sent', () => {

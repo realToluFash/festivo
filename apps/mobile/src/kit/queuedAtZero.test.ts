@@ -11,12 +11,17 @@ import {
   sayQueued,
 } from './queuedAtZero.ts';
 
+const counting = (id: string, inMs = 5000) => ({
+  id,
+  sendsAt: new Date(Date.now() + inMs).toISOString(),
+});
+
 describe('the queued line, once per send (sc-161763)', () => {
   beforeEach(forgetQueued);
 
   it('shows only under a message whose countdown ran here, not one found sending on opening it', () => {
     expect(queuedHere('m1')).toBe(false);
-    countdownHere('m1');
+    countdownHere(counting('m1'));
     expect(queuedHere('m1')).toBe(true);
     expect(queuedHere('m2')).toBe(false);
   });
@@ -30,7 +35,7 @@ describe('the queued line, once per send (sc-161763)', () => {
   });
 
   it('is forgotten when Messages is left', () => {
-    countdownHere('m1');
+    countdownHere(counting('m1'));
     sayQueued('m1');
     forgetQueued();
     expect(queuedHere('m1')).toBe(false);
@@ -47,7 +52,7 @@ describe('a message done as it reads as sent is held as sending until its queued
 
   it('is held only when its countdown ran here and the line is not yet said', () => {
     expect(heldAsSending('m1')).toBe(false);
-    countdownHere('m1');
+    countdownHere(counting('m1'));
     expect(heldAsSending('m1')).toBe(true);
     sayQueued('m1');
     expect(heldAsSending('m1')).toBe(false);
@@ -67,5 +72,28 @@ describe('a message done as it reads as sent is held as sending until its queued
     releaseOnceSaid(release)();
     vi.advanceTimersByTime(SAID_APART_MS);
     expect(release).not.toHaveBeenCalled();
+  });
+});
+
+describe('a conversation left before its queued line is said says none when opened again (sc-165308)', () => {
+  beforeEach(forgetQueued);
+
+  it('shows the receipt of a message found done on opening it again, its old countdown read drawn first', () => {
+    countdownHere(counting('m1'));
+    expect(heldAsSending('m1')).toBe(true);
+
+    forgetQueued();
+    countdownHere(counting('m1', -60_000));
+
+    expect(heldAsSending('m1')).toBe(false);
+    expect(queuedHere('m1')).toBe(false);
+  });
+
+  it('still counts a message whose ten seconds are running when it is opened again', () => {
+    countdownHere(counting('m1'));
+    forgetQueued();
+    countdownHere(counting('m1', 4000));
+
+    expect(queuedHere('m1')).toBe(true);
   });
 });

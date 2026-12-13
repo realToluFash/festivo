@@ -92,7 +92,7 @@ export function CountdownLine({
   });
 
   useEffect(() => {
-    countdownHere(id);
+    countdownHere(counting.current);
     gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
   }, [eventId, id]);
 

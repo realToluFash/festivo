@@ -1,10 +1,13 @@
+import { type Counting, countdownNow } from '@soirely/domain';
+
 /** The messages whose ten seconds counted down on this screen: only they say they are queued as they send (sc-161763). */
 const countedHere = new Set<string>();
 /** The messages whose queued line has been said, so it is said once per send. */
 const saidHere = new Set<string>();
 
-export function countdownHere(id: string): void {
-  countedHere.add(id);
+/** Its countdown is drawn here: it counts down here only while its ten seconds are still running, not when drawn from an old read after its 0 (sc-165308). */
+export function countdownHere(message: Counting): void {
+  if (!countdownNow(message).sending) countedHere.add(message.id);
 }
 
 /** Whether a message sending now went through its ten seconds here, rather than being found sending on opening it. */
@@ -25,6 +28,7 @@ export function sayQueued(id: string): boolean {
   return true;
 }
 
+/** Leaving Messages, or the conversation they are in, ends every message's claim to its queued line (sc-165308). */
 export function forgetQueued(): void {
   countedHere.clear();
   saidHere.clear();
