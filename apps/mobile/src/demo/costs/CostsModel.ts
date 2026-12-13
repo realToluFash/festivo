@@ -1,3 +1,6 @@
+import { whole } from '../budget/BudgetModel.ts';
+import { W as BW, say as bsay } from '../budget/BudgetWords.ts';
+
 export const COSTS_STATES = [
   'costs',
   'costs_unpriced',
@@ -54,6 +57,19 @@ export interface CostsRead {
   rows: readonly CostRow[];
   event: { planned: number; notPriced: number; committed: number; paid: number };
   after: AfterFigures | null;
+}
+
+/** The event's bold row, read by its name first, as the web's names it. */
+export function eventRowLabel(name: string, total: CostsRead['event'], locale: string): string {
+  return [
+    name,
+    `${BW.planned}: ${whole(total.planned, locale)}`,
+    total.notPriced > 0 ? bsay.notPriced(total.notPriced) : null,
+    `${BW.committed}: ${whole(total.committed, locale)}`,
+    `${BW.paid}: ${whole(total.paid, locale)}`,
+  ]
+    .filter(Boolean)
+    .join('. ');
 }
 
 const row = (

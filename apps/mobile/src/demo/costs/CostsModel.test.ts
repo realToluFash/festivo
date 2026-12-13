@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { COSTS_BOARDS, COSTS_STATES, costsRead, costsStateIn, costsStateOf } from './CostsModel.ts';
+import { sampleEvent } from '../events/EventsSample.ts';
+import {
+  COSTS_BOARDS,
+  COSTS_STATES,
+  costsRead,
+  costsStateIn,
+  costsStateOf,
+  eventRowLabel,
+} from './CostsModel.ts';
 
 const total = (values: readonly (number | null)[]): number =>
   values.reduce<number>((sum, one) => sum + (one ?? 0), 0);
@@ -42,6 +50,16 @@ describe('What it costs on Reports, tablet landscape (sc-106)', () => {
     const transport = costsRead('costs_unpriced').rows.find((one) => one.key === 'transport');
 
     expect(transport).toMatchObject({ planned: null, unpriced: true, committed: null });
+  });
+
+  it('names the event’s row by the event’s name, for VoiceOver too', () => {
+    const wedding = sampleEvent('evt-wed-4');
+    if (wedding == null) throw new Error('The sample has the wedding.');
+    const label = eventRowLabel(wedding.name, costsRead('costs').event, 'en-GB');
+
+    expect(label.startsWith(`${wedding.name}. Planned: `)).toBe(true);
+    expect(label).toContain('Committed: ');
+    expect(label).toContain('Paid: ');
   });
 
   it('has no settled per head when nobody has said yes, and keeps if all come', () => {

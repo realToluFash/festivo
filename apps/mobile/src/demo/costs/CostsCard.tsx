@@ -11,7 +11,13 @@ import { money, whole } from '../budget/BudgetModel.ts';
 import { InfoLine, MoneyRow, RingMark } from '../budget/BudgetParts.tsx';
 import { W as BW, say as bsay } from '../budget/BudgetWords.ts';
 import type { Shown } from '../events/EventsModel.ts';
-import { type CostRow, type CostsRead, type CostsState, costsRead } from './CostsModel.ts';
+import {
+  type CostRow,
+  type CostsRead,
+  type CostsState,
+  costsRead,
+  eventRowLabel,
+} from './CostsModel.ts';
 import { C } from './CostsWords.ts';
 
 const BUDGET: Href = '/demo/events/evt-wed-4?area=budget';
@@ -81,7 +87,7 @@ export function CostsCard({
               },
             ]}
           />
-          {read.vendors && <Table read={read} locale={locale} />}
+          {read.vendors && <Table read={read} name={event.name} locale={locale} />}
         </>
       )}
       <View style={styles.foot}>
@@ -143,7 +149,7 @@ function After({ read, locale }: { read: CostsRead; locale: string }) {
   );
 }
 
-function Table({ read, locale }: { read: CostsRead; locale: string }) {
+function Table({ read, name, locale }: { read: CostsRead; name: string; locale: string }) {
   const categories = read.rows.filter((one) => one.line == null);
   const quotes = read.rows.filter((one) => one.line != null);
 
@@ -177,17 +183,14 @@ function Table({ read, locale }: { read: CostsRead; locale: string }) {
       <View
         style={[styles.grid, styles.row, styles.total]}
         accessible
-        accessibilityLabel={[
-          `${BW.planned}: ${whole(read.event.planned, locale)}`,
-          read.event.notPriced > 0 ? bsay.notPriced(read.event.notPriced) : null,
-          `${BW.committed}: ${whole(read.event.committed, locale)}`,
-          `${BW.paid}: ${whole(read.event.paid, locale)}`,
-        ]
-          .filter(Boolean)
-          .join('. ')}
+        accessibilityLabel={eventRowLabel(name, read.event, locale)}
         testID="reports.costs.event"
       >
-        <View style={styles.name} />
+        <View style={styles.name}>
+          <Text size={15} weight="bold" testID="reports.costs.event.name">
+            {name}
+          </Text>
+        </View>
         <Planned
           planned={read.event.planned}
           notPriced={read.event.notPriced}
