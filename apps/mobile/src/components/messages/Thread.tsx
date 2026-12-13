@@ -30,6 +30,7 @@ import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
+import { queuedHere, sayQueued } from '../../kit/queuedAtZero.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -286,6 +287,19 @@ export function NotCancelledLine({
   );
 }
 
+/** Message queued, under a message from its 0 until it reads as sent, said once as its ten seconds end (sc-161763). */
+export function QueuedLine({ id, count }: { id: string; count: number }) {
+  const { t } = useTranslation();
+  const words = t('eventMessages.queued', { count });
+
+  useEffect(() => {
+    if (sayQueued(id))
+      readOut(words, takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : undefined);
+  }, [id, words]);
+
+  return <StatusLine words={words} />;
+}
+
 /** The line under a sent message's words: who sent it, and when. */
 export function sentLine(message: GuestMessageDetails, timeZone: string): string {
   return `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
@@ -316,7 +330,7 @@ export function HostMessage({
   );
 }
 
-/** Under a sent message's words: how far it has got, a Cancel that did not stop it, and Who it reached. */
+/** Under a sent message's words: how far it has got, that it is queued, a Cancel that did not stop it, and once it reads as sent its receipt with Who it reached. */
 export function SentMessage({
   message,
   notCancelled = null,
@@ -347,6 +361,9 @@ export function SentMessage({
       ) : (
         notCancelled
       )}
+      {message.sending && queuedHere(id) && (
+        <QueuedLine id={id} count={message.people ?? counts.total} />
+      )}
       {message.sending ? (
         notCancelled
       ) : (
@@ -360,11 +377,6 @@ export function SentMessage({
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
             {t('eventMessages.reached', counts)}
           </Text>
-          <WhoItReached onWho={onWho} />
-        </View>
-      )}
-      {message.sending && (
-        <View style={styles.right}>
           <WhoItReached onWho={onWho} />
         </View>
       )}

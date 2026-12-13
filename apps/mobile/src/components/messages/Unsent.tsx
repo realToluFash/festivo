@@ -15,6 +15,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
 import { cancelWent } from '../../kit/focusAtZero.ts';
+import { countdownHere } from '../../kit/queuedAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { caughtWholeLines } from '../../kit/messagesStop.ts';
 import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
@@ -34,7 +35,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
-import { Bubble, SendingLine } from './Thread.tsx';
+import { Bubble, QueuedLine, SendingLine } from './Thread.tsx';
 import { gate } from './messagesGate.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -57,9 +58,12 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
+  people,
 }: {
   eventId: string;
   message: Counting;
+  /** Whom it goes to, said as it is queued at 0 (sc-161763). */
+  people: number;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
@@ -91,6 +95,7 @@ export function CountdownLine({
   });
 
   useEffect(() => {
+    countdownHere(id);
     gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
   }, [eventId, id]);
 
@@ -162,7 +167,13 @@ export function CountdownLine({
     return () => run.stop();
   }, [seconds, reduced, left]);
 
-  if (counted) return <SendingLine words={t('eventMessages.sending')} />;
+  if (counted)
+    return (
+      <>
+        <SendingLine words={t('eventMessages.sending')} />
+        <QueuedLine id={id} count={people} />
+      </>
+    );
 
   return (
     <View style={styles.countdown} testID="messages.countdown">
