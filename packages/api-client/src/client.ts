@@ -331,6 +331,7 @@ import {
   type BudgetCeilingTyped,
   type BudgetLineTyped,
   type EventBudget,
+  asBudgetLine,
   asEventBudget,
 } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
@@ -7512,9 +7513,15 @@ export class ApiClient {
     return asCalibration(await this.get<unknown>(`${this.budgetPath(eventId)}/calibration`));
   }
 
-  /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. */
-  async addBudgetLine(eventId: string, typed: BudgetLineTyped): Promise<void> {
-    await this.post<unknown>(`${this.budgetPath(eventId)}/lines`, typed);
+  /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. With `callId`, the assistant's draft line this accepts (sc-108): 409 `budget_changed_since_draft`, naming the costs `added` since, once the budget changed after it. Answers the new line's id. */
+  async addBudgetLine(eventId: string, typed: BudgetLineTyped, callId?: string): Promise<string> {
+    const body = await this.post<{ line?: unknown }>(
+      `${this.budgetPath(eventId)}/lines`,
+      typed,
+      callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+    );
+
+    return asBudgetLine(body.line)?.id ?? '';
   }
 
   /** The whole line, checked as Add checks it. */
@@ -7522,9 +7529,12 @@ export class ApiClient {
     await this.put<unknown>(this.budgetLinePath(eventId, lineId), typed);
   }
 
-  /** Kept a day for `putBackBudgetLine`, and out of every figure meanwhile. */
-  async removeBudgetLine(eventId: string, lineId: string): Promise<void> {
-    await this.delete<unknown>(this.budgetLinePath(eventId, lineId));
+  /** Kept a day for `putBackBudgetLine`, and out of every figure meanwhile. With `callId`, an Undo of that draft's own Accept, which stales nothing (sc-108). */
+  async removeBudgetLine(eventId: string, lineId: string, callId?: string): Promise<void> {
+    await this.delete<unknown>(
+      this.budgetLinePath(eventId, lineId),
+      callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+    );
   }
 
   /** Undo: the same line in its place. 404 once erased, a day after its removal; 410 `budget_line_currency_changed` once the event's currency changed; `basis` refused when another staff-time line holds it. */

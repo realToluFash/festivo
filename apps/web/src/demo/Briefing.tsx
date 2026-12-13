@@ -363,6 +363,7 @@ export function useBriefing({
             sent: notices.sent,
             concluded,
             balance: credits,
+            now: notices.now,
           },
           cost,
         )}

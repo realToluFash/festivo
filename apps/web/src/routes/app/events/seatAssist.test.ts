@@ -169,6 +169,33 @@ describe('the card (sc-3993)', () => {
     expect(made.over).toBe(false);
   });
 
+  it('seats the companions the answer did not name, by the guests the result names', () => {
+    const made = cardOf(
+      { interactionId: 'i1', references: refs(['amaka']) },
+      { callId: 'c1', args: {} },
+      {
+        parts: [
+          { tableId: 't8', seat: 5, guest: 'gamaka', why: 'Family.', stamp: 's8' },
+          { tableId: 't8', seat: 6, guest: 'g7', why: 'Family.', stamp: 's8' },
+          { tableId: 't8', seat: 7, guest: 'g8', why: 'Family.', stamp: 's8' },
+        ],
+        leftOut: [],
+        about: {
+          guests: {
+            gamaka: { guestId: 'amaka', name: 'Amaka Eze' },
+            g7: { guestId: 'amaka2', name: '' },
+            g8: { guestId: 'amaka3', name: '' },
+          },
+        },
+      },
+      plan(AMAKA),
+    );
+
+    expect(made.rows.map((row) => row.seats.map((one) => one.guestId))).toEqual([
+      ['amaka', 'amaka2', 'amaka3'],
+    ]);
+  });
+
   it('says to ask again for the rest over 500', () => {
     const many = Array.from({ length: 501 }, (_, at) => guest(`m${at}`, `M ${at}`));
     const over = cardOf(

@@ -1,5 +1,8 @@
 import { BRIEFING_BOARDS, BRIEFING_STOP_BOARDS } from '../../src/demo/briefing/briefingModel.ts';
-import { SHIFT_MESSAGE_BOARDS } from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
+import {
+  END_OF_SHIFT_MESSAGE_BOARDS,
+  SHIFT_MESSAGE_BOARDS,
+} from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
 import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -3285,6 +3288,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · ShiftMessages-Phone, the change and reminder messages as a person on the staff gets them (sc-4333) · phone',
     boards: SHIFT_MESSAGE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · the end-of-shift reminder, by push on iOS and Android and by SMS, to a person still clocked in (sc-12923) · phone',
+    boards: END_OF_SHIFT_MESSAGE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

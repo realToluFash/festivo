@@ -81,6 +81,15 @@ describe('the sheet and the panel', () => {
     expect(body).toMatch(/t\('assistant\.explainsOnly'\)/u);
   });
 
+  it('opens a kept conversation at the top, and scrolls to the end only once a turn lands', () => {
+    const body = block(parts, 'AssistantBody');
+    expect(body).toMatch(/const opening = useRef\(true\);/u);
+    expect(body).toMatch(
+      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*scroll\.current\?\.scrollToEnd\(/u,
+    );
+    expect(body.match(/scrollToEnd\(/gu)).toHaveLength(1);
+  });
+
   it('starts a new line on Return and sends only with Ask', () => {
     const body = block(parts, 'AssistantBody');
     expect(body).toMatch(/<TextField[\s\S]*?grows=\{4\}/u);

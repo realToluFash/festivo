@@ -1,5 +1,6 @@
-import type { Schedule, Seating, SeatingMove, SeatingPlan } from '@soirely/api-client';
+import type { EventBudget, Schedule, Seating, SeatingMove, SeatingPlan } from '@soirely/api-client';
 import { useSyncExternalStore } from 'react';
+import type { BudgetCard } from './budgetAssist.ts';
 import type { SeatCard } from './seatAssist.ts';
 
 /** What Seating lends the assistant's card: its plan to take an answer, and sc-4013's message with Undo. */
@@ -14,6 +15,17 @@ export interface ScheduleBridge {
   take: (schedule: Schedule) => void;
 }
 
+/** What Budget lends the assistant's card: a read of the budget after an Accept or an Undo, as the reader's own change. */
+export interface BudgetBridge {
+  reload: () => Promise<void>;
+}
+
+/** What the panel lends Budget's banner: the draft's Accept all and Discard (sc-108). */
+export interface DraftActs {
+  accept: () => void;
+  discard: () => void;
+}
+
 /** What an event's area shares with the assistant's panel beside it. */
 export interface AssistantShared {
   card: SeatCard | null;
@@ -21,6 +33,10 @@ export interface AssistantShared {
   bridge: SeatingBridge | null;
   schedule: Schedule | null;
   scheduleBridge: ScheduleBridge | null;
+  budgetCard: BudgetCard | null;
+  draftActs: DraftActs | null;
+  budget: EventBudget | null;
+  budgetBridge: BudgetBridge | null;
 }
 
 const NONE: AssistantShared = {
@@ -29,6 +45,10 @@ const NONE: AssistantShared = {
   bridge: null,
   schedule: null,
   scheduleBridge: null,
+  budgetCard: null,
+  draftActs: null,
+  budget: null,
+  budgetBridge: null,
 };
 const shared = new Map<string, AssistantShared>();
 const listeners = new Set<() => void>();
@@ -65,6 +85,22 @@ export function shareSchedule(eventId: string, schedule: Schedule | null): void 
 
 export function shareScheduleBridge(eventId: string, scheduleBridge: ScheduleBridge | null): void {
   change(eventId, { scheduleBridge });
+}
+
+export function shareBudgetCard(eventId: string, budgetCard: BudgetCard | null): void {
+  change(eventId, { budgetCard });
+}
+
+export function shareDraftActs(eventId: string, draftActs: DraftActs | null): void {
+  change(eventId, { draftActs });
+}
+
+export function shareBudget(eventId: string, budget: EventBudget | null): void {
+  change(eventId, { budget });
+}
+
+export function shareBudgetBridge(eventId: string, budgetBridge: BudgetBridge | null): void {
+  change(eventId, { budgetBridge });
 }
 
 export function sharedNow(eventId: string): AssistantShared {

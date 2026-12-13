@@ -339,7 +339,12 @@ export function AssistantBody({
   const reading = useScreenReaderOn();
   const going = talk.pending != null;
 
+  const opening = useRef(true);
   useEffect(() => {
+    if (opening.current) {
+      opening.current = false;
+      return;
+    }
     scroll.current?.scrollToEnd({ animated: true });
   }, [turns.length, talk.pending, notice, written]);
 

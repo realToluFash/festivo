@@ -254,7 +254,7 @@ export function assistantTalks({
                 asking: null,
                 typed: question,
                 notice: refusal.notice,
-                heldUntil: now() + refusal.holdMs,
+                heldUntil: refusal.holdMs > 0 ? now() + refusal.holdMs : 0,
               }
             : { ...talk, asking: null },
         );
