@@ -2,7 +2,6 @@ import {
   ApiError,
   type SupportBillingAccount,
   type SupportBillingOrganisation,
-  type SupportCredits,
   type SupportHeld,
   type SupportInvoice,
   type SupportInvoices,
@@ -18,18 +17,15 @@ import { Link, useParams } from 'react-router';
 import { api } from '../../api.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
-import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
+import { CreditsCard } from './SupportCredits.tsx';
+import { CardOf, Section } from './supportBillingCards.tsx';
+import { useCard } from './supportBillingRead.ts';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
 import '../app/settings/contract.css';
 import './staffContract.css';
 import './supportBilling.css';
-
-/** The cards that read; Overrides has nothing to read until sc-147458. */
-type Card = 'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held';
-
-type Read<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; value: T };
 
 type Page =
   | { kind: 'loading' }
@@ -43,35 +39,6 @@ function isUnknownOrganisation(error: unknown): boolean {
   return (
     error instanceof ApiError && error.status === 404 && error.problem.organisation === 'unknown'
   );
-}
-
-/** One card's read: it loads and fails on its own, so one card down leaves the others showing. */
-function useCard<T>(read: () => Promise<T>): [Read<T>, () => void] {
-  const [state, setState] = useState<Read<T>>({ kind: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    read().then(
-      (value) => {
-        if (live) setState({ kind: 'loaded', value });
-      },
-      () => {
-        if (live) setState({ kind: 'failed' });
-      },
-    );
-
-    return () => {
-      live = false;
-    };
-  }, [read, attempt]);
-
-  const retry = useCallback(() => {
-    setState({ kind: 'loading' });
-    setAttempt((n) => n + 1);
-  }, []);
-
-  return [state, retry];
 }
 
 /** sc-3952: an organisation's billing for staff with the billing permission, read only. */
@@ -145,7 +112,6 @@ function BillingPage({ organisationId, name }: { organisationId: string; name: s
     useCallback(() => api.supportInvoices(organisationId), [organisationId]),
   );
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
-  const credits = useCard(useCallback(() => api.supportCredits(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
 
   return (
@@ -169,9 +135,7 @@ function BillingPage({ organisationId, name }: { organisationId: string; name: s
       <CardOf card="usage" read={usage}>
         {(value) => <Usage usage={value} />}
       </CardOf>
-      <CardOf card="credits" read={credits}>
-        {(value) => <Credits credits={value} />}
-      </CardOf>
+      <CreditsCard organisationId={organisationId} organisation={name} />
       <CardOf card="held" read={held}>
         {(value) => <HeldList held={value} />}
       </CardOf>
@@ -179,55 +143,6 @@ function BillingPage({ organisationId, name }: { organisationId: string; name: s
         <p className="sb-none">{t('support.billing.none.overrides')}</p>
       </Section>
     </main>
-  );
-}
-
-function Section({ card, children }: { card: Card | 'overrides'; children: ReactNode }) {
-  const { t } = useTranslation();
-
-  return (
-    <section className="sb-card" aria-labelledby={`sb-${card}`}>
-      <div className="sb-head">
-        <h2 id={`sb-${card}`} className="sb-title">
-          {t(`support.billing.sections.${card}`)}
-        </h2>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function CardOf<T>({
-  card,
-  read: [state, retry],
-  children,
-}: {
-  card: Card;
-  read: [Read<T>, () => void];
-  children: (value: T) => ReactNode;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <Section card={card}>
-      {state.kind === 'loading' ? (
-        <p className="sb-none" role="status">
-          {t(`support.billing.loading.${card}`)}
-        </p>
-      ) : state.kind === 'failed' ? (
-        <div className="sb-failed" role="alert">
-          <p className="sb-failed-line">
-            <Glyph name="alert" size={18} weight={2.2} />
-            {t(`support.billing.didNotLoad.${card}`)}
-          </p>
-          <button type="button" className="button" onClick={retry}>
-            {t('planAndBilling.tryAgain')}
-          </button>
-        </div>
-      ) : (
-        children(state.value)
-      )}
-    </Section>
   );
 }
 
@@ -535,35 +450,6 @@ function Usage({ usage }: { usage: SupportUsage }) {
       </table>
       <p className="ct-on">{t('support.billing.usage.storageLine')}</p>
       <p className="ct-on">{t('support.billing.usage.noLimitLine')}</p>
-    </>
-  );
-}
-
-function Credits({ credits }: { credits: SupportCredits }) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
-
-  return (
-    <>
-      <p className="sb-balance">
-        <span className="ct-on">{t('support.billing.credits.balance')}</span>
-        <span className="sb-balance-n">
-          {t('support.billing.credits.count', { count: credits.balance })}
-        </span>
-      </p>
-      {credits.lines.length === 0 ? (
-        <p className="sb-none">{t('support.billing.none.credits')}</p>
-      ) : (
-        <ul className="sb-rows">
-          {credits.lines.map((line) => (
-            <li key={line.key} className="sb-row sb-ledger">
-              <span className="sb-when">{supportDay(line.at, locale, credits.timeZone)}</span>
-              <span>{lineWords(line, t)}</span>
-              <span className="sb-amount sb-credits">{signedCredits(line.credits, locale)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }
