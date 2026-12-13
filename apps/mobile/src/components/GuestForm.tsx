@@ -123,6 +123,7 @@ export function GuestForm({
   const [tried, setTried] = useState(false);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const [kept, setKept] = useState<number | null>(null);
+  const [stored, setStored] = useState(editing?.guest ?? null);
   const groupField = useRef<ViewInstance>(null);
   const needsRefs = useNeedsRefs();
   const wide = useShellLayout() === 'landscape';
@@ -503,6 +504,8 @@ export function GuestForm({
               label={t('guestList.useTheirs')}
               onPress={() => {
                 setValues(valuesOf(theirs, startCountry));
+                setStored(theirs);
+                setKept(null);
                 setTheirs(null);
               }}
               testID="guest.form.useTheirs"
@@ -642,8 +645,7 @@ export function GuestForm({
                 : t('guestList.guestOfNth', { host, nth: at + 1 });
           const arrived =
             one.id != null &&
-            (editing?.guest.companions.some((was) => was.id === one.id && was.arrival != null) ??
-              false);
+            (stored?.companions.some((was) => was.id === one.id && was.arrival != null) ?? false);
 
           return (
             <View key={one.id ?? `new-${at}`} style={styles.companionBlock}>
@@ -678,13 +680,13 @@ export function GuestForm({
                       onPress={() => {
                         const after = values.companions.filter((_, here) => here !== at);
                         if (
-                          editing != null &&
-                          householdRefused(editing.guest, { household: true, companions: after })
+                          stored != null &&
+                          householdRefused(stored, { household: true, companions: after })
                         ) {
                           setKept(at);
                           readOut(
                             t('guestList.householdComingWithout', {
-                              name: editing.guest.fullName,
+                              name: stored.fullName,
                             }),
                             { interrupts: true },
                           );
@@ -699,9 +701,9 @@ export function GuestForm({
                   )}
                 </View>
               </Field>
-              {kept === at && editing != null && (
+              {kept === at && stored != null && (
                 <AlertLine
-                  text={t('guestList.householdComingWithout', { name: editing.guest.fullName })}
+                  text={t('guestList.householdComingWithout', { name: stored.fullName })}
                 />
               )}
               {arrived && (
