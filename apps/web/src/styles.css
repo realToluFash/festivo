@@ -4833,7 +4833,7 @@ button.members-row {
     'title title'
     'note note'
     'action action';
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr fit-content(50%);
   gap: var(--spaceXxs) var(--spaceMd);
   padding-block: var(--spaceMd);
   border-bottom: 1px solid var(--colorBorder);
@@ -4845,6 +4845,13 @@ button.members-row {
 
 .timeline-row p {
   margin: 0;
+}
+
+/* Beside the assistant panel the card is about 210 px wide (sc-161863): a word breaks only when it alone is wider than its column, and the tags take at most half the row, so the date never shrinks to a letter a line. */
+.timeline-when,
+.timeline-title,
+.timeline-note {
+  overflow-wrap: break-word;
 }
 
 .timeline-when {
@@ -4879,6 +4886,15 @@ button.members-row {
   grid-area: marks;
   justify-content: flex-end;
   gap: var(--spaceXs);
+}
+
+.timeline-marks > .pill-quiet {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: var(--sizePill);
+  padding-block: var(--spaceXxs);
+  white-space: normal;
 }
 
 .timeline-row-passed .timeline-when,
