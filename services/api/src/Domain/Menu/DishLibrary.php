@@ -124,7 +124,7 @@ final readonly class DishLibrary
         $this->audit(self::EDITED, $dish, $by);
     }
 
-    /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}}> $sent */
+    /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}}> $sent */
     public function addVariants(Dish $dish, array $sent, User $by): void
     {
         $this->entityManager->wrapInTransaction(function () use ($dish, $sent, $by): void {
@@ -147,7 +147,7 @@ final readonly class DishLibrary
         });
     }
 
-    /** @param array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}} $sent */
+    /** @param array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}} $sent */
     public function editVariant(DishVariant $variant, array $sent, bool $withPrice, User $by): DishVariant
     {
         return $this->entityManager->wrapInTransaction(function () use ($variant, $sent, $withPrice, $by): DishVariant {

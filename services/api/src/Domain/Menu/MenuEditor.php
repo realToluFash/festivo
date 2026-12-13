@@ -386,7 +386,7 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
     }
 
-    /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}}> $sent */
+    /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}}> $sent */
     public function addVariants(Event $event, MenuDish $dish, array $sent, User $by, bool $askAgain = false): void
     {
         $this->locked($event, function () use ($event, $dish, $sent, $by, $askAgain): void {
@@ -425,7 +425,7 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
     }
 
-    /** @param array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}} $sent */
+    /** @param array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}} $sent */
     public function changeVariant(Event $event, MenuDishVariant $variant, array $sent, bool $withCost, User $by, bool $askAgain = false): void
     {
         $this->locked($event, function () use ($event, $variant, $sent, $withCost, $by, $askAgain): void {

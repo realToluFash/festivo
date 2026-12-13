@@ -13,8 +13,6 @@ use Psl\Type;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * A Cost on an event's menu (sc-100), a dish's or a variant's: an amount with its ISO 4217 code, saved only in the event's currency. A bare amount, or one in another currency, is refused on its field and never relabelled.
- *
  * @phpstan-type SentCost string|array{amount: string, currency?: ?string}|null
  * @phpstan-type Violation array{propertyPath: string, message: string, code: string}
  */
@@ -26,7 +24,7 @@ final readonly class CostRules
     ) {
     }
 
-    /** A string is accepted only to be refused with its own line, rather than as a malformed body. */
+    /** @return Type\TypeInterface<SentCost> */
     public static function sent(): Type\TypeInterface
     {
         return Type\nullable(Type\union(Type\string(), Type\shape([
@@ -72,11 +70,7 @@ final readonly class CostRules
             : [new LastPrice($minor, $eventCurrency), []];
     }
 
-    /**
-     * The refusal names the event's currency now, so a form opened before it changed can show it as the field's prefix.
-     *
-     * @param list<Violation> $violations
-     */
+    /** @param list<Violation> $violations */
     public static function refused(array $violations, string $eventCurrency): ApiException
     {
         return new ApiException(ErrorCode::ValidationFailed, '', $violations, members: ['currency' => $eventCurrency]);
