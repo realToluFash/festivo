@@ -8430,6 +8430,7 @@
     "notSentTooLate": "Non envoyé : trop tard",
     "notSentStoppedAfterADay": "Non envoyé : arrêté après 24 heures",
     "waitingUntil": "En attente jusqu’à {{time}}, heure locale de la personne",
+    "deliveryNotConfirmed": "Delivery not confirmed",
     "stateSent": "Envoyé",
     "stateDelivered": "Remis",
     "stateRead": "Lu",

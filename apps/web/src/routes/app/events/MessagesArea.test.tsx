@@ -6474,6 +6474,65 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(screen.getByText('Nobody is marked as told yet.')).toBeTruthy();
   });
 
+  it('says Delivery not confirmed under a text or WhatsApp Sent a day ago, and Waiting until 09:00 under one waiting for their morning', async () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const by = (
+      guestId: string,
+      name: string,
+      channel: 'sms' | 'whatsapp',
+      state: string,
+      more: Record<string, unknown>,
+    ) => ({ ...line(guestId, name, state), channel, address: '+447700900123', ...more });
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: {
+            ...sentWith({}),
+            channels: ['sms', 'whatsapp'],
+            deliveries: [
+              line('g_ada', 'Ada Obi', 'delivered'),
+              by('g_amaka', 'Amaka Eze', 'sms', 'sent', { at: hoursAgo(25) }),
+              by('g_ben', 'Ben Okafor', 'sms', 'sent', { at: hoursAgo(1) }),
+              by('g_priya', 'Priyanka Nair', 'whatsapp', 'sent', { at: hoursAgo(30) }),
+              by('g_rafa', 'Rafael Costa', 'whatsapp', 'queued', {
+                at: null,
+                waitsForMorning: true,
+              }),
+              by('g_vale', 'Valentina Restrepo', 'sms', 'queued', {
+                at: null,
+                waitsForMorning: true,
+              }),
+            ],
+          },
+        }),
+    });
+    const lineOf = (group: string, name: string) =>
+      within(screen.getByRole('region', { name: group }))
+        .getByText(name)
+        .closest('li')
+        ?.querySelector('.mg-person-lines > li') as HTMLElement;
+
+    const amaka = lineOf('Not confirmed · 2', 'Amaka Eze');
+    expect(amaka.textContent).toMatch(
+      /^SMS · Sent · Delivery not confirmed · .+ · \+447700900123$/u,
+    );
+    expect(amaka.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
+    const priya = lineOf('Not confirmed · 2', 'Priyanka Nair');
+    expect(priya.textContent).toMatch(/^WhatsApp · Sent · Delivery not confirmed · /u);
+    expect(priya.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
+
+    const ben = lineOf('In progress · 3', 'Ben Okafor');
+    expect(ben.textContent).not.toContain('Delivery not confirmed');
+    expect(ben.querySelector('.mg-mark.is-unconfirmed')).toBeNull();
+
+    const vale = lineOf('In progress · 3', 'Valentina Restrepo');
+    expect(vale.textContent).toBe('SMS · Waiting until 09:00, their time · +447700900123');
+    expect(vale.querySelector('.mg-mark.is-held svg')).not.toBeNull();
+    const rafa = lineOf('In progress · 3', 'Rafael Costa');
+    expect(rafa.textContent).toBe('WhatsApp · Waiting until 09:00, their time');
+    expect(rafa.querySelector('.mg-mark.is-held svg')).not.toBeNull();
+  });
+
   it('marks a person as told, says so, and shows who and when with Undo', async () => {
     let marked: Record<string, unknown> = {};
     const sent = await openWho({
@@ -6878,20 +6937,110 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(text.indexOf(held)).toBeLessThan(text.indexOf('Includes one guest'));
   });
 
-  it('leaves out no line for a reason nobody is left out for, and says it in the check nobody can be told', async () => {
+  it('says none of them can be told yet on the ticked channels, keeps the ticks, and ticking SMS makes it the send check', async () => {
+    const untold = (guestId: string, name: string, reason: string) => ({
+      guestId,
+      name,
+      reason,
+      reasons: [{ channel: 'email', reason }],
+      smsOff: true,
+    });
     await openWho({
       'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
-      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
-        json(resendCheck({ people: 0, leftOutHeld: 1 })),
+      'POST /api/events/ev_1/messages/m_1/resend/check': (body) =>
+        json(
+          (body as { channels: string[] }).channels.includes('sms')
+            ? resendCheck({
+                people: 2,
+                toldByEmail: 0,
+                toldByTexts: 2,
+                credits: { used: 124, after: 1376 },
+              })
+            : resendCheck({
+                people: 0,
+                toldByEmail: 0,
+                toldByTexts: 0,
+                credits: null,
+                leftOutHeld: 1,
+                notConfirmed: 0,
+                cantBeTold: [
+                  untold('g_olu', 'Olu Bello', 'bouncing'),
+                  untold('g_tomas', 'Tomás Ferreira', 'no_address'),
+                ],
+              }),
+        ),
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
     const check = await screen.findByRole('alertdialog');
 
+    expect(within(check).getByText('None of the 2 can be told yet')).toBeTruthy();
     expect(
       within(check).getByText('Leaves out one guest whose delivery is held for credits.'),
     ).toBeTruthy();
     expect(check.textContent).not.toContain('still in progress');
+    expect(
+      within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked')).toBe(
+      'false',
+    );
+    expect(within(check).queryByRole('button', { name: /^Send to/u })).toBeNull();
+    expect(check.querySelector('.mg-credits')).toBeNull();
+
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+
+    expect(await within(check).findByText('Sending to 2 people cannot be undone.')).toBeTruthy();
+    expect(within(check).getByRole('button', { name: 'Send to 2 people' })).toBeTruthy();
+    expect(
+      within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(check.querySelector('.mg-credits')).not.toBeNull();
+  });
+
+  it('sends nothing while a changed tick is still being counted, then sends on the ticks counted', async () => {
+    const recount: { answer?: (answer: Response) => void } = {};
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': (body) =>
+        (body as { channels: string[] }).channels.includes('sms')
+          ? new Promise<Response>((resolve) => {
+              recount.answer = resolve;
+            })
+          : json(resendCheck()),
+      'POST /api/events/ev_1/messages/m_1/resend': () =>
+        json({ id: 'm_1', queued: { email: 2, sms: 2 }, notSent: {} }, 202),
+    });
+    const resent = () =>
+      sent.filter((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByRole('button', { name: 'Send to 2 people' });
+
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+    const go = within(check).getByRole('button', { name: 'Send to 2 people' });
+    expect(go.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(go);
+    expect(resent()).toEqual([]);
+
+    await waitFor(() => expect(recount.answer).toBeDefined());
+    recount.answer?.(json(resendCheck({ people: 2, toldByEmail: 2, toldByTexts: 2 })));
+    await waitFor(() =>
+      expect(
+        within(check)
+          .getByRole('button', { name: 'Send to 2 people' })
+          .getAttribute('aria-disabled'),
+      ).toBe('false'),
+    );
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+
+    await waitFor(() => expect(resent()).toHaveLength(1));
+    expect(resent()[0]?.body).toEqual({
+      channels: ['email', 'sms'],
+      guestId: null,
+      rates: 'sealed',
+    });
   });
 
   it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {

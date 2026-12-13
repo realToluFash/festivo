@@ -35,6 +35,7 @@ export function ResendCard({
     ticked.length > 0 ? [...ticked] : ['email'],
   );
   const [check, setCheck] = useState<ResendCheck | 'none' | 'failed' | null>(null);
+  const [checkedFor, setCheckedFor] = useState<readonly GuestMessageChannel[] | null>(null);
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
 
@@ -45,11 +46,13 @@ export function ResendCard({
       (found) => {
         if (!current) return;
         setCheck(found);
+        setCheckedFor(channels);
         focus('check');
       },
       (error: unknown) => {
         if (!current) return;
         setCheck(error instanceof ApiError && error.status === 409 ? 'none' : 'failed');
+        setCheckedFor(channels);
         focus('check');
       },
     );
@@ -86,9 +89,10 @@ export function ResendCard({
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
+  const recounting = checkedFor !== channels;
 
   function send(ready: ResendCheck): void {
-    if (sending) return;
+    if (sending || recounting) return;
     setSending(true);
     setRefused(false);
     api
@@ -178,8 +182,8 @@ export function ResendCard({
               className="button button-primary mg-go"
               data-focus="go"
               aria-describedby={whyOff}
-              aria-busy={sending}
-              {...offButton(whyOff != null || sending)}
+              aria-busy={sending || recounting}
+              {...offButton(whyOff != null || sending || recounting)}
               onClick={() => send(found)}
             >
               {t('eventMessages.sendTo', { count: found.people })}

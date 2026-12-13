@@ -7982,6 +7982,7 @@
     "notSentTooLate": "Not sent: too late",
     "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
     "waitingUntil": "Waiting until {{time}}, their time",
+    "deliveryNotConfirmed": "Delivery not confirmed",
     "stateSent": "Sent",
     "stateDelivered": "Delivered",
     "stateRead": "Read",

@@ -4176,7 +4176,7 @@ function InvitationSaid({
           </div>
         )}
       </li>
-      {!counting && !message.sending && (
+      {!counting && reached > 0 && (
         <li className="mg-system">
           <Glyph name="tick" size={15} weight={2.1} />
           <p>{t('eventMessages.invite.nowInvited', { count: reached })}</p>
@@ -4790,6 +4790,7 @@ function ReachedPane({
                               delivery={delivery}
                               texted={texted}
                               timeZone={desk.event.timeZone}
+                              now={now.getTime()}
                             />
                           ))}
                           {group === 'told' && told != null && (
@@ -5007,30 +5008,38 @@ function ReachedLine({
   delivery,
   texted,
   timeZone,
+  now,
 }: {
   delivery: GuestMessageDelivery;
   texted: boolean;
   timeZone: string;
+  now: number;
 }) {
   const { t } = useTranslation();
   const caught = caughtOf(delivery, t);
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
+  const morning = morningWords(delivery, t);
+  const unconfirmed = receiptGroupOf(delivery, now) === 'notConfirmed';
   const ended = endedWords(delivery, t);
   const stated = waiting ? t('eventMessages.heldForCredits') : ended;
   const byWhatsApp = delivery.channel === 'whatsapp';
   const why =
-    stated != null
-      ? null
-      : smsFailed(delivery)
-        ? smsFailureWords(delivery.reason, delivery.code, t)
-        : whatsAppFailed(delivery)
-          ? null
-          : delivery.state === 'not_sent'
-            ? notSentWords(delivery.channel, delivery.reason, t)
-            : byWhatsApp
-              ? null
-              : providerWords(delivery.state, delivery.code, t);
+    morning ??
+    (unconfirmed
+      ? t('eventMessages.deliveryNotConfirmed')
+      : stated != null
+        ? null
+        : smsFailed(delivery)
+          ? smsFailureWords(delivery.reason, delivery.code, t)
+          : whatsAppFailed(delivery)
+            ? null
+            : delivery.state === 'not_sent'
+              ? notSentWords(delivery.channel, delivery.reason, t)
+              : byWhatsApp
+                ? null
+                : providerWords(delivery.state, delivery.code, t));
   const untimed =
+    morning != null ||
     (byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent')) ||
     delivery.reason === 'stopped_after_24h';
   const lines = [
@@ -5050,15 +5059,23 @@ function ReachedLine({
     <li>
       <DeliveryMark
         kind={
-          smsFailed(delivery) || whatsAppFailed(delivery)
-            ? 'bounced'
-            : byWhatsApp && delivery.reason === 'opted_out'
-              ? 'optout'
-              : MARKS[delivery.state]
+          morning != null
+            ? 'held'
+            : unconfirmed
+              ? 'unconfirmed'
+              : smsFailed(delivery) || whatsAppFailed(delivery)
+                ? 'bounced'
+                : byWhatsApp && delivery.reason === 'opted_out'
+                  ? 'optout'
+                  : MARKS[delivery.state]
         }
       />
       <span>
-        <strong>{lineWords(delivery, stated, texted, t)}</strong>
+        <strong>
+          {morning != null
+            ? t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)
+            : lineWords(delivery, stated, texted, t)}
+        </strong>
         {lines.length > 0 && ` · ${lines.join(' · ')}`}
       </span>
     </li>
@@ -5291,7 +5308,8 @@ function SentLine({
   const own = before ? beforeWordsOf(delivery, t) : null;
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
-  const morning = queued && delivery.waitsForMorning === true;
+  const waits = morningWords(delivery, t);
+  const morning = waits != null;
   const ended = endedWords(delivery, t);
   const failedText = smsFailed(delivery);
   const word = morning
@@ -5309,7 +5327,7 @@ function SentLine({
                 : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
             ].join(' · ');
   const why = morning
-    ? t('eventMessages.waitingUntil', { time: morningTime() })
+    ? waits
     : ended != null || (queued && delivery.held === 'credits')
       ? null
       : failedText
@@ -5409,6 +5427,12 @@ function BeforeInset({
       )}
     </div>
   );
+}
+
+function morningWords(delivery: GuestMessageDelivery, t: TFunction): string | null {
+  return delivery.state === 'queued' && delivery.waitsForMorning === true
+    ? t('eventMessages.waitingUntil', { time: morningTime() })
+    : null;
 }
 
 /** 09:00, when a text waiting out the guest's night goes, in the reader's own clock style. */

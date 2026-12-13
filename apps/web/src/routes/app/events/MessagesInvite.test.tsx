@@ -584,6 +584,46 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
   });
 
+  it('says who is now Invited from the guests reached so far, while a text waits for their morning', async () => {
+    openInvitation({
+      reached: 2,
+      people: 3,
+      deliveries: [
+        ...INVITED.deliveries.slice(0, 1),
+        { ...INVITED.deliveries[0], guestId: 'g_bisi', name: 'Bisi Adeyemi' },
+        {
+          ...INVITED.deliveries[1],
+          channel: 'sms',
+          state: 'queued',
+          reason: null,
+          waitsForMorning: true,
+        },
+      ],
+    });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(await within(log).findByText('Dear Ada Obi,')).toBeTruthy();
+    expect(within(log).getByText('2 guests are now Invited, by Soirely’s message.')).toBeTruthy();
+  });
+
+  it('says nobody is now Invited while it has reached nobody', async () => {
+    openInvitation({
+      reached: 0,
+      deliveries: [
+        { ...INVITED.deliveries[0], channel: 'sms', state: 'queued', waitsForMorning: true },
+        INVITED.deliveries[1],
+      ],
+    });
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(
+      await within(log).findByText(
+        'Sent when Folake Adeyemi made the event live and chose Send them.',
+      ),
+    ).toBeTruthy();
+    expect(within(log).queryByText(/now Invited/u)).toBeNull();
+  });
+
   it('greets a guest it reached, not one no channel did who comes first', async () => {
     openInvitation({ deliveries: [...INVITED.deliveries].reverse() });
     const log = await screen.findByRole('log', { name: 'Invitation' });
