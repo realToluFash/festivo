@@ -139,7 +139,7 @@ if [ "$qa" = 0 ]; then
     fail "PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token"; paddle_ok=0
   fi
   if [ "$paddle_set" != 0 ] && [ "$paddle_set" != 4 ]; then
-    fail "billing is half set: ${paddle_empty[*]} is empty, and the four Paddle keys are all set or all empty"; paddle_ok=0
+    fail "billing is half set, and the four Paddle keys are all set or all empty; empty: ${paddle_empty[*]}"; paddle_ok=0
   fi
   if [ "$paddle_ok" = 1 ] && [ "$paddle_set" = 0 ]; then
     ok "billing is off: the four Paddle keys are empty"

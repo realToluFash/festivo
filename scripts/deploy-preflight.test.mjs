@@ -329,7 +329,7 @@ describe('the pre-flight', () => {
 
     it.each(paddleKeys)('refuses a production deploy with only %s empty', (key) => {
       expect(fails(preflight(env({ ...live, [key]: '' })))).toEqual([
-        expect.stringContaining(`${key} is empty`),
+        expect.stringContaining(`empty: ${key}`),
       ]);
     });
 

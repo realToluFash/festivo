@@ -111,8 +111,8 @@ production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
 
 - **may leave these empty, which turns them off**: the mail webhook
   (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
-  sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys, which are
-  otherwise all set or all empty). The pre-flight names each one it found off.
+  sign-in, Apple sign-in, the assistant and billing (the four `PADDLE_` keys; the
+  all-or-none rule is production's, and QA may hold sandbox values). The pre-flight names each one it found off.
   It still refuses every other empty key, `APP_HOST`, `API_HOST`, `ACME_EMAIL`,
   `MAILER_DSN` and the generated secrets among them.
 - **catches every email in Mailpit** on the server, which relays nothing. Set
