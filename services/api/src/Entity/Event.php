@@ -77,6 +77,10 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $madeLiveAt = null;
 
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $madeLiveBy = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $pausedAt = null;
 
@@ -247,6 +251,17 @@ class Event implements SoftDeletableInterface
     public function getMadeLiveAt(): ?DateTimeImmutable
     {
         return $this->madeLiveAt;
+    }
+
+    /** The member who last made it live, while their account remains (sc-163882). */
+    public function getMadeLiveBy(): ?User
+    {
+        return $this->madeLiveBy;
+    }
+
+    public function setMadeLiveBy(?User $madeLiveBy): void
+    {
+        $this->madeLiveBy = $madeLiveBy;
     }
 
     /** UTC; null unless it is Paused (sc-3586). */

@@ -112,13 +112,38 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         return $this->textsEstimate->credits($messages);
     }
 
+    /**
+     * Each scheduled send still to go that has texts or WhatsApp messages to make, with what that one send would take, each counted as `reminders()` and `beforeYouCome()` count them (sc-163882). A send that goes at once is not among them.
+     *
+     * @return list<array{message: string, day: string, credits: int}>
+     */
+    public function sends(Event $event): array
+    {
+        $sends = Vec\map(
+            $this->remindersBySend($event, $this->beforeYouComeTexts($event)),
+            static fn (array $send): array => ['message' => AnswerReminders::REMINDERS, 'day' => $send['day'], 'credits' => $send['credits']],
+        );
+
+        if ($this->beforeYouComeTexts($event)) {
+            $sends[] = ['message' => BeforeYouComes::ROW, 'day' => BeforeYouComes::day($event), 'credits' => $this->beforeYouComeCredits($event, false)];
+        }
+
+        return Vec\filter($sends, static fn (array $send): bool => $send['credits'] > 0);
+    }
+
     private function remindersWith(Event $event, bool $beforeYouComeTexts): int
+    {
+        return Iter\reduce($this->remindersBySend($event, $beforeYouComeTexts), static fn (int $sum, array $send): int => $sum + $send['credits'], 0);
+    }
+
+    /** @return list<array{day: string, credits: int}> */
+    private function remindersBySend(Event $event, bool $beforeYouComeTexts): array
     {
         $sends = $this->answerReminders->ahead($event);
         $ids = Vec\unique(Vec\flat_map($sends, static fn (array $send): array => Vec\keys($send['owed'])));
 
         if ([] === $ids) {
-            return 0;
+            return [];
         }
 
         $uuids = Vec\map($ids, Uuid::fromString(...));
@@ -133,9 +158,11 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         $day = BeforeYouComes::day($event);
         $toldByBeforeYouCome = $beforeYouComeTexts ? Dict\flip(Vec\map($this->beforeYouComeTexted($event, false), static fn (array $row): string => $row[1]->recipientId->toRfc4122())) : [];
         $guests = $this->guests($uuids);
-        $messages = [];
+        $bySend = [];
 
         foreach ($sends as $send) {
+            $messages = [];
+
             foreach ($send['owed'] as $id => $owed) {
                 $guest = $guests[$id] ?? null;
                 $number = $numbers[$id] ?? null;
@@ -146,9 +173,11 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
 
                 $messages[] = $this->reminderText($event, $guest, $owed, $number);
             }
+
+            $bySend[] = ['day' => $send['day'], 'credits' => $this->textsEstimate->credits($messages)];
         }
 
-        return $this->textsEstimate->credits($messages);
+        return $bySend;
     }
 
     private function beforeYouComeTexts(Event $event): bool
