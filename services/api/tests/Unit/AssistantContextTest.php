@@ -36,6 +36,7 @@ final class AssistantContextTest extends TestCase
         'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
         'overview' => 'edb60ed4aa3350cb1617a739570a0d5212a0be46a946ecb325483d1cf93498f7',
         'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
+        'schedule' => 'f1353e44f214fd7fe7362845776374e9fff930a08f10032bb11b52f02d101610',
         'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
     ];
 
@@ -59,6 +60,17 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Seating->models(),
         );
         self::assertSame(180, AssistantContext::Seating->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Run of show's row, whose worst case is 120 s (sc-3995). */
+    #[Test]
+    public function scheduleRunsOnTheRunOfShowRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 60],
+            AssistantContext::Schedule->models(),
+        );
+        self::assertSame(120, AssistantContext::Schedule->worstCaseSeconds());
     }
 
     /** One model's overload must not take both attempts down. */

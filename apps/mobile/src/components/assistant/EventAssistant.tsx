@@ -1,6 +1,6 @@
+import type { AssistantTools } from '@soirely/api-client';
 import {
   type AnswerLinkScope,
-  type Conversation,
   type Notice,
   askable,
   canAsk,
@@ -39,13 +39,28 @@ import {
   spokenAnswer,
 } from '../../kit/assistantTalk.ts';
 import type { EventPlace } from '../../kit/eventNav.ts';
+import {
+  type Offer,
+  type RunCard,
+  type RunConversation,
+  type RunTurn,
+  RUN_TOOL,
+  SCHEDULE_CONTEXT,
+  backOnDate,
+  costWords,
+  landedWords,
+  offerOf,
+  runCardOf,
+  scheduleResources,
+} from '../../kit/runningOrderDraft.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
 import type { QuestionsOnlyState } from './QuestionsOnly.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { type RunningOrder, useRunningOrder } from './useRunningOrder.ts';
 
 export interface AssistantTalk {
-  conversation: Conversation;
+  conversation: RunConversation;
   typed: string;
   pending: string | null;
   elapsed: number;
@@ -58,6 +73,8 @@ export interface AssistantTalk {
   canRetry: boolean;
   type: (text: string) => void;
   send: () => void;
+  /** A chip's words, sent as they are. */
+  ask: (question: string) => void;
   retry: () => void;
   restart: () => void;
 }
@@ -81,6 +98,16 @@ export interface EventAssistantShared {
   questionsOnly: QuestionsOnlyState | null;
   setQuestionsOnly: (only: QuestionsOnlyState | null) => void;
   talk: AssistantTalk;
+  /** In Schedule only (sc-3995). */
+  schedule: ScheduleAssist | null;
+}
+
+export interface ScheduleAssist {
+  offer: Offer;
+  /** The chips and their cost line show only while the conversation is empty. */
+  chips: boolean;
+  cost: string | null;
+  run: RunningOrder;
 }
 
 export const FOCUS_AFTER_MS = 250;
@@ -111,7 +138,7 @@ function useOnline(): boolean {
   return online;
 }
 
-function freshConversation(): Conversation {
+function freshConversation(): RunConversation {
   return { sessionId: randomUUID(), turns: [] };
 }
 
@@ -126,6 +153,9 @@ export function EventAssistant({
   shown,
   onArea,
   readsGuests,
+  readsSchedule,
+  managesSchedule,
+  billing,
   children,
 }: {
   /** Only in a loaded event's area: elsewhere, and while it loads, no button. */
@@ -138,6 +168,10 @@ export function EventAssistant({
   shown: readonly EventPlace[];
   onArea: (area: EventPlace) => void;
   readsGuests: boolean;
+  readsSchedule: boolean;
+  managesSchedule: boolean;
+  /** billing.manage in the event's organisation. */
+  billing: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -147,7 +181,7 @@ export function EventAssistant({
   const [unavailable, setUnavailable] = useState(false);
   const [questionsOnly, setQuestionsOnly] = useState<QuestionsOnlyState | null>(null);
   const opener = useRef<ViewInstance>(null);
-  const [conversation, setConversation] = useState<Conversation>(freshConversation);
+  const [conversation, setConversation] = useState<RunConversation>(freshConversation);
   const [loaded, setLoaded] = useState(false);
   const [typed, setTyped] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -159,6 +193,11 @@ export function EventAssistant({
   const session = useRef(conversation.sessionId);
   const turns = conversation.turns;
   const full = isFull(turns);
+  const inSchedule = area === 'schedule';
+  const [tools, setTools] = useState<AssistantTools | null>(null);
+  const [toolsAgain, setToolsAgain] = useState(0);
+  const run = useRunningOrder({ eventId, conversation, setConversation });
+  const offer = offerOf({ manage: managesSchedule, tools });
 
   useEffect(() => {
     live.current = true;
@@ -210,6 +249,21 @@ export function EventAssistant({
   }, [on, organisationId]);
 
   useEffect(() => {
+    if (!on || !inSchedule || !managesSchedule) return undefined;
+    let current = true;
+    api.assistantTools(eventId, SCHEDULE_CONTEXT).then(
+      (now) => {
+        if (current) setTools(now);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [on, inSchedule, managesSchedule, eventId, toolsAgain]);
+
+  useEffect(() => {
     if (pending == null) return undefined;
     const started = Date.now();
     const tick = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
@@ -240,58 +294,99 @@ export function EventAssistant({
   const ask = useCallback(
     (question: string) => {
       const { sessionId } = conversation;
+      const drafts = inSchedule && managesSchedule;
       setPending(question);
       setTyped('');
       setNotice(null);
       setElapsed(0);
+      const refusedWith = (error: unknown) => {
+        if (!live.current) return undefined;
+        setPending(null);
+        setElapsed(0);
+        const refusal = refusalOf(error);
+        if (refusal.kind === 'off') return setOff(true);
+        if (refusal.kind === 'unavailable') {
+          setOpen(false);
+          setUnavailable(true);
+          backToOpener(opener);
+          return undefined;
+        }
+        if (session.current !== sessionId) return undefined;
+        setTyped(question);
+        setNotice(refusal.notice);
+        setHeldFor(refusal.holdMs);
+        return undefined;
+      };
       api
         .askAssistant(eventId, {
-          context: ASSISTANT_CONTEXT,
+          context: inSchedule ? SCHEDULE_CONTEXT : ASSISTANT_CONTEXT,
           messages: messagesOf(conversation.turns, question),
-          resources: [
-            `soirely://events/${eventId}`,
-            ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
-          ],
+          resources: inSchedule
+            ? scheduleResources(eventId, readsSchedule)
+            : [
+                `soirely://events/${eventId}`,
+                ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
+              ],
           sessionId,
         })
-        .then(
-          (answer) => {
-            if (!live.current || session.current !== sessionId) return;
-            const turn = turnOf(question, answer);
+        .then((answer) => {
+          if (!live.current || session.current !== sessionId) return;
+          const land = (schedule?: RunCard) => {
+            const turn: RunTurn = {
+              ...turnOf(question, answer),
+              ...(schedule == null ? {} : { schedule }),
+            };
             setConversation((now) =>
               now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
             );
             setPending(null);
             setElapsed(0);
             readOut(
-              spokenAnswer(turn, scope, {
-                unseen: t('assistant.unseen'),
-                lookedAt: t('assistant.lookedAt'),
-                nothing: t('assistant.lookedAtNothing'),
-              }),
+              schedule == null
+                ? spokenAnswer(turn, scope, {
+                    unseen: t('assistant.unseen'),
+                    lookedAt: t('assistant.lookedAt'),
+                    nothing: t('assistant.lookedAtNothing'),
+                  })
+                : landedWords(t, schedule),
             );
-          },
-          (error: unknown) => {
-            if (!live.current) return;
-            setPending(null);
-            setElapsed(0);
-            const refusal = refusalOf(error);
-            if (refusal.kind === 'off') return setOff(true);
-            if (refusal.kind === 'unavailable') {
-              setOpen(false);
-              setUnavailable(true);
-              backToOpener(opener);
-              return undefined;
-            }
-            if (session.current !== sessionId) return undefined;
-            setTyped(question);
-            setNotice(refusal.notice);
-            setHeldFor(refusal.holdMs);
-            return undefined;
-          },
-        );
+          };
+          const call = answer.toolCall;
+          if (!drafts || call?.name !== RUN_TOOL) {
+            if (drafts) setToolsAgain((n) => n + 1);
+            return land();
+          }
+          api
+            .callAssistantTool(eventId, {
+              sessionId,
+              callId: call.callId,
+              name: call.name,
+              args: call.args,
+            })
+            .then(
+              (result) => {
+                setToolsAgain((n) => n + 1);
+                if (!live.current || session.current !== sessionId) return;
+                land(runCardOf(answer, call.callId, result));
+              },
+              (error: unknown) => {
+                setToolsAgain((n) => n + 1);
+                refusedWith(error);
+              },
+            );
+        }, refusedWith);
     },
-    [conversation, eventId, readsGuests, scope, t],
+    [
+      conversation,
+      eventId,
+      inSchedule,
+      managesSchedule,
+      readsGuests,
+      readsSchedule,
+      scope,
+      t,
+      setToolsAgain,
+    ],
   );
 
   const talk: AssistantTalk = {
@@ -312,6 +407,9 @@ export function EventAssistant({
     send: () => {
       if (askable({ typed, online, pending, notice, full })) ask(typed.trim());
     },
+    ask: (question) => {
+      if (online && pending == null && !full) ask(question);
+    },
     retry: () => {
       if (retryable({ typed, online, pending, heldMs: heldFor }) && canAsk(typed))
         ask(typed.trim());
@@ -324,8 +422,24 @@ export function EventAssistant({
       setNotice(null);
       setTyped('');
       setHeldFor(0);
+      run.forget();
+      setToolsAgain((n) => n + 1);
     },
   };
+  const empty = turns.length === 0 && pending == null;
+  const schedule: ScheduleAssist | null =
+    on && inSchedule
+      ? {
+          offer,
+          chips: empty && offer === 'chips',
+          cost: offer === 'chips' && tools != null ? costWords(t, tools.drafting) : null,
+          run,
+        }
+      : null;
+  const scheduleOnly =
+    schedule?.offer === 'questionsOnly' && tools != null
+      ? { back: backOnDate(tools.drafting.backOn, new Date()), billing }
+      : null;
 
   const shared: EventAssistantShared = {
     eventId,
@@ -340,9 +454,10 @@ export function EventAssistant({
     setOpen,
     off,
     unavailable,
-    questionsOnly,
+    questionsOnly: inSchedule ? scheduleOnly : questionsOnly,
     setQuestionsOnly,
     talk,
+    schedule,
   };
 
   return (

@@ -5880,10 +5880,18 @@ export class ApiClient {
     return this.scheduleOf(await this.get<unknown>(this.schedulePath(eventId)));
   }
 
-  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. */
-  async addScheduleItem(eventId: string, details: ScheduleItemDetails): Promise<ScheduleWithItem> {
+  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. `callId` names the assistant's propose call whose line this accepts (sc-3995). */
+  async addScheduleItem(
+    eventId: string,
+    details: ScheduleItemDetails,
+    callId?: string,
+  ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
-      await this.post<unknown>(`${this.schedulePath(eventId)}/items`, details),
+      await this.post<unknown>(
+        `${this.schedulePath(eventId)}/items`,
+        details,
+        callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+      ),
     );
   }
 
@@ -5893,12 +5901,18 @@ export class ApiClient {
     itemId: string,
     details: ScheduleItemDetails,
     version: number,
+    callId?: string,
   ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
       await this.put<unknown>(
         `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}`,
         details,
-        { headers: { 'If-Match': versionTag(version) } },
+        {
+          headers: {
+            'If-Match': versionTag(version),
+            ...(callId == null ? {} : { 'Assistant-Call-Id': callId }),
+          },
+        },
       ),
     );
   }

@@ -16,7 +16,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { AssistantPanel, AssistantProvider, AssistantTop } from './AssistantPanel.tsx';
 import { useShowEvent } from './EventNav.tsx';
-import { type SeatingBridge, shareBridge, sharePlan } from './seatAssistStore.ts';
+import { type SeatingBridge, shareBridge, sharePlan } from './assistantShared.ts';
 
 const MANAGE = ['events.read', 'guests.read', 'seating.read', 'seating.manage'];
 

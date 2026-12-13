@@ -69,9 +69,9 @@ describe('Terms and Privacy before their documents are published (sc-150305)', (
     __setSessionState({ status: 'signedOut', ended: false });
     open('/terms?lang=de');
 
-    await screen.findByRole('heading', { level: 1, name: 'Terms' });
+    await screen.findByRole('heading', { level: 1, name: 'Conditions' });
     expect(i18next.resolvedLanguage).toBe('fr');
-    expect(within(footer()).getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe(
+    expect(within(footer()).getByRole('link', { name: 'Conditions' }).getAttribute('href')).toBe(
       '/terms',
     );
   });
@@ -81,11 +81,11 @@ describe('Terms and Privacy before their documents are published (sc-150305)', (
     open('/terms?lang=fr');
     await waitFor(() => expect(i18next.resolvedLanguage).toBe('fr'));
 
-    const privacy = within(footer()).getByRole('link', { name: 'Privacy' });
+    const privacy = within(footer()).getByRole('link', { name: 'Confidentialité' });
     expect(privacy.getAttribute('href')).toBe('/privacy?lang=fr');
     fireEvent.click(privacy);
 
-    await screen.findByRole('heading', { level: 1, name: 'Privacy' });
+    await screen.findByRole('heading', { level: 1, name: 'Confidentialité' });
     expect(i18next.resolvedLanguage).toBe('fr');
   });
 
@@ -98,7 +98,7 @@ describe('Terms and Privacy before their documents are published (sc-150305)', (
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /Español/u }));
     await waitFor(() => expect(i18next.resolvedLanguage).toBe('es'));
 
-    expect(within(footer()).getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe(
+    expect(within(footer()).getByRole('link', { name: 'Privacidad' }).getAttribute('href')).toBe(
       '/privacy',
     );
   });
