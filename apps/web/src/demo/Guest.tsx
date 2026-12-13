@@ -836,8 +836,10 @@ function Shown({
             words={words}
             busy={view.busy}
             failed={view.failed}
+            changed={view.changed === true}
             onBack={onBack}
             onSend={onSend}
+            onReload={party.reload}
           />
         );
 

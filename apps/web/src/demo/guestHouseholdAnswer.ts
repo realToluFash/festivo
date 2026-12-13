@@ -1,5 +1,12 @@
 import { type Answer, GUEST, type Lang, type Visit } from './guest.ts';
-import { type Companion, type Party, comingWith, labelOf, partyOf } from './guestCompanions.ts';
+import {
+  type Companion,
+  type Party,
+  comingWith,
+  labelOf,
+  partyOf,
+  placeOf,
+} from './guestCompanions.ts';
 import { demoWords } from './demoWords.ts';
 import { type GuestKitchen, partyPeople } from './guestKitchen.ts';
 import type { DemoLink } from './settings.ts';
@@ -111,7 +118,7 @@ function kitchenFor(party: Party): GuestKitchen {
   const coming = comingWith(party).map((one) => ({
     key: one.key,
     name: one.name,
-    place: one.name == null ? party.people.indexOf(one) + 2 : null,
+    place: one.name == null ? placeOf(party, one) : null,
   }));
 
   return {
@@ -178,6 +185,15 @@ export const GUEST_HOUSEHOLD_STATES = {
       party: CHIEF_CASE,
       kitchen: { ...kitchenFor(CHIEF_CASE), alert: 'changed', refuses: true },
       companionsComing: 3,
+      want: 'reload',
+    },
+  },
+  householdRefusedNobody: {
+    name: 'Nobody coming, and the invitation changed while answering (422): Reload the invitation',
+    starts: {
+      view: { ...CHECK, changed: true },
+      party: NOBODY,
+      companionsComing: 0,
       want: 'reload',
     },
   },

@@ -82,6 +82,9 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     fireEvent.click(button('I’m not sure yet'));
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(screen.queryByRole('heading', { name: 'Who’s coming?' })).toBeNull();
+    expect(screen.getByRole('heading', { name: /Thanks for letting us know/ })).toBeDefined();
+    expect(screen.getByText(/You answered Not sure yet on/)).toBeDefined();
+    expect(screen.getByText('Your companions are on hold until you decide.')).toBeDefined();
   });
 
   it('reopens the saved toggles from Change my answer', async () => {
@@ -93,6 +96,19 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
       'false',
     );
     expect(within(step()).getByText('3 of 4 coming')).toBeDefined();
+  });
+
+  it('offers Reload the invitation after the 422 with nobody coming, and no Send my answer', async () => {
+    await guest('householdRefusedNobody');
+
+    const check = screen.getByRole('heading', { name: 'Check and send' }).closest('section')!;
+    expect(within(check).getByText('Nobody from your household is coming')).toBeDefined();
+    expect(
+      within(check).getByText(/changed this invitation while you were answering/),
+    ).toBeDefined();
+    expect(within(check).queryByRole('button', { name: 'Send my answer' })).toBeNull();
+    fireEvent.click(button('Reload the invitation'));
+    expect(screen.getByRole('heading', { name: 'Who’s coming?' })).toBeDefined();
   });
 
   it('offers Reload the invitation after the 422, and no Send my answer', async () => {

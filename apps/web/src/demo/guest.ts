@@ -186,7 +186,15 @@ export type StepFrom = 'answer' | 'changing' | 'link';
 
 export type View =
   | { kind: 'answer'; busy: Answer | null; note: 'unsent' | 'notSentTap' | null }
-  | { kind: 'check'; busy: boolean; failed: boolean; refused: boolean; from: StepFrom }
+  | {
+      kind: 'check';
+      busy: boolean;
+      failed: boolean;
+      refused: boolean;
+      from: StepFrom;
+      /** sc-5223: a household's Not coming refused (422) because the hosts changed the invitation. */
+      changed?: true;
+    }
   | { kind: 'kitchen'; busy?: boolean }
   | { kind: 'recorded'; same: boolean; downAs?: true }
   | { kind: 'link'; picked: Answer; busy: boolean; failed?: true }

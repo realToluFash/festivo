@@ -144,15 +144,19 @@ export function HouseholdCheck({
   words,
   busy,
   failed,
+  changed,
   onBack,
   onSend,
+  onReload,
 }: {
   visit: Visit;
   words: Words;
   busy: boolean;
   failed: boolean;
+  changed: boolean;
   onBack: () => void;
   onSend: () => void;
+  onReload: () => void;
 }) {
   return (
     <section className="gp-check" aria-labelledby="gp-check-h">
@@ -172,11 +176,17 @@ export function HouseholdCheck({
       <div className="gk-rows">
         <HouseholdCheckRow visit={visit} words={words} busy={busy} onChange={onBack} />
       </div>
-      {failed && <Notice kind="broken">{words.notSent}</Notice>}
-      <Filled busy={busy} focus="send" onClick={onSend}>
-        {words.send}
-      </Filled>
-      <p className="gp-small">{words.nothingSent}</p>
+      {changed ? (
+        <HouseholdChanged words={words} onReload={onReload} />
+      ) : (
+        <>
+          {failed && <Notice kind="broken">{words.notSent}</Notice>}
+          <Filled busy={busy} focus="send" onClick={onSend}>
+            {words.send}
+          </Filled>
+          <p className="gp-small">{words.nothingSent}</p>
+        </>
+      )}
     </section>
   );
 }
