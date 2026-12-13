@@ -64,7 +64,7 @@ export function CountdownLine({
 }: {
   eventId: string;
   message: Counting;
-  /** A Cancel's answer is still out: the countdown says nothing until it is answered (sc-166073). */
+  /** A Cancel's answer is still out, or it stopped the message and its row still counts: the countdown says nothing more (sc-166073). */
   cancelOut?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */

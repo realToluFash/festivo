@@ -348,7 +348,7 @@ function CountingOn({
   cancelOut,
 }: {
   message: Counting;
-  /** A Cancel's answer is still out (sc-166073). */
+  /** A Cancel's answer is still out, or it stopped the message and its row still counts (sc-166073). */
   cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
@@ -1255,6 +1255,7 @@ export function EventMessages({
     setCancelOut(id);
     const was = missed;
     setMissed(null);
+    let stop = true;
 
     cancelAnswered(
       gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
@@ -1264,12 +1265,13 @@ export function EventMessages({
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
+          stop = after.stopped;
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
       )
       .finally(() => {
-        setCancelOut(null);
+        if (!stop) setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -1365,6 +1367,7 @@ export function EventMessages({
       setSendNow((was) => (was?.id === id ? { ...was, going: next } : was));
 
     goingNow(WAITING);
+    setCancelOut((was) => (was === id ? null : was));
     answeredWithin(
       api.sendGuestMessageNow(event.id, id, without, sendNow.check?.rates),
       () => new NotReached(),
