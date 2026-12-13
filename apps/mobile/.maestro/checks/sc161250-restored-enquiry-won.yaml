@@ -3,12 +3,12 @@ appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/enquiries/${ENQ}
 - extendedWaitUntil:
-    visible: 'Became ${EVNAME}'
+    visible: '{{t:enquiries.event.became}}'
     timeout: 30000
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: enquiry-won
-- assertNotVisible: 'The event made from this enquiry was deleted.*'
+- assertNotVisible: '{{t:enquiries.event.eventDeleted}}'
 - assertNotVisible: '{{t:enquiries.event.create}}'
 - openLink: ${METRO_URL}/--/events/${EV}
 - extendedWaitUntil:
@@ -17,7 +17,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 8000
 - scrollUntilVisible:
-    element: 'From an enquiry.*'
+    element: '{{t:enquiries.event.fromEnquiry}}'
     timeout: 20000
-- assertVisible: 'From an enquiry.*'
+- assertVisible: '{{t:enquiries.event.fromEnquiry}}'
 - takeScreenshot: overview-from-enquiry
