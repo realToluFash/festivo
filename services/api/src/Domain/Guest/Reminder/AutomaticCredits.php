@@ -144,7 +144,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         $ids = Vec\unique(Vec\flat_map($sends, static fn (array $send): array => Vec\keys($send['owed'])));
 
         if ([] === $ids) {
-            return [];
+            return Vec\map($sends, static fn (array $send): array => ['day' => $send['day'], 'rules' => $send['rules'], 'credits' => 0]);
         }
 
         $uuids = Vec\map($ids, Uuid::fromString(...));

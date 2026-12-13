@@ -478,6 +478,31 @@ final class CreditsWarningTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWarnedSendThatWentWhenNobodyOwedAnAnswerIsSpentSoTheNextSendIsWarned(): void
+    {
+        $event = $this->live('2026-12-12');
+        [$guest] = $this->guests($event, 1);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T09:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        $this->coming($guest);
+        $this->checkAt('2026-12-04T09:05:00Z');
+        self::assertSame([], $this->warnings($event), 'nobody owes an answer, so the send needs no credits');
+        $this->checkAt('2026-12-05T10:30:00Z');
+
+        self::connection()->executeStatement('UPDATE guests SET reply = NULL, replied_at = NULL WHERE id = ?', [$guest]);
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-20', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-11T11:00:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertCount(1, $warnings, 'the 5 Dec send went to nobody, so the 13 Dec send is a new one');
+        self::assertNotSame($id, $warnings[0]['id']);
+        self::assertSame('2026-12-13T10:00:00+00:00', $warnings[0]['sendsAt']);
+    }
+
+    #[Test]
     public function aClearedWarningWhoseEventWasPausedWhenItsTimePassedFollowsItWhenItIsResumed(): void
     {
         $event = $this->live('2026-12-12');
