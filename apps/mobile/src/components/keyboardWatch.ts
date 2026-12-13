@@ -95,8 +95,10 @@ export function useKeyboardTopAhead(): number | null {
 export function useWindowKeysCover(height: number | null, keysUp: boolean): number {
   const [top, setTop] = useState(() => keyboardTopNow(0));
   const heightNow = useRef(height);
+  const keysUpNow = useRef(keysUp);
   useEffect(() => {
     heightNow.current = height;
+    keysUpNow.current = keysUp;
   });
   const on = height != null;
   const [wasOn, setWasOn] = useState(on);
@@ -107,7 +109,7 @@ export function useWindowKeysCover(height: number | null, keysUp: boolean): numb
 
   useEffect(() => {
     if (!on) return undefined;
-    let was = keyboardTopNow(0);
+    let was = keysUpNow.current ? keyboardTopNow(0) : null;
 
     return watchKeyboardTop(
       () => 0,

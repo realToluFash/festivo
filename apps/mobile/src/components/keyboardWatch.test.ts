@@ -283,6 +283,24 @@ describe('useWindowKeysCover on an iPad upright (sc-149666)', () => {
     }
   });
 
+  it('eases the keys back up when the walk was shown before their hide was done', () => {
+    native.keyboard.isVisible.mockReturnValue(true);
+    native.keyboard.metrics.mockReturnValue({ screenY: IPAD_KEYS_TOP } as never);
+    try {
+      useMounted(WINDOW, false);
+      expect(useCoverAgain(WINDOW, false)).toBe(0);
+
+      eased('keyboardWillShow', IPAD_KEYS_TOP);
+      expect(layout.configureNext).toHaveBeenCalledWith({
+        duration: 250,
+        update: { duration: 250, type: 'keyboard' },
+      });
+      expect(useCoverAgain(WINDOW, true)).toBe(366);
+    } finally {
+      native.keyboard.metrics.mockReturnValue(undefined);
+    }
+  });
+
   it('stops easing once unsubscribed, as the walk closes', () => {
     useWindowKeysCover(WINDOW, true);
     const stops = react.effects.map((effect) => effect());
