@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Event\Timeline\Model\Milestone;
+use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
@@ -22,6 +24,7 @@ use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\MembershipStatus;
 use App\Enum\MilestoneOwner;
+use App\Enum\NeedKind;
 use App\Enum\PermissionArea;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
@@ -160,6 +163,67 @@ final class AssistantOverviewTest extends ApiTestCase
         self::assertStringNotContainsString('Guest 1', $section);
         self::assertNull(Regex\first_match($section, '/(?<![\p{L}\p{N}_])g\d+(?![\p{L}\p{N}_])/u'), 'no guest reference');
         self::assertSame([Str\format('counts only: %s %s', Str\format_number($guests), 1 === $guests ? 'guest' : 'guests')], $body['data']['lookedAt']);
+    }
+
+    /** @return iterable<string, array{string, array<string, array<string, string>>}> */
+    public static function needWordsIn(): iterable
+    {
+        yield 'English' => ['en', ['allergies' => ['tree_nuts' => 'Tree nuts', 'other' => 'Other allergy'], 'diet' => ['no_pork' => 'No pork', 'other' => 'Other'], 'access' => ['step_free' => 'Step-free access', 'other' => 'Other']]];
+        yield 'French' => ['fr', ['allergies' => ['tree_nuts' => 'Fruits à coque', 'other' => 'Autre allergie'], 'diet' => ['no_pork' => 'Sans porc', 'other' => 'Autre'], 'access' => ['step_free' => 'Accès de plain-pied', 'other' => 'Autre']]];
+    }
+
+    /** Each need code goes with the kitchen sheet's words for it, in the turn's language, an Other in its group and never with the guest's own words for it (sc-161862). */
+    #[Test]
+    #[DataProvider('needWordsIn')]
+    public function guestsInNumbersSendsEachNeedCodesWordsBesideItsCount(string $locale, array $words): void
+    {
+        $guest = $this->listed('Needs host');
+        self::em()->flush();
+        self::service(GuestNeedsRecord::class)->write($guest, new GuestNeeds(
+            [NeedKind::Allergen->value => ['tree_nuts', 'other'], NeedKind::Diet->value => ['no_pork', 'other'], NeedKind::Access->value => ['step_free', 'other']],
+            [NeedKind::Allergen->value => 'kiwi fruit', NeedKind::Diet->value => 'no garlic', NeedKind::Access->value => 'a quiet corner'],
+            null,
+        ), $this->owner);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $locale);
+        $this->chat($this->event, self::uris($this->event, '/guests/counts'));
+
+        self::assertResponseIsSuccessful();
+        $counts = Type\shape(['counts' => Type\dict(Type\string(), Type\mixed())], true)->coerce($this->read('/guests/counts'))['counts'];
+        self::assertSame(['tree_nuts' => 1, 'other' => 1], $counts['allergies']);
+        self::assertSame(['no_pork' => 1, 'other' => 1], $counts['diet']);
+        self::assertSame(['step_free' => 1, 'other' => 1], $counts['access']);
+        self::assertSame($words, $counts['needWords']);
+        foreach (['kiwi fruit', 'no garlic', 'a quiet corner', 'Needs host'] as $typed) {
+            self::assertStringNotContainsStringIgnoringCase($typed, $this->section(), 'a guest\'s own words never reach the model');
+        }
+    }
+
+    #[Test]
+    public function withoutGuestsManageNoNeedCodeCountOrWordsAreSent(): void
+    {
+        $guest = $this->listed('Needs host');
+        self::em()->flush();
+        self::service(GuestNeedsRecord::class)->write($guest, new GuestNeeds(
+            [NeedKind::Allergen->value => ['tree_nuts'], NeedKind::Diet->value => [], NeedKind::Access->value => []],
+            [NeedKind::Allergen->value => null, NeedKind::Diet->value => null, NeedKind::Access->value => null],
+            null,
+        ), $this->owner);
+        self::em()->flush();
+        self::em()->clear();
+        $member = $this->member('viewer@example.com');
+        self::onEvent($member, $this->event->getId()->toRfc4122(), EventRole::CanView);
+        $this->signIn($member);
+
+        $this->chat($this->event, self::uris($this->event, '/guests/counts'));
+
+        self::assertResponseIsSuccessful();
+        $section = $this->section();
+        self::assertStringNotContainsString('needWords', $section);
+        self::assertStringNotContainsString('tree_nuts', $section);
+        self::assertStringNotContainsString('Tree nuts', $section);
     }
 
     #[Test]
