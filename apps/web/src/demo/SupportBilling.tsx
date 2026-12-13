@@ -47,7 +47,7 @@ import { type SupportRefundState, refundStateOf } from './supportRefund.ts';
 import { type SupportTrialState, trialSampleFor, trialStateOf } from './supportTrial.ts';
 import './billing.css';
 import './contract.css';
-import './supportBilling.css';
+import '../routes/support/supportBilling.css';
 
 const CURRENCY_NAMES: Record<Billing['currency'], string> = {
   USD: 'US dollars (USD)',

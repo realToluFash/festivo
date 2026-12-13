@@ -10203,6 +10203,147 @@
       "cancelled": "Ocorreu um problema na Soirely e o contrato não foi guardado. A Paddle já tinha enviado a fatura à organização {{organisation}}, por isso a fatura foi anulada e não há nada a pagar por ela: avise a organização antes de voltar a guardar.",
       "refused": "A Paddle recusou a fatura: {{reason}}. Nada foi guardado.",
       "saved": "{{organisation}} está no Enterprise a partir de {{date}}. A Paddle já tem a fatura."
+    },
+    "billing": {
+      "title": "Faturamento",
+      "notFound": "Organização não encontrada",
+      "failedLine": "Esta página não carregou.",
+      "sections": {
+        "subscription": "Assinatura",
+        "account": "Conta de faturamento",
+        "rail": "Meio de pagamento",
+        "invoices": "Pagamentos e faturas",
+        "usage": "Uso",
+        "credits": "Créditos",
+        "held": "Mensagens retidas",
+        "overrides": "Exceções"
+      },
+      "didNotLoad": {
+        "subscription": "A assinatura não carregou.",
+        "account": "A conta de faturamento não carregou.",
+        "rail": "O meio de pagamento não carregou.",
+        "invoices": "Os pagamentos e faturas não carregaram.",
+        "usage": "O uso não carregou.",
+        "credits": "Os créditos não carregaram.",
+        "held": "As mensagens retidas não carregaram."
+      },
+      "loading": {
+        "subscription": "Carregando a assinatura…",
+        "account": "Carregando a conta de faturamento…",
+        "rail": "Carregando o meio de pagamento…",
+        "invoices": "Carregando pagamentos e faturas…",
+        "usage": "Carregando o uso…",
+        "credits": "Carregando os créditos…",
+        "held": "Carregando as mensagens retidas…"
+      },
+      "none": {
+        "history": "Ainda não há alterações.",
+        "rail": "Sem provedor de pagamento. Esta assinatura é manual.",
+        "invoices": "Ainda não há faturas.",
+        "usage": "Nada usado neste período nem no anterior.",
+        "credits": "Ainda não há movimentos de créditos.",
+        "held": "Nenhuma mensagem retida.",
+        "overrides": "Nenhuma"
+      },
+      "facts": {
+        "plan": "Plano",
+        "status": "Status",
+        "plansVersion": "Versão dos planos",
+        "plansVersionLine": "{{name}}, em vigor desde {{date}}",
+        "interval": "Intervalo de cobrança",
+        "period": "Período atual",
+        "periodLine": "De {{start}} a {{end}}",
+        "periodOpen": "Desde {{start}}, sem data de término",
+        "source": "Origem",
+        "history": "Histórico"
+      },
+      "status": {
+        "active": "Ativa",
+        "past_due": "Pagamento em atraso",
+        "read_only": "Somente leitura",
+        "cancelled": "Cancelada"
+      },
+      "source": {
+        "paddle": "Paddle",
+        "stripe": "Stripe",
+        "apple": "App Store",
+        "google": "Google Play",
+        "invoice": "Fatura, emitida pela Paddle",
+        "manual": "Manual"
+      },
+      "interval": {
+        "month": "Mensal",
+        "year": "Anual",
+        "none": "Nenhum"
+      },
+      "change": {
+        "plan": "Plano",
+        "period_end": "Fim do período",
+        "period_start": "Início do período",
+        "status": "Status",
+        "catalogue_version": "Versão dos planos",
+        "billing_interval": "Intervalo de cobrança",
+        "scheduled_plan": "Plano a partir do próximo período",
+        "billing_account": "Conta de faturamento"
+      },
+      "changeNone": "Nenhum",
+      "changeTo": "para",
+      "agentLine": "Por {{name}} · Motivo: {{reason}}",
+      "account": {
+        "currency": "Moeda",
+        "currencyLine": "{{name}} ({{code}})",
+        "contact": "Contato de faturamento",
+        "organisations": "Organizações nela",
+        "thisOne": "Esta organização",
+        "otherBilling": "{{name}}, Faturamento"
+      },
+      "rail": {
+        "provider": "Provedor",
+        "manual": "Nenhum, a assinatura é manual",
+        "customer": "Cliente da Paddle",
+        "subscription": "Referência da assinatura",
+        "open": "Abrir na Paddle",
+        "newTab": "abre em uma nova aba"
+      },
+      "invoice": {
+        "paid": "Paga",
+        "due": "Pendente",
+        "failed": "Pagamento falhou",
+        "refunded": "Reembolsada",
+        "download": "Baixar",
+        "downloadName": "Baixar a fatura {{number}}"
+      },
+      "usage": {
+        "meter": "Medidor",
+        "now": "Este período, desde {{date}}",
+        "last": "Período anterior, de {{start}} a {{end}}",
+        "of": "{{used}} de {{allowance}}",
+        "notMeasured": "Não medido",
+        "storageLine": "O armazenamento é a última medição feita em cada período.",
+        "noLimitLine": "SMS e WhatsApp não têm limite no plano: cada um é pago com créditos.",
+        "kinds": {
+          "email": "E-mails",
+          "sms": "Partes de SMS",
+          "whatsapp": "Mensagens do WhatsApp",
+          "ai_request": "Rascunhos do assistente",
+          "storage_bytes": "Armazenamento"
+        }
+      },
+      "credits": {
+        "balance": "Saldo",
+        "count_one": "{{count, number}} crédito",
+        "count_other": "{{count, number}} créditos",
+        "count_many": "{{count, number}} de créditos"
+      },
+      "held": {
+        "channel": {
+          "sms": "SMS",
+          "whatsapp": "WhatsApp"
+        },
+        "count_one": "{{count, number}} mensagem",
+        "count_other": "{{count, number}} mensagens",
+        "count_many": "{{count, number}} de mensagens"
+      }
     }
   },
   "cueLinks": {

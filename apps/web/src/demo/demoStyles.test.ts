@@ -266,8 +266,8 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'sb',
-    sheets: ['supportBilling.css', 'supportOverride.css'],
-    part: 'the Billing page (SupportBilling) that Overrides sits on',
+    sheets: ['supportOverride.css'],
+    part: 'the Billing page (routes/support/supportBilling.css) that Overrides sits on',
   },
   {
     prefix: 'sn',

@@ -77,6 +77,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/SeatingTable.php: public const int SIZE_MAXIMUM_CM = 1000;',
         'Integrations/Anthropic/AnthropicAssistant.php: private int $maxTokens = 16000,',
         'Domain/Enquiry/EnquiryRules.php: public const int GUESTS_MOST = 100_000;',
+        'Domain/Billing/Support/Controller/SupportBillingController.php: private const int EVERY_CREDIT_LINE = 100000;',
     ];
 
     #[Test]
