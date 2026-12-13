@@ -906,7 +906,7 @@ function Panel({
             const sent = rows.find((one) => one.tableId === row.tableId);
             if (sent == null || row.at !== 'pending') return row;
             if (accepted.includes(row.tableId))
-              return { ...row, at: 'accepted', people: sent.people };
+              return { ...row, at: 'accepted', seats: sent.seats, people: sent.people };
             return refused.includes(row.tableId) ? { ...row, at: 'stale', refused: true } : row;
           }),
         );
