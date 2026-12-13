@@ -202,7 +202,7 @@ export const MW = {
   leftOutHeld_one: 'Leaves out one guest whose delivery is held for credits.',
   leftOutHeld_other: 'Leaves out {{count, number}} guests whose delivery is held for credits.',
   notConfirmedIncluded_one:
-    'Includes {{count, number}} guest whose delivery was not confirmed. They may already have this message.',
+    'Includes one guest whose delivery was not confirmed. They may already have this message.',
   notConfirmedIncluded_other:
     'Includes {{count, number}} guests whose delivery was not confirmed. They may already have this message.',
   stillCant: 'Still can’t be told · {{count, number}}',

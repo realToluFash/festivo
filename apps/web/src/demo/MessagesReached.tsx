@@ -27,7 +27,6 @@ import {
   MW,
   NEW_ADDRESS,
   PARKING,
-  TICKS,
   changed,
   closedOf,
   emailBounced,
@@ -37,6 +36,7 @@ import {
   outTitle,
   outsIn,
   phoneProblem,
+  resendTicksOf,
   showAfter,
   showItems,
   shownOf,
@@ -345,7 +345,7 @@ export function ReachedView({
               return;
             }
             act({ kind: 'open', id: thread });
-            act({ kind: 'resend', resend: TICKS });
+            act({ kind: 'resend', resend: resendTicksOf(inbox, thread) });
             focus('check');
           }}
         >

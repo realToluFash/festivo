@@ -3088,6 +3088,22 @@ export interface Inbox {
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
 
+/** The channels a conversation's message went on: its first send's, or Parking's sample. */
+export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
+  if (thread === 'receipts') return RECEIPTS.ticks;
+  const first = outsIn(inbox, thread)[0];
+  if (first != null) return first.ticks;
+
+  return thread === 'parking' && inbox.reasons === true ? EMAIL_ONLY : TICKS;
+}
+
+/** Pressing Resend opens on the message's own channels, or Email when it went on none (pm, 13 Dec, on ux's #167374). */
+export function resendTicksOf(inbox: Inbox, thread: ConvoId): Ticks {
+  const went = wentOnOf(inbox, thread);
+
+  return channelsOf(went).length === 0 ? EMAIL_ONLY : went;
+}
+
 const ALL: readonly ConvoId[] = [
   'ines',
   'lucia',
@@ -3723,9 +3739,17 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'told':
       return changed({ ...base, pane: parkingReached }, { kind: 'toldInPerson', id: 'amaka' });
     case 'resend':
-      return { ...base, pane: open('parking'), resend: { thread: 'parking', ticks: TICKS } };
+      return {
+        ...base,
+        pane: open('parking'),
+        resend: { thread: 'parking', ticks: resendTicksOf(base, 'parking') },
+      };
     case 'resendInvited':
-      return { ...base, pane: open('invite'), resend: { thread: 'invite', ticks: TICKS } };
+      return {
+        ...base,
+        pane: open('invite'),
+        resend: { thread: 'invite', ticks: resendTicksOf(base, 'invite') },
+      };
     case 'resendSent':
       return {
         ...base,

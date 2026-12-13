@@ -1000,6 +1000,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Resend to the 9 not reached' }));
       const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
 
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
       expect(
         within(check).getByText('Texts use 151 credits. Credits after sending: 1,349.'),
       ).toBeDefined();
@@ -1011,6 +1012,28 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       ).toBeDefined();
     },
   );
+
+  it('opens the resend check on the channels the message went on', SLOW, async () => {
+    await messages('reasons');
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 9 not reached' }));
+    expect(screen.getAllByText(/told by Email$/u).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/told by Email and SMS/u)).toBeNull();
+    const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+    const ticked = (name: string) =>
+      within(check).getByRole('checkbox', { name }).getAttribute('aria-checked');
+
+    expect(within(check).getByText('None of the 9 can be told yet')).toBeDefined();
+    expect([ticked('Email'), ticked('SMS'), ticked('WhatsApp')]).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(within(check).queryByText(/credits/u)).toBeNull();
+
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+    expect(within(check).getByText('Sending to 5 people cannot be undone.')).toBeDefined();
+    expect(within(check).getByRole('button', { name: 'Send to 5 people' })).toBeDefined();
+  });
 
   it('keeps the resend check’s ticks when no channel would reach them', SLOW, async () => {
     await messages('resendSent');

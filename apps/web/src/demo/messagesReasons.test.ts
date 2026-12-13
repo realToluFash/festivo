@@ -7,7 +7,9 @@ import {
   changed,
   emailBounced,
   isQuiet,
+  many,
   resendOf,
+  resendTicksOf,
   seedOf,
   tellHref,
   textedOf,
@@ -211,6 +213,32 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     expect(personIn(held, 'yuki')?.lines[1]?.word).toBe('SMS · Held');
     expect(held.balance).toBe(0);
     expect(who(held).line).toContain('1 held');
+  });
+
+  it('opens the resend check on the channels the message went on, or Email on none', () => {
+    const emailOnly = { email: true, sms: false, whatsApp: false };
+    const reasons = seedOf('reasons');
+
+    expect(resendTicksOf(reasons, 'parking')).toEqual(emailOnly);
+    expect(resendOf(reasons, 'parking', emailOnly, GROUPS)).toMatchObject({ count: 0 });
+    expect(resendOf(reasons, 'parking', { ...emailOnly, sms: true }, GROUPS)).toMatchObject({
+      count: 5,
+    });
+    expect(resendTicksOf(seedOf('resend'), 'parking')).toEqual(TICKS);
+    const sent = seedOf('resendSent');
+    const none = { email: false, sms: false, whatsApp: false };
+    expect(
+      resendTicksOf({ ...sent, outs: sent.outs.map((out) => ({ ...out, ticks: none })) }, 'new'),
+    ).toEqual(emailOnly);
+  });
+
+  it('words the Not confirmed line for one guest as the AC does', () => {
+    expect(many('notConfirmedIncluded', 1)).toBe(
+      'Includes one guest whose delivery was not confirmed. They may already have this message.',
+    );
+    expect(many('notConfirmedIncluded', 2)).toBe(
+      'Includes 2 guests whose delivery was not confirmed. They may already have this message.',
+    );
   });
 
   it('says in the resend check how many in progress and held it left out', () => {
