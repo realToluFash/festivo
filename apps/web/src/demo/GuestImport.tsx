@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, RowWords, type Tell } from '../components/SettingsParts.tsx';
 import { offButton } from '../offButton.ts';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
@@ -82,22 +84,60 @@ export function GuestImport() {
   const raw = params.get('state') ?? '';
   const state = importStateOf(raw);
 
-  return <ImportAt key={raw} start={importStart(state)} runs={runsStart(raw, CLOCKS.rest)} />;
+  const assistant = params.get('assistant');
+
+  return (
+    <ImportAt
+      key={`${raw}|${assistant ?? ''}`}
+      start={importStart(state)}
+      runs={runsStart(raw, CLOCKS.rest)}
+      assistant={assistant}
+    />
+  );
 }
 
-function ImportAt({ start, runs }: { start: ImportStart; runs: RunsStart }) {
+/** sc-3783: ?assistant=<state> gives Import's top sc-3982's Assistant button and panel, as Guests has them. */
+function ImportAt({
+  start,
+  runs,
+  assistant,
+}: {
+  start: ImportStart;
+  runs: RunsStart;
+  assistant: string | null;
+}) {
   const [event] = useState(() => sampleEvent(WEDDING));
 
   if (event == null) return null;
 
-  return (
+  const shell = (
     <EventsShell
       renderSide={(tell, covered) => (
         <EventSidebar event={event} area="guests" now={CLOCKS.rest} tell={tell} inert={covered} />
       )}
+      renderAside={
+        assistant == null
+          ? undefined
+          : (tell, covered) => (
+              <AssistantAside
+                start={startOf(panelStateOf(assistant))}
+                eventId={event.id}
+                eventName={event.name}
+                areaName={GW.title}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
     >
       {(tell) => <ImportPage event={event} start={start} runsAt={runs} tell={tell} />}
     </EventsShell>
+  );
+
+  return assistant == null ? (
+    shell
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf(assistant))}>{shell}</AssistantProvider>
   );
 }
 
@@ -279,6 +319,7 @@ function ImportPage({
               </li>
             </ol>
           </nav>
+          <AssistantButton />
           <DemoBell tell={tell} />
         </div>
         <StepBar step={step} will={step === 'file' ? null : willOf(summary)} />
