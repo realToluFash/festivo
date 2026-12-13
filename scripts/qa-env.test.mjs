@@ -111,6 +111,7 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  SCHEDULER_OFF,
   rerunHints,
   runId,
   runAsync,
@@ -391,9 +392,9 @@ describe('the QA .env against compose.yaml', () => {
     }
   });
 
-  it('runs the scheduler on every QA stack, and only through its profile', () => {
+  it('leaves the scheduler off on every QA stack, and reachable only through its profile', () => {
     for (const tester of [...TESTERS, LAN]) {
-      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBe('scheduler');
+      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBeUndefined();
     }
     const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
     expect(scheduler).toContain('profiles: [scheduler]');
@@ -5410,6 +5411,10 @@ describe('the harness in .qa/bin', () => {
 
   it('removes a worker the checked-out compose.yaml no longer names', () => {
     expect(REBUILD).toContain('--remove-orphans');
+  });
+
+  it('removes a scheduler an earlier story left running', () => {
+    expect(SCHEDULER_OFF).toEqual(['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler']);
   });
 });
 
