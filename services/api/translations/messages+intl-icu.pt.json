@@ -36,6 +36,7 @@
     "assistant.resource_context_removed": "O assistente lê por si o que precisa. Remova «resourceContext» e indique o que está no ecrã em «resources».",
     "assistant.tools_removed": "O servidor escolhe as ferramentas do assistente. Remova «tools» do pedido.",
     "assistant.looked_at.budget_totals": "os totais do orçamento",
+    "assistant.looked_at.enquiry": "the enquiry and its notes",
     "assistant.looked_at.event": "os detalhes do evento",
     "assistant.looked_at.event_named": "detalhes de {name}",
     "assistant.looked_at.guests": "{count, plural, one {{count, number, ::group-auto} convidado} many {{count, number, ::group-auto} de convidados} other {{count, number, ::group-auto} convidados}}",

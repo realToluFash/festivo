@@ -16,6 +16,7 @@ enum AssistantContext: string
     case Seating = 'seating';
     case Messages = 'messages';
     case Schedule = 'schedule';
+    case EnquiryEvent = 'enquiry_event';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
 
@@ -44,7 +45,7 @@ enum AssistantContext: string
     public function saysWhatItCannotSee(): bool
     {
         return match ($this) {
-            self::Organiser, self::Seating, self::Messages, self::Schedule => false,
+            self::Organiser, self::Seating, self::Messages, self::Schedule, self::EnquiryEvent => false,
             self::Overview => true,
         };
     }
@@ -74,6 +75,7 @@ enum AssistantContext: string
             self::Seating => ['soirely://events/{eventId}', 'soirely://events/{eventId}/seating-plan', 'soirely://events/{eventId}/seating-plan/without-seat'],
             self::Messages => ['soirely://events/{eventId}'],
             self::Schedule => ['soirely://events/{eventId}', 'soirely://events/{eventId}/schedule'],
+            self::EnquiryEvent => ['soirely://enquiries/{enquiryId}'],
         };
     }
 
@@ -82,7 +84,16 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser, self::Overview => true,
-            self::Seating, self::Messages, self::Schedule => false,
+            self::Seating, self::Messages, self::Schedule, self::EnquiryEvent => false,
+        };
+    }
+
+    /** A context whose every turn is a draft: with no draft left to pay for, its chat is refused before anything is sent, rather than answered without its propose tools (sc-31233). */
+    public function onlyDrafts(): bool
+    {
+        return match ($this) {
+            self::Organiser, self::Overview, self::Seating, self::Messages, self::Schedule => false,
+            self::EnquiryEvent => true,
         };
     }
 
@@ -104,6 +115,8 @@ enum AssistantContext: string
             self::Messages => ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
             // sc-3987's table, "Decided, 21 Oct": Run of show.
             self::Schedule => ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 60],
+            // The organiser's row until sc-31233's evaluation report measures this one; two attempts fit the 30 seconds a draft may take.
+            self::EnquiryEvent => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 15],
         };
     }
 
@@ -121,6 +134,7 @@ enum AssistantContext: string
             self::Seating => 'assistant.seating',
             self::Messages => 'assistant.messages',
             self::Schedule => 'assistant.schedule',
+            self::EnquiryEvent => 'assistant.enquiry_event',
         };
     }
 }
