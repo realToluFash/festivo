@@ -442,19 +442,6 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
     })),
   },
   {
-    name: CREDITS_WARNING_GROUP,
-    states: [
-      ...CREDITS_WARNING_STATES.map((one) => ({
-        to: `${MESSAGES_AT}?state=${one.key}`,
-        name: one.name,
-      })),
-      {
-        to: `${MESSAGES_AT}/automatic?state=creditsWarningTwo`,
-        name: 'Automatic messages open: the row mark on each warned row',
-      },
-    ],
-  },
-  {
     name: 'Waiting for credits (sc-3932)',
     states: HELD_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -489,6 +476,19 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'The To row at 1024 px (sc-162660)',
     states: TO_ROW_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: CREDITS_WARNING_GROUP,
+    states: [
+      ...CREDITS_WARNING_STATES.map((one) => ({
+        to: `${MESSAGES_AT}?state=${one.key}`,
+        name: one.name,
+      })),
+      {
+        to: `${MESSAGES_AT}/automatic?state=creditsWarningTwo`,
+        name: 'Automatic messages open: the row mark on each warned row',
+      },
+    ],
   },
 ];
 
