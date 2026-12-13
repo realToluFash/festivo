@@ -527,6 +527,8 @@ export function deliveryLines(
 export interface ReachLine {
   channel: GuestMessageDelivery['channel'];
   mark: MarkKey;
+  /** Queued for want of credits: drawn with the paused mark, as the demo's held line is. */
+  held: boolean;
   word: string;
   details: string[];
 }
@@ -537,32 +539,48 @@ export interface ReachPerson {
   lines: ReachLine[];
 }
 
-/** Who it reached, a person to a row and a line to each way they were told; a WhatsApp line, and each line once a message went by text, names its channel, "SMS · Delivered" (sc-105367, sc-129828). */
+/** A message that went by text names each line's channel. */
+export function namesChannels(deliveries: readonly GuestMessageDelivery[]): boolean {
+  return deliveries.some((delivery) => delivery.channel === 'sms');
+}
+
+/** One guest's lines, a line to each way they were told; a WhatsApp line, and each line once `named`, names its channel, "SMS · Delivered". */
+export function reachLinesOf(
+  t: TFunction,
+  told: readonly GuestMessageDelivery[],
+  when: (at: string) => string,
+  named: boolean,
+): ReachLine[] {
+  return told.map((delivery) => {
+    const channel = t(CHANNEL_WORD[delivery.channel]);
+    const state = stateWords(t, delivery);
+
+    return {
+      channel: delivery.channel,
+      mark: markOf(delivery),
+      held: delivery.state === 'queued' && delivery.held === 'credits',
+      word: noPhone(delivery)
+        ? channel
+        : named || delivery.channel === 'whatsapp'
+          ? `${channel} · ${state}`
+          : state,
+      details: deliveryLines(t, delivery, when),
+    };
+  });
+}
+
+/** Who it reached, a person to a row and a line to each way they were told (sc-105367, sc-129828). */
 export function reachPeople(
   t: TFunction,
   deliveries: readonly GuestMessageDelivery[],
   when: (at: string) => string,
 ): ReachPerson[] {
-  const named = deliveries.some((delivery) => delivery.channel === 'sms');
+  const named = namesChannels(deliveries);
 
   return byGuest(deliveries).map((told) => ({
     guestId: told[0]?.guestId ?? '',
     name: told[0]?.name ?? '',
-    lines: told.map((delivery) => {
-      const channel = t(CHANNEL_WORD[delivery.channel]);
-      const state = stateWords(t, delivery);
-
-      return {
-        channel: delivery.channel,
-        mark: markOf(delivery),
-        word: noPhone(delivery)
-          ? channel
-          : named || delivery.channel === 'whatsapp'
-            ? `${channel} · ${state}`
-            : state,
-        details: deliveryLines(t, delivery, when),
-      };
-    }),
+    lines: reachLinesOf(t, told, when, named),
   }));
 }
 

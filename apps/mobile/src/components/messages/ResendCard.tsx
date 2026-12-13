@@ -1,0 +1,171 @@
+import { ApiError, type GuestMessageChannel, type ResendCheck } from '@soirely/api-client';
+import { type RefObject, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View } from 'react-native';
+
+import { api } from '../../api.ts';
+import { WAITING, type Going, cantBeTold } from '../../kit/guestMessages.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { ReadOutAlertLine } from '../AlertLine.tsx';
+import { refusedByStop, useStopRefusal } from '../MessagesStop.tsx';
+import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { TextAction } from '../Summary.tsx';
+import { Text, type TextHandle } from '../Text.tsx';
+import { CheckCard, CheckFrame, SendingLine } from './Thread.tsx';
+
+const STILL_SHOWN = 2;
+const SETTLED_MS = 350;
+
+type Found = ResendCheck | 'none' | 'failed' | null;
+
+/** Resend to the {n} not reached's check, in the conversation in place of the receipt (sc-3966): only Soirely's notice goes again, on the channels ticked, to whoever is not reached and not in progress, held or marked as told. */
+export function ResendCard({
+  eventId,
+  messageId,
+  ticked,
+  headRef,
+  onSent,
+  onChange,
+  onBack,
+}: {
+  eventId: string;
+  messageId: string;
+  /** The channels the message went on, ticked to start with. */
+  ticked: readonly GuestMessageChannel[];
+  headRef: RefObject<TextHandle | null>;
+  onSent: (people: number) => void;
+  /** Change it: the receipt again. */
+  onChange: () => void;
+  /** Back to Who it reached, when nobody can be told. */
+  onBack: () => void;
+}) {
+  const { t } = useTranslation();
+  const stopWords = useStopRefusal(null);
+  const [channels, setChannels] = useState<GuestMessageChannel[]>(() =>
+    ticked.length > 0 ? [...ticked] : ['email'],
+  );
+  const [counted, setCounted] = useState<{
+    channels: readonly GuestMessageChannel[];
+    found: Found;
+  }>({ channels, found: null });
+  const [going, setGoing] = useState<Going | undefined>(undefined);
+  const [all, setAll] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+
+    api.resendCheck(eventId, messageId, channels).then(
+      (found) => current && setCounted({ channels, found }),
+      (error: unknown) =>
+        current &&
+        setCounted({
+          channels,
+          found: error instanceof ApiError && error.status === 409 ? 'none' : 'failed',
+        }),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, messageId, channels]);
+
+  const { found } = counted;
+  const asked = found != null && found !== 'failed';
+
+  useEffect(() => {
+    if (!asked) return undefined;
+    const later = setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+
+    return () => clearTimeout(later);
+  }, [asked, headRef]);
+
+  if (found == null) return <SendingLine words={t('eventMessages.counting')} />;
+
+  if (found === 'failed')
+    return (
+      <CheckFrame testID="messages.resend.failed">
+        <ReadOutAlertLine text={t('eventMessages.failRefused')} testID="messages.resend.failLine" />
+        <TextAction
+          label={t('eventMessages.who.backToWho')}
+          onPress={onBack}
+          testID="messages.resend.back"
+        />
+      </CheckFrame>
+    );
+
+  if (found === 'none' || found.people === 0) {
+    const names = found === 'none' ? [] : cantBeTold(found, t);
+
+    return (
+      <CheckFrame testID="messages.resend.none">
+        <Text ref={headRef} size={18} weight="bold" accessibilityRole="header">
+          {t('eventMessages.who.noneTellable', { count: names.length })}
+        </Text>
+        <Text size={14} weight="medium" style={styles.secondary}>
+          {t('eventMessages.who.addFirst')}
+        </Text>
+        {names.length > 0 && (
+          <View style={styles.cant}>
+            <Text size={14} weight="semibold" style={styles.figures}>
+              {t('eventMessages.who.stillCant', { count: names.length })}
+            </Text>
+            {(all ? names : names.slice(0, STILL_SHOWN)).map((name, at) => (
+              <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
+                {name}
+              </Text>
+            ))}
+            {!all && names.length > STILL_SHOWN && (
+              <TextAction
+                label={t('eventMessages.seeAll', { count: names.length })}
+                onPress={() => setAll(true)}
+                testID="messages.resend.seeAll"
+              />
+            )}
+          </View>
+        )}
+        <TextAction
+          label={t('eventMessages.who.backToWho')}
+          onPress={onBack}
+          testID="messages.resend.back"
+        />
+      </CheckFrame>
+    );
+  }
+
+  const send = () => {
+    if (going?.notSent === null || counted.channels !== channels) return;
+    setGoing(WAITING);
+    api.resend(eventId, messageId, [...channels], null, found.rates).then(
+      () => onSent(found.people),
+      (error: unknown) =>
+        setGoing({
+          notSent: refusedByStop(error) ? stopWords.words : t('eventMessages.failRefused'),
+        }),
+    );
+  };
+
+  return (
+    <CheckCard
+      check={found}
+      channels={counted.channels}
+      ticked={channels}
+      onChannels={(next) => {
+        setGoing(undefined);
+        setChannels(next);
+      }}
+      busy={counted.channels !== channels}
+      going={going}
+      headRef={headRef}
+      instead={t('eventMessages.who.alreadyOnPage')}
+      resend={{ notConfirmed: found.notConfirmed }}
+      onGo={send}
+      onChange={onChange}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
+  cant: { gap: 3 },
+});

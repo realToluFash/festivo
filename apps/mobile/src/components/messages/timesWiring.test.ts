@@ -7,12 +7,14 @@ const read = (file: string) => readFileSync(join('src', 'components', 'messages'
 const page = read('EventMessages.tsx');
 const thread = read('Thread.tsx');
 const automatic = read('AutomaticSent.tsx');
+const who = read('WhoReachedPane.tsx');
 
 describe('every time in Messages is in the event’s zone, as its day lines are (sc-125897)', () => {
   it('counts a sent message’s time in the zone it is given', () => {
     expect(thread).toContain('export function whenWords(at: string, timeZone: string): string');
     expect(thread).toContain('${whenWords(message.sentAt, timeZone)}');
-    expect(thread).toContain('reachPeople(t, message.deliveries, (at) => whenWords(at, timeZone))');
+    expect(who).toContain('when: (at) => whenWords(at, event.timeZone),');
+    expect(who).toContain('timeOf={(at) => whenWords(at, event.timeZone)}');
   });
 
   it('gives each list row, bubble, Who it reached and automatic send the event’s zone', () => {
@@ -20,7 +22,7 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
       page.match(/rowWhen\(row\.sentAt, now, (currentLocale\(\)|locale), event\.timeZone\)/g),
     ).toHaveLength(2);
     expect(page).toContain(': { line: sentLine(one, event.timeZone), onPage: true };');
-    expect(page).toMatch(/<Reached message=\{\w+\} timeZone=\{event\.timeZone\}/);
+    expect(page).toMatch(/<WhoReachedPane\s+event=\{event\}\s+message=\{shown\}/);
     expect(page).toMatch(/<AutomaticSent\s+send=\{[^}]*\}\s+timeZone=\{event\.timeZone\}/);
   });
 

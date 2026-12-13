@@ -100,7 +100,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
 describe('Who it reached on a phone (sc-3966, ux #131070)', () => {
   const reached = opened.slice(
-    opened.indexOf("open.kind === 'reached' ? (\n        <ScrollView"),
+    opened.indexOf('const reachedHead = phone ? ('),
     opened.indexOf('<FootStream phone={phone}>'),
   );
 

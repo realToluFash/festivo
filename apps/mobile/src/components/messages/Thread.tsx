@@ -8,7 +8,6 @@ import {
   dayLineWords,
   eventFormat,
   heldCountsOf,
-  initials,
   messageDayAt,
   numberFormat,
 } from '@soirely/domain';
@@ -17,15 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import {
-  answering,
-  cantBeTold,
-  type Going,
-  plainWords,
-  reachPeople,
-  type ReachLine,
-  type ReachPerson,
-} from '../../kit/guestMessages.ts';
+import { answering, cantBeTold, type Going, plainWords } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
@@ -37,7 +28,6 @@ import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
-import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
@@ -165,7 +155,7 @@ export function Bubble({
   );
 }
 
-type ReachPart = { key: string; mark: MarkKey; count: number };
+export type ReachPart = { key: string; mark: MarkKey; count: number };
 
 const BAR: Record<MarkKey, string> = {
   delivered: tokens.marks.done.fill,
@@ -178,23 +168,29 @@ const BAR: Record<MarkKey, string> = {
   none: tokens.colorControlBorder,
 };
 
-/** One bar in parts, a part per group of guests, on a track for the rest of `of`. */
+/** One bar in parts, a part per group of guests, on a track for the rest of `of`; read as its `label` where it has one, else hidden beside the words that say it. */
 export function ReachBar({
   parts,
   of,
   height = 8,
+  label,
 }: {
   parts: readonly ReachPart[];
   of: number;
   height?: number;
+  label?: string | undefined;
 }) {
   const rest = of - parts.reduce((sum, part) => sum + part.count, 0);
 
   return (
     <View
       style={[styles.bar, { height, borderRadius: height / 2 }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      {...(label == null
+        ? {
+            accessibilityElementsHidden: true,
+            importantForAccessibility: 'no-hide-descendants' as const,
+          }
+        : { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label })}
     >
       {parts
         .filter((part) => part.count > 0)
@@ -401,6 +397,15 @@ function WhoItReached({ onWho }: { onWho: () => void }) {
   );
 }
 
+/** The check's card, for a check whose words are its own. */
+export function CheckFrame({ children, testID }: { children: ReactNode; testID: string }) {
+  return (
+    <View style={styles.card} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
 /** Check it before it goes: a card in the conversation, never a dialog over it. */
 export function CheckCard({
   check,
@@ -417,6 +422,7 @@ export function CheckCard({
   busy = false,
   going,
   waysPast,
+  resend,
 }: {
   check: GuestMessageCheck;
   /** What it goes by: what is ticked, or the channels a Scheduled message was written with. */
@@ -439,6 +445,8 @@ export function CheckCard({
   /** Later…, between Send and Change it, on a message not yet scheduled (sc-3963). */
   onLater?: (() => void) | undefined;
   laterRef?: Ref<ViewInstance> | undefined;
+  /** Resend to the {n} not reached's check (sc-3966): ticks without counts, who still can't be told, and those whose delivery was not confirmed. */
+  resend?: { notConfirmed: number } | undefined;
   /** The ways past too few credits, under the wait lines (sc-114844). */
   waysPast?:
     | {
@@ -473,8 +481,13 @@ export function CheckCard({
       {onChannels != null && (
         <ChannelTicks channels={ticked} onChange={onChannels} at="check" off={waiting} />
       )}
+      {resend != null && resend.notConfirmed > 0 && (
+        <Text size={14} weight="medium" style={styles.figures}>
+          {t('eventMessages.who.notConfirmedIncluded', { count: resend.notConfirmed })}
+        </Text>
+      )}
       <View style={styles.pills}>
-        {channels.includes('email') && check.toldByEmail > 0 && (
+        {resend == null && channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
             <Glyph name="mail" size={15} ink={tokens.colorInk} weight={2.2} />
             <Text size={13.5} weight="semibold" style={styles.figures}>
@@ -482,7 +495,7 @@ export function CheckCard({
             </Text>
           </View>
         )}
-        {channels.includes('sms') && check.toldByTexts > 0 && (
+        {resend == null && channels.includes('sms') && check.toldByTexts > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="sms" size={15} ink={tokens.colorInk} weight={2.2} />
             <Text size={13.5} weight="semibold" style={styles.figures}>
@@ -490,7 +503,7 @@ export function CheckCard({
             </Text>
           </View>
         )}
-        {channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
+        {resend == null && channels.includes('whatsapp') && check.toldByWhatsApp > 0 && (
           <View style={styles.pill}>
             <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
             <Text size={13.5} weight="semibold" style={styles.figures}>
@@ -499,8 +512,8 @@ export function CheckCard({
           </View>
         )}
       </View>
-      {onChannels != null && <ReachLines check={check} channels={channels} />}
-      {smsOff > 0 && (
+      {onChannels != null && resend == null && <ReachLines check={check} channels={channels} />}
+      {resend == null && smsOff > 0 && (
         <Text size={14} weight="semibold" style={styles.figures}>
           {t('eventMessages.smsOff', { count: smsOff })}
         </Text>
@@ -508,7 +521,9 @@ export function CheckCard({
       {names.length > 0 && (
         <View style={styles.cant}>
           <Text size={14} weight="semibold" style={styles.figures}>
-            {t('eventMessages.cantBeTold', { count: names.length })}
+            {resend == null
+              ? t('eventMessages.cantBeTold', { count: names.length })
+              : t('eventMessages.who.stillCant', { count: names.length })}
           </Text>
           {(all ? names : names.slice(0, CANT_SHOWN)).map((name, at) => (
             <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
@@ -614,75 +629,6 @@ export function CheckCard({
       {notSent != null && (
         <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
       )}
-    </View>
-  );
-}
-
-function Line({ line }: { line: ReachLine }) {
-  return (
-    <View style={styles.state}>
-      <View style={styles.markAt}>
-        <DeliveryMark mark={line.mark} side={15} />
-      </View>
-      <View style={styles.stateWords}>
-        <Text size={14} weight="semibold" accessible={false}>
-          {line.word}
-        </Text>
-        {line.details.length > 0 && (
-          <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-            {`· ${line.details.join(' · ')}`}
-          </Text>
-        )}
-      </View>
-    </View>
-  );
-}
-
-function Person({ person }: { person: ReachPerson }) {
-  const label = [person.name, ...person.lines.flatMap((line) => [line.word, ...line.details])];
-  const letters = initials(person.name);
-
-  return (
-    <View style={styles.person} accessible accessibilityLabel={label.join(', ')}>
-      <Avatar initials={letters} side={40} tone={4} />
-      <View style={styles.grow}>
-        <Text size={16} weight="semibold" accessible={false}>
-          {person.name}
-        </Text>
-        {person.lines.map((line) => (
-          <Line key={line.channel} line={line} />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/** Who it reached: the count, then each person with a line to each way they were told: its state, why and when. */
-export function Reached({
-  message,
-  timeZone,
-  headRef,
-}: {
-  message: GuestMessageDetails;
-  timeZone: string;
-  headRef: Ref<TextHandle>;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <View testID="messages.reached">
-      <Text ref={headRef} size={22} weight="bold" accessibilityRole="header" style={styles.figures}>
-        {t('eventMessages.reached', {
-          count: message.reached,
-          total: byGuest(message.deliveries).length,
-        })}
-      </Text>
-      {reachPeople(t, message.deliveries, (at) => whenWords(at, timeZone)).map((person, at) => (
-        <View key={person.guestId}>
-          {at > 0 && <View style={styles.hairline} />}
-          <Person person={person} />
-        </View>
-      ))}
     </View>
   );
 }
@@ -795,14 +741,4 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   bigOff: { backgroundColor: tokens.colorInsetBorder },
-  person: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: tokens.spaceLg,
-    paddingVertical: tokens.spaceLg,
-  },
-  state: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, marginTop: tokens.spaceXs },
-  markAt: { paddingTop: tokens.spaceHair },
-  stateWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
-  hairline: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
 });
