@@ -25,6 +25,16 @@ final class ContactScrubTest extends TestCase
         yield 'above a date' => ["0803 123 4567\n19.06.2027", "[phone]\n19.06.2027"];
         yield 'wrapped over two lines' => ["Call 0803 123\n4567", 'Call [phone]'];
         yield 'after a dashed date and a slash' => ['19-06-2027 / 0803 123 4567', '19-06-2027 / [phone]'];
+        yield 'slashed once' => ['Call 0803/1234567', 'Call [phone]'];
+        yield 'slashed twice' => ['Call 0803/123/4567', 'Call [phone]'];
+        yield 'slashed with spaces' => ['Call 0803 / 1234567', 'Call [phone]'];
+        yield 'slashed from Nigeria' => ['+234 803/123/4567', '[phone]'];
+        yield 'slashed from the UK' => ['+44 7700/900123', '[phone]'];
+        yield 'slashed local' => ['Call 123/4567', 'Call [phone]'];
+        yield 'local grouped by a space' => ['Call 123 4567', 'Call [phone]'];
+        yield 'month first' => ['On 06/19/2027', 'On [phone]'];
+        yield 'month first, spaced' => ['On 06 19 2027', 'On [phone]'];
+        yield 'slashed beside an email' => ['0803/1234567/ada@example.com', '[phone]/[email]'];
         yield 'email' => ['Write to ada@example.com', 'Write to [email]'];
     }
 
@@ -53,6 +63,29 @@ final class ContactScrubTest extends TestCase
         yield 'a date below a guest count' => ["Guests: 150\n19.06.2027"];
         yield 'two dashed dates, slashed' => ['19-06-2027 / 20-06-2027, she will confirm'];
         yield 'a date above a date' => ["19.06.2027\n26.06.2027"];
+        yield 'a half and a half' => ['Split it 50/50'];
+        yield 'two guest counts' => ['Expect 120/150 guests'];
+        yield 'a slashed day and month' => ['Moved on 19/06'];
+        yield 'a slashed date' => ['19/06/2027'];
+        yield 'a slashed date, short year' => ['19/06/27'];
+        yield 'a slashed date, year first' => ['2027/06/19'];
+        yield 'a span of slashed dates' => ['19/06/2027 - 21/06/2027'];
+        yield 'a span of slashed days and a month' => ['19/06 - 21/06/2027'];
+        yield 'a span of days, slashed' => ['19-21/06/2027'];
+        yield 'a slashed date and time' => ['19/06/2027 18:00'];
+        yield 'a slashed date and a span of times' => ['19/06/2027, 18.00 - 23.00'];
+        yield 'a dashed date' => ['12-06-2027'];
+        yield 'a dotted date, short year' => ['12.06.27'];
+    }
+
+    #[Test]
+    public function twoNumbersOnlyASlashApartBothGo(): void
+    {
+        $sent = ContactScrub::text('0803 123 4567 / 0805 765 4321');
+
+        self::assertStringNotContainsString('0803', $sent);
+        self::assertStringNotContainsString('0805', $sent);
+        self::assertMatchesRegularExpression('/^\[phone\](?: \/ \[phone\])?$/', $sent);
     }
 
     #[Test]

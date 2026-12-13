@@ -32,12 +32,12 @@ final class ContactScrub
         );
     }
 
-    /** Ten digits or more, or seven or more dialled with + or a trunk 0, or grouped by a space or a dash as a local number is. */
+    /** Ten digits or more, or seven or more dialled with + or a trunk 0, or grouped by a space, a dash or a slash as a local number is. */
     private static function isPhone(string $candidate): bool
     {
         $digits = Str\length(Regex\replace($candidate, '/\D/', ''));
         $dialled = Str\starts_with($candidate, '+') || Str\starts_with($candidate, '0') || Str\starts_with($candidate, '(');
-        $grouped = Regex\matches(Str\trim($candidate), '/\d[\s\-]+\d/');
+        $grouped = Regex\matches(Str\trim($candidate), '/\d[\s\-\/]+\d/');
 
         return $digits >= 10 || (($dialled || $grouped) && $digits >= 7);
     }
@@ -45,13 +45,13 @@ final class ContactScrub
     /** A run of digits stops at a line that starts with a date or a time, so a number above one does not take it along. */
     private static function numbers(): string
     {
-        return '(?<![\p{L}\p{N}])\+?[\d(](?:(?!\R' . self::when() . ')[\d\s().\-]){4,}\d(?![\p{L}\p{N}])';
+        return '(?<![\p{L}\p{N}])\+?[\d(](?:(?!\R' . self::when() . ')[\d\s().\-\/]){4,}\d(?![\p{L}\p{N}])';
     }
 
     /** Starts and Ends are proposed from these, so a date, a time or a span of either is sent as written; one run on into further digits may be a number someone calls, and is not. */
     private static function when(): string
     {
-        $date = '(?:' . self::DAY . '[.\/\-]' . self::MONTH . '[.\/\-](?:\d{4}|\d{2})|\d{4}-' . self::MONTH . '-' . self::DAY . ')';
+        $date = '(?:' . self::DAY . '[.\/\-]' . self::MONTH . '[.\/\-](?:\d{4}|\d{2})|\d{4}-' . self::MONTH . '-' . self::DAY . '|\d{4}\/' . self::MONTH . '\/' . self::DAY . ')';
         $point = '(?:' . $date . '(?:,?\s+' . self::TIME . ')?|' . self::TIME . ')';
         $span = '(?:' . self::DAY . '(?:[.\/]' . self::MONTH . ')?\s*[\-–]\s*' . $date . '|' . $point . '(?:\s*[\-–]\s*' . $point . ')?)';
 
