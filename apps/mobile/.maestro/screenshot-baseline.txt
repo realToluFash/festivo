@@ -215,8 +215,6 @@ sc22146-android-cancel-date
 sc22146-android-ok-date
 sc22146-done-date
 sc22146-done-time
-sc22146-edit-outside-date
-sc22146-edit-outside-time
 sc22146-outside-date
 sc22146-outside-end-date
 sc22146-outside-end-time

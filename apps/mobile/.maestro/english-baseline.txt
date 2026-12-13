@@ -78,7 +78,6 @@ sc20824-save
 sc20824-unchanged
 sc21336-scrolled-save
 sc22146-done-time
-sc22146-edit-outside-time
 sc22146-outside-end-time
 sc22146-outside-time
 sc22146-outside-time-clear
