@@ -4,14 +4,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Guest\Reminder\AnswerReminder;
+use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Guest\Reminder\AutomaticCredits;
 use App\Domain\Guest\Reminder\CreditsWarningChecker;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
+use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
+use App\Entity\Membership;
+use App\Entity\NotificationPreference;
 use App\Entity\Organisation;
+use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\MembershipStatus;
+use App\Enum\NotificationCategory;
+use App\Enum\NotificationChannel;
+use App\Enum\ScheduledNotificationStatus;
+use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -74,7 +86,9 @@ final class CreditsWarningTest extends ApiTestCase
         $one = Type\positive_int()->coerce($warnings[0]['credits']);
         self::assertGreaterThan($one, $this->row($event, 'reminders')['credits'], 'the row counts every send still to go, the warning only its own');
 
-        self::assertSame(1, $this->bellItems(), 'one bell item for the Owner');
+        self::assertSame($this->owner->getId()->toRfc4122(), self::connection()->fetchOne('SELECT made_live_by_id FROM events WHERE id = ?', [$event]), 'the Owner made it live');
+        self::assertSame(1, $this->bellItems(), 'one bell item for the Owner, who also made the event live');
+        self::assertCount(1, $this->emails(), 'and one email');
         $email = $this->emails()[0] ?? self::fail('no email');
         self::assertSame("Not enough credits for Reminders to answer: Amara and Tobi's wedding", $email->subject);
         self::assertSame('It sends on Saturday 5 Dec at 10:00. Email goes either way.', $email->preview);
@@ -83,6 +97,7 @@ final class CreditsWarningTest extends ApiTestCase
         self::assertStringContainsString('/app/settings/plan-and-billing?organisation=', $email->body);
         self::assertStringEndsWith("You're getting this because you can manage billing at Ìrè Events. To stop these emails, turn off Messages email in Notification settings.", $email->body);
         self::assertCount(2, Str\split($email->body, 'http'), 'the email keeps one link, its button');
+        $this->assertFooterUnderTheCard($email, "You're getting this because you can manage billing at Ìrè Events. To stop these emails, turn off Messages email in Notification settings.", 'Add credits');
 
         $this->checkAt('2026-12-03T11:10:00Z');
         self::assertCount(1, $this->warnings($event));
@@ -137,6 +152,8 @@ final class CreditsWarningTest extends ApiTestCase
         $this->setCredits(0);
         $this->checkAt('2026-12-04T09:00:00Z');
         $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+        self::assertSame(["Amara and Tobi's wedding · sends on Saturday 5 Dec at 10:00"], $this->bellLines());
+        self::connection()->executeStatement('UPDATE notification_items SET read_at = NOW() WHERE user_id = ?', [$this->owner->getId()->toRfc4122()]);
 
         self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-13', 'id' => $event]);
         self::em()->clear();
@@ -147,6 +164,176 @@ final class CreditsWarningTest extends ApiTestCase
         self::assertSame($id, $warnings[0]['id']);
         self::assertSame('2026-12-06T10:00:00+00:00', $warnings[0]['sendsAt']);
         self::assertSame([], $this->emails(), 'a moved send is not warned about again');
+        self::assertSame(["Amara and Tobi's wedding · sends on Sunday 6 Dec at 10:00"], $this->bellLines(), 'the bell item takes the new date');
+        self::assertSame(0, Type\int()->coerce(self::connection()->fetchOne('SELECT COUNT(*) FROM notification_items WHERE user_id = ? AND read_at IS NULL', [$this->owner->getId()->toRfc4122()])), 'and stays read');
+    }
+
+    #[Test]
+    public function anAskAgainDayGoingDoesNotMakeAWarnedSendANewOne(): void
+    {
+        $event = $this->live('2026-12-12');
+        [$unsure] = $this->guests($event, 2);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-03T11:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        self::connection()->executeStatement("UPDATE guests SET reply = 'maybe', replied_at = NOW(), ask_again = 'on', ask_again_on = '2026-12-04' WHERE id = ?", [$unsure]);
+        self::em()->clear();
+        self::connection()->transactional(static fn () => self::service(AnswerReminders::class)->plan(self::em()->find(Event::class, $event) ?? self::fail('no event')));
+        self::mockTime(new DateTimeImmutable('2026-12-04T10:01:00Z'));
+        $this->work();
+        self::assertSame(1, Type\int()->coerce(self::connection()->fetchOne(
+            'SELECT COUNT(*) FROM scheduled_notifications WHERE type = ? AND event_id = ? AND status = ?',
+            [AnswerReminder::NAME, $event, ScheduledNotificationStatus::FannedOut->value],
+        )), 'the ask-again day went');
+
+        $this->checkAt('2026-12-04T10:05:00Z');
+
+        self::assertSame([$id], Vec\map($this->warnings($event), static fn (array $warning): mixed => $warning['id']));
+        self::assertSame('2026-12-05T10:00:00+00:00', $this->warnings($event)[0]['sendsAt']);
+        self::assertSame([], $this->emails(), 'the same send is not warned about twice');
+        self::assertSame(1, $this->bellItems());
+    }
+
+    #[Test]
+    public function aReplyByMovedPastAWarnedSendClearsItAndHandsTheWarningToNoOtherSend(): void
+    {
+        $event = $this->live('2026-12-12');
+        [, $unsure] = $this->guests($event, 2);
+        self::connection()->executeStatement("UPDATE guests SET reply = 'maybe', replied_at = NOW() WHERE id = ?", [$unsure]);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-03T11:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-10', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-04T09:00:00Z');
+
+        self::assertSame([], $this->warnings($event), 'the 5 Dec send now falls on the 3rd, already past, so it will not go');
+        self::assertSame(0, $this->bellItems());
+
+        $this->checkAt('2026-12-05T10:30:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertCount(1, $warnings, 'the 7 Dec send is warned at its own 48 hours');
+        self::assertNotSame($id, $warnings[0]['id']);
+        self::assertSame('2026-12-07T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertCount(1, $this->emails());
+    }
+
+    #[Test]
+    public function aSendScheduledWithin48HoursIsCheckedWhenItIsScheduled(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-04T09:00:00Z'));
+        $event = $this->live('2026-12-12');
+        $this->guests($event, 1);
+        $this->setCredits(0);
+
+        $this->checkAt('2026-12-04T09:05:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertCount(1, $warnings);
+        self::assertSame(self::FIRST_SEND, $warnings[0]['sendsAt']);
+    }
+
+    #[Test]
+    public function aGuestSayingComingRaisesABeforeYouComeWarningThatTextsSwitchedOffClear(): void
+    {
+        $event = $this->live('2026-12-12');
+        [$guest] = $this->guests($event, 1);
+        $this->beforeYouComeOnlyWithTexts($event);
+        $this->setCredits(0);
+
+        $this->checkAt('2026-12-16T11:00:00Z');
+        self::assertSame([], $this->warnings($event), 'nobody is coming, so the day texts nobody');
+
+        $this->coming($guest);
+        $this->checkAt('2026-12-16T11:05:00Z');
+        $warnings = $this->warnings($event);
+        self::assertCount(1, $warnings);
+        self::assertSame('beforeYouCome', $warnings[0]['message']);
+        self::assertSame('2026-12-18T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertSame(1, $this->bellItems());
+        self::assertSame("Not enough credits for Before you come: Amara and Tobi's wedding", ($this->emails()[0] ?? self::fail('no email'))->subject);
+
+        $this->as('PUT', '/api/events/' . $event . '/automatic-messages/before-you-come/texts', ['on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->checkAt('2026-12-16T11:10:00Z');
+
+        self::assertSame([], $this->warnings($event), 'switched to email only, the banner and the row mark clear');
+        self::assertSame(0, $this->bellItems(), 'and the bell item');
+    }
+
+    #[Test]
+    public function aSendThatGoesAtOnceIsNeverWarned(): void
+    {
+        $event = $this->live('2026-12-12');
+        [$early, $late] = $this->guests($event, 2);
+        $this->beforeYouComeOnlyWithTexts($event);
+        $this->coming($early);
+        self::mockTime(new DateTimeImmutable('2026-12-18T10:01:00Z'));
+        $this->work();
+        $this->setCredits(0);
+
+        $this->coming($late);
+        $this->checkAt('2026-12-18T10:30:00Z');
+
+        self::assertSame([], $this->warnings($event), "a late Coming's Before you come goes at once");
+        self::assertSame(0, $this->bellItems());
+    }
+
+    #[Test]
+    public function theMemberWhoMadeTheEventLiveWithoutBillingManageIsToldOnceWithTheMessagesButtonAndTheirFooter(): void
+    {
+        $admin = $this->member(SeededRole::Admin);
+        $event = $this->live('2026-12-12');
+        self::connection()->executeStatement('UPDATE events SET made_live_by_id = ? WHERE id = ?', [$admin->getId()->toRfc4122(), $event]);
+        $this->guests($event, 1);
+        $this->setCredits(0);
+
+        $this->checkAt('2026-12-04T09:00:00Z');
+
+        self::assertSame(1, $this->bellItems($admin));
+        self::assertSame(1, $this->bellItems());
+        self::assertCount(1, $this->emails(), 'the Owner, who manages billing');
+        $emails = $this->emails($admin);
+        self::assertCount(1, $emails);
+        $email = $emails[0];
+        self::assertStringContainsString('Ask someone who manages billing to add credits before then.', $email->body);
+        self::assertStringContainsString("Open the event's Messages: http", $email->body);
+        self::assertStringContainsString('/app/events/' . $event . '/messages', $email->body);
+        self::assertStringNotContainsString('plan-and-billing', $email->body);
+        $this->assertFooterUnderTheCard($email, "You're getting this because you made Amara and Tobi's wedding live at Ìrè Events. To stop these emails, turn off Messages email in Notification settings.", "Open the event's Messages");
+    }
+
+    #[Test]
+    public function aMutedEventAndTheMessagesEmailSwitchOffLeaveTheWarningInTheBellOnly(): void
+    {
+        $muted = $this->live('2026-12-12');
+        $this->guests($muted, 1);
+        $this->as('PUT', '/api/events/' . $muted . '/mute', ['muted' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->setCredits(0);
+
+        $this->checkAt('2026-12-04T09:00:00Z');
+
+        self::assertCount(1, $this->warnings($muted));
+        self::assertSame(1, $this->bellItems(), 'a muted event is in the bell');
+        self::assertSame([], $this->emails(), 'and nowhere else');
+
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+        self::em()->persist(new NotificationPreference($owner, NotificationCategory::Messages, NotificationChannel::Email, false));
+        self::em()->flush();
+        $this->setCredits(100000);
+        $other = $this->live('2026-12-13');
+        $this->guests($other, 1);
+        $this->setCredits(0);
+
+        $this->checkAt('2026-12-05T09:00:00Z');
+
+        self::assertCount(1, $this->warnings($other));
+        self::assertSame(2, $this->bellItems(), 'with Messages email off, the bell still has it');
+        self::assertSame([], $this->emails(), 'and no email goes');
     }
 
     #[Test]
@@ -224,27 +411,84 @@ final class CreditsWarningTest extends ApiTestCase
         return Type\positive_int()->coerce(Iter\first(self::service(AutomaticCredits::class)->sends($event))['credits'] ?? null);
     }
 
-    private function bellItems(): int
+    private function bellItems(?User $of = null): int
     {
-        return Type\int()->coerce(self::connection()->fetchOne("SELECT COUNT(*) FROM notification_items WHERE user_id = ? AND category = 'messages'", [$this->owner->getId()->toRfc4122()]));
+        return Type\int()->coerce(self::connection()->fetchOne("SELECT COUNT(*) FROM notification_items WHERE user_id = ? AND category = 'messages'", [($of ?? $this->owner)->getId()->toRfc4122()]));
     }
 
-    /** @return list<\App\Domain\Messaging\Model\RenderedNotification> */
-    private function emails(): array
+    /** @return list<string> */
+    private function bellLines(): array
     {
+        $lines = self::connection()->fetchFirstColumn("SELECT lines FROM notification_items WHERE user_id = ? AND category = 'messages'", [$this->owner->getId()->toRfc4122()]);
+
+        return Vec\flat_map($lines, static fn (mixed $json): array => Type\vec(Type\string())->coerce(Json\decode(Type\string()->coerce($json))));
+    }
+
+    /** @return list<RenderedNotification> */
+    private function emails(?User $to = null): array
+    {
+        $to ??= $this->owner;
+
         return Vec\map(
-            Vec\filter(self::service(RecordingEmailSender::class)->sent, fn (array $one): bool => $one['recipient']->id->equals($this->owner->getId())),
-            static fn (array $one) => $one['notification'],
+            Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $one): bool => $one['recipient']->id->equals($to->getId())),
+            static fn (array $one): RenderedNotification => $one['notification'],
         );
     }
 
-    /** @param list<string> $channels */
-    private function guests(string $eventId, int $count, array $channels = ['email', 'sms']): void
+    private function assertFooterUnderTheCard(RenderedNotification $email, string $footer, string $button): void
     {
+        $html = self::service(MemberEmailHtml::class)->of($email, 'en');
+        $card = Str\split($html, '</td></tr>', 2);
+        self::assertCount(2, $card);
+        self::assertStringNotContainsString(\htmlspecialchars($footer, \ENT_QUOTES | \ENT_HTML5), $card[0], 'the footer is not in the card');
+        self::assertStringContainsString(\htmlspecialchars($footer, \ENT_QUOTES | \ENT_HTML5), $card[1], 'it is under it');
+        self::assertCount(2, Str\split($html, 'class="button"'), 'one button');
+        self::assertStringContainsString('>' . \htmlspecialchars($button, \ENT_QUOTES | \ENT_HTML5) . '</a>', $html);
+    }
+
+    private function member(SeededRole $seeded): User
+    {
+        $user = self::service(UserRegistrar::class)->register('member@ire.events', 'Kemi', self::PASSWORD)->user;
+        self::onboard($user, withOrganisation: false);
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => $seeded]);
+        self::em()->persist(new Membership($organisation, $user, Type\instance_of(Role::class)->coerce($role), MembershipStatus::Active, new DateTimeImmutable()));
+        self::em()->flush();
+
+        return $user;
+    }
+
+    private function beforeYouComeOnlyWithTexts(string $eventId): void
+    {
+        $path = '/api/events/' . $eventId . '/automatic-messages';
+        $this->as('PUT', $path . '/reminders', ['on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PUT', $path . '/before-you-come', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PUT', $path . '/before-you-come/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private function coming(string $guestId): void
+    {
+        self::connection()->executeStatement("UPDATE guests SET reply = 'coming', replied_at = NOW() WHERE id = ?", [$guestId]);
+        self::em()->clear();
+    }
+
+    /**
+     * @param list<string> $channels
+     *
+     * @return list<string> the guests' ids
+     */
+    private function guests(string $eventId, int $count, array $channels = ['email', 'sms']): array
+    {
+        $ids = [];
+
         foreach (Vec\range(1, $count) as $n) {
             $body = $this->as('POST', '/api/events/' . $eventId . '/guests', ['fullName' => 'Guest ' . $n, 'email' => 'guest' . $n . '@example.test']);
             self::assertSame(201, $this->statusCode(), Json\encode($body));
             $id = Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
+            $ids[] = $id;
             self::connection()->executeStatement('UPDATE guests SET mobile = :mobile WHERE id = :id', ['mobile' => '+23480312345' . Str\pad_left((string) $n, 2, '0'), 'id' => $id]);
         }
 
@@ -253,6 +497,8 @@ final class CreditsWarningTest extends ApiTestCase
         self::assertSame(202, $this->statusCode(), Json\encode($sent));
         $this->work();
         self::service(RecordingEmailSender::class)->sent = [];
+
+        return $ids;
     }
 
     private function live(string $replyBy): string

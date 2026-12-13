@@ -4,28 +4,31 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Reminder;
 
+use App\Domain\Messaging\Http\NotificationItemSerialiser;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Domain\Messaging\UnreadCounter;
+use App\Domain\User\Mail\AccountLanguage;
+use App\Entity\CreditsWarning;
 use App\Entity\Event;
+use App\Entity\NotificationItem;
 use App\Entity\User;
 use App\Enum\EventStatus;
 use App\Enum\NotificationChannel;
 use App\Enum\Permission;
 use App\Enum\RealtimeTopic;
-use App\Enum\ScheduledNotificationStatus;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Realtime\RealtimePublisher;
 use App\Repository\SubscriptionRepository;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
+use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -48,6 +51,8 @@ final readonly class CreditsWarningChecker
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private MembershipDirectoryInterface $membershipDirectory,
+        private CreditsWarningNotice $creditsWarningNotice,
+        private AccountLanguage $accountLanguage,
         private ClockInterface $clock,
     ) {
     }
@@ -106,8 +111,7 @@ final readonly class CreditsWarningChecker
             }
 
             if ($warning['sends_at'] !== $send['at']->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME) || $warning['credits'] !== $send['credits']) {
-                $this->connection->update('credits_warnings', ['sends_at' => $send['at']->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME), 'credits' => $send['credits']], ['id' => $warning['id']]);
-                $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $warning['event_id'], []);
+                $this->update($warning, $send['at'], $send['credits']);
             }
         }
 
@@ -135,38 +139,21 @@ final readonly class CreditsWarningChecker
             }
 
             $times = EventTimes::of($event);
-            $went = $this->remindersWent($event);
-            $reminder = 0;
 
             foreach ($this->automaticCredits->sends($event) as $send) {
                 $reminders = AnswerReminders::REMINDERS === $send['row'];
                 $trigger = $reminders ? AnswerReminderDates::trigger($send['day']) : BeforeYouComes::trigger($send['day']);
                 $at = $trigger->dueAt($times);
-                $ordinal = $reminders ? $went + ++$reminder : 0;
 
                 if ($at <= $now) {
                     continue;
                 }
 
-                $sends[] = ['event' => $event, 'row' => $send['row'], 'send' => $reminders ? 'send-' . $ordinal : 'day', 'at' => $at, 'credits' => $send['credits']];
+                $sends[] = ['event' => $event, 'row' => $send['row'], 'send' => $send['rule'], 'at' => $at, 'credits' => $send['credits']];
             }
         }
 
         return Vec\sort($sends, static fn (array $a, array $b): int => [$a['at'], $a['event']->getId()->toRfc4122(), $a['row']] <=> [$b['at'], $b['event']->getId()->toRfc4122(), $b['row']]);
-    }
-
-    /** A send keeps its place among the days gone when its day moves. */
-    private function remindersWent(Event $event): int
-    {
-        return Type\int()->coerce($this->connection->fetchOne(
-            'SELECT COUNT(*) FROM scheduled_notifications WHERE type = :type AND event_id = :event AND status NOT IN (:waiting)',
-            [
-                'type' => AnswerReminder::NAME,
-                'event' => $event->getId()->toRfc4122(),
-                'waiting' => [ScheduledNotificationStatus::Pending->value, ScheduledNotificationStatus::Cancelled->value],
-            ],
-            ['waiting' => ArrayParameterType::STRING],
-        ));
     }
 
     private function free(Uuid $organisationId): int
@@ -207,6 +194,17 @@ final readonly class CreditsWarningChecker
     {
         $id = Uuid::v7();
         $organisationId = $event->getOrganisation()->getId();
+        $raised = $this->connection->transactional(fn (): bool => $this->raiseIn($id, $event, $message, $send, $at, $credits, $now));
+
+        if ($raised) {
+            $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $event->getId()->toRfc4122(), []);
+        }
+    }
+
+    /** The row and the notices it causes commit together, so a failure between them leaves no warning that tells nobody. */
+    private function raiseIn(Uuid $id, Event $event, string $message, string $send, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): bool
+    {
+        $organisationId = $event->getOrganisation()->getId();
         $raised = $this->connection->executeStatement(
             <<<'SQL'
                 INSERT INTO credits_warnings (id, organisation_id, event_id, message, send, sends_at, credits, raised_at)
@@ -226,7 +224,7 @@ final readonly class CreditsWarningChecker
         );
 
         if (0 === $raised) {
-            return;
+            return false;
         }
 
         $this->notificationScheduler->schedule(
@@ -254,19 +252,35 @@ final readonly class CreditsWarningChecker
             );
         }
 
-        $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $event->getId()->toRfc4122(), []);
+        return true;
     }
 
     /** @param array{id: string, event_id: string, sends_at: string, credits: int, cleared_at: ?string} $warning */
     private function clear(array $warning, DateTimeImmutable $now): void
     {
+        $removed = $this->connection->transactional(fn (): array => $this->clearIn($warning['id'], $now));
+
+        foreach ($removed as $row) {
+            $user = $this->entityManager->find(User::class, Uuid::fromString($row['user_id']));
+
+            if (null !== $user) {
+                $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $row['user_id'], ['removedId' => $row['id'], ...$this->unreadCounter->count($user)->toArray()]);
+            }
+        }
+
+        $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $warning['event_id'], []);
+    }
+
+    /** @return list<array{id: string, user_id: string}> the bell items removed */
+    private function clearIn(string $warningId, DateTimeImmutable $now): array
+    {
         $this->connection->executeStatement(
             'UPDATE credits_warnings SET cleared_at = :now WHERE id = :id AND cleared_at IS NULL',
-            ['now' => $now->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME), 'id' => $warning['id']],
+            ['now' => $now->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME), 'id' => $warningId],
         );
 
         foreach ([CreditsWarningNotice::BILLING, CreditsWarningNotice::MADE_LIVE] as $reader) {
-            $this->notificationScheduler->cancel(self::noticeKey($warning['id'], $reader));
+            $this->notificationScheduler->cancel(self::noticeKey($warningId, $reader));
         }
 
         $removed = $this->connection->fetchAllAssociative(
@@ -275,16 +289,66 @@ final readonly class CreditsWarningChecker
                 WHERE id IN (SELECT id FROM notification_deliveries WHERE type = :type AND source_id = :source AND channel = :bell)
                 RETURNING id, user_id
                 SQL,
-            ['type' => CreditsWarningNotice::NAME, 'source' => $warning['id'], 'bell' => NotificationChannel::InApp->value],
+            ['type' => CreditsWarningNotice::NAME, 'source' => $warningId, 'bell' => NotificationChannel::InApp->value],
         );
 
-        foreach ($removed as $row) {
-            $row = Type\shape(['id' => Type\string(), 'user_id' => Type\string()])->coerce($row);
-            $user = $this->entityManager->find(User::class, Uuid::fromString($row['user_id']));
+        return Vec\map($removed, static fn (array $row): array => Type\shape(['id' => Type\string(), 'user_id' => Type\string()])->coerce($row));
+    }
 
-            if (null !== $user) {
-                $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $row['user_id'], ['removedId' => $row['id'], ...$this->unreadCounter->count($user)->toArray()]);
+    /**
+     * A moved send keeps its warning: the row, and each bell item's line, take the new date, and an item stays read or unread as it was (sc-163882).
+     *
+     * @param array{id: string, event_id: string, sends_at: string, credits: int, cleared_at: ?string} $warning
+     */
+    private function update(array $warning, DateTimeImmutable $at, int $credits): void
+    {
+        $rewritten = $this->connection->transactional(function () use ($warning, $at, $credits): array {
+            $this->connection->update('credits_warnings', ['sends_at' => $at->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME), 'credits' => $credits], ['id' => $warning['id']]);
+            $row = $this->entityManager->find(CreditsWarning::class, Uuid::fromString($warning['id']));
+
+            if (null === $row) {
+                return [];
             }
+
+            $this->entityManager->refresh($row);
+            $items = $this->connection->fetchAllAssociative(
+                <<<'SQL'
+                    SELECT i.id, i.user_id FROM notification_items i
+                    JOIN notification_deliveries d ON d.id = i.id
+                    WHERE d.type = :type AND d.source_id = :source AND d.channel = :bell
+                    SQL,
+                ['type' => CreditsWarningNotice::NAME, 'source' => $warning['id'], 'bell' => NotificationChannel::InApp->value],
+            );
+            $rewritten = [];
+
+            foreach ($items as $item) {
+                $item = Type\shape(['id' => Type\string(), 'user_id' => Type\string()])->coerce($item);
+                $user = $this->entityManager->find(User::class, Uuid::fromString($item['user_id']));
+
+                if (null === $user) {
+                    continue;
+                }
+
+                $line = $this->creditsWarningNotice->bellLine($row, $this->accountLanguage->of($user));
+                $this->connection->executeStatement('UPDATE notification_items SET lines = :lines WHERE id = :id', ['lines' => Json\encode([$line]), 'id' => $item['id']]);
+                $rewritten[] = [$item['id'], $user];
+            }
+
+            return $rewritten;
+        });
+
+        foreach ($rewritten as [$id, $user]) {
+            $item = $this->entityManager->find(NotificationItem::class, Uuid::fromString($id));
+
+            if (null === $item) {
+                continue;
+            }
+
+            $this->entityManager->refresh($item);
+            $this->realtimePublisher->publish(RealtimeTopic::UserNotifications, $user->getId()->toRfc4122(), [
+                'updated' => NotificationItemSerialiser::item($item, true),
+                ...$this->unreadCounter->count($user)->toArray(),
+            ]);
         }
 
         $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $warning['event_id'], []);

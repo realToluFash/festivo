@@ -138,7 +138,7 @@ final readonly class CreditsWarningNotice implements NotificationTypeInterface
         $messages = '/app/events/' . $event->getId()->toRfc4122() . '/messages';
 
         if (NotificationChannel::Email !== $channel) {
-            $line = $this->trans('credits_warning.bell_line', ['event' => $event->getName(), 'date' => $date], $locale);
+            $line = $this->bellLine($warning, $locale);
 
             return new RenderedNotification($title, $line, [$line], $messages);
         }
@@ -160,7 +160,7 @@ final readonly class CreditsWarningNotice implements NotificationTypeInterface
             '',
             $billing
                 ? $this->trans('credits_warning.email.footer.billing', ['organisation' => $organisation->getName()], $locale)
-                : $this->trans('credits_warning.email.footer.made_live', ['event' => $event->getName(), 'organisation' => $organisation->getName()], $locale),
+                : $this->trans('credits_warning.email.footer.madeLive', ['event' => $event->getName(), 'organisation' => $organisation->getName()], $locale),
         ], "\n");
 
         return new RenderedNotification(
@@ -169,6 +169,14 @@ final readonly class CreditsWarningNotice implements NotificationTypeInterface
             headed: true,
             preview: $this->trans('credits_warning.email.preview', ['date' => $date], $locale),
         );
+    }
+
+    /** The bell item's line, which the checker writes again when the send's date moves. */
+    public function bellLine(CreditsWarning $warning, string $locale): string
+    {
+        $event = $warning->getEvent();
+
+        return $this->trans('credits_warning.bell_line', ['event' => $event->getName(), 'date' => $this->sendDate->words($warning->getSendsAt(), $event->getTimeZone(), $locale)], $locale);
     }
 
     private function warning(string $id): ?CreditsWarning

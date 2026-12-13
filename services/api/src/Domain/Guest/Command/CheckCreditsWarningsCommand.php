@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Command;
 
 use App\Domain\Guest\Reminder\CreditsWarningChecker;
+use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Str;
 use Psr\Log\LoggerInterface;
@@ -21,6 +22,7 @@ final readonly class CheckCreditsWarningsCommand
     public function __construct(
         private CreditsWarningChecker $creditsWarningChecker,
         private LoggerInterface $logger,
+        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -33,6 +35,8 @@ final readonly class CheckCreditsWarningsCommand
                 $this->creditsWarningChecker->check(Uuid::fromString($id));
             } catch (Throwable $failed) {
                 $this->logger->error('The credits warnings of an organisation could not be checked.', ['organisationId' => $id, 'exception' => $failed]);
+            } finally {
+                $this->entityManager->clear();
             }
         }
 

@@ -1267,5 +1267,5 @@
     "credits_warning.email.add_credits": "Add credits",
     "credits_warning.email.open_messages": "Open the event's Messages",
     "credits_warning.email.footer.billing": "You're getting this because you can manage billing at {organisation}. To stop these emails, turn off Messages email in Notification settings.",
-    "credits_warning.email.footer.made_live": "You're getting this because you made {event} live at {organisation}. To stop these emails, turn off Messages email in Notification settings."
+    "credits_warning.email.footer.madeLive": "You're getting this because you made {event} live at {organisation}. To stop these emails, turn off Messages email in Notification settings."
 }

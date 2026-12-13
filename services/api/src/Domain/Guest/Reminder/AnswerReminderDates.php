@@ -23,7 +23,7 @@ final readonly class AnswerReminderDates
     /**
      * @param list<string> $picksClose each day a course's picks close, in the event's zone
      *
-     * @return list<array{day: string, dues: list<AnswerDue>}> by day
+     * @return list<array{day: string, dues: list<AnswerDue>, rule: string}> by day, each named by the first rule that plans it, which a moved date keeps and other days coming or going leave alone
      */
     public static function ahead(Event $event, array $picksClose, DateTimeImmutable $now): array
     {
@@ -32,18 +32,18 @@ final readonly class AnswerReminderDates
 
         if (null !== $replyBy) {
             foreach ([7, 1] as $before) {
-                $planned[] = [self::shifted($replyBy, -$before), AnswerDue::Reply];
-                $planned[] = [self::shifted($replyBy, -$before), AnswerDue::Names];
+                $planned[] = [self::shifted($replyBy, -$before), AnswerDue::Reply, 'reply-by-' . $before];
+                $planned[] = [self::shifted($replyBy, -$before), AnswerDue::Names, 'reply-by-' . $before];
             }
 
-            $planned[] = [self::shifted($replyBy, -3), AnswerDue::NotSure];
+            $planned[] = [self::shifted($replyBy, -3), AnswerDue::NotSure, 'reply-by-3'];
         } else {
-            $planned[] = [self::askDay($event), AnswerDue::NotSure];
+            $planned[] = [self::askDay($event), AnswerDue::NotSure, 'start-' . self::NOT_SURE_DAYS_BEFORE_START];
         }
 
         foreach (Vec\unique($picksClose) as $close) {
             foreach ([7, 1] as $before) {
-                $planned[] = [self::shifted($close, -$before), AnswerDue::Meals];
+                $planned[] = [self::shifted($close, -$before), AnswerDue::Meals, 'picks-close-' . $close . '-' . $before];
             }
         }
 
@@ -54,7 +54,7 @@ final readonly class AnswerReminderDates
 
         return Vec\map(
             Vec\sort(Vec\keys($byDay)),
-            static fn (string $day): array => ['day' => $day, 'dues' => AnswerDue::ordered(Vec\map($byDay[$day], static fn (array $one): AnswerDue => $one[1]))],
+            static fn (string $day): array => ['day' => $day, 'dues' => AnswerDue::ordered(Vec\map($byDay[$day], static fn (array $one): AnswerDue => $one[1])), 'rule' => $byDay[$day][0][2]],
         );
     }
 
