@@ -1952,7 +1952,8 @@ function Seating({
         now.view === 'plan' &&
         now.plan.room != null &&
         !now.readOnly &&
-        now.asking == null
+        now.asking == null &&
+        now.placing == null
       ) {
         event.preventDefault();
         if (undoKey && !event.shiftKey) undoNow();

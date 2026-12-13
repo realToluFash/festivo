@@ -77,6 +77,23 @@ describe('Undo and Redo on the Floor plan (sc-5029)', () => {
     expect(line()).toBe('Redone.');
   });
 
+  it('does nothing by key while an item is being placed', SLOW, async () => {
+    await seating('undoBoth');
+    fireEvent.click(screen.getByRole('button', { name: /Add table/u }));
+    fireEvent.click(
+      within(screen.getByRole('menu', { name: 'Add table' })).getByRole('menuitem', {
+        name: /^Round table/u,
+      }),
+    );
+    const placing = line();
+
+    key({ key: 'z', metaKey: true });
+    key({ key: 'y', ctrlKey: true });
+    expect(line()).toBe(placing);
+    expect(button('Undo').getAttribute('aria-disabled')).toBe('false');
+    expect(button('Redo').getAttribute('aria-disabled')).toBe('false');
+  });
+
   it('leaves a text field’s own Undo to the browser', SLOW, async () => {
     await seating('undoBoth');
     const field = document.createElement('input');
