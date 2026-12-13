@@ -1680,7 +1680,9 @@ describe('a way back that names an outcome is off while its request runs (sc-125
       expect(propValue(pressable, 'disabled')).toBe('{off || undefined}');
       expect(propValue(pressable, 'onPress')).toBe('{busy ? undefined : onPress}');
       expect(propValue(pressable, 'accessibilityState')).toBe('{{ disabled: inactive, busy }}');
-      expect(propValue(pressable, 'accessibilityLabel')).toBe('{accessibilityLabel ?? label}');
+      expect(propValue(pressable, 'accessibilityLabel')).toBe(
+        '{accessibilityLabel ?? sendingName(Platform.OS, label, sending)}',
+      );
     },
   );
 
