@@ -89,7 +89,6 @@ function differs(row: CostRow, read: string | null | 'wrong', currency: string):
   return row.saved.currency !== currency || Number(row.saved.amount) !== Number(read);
 }
 
-/** The rows whose field holds something other than what is saved, in list order. */
 export function changedKeys(
   rows: readonly CostRow[],
   typed: Typed,
