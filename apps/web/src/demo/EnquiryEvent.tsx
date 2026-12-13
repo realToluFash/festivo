@@ -5,6 +5,7 @@ import { Broken, Crumb, Quiet } from '../components/EventPageParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { Mark, type Tell } from '../components/SettingsParts.tsx';
 import { usePhoneWidth } from '../phoneWidth.ts';
+import { DemoBell } from './DemoBell.tsx';
 import { ENQUIRY_WORDS } from './enquiries.ts';
 import { listPath } from './enquiryPage.ts';
 import {
@@ -114,7 +115,9 @@ export function EnquiryEvent({ state }: { state: EnquiryEventState }) {
   return (
     <div className="desk-page">
       <div className={phone ? 'ev-column enq-made is-phone' : 'ev-column enq-made'}>
-        <Crumb to={listPath(location.search)} back={ENQUIRY_WORDS.enquiries} name={source.client} />
+        <Crumb to={listPath(location.search)} back={ENQUIRY_WORDS.enquiries} name={source.client}>
+          <DemoBell tell={tell} />
+        </Crumb>
         <div className="enq-made-head">
           <div className="enq-made-words">
             <h1 ref={title} className="desk-title enq-made-title" tabIndex={-1}>

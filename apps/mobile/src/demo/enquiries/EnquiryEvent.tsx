@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { StatusShape } from '../../components/EnquiryParts.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -226,11 +227,11 @@ function Page({
               accessible
               accessibilityLabel={shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
             >
-              <ShapeMark
-                kind={shown === 'won' ? 'yes' : shown === 'lost' ? 'ended' : 'notyet'}
-                side={16}
-                ink={tokens.colorInk}
-              />
+              {shown === 'open' ? (
+                <StatusShape lost={false} />
+              ) : (
+                <ShapeMark kind={shown === 'won' ? 'yes' : 'ended'} ink={tokens.colorInk} />
+              )}
               <Text size={16} weight="semibold" accessible={false}>
                 {shown === 'won' ? W.won : shown === 'lost' ? W.lost : W.open}
               </Text>
