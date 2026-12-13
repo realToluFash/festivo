@@ -1169,7 +1169,7 @@
     "validation.override_value_above": "Enter more than the plan’s {plan, number, ::group-auto}.",
     "validation.override_ends_blank": "Enter the date it ends.",
     "validation.override_ends_early": "Pick a date from tomorrow, {first}.",
-    "validation.override_ends_late": "Pick a date up to {last}, {days, plural, one {# day} other {# days}} from today.",
+    "validation.override_ends_late": "Pick a date up to {last}, {days, plural, one {{days, number, ::group-auto} day} other {{days, number, ::group-auto} days}} from today.",
     "validation.override_reason_blank": "Enter the reason.",
     "validation.override_reason_long": "Shorten the reason to {count, number, ::group-auto} characters or fewer.",
     "support.override_ended": "This override has already ended.",
