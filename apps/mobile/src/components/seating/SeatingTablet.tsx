@@ -256,6 +256,17 @@ export function SeatingTablet({
       );
     },
   });
+  const [overtaken, setOvertaken] = useState(0);
+  if (plan != null && picking) {
+    setPicking(false);
+    setOvertaken((n) => n + 1);
+  }
+  const sayOvertaken = useEffectEvent(() =>
+    tell({ tone: 'amber', words: t('seating.layouts.conflict') }),
+  );
+  useEffect(() => {
+    if (overtaken > 0) sayOvertaken();
+  }, [overtaken]);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
   const ownChoice = tabletChoiceOf(rows, {
