@@ -83,7 +83,7 @@
     "creditApproval.link": "{label}: {url}",
     "creditApproval.footer": "Vous recevez ce message parce que vous disposez de l’autorisation de facturation dans la console d’assistance de Soirely.",
     "refundApproval.subject": "Un remboursement à {organisation} attend votre approbation",
-    "refundApproval.body": "{agent} a demandé de rembourser {amount} {currency} de la facture {invoice} à {organisation}. Motif : {reason}. Ce montant dépasse ce qu’un agent peut demander seul : un autre agent disposant de l’autorisation de facturation doit donc l’approuver ou le refuser. Rien n’est demandé à Paddle d’ici là.",
+    "refundApproval.body": "{agent} a demandé de rembourser {amount} {currency} de la facture {invoice} à {organisation}. Motif : {reason}. Ce montant dépasse ce qu’un agent peut demander seul : un autre agent disposant de l’autorisation de facturation doit donc l’approuver ou le refuser. Rien n’est demandé à Paddle d’ici là.",
     "supportOverride.on": "On",
     "supportOverride.amount": "{amount, number, ::group-auto}",
     "supportOverride.started.subject": "Soirely support changed {what} for {organisation}",
