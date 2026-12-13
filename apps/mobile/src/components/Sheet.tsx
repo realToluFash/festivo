@@ -44,6 +44,7 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { stillTouch, type TouchPoint } from './stillTouch.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -573,7 +574,7 @@ const StripHeld = createContext(false);
 
 const ScrolledAway = createContext<(scrolled: boolean) => void>(() => undefined);
 
-/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
+/** A sheet's scrolling content. A press on a control acts with the keyboard up, as on a screen, and a press on empty space still closes it (sc-104480), but a finger that moved before it lifted was a drag and leaves the keyboard up, since iOS's scroll can reach JS after the lift that ends it (sc-138190). It holds still while a finger that landed in the sheet's top strip is down, or Android's scroll takes the drag and the sheet never moves (sc-27948). With `holdsHeading`, the sheet's heading scrolls inside it, so while it is scrolled from its top a drag in the strip scrolls it back rather than moving the sheet; on a sheet that drags, it starts under the grabber's own strip, which never scrolls and which Android's scroll never sees a finger land in, so a drag down there while scrolled takes the content back to its top (sc-95217). */
 export function SheetScrollView({
   holdsHeading = false,
   reveal = null,
@@ -589,6 +590,8 @@ export function SheetScrollView({
   const [away, setAway] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const landed = useRef<{ x: number; y: number } | null>(null);
+  const pressed = useRef<TouchPoint | null>(null);
+  const [dragged, setDragged] = useState(false);
 
   useEffect(() => {
     if (!holdsHeading) return;
@@ -605,6 +608,25 @@ export function SheetScrollView({
     <ScrollView
       keyboardShouldPersistTaps="handled"
       {...props}
+      {...(dragged ? { keyboardShouldPersistTaps: 'always' as const } : {})}
+      onTouchStart={(event) => {
+        pressed.current = { pageX: event.nativeEvent.pageX, pageY: event.nativeEvent.pageY };
+        props.onTouchStart?.(event);
+      }}
+      onTouchMove={(event) => {
+        if (!dragged && !stillTouch(pressed.current, event.nativeEvent)) setDragged(true);
+        props.onTouchMove?.(event);
+      }}
+      onTouchEnd={(event) => {
+        pressed.current = null;
+        setDragged(false);
+        props.onTouchEnd?.(event);
+      }}
+      onTouchCancel={(event) => {
+        pressed.current = null;
+        setDragged(false);
+        props.onTouchCancel?.(event);
+      }}
       ref={scrollRef}
       scrollEnabled={!held && props.scrollEnabled !== false}
       {...(holdsHeading
