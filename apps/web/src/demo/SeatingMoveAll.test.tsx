@@ -91,7 +91,7 @@ describe('Move everyone to… leaves the Seat panel on what it showed (sc-109521
       fireEvent.click(tables[0]!);
       await screen.findByText(/^8 guests moved to /u);
       expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
       await screen.findByText(UNDONE);
       expect(within(panel()).getAllByRole('heading')[0]?.textContent).toBe(before);
     });
@@ -195,7 +195,7 @@ describe('Move everyone to… and Undo keep focus (sc-109521)', () => {
         const message = await screen.findByText(UNDONE);
 
         await waitFor(() => expect(document.activeElement).toBe(message));
-        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Undo', description: '' })).toBeNull();
         expect(message.closest('[role="status"]')).not.toBeNull();
       });
     });

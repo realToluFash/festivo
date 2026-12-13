@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   PAGE_TOP,
+  PANEL_BACK,
   PANEL_CLOSE,
   TAB_BAR,
   PLAN_END,
@@ -123,18 +124,22 @@ function press(
   let answer: string;
   if (named != null) answer = named;
   else {
-    const pointedAt = new Set(next.values());
-    const chained = (stop: string) => next.has(stop) || pointedAt.has(stop);
+    const open = [...page, ...outside].filter((stop) => stop === from || !closed.has(stop));
+    const ordinal = new Map(open.map((stop, at) => [stop, at]));
+    // Fitted to qa6's docked walk on the device (#164156), not to AOSP: there UserSpecifiedFocusComparator keeps every link, backward ones too, and merges chains that meet under the head it set first. The device is the proof; this filter only reproduces it.
+    const link = new Map(
+      [...next].filter(
+        ([stop, to]) => ordinal.has(stop) && (ordinal.get(to) ?? -1) > ordinal.get(stop)!,
+      ),
+    );
+    const linked = new Set(link.values());
     const sorted: string[] = [];
-    for (const stop of [...page, ...outside]) {
-      if (!chained(stop)) sorted.push(stop);
-      else if (!pointedAt.has(stop)) {
-        for (let on: string | undefined = stop; on != null; on = next.get(on)) sorted.push(on);
-      }
+    for (const stop of open) {
+      if (linked.has(stop)) continue;
+      for (let on: string | undefined = stop; on != null; on = link.get(on)) sorted.push(on);
     }
-    const open = sorted.filter((stop) => stop === from || !closed.has(stop));
-    const on = open.indexOf(from);
-    answer = open[(on + (back ? open.length - 1 : 1)) % open.length]!;
+    const on = sorted.indexOf(from);
+    answer = sorted[(on + (back ? sorted.length - 1 : 1)) % sorted.length]!;
   }
   if (!page.includes(from) || page.includes(answer)) return answer;
   const source = at.get(from)!;
@@ -164,13 +169,13 @@ function walk(
   from: string,
   presses: number,
   back = false,
-  top: readonly string[] = [],
+  beside: readonly string[] = [],
 ): string[] {
   const outside = screen.outside ?? [TAB_BAR];
   const tags = new Map([...screen.page, ...outside].map((stop, at) => [stop, at + 1]));
   const byTag = new Map([...tags].map(([stop, tag]) => [tag, stop]));
   const next = new Map(
-    [stops, top].flatMap((run) =>
+    [stops, beside].flatMap((run) =>
       [...focusChain(run, tags)].map(([stop, tag]) => [stop, byTag.get(tag)!] as const),
     ),
   );
@@ -178,7 +183,9 @@ function walk(
   const seen = [from];
   for (let at = 0; at < presses; at += 1) {
     const was = seen.at(-1)!;
-    const landed = press({ ...screen, outside }, next, was, back, closedFrom(shown, was));
+    const closed = closedFrom(shown, was);
+    if (was !== PANEL_CLOSE) closed.add(PANEL_BACK);
+    const landed = press({ ...screen, outside }, next, was, back, closed);
     seen.push(handedOn(shown, was, landed));
   }
 
@@ -190,6 +197,8 @@ function closedFrom(shown: readonly string[], focused: string): Set<string> {
 }
 
 function handedOn(shown: readonly string[], was: string, landed: string): string {
+  if (landed === PANEL_BACK) return lastPlanStop(shown)!;
+
   return landed === PLAN_END ? pastPlanEnd(shown, HEARD.includes(was) ? was : null)! : landed;
 }
 
@@ -300,8 +309,9 @@ const DOCKED = {
     ['Table 6', 'Table 12', 'Table 7', 'Table 8'],
     END_ROW,
   ),
-  outside: [PANEL_CLOSE, 'panel.take', TAB_BAR],
+  outside: ['panel.heading', PANEL_BACK, PANEL_CLOSE, 'panel.take', TAB_BAR],
 };
+const DOCKED_BACK = [PANEL_BACK, PANEL_CLOSE];
 
 const PLAN = planStops(roomViews(true), ORDER, GO, TAB_BAR);
 const ONE = planStops(roomViews(true), ORDER, ['go.only'], TAB_BAR);
@@ -421,14 +431,30 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   });
 
   it('leaves the last table for the docked panel, and goes on through the panel and out', () => {
-    expect(walk(DOCKED, DOCKED_PLAN, 'Table 8', 4)).toEqual([
+    expect(walk(DOCKED, DOCKED_PLAN, 'Table 8', 4, false, DOCKED_BACK)).toEqual([
       'Table 8',
       'Table 12',
       PANEL_CLOSE,
       'panel.take',
       TAB_BAR,
     ]);
-    expect(walk(DOCKED, DOCKED_PLAN, PANEL_CLOSE, 1, true)).toEqual([PANEL_CLOSE, 'Table 12']);
+    expect(walk(DOCKED, DOCKED_PLAN, PANEL_CLOSE, 1, true, DOCKED_BACK)).toEqual([
+      PANEL_CLOSE,
+      'Table 12',
+    ]);
+  });
+
+  it('would loop Tab between Close and the heading with the stop before Close at the head’s start, so it sits between them (qa6, #164156)', () => {
+    const atHeadStart = {
+      ...DOCKED,
+      outside: [PANEL_BACK, 'panel.heading', PANEL_CLOSE, 'panel.take', TAB_BAR],
+    };
+
+    expect(walk(atHeadStart, DOCKED_PLAN, PANEL_CLOSE, 2, false, DOCKED_BACK)).toEqual([
+      PANEL_CLOSE,
+      'panel.heading',
+      PANEL_CLOSE,
+    ]);
   });
 
   it.each([

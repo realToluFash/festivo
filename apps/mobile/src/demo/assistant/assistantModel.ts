@@ -12,6 +12,7 @@ import {
   budgetReplyOf,
   spokenCard,
 } from './budgetAsk.ts';
+import type { Overview } from './overviewAsk.ts';
 
 export const AA = {
   assistant: 'Assistant',
@@ -92,6 +93,7 @@ export type Part =
   | { kind: 'text'; text: string }
   | { kind: 'guest'; ref: string }
   | { kind: 'area'; area: AreaKey; text: string }
+  | { kind: 'dates'; text: string }
   | { kind: 'outside'; text: string; href: string }
   | { kind: 'image'; alt: string; src: string };
 
@@ -118,6 +120,7 @@ export function partWords(part: Part, issued: Readonly<Record<string, string>>):
   switch (part.kind) {
     case 'text':
     case 'area':
+    case 'dates':
     case 'outside':
       return part.text;
     case 'guest':
@@ -127,18 +130,25 @@ export function partWords(part: Part, issued: Readonly<Record<string, string>>):
   }
 }
 
+/** Where an action goes: an area of the event, or its All dates page, which counts as a place for the link rule though it is not an area (sc-147479, as sc-3992 on the web). */
+export type Place = AreaKey | 'dates';
+
+export const ALL_DATES = 'All dates';
+
 export interface AreaAction {
-  area: AreaKey;
+  area: Place;
   label: string;
 }
 
-/** One action per area in a paragraph or list item, in the order first named, labelled as the navigation names it (never the model's words, OWASP LLM05); an area the person's navigation does not show stays plain words. */
+/** One action per place in a paragraph or list item, in the order first named, labelled as the navigation names it (never the model's words, OWASP LLM05); an area the person's navigation does not show stays plain words. */
 export function areaActions(parts: readonly Part[], shown: readonly AreaKey[]): AreaAction[] {
-  const areas = parts.flatMap((part) => (part.kind === 'area' ? [part.area] : []));
+  const places = parts.flatMap((part): Place[] =>
+    part.kind === 'area' ? [part.area] : part.kind === 'dates' ? ['dates'] : [],
+  );
 
-  return [...new Set(areas)]
-    .filter((area) => shown.includes(area))
-    .map((area) => ({ area, label: AREA_WORDS[area] }));
+  return [...new Set(places)]
+    .filter((place) => place === 'dates' || shown.includes(place))
+    .map((place) => ({ area: place, label: place === 'dates' ? ALL_DATES : AREA_WORDS[place] }));
 }
 
 export function spokenOf(turn: Turn, issued: Readonly<Record<string, string>>): string {
@@ -468,6 +478,8 @@ export interface Start {
   unavailable: boolean;
   area: AreaKey;
   budget: null | { seesBudget: boolean; lines: readonly Line[] };
+  /** sc-147479: what Overview's questions read, for the person's access; null where the demo has no Overview answers. */
+  overview: null | Overview;
 }
 
 const CLOSED: Start = {
@@ -485,6 +497,7 @@ const CLOSED: Start = {
   unavailable: false,
   area: 'guests',
   budget: null,
+  overview: null,
 };
 
 export function turnOf(question: string, reply: BudgetReply): Turn {

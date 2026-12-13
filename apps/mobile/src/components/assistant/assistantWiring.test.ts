@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const state = read('./EventAssistant.tsx');
 const parts = read('./AssistantParts.tsx');
+const draftParts = read('./DraftParts.tsx');
 const frame = read('./AssistantFrame.tsx');
 const bell = read('../BellButton.tsx');
 const appFrame = read('../AppFrame.tsx');
@@ -81,6 +82,15 @@ describe('the sheet and the panel', () => {
     expect(body).toMatch(/t\('assistant\.explainsOnly'\)/u);
   });
 
+  it('opens a kept conversation at the top, and scrolls to the end only once a turn lands', () => {
+    const body = block(parts, 'AssistantBody');
+    expect(body).toMatch(/const opening = useRef\(true\);/u);
+    expect(body).toMatch(
+      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*scroll\.current\?\.scrollToEnd\(/u,
+    );
+    expect(body.match(/scrollToEnd\(/gu)).toHaveLength(1);
+  });
+
   it('starts a new line on Return and sends only with Ask', () => {
     const body = block(parts, 'AssistantBody');
     expect(body).toMatch(/<TextField[\s\S]*?grows=\{4\}/u);
@@ -104,7 +114,9 @@ describe('the sheet and the panel', () => {
 
   it('shows chips, a cost line and a proposal only where the area drafts (sc-3994)', () => {
     expect(parts).not.toMatch(/Accept/u);
-    expect(parts).toMatch(/assistant\.drafts != null &&[\s\S]*?<DraftChips/u);
+    expect(parts).toMatch(
+      /empty && assistant\.drafts != null && assistant\.questionsOnly == null\s*\? assistant\.drafts\.chips/u,
+    );
     expect(parts).toMatch(/draft != null && assistant\.drafts != null && \(\s*<DraftCard/u);
   });
 
@@ -116,6 +128,68 @@ describe('the sheet and the panel', () => {
       /assistant\.schedule != null \? \(turn\.schedule \?\? null\) : null/u,
     );
     expect(state).toMatch(/on && inSchedule\s*\?/u);
+  });
+});
+
+describe('Overview’s questions (sc-147479)', () => {
+  const chips = block(draftParts, 'OpeningChips');
+
+  it('asks in Overview’s context, reading only what the person may read', () => {
+    expect(state).toMatch(/area === 'overview'\s*\? OVERVIEW_CONTEXT/u);
+    expect(state).toMatch(
+      /asked === OVERVIEW_CONTEXT\s*\? overviewResources\(eventId, permissions\)/u,
+    );
+    expect(screen).toMatch(/permissions=\{event\?\.permissions \?\? \[\]\}/u);
+  });
+
+  it('puts the two questions before the drafting chips, the cost line under them all and read only as a drafting chip’s hint', () => {
+    expect(chips.indexOf('questions.map')).toBeLessThan(chips.indexOf('chips.map'));
+    expect(chips.indexOf('chips.map')).toBeLessThan(chips.indexOf('testID="draft.cost"'));
+    expect(chips).toMatch(/sparkle=\{false\}\s*hint=\{null\}/u);
+    expect(chips).toMatch(/sparkle\s*hint=\{cost\}/u);
+    expect(chips).toMatch(/accessibilityElementsHidden\s*testID="draft\.cost"/u);
+  });
+
+  it('sends a question chip’s words as the question, as typing them and Ask would', () => {
+    expect(parts).toMatch(/questions=\{questions\}\s*onQuestion=\{talk\.ask\}/u);
+    expect(chips).toMatch(/onPress=\{\(\) => onQuestion\(t\(key\)\)\}/u);
+    expect(state).toMatch(
+      /ask: \(question\) => \{\s*if \(loaded && online && pending == null && !full\) ask\(question\);/u,
+    );
+  });
+
+  it('shows the chips only while the conversation is empty, so Start again brings them back', () => {
+    expect(parts).toMatch(/const empty = turns\.length === 0 && !going;/u);
+    expect(parts).toMatch(/questionChips\(assistant\.area, empty\)/u);
+  });
+
+  it('disables every chip offline, as Ask is', () => {
+    expect(parts).toMatch(/offline=\{!talk\.online\}/u);
+    expect(block(draftParts, 'Chip')).toMatch(/disabled=\{offline\}/u);
+    expect(block(draftParts, 'Chip')).toMatch(
+      /accessibilityRole="button"\s*accessibilityLabel=\{words\}/u,
+    );
+  });
+
+  it('keeps both questions in Explains only and in Questions only, where the drafting chip goes', () => {
+    expect(parts).not.toMatch(/questionChips\([^)]*questionsOnly/u);
+    expect(parts).toMatch(/explains &&\s*assistant\.drafts == null/u);
+  });
+
+  it('opens All dates from its action, closing the sheet and the panel on the way and keeping the conversation', () => {
+    expect(parts).toMatch(
+      /place === 'dates' \? assistant\.onDates\(\) : assistant\.onArea\(place\)/u,
+    );
+    expect(parts).toMatch(/place === 'dates' \? t\('timeline\.allDates'\)/u);
+    expect(block(frame, 'Sheet')).toMatch(/const onDates = \(\) => close\(assistant\.onDates\)/u);
+    expect(block(frame, 'Panel')).toMatch(
+      /onDates: \(\) => \{\s*putKeysAway\(\);\s*assistant\.onDates\(\);/u,
+    );
+    expect(state).toMatch(/onDates: \(\) => \{\s*setOpen\(false\);\s*onDates\(\);/u);
+    expect(state).toMatch(/areas: \[\.\.\.shown, 'dates'\]/u);
+    expect(screen).toMatch(
+      /onDates=\{\(\) => router\.push\(`\/events\/\$\{encodeURIComponent\(eventId\)\}\/dates`\)\}/u,
+    );
   });
 });
 

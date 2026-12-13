@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { resetSample } from './events.ts';
 
 const tested = config();
@@ -68,6 +69,13 @@ describe('the assistant proposes seats (sc-3993)', () => {
     expect(panel().textContent).toContain('12 of 100 included drafts left this month');
   });
 
+  it('draws each chip as a bordered pill, as the product does', () => {
+    const chip = cssRule('.sa-chip', stylesheet(import.meta.dirname, 'seatAssist.css'));
+
+    expect(chip).toContain('border-radius: var(--radiusPill)');
+    expect(chip).toContain('box-shadow: inset 0 0 0 1.5px var(--colorControlBorder)');
+  });
+
   it('accepts a table at a time, tab order Accept then Discard', SLOW, async () => {
     await seating('seatProposed');
     const buttons = within(card())
@@ -87,7 +95,7 @@ describe('the assistant proposes seats (sc-3993)', () => {
     fireEvent.click(within(card()).getByRole('button', { name: 'Accept Table 8' }));
 
     expect(said()).toContain('3 seated at Table 8. Guests aren’t told until you message them.');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo', description: '' })).toBeTruthy();
     expect(within(card()).queryByRole('button', { name: 'Accept Table 8' })).toBeNull();
   });
 

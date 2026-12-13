@@ -164,6 +164,9 @@ import {
 import { GUESTS as TALKS, type GuestKey } from '../messages/MessagesSample.ts';
 import type { BudgetState } from '../budget/BudgetModel.ts';
 import { BudgetScreen } from '../budget/BudgetScreen.tsx';
+import { WEDDING } from '../budget/BudgetSample.ts';
+import { CostsCard } from '../costs/CostsCard.tsx';
+import type { CostsState } from '../costs/CostsModel.ts';
 import type { BriefingState } from '../briefing/briefingModel.ts';
 import type { ShiftState } from '../shiftNotices/shiftNoticesModel.ts';
 import { StaffRoster } from '../staffLink/StaffRoster.tsx';
@@ -253,6 +256,7 @@ export function EventScreen({
   seating = null,
   guests = null,
   budget = null,
+  costs = null,
   staff = null,
   briefing = null,
   shift = null,
@@ -281,6 +285,8 @@ export function EventScreen({
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
   budget?: BudgetState | null;
+  /** Reports' What it costs on tablet landscape (sc-106); none keeps the coming panel. */
+  costs?: CostsState | null;
   /** The Staff area's roster state (sc-77903). */
   staff?: RosterState | null;
   /** sc-3917: the briefing above the roster, on every layout (sc-138190). */
@@ -993,6 +999,17 @@ export function EventScreen({
     page = (
       <AreaPage area={at} event={shown} locale={dateLocale()}>
         <RunSchedule run={run} />
+      </AreaPage>
+    );
+  else if (
+    at === 'reports' &&
+    costs != null &&
+    shown.id === WEDDING &&
+    shell.layout === 'landscape'
+  )
+    page = (
+      <AreaPage area={at} event={shown} locale={dateLocale()}>
+        <CostsCard state={costs} event={shown} locale={dateLocale()} />
       </AreaPage>
     );
   else if (at !== 'overview') page = <AreaPage area={at} event={shown} locale={dateLocale()} />;

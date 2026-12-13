@@ -3310,8 +3310,7 @@ span {
   text-align: right;
 }
 
-.tz-option-active,
-.tz-option:hover {
+.tz-option-active {
   background: var(--colorInset);
 }
 

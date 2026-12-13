@@ -345,7 +345,6 @@ final class EnquiryToEventTest extends ApiTestCase
         $cases = [
             ['Its enquiry was not linked again: it is Lost.', fn (string $id): array => $this->send('POST', $this->path() . '/' . $id . '/close', ['reason' => 'budget'])],
             ['Its enquiry was not linked again: it became another event.', fn (string $id): array => $this->make($id, ['name' => 'Bisi Adeyemi · Second'])],
-            ['Its enquiry was not linked again: it became another event.', fn (string $id): array => $this->send('DELETE', '/api/events/' . $this->eventIdOf($this->make($id, ['name' => 'Bisi Adeyemi · Second'])))],
             ['Its enquiry was not linked again: it was deleted.', fn (string $id): array => $this->send('DELETE', $this->path() . '/' . $id)],
         ];
 
@@ -363,6 +362,74 @@ final class EnquiryToEventTest extends ApiTestCase
             self::assertNull($this->overview($eventId)['fromEnquiry'], $line);
             self::assertSame(0, $this->counted(Str\format("SELECT COUNT(*) FROM audit_entries WHERE action = '%s'", EnquiryRelinker::EVENT_RESTORED)), $line);
         }
+    }
+
+    #[Test]
+    public function anOpenEnquiryIsLinkedAgainByTheFirstRestoreWhateverEventsItMadeAndLostSince(): void
+    {
+        foreach (['A' => 'Bisi Adeyemi · Wedding', 'B' => 'Bisi Adeyemi · Second'] as $first => $name) {
+            $enquiry = $this->enquiry();
+            $a = $this->eventIdOf($this->make($enquiry['id']));
+            $this->send('DELETE', '/api/events/' . $a);
+            $b = $this->eventIdOf($this->make($enquiry['id'], ['name' => 'Bisi Adeyemi · Second']));
+            $this->send('DELETE', '/api/events/' . $b);
+            self::assertResponseIsSuccessful();
+            [$restored, $other, $otherName] = 'A' === $first ? [$a, $b, 'Bisi Adeyemi · Second'] : [$b, $a, 'Bisi Adeyemi · Wedding'];
+
+            self::assertSame([0, Str\format('Restored %s. Its enquiry is Won again.', $name)], $this->restore($restored), $first);
+
+            $won = $this->show($enquiry['id']);
+            self::assertSame(['won', ['id' => $restored, 'name' => $name], false], [$won['status'], $won['event'], $won['eventDeleted']], $first);
+            self::assertSame(['id' => $enquiry['id'], 'clientName' => 'Bisi Adeyemi'], $this->overview($restored)['fromEnquiry'], $first);
+            $audited = $this->audited(EnquiryRelinker::EVENT_RESTORED, 'Enquiry', $enquiry['id']);
+            self::assertSame([Actor::Agent, self::AGENT], [$audited->getActorType(), $audited->getActorLabel()], $first);
+            self::assertSame(['status' => ['open', 'won'], 'event' => [null, $restored]], $audited->getChanges(), $first);
+            $before = self::service(EntityManagerInterface::class)->getConnection()->fetchAssociative('SELECT * FROM enquiries WHERE id = ?', [$enquiry['id']]);
+            $audits = $this->counted(Str\format("SELECT COUNT(*) FROM audit_entries WHERE action = '%s'", EnquiryRelinker::EVENT_RESTORED));
+
+            self::assertSame([0, Str\format('Restored %s. Its enquiry was not linked again: it became another event.', $otherName)], $this->restore($other), $first);
+
+            self::assertSame($before, self::service(EntityManagerInterface::class)->getConnection()->fetchAssociative('SELECT * FROM enquiries WHERE id = ?', [$enquiry['id']]), $first);
+            self::assertNull($this->overview($other)['fromEnquiry'], $first);
+            self::assertSame($audits, $this->counted(Str\format("SELECT COUNT(*) FROM audit_entries WHERE action = '%s'", EnquiryRelinker::EVENT_RESTORED)), $first);
+        }
+    }
+
+    #[Test]
+    public function anEnquiryOpenAgainAfterTheOtherEventIsDeletedIsLinkedToTheOtherOnItsRestore(): void
+    {
+        $enquiry = $this->enquiry();
+        $a = $this->eventIdOf($this->make($enquiry['id']));
+        $this->send('DELETE', '/api/events/' . $a);
+        $b = $this->eventIdOf($this->make($enquiry['id'], ['name' => 'Bisi Adeyemi · Second']));
+        self::assertSame([0, 'Restored Bisi Adeyemi · Wedding. Its enquiry was not linked again: it became another event.'], $this->restore($a));
+        $this->send('DELETE', '/api/events/' . $b);
+        self::assertResponseIsSuccessful();
+
+        self::assertSame([0, 'Restored Bisi Adeyemi · Second. Its enquiry is Won again.'], $this->restore($b));
+
+        $won = $this->show($enquiry['id']);
+        self::assertSame(['won', ['id' => $b, 'name' => 'Bisi Adeyemi · Second']], [$won['status'], $won['event']]);
+        self::assertNull($this->overview($a)['fromEnquiry']);
+        self::assertSame('Bisi Adeyemi · Wedding', Type\shape(['name' => Type\string()], true)->coerce($this->overview($a)['event'])['name']);
+    }
+
+    #[Test]
+    public function anEnquiryLinkedAgainAfterAnotherEventWasMadeAndLostIsNotErasedWhileItsEventExists(): void
+    {
+        $enquiry = $this->enquiry();
+        $a = $this->eventIdOf($this->make($enquiry['id']));
+        $this->send('DELETE', '/api/events/' . $a);
+        $b = $this->eventIdOf($this->make($enquiry['id'], ['name' => 'Bisi Adeyemi · Second']));
+        $this->send('DELETE', '/api/events/' . $b);
+        $this->at('2027-01-20T09:00:00Z');
+        self::assertSame(0, $this->restore($a)[0]);
+
+        $this->at('2028-01-11T03:54:00Z');
+        self::assertNull($this->show($enquiry['id'])['erasesOn']);
+        self::assertSame(0, $this->runTheJob());
+        $kept = $this->show($enquiry['id']);
+        self::assertSame(['won', 'Bisi Adeyemi'], [$kept['status'], $kept['clientName']]);
     }
 
     #[Test]

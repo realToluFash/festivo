@@ -174,6 +174,7 @@ final class OrganisationExportTest extends ApiTestCase
         'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'provider_app_attempts' => "sign-in credentials (sc-611's rule)",
         'support_grants' => "Soirely's own records",
+        'support_overrides' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the audit log carries each one (sc-147454)",
         'terms_acceptances' => "Soirely's own records: its evidence of who accepted its Terms, whose contact details no endpoint returns (sc-154600)",
         'text_stops' => "Soirely's own records",
         'unsent_deletions' => "Soirely's own records: ids and times waiting for the record a restore replays (sc-156088)",

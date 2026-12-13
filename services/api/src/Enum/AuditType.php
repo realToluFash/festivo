@@ -322,6 +322,8 @@ enum AuditType: string
         'organisation.credits_credit_back_approved' => self::Organisation,
         'organisation.credits_credit_back_declined' => self::Organisation,
         'organisation.credits_credit_back_withdrawn' => self::Organisation,
+        'organisation.override_added' => self::Organisation,
+        'organisation.override_ended' => self::Organisation,
         'organisation.purged' => self::Organisation,
         'organisation.export_asked' => self::Organisation,
         'organisation.export_downloaded' => self::Organisation,

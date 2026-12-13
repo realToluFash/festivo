@@ -22,7 +22,8 @@ import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
 import { ChangePlansVersion } from './ChangePlansVersion.tsx';
 import { CreditsCard } from './SupportCredits.tsx';
-import { CardOf, Section } from './supportBillingCards.tsx';
+import { OverridesCard } from './SupportOverrides.tsx';
+import { CardOf, CardState } from './supportBillingCards.tsx';
 import { type CardRead, useCard } from './supportBillingRead.ts';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
 import '../../components/SettingsParts.css';
@@ -143,6 +144,9 @@ function BillingPage({
   );
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
+  const overrides = useCard(
+    useCallback(() => api.supportOverrides(organisationId), [organisationId]),
+  );
 
   return (
     <main className="sb-page" id="content" inert={covered}>
@@ -167,9 +171,12 @@ function BillingPage({
       <CardOf card="held" read={held}>
         {(value) => <HeldList held={value} />}
       </CardOf>
-      <Section card="overrides">
-        <p className="sb-none">{t('support.billing.none.overrides')}</p>
-      </Section>
+      <OverridesCard
+        organisationId={organisationId}
+        organisation={name}
+        overrides={overrides.state.kind === 'loaded' ? overrides.state.value : null}
+        fallback={<CardState card="overrides" read={overrides} />}
+      />
     </main>
   );
 }

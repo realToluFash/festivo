@@ -30,7 +30,7 @@ import {
 } from './supportOverride.ts';
 import '../components/SettingsParts.css';
 import '../components/desk.css';
-import './supportOverride.css';
+import '../routes/support/supportOverrides.css';
 
 const ADDING: readonly SupportOverrideState[] = [
   'overrideAdd',

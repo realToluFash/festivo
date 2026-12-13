@@ -2,14 +2,14 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../components/Glyph.tsx';
-import type { Card, CardRead } from './supportBillingRead.ts';
+import type { Card, CardRead, Read } from './supportBillingRead.ts';
 
 export function Section({
   card,
   actions,
   children,
 }: {
-  card: Card | 'overrides';
+  card: Card;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -40,13 +40,33 @@ export function CardOf<T>({
   renderActions?: (value: T) => ReactNode;
   children: (value: T) => ReactNode;
 }) {
-  const { t } = useTranslation();
-
   return (
     <Section
       card={card}
       actions={state.kind === 'loaded' ? renderActions?.(state.value) : undefined}
     >
+      {state.kind === 'loaded' ? (
+        children(state.value)
+      ) : (
+        <CardState card={card} read={{ state, retry }} />
+      )}
+    </Section>
+  );
+}
+
+/** A card's read while it loads, or once it failed with Try again; nothing once it has loaded. */
+export function CardState<T>({
+  card,
+  read: { state, retry },
+}: {
+  card: Card;
+  read: { state: Read<T>; retry: () => void };
+}) {
+  const { t } = useTranslation();
+  if (state.kind === 'loaded') return null;
+
+  return (
+    <>
       {state.kind === 'loading' ? (
         <p className="sb-none" role="status">
           {t(`support.billing.loading.${card}`)}
@@ -61,9 +81,7 @@ export function CardOf<T>({
             {t('planAndBilling.tryAgain')}
           </button>
         </div>
-      ) : (
-        children(state.value)
-      )}
-    </Section>
+      ) : null}
+    </>
   );
 }

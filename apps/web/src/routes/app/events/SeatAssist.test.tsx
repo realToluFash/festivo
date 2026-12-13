@@ -456,6 +456,24 @@ describe('the seating proposal (sc-3993)', () => {
     expect(screen.getByRole('button', { name: 'Accept Table 8' })).toBeTruthy();
   });
 
+  it('names on a seated row only the guests it seated', async () => {
+    const made = spies();
+    made.accept.mockResolvedValue(accepted(['t8'], [], 2));
+    open();
+    await proposed(made);
+    act(() =>
+      sharePlan(
+        'e1',
+        plan(GUESTS.map((one) => (one.id === 'amaka3' ? { ...one, seat: SEATED } : one))),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accept Table 8' }));
+    await screen.findByText('Seated · 2 people');
+    const eight = screen.getByRole('heading', { name: 'Table 8' }).closest('li') as HTMLElement;
+    expect(within(eight).getByText('Amaka + 1')).toBeTruthy();
+  });
+
   it('refuses a changed table and keeps only its Discard', async () => {
     const made = spies();
     made.accept.mockRejectedValue(
