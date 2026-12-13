@@ -1,11 +1,7 @@
+import { NO_ANSWER_MS } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
-import {
-  CANCEL_ANSWER_MS,
-  CANCEL_LAST_WAIT_MS,
-  cancelAnswered,
-  cancelRefusal,
-} from './cancelRefusal.ts';
+import { CANCEL_ANSWER_MS, cancelAnswered, cancelRefusal } from './cancelRefusal.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
 const problem = (status: number, state?: 'sent' | 'cancelled') =>
@@ -82,10 +78,7 @@ describe('a Cancel Soirely never answers (sc-134174, qa #138171)', () => {
     clock.due[0]!.run();
     await Promise.resolve();
     await Promise.resolve();
-    expect(clock.due.map((d) => d.ms)).toEqual([
-      CANCEL_ANSWER_MS,
-      CANCEL_LAST_WAIT_MS - CANCEL_ANSWER_MS,
-    ]);
+    expect(clock.due.map((d) => d.ms)).toEqual([CANCEL_ANSWER_MS, NO_ANSWER_MS - CANCEL_ANSWER_MS]);
     answer();
 
     await expect(waiting).resolves.toBeUndefined();

@@ -56,7 +56,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   });
 
   it('holds the second a Cancel was pressed on, for as long as its answer may take (sc-138230)', () => {
-    expect(countdown).toContain('holdCountdown(message, shown, CANCEL_LAST_WAIT_MS);');
+    expect(countdown).toContain('holdCountdown(message, shown, NO_ANSWER_MS);');
     expect(countdown.match(/\{shown\}/g)).toHaveLength(1);
     expect(countdown).toContain("t('eventMessages.sendingIn', { count: shown })");
   });
