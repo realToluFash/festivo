@@ -260,6 +260,33 @@ final class AutomaticCreditsTest extends ApiTestCase
         self::assertNull($this->row('beforeYouCome')['textsCredits'], 'switching back on would send nothing');
     }
 
+    #[Test]
+    public function aGuestDueBothOnTheDayBeforeIsCountedOnceUnderBeforeYouComeWithItsTextsOnAndUnderRemindersWithThemOff(): void
+    {
+        $course = $this->as('POST', '/api/events/' . $this->eventId . '/menu/courses', ['name' => 'Main', 'servedAt' => null]);
+        self::assertSame(201, $this->statusCode(), Json\encode($course));
+        $courseId = Type\string()->coerce($course['courseId'] ?? null);
+        $this->as('POST', '/api/events/' . $this->eventId . '/menu/courses/' . $courseId . '/dishes', ['name' => 'Jollof rice', 'containsNone' => true, 'onlyForEvent' => true]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PUT', '/api/events/' . $this->eventId . '/menu/courses/' . $courseId, ['name' => 'Main', 'answer' => 'choose', 'skippable' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::connection()->executeStatement('UPDATE menu_courses SET choose_by = :day WHERE id = :id', ['day' => '2026-12-19', 'id' => $courseId]);
+        $funke = $this->add('Funke Ade', null, '+2348031234568');
+        $this->invite(['sms']);
+        $this->reply($funke, 'coming');
+
+        $remindersOff = Type\positive_int()->coerce($this->row('reminders')['credits']);
+        $beforeOff = Type\nullable(Type\positive_int())->coerce($this->row('beforeYouCome')['textsCredits']) ?? 0;
+        $this->as('PUT', $this->beforePath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $remindersOn = Type\positive_int()->coerce($this->row('reminders')['credits']);
+        $beforeOn = Type\positive_int()->coerce($this->row('beforeYouCome')['textsCredits']);
+
+        self::assertLessThan($remindersOff, $remindersOn, 'texted by Before you come on the 18th, her meals reminder that day is not counted again');
+        self::assertSame($beforeOn - $beforeOff, $remindersOff - $remindersOn, 'off, the figure is what switching on adds');
+        self::assertSame($remindersOff + $beforeOff, $remindersOn + $beforeOn, 'the rows add up to what the messages will take, either way');
+    }
+
     /**
      * @param list<string> $guestIds
      *
