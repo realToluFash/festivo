@@ -113,6 +113,19 @@ final class TrialGuestDataRetentionTest extends ApiTestCase
     }
 
     #[Test]
+    public function anOrganisationTrialledBeforeItsFirstRunIsGivenTheFixedPeriodWithItsFirstRunAWeekAfterItWasCreated(): void
+    {
+        $this->startTrial();
+        self::assertNull(self::service(GuestDataRetentions::class)->retentionOf($this->fresh()));
+
+        self::service(GuestDataRetentions::class)->runDue();
+
+        $retention = $this->retention();
+        self::assertTrue($retention->hasFixedPeriod());
+        self::assertEquals($this->fresh()->getCreatedAt()->modify('+7 days'), $retention->getRunAt());
+    }
+
+    #[Test]
     public function aTrialExtendedThenEndedLeavesTheRunsAt365DaysAndItsSwitchOffEmailNamesNoGuestDataDeletion(): void
     {
         $this->shipped();

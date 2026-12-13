@@ -72,13 +72,9 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         return PlanFeature::GuestDataDeletion;
     }
 
-    /** A period, or an event held back: either is kept as configured when the organisation leaves Enterprise. Under the fixed period there is nothing to switch off, so a trial's end names none (sc-165328). */
+    /** A period, or an event held back: either is kept as configured when the organisation leaves Enterprise. */
     public function isConfigured(Organisation $organisation): bool
     {
-        if ($this->hasFixedPeriod($organisation)) {
-            return false;
-        }
-
         return null !== $this->guestDataRetentionRepository->findFor($organisation)?->getPeriodDays()
             || [] !== $this->guestDataHoldRepository->findIn($organisation);
     }
