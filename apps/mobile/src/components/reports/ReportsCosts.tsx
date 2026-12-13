@@ -1,5 +1,6 @@
 import { type OrganisationEvent } from '@soirely/api-client';
 import { type EventPhase } from '@soirely/domain';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -29,14 +30,22 @@ export function ReportsCosts({
   event,
   phase,
   onBudget,
+  onEventStale,
 }: {
   event: OrganisationEvent;
   phase: EventPhase | null;
   onBudget: () => void;
+  /** Budget refused the read, so the event's permissions are stale: reading it again sends a member without `budget.read` back to the coming panel. */
+  onEventStale: () => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const { seen, retry } = useBudget(event);
+
+  const refused = seen.kind === 'refused';
+  useEffect(() => {
+    if (refused) onEventStale();
+  }, [refused, onEventStale]);
 
   const open = (
     <View style={styles.foot}>
