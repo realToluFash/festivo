@@ -406,7 +406,7 @@ function EnquiryLoaded({
         : closing
           ? () => setClosing(false)
           : null;
-  useSystemBack(docked && closePanel != null, () => closePanel?.());
+  useSystemBack(docked && !erased && closePanel != null, () => closePanel?.());
 
   if (erased)
     return (

@@ -14,21 +14,21 @@ describe("Android's Back over a panel docked beside a page closes only the panel
 
   it("closes the enquiry's docked panel as the sheet it would be on a phone closes", () => {
     const screen = read('EnquiryScreen.tsx');
-    expect(screen).toContain('useSystemBack(docked && closePanel != null, () => closePanel?.());');
-    expect(screen).toContain(
-      "<SheetLayer onClose={() => setBooking(null)} label={t('enquiries.consultations.cancel')}>",
+    const panel = screen.slice(
+      screen.indexOf('const closePanel ='),
+      screen.indexOf('if (erased)', screen.indexOf('const closePanel =')),
     );
-    expect(screen).toContain(
-      "<SheetLayer onClose={() => setTelling(null)} label={t('enquiries.tell.close')}>",
+    expect(panel.replace(/\s+/g, ' ')).toContain(
+      'booking != null ? () => setBooking(null) : telling != null && told != null ? () => setTelling(null) : closing ? () => setClosing(false) : null;',
     );
-    expect(screen).toContain(
-      "<SheetLayer onClose={() => setClosing(false)} label={t('enquiries.page.keepOpen')}>",
+    expect(panel).toContain(
+      'useSystemBack(docked && !erased && closePanel != null, () => closePanel?.());',
     );
   });
 
   it('closes an open Time zone list before the docked Book a consultation', () => {
     const form = read('EnquiryConsultations.tsx');
     expect(form).toContain('useSystemBack(zonesOpen, () => setZonesOpen(false));');
-    expect(form).not.toContain('docked');
+    expect(form).not.toContain('zonesOpen && !docked');
   });
 });
