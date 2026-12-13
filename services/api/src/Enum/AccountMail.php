@@ -45,6 +45,7 @@ enum AccountMail: string
     case MessagesStopped = 'messages_stopped';
     case MessagesResumed = 'messages_resumed';
     case CreditApproval = 'credit_approval';
+    case RefundApproval = 'refund_approval';
 
     public function typeName(): string
     {

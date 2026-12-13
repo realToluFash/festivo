@@ -76,6 +76,8 @@
     "creditApproval.linkLabel": "Billing in the support console",
     "creditApproval.link": "{label}: {url}",
     "creditApproval.footer": "You're getting this because you hold the billing permission in Soirely's support console.",
+    "refundApproval.subject": "A refund to {organisation} waits for your approval",
+    "refundApproval.body": "{agent} asked to refund {amount} {currency} of invoice {invoice} to {organisation}. Reason: {reason}. It is above what one agent asks for alone, so another agent with the billing permission approves or declines it. Nothing is asked of Paddle until then.",
     "supportOverride.on": "On",
     "supportOverride.amount": "{amount, number, ::group-auto}",
     "supportOverride.started.subject": "Soirely support changed {what} for {organisation}",
