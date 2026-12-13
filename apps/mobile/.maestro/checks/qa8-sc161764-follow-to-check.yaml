@@ -1,0 +1,38 @@
+# sc-161764: a follow-up of FIRST on EV written and sent to its check, left on the check with Go on screen, for a TalkBack pass driven outside Maestro (`talkback touch`, `double-tap`, `said`). Needs EV, FIRST, TAG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: tb-check

@@ -1,0 +1,18 @@
+# sc-161764: the conversation of FIRST on EV, reopened, at ${ORIENT}: the follow-up that went shows as sent, with no cancelled line. Screenshot conv-${LAYOUT}-product.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible:
+    text: '{{t:eventMessages.cancelledBack}}'
+- takeScreenshot: conv-${LAYOUT}-product

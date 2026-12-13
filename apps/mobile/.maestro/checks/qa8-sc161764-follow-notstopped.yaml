@@ -1,0 +1,82 @@
+# sc-161764: a follow-up's Cancel that does not stop it (the API paused past the ten seconds) shows no cancelled line, and is told as sc-134174 says. Needs EV, FIRST, TAG, ORIENT, LAYOUT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- runFlow: ../keys-away.yaml
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 15000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.notCancelled
+    timeout: 8000
+- takeScreenshot: notStopped-line-${LAYOUT}-product
+- assertNotVisible:
+    text: '{{t:eventMessages.cancelledBack}}'
+- extendedWaitUntil:
+    notVisible:
+      id: messages.countdown
+    timeout: 25000
+# the held Cancel dies with the API, so it never reaches Soirely (as sc134174-followup-cancel-hang)
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 20000
+    optional: true
+- assertNotVisible:
+    id: messages.body
+    text: '.*${TAG}.*'
+- takeScreenshot: notStopped-went-${LAYOUT}-product
+- assertNotVisible:
+    text: '{{t:eventMessages.cancelledBack}}'

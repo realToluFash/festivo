@@ -1,0 +1,10 @@
+# sc-161764: after qa7-sc147622-talkback-log-level has the Log output level list open, picks VERBOSE and confirms TalkBack's "Enable verbose logging?" prompt, so `talkback said` prints speech.
+appId: com.google.android.marvin.talkback
+---
+- runFlow:
+    when:
+      visible: 'Yes, enable verbose logging'
+    commands:
+      - tapOn: 'Yes, enable verbose logging'
+- assertVisible: 'VERBOSE'
+- takeScreenshot: tb-verbose

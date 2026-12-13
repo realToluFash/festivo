@@ -1,0 +1,54 @@
+# sc-161764 regression: New's Cancel in the ten seconds still shows "Cancelled…" as the banner on a phone and the line on a tablet. Needs EV, TAG, AWAY, ORIENT, LAYOUT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(mini|new|body)'
+    timeout: 40000
+- runFlow:
+    when:
+      visible:
+        id: messages.mini
+    commands:
+      - tapOn:
+          id: messages.mini
+- runFlow:
+    when:
+      visible: '{{t:eventMessages.writeToGuests}}'
+    commands:
+      - tapOn: '{{t:eventMessages.writeToGuests}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- tapOn:
+    point: ${AWAY}
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 15000
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      text: '{{t:eventMessages.cancelledBack}}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: new-cancelled-${LAYOUT}-product

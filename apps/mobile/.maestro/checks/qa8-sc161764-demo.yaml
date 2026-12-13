@@ -1,0 +1,12 @@
+# sc-161764: the Messages demo's cancelled state (New's Cancel), at ${ORIENT}. Screenshot demo-cancelled-${LAYOUT}-demo.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=cancelled
+- extendedWaitUntil:
+    visible:
+      text: '{{t:eventMessages.cancelledBack}}'
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: demo-cancelled-${LAYOUT}-demo

@@ -1,0 +1,33 @@
+# sc-161764: on the release build (com.soirely.app) on Android, signed in, opens EV's conversation FIRST, writes TAG as a follow-up, puts the keys away (they cover Send) and stops on the check with Send to {{count}} people, for a TalkBack pass to press Go and Cancel outside Maestro.
+appId: com.soirely.app
+---
+- openLink: soirely://events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 40000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 120
+- inputText: ${TAG}
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: release-follow-check

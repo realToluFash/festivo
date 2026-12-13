@@ -1,0 +1,41 @@
+# sc-161764: Send now's Cancel on a Scheduled follow-up shows no cancelled line (sc-3963). Needs EV2, FIRST2 (the sent message holding one Scheduled follow-up), ORIENT, LAYOUT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages&message=${FIRST2}
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 10000
+- tapOn:
+    id: messages.countdown.cancel
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sendNow-cancelled-${LAYOUT}-product
+- assertNotVisible:
+    text: '{{t:eventMessages.cancelledBack}}'
