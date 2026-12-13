@@ -360,6 +360,18 @@ final class SignInMethodsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTokenWithNoIssueTimeIsRefused(): void
+    {
+        $user = $this->providerOnly([IdentityProvider::Google]);
+
+        $body = $this->call('POST', '/api/auth/proof', ['provider' => 'google', 'providerSignIn' => ['idToken' => $this->googleToken('g-kemi', 'kemi@gmail.com', null, extra: ['auth_time' => new Clock()->now()->getTimestamp()])]], $user);
+
+        self::assertSame(401, $this->statusCode(), Json\encode($body));
+        self::assertSame('Sign in again to confirm it is you.', $body['detail']);
+        self::assertArrayNotHasKey('proof', $body);
+    }
+
+    #[Test]
     public function withTwoFactorOnTheCodeIsAskedForToo(): void
     {
         $factor = new TwoFactorFactor($this->user, self::service(SecretBox::class)->seal(self::SECRET));
@@ -608,7 +620,7 @@ final class SignInMethodsTest extends ApiTestCase
      * @param bool|null            $verified the `email_verified` claim, left out when null
      * @param array<string, mixed> $extra
      */
-    private function googleToken(string $subject, ?string $email, string $signedIn = '-1 minute', ?bool $verified = true, array $extra = []): string
+    private function googleToken(string $subject, ?string $email, ?string $signedIn = '-1 minute', ?bool $verified = true, array $extra = []): string
     {
         return $this->signed('GOOGLE', $subject, $email, $signedIn, $verified, $extra);
     }
@@ -618,15 +630,18 @@ final class SignInMethodsTest extends ApiTestCase
         return $this->signed('APPLE', $subject, $email);
     }
 
-    /** @param array<string, mixed> $extra */
-    private function signed(string $provider, string $subject, ?string $email, string $signedIn = '-1 minute', ?bool $verified = true, array $extra = []): string
+    /**
+     * @param string|null          $signedIn the `iat`, left out when null
+     * @param array<string, mixed> $extra
+     */
+    private function signed(string $provider, string $subject, ?string $email, ?string $signedIn = '-1 minute', ?bool $verified = true, array $extra = []): string
     {
         $configured = static fn (string $name): string => Str\trim(Str\split(Type\string()->coerce($_SERVER[$name] ?? $_ENV[$name] ?? ''), ',')[0] ?? '');
 
         return self::service(TestSigningKeys::class)->sign([
             'iss' => $configured('OAUTH_' . $provider . '_ISSUERS'),
             'aud' => $configured('OAUTH_' . $provider . '_CLIENT_IDS'),
-            'iat' => new Clock()->now()->modify($signedIn),
+            ...null === $signedIn ? [] : ['iat' => new Clock()->now()->modify($signedIn)],
             'exp' => new Clock()->now()->modify('+1 hour'),
             'sub' => $subject,
             ...null === $email ? [] : ['email' => $email],
