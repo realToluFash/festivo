@@ -60,9 +60,12 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
+  cancelOut = false,
 }: {
   eventId: string;
   message: Counting;
+  /** A Cancel's answer is still out: the countdown says nothing until it is answered (sc-166073). */
+  cancelOut?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
