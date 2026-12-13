@@ -51,7 +51,9 @@ describe('once its ten seconds end, the app says a message is queued (sc-161763)
   });
 
   it('keeps holding it after a Cancel that stopped the message, until that row is sent now again', () => {
-    expect(page).toMatch(/stop = true;\s*stopped\(message, id\);/);
+    expect(page).toMatch(
+      /let stop = true;\s*cancelAnswered\([\s\S]*?\(\) => stopped\(message, id\),/,
+    );
     expect(page).toContain('stop = after.stopped;');
     expect(page).toMatch(
       /\(\) => \{\s*setCancelOut\(\(was\) => \(was === id \? null : was\)\);\s*setSendNow\(null\);/,

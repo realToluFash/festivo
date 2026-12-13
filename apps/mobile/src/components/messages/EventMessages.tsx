@@ -1255,14 +1255,11 @@ export function EventMessages({
     const was = missed;
     setMissed(null);
 
-    let stop = false;
+    let stop = true;
 
     cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
       .then(
-        () => {
-          stop = true;
-          stopped(message, id);
-        },
+        () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
           stop = after.stopped;
