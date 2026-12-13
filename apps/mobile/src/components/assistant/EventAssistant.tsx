@@ -1,5 +1,6 @@
 import {
   type AssistantTools,
+  BUDGET_CONTEXT,
   COST_TOOL,
   type DraftChip,
   type GuestCondition,
@@ -71,7 +72,6 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
 import { useAudienceMatch } from '../messages/useAudienceMatch.ts';
 import {
-  BUDGET_CONTEXT,
   type CostTurn,
   budgetResources,
   costTurnOf,

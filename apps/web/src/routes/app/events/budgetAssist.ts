@@ -10,7 +10,6 @@ import {
 import type { TFunction } from 'i18next';
 
 export const BUDGET_TOOL = 'propose_budget_lines';
-export const BUDGET_CONTEXT = 'budget';
 
 /** The budget always; its past rates only when a draft may be asked for, since only a draft reads them (sc-108). */
 export function budgetResources(eventId: string, forDraft: boolean): string[] {

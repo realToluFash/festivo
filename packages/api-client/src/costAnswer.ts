@@ -11,6 +11,9 @@ import {
 /** The assistant's read tool for a cost question (sc-108): sc-86's what-if, never the model's arithmetic. */
 export const COST_TOOL = 'cost_change';
 
+/** The Budget area's own context, which both clients ask in on Budget (sc-108). */
+export const BUDGET_CONTEXT = 'budget';
+
 /** sc-86's answer to a cost question as `cost_change` returns it, kept with the turn on the web and in the app. */
 export type CostCard =
   | {

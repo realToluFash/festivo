@@ -9,6 +9,7 @@ import {
   MESSAGE_TOOL,
   AssistantCutOff,
   type CostCard,
+  BUDGET_CONTEXT,
   COST_TOOL,
   costCardOf,
 } from '@soirely/api-client';
@@ -136,7 +137,6 @@ import { type BudgetCardActs, BudgetCardView, BudgetChips, CostCardView } from '
 import {
   type BudgetCard,
   type DraftLine,
-  BUDGET_CONTEXT,
   BUDGET_TOOL,
   budgetCardOf,
   budgetResources,

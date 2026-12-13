@@ -9,8 +9,6 @@ import {
 } from '@soirely/api-client';
 import type { Translate } from '@soirely/domain';
 
-export const BUDGET_CONTEXT = 'budget';
-
 export const COST_CHIPS = ['guests', 'day'] as const;
 
 /** The budget and nothing else: the app drafts no budget (sc-93), so it never asks for past rates, which only a draft reads (sc-108). */
