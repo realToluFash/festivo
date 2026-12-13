@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useEffectEvent, useReducer, useRef } from 'react';
 
 import { useShell } from '../../components/settingsShell.ts';
 import type { Shown } from '../events/EventsModel.ts';
@@ -8,7 +8,9 @@ import { type Action, reduce } from './SeatingActs.ts';
 import type { SeatingState } from './SeatingModel.ts';
 import { SeatingGuest } from './SeatingGuest.tsx';
 import { SeatingPhone } from './SeatingPhone.tsx';
-import { startOf } from './SeatingStart.ts';
+import { type Seated, useSeatAssist } from '../assistant/SeatProposal.tsx';
+import { marksKey } from '../assistant/seatProposal.ts';
+import { planningOf, startOf } from './SeatingStart.ts';
 import { SeatingTablet } from './SeatingTablet.tsx';
 
 const SAVE_MS = 700;
@@ -52,7 +54,35 @@ export function SeatingScreen({
   onRemind: (guest: SampleGuest) => void;
 }) {
   const { layout } = useShell();
-  const [m, go] = useReducer(reduce, null, () => startOf(state, layout));
+  const assist = useSeatAssist();
+  const [m, go] = useReducer(reduce, null, () =>
+    assist == null ? startOf(state, layout) : planningOf(assist.start.seating, layout),
+  );
+  const applied = useRef<ReadonlyMap<string, Seated>>(new Map());
+  const seated = assist?.seated;
+  const marks = assist?.marks;
+  const report = assist?.report;
+
+  // sc-147449: the seats the card accepted (or a colleague took) land as a live seat does, and go again on Undo; replayed whenever Seating opens.
+  useEffect(() => {
+    if (seated == null) return;
+    const now = new Map(seated.map((one) => [one.key, one]));
+    for (const [key, one] of applied.current)
+      if (!now.has(key)) go({ type: 'assistUnseat', marks: one.marks, parties: one.parties });
+    for (const [key, one] of now)
+      if (!applied.current.has(key)) go({ type: 'assistSeat', marks: one.marks });
+    applied.current = now;
+  }, [seated]);
+
+  const marked = useEffectEvent(() => {
+    if (marks != null) go({ type: 'assistMarks', marks });
+  });
+  const marksAt = marksKey(marks ?? []);
+  useEffect(() => marked(), [marksAt]);
+
+  useEffect(() => {
+    report?.({ items: m.items, tray: m.tray }, m.offline);
+  }, [report, m.items, m.tray, m.offline]);
 
   useWait(m.held || m.save !== 'saving', SAVE_MS, go, 'saved');
   useWait(m.held || m.preparing == null, PRINT_MS, go, 'printed');
