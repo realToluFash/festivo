@@ -225,6 +225,7 @@ import {
   shownBy,
   stepped,
 } from './floorHistory.ts';
+import { type KeptStep, forgetKept, forgetStep, keepStep, keptSteps } from './floorKept.ts';
 import {
   CHAIRS_FROM_SCALE,
   SMALL_MAP_FROM_SCALE,
@@ -807,13 +808,22 @@ function Plan({
   useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
-  const fromOutside = outsideOn(useSession(), event.id) != null;
+  const session = useSession();
+  const userId = session.userId;
+  const fromOutside = outsideOn(session, event.id) != null;
+  const [kept, setKept] = useState<KeptStep[]>(() => (readOnly ? [] : keptSteps(event.id, userId)));
+  useEffect(() => {
+    if (readOnly) forgetKept(event.id, userId);
+  }, [readOnly, event.id, userId]);
+  /** Until Restore or Discard is chosen, the plan's items are held (sc-5029). */
+  const held = !readOnly && kept.length > 0 && plan != null;
+  const locked = readOnly || held;
   const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
   const [placeChoose, chooseBottom] = useChooseBottom();
   const empty =
     plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
-  const choosing = !readOnly && !empty;
+  const choosing = !locked && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
@@ -880,9 +890,9 @@ function Plan({
   const [bar, setBar] = useState<StepBar | null>(null);
   const shownHist = histShown.of === (given.plan?.id ?? null) ? histShown.h : NO_HISTORY;
   const canUndo =
-    !readOnly &&
+    !locked &&
     (save === 'notSaved' || (bar?.undo != null && bar.room !== true) || shownHist.past.length > 0);
-  const canRedo = !readOnly && shownHist.future.length > 0;
+  const canRedo = !locked && shownHist.future.length > 0;
   const [picked, setPicked] = useState<SeatingLayout | null>(null);
   const handOver = useHandOver();
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
@@ -1229,7 +1239,7 @@ function Plan({
 
   const keyed = useRef<string | null>(null);
   const keysShown =
-    keyboard && focusId != null && chosenIds.includes(focusId) && !readOnly && !adding;
+    keyboard && focusId != null && chosenIds.includes(focusId) && !locked && !adding;
   const focusedItem = useCallback((): Element | null => {
     const active = document.activeElement;
 
@@ -1402,7 +1412,7 @@ function Plan({
       (event.metaKey || event.ctrlKey) &&
       !typing(event.target) &&
       plan != null &&
-      !readOnly &&
+      !locked &&
       placing == null &&
       asking == null
     ) {
@@ -1589,12 +1599,17 @@ function Plan({
     onSaved: (() => void) | undefined,
     ofUndo: boolean,
     step: RoomStep | null,
+    token: string,
   ): Promise<void> => {
     const versioned = items.map((item) => ({ ...item, version: baseOf(item) }));
+    const forget = () => forgetStep(event.id, userId, token);
 
+    keepStep(event.id, userId, { token, items: versioned });
     for (let tries = 1; ; tries += 1) {
       try {
         const now = await api.arrangeSeating(event.id, versioned);
+
+        forget();
 
         for (const item of versioned) {
           const saved =
@@ -1623,6 +1638,7 @@ function Plan({
         else onSaved();
         return;
       } catch (error) {
+        if (error instanceof ApiError && error.status < 500) forget();
         if (error instanceof ApiError && error.status === 412 && tool) {
           settle(items);
           setSave('saved');
@@ -1656,7 +1672,7 @@ function Plan({
           return;
         }
         if (tries >= STEP_TRIES) {
-          unsaved.current = { items, tool, onSaved, ofUndo, step };
+          unsaved.current = { items, tool, onSaved, ofUndo, step, token };
           if (!undoing.current) barTakesFocus.current = false;
           if (onSaveWords()) {
             handOver(() =>
@@ -1680,6 +1696,7 @@ function Plan({
     onSaved?: () => void,
     ofUndo = undoing.current,
     step: RoomStep | null = placeStep(newest.current, items, nameById),
+    token = stepToken(),
   ) => {
     if (items.length === 0) return queue.current;
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
@@ -1691,7 +1708,7 @@ function Plan({
 
     queue.current = queue.current.then(() => {
       runningStep.current = mine;
-      return sendStep(items, tool, onSaved, ofUndo, step);
+      return sendStep(items, tool, onSaved, ofUndo, step, token);
     });
     return queue.current;
   };
@@ -1706,7 +1723,7 @@ function Plan({
         focusLost() ? document.querySelector<HTMLElement>('.st-save [data-said="save"]') : null,
       );
     if (step.ofUndo) barTakesFocus.current = true;
-    arrange(step.items, step.tool, step.onSaved, step.ofUndo, step.step);
+    arrange(step.items, step.tool, step.onSaved, step.ofUndo, step.step, step.token);
   };
   const saveLine = (print: ReactNode) => (
     <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
@@ -1888,7 +1905,7 @@ function Plan({
 
   /** One step back or forward through the room's history, after the saves before it; a 412 leaves the step where it was. */
   const stepRoom = (way: Way, from: 'bar' | 'button' | 'key'): Promise<unknown> => {
-    if (readOnly || stepping.current) return queue.current;
+    if (locked || stepping.current) return queue.current;
     stepping.current = true;
     if (from !== 'bar') setBar(null);
     const refused = (words: string) => {
@@ -1923,7 +1940,14 @@ function Plan({
           }));
           unsaved.current = null;
           setSave('saving');
-          await sendStep(items, true, () => finishRoom(ready, from), undoing.current, null);
+          await sendStep(
+            items,
+            true,
+            () => finishRoom(ready, from),
+            undoing.current,
+            null,
+            stepToken(),
+          );
           return;
         }
         setSave('saving');
@@ -1949,11 +1973,107 @@ function Plan({
   };
 
   /** A step never saved comes off the plan and sends nothing; a seating's Undo on the status line is pressed by its own rule (sc-4013). */
+  const discardKept = () => {
+    forgetKept(event.id, userId);
+    setKept([]);
+  };
+
+  /** The kept steps saved in the order they were made, against the versions they were made on; Restore is then one step in the history. */
+  const restoreKept = () => {
+    const steps = kept;
+
+    setKept([]);
+    queue.current = queue.current.then(async () => {
+      const made: RoomStep[] = [];
+      const ids: string[] = [];
+      let saved = 0;
+      let lost = 0;
+      let rest: KeptStep[] = [];
+
+      setSave('saving');
+      for (const [at, one] of steps.entries()) {
+        const forget = () => forgetStep(event.id, userId, one.token);
+        const there = (id: string) =>
+          itemOf(id, newest.current) != null ||
+          (newest.current?.features.some((feature) => feature.id === id) ?? false);
+
+        if (!one.items.every((item) => there(item.id))) {
+          lost += 1;
+          forget();
+          continue;
+        }
+        const step = placeStep(newest.current, one.items, nameById);
+
+        try {
+          const now = await api.arrangeSeating(event.id, [...one.items]);
+
+          newest.current = now.plan;
+          onSeating(now);
+          forget();
+          saved += 1;
+          if (step != null) made.push(step);
+          ids.push(...one.items.map((item) => item.id));
+        } catch (error) {
+          if (error instanceof ApiError && error.status < 500) {
+            lost += 1;
+            forget();
+            continue;
+          }
+          rest = steps.slice(at);
+          break;
+        }
+      }
+      setSave('saved');
+      if (made.length > 0)
+        setHist(
+          recorded(
+            histNow(),
+            made.length === 1 ? made[0]! : { kind: 'many', steps: made },
+            newest.current,
+          ),
+        );
+      if (rest.length > 0) {
+        setKept(rest);
+        setNotice(t('seating.notSaved'));
+        return;
+      }
+      const words =
+        lost === 0
+          ? t('seating.keptRestored', { count: saved })
+          : `${t('seating.keptRestored', { count: saved })} ${t('seating.keptDropped', { count: lost })}`;
+
+      barTakesFocus.current = false;
+      pick([...new Set(ids)]);
+      setBar(
+        made.length > 0
+          ? {
+              tone: lost === 0 ? 'undo' : 'amber',
+              words,
+              undo: () => stepRoom('undo', 'bar'),
+              room: true,
+            }
+          : { tone: 'amber', words },
+      );
+      setHeard(words);
+      focusWhenFree(() => {
+        const first =
+          [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find((item) =>
+            ITEM_ATTRIBUTES.some((name) => ids.includes(item.getAttribute(name) ?? '')),
+          ) ?? null;
+
+        if (first != null) keepClear(first);
+        return focusLost()
+          ? document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')
+          : null;
+      });
+    });
+  };
   const pressUndo = (from: 'button' | 'key') => {
     const never = unsaved.current;
 
     if (never != null && save === 'notSaved') {
       unsaved.current = null;
+      forgetStep(event.id, userId, never.token);
       settle(never.items);
       setSave('saved');
       setBar({ tone: 'undo', words: t('seating.undone') });
@@ -1976,7 +2096,7 @@ function Plan({
       !typing(event.target) &&
       seatingView === 'plan' &&
       plan != null &&
-      !readOnly &&
+      !locked &&
       placing == null &&
       asking == null
     ) {
@@ -2359,7 +2479,7 @@ function Plan({
     if (!ITEM_ATTRIBUTES.some((attribute) => focused?.getAttribute(attribute) === on.id)) return;
     const item = itemOf(on.id);
 
-    if (item == null) return;
+    if (item == null || held) return;
     if ((on.shift || event.shiftKey || adding) && !readOnly) toggle(on.id);
     else open({ kind: item.kind, id: on.id }, true);
   });
@@ -2636,7 +2756,7 @@ function Plan({
   };
 
   const onItemKey = (event: ReactKeyboardEvent<SVGGElement>, item: FloorItem) => {
-    if (readOnly || plan == null) return;
+    if (locked || plan == null) return;
     const target = event.target as Element;
 
     if (!target.matches(ITEM)) return;
@@ -2763,7 +2883,7 @@ function Plan({
 
   const onItemDown = (event: ReactPointerEvent<Element>, item: FloorItem) => {
     if (joinsBox(event)) return;
-    if (readOnly || placing != null || pickedGuest != null || event.button !== 0) return;
+    if (locked || placing != null || pickedGuest != null || event.button !== 0) return;
     dragged.current = false;
     const id = item.one.id;
     const ids = chosenIds.includes(id) && !event.shiftKey && !adding ? chosenIds : [id];
@@ -3191,7 +3311,7 @@ function Plan({
           </div>
         ) : (
           <div className="st-float st-under-views" ref={placeFloat}>
-            {!readOnly && !empty && placing == null && party == null && (
+            {!locked && !empty && placing == null && party == null && (
               <ChooseBar
                 measure={placeChoose}
                 plan={plan}
@@ -3205,7 +3325,11 @@ function Plan({
                 onKindMenu={setKindMenu}
               />
             )}
-            {shownBar != null && <StepLine bar={shownBar} onUndo={undo} />}
+            {held ? (
+              <KeptAsk count={kept.length} onDiscard={discardKept} onRestore={restoreKept} />
+            ) : (
+              shownBar != null && <StepLine bar={shownBar} onUndo={undo} />
+            )}
           </div>
         )}
         {moveFrom != null && itemOf(moveFrom) != null && (
@@ -3247,7 +3371,7 @@ function Plan({
             if (event.pointerType === 'touch') touches.current.add(event.pointerId);
             const at = toCm(event.clientX, event.clientY);
 
-            if (!readOnly && !spaceHeld.current && touches.current.size < 2 && at != null) {
+            if (!locked && !spaceHeld.current && touches.current.size < 2 && at != null) {
               boxing.current = {
                 from: at,
                 at: [event.clientX, event.clientY],
@@ -3322,10 +3446,11 @@ function Plan({
             ox={ox}
             oy={oy}
             chosen={shownPanel?.kind === 'feature' ? shownPanel.id : null}
-            readOnly={readOnly}
+            readOnly={locked}
             picking={party != null}
             toCm={toCm}
             onChoose={(feature) => {
+              if (held) return;
               if (party != null) refuseStep(notASeatWords(t, feature));
               else {
                 setTab('arrange');
@@ -3409,7 +3534,7 @@ function Plan({
               return (
                 <g
                   key={id}
-                  className={readOnly ? undefined : 'st-movable'}
+                  className={locked ? undefined : 'st-movable'}
                   onPointerDown={(event) => onItemDown(event, item)}
                   onPointerEnter={() => setPointedAt(id)}
                   onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
@@ -3417,7 +3542,7 @@ function Plan({
                     if (dragged.current) {
                       dragged.current = false;
                       event.stopPropagation();
-                    } else if ((event.shiftKey || adding) && !readOnly) {
+                    } else if ((event.shiftKey || adding) && !locked) {
                       event.stopPropagation();
                       toggle(id);
                     }
@@ -3431,7 +3556,7 @@ function Plan({
                       holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
                       return;
                     }
-                    if ((event.shiftKey || adding) && !readOnly) {
+                    if ((event.shiftKey || adding) && !locked) {
                       event.preventDefault();
                       event.stopPropagation();
                       toggle(id);
@@ -3508,11 +3633,11 @@ function Plan({
           />
         )}
         {keysShown && <KeysStrip system={system} />}
-        {adding && !readOnly && <RulesStrip />}
+        {adding && !locked && <RulesStrip />}
         <p className="visually-hidden" aria-live="polite">
           {heard}
         </p>
-        {!readOnly && (
+        {!locked && (
           <AddTable
             ctx={ctx}
             floor={size.w}
@@ -3521,7 +3646,7 @@ function Plan({
             onSeat={addSeat}
           />
         )}
-        {!readOnly && placing == null && (
+        {!locked && placing == null && (
           <AddToRoom
             ctx={ctx}
             onAdded={(feature, atCentre) => {
@@ -4154,13 +4279,49 @@ function placedIn(answer: Placed): { id: string; name: string; seats: number } |
   return seat == null ? null : { id: seat.id, name: seat.name, seats: 1 };
 }
 
+/** The restore question on the status line, while the plan's items are held (sc-5029). */
+function KeptAsk({
+  count,
+  onDiscard,
+  onRestore,
+}: {
+  count: number;
+  onDiscard: () => void;
+  onRestore: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <StepLine
+      bar={{
+        tone: 'amber',
+        words: t('seating.keptAsk', { count }),
+        acts: [
+          { label: t('seating.discard'), run: onDiscard },
+          { label: t('seating.restore'), run: onRestore },
+        ],
+      }}
+      onUndo={() => undefined}
+    />
+  );
+}
+
 type UnsavedStep = {
   items: Placement[];
   tool: boolean;
   onSaved: (() => void) | undefined;
   ofUndo: boolean;
   step: RoomStep | null;
+  token: string;
 };
+
+let tokens = 0;
+
+/** Names a step kept on this device, so its save takes it off again. */
+function stepToken(): string {
+  tokens += 1;
+  return `${Date.now().toString(36)}-${tokens}`;
+}
 
 function onSaveWords(): boolean {
   return document.activeElement?.closest('.st-save [data-said="save"]') != null;

@@ -3677,7 +3677,15 @@
     "redoSkipped": "{{table}} has changed since. Redo skipped it.",
     "redoSkippedGone": "{{table}} was deleted since. Redo skipped it.",
     "redoSkippedMany_one": "{{count}} item has changed since. Redo skipped it.",
-    "redoSkippedMany_other": "{{count}} items have changed since. Redo skipped them."
+    "redoSkippedMany_other": "{{count}} items have changed since. Redo skipped them.",
+    "keptAsk_one": "{{count}} change was not saved.",
+    "keptAsk_other": "{{count}} changes were not saved.",
+    "restore": "Restore",
+    "discard": "Discard",
+    "keptRestored_one": "{{count}} change restored.",
+    "keptRestored_other": "{{count}} changes restored.",
+    "keptDropped_one": "{{count}} was not saved: that item changed since.",
+    "keptDropped_other": "{{count}} were not saved: those items changed since."
   },
   "autoSeat": {
     "tableProposed": "{{name}}, seats proposed by Auto-seat",
