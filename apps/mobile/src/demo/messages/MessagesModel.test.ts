@@ -39,6 +39,7 @@ import {
   lengthOf,
   overOf,
   queuedLine,
+  linesUnder,
 } from './MessagesModel.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import { W } from './MessagesWords.ts';
@@ -1194,6 +1195,28 @@ describe('The queued line, once the ten seconds end (sc-161763)', () => {
     expect(m.thread?.earlier[0]?.step).toBe('sent');
     expect(lineOf(m)).toBe('Message queued. Sending to 96 people now.');
     expect(queuedLine(m.thread?.earlier[0] ?? blankDraft(), false)).toBeNull();
+  });
+
+  it('is drawn under a follow-up as under a New message, the bubble deciding nothing by follow', () => {
+    const kinds = (m: Messages) =>
+      m.draft == null ? [] : linesUnder(m.draft, true).map((line) => line.kind);
+    expect(kinds(startOf('followUp', false))).toEqual(['sending', 'queued']);
+    expect(kinds(ticks(startOf('countdown', false), COUNTDOWN_SECONDS))).toEqual([
+      'sending',
+      'queued',
+    ]);
+  });
+
+  it('sits above a not-cancelled line, as the Design section orders them', () => {
+    const offline = startOf('notCancelledOffline', false);
+    expect(offline.draft?.step).toBe('countdown');
+    const atZero = ticks(offline, offline.draft?.seconds ?? 0);
+    expect(atZero.draft?.step).toBe('sending');
+    expect(linesUnder(atZero.draft ?? blankDraft(), true).map((line) => line.kind)).toEqual([
+      'sending',
+      'queued',
+      'notCancelled',
+    ]);
   });
 
   it('says one person in the singular', () => {
