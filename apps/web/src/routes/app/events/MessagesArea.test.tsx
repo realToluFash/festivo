@@ -1376,6 +1376,46 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(screen.queryByText('No messages yet')).toBeNull();
     });
 
+    it('waits for a gone message’s own read when its conversation opens again, and says when that read fails (lead on #6741)', async () => {
+      const sendsAt = new Date(Date.now() + 14_000).toISOString();
+      const other = { ...SENT, id: 'm_other', firstLine: 'Gates open at six', deliveries: 0 };
+      let away = false;
+      let lists = 0;
+      const { press } = sendNew({
+        ...counting('m_first', sendsAt),
+        'GET /api/events/ev_1/messages/m_first': () =>
+          away
+            ? new Response(null, { status: 500 })
+            : json({
+                message: { ...SENT, id: 'm_first', deliveries: [], state: 'countdown', sendsAt },
+              }),
+        'GET /api/events/ev_1/messages/m_other': () =>
+          json({ message: { ...SENT, id: 'm_other', firstLine: 'Gates open at six' } }),
+        'GET /api/events/ev_1/messages': () =>
+          json({
+            messages:
+              lists++ === 0
+                ? [other]
+                : [
+                    { ...SENT, id: 'm_first', deliveries: 0, sentAt: new Date().toISOString() },
+                    other,
+                  ],
+          }),
+      });
+      await press();
+      await screen.findByRole('button', { name: 'Cancel' });
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      fireEvent.click(await screen.findByRole('button', { name: /Gates open at six/ }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+      away = true;
+      vi.setSystemTime(Date.now() + 60_000);
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+
+      expect(await screen.findByText('The messages did not load.')).toBeTruthy();
+      expect(screen.queryByText('Sending…')).toBeNull();
+    });
+
     it('counts down on a Send now’s row while the list’s own read waits, and puts it back under Scheduled when Cancel stops it (lead on #6741)', async () => {
       let message: Record<string, unknown> = { ...SCHEDULED, deliveries: [], follows: null };
       let lists = 0;

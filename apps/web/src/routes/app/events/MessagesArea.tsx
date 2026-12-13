@@ -3454,7 +3454,7 @@ function going(message: GuestMessageDetails, ended: string | null): boolean {
   return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
 }
 
-/** A conversation's messages, each as it loads, in the order given. They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
+/** A conversation's messages, each as it loads, in the order given, a message the stream holds standing in until its own read answers, unless its ten seconds had run out when the conversation opened (lead on #6741). They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
 function useMessages(
   eventId: string,
   ids: readonly string[],
@@ -3470,6 +3470,16 @@ function useMessages(
   const gone = useEffectEvent(onGone);
   const heard = useEffectEvent(onRead);
   const shown = useRef(new Set<string>());
+  const [stale] = useState(
+    () =>
+      new Set(
+        ids.flatMap((id) => {
+          const read = stream.get(id);
+
+          return read != null && countdownRunOut(read.message) ? [read] : [];
+        }),
+      ),
+  );
 
   useEffect(() => {
     let current = true;
@@ -3515,7 +3525,8 @@ function useMessages(
   return ids.map((id) => {
     const one = loaded[id];
 
-    const known = stream.get(id)?.message;
+    const read = stream.get(id);
+    const known = read == null || stale.has(read) ? undefined : read.message;
 
     return known != null && (one == null || one === 'failed') ? known : (one ?? null);
   });
