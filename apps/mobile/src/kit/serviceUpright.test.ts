@@ -122,7 +122,7 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(room).toMatch(/setPanel\(openedPanel\(key, top, from\)\);/u);
     expect(room).toMatch(/onOpen=\{\(key\) => openPanel\(key\)\}/u);
     expect(room).toMatch(/ref=\{tileRef\(`go\.\$\{alert\.id\}`\)\}/u);
-    expect(room).toMatch(/openPanel\([^;]*`go\.\$\{alert\.id\}`\)/u);
+    expect(room).toMatch(/openPanel\([^;]*`go\.\$\{alert\.id\}`,\s*\)/u);
   });
 
   it('keeps the view, the sort and the open table over a turn, and focus in the panel', () => {
@@ -130,7 +130,7 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(tab).not.toMatch(/<ServiceWholeRoom[^>]*\skey=/u);
     expect(room).toMatch(/if \(openKey != null && shape !== 'column' && !turned\) return;/u);
     expect(room).toMatch(
-      /if \(to === 'panel'\) moveScreenReaderFocus\(heading\.current\);[\s\S]*?\}, SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
+      /if \(to === 'panel' \|\| to === 'panelKeys'\) \{\s*moveScreenReaderFocus\(heading\.current\);[\s\S]*?\}, SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
     );
   });
 

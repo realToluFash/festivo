@@ -73,6 +73,13 @@ const NOT_FOUND = {
   status: 404,
 };
 
+const NO_OVERRIDES = {
+  offered: { limits: [], features: [] },
+  window: { first: '2026-12-12', last: '2027-01-10', days: 30 },
+  active: [],
+  ended: [],
+};
+
 /** Answers each card from `cards`; a card named in `failing` fails until `failing` drops it. */
 function answering(cards: Record<string, unknown>, failing = new Set<string>()) {
   const asked: string[] = [];
@@ -83,7 +90,7 @@ function answering(cards: Record<string, unknown>, failing = new Set<string>()) 
     if (!path.startsWith(prefix)) throw new TypeError('Failed to fetch');
     const card = path.slice(prefix.length).replace(/^\//u, '') || 'organisation';
     if (failing.has(card)) return json({ status: 500 }, 500);
-    const body = cards[card];
+    const body = cards[card] ?? (card === 'overrides' ? NO_OVERRIDES : undefined);
 
     return body === undefined ? json(NOT_FOUND, 404) : json(body);
   });

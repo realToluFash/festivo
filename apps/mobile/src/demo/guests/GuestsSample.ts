@@ -100,8 +100,8 @@ export interface SampleGuest {
   receiptDue?: string;
   /** sc-5223: set on the web's guest form only; the app keeps it as the web set it. */
   invitedAsHousehold?: boolean;
-  /** sc-5223: the named guest's own Coming or Not coming in a household; none while the household is Not sure yet. */
-  ownReply?: 'coming' | 'notcoming' | null;
+  /** sc-5223: the named guest's own Not coming, true only while the household is Coming. */
+  notComingByGuest?: boolean;
 }
 
 export type AskAgain = { kind: 'will' | 'asked'; day: string } | { kind: 'wont' };
@@ -442,7 +442,7 @@ export const CHIEF = guest('chief', 'Chief Okonkwo-Williams', 'coming', {
   phone: '+234 803 221 4087',
   group: 'Bride’s side',
   invitedAsHousehold: true,
-  ownReply: 'notcoming',
+  notComingByGuest: true,
   companions: [
     { name: 'Mrs Adaeze Okonkwo-Williams', kind: 'coming', chose: 'coming' },
     { name: 'Kamsi Okonkwo-Williams', kind: 'coming', chose: 'coming' },

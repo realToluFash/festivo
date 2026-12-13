@@ -16,6 +16,7 @@ import { LIMIT_BOARDS } from '../../src/demo/limitReached/LimitReachedBoards.ts'
 import { READ_ONLY_BOARDS } from '../../src/demo/readOnly/ReadOnlyBoards.ts';
 import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
+import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
@@ -43,6 +44,7 @@ import {
   ASSISTANT_BOARDS,
   BUDGET_ASSISTANT_BOARDS,
   DRAFT_BOARDS,
+  OVERVIEW_BOARDS,
 } from '../../src/demo/assistant/AssistantBoards.ts';
 import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
@@ -202,6 +204,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '38 · AI assistance · The assistant drafts a message, used in Messages (sc-3994)',
     boards: DRAFT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · Where the event stands, asked on Overview (sc-147479)',
+    boards: OVERVIEW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: '38 · AI assistance · The assistant costs a question in the app, over Budget (sc-108)',
@@ -3159,6 +3165,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Budget · A Summary first',
     boards: BUDGET_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Reports · What it costs · sc-106 · tablet landscape',
+    boards: COSTS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Messages · B Conversations',

@@ -21,7 +21,15 @@ const SMALL = 14.5;
 const FOCUS_AFTER_MS = 250;
 
 /** sc-3994's chips, above the input in the empty conversation, with the cost line under them. */
-export function DraftChips({ draft, talked }: { draft: DraftMessage; talked: boolean }) {
+export function DraftChips({
+  draft,
+  talked,
+  offline,
+}: {
+  draft: DraftMessage;
+  talked: boolean;
+  offline: boolean;
+}) {
   const shown = draftChipsShown({
     asked: draft.asked != null,
     chips: draft.chips.length,
@@ -31,27 +39,51 @@ export function DraftChips({ draft, talked }: { draft: DraftMessage; talked: boo
 
   return (
     <View style={styles.chips} testID="draft.chips">
-      {draft.chips.map((chip) => (
-        <Pressable
-          key={chip}
-          onPress={() => draft.ask(chip)}
-          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
-          accessibilityRole="button"
-          testID={`draft.chip.${chip}`}
-        >
-          {(chip === 'reminder' || chip === 'thanks') && (
-            <Glyph name="sparkle" size={16} ink={tokens.colorAccentText} weight={2} />
-          )}
-          <Text size={15} weight="semibold" style={[styles.chipWords, styles.ink]}>
-            {DM[chip]}
-          </Text>
-        </Pressable>
-      ))}
+      {draft.chips.map((chip) => {
+        const drafting = chip === 'reminder' || chip === 'thanks';
+
+        return (
+          <Pressable
+            key={chip}
+            onPress={() => draft.ask(chip)}
+            disabled={offline}
+            style={({ pressed }) => [
+              styles.chip,
+              offline && styles.chipOff,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={DM[chip]}
+            accessibilityHint={drafting && draft.cost != null ? draft.cost : undefined}
+            accessibilityState={{ disabled: offline }}
+            testID={`draft.chip.${chip}`}
+          >
+            {drafting && (
+              <Glyph
+                name="sparkle"
+                size={16}
+                ink={offline ? tokens.colorInkSecondary : tokens.colorAccentText}
+                weight={2}
+              />
+            )}
+            <Text
+              size={15}
+              weight="semibold"
+              style={[styles.chipWords, offline ? styles.secondary : styles.ink]}
+            >
+              {DM[chip]}
+            </Text>
+          </Pressable>
+        );
+      })}
       {draft.cost != null && (
         <Text
           size={14}
           weight="medium"
           style={[styles.small, styles.secondary]}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
           testID="draft.cost"
         >
           {draft.cost}
@@ -311,6 +343,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAccentTintBorder,
     backgroundColor: tokens.colorAccentTint,
   },
+  chipOff: { borderColor: tokens.colorBorder, backgroundColor: tokens.colorNeutralFill },
   chipWords: { flexShrink: 1, lineHeight: 15 * 1.35 },
   turn: { gap: tokens.spaceMd },
   question: {
