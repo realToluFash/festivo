@@ -237,7 +237,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $words = [
             'event' => $event->getName(),
             'date' => $this->day($event, $locale, 'EEEEMMMd'),
-            'time' => $this->time($event, $locale),
+            'time' => $this->day($event, $locale, 'Hm'),
             'venue' => $event->getVenueName() ?? '',
         ];
         $address = $event->getVenueAddress();
@@ -356,7 +356,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             'hosts' => PlainPunctuation::of($this->hosts($event, $locale)),
             'event' => PlainPunctuation::of($event->getName()),
             'date' => $this->day($event, $locale, 'yMMMMd'),
-            'time' => PlainPunctuation::of($this->time($event, $locale)),
+            'time' => PlainPunctuation::of($this->day($event, $locale, 'Hm')),
             'venue' => PlainPunctuation::of($event->getVenueName() ?? ''),
             'link' => $link,
         ], $locale);
@@ -373,7 +373,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             'hosts' => $this->hosts($event, $locale),
             'event' => $event->getName(),
             'date' => $this->day($event, $locale, 'yMMMMd'),
-            'time' => $this->time($event, $locale),
+            'time' => $this->day($event, $locale, 'Hm'),
             'venue' => $event->getVenueName() ?? '',
         ];
         $template = new WhatsAppTemplateMessage($this->whatsAppTemplate, $locale, Vec\values($words), $guest->getLinkToken() ?? throw new LogicException('Before you come needs the guest\'s page.'));
@@ -436,19 +436,11 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     private function day(Event $event, string $locale, string $skeleton, ?DateTimeImmutable $at = null): string
     {
         $at ??= $event->getStartsAt();
-        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: 'd MMMM y';
-        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone($event->getTimeZone()), null, $pattern);
+        $zone = new DateTimeZone($event->getTimeZone());
+        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: ('Hm' === $skeleton ? 'HH:mm' : 'd MMMM y');
+        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, $pattern);
 
-        return $formatter?->format($at) ?: $at->format('j F Y');
-    }
-
-    /** 24-hour in every language, as every other guest message has it. */
-    private function time(Event $event, string $locale): string
-    {
-        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern('Hm') ?: 'HH:mm';
-        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone($event->getTimeZone()), null, $pattern);
-
-        return $formatter?->format($event->getStartsAt()) ?: $event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('H:i');
+        return $formatter?->format($at) ?: $at->setTimezone($zone)->format('Hm' === $skeleton ? 'H:i' : 'j F Y');
     }
 
     private function labelled(string $label, string $url, string $locale): string
