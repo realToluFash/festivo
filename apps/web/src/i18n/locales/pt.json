@@ -3909,7 +3909,7 @@
     "notPlaced": "Sem lugar",
     "notPlacedLine": "Sem lugar:",
     "leftOut": "Deixados de fora",
-    "leftOutLine": "Deixados de fora:",
+    "leftOutLine": "Fora da proposta:",
     "seatedRow_one": "Sentados · {{count, number}} pessoa",
     "seatedRow_other": "Sentados · {{count, number}} pessoas",
     "seatedRow_many": "Sentados · {{count, number}} de pessoas",

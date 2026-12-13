@@ -117,6 +117,8 @@ import { SHEET_PAGES, STATION_PAGES } from './kitchenSheet.ts';
 import { MenuPage } from './MenuServed.tsx';
 import { MENU_PAGES } from './menuServed.ts';
 import { COURSES_PAGES } from './menuCourses.ts';
+import { MENU_COSTS_PAGES } from './menuCosts.ts';
+import { CostsPage } from './MenuCosts.tsx';
 import { PICKS_PAGES } from './seePicks.ts';
 import { PARTY_PAGES } from './mealParty.ts';
 import { MEAL_PAGES } from './mealStep.ts';
@@ -387,6 +389,7 @@ export default function Demo() {
       <Route path="events/:id/kitchen" element={<KitchenPage />} />
       <Route path="events/:id/kitchen/sheet" element={<KitchenSheetPage />} />
       <Route path="events/:id/menu" element={<MenuPage />} />
+      <Route path="events/:id/menu/costs" element={<CostsPage />} />
       <Route path="events/:id/staff" element={<Navigate to="roster" replace />} />
       <Route path="events/:id/staff/stations" element={<StationsPage />} />
       <Route path="events/:id/staff/roster" element={<RosterPage />} />
@@ -697,6 +700,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             320 px (tweaks: &amp;format=fr or pt for the allergen names, &amp;budget=no)
           </h3>
           <BoardPages pages={COURSES_PAGES} />
+          <h3>
+            Costs, the whole menu priced in one sitting · sc-164045 · desktop, and a web window down
+            to 320 px
+          </h3>
+          <BoardPages pages={MENU_COSTS_PAGES} />
           <h3>
             See picks, Choose for them and Choose who gets it · sc-3909 · desktop, and a web window
             down to 320 px
