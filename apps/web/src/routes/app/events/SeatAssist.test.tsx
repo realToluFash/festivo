@@ -210,7 +210,7 @@ function spies(tools: AssistantTools = { tools: ['propose_seats'], drafting: DRA
     bridge: { take: vi.fn(), seated: vi.fn(), clear: vi.fn() },
   };
   vi.spyOn(api, 'assistantTools').mockImplementation(made.tools as never);
-  vi.spyOn(api, 'askAssistant').mockImplementation(made.chat as never);
+  vi.spyOn(api, 'streamAssistant').mockImplementation(made.chat as never);
   vi.spyOn(api, 'callAssistantTool').mockImplementation(made.call as never);
   vi.spyOn(api, 'acceptAssistantSeats').mockImplementation(made.accept as never);
   vi.spyOn(api, 'recordProposalOutcome').mockImplementation(made.outcome as never);
