@@ -209,15 +209,15 @@ describe('useWindowKeysCover on an iPad upright (sc-149666)', () => {
       );
   }
 
-  function useMounted(height: number | null = WINDOW): void {
-    useWindowKeysCover(height);
+  function useMounted(height: number | null = WINDOW, keysUp = true): void {
+    useWindowKeysCover(height, keysUp);
     react.effects.forEach((effect) => effect());
   }
 
-  function useCoverAgain(height: number | null = WINDOW): number {
+  function useCoverAgain(height: number | null = WINDOW, keysUp = true): number {
     react.again = 0;
     try {
-      return useWindowKeysCover(height);
+      return useWindowKeysCover(height, keysUp);
     } finally {
       react.again = null;
     }
@@ -270,8 +270,21 @@ describe('useWindowKeysCover on an iPad upright (sc-149666)', () => {
     expect(useCoverAgain()).toBe(0);
   });
 
+  it('pads nothing for keys whose hide was heard before the walk was shown', () => {
+    native.keyboard.isVisible.mockReturnValue(true);
+    native.keyboard.metrics.mockReturnValue({ screenY: IPAD_KEYS_TOP } as never);
+    try {
+      useMounted(null, false);
+      useCoverAgain(WINDOW, false);
+      expect(useCoverAgain(WINDOW, false)).toBe(0);
+      expect(useCoverAgain(WINDOW, true)).toBe(366);
+    } finally {
+      native.keyboard.metrics.mockReturnValue(undefined);
+    }
+  });
+
   it('stops easing once unsubscribed, as the walk closes', () => {
-    useWindowKeysCover(WINDOW);
+    useWindowKeysCover(WINDOW, true);
     const stops = react.effects.map((effect) => effect());
     stops.forEach((stop) => stop?.());
 
@@ -281,7 +294,7 @@ describe('useWindowKeysCover on an iPad upright (sc-149666)', () => {
 
   it("pads the tablet walk's measured window by it, only while the walk is shown", () => {
     const walk = readFileSync(join('src', 'components', 'CreateWalkWindow.tsx'), 'utf8');
-    expect(walk).toMatch(/useWindowKeysCover\(shown && !phone \? windowHeight : null\)/u);
+    expect(walk).toMatch(/useWindowKeysCover\(shown && !phone \? windowHeight : null, keysUp\)/u);
     const tablet = walk.slice(walk.indexOf('testID="createWalk.scrim"'));
     expect(tablet).toMatch(/paddingBottom: keysCover/u);
     expect(tablet).toMatch(

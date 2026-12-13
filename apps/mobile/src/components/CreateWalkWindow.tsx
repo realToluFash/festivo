@@ -170,7 +170,7 @@ export function CreateWalkWindow<Made>({
   if (open && !present) setPresent(true);
   const wanted = phone ? open : present;
   const { shown, gone } = useWindowTurn(useModalOpen(wanted && here));
-  const keysCover = useWindowKeysCover(shown && !phone ? windowHeight : null);
+  const keysCover = useWindowKeysCover(shown && !phone ? windowHeight : null, keysUp);
   const [onScreen, setOnScreen] = useState(false);
   if (!shown && onScreen) setOnScreen(false);
   const readerOn = useScreenReaderOn();

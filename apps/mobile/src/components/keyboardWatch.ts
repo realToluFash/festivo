@@ -91,8 +91,8 @@ export function useKeyboardTopAhead(): number | null {
   return top;
 }
 
-/** What the keys cover of a window `height` tall from its foot, heard as `useKeyboardTopAhead` and eased with the keys on iOS. A null `height`, a window not on screen, hears nothing: an easing configured here applies to the whole app's next layout. Not KeyboardAvoidingView: it works its padding out after an await, and a report landing late padded the iPad's whole window (sc-149666). */
-export function useWindowKeysCover(height: number | null): number {
+/** What the keys cover of a window `height` tall from its foot, heard as `useKeyboardTopAhead` and eased with the keys on iOS. A null `height`, a window not on screen, hears nothing: an easing configured here applies to the whole app's next layout. Counted only while `keysUp`, the window's own `useKeysUp`: Keyboard.isVisible() holds until the Did hide, so a window shown between the Will and the Did would read keys already gone, and hear nothing clear them. Not KeyboardAvoidingView: it works its padding out after an await, and a report landing late padded the iPad's whole window (sc-149666). */
+export function useWindowKeysCover(height: number | null, keysUp: boolean): number {
   const [top, setTop] = useState(() => keyboardTopNow(0));
   const heightNow = useRef(height);
   useEffect(() => {
@@ -131,7 +131,7 @@ export function useWindowKeysCover(height: number | null): number {
     );
   }, [on]);
 
-  return height == null ? 0 : keysOver({ y: 0, height }, top);
+  return height == null || !keysUp ? 0 : keysOver({ y: 0, height }, top);
 }
 
 /** What the keys cover of `ref`'s view from its bottom up, and the room left above them (null while they are down). Not KeyboardAvoidingView, which reads the view's frame from its parent: wrong below a header, beside a list or in a sheet (sc-31370). `measure` is the view's onLayout. */
