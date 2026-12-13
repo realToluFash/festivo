@@ -97,7 +97,7 @@ export function InvitationCard({ words }: { words: InvitationWords }) {
           </View>
         )}
       </View>
-      <Text size={13} weight="medium" style={[styles.secondary, styles.endText]}>
+      <Text size={13} weight="medium" style={styles.secondary}>
         {t('eventMessages.invite.soirelysOwn')}
       </Text>
     </View>
@@ -159,7 +159,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: INK2 },
   right: { alignItems: 'flex-end', gap: 5 },
-  endText: { textAlign: 'right' },
   stream: { gap: 14 },
   at: { maxWidth: '86%' },
   card: {
