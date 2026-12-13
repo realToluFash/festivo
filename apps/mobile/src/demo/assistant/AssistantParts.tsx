@@ -601,6 +601,9 @@ export function AssistantBody({
       <ScrollView
         ref={scroll}
         style={styles.grow}
+        onLayout={() => {
+          if (draft?.overComposer === true) scroll.current?.scrollToEnd({ animated: false });
+        }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
