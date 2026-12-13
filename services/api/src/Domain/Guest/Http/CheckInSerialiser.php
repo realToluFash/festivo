@@ -60,7 +60,7 @@ final readonly class CheckInSerialiser
                 static fn (Guest $host): array => [
                     'id' => $host->getId()->toRfc4122(),
                     'fullName' => $host->getFullName(),
-                    'reply' => ($host->getReply() ?? GuestReply::NoReply)->value,
+                    'reply' => ($host->isComingWithoutHolder() ? GuestReply::NotComing : $host->getReply() ?? GuestReply::NoReply)->value,
                     'repliedAt' => $host->getRepliedAt()?->setTimezone($zone)->format(\DATE_ATOM),
                     'code' => CheckInCodes::digestOf($host->getCheckInCode()),
                     'walkIn' => $host->isWalkIn(),
@@ -69,7 +69,7 @@ final readonly class CheckInSerialiser
                     'companions' => Vec\map($companions[$host->getId()->toRfc4122()] ?? [], static fn (Guest $companion): array => [
                         'id' => $companion->getId()->toRfc4122(),
                         'fullName' => $companion->getFullName(),
-                        'state' => GuestSerialiser::companionState(GuestStanding::of($host->getReply() ?? GuestReply::NoReply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest())),
+                        'state' => GuestSerialiser::companionState(GuestStanding::of($host->getReply() ?? GuestReply::NoReply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest(), household: $host->isInvitedAsHousehold())),
                         'arrival' => self::arrival($companion, $zone),
                         'seat' => $seat($companion),
                     ]),

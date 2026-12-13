@@ -164,9 +164,12 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
             'answer' => $this->trans('reply_receipt.answer.' . $answer, $words, $locale),
             'recorded' => Type\bool()->coerce($payload['byHost'] ?? false) ? $this->trans('reply_receipt.recorded', $words, $locale) : null,
             'withTitle' => [] === $companions ? null : $this->trans('reply_receipt.with', $words, $locale),
-            'with' => Vec\map($companions, fn (Guest $place): string => null === $place->getFullName()
-                ? $this->trans('reply_receipt.companion.unnamed', [], $locale)
-                : $this->trans('reply_receipt.companion.' . ($place->isNotComingByGuest() ? 'not_coming' : 'coming'), ['name' => $place->getFullName() ?? ''], $locale)),
+            'with' => [
+                ...$guest->isComingWithoutHolder() ? [$this->trans('reply_receipt.companion.not_coming', ['name' => $guest->getFullName() ?? ''], $locale)] : [],
+                ...Vec\map($companions, fn (Guest $place): string => null === $place->getFullName()
+                    ? $this->trans('reply_receipt.companion.unnamed', [], $locale)
+                    : $this->trans('reply_receipt.companion.' . ($place->isNotComingByGuest() ? 'not_coming' : 'coming'), ['name' => $place->getFullName() ?? ''], $locale)),
+            ],
             'whenTitle' => $this->trans('reply_receipt.when', $words, $locale),
             'when' => $this->trans('reply_receipt.when_line', [
                 'date' => self::formatted($event->getStartsAt(), $zone, $locale, 'EEEEMMMd'),

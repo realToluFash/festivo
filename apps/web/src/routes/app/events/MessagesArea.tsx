@@ -152,7 +152,9 @@ import {
   newestFirst,
   noteTooLong,
   refusalsOf,
+  type MessageRead,
   unsent,
+  withStream,
   writesToNotReplied,
 } from './messagesArea.ts';
 import { opensMessage } from './makeLiveOffer.ts';
@@ -231,8 +233,8 @@ type Sent = Omit<Draft, 'openTo' | 'cancelled'> & {
   id: string;
   /** On an invitation, the guest whose words the composer showed, kept for its card in the ten seconds. */
   greets?: string | null;
-  /** The message as it stood once sent, so its conversation shows it before the list does (sc-131925). */
-  known?: GuestMessageDetails | undefined;
+  /** The message as it stood once sent, so its conversation and its row show it before the list does (sc-131925). */
+  known?: MessageRead | undefined;
 };
 
 type Pane =
@@ -243,7 +245,6 @@ type Pane =
       id: string;
       greets?: string | null;
       sent?: string;
-      known?: GuestMessageDetails | undefined;
     }
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow }
@@ -252,7 +253,13 @@ type Pane =
 type ListLoad =
   | { kind: 'loading' }
   | { kind: 'failed' }
-  | { kind: 'loaded'; messages: GuestMessageRow[]; automatic: AutomaticSendRow[] };
+  | {
+      kind: 'loaded';
+      messages: GuestMessageRow[];
+      automatic: AutomaticSendRow[];
+      /** When the read that found them started, so a message a conversation read later stands in for its row. */
+      readAt: number;
+    };
 
 interface Desk {
   event: OrganisationEvent;
@@ -264,7 +271,8 @@ interface Desk {
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
-  say: (words: string) => void;
+  /** Says the words in the page's status region; `then` runs as they are put there, in the same render. */
+  say: (words: string, then?: () => void) => void;
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174). */
   missed: Missed | null;
   miss: (missed: Missed | null) => void;
@@ -299,6 +307,15 @@ export function MessagesArea({
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<Missed | null>(null);
   const [held, setHeld] = useState<HeldMessage[]>([]);
+  const [stream, setStream] = useState<ReadonlyMap<string, MessageRead>>(() => new Map());
+  const heard = useCallback((read: MessageRead | undefined) => {
+    if (read == null) return;
+    setStream((was) =>
+      (was.get(read.message.id)?.at ?? -1) >= read.at
+        ? was
+        : new Map(was).set(read.message.id, read),
+    );
+  }, []);
   const [pane, setPane] = useState<Pane>(() => {
     const opens = opensMessage(arriving);
 
@@ -372,7 +389,11 @@ export function MessagesArea({
     let current = true;
 
     gate(
-      (signal) => api.guestMessages(event.id, { signal }),
+      (signal) => {
+        const readAt = Date.now();
+
+        return api.guestMessages(event.id, { signal }).then((found) => ({ ...found, readAt }));
+      },
       () => !current,
     ).then(
       (found) => current && setList({ kind: 'loaded', ...found }),
@@ -454,9 +475,12 @@ export function MessagesArea({
   const hubbed = useAtMostEvery(again, HUB_READS_APART);
   useHubTopics(topics, () => api.guestMessagesSubscription(event.id), hubbed, hubbed);
 
-  const say = useCallback((words: string) => {
+  const say = useCallback((words: string, then?: () => void) => {
     setSaid('');
-    window.setTimeout(() => setSaid(words), 60);
+    window.setTimeout(() => {
+      setSaid(words);
+      then?.();
+    }, 60);
   }, []);
 
   const desk: Desk = {
@@ -650,10 +674,12 @@ export function MessagesArea({
           : pane.kind === 'held'
             ? 'held'
             : null;
-  const conversations =
-    list.kind === 'loaded' ? conversationsOf(list.messages.filter((one) => !gone.has(one.id))) : [];
-  const nothing =
-    list.kind === 'loaded' && list.messages.length === 0 && list.automatic.length === 0;
+  const rows =
+    list.kind === 'loaded'
+      ? withStream(list.messages, list.readAt, stream).filter((one) => !gone.has(one.id))
+      : [];
+  const conversations = conversationsOf(rows);
+  const nothing = list.kind === 'loaded' && rows.length === 0 && list.automatic.length === 0;
   const draft =
     pane.kind === 'compose' && pane.follows == null && !automatic
       ? {
@@ -689,10 +715,11 @@ export function MessagesArea({
         onSent={(draft) => {
           sent.current = draft;
           say(t('eventMessages.sendingIn', { count: 10 }));
+          heard(draft.known);
           setPane(
             follows == null
-              ? { kind: 'message', id: draft.id, known: draft.known }
-              : { kind: 'message', id: follows, sent: draft.id, known: draft.known },
+              ? { kind: 'message', id: draft.id }
+              : { kind: 'message', id: follows, sent: draft.id },
           );
           again();
           focus('cancel');
@@ -705,10 +732,9 @@ export function MessagesArea({
               time: formatEventClock(at, event.timeZone, currentLocale()),
             }),
           );
+          heard(known);
           setPane(
-            follows == null
-              ? { kind: 'message', id, known }
-              : { kind: 'message', id: follows, sent: id, known },
+            follows == null ? { kind: 'message', id } : { kind: 'message', id: follows, sent: id },
           );
           again();
           focus('heading');
@@ -833,6 +859,7 @@ export function MessagesArea({
               onWho={setDraftTo}
               onSent={(draft) => {
                 sent.current = draft;
+                heard(draft.known);
                 say(t('eventMessages.sendingIn', { count: 10 }));
                 setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
                 again();
@@ -852,7 +879,8 @@ export function MessagesArea({
                 pane.kind === 'message' ? pane.sent : undefined,
               )}
               ask={ask}
-              known={pane.kind === 'message' ? pane.known : undefined}
+              stream={stream}
+              onRead={heard}
               greets={pane.kind === 'message' ? (pane.greets ?? null) : null}
               onWho={(id) => {
                 setPane({ kind: 'reached', id, of: conversation });
@@ -1463,7 +1491,7 @@ function ComposePane({
   onWho: (who: Who) => void;
   onBook: (book: AudienceBook) => void;
   onSent: (sent: Sent) => void;
-  onScheduled: (id: string, at: string, known: GuestMessageDetails | undefined) => void;
+  onScheduled: (id: string, at: string, known: MessageRead | undefined) => void;
   onWords?: ((words: (Composed & { sending: boolean }) | null) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -2289,15 +2317,18 @@ function InviteCompose({
         }),
       )
       .then((sent) =>
-        onSent({
-          id: sent.id,
-          who,
-          body: note,
-          channels,
-          follows: null,
-          invite: true,
-          greets: firstGuest?.id ?? null,
-        }),
+        knownOf(desk.event.id, sent.id).then((known) =>
+          onSent({
+            id: sent.id,
+            who,
+            body: note,
+            channels,
+            follows: null,
+            invite: true,
+            greets: firstGuest?.id ?? null,
+            known,
+          }),
+        ),
       )
       .catch(fromApi);
   }
@@ -3422,17 +3453,25 @@ const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
 /** Long enough for a screen reader to finish the queued line before who it reached replaces it. */
 const SAID_APART = 1_500;
 
-/** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
-function going(message: GuestMessageDetails, ended: string | null): boolean {
-  return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
+function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const left = new Set(ids);
+  left.delete(id);
+
+  return left;
 }
 
-/** A conversation's messages, each as it loads, in the order given. They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
+/** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
+function going(message: GuestMessageDetails, ended: ReadonlyMap<string, string>): boolean {
+  return message.state === 'countdown' && ended.get(message.id) === countdownDeadline(message);
+}
+
+/** A conversation's messages, each as it loads, in the order given, a message the stream holds standing in until its own read answers, unless its ten seconds had run out when the conversation opened (lead on #6741). They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
 function useMessages(
   eventId: string,
   ids: readonly string[],
   ask: number,
-  known: GuestMessageDetails | undefined,
+  stream: ReadonlyMap<string, MessageRead>,
+  onRead: (read: MessageRead) => void,
   onGone: (id: string) => void,
 ): (GuestMessageDetails | null | 'failed')[] {
   const [loaded, setLoaded] = useState<Readonly<Record<string, GuestMessageDetails | 'failed'>>>(
@@ -3440,7 +3479,18 @@ function useMessages(
   );
   const key = ids.join(' ');
   const gone = useEffectEvent(onGone);
+  const heard = useEffectEvent(onRead);
   const shown = useRef(new Set<string>());
+  const [stale] = useState(
+    () =>
+      new Set(
+        ids.flatMap((id) => {
+          const read = stream.get(id);
+
+          return read != null && countdownRunOut(read.message) ? [read] : [];
+        }),
+      ),
+  );
 
   useEffect(() => {
     let current = true;
@@ -3454,13 +3504,18 @@ function useMessages(
       order,
       (id) =>
         gate(
-          (signal) => api.guestMessage(eventId, id, { signal }),
+          (signal) => {
+            const at = Date.now();
+
+            return api.guestMessage(eventId, id, { signal }).then((message) => ({ message, at }));
+          },
           () => !current,
         ).then(
           (found) => {
             if (!current) return;
             shown.current.add(id);
-            setLoaded((was) => ({ ...was, [id]: found }));
+            setLoaded((was) => ({ ...was, [id]: found.message }));
+            heard(found);
           },
           (error: unknown) => {
             if (!current) return;
@@ -3481,7 +3536,10 @@ function useMessages(
   return ids.map((id) => {
     const one = loaded[id];
 
-    return known?.id === id && (one == null || one === 'failed') ? known : (one ?? null);
+    const read = stream.get(id);
+    const known = read == null || stale.has(read) ? undefined : read.message;
+
+    return known != null && (one == null || one === 'failed') ? known : (one ?? null);
   });
 }
 
@@ -3498,11 +3556,13 @@ function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
 }
 
 /** The message just sent, read before its conversation opens so the conversation shows it before its row in the list does (sc-131925). Its countdown shows once this is answered, so it waits behind no read (sc-134137). */
-function knownOf(eventId: string, id: string): Promise<GuestMessageDetails | undefined> {
+function knownOf(eventId: string, id: string): Promise<MessageRead | undefined> {
+  const at = Date.now();
+
   return gate
     .write(() => api.guestMessage(eventId, id))
     .then(
-      (found) => found,
+      (message) => ({ message, at }),
       () => undefined,
     );
 }
@@ -3535,7 +3595,8 @@ function MessagePane({
   desk,
   ids,
   ask,
-  known,
+  stream,
+  onRead,
   greets,
   onWho,
   onCancelled,
@@ -3545,7 +3606,8 @@ function MessagePane({
   desk: Desk;
   ids: readonly string[];
   ask: number;
-  known: GuestMessageDetails | undefined;
+  stream: ReadonlyMap<string, MessageRead>;
+  onRead: (read: MessageRead) => void;
   greets: string | null;
   onWho: (id: string) => void;
   onCancelled: (message: GuestMessageDetails) => void;
@@ -3559,14 +3621,25 @@ function MessagePane({
   const [end, setEnd] = useState<HTMLLIElement | null>(null);
   const [cover, setCover] = useState(false);
   const covered = follow != null && cover;
-  const [ended, setEnded] = useState<string | null>(null);
-  const read = useMessages(desk.event.id, ids, ask + over, known, (id) => {
+  const [ended, setEnded] = useState<ReadonlyMap<string, string>>(new Map());
+  /** From its first read as counting down here until its queued line is said, a message draws no queued line and reads as sending once sent; one already done by then reads as sending, its line drawn, until who it reached is said (sc-165308). */
+  const [untold, setUntold] = useState<ReadonlySet<string>>(new Set());
+  const [telling, setTelling] = useState<ReadonlySet<string>>(new Set());
+  const read = useMessages(desk.event.id, ids, ask + over, stream, onRead, (id) => {
     const one = read.find((it) => it != null && it !== 'failed' && it.id === id);
     if (desk.missed?.id === id && one != null && one !== 'failed') stopped(one);
   });
+  const unseen = read.flatMap((one) =>
+    one != null && one !== 'failed' && one.state === 'countdown' && !untold.has(one.id)
+      ? [one.id]
+      : [],
+  );
+  if (unseen.length > 0) setUntold((ids) => new Set([...ids, ...unseen]));
   const waiting = read.some((one) => one != null && one !== 'failed' && going(one, ended));
   const loaded = read.map((one) =>
-    one != null && one !== 'failed' && going(one, ended)
+    one != null &&
+    one !== 'failed' &&
+    (going(one, ended) || (one.state === 'sent' && (untold.has(one.id) || telling.has(one.id))))
       ? { ...one, state: 'sent' as const, sending: true }
       : one,
   );
@@ -3597,7 +3670,10 @@ function MessagePane({
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
     desk.miss(null);
     holdCountdown(one, countdownReads(one));
-    cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(desk.event.id, one.id)))
+    cancelAnswered(
+      gate.write(() => api.stopGuestMessageCountdown(desk.event.id, one.id)),
+      () => countdownRunOut(one),
+    )
       .then(
         () => {
           if (one.goes !== 'later') holdCountdown(one, null);
@@ -3633,7 +3709,9 @@ function MessagePane({
 
   const was = useRef(new Map<string, GuestMessageState>());
   const countedDown = useRef(new Set<string>());
-  const reachedLater = useRef(0);
+  /** The one message whose Reached is still to be said; a later one takes its place. */
+  const toSay = useRef<string | null>(null);
+  const releases = useRef(new Map<string, number>());
   const states = read
     .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}:${one.sending}`))
     .join(' ');
@@ -3642,22 +3720,48 @@ function MessagePane({
     for (const one of read) {
       if (one == null || one === 'failed') continue;
       const queued = was.current.get(one.id) === 'countdown' && one.state === 'sent';
-      if (queued) desk.say(queuedWords(one, t));
+      if (queued) desk.say(queuedWords(one, t), () => told(one.id, !one.sending));
       if (one.state === 'countdown') countedDown.current.add(one.id);
-      else if (one.state !== 'sent') countedDown.current.delete(one.id);
-      else if (!one.sending && countedDown.current.delete(one.id)) {
+      else if (one.state !== 'sent') {
+        countedDown.current.delete(one.id);
+        if (was.current.get(one.id) === 'countdown') setUntold((ids) => without(ids, one.id));
+      } else if (!one.sending && countedDown.current.delete(one.id)) {
         const { reached, of } = reachedOf(one);
         const words = t('eventMessages.reached', { count: reached, total: of });
-        window.clearTimeout(reachedLater.current);
-        if (queued) reachedLater.current = window.setTimeout(() => desk.say(words), SAID_APART);
+        toSay.current = queued ? one.id : null;
+        if (queued) release(one.id, words);
         else desk.say(words);
       }
       was.current.set(one.id, one.state);
     }
   });
 
+  function told(id: string, done: boolean): void {
+    setUntold((ids) => without(ids, id));
+    if (done) setTelling((ids) => new Set(ids).add(id));
+  }
+
   useEffect(() => saySending(), [states]);
-  useEffect(() => () => window.clearTimeout(reachedLater.current), []);
+  /** Each message leaves `telling` on its own timer, so a later message's words never hold its receipt back. */
+  function release(id: string, words: string): void {
+    window.clearTimeout(releases.current.get(id));
+    releases.current.set(
+      id,
+      window.setTimeout(() => {
+        releases.current.delete(id);
+        const drawn = () => setTelling((ids) => without(ids, id));
+        if (toSay.current !== id) return drawn();
+        toSay.current = null;
+        desk.say(words, drawn);
+      }, SAID_APART),
+    );
+  }
+
+  useEffect(() => {
+    const timers = releases.current;
+
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
@@ -3669,7 +3773,13 @@ function MessagePane({
         onShown={desk.shown}
         onCancel={() => cancel(last)}
         onOver={(until, hadFocus) => {
-          setEnded(until);
+          setEnded((ends) => {
+            const now = new Map(ends);
+            if (until == null) now.delete(last.id);
+            else now.set(last.id, until);
+
+            return now;
+          });
           if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
         }}
         onGoneWithFocus={(id) => {
@@ -3795,6 +3905,7 @@ function MessagePane({
               message={message}
               countdown={counted === message.id ? countdown : null}
               missed={lineOf(message)}
+              untold={untold.has(message.id)}
               held={held}
               onWho={() => onWho(message.id)}
             />
@@ -3808,6 +3919,7 @@ function MessagePane({
                 dayRule={dayRule(one)}
                 countdown={counted === one.id ? countdown : null}
                 missed={lineOf(one)}
+                untold={untold.has(one.id)}
                 held={held}
                 onWho={() => onWho(one.id)}
               />
@@ -3903,6 +4015,7 @@ function FollowUp({
   dayRule,
   countdown,
   missed,
+  untold,
   held,
   onWho,
 }: {
@@ -3911,6 +4024,7 @@ function FollowUp({
   dayRule: ReactNode;
   countdown: ReactNode;
   missed: Missed | null;
+  untold: boolean;
   held: Held;
   onWho: () => void;
 }) {
@@ -3923,7 +4037,14 @@ function FollowUp({
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
-      <Said message={message} countdown={countdown} missed={missed} held={held} onWho={onWho} />
+      <Said
+        message={message}
+        countdown={countdown}
+        missed={missed}
+        untold={untold}
+        held={held}
+        onWho={onWho}
+      />
     </>
   );
 }
@@ -4080,17 +4201,19 @@ function SendingReceipt({ message }: { message: GuestMessageDetails }) {
   );
 }
 
-/** One message in its conversation: the words on the guests' page, and who it reached. */
+/** One message in its conversation: the words on the guests' page, and who it reached. From its 0 it reads Sending…, and its queued line is drawn as it is said, once Soirely is sending it (sc-165308). */
 function Said({
   message,
   countdown,
   missed,
+  untold,
   held,
   onWho,
 }: {
   message: GuestMessageDetails;
   countdown: ReactNode;
   missed: Missed | null;
+  untold: boolean;
   held: Held;
   onWho: () => void;
 }) {
@@ -4161,7 +4284,7 @@ function Said({
           </div>
         )}
       </li>
-      {message.sending && (
+      {message.sending && !untold && (
         <li className="mg-status">
           <Glyph name="info" size={15} weight={2.2} />
           <p>{queuedWords(message, t)}</p>

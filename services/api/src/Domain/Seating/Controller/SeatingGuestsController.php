@@ -145,7 +145,7 @@ final readonly class SeatingGuestsController
         $selected = Vec\map(Vec\unique($body['guestIds']), function (string $id) use ($event): Guest {
             $guest = $this->guest($event, $id);
 
-            return null === $guest->getHost() ? $guest : throw ApiException::notFound('access.not_found');
+            return null === $guest->getHost() || null !== GuestSeater::householdOf($guest) ? $guest : throw ApiException::notFound('access.not_found');
         });
 
         $done = $this->guestSeater->assignTable($event, $plan, $this->user(), $selected, $body['tableId'], $body['freeWhenChosen'] ?? null);

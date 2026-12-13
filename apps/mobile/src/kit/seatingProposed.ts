@@ -35,7 +35,7 @@ export function proposedSeatsOf(
       const name =
         own.trim() !== ''
           ? guestFirstName(own)
-          : t('guestList.guestOf', { host: lead?.fullName ?? '' });
+          : t('guestList.guestOf', { host: lead?.fullName ?? guest?.household ?? '' });
       seats.set(at(row.tableId, one.seat), name);
     }
 

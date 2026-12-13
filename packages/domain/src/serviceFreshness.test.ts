@@ -465,6 +465,18 @@ describe("a kept tap's send with no answer (sc-106642)", () => {
     expect(freshness.state().state).toBe('connected');
   });
 
+  it('keeps the time it is as of while a failed read stands, heartbeats arriving', async () => {
+    const { freshness } = device([new Error('down')]);
+    freshness.start('on');
+    freshness.message('heartbeat');
+    freshness.readFailed();
+
+    await after(5_000);
+    freshness.message('heartbeat');
+
+    expect(freshness.state()).toEqual({ state: 'noConnection', asOf: START, waiting: 0 });
+  });
+
   it('reads again when heartbeats start after a read failed before service was on', async () => {
     const { freshness, read } = device([new Error('down'), 'on']);
     freshness.start();

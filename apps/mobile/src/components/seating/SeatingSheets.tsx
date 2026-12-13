@@ -1,5 +1,5 @@
 import { type ColleagueRing, type SeatingPlan, chairChosenBy } from '@soirely/api-client';
-import type { WaitingParty } from '@soirely/domain';
+import { type WaitingParty, seatingName } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -92,9 +92,9 @@ export function PlaceSheet({
         <NoteLine
           words={
             party.companions.length === 0
-              ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
+              ? t('seating.pickOne', { name: seatingName(t, party.lead) })
               : t('seating.pickParty', {
-                  name: party.lead.fullName ?? '',
+                  name: seatingName(t, party.lead),
                   count: party.companions.length,
                 })
           }

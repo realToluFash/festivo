@@ -37,7 +37,7 @@ export const CreditsWarningContext = createContext<CreditsWarnings | null>(null)
 
 export const useCreditsWarnings = (): CreditsWarnings | null => useContext(CreditsWarningContext);
 
-const titleAt = (key: AutoKey) => `[data-cw-title="${key}"]`;
+const titleAt = (key: AutoKey) => `[data-cwn-title="${key}"]`;
 
 function focusSoon(selector: string): void {
   window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
@@ -62,7 +62,7 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
     if (!first.current) return;
     first.current = false;
     if (start?.ask === 'sent' && start.pressed != null)
-      focusSoon(`[data-cw-asked="${start.pressed}"]`);
+      focusSoon(`[data-cwn-asked="${start.pressed}"]`);
   }, [start]);
 
   if (start == null) return null;
@@ -87,7 +87,7 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
         const sent = navigator.onLine;
 
         setAsk((now) => answerAsk(now, sent));
-        if (sent) focusSoon(`[data-cw-asked="${key}"]`);
+        if (sent) focusSoon(`[data-cwn-asked="${key}"]`);
       }, ASKING_MS);
     },
     onArrive() {
@@ -98,7 +98,7 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
       setWarnings(arrive(warnings));
     },
     onClear() {
-      const inside = document.activeElement?.closest('.cw-stack') != null;
+      const inside = document.activeElement?.closest('.cwn-stack') != null;
 
       setLeaving(true);
       window.clearTimeout(timer.current);
