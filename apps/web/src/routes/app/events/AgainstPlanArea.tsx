@@ -17,7 +17,7 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -106,6 +106,8 @@ export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
     () => void read(),
     () => void read(),
   );
+
+  useScrolledToCategory(load.kind === 'loaded');
 
   const name = t('againstPlan.title');
   usePageTitle(pageTitle(t, [name, t('budget.title'), event.name]));
@@ -211,6 +213,21 @@ export function AgainstPlanBlock({ plan, to }: { plan: AgainstPlanComparison; to
       </Rows>
     </Block>
   );
+}
+
+const categoryAnchor = (category: string): string => `plan-category-${category}`;
+
+/** Opened from a category's row on Reports (sc-106): once the comparison is drawn, its row is scrolled to the top, once. */
+function useScrolledToCategory(drawn: boolean): void {
+  const [params] = useSearchParams();
+  const category = params.get('category');
+  const done = useRef(false);
+
+  useEffect(() => {
+    if (!drawn || category == null || done.current) return;
+    done.current = true;
+    document.getElementById(categoryAnchor(category))?.scrollIntoView({ block: 'start' });
+  }, [drawn, category]);
 }
 
 /** The sheet renders only while the browser prints, from the header's Print or the browser's own. */
@@ -430,7 +447,7 @@ function ByCategory({
           };
 
           return (
-            <li key={row.category}>
+            <li key={row.category} id={paper ? undefined : categoryAnchor(row.category)}>
               {paper || row.vendorId == null ? (
                 <BudgetRow {...said} />
               ) : (

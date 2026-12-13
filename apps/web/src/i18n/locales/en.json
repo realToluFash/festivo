@@ -11205,5 +11205,9 @@
       "days_one": "The event has {{count, number}} day now, so that would take it below 0.",
       "days_other": "The event has {{count, number}} days now, so that would take it below 0."
     }
+  },
+  "reportsCosts": {
+    "title": "What it costs",
+    "plannedOnly": "Planned only"
   }
 }
