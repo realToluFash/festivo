@@ -5987,6 +5987,7 @@
     "backwards": "The start date must be on or before the end date.",
     "today": "Today · {{day}}",
     "rowLine": "{{who}} · {{type}}",
+    "proposedByAssistant": "Proposed by the assistant",
     "showMore": "Show more",
     "entry": "Entry",
     "done": "Done",
