@@ -1,4 +1,4 @@
-import { type AddressFix, type Show, initials, numberFormat } from '@soirely/domain';
+import { type AddressFix, type Show, numberFormat } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -391,7 +391,7 @@ function Person({
 
   return (
     <View style={styles.person}>
-      <Avatar initials={initials(person.name)} side={40} tone={4} />
+      <Avatar name={person.name} side={40} tone={4} />
       <View style={styles.grow}>
         <Text
           ref={refFor(`person.${person.guestId}`)}
