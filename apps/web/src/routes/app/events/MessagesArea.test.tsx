@@ -9,6 +9,18 @@ import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { ONE_PANE } from '../../../phoneWidth.ts';
 
+const hub = vi.hoisted(() => ({ heard: new Map<string, (data: unknown) => void>() }));
+
+vi.mock('./useHubTopics.ts', () => ({
+  useHubTopics: (
+    topics: readonly string[],
+    _subscribe: unknown,
+    onMessage: (data: unknown) => void,
+  ) => {
+    hub.heard.set(topics.join(' '), onMessage);
+  },
+}));
+
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
 
@@ -2200,6 +2212,28 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
   function queuedLine(): HTMLElement | null {
     return document.querySelector('.mg-stream li.mg-status');
   }
+
+  it('reads the list once for a burst of hub messages during a large send, and once more after the pause', async () => {
+    const sent = onMessages();
+    const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1/messages').length;
+    await screen.findByRole('button', { name: 'New' });
+    await waitFor(() => expect(reads()).toBe(1));
+    const message = hub.heard.get('events/ev_1/messages');
+    expect(message).toBeDefined();
+
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    act(() => {
+      for (let one = 0; one < 96; one++) message?.({ type: 'delivery' });
+    });
+    await waitFor(() => expect(reads()).toBe(2));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(reads()).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(1_100);
+    await waitFor(() => expect(reads()).toBe(3));
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(reads()).toBe(3);
+  });
 
   it('draws the queued line under a new message and says it once as its ten seconds end, then it goes once sent', async () => {
     const heard = hearing();
