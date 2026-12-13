@@ -4,22 +4,33 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Billing;
 
+use App\Domain\Billing\Contract\ContractRecorder;
 use App\Domain\Billing\Contract\ContractTerms;
+use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
+use App\Domain\Billing\Contract\Model\ContractDetails;
 use App\Domain\Billing\Trial\Command\RunTrialsCommand;
+use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\EnterpriseSettings;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Contract;
+use App\Entity\EmailDomain;
 use App\Entity\Organisation;
 use App\Entity\Subscription;
 use App\Entity\SupportGrant;
 use App\Entity\User;
 use App\Enum\ErrorCode;
+use App\Enum\NotificationDeliveryStatus;
 use App\Enum\PaymentTerms;
 use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Enum\SubscriptionSource;
 use App\Enum\SupportPermission;
+use App\Http\IdempotencyKey;
 use App\Repository\SubscriptionRepository;
+use App\Repository\TrialRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Billing\IssuingInvoiceProvider;
 use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -34,6 +45,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\HttpFoundation\Request;
 
 /** sc-147457: staff give an organisation one 30-day Enterprise trial on the manual rail, extend it once by up to 30 days, and at its end it returns to Free unless a contract replaced it. */
 final class TrialTest extends ApiTestCase
@@ -94,6 +106,11 @@ final class TrialTest extends ApiTestCase
         self::assertStringNotContainsString('Ana Lima', Json\encode($log), 'the organisation sees Soirely support, never the agent');
 
         self::assertSame([['owner@casalumen.test', 'Casa Lumen is on an Enterprise trial until Sunday, 10 Jan 2027']], $this->mails('mail.trial_started'));
+        self::assertSame(
+            [['owner@casalumen.test', 'Casa Lumen’s Enterprise trial ends on Sunday, 10 Jan 2027', '2027-01-07 10:42:00', '2027-01-10 10:42:00']],
+            $this->waiting('mail.trial_ending'),
+            'on the one clock, 3 days before the end, and too late at it',
+        );
 
         $plan = $this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan');
         self::assertSame([true, true, false, '2027-01-10T10:42:00+00:00'], [$plan['trial'], $plan['onContract'], $plan['selfServe'], $plan['periodEnd']]);
@@ -113,12 +130,12 @@ final class TrialTest extends ApiTestCase
         self::assertSame(['state' => 'on', 'endsAt' => '2027-01-24T10:42:00+00:00', 'extendedDays' => 14, 'canExtend' => false, 'days' => 30, 'extensionDays' => 30], $this->trialFact());
         self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.trial_extended' AND actor_type = 'agent'"));
 
-        $this->runTrialsAt('2027-01-08T10:42:00Z');
-        self::assertSame([], $this->mails('mail.trial_ending'), '3 days before the first end is not 3 days before the new one');
-
-        $this->runTrialsAt('2027-01-21T10:42:00Z');
-        $this->runTrialsAt('2027-01-21T11:42:00Z');
-        self::assertSame([['owner@casalumen.test', 'Casa Lumen’s Enterprise trial ends on Sunday, 24 Jan 2027']], $this->mails('mail.trial_ending'));
+        self::assertSame(
+            [['owner@casalumen.test', 'Casa Lumen’s Enterprise trial ends on Sunday, 24 Jan 2027', '2027-01-21 10:42:00', '2027-01-24 10:42:00']],
+            $this->waiting('mail.trial_ending'),
+            'the email for the first end is taken back, and one for the new end waits on the clock',
+        );
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM scheduled_notifications WHERE type = 'mail.trial_ending' AND status = 'cancelled'"));
     }
 
     #[Test]
@@ -176,9 +193,15 @@ final class TrialTest extends ApiTestCase
     }
 
     #[Test]
-    public function aTrialEndsInFreeWithNothingDeleted(): void
+    public function aTrialEndsInFreeWithSc581sSwitchOffAndItsEmailAndNothingDeleted(): void
     {
         $this->started();
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('The organisation is gone.');
+        $domain = new EmailDomain($organisation, 'casalumen.test', 'k7q2m9x4c8rt5bn3wd6jp1hz0ys5gfa', new DateTimeImmutable(self::STARTED));
+        $domain->found(new DateTimeImmutable(self::STARTED));
+        self::em()->persist($domain);
+        self::em()->flush();
+        self::assertTrue(self::service(EnterpriseSettings::class)->inForce($organisation, PlanFeature::EmailDomains));
 
         $this->runTrialsAt('2027-01-10T10:41:00Z');
         self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
@@ -189,6 +212,26 @@ final class TrialTest extends ApiTestCase
         self::assertNotNull(self::connection()->fetchOne('SELECT ended_at FROM trials'));
         self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.plan_changed' AND changes::text LIKE '%enterprise%free%'"));
         self::assertFalse($this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan')['trial']);
+
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('The organisation is gone.');
+        self::assertFalse(self::service(EnterpriseSettings::class)->inForce($organisation, PlanFeature::EmailDomains), 'switched off');
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM email_domains WHERE domain = 'casalumen.test'"), 'and kept');
+        self::assertSame([['owner@casalumen.test', 'Casa Lumen is on the free plan']], $this->mails('mail.plan_downgraded'));
+        self::assertStringContainsString('- Email domains', $this->mailBodies('mail.plan_downgraded')[0]);
+    }
+
+    #[Test]
+    public function aTrialExtendedOrEndedSinceTheSweepReadItIsLeftAsItNowIs(): void
+    {
+        $this->started();
+        $trial = self::service(TrialRepository::class)->findRunningOf($this->organisation->getId()) ?? self::fail('No trial is running.');
+        self::connection()->executeStatement("UPDATE trials SET ends_at = '2027-01-24 10:42:00'");
+
+        self::mockTime(new DateTimeImmutable('2027-01-10T10:42:00Z'));
+        self::service(EnterpriseTrials::class)->end($trial);
+
+        self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
+        self::assertNull(self::connection()->fetchOne('SELECT ended_at FROM trials'));
     }
 
     #[Test]
@@ -225,8 +268,51 @@ final class TrialTest extends ApiTestCase
 
         $subscription = $this->subscription();
         self::assertSame([Plan::Enterprise, SubscriptionSource::Invoice], [$subscription->getPlan(), $subscription->getSource()]);
-        self::assertSame([], $this->mails('mail.trial_ending'));
+        self::assertSame([], $this->waiting('mail.trial_ending'));
         self::assertFalse($this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan')['trial']);
+    }
+
+    #[Test]
+    public function aContractSetUpDuringTheTrialWithItsFirstDayAfterTheTrialsEndReplacesItWhenItIsSetUp(): void
+    {
+        $this->started();
+        self::mockTime(new DateTimeImmutable('2026-12-31T09:00:00Z'));
+        self::getContainer()->set(InvoiceProviderInterface::class, new IssuingInvoiceProvider(new DateTimeImmutable('2026-12-31T09:00:00Z')));
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('The organisation is gone.');
+        $staff = self::em()->find(User::class, $this->staff->getId()) ?? self::fail('The staff member is gone.');
+
+        self::service(ContractRecorder::class)->record($organisation, $staff, new ContractDetails(
+            new DateTimeImmutable('2027-01-15'),
+            new DateTimeImmutable('2028-01-14'),
+            249000,
+            null,
+            null,
+            PaymentTerms::Net30,
+            null,
+            ['finance@casalumen.test'],
+            'Signed after the pilot.',
+        ), IdempotencyKey::sent(Request::create('/contracts', 'POST', server: ['HTTP_IDEMPOTENCY_KEY' => 'trial-contract']), 255, 'A key.'));
+
+        self::assertSame([], $this->waiting('mail.trial_ending'), 'no ending-soon email follows');
+        self::assertNotNull(self::connection()->fetchOne('SELECT ended_at FROM trials'));
+        self::assertSame('2027-01-15T00:00:00+00:00', $this->subscription()->getPeriodEnd()?->format(\DATE_ATOM), 'Enterprise until the term takes over, at midnight in London');
+
+        $this->runTrialsAt('2027-01-10T10:42:00Z');
+
+        $subscription = $this->subscription();
+        self::assertSame([Plan::Enterprise, SubscriptionSource::Manual], [$subscription->getPlan(), $subscription->getSource()], 'it does not return to Free');
+        self::assertSame([], $this->mails('mail.plan_downgraded'));
+        $plan = $this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan');
+        self::assertSame([false, true, false], [$plan['trial'], $plan['onContract'], $plan['selfServe']]);
+        $this->as($this->owner, 'POST', $this->orgPath() . '/billing/checkout', ['plan' => 'enterprise', 'interval' => 'month']);
+        self::assertSame(409, $this->statusCode(), 'no card purchase while the term is to come');
+
+        self::mockTime(new DateTimeImmutable('2027-01-15T00:00:00Z'));
+        $contract = self::em()->getRepository(Contract::class)->findOneBy([]) ?? self::fail('The contract is not saved.');
+        self::service(ContractTerms::class)->start($contract);
+
+        $subscription = $this->subscription();
+        self::assertSame([Plan::Enterprise, SubscriptionSource::Invoice], [$subscription->getPlan(), $subscription->getSource()]);
     }
 
     #[Test]
@@ -319,6 +405,23 @@ final class TrialTest extends ApiTestCase
             static fn (array $row): array => [
                 Type\shape(['conditions' => Type\shape(['address' => Type\string()], true)], true)->coerce(Json\decode(Type\string()->coerce($row['audience'])))['conditions']['address'],
                 Type\string()->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Type\string()->coerce($row['payload'])))['subject'] ?? null),
+            ],
+        );
+    }
+
+    /** @return list<array{0: string, 1: string, 2: string, 3: ?string}> each email still to go: to whom, its subject, when it is due, and when it is too late */
+    private function waiting(string $type): array
+    {
+        return Vec\map(
+            self::connection()->fetchAllAssociative(
+                'SELECT s.audience::text AS audience, s.payload::text AS payload, d.due_at, d.send_by FROM scheduled_notifications s JOIN notification_deliveries d ON d.scheduled_notification_id = s.id WHERE s.type = ? AND d.status = ? ORDER BY s.created_at, s.id',
+                [$type, NotificationDeliveryStatus::Pending->value],
+            ),
+            static fn (array $row): array => [
+                Type\shape(['conditions' => Type\shape(['address' => Type\string()], true)], true)->coerce(Json\decode(Type\string()->coerce($row['audience'])))['conditions']['address'],
+                Type\string()->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Type\string()->coerce($row['payload'])))['subject'] ?? null),
+                Type\string()->coerce($row['due_at']),
+                Type\nullable(Type\string())->coerce($row['send_by']),
             ],
         );
     }
