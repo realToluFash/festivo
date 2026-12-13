@@ -3859,12 +3859,12 @@
     "keptRestored_one": "{{count, number}} modification restaurée.",
     "keptRestored_many": "{{count, number}} de modifications restaurées.",
     "keptRestored_other": "{{count, number}} modifications restaurées.",
-    "keptDropped_one": "{{count, number}} modification n’a pas été enregistrée : cet élément a changé depuis.",
-    "keptDropped_many": "{{count, number}} de modifications n’ont pas été enregistrées : ces éléments ont changé depuis.",
-    "keptDropped_other": "{{count, number}} modifications n’ont pas été enregistrées : ces éléments ont changé depuis.",
-    "keptNoneRestored_one": "Rien n’a été restauré. {{count, number}} modification n’a pas été enregistrée : cet élément a changé depuis.",
-    "keptNoneRestored_many": "Rien n’a été restauré. {{count, number}} de modifications n’ont pas été enregistrées : ces éléments ont changé depuis.",
-    "keptNoneRestored_other": "Rien n’a été restauré. {{count, number}} modifications n’ont pas été enregistrées : ces éléments ont changé depuis."
+    "keptDropped_one": "{{count, number}} modification n’a pas été enregistrée : cet élément a changé entre-temps.",
+    "keptDropped_many": "{{count, number}} de modifications n’ont pas été enregistrées : ces éléments ont changé entre-temps.",
+    "keptDropped_other": "{{count, number}} modifications n’ont pas été enregistrées : ces éléments ont changé entre-temps.",
+    "keptNoneRestored_one": "Rien n’a été restauré. {{count, number}} modification n’a pas été enregistrée : cet élément a changé entre-temps.",
+    "keptNoneRestored_many": "Rien n’a été restauré. {{count, number}} de modifications n’ont pas été enregistrées : ces éléments ont changé entre-temps.",
+    "keptNoneRestored_other": "Rien n’a été restauré. {{count, number}} modifications n’ont pas été enregistrées : ces éléments ont changé entre-temps."
   },
   "autoSeat": {
     "tableProposed": "{{name}}, places proposées par le placement par groupes",
