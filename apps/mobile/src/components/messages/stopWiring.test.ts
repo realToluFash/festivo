@@ -59,11 +59,15 @@ describe('Send while Soirely has stopped the organisation’s messages (sc-15615
     expect(page).toContain("useStopRefusal('stillHere')");
     expect(page).toMatch(/\{stopped\}\s+\{!toFixed && !toFolded && toHead\}/);
     expect(page).toMatch(
-      /<MessagesStopNotice testID="messages\.stop\.notice" \/>\s+<\/View>\s+\)\}\s+\{draft\.line != null && <RefusedLine/,
+      /<MessagesStopNotice timeZone=\{event\.timeZone\} testID="messages\.stop\.notice" \/>\s+<\/View>\s+\)\}\s+\{draft\.line != null && <RefusedLine/,
     );
     expect(page).toMatch(
-      /<MessagesStopNotice testID="messages\.stop\.notice" \/>\s+<\/View>\s+\{composerFoot\}/,
+      /<MessagesStopNotice timeZone=\{event\.timeZone\} testID="messages\.stop\.notice" \/>\s+<\/View>\s+\{composerFoot\}/,
     );
+  });
+
+  it('keeps the list pane at its own width beside a refusal, so Messages and + New never squeeze', () => {
+    expect(page).toMatch(/listPane: \{ flexGrow: 0, flexShrink: 0,/);
   });
 
   it('keeps the refusal on the page it was pressed on', () => {

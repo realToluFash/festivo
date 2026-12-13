@@ -631,6 +631,7 @@ export function StaffRosterList({
       people={seen.staff}
       acts={acts}
       manages={manages}
+      timeZone={when.timeZone}
       openCopy={() => setSide({ kind: 'copy' })}
       openSend={(scope) => void askBrief(scope)}
       stopRefused={

@@ -75,6 +75,7 @@ export function BriefingCard({
   openCopyRef,
   openRulesRef,
   openPreviewRef,
+  timeZone,
 }: {
   people: readonly StaffEntry[];
   /** staff.manage, on an event not yet finished. */
@@ -97,6 +98,8 @@ export function BriefingCard({
   openCopyRef: Ref<ViewInstance>;
   openRulesRef: Ref<ViewInstance>;
   openPreviewRef: Ref<ViewInstance>;
+  /** The event's zone, which the stop's notice writes its time in. */
+  timeZone: string;
 }) {
   const { t } = useTranslation();
   const { tally, unreachable } = reachTally(people);
@@ -150,7 +153,9 @@ export function BriefingCard({
           </View>
         )}
       </View>
-      {acts && (unsent > 0 || changed > 0) && <MessagesStopNotice testID="briefing.stop.notice" />}
+      {acts && (unsent > 0 || changed > 0) && (
+        <MessagesStopNotice timeZone={timeZone} testID="briefing.stop.notice" />
+      )}
       {acts && (
         <View style={styles.acts}>
           {unsent > 0 && (
