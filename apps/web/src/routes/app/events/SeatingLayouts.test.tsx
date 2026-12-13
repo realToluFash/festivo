@@ -343,6 +343,28 @@ describe('Start from a layout (sc-4718)', () => {
     expect(screen.getByText(/104 seats free/)).toBeDefined();
   });
 
+  it('opens on Arrange once a layout starts the plan, even when the page came to seat a guest (sc-163038)', async () => {
+    signedIn();
+    window.history.replaceState(null, '', '?guest=g_ada');
+    try {
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': NO_PLAN,
+        'GET /api/orgs/org_1/seating-layouts': LAYOUTS(),
+        'POST /api/events/ev_1/seating-plan/from-layout': () => WITH_PLAN(),
+      });
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start from a layout' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Garden room, Hotel Lumière' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this layout' }));
+
+    expect(
+      (await screen.findByRole('tab', { name: 'Arrange' })).getAttribute('aria-selected'),
+    ).toBe('true');
+  });
+
   it('offers neither start without seating.manage', async () => {
     signedIn();
     await onSeating({ 'GET /api/events/ev_1/seating-plan': NO_PLAN }, [
