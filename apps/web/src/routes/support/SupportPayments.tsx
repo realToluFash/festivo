@@ -210,7 +210,16 @@ export function PaymentsCard({
                 onDismiss={() => setActing(null)}
                 onDone={(answer) => {
                   setActing(null);
-                  done(toldOf(answer, null, upToOf(value, answer.currency), locale, t));
+                  done(
+                    toldOf(
+                      answer,
+                      null,
+                      upToOf(value, answer.currency),
+                      value.refundApprovalAboveUsd,
+                      locale,
+                      t,
+                    ),
+                  );
                 }}
               />
             )}
@@ -222,7 +231,7 @@ export function PaymentsCard({
                 onKeep={() => setDeciding(null)}
                 onDone={(answer) => {
                   setDeciding(null);
-                  done(toldOf(answer, deciding.how, null, locale, t));
+                  done(toldOf(answer, deciding.how, null, null, locale, t));
                 }}
               />
             )}
@@ -237,15 +246,23 @@ function toldOf(
   answer: SupportRefunded,
   how: Decision | null,
   upTo: number | null,
+  above: number | null,
   locale: string,
   t: TFunction,
 ): string {
   const amount = money(answer.amount, answer.currency, locale);
   switch (answer.status) {
     case 'awaiting':
-      return upTo == null
+      if (upTo != null) {
+        return t(k('saved'), { amount, upTo: money(upTo, answer.currency, locale) });
+      }
+      return above == null
         ? t(k('savedAlways'), { amount })
-        : t(k('saved'), { amount, upTo: money(upTo, answer.currency, locale) });
+        : t(k('savedNoRate'), {
+            amount,
+            currency: answer.currency,
+            usd: usdWords(above, locale, true),
+          });
     case 'declined':
       return t(k('declined'));
     case 'withdrawn':
@@ -570,7 +587,9 @@ function RefundDialog({
   const above = invoices.refundApprovalAboveUsd;
   const approvalHelp =
     upTo == null
-      ? t(k('approvalHelpAlways'))
+      ? above == null
+        ? t(k('approvalHelpAlways'))
+        : t(k('approvalHelpNoRate'), { currency, usd: usdWords(above, locale, true) })
       : currency === 'USD' || above == null || invoices.refundRateDay == null
         ? t(k('approvalHelp'), { upTo: money(upTo, currency, locale) })
         : t(k('approvalHelpRate'), {

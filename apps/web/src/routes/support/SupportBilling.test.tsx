@@ -760,6 +760,42 @@ describe('Refunds in the support console (sc-147456)', () => {
     );
   });
 
+  it('says why a refund waits when no ECB rate compares its currency with USD 100', async () => {
+    await payments({
+      invoices: {
+        ...INVOICES,
+        invoices: [{ ...PAID!, total: { ...(PAID!.total as object), currency: 'XOF' } }],
+        awaitingRefunds: [],
+        refundAtOnceUpTo: [],
+      },
+      [`invoices/${OCTOBER}/refunds`]: () =>
+        json({
+          id: 'r1',
+          status: 'awaiting',
+          amount: 24900,
+          currency: 'XOF',
+          number: '2026-10-0291',
+        }),
+    });
+
+    const dialog = await refundDialog();
+    expect(
+      within(dialog).getByText(
+        'There is no ECB rate for XOF to compare with USD 100, so another agent approves it before Paddle is asked.',
+      ),
+    ).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Charged twice on 14 Oct, ticket 4262' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    expect(
+      await within(card('Payments and invoices')).findByText(
+        /^Refund of .+ saved as awaiting approval: there is no ECB rate for XOF to compare with USD 100, so another agent approves it before Paddle is asked\.$/u,
+      ),
+    ).toBeTruthy();
+  });
+
   it('refuses more than is left and a blank reason before asking anything', async () => {
     const sent: unknown[] = [];
     await payments({
