@@ -357,7 +357,7 @@ export function MessageBar({
   );
 }
 
-const SAVE_WORD: Record<SaveLine, string> = {
+export const SAVE_WORD: Record<SaveLine, string> = {
   saved: W.saved,
   saving: W.saving,
   retry: W.retrying,
