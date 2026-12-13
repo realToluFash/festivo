@@ -33,7 +33,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. */
+/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. Until an organisation is first on Enterprise its runs erase at the fixed period, and nothing can be held (sc-150569). */
 final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 {
     public const string SUBJECT = 'Organisation';
@@ -81,6 +81,18 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     public function retentionOf(Organisation $organisation): ?GuestDataRetention
     {
         return $this->guestDataRetentionRepository->findFor($organisation);
+    }
+
+    /** Never on Enterprise: one created since the fixed period shipped has it before its retention is written. */
+    public function hasFixedPeriod(Organisation $organisation): bool
+    {
+        return !$this->unlocked($organisation) && ($this->retentionOf($organisation)?->hasFixedPeriod() ?? true);
+    }
+
+    /** The plan change that puts it on Enterprise: the fixed period ends for good, and its next run is cancelled. */
+    public function joinedEnterprise(Organisation $organisation): void
+    {
+        $this->retentionFor($organisation);
     }
 
     /** The first run turning it on, or changing the period, now would make: its instant, and its events for each period. @return array{DateTimeImmutable, array<int, list<RunEvent>>} */
@@ -200,15 +212,26 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         $this->retentionFor($organisation)->leftEnterprise($at);
     }
 
-    /** Run every minute: each run whose instant has come erases what its notice named and notices the next; a period back on Enterprise with no run starts again as turning it on does. @return int how many runs ran */
+    /** Run every minute: each run whose instant has come erases what its notice named and notices the next; a period back on Enterprise, or a fixed one, with no run starts again as turning it on does. @return int how many runs ran */
     public function runDue(): int
     {
+        $this->startNewOrganisations();
         $ran = 0;
 
         foreach ($this->guestDataRetentionRepository->findDueOrUnscheduled($this->clock->now()) as $retention) {
             $organisation = $retention->getOrganisation();
+            $unlocked = $this->unlocked($organisation);
 
-            if (!$this->unlocked($organisation)) {
+            if ($retention->hasFixedPeriod() && $unlocked) {
+                $this->entityManager->wrapInTransaction(function () use ($organisation): void {
+                    $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+                    $this->joinedEnterprise($organisation);
+                    $this->entityManager->flush();
+                });
+                continue;
+            }
+
+            if (!$retention->hasFixedPeriod() && !$unlocked) {
                 continue;
             }
 
@@ -224,6 +247,30 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         }
 
         return $ran;
+    }
+
+    /** An organisation created since the fixed period shipped: its first run is a week after it was created, naming no events, so it sends no notice. */
+    private function startNewOrganisations(): void
+    {
+        foreach ($this->guestDataRetentionRepository->findOrganisationsWithout() as $organisation) {
+            $this->entityManager->wrapInTransaction(function () use ($organisation): void {
+                $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
+
+                if (null !== $this->guestDataRetentionRepository->findFor($organisation)) {
+                    return;
+                }
+
+                $fixed = !$this->unlocked($organisation);
+                $retention = new GuestDataRetention($organisation, $fixed);
+
+                if ($fixed) {
+                    $retention->schedule($this->runAfter($organisation->getCreatedAt()), []);
+                }
+
+                $this->entityManager->persist($retention);
+                $this->entityManager->flush();
+            });
+        }
     }
 
     private function runOn(GuestDataRetention $retention, DateTimeImmutable $runAt): void
@@ -270,7 +317,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $this->entityManager->refresh($retention);
 
-            if (null !== $retention->getRunAt() || null === $retention->getPeriodDays()) {
+            if (null !== $retention->getRunAt() || null === $retention->getRunDays()) {
                 return;
             }
 
@@ -280,7 +327,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         });
     }
 
-    /** @param array{int, DateTimeImmutable, non-empty-list<RunEvent>}|null $noticed */
+    /** @param array{int, DateTimeImmutable, non-empty-list<RunEvent>, bool}|null $noticed */
     private function notice(Organisation $organisation, ?array $noticed): void
     {
         if (null !== $noticed) {
@@ -288,10 +335,10 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         }
     }
 
-    /** @return array{int, DateTimeImmutable, non-empty-list<RunEvent>}|null what the notice sent at `$noticeAt` names, or null for a run with no events, which sends none */
+    /** @return array{int, DateTimeImmutable, non-empty-list<RunEvent>, bool}|null what the notice sent at `$noticeAt` names and whether an event can be held back, or null for a run with no events, which sends none */
     private function schedule(GuestDataRetention $retention, DateTimeImmutable $noticeAt): ?array
     {
-        $days = $retention->getPeriodDays();
+        $days = $retention->getRunDays();
 
         if (null === $days) {
             $retention->cancelRun();
@@ -303,7 +350,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         $events = $this->runEvents->of($retention->getOrganisation(), $days, $runAt);
         $retention->schedule($runAt, Vec\map($events, static fn (RunEvent $event): string => $event->id));
 
-        return [] === $events ? null : [$days, $runAt, $events];
+        return [] === $events ? null : [$days, $runAt, $events, !$retention->hasFixedPeriod()];
     }
 
     /** The run a notice sent at `$noticeAt` announces: a release is named in the next run's notice and erased in the one after. */
@@ -312,14 +359,17 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         return $noticeAt->add(new DateInterval(GuestDataRetention::NOTICE));
     }
 
+    /** The retention of an organisation that is, or was just, on Enterprise. */
     private function retentionFor(Organisation $organisation): GuestDataRetention
     {
         $retention = $this->guestDataRetentionRepository->findFor($organisation);
 
         if (null === $retention) {
-            $retention = new GuestDataRetention($organisation);
+            $retention = new GuestDataRetention($organisation, false);
             $this->entityManager->persist($retention);
         }
+
+        $retention->joinedEnterprise();
 
         return $retention;
     }
