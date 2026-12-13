@@ -1,0 +1,285 @@
+import { AssistantCutOff } from '@soirely/api-client';
+import { describe, expect, it } from 'vitest';
+
+import {
+  type Kept,
+  type Streamer,
+  type TalkEnd,
+  assistantTalks,
+  readKept,
+} from './assistantTalks.ts';
+
+const KEY = 'assistant.conversation.u1:e1';
+
+interface Call {
+  text: (fragment: string, references?: Record<string, { name: string }>) => void;
+  done: (text: string, lookedAt?: string[]) => void;
+  fail: (error: unknown) => void;
+  signal: AbortSignal;
+  messages: readonly { role: string; content: string }[];
+}
+
+function harness() {
+  const calls: Call[] = [];
+  const kept: Kept[] = [];
+  const ends: TalkEnd[] = [];
+  let clock = 1_000;
+  let n = 0;
+  const talks = assistantTalks({
+    keep: (_, one) => kept.push(one),
+    fresh: () => `s${++n}`,
+    now: () => clock,
+  });
+  talks.load(KEY, null);
+  talks.watch(KEY, (end) => ends.push(end));
+  const stream: Streamer = (ask, onText, signal) =>
+    new Promise((resolve, reject) => {
+      calls.push({
+        text: (fragment, references = {}) => onText(fragment, references),
+        done: (text, lookedAt = []) => resolve({ text, lookedAt, references: {} }),
+        fail: reject,
+        signal,
+        messages: ask.messages,
+      });
+    });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const refused = (status: number, code: string) => ({ status, is: (one: string) => one === code });
+
+  return {
+    talks,
+    calls,
+    kept,
+    ends,
+    stream,
+    settle,
+    refused,
+    tick: (ms: number) => (clock += ms),
+    now: () => talks.talk(KEY),
+    ask: (question: string, keepTyped = false) => talks.ask(KEY, question, stream, { keepTyped }),
+  };
+}
+
+describe('the answer as it is written', () => {
+  it('is Working until the first fragment, then written in a few words at a time', () => {
+    const h = harness();
+    h.talks.type(KEY, 'Who has not replied?');
+    h.ask('Who has not replied?');
+    expect(h.now().asking).toMatchObject({ question: 'Who has not replied?', written: '' });
+    expect(h.now().typed).toBe('');
+
+    h.calls[0]!.text('Three guests ', { r1: { name: 'Ada' } });
+    h.calls[0]!.text('have not replied.');
+    expect(h.now().asking).toMatchObject({
+      written: 'Three guests have not replied.',
+      names: { r1: 'Ada' },
+    });
+  });
+
+  it('lands the finished answer with its Looked at, and tells the assistant once', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.text('Ada.');
+    h.calls[0]!.done('Ada.', ['Guests']);
+    await h.settle();
+
+    expect(h.now().asking).toBeNull();
+    expect(h.now().conversation.turns).toEqual([
+      { question: 'Who?', answer: 'Ada.', lookedAt: ['Guests'], names: {} },
+    ]);
+    expect(h.ends).toEqual([{ kind: 'answered', turn: h.now().conversation.turns[0] }]);
+  });
+});
+
+describe('Stop', () => {
+  it('closes the stream and keeps what was written, marked Stopped, with no Looked at', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.text('Three guests');
+    h.talks.stop(KEY);
+
+    expect(h.calls[0]!.signal.aborted).toBe(true);
+    expect(h.now().asking).toBeNull();
+    expect(h.now().conversation.turns).toEqual([
+      { question: 'Who?', answer: 'Three guests', lookedAt: [], names: {}, end: 'stopped' },
+    ]);
+    expect(h.ends).toEqual([{ kind: 'stopped' }]);
+
+    h.calls[0]!.text(' more');
+    h.calls[0]!.done('Three guests more');
+    await h.settle();
+    expect(h.now().conversation.turns).toHaveLength(1);
+    expect(h.ends).toHaveLength(1);
+  });
+
+  it('before any text keeps the question, marked Stopped, and leaves the input empty', () => {
+    const h = harness();
+    h.ask('Who?');
+    h.talks.stop(KEY);
+
+    expect(h.now().conversation.turns[0]).toMatchObject({
+      question: 'Who?',
+      answer: '',
+      end: 'stopped',
+    });
+    expect(h.now().typed).toBe('');
+  });
+});
+
+describe('Start again during a turn', () => {
+  it('ends the answer and clears the conversation, that turn included', async () => {
+    const h = harness();
+    h.ask('First?');
+    h.calls[0]!.done('One.');
+    await h.settle();
+    h.ask('Second?');
+    h.calls[1]!.text('Partly');
+    h.talks.restart(KEY);
+
+    expect(h.calls[1]!.signal.aborted).toBe(true);
+    expect(h.now().asking).toBeNull();
+    expect(h.now().conversation.turns).toEqual([]);
+    expect(h.now().conversation.sessionId).toBe('s2');
+  });
+});
+
+describe('a dropped stream', () => {
+  it('keeps the text so far as a cut-off turn', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.text('Three');
+    h.calls[0]!.fail(new AssistantCutOff());
+    await h.settle();
+
+    expect(h.now().conversation.turns).toEqual([
+      { question: 'Who?', answer: 'Three', lookedAt: [], names: {}, end: 'cutOff' },
+    ]);
+    expect(h.now().typed).toBe('');
+    expect(h.ends).toEqual([{ kind: 'cutOff' }]);
+  });
+
+  it('before any text keeps the question as cut off, not back in the input', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.fail(new AssistantCutOff());
+    await h.settle();
+
+    expect(h.now().conversation.turns[0]).toMatchObject({ answer: '', end: 'cutOff' });
+    expect(h.now().notice).toBeNull();
+    expect(h.now().typed).toBe('');
+  });
+
+  it('asks the same question again as a new turn below, leaving the cut-off one and what was typed', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.text('Three');
+    h.calls[0]!.fail(new AssistantCutOff());
+    await h.settle();
+    h.talks.type(KEY, 'half typed');
+    h.ask('Who?', true);
+
+    expect(h.now().typed).toBe('half typed');
+    expect(h.calls[1]!.messages).toEqual([
+      { role: 'user', content: 'Who?' },
+      { role: 'assistant', content: 'Three' },
+      { role: 'user', content: 'Who?' },
+    ]);
+    h.calls[1]!.done('Three guests.');
+    await h.settle();
+    expect(h.now().conversation.turns.map((turn) => turn.end)).toEqual(['cutOff', undefined]);
+  });
+});
+
+describe('a request with no stream, or an error part way', () => {
+  it('shows sc-3983’s notice with the question back in the input when no stream came', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.fail(h.refused(503, 'assistant_busy'));
+    await h.settle();
+
+    expect(h.now().conversation.turns).toEqual([]);
+    expect(h.now().notice).toBe('busy');
+    expect(h.now().typed).toBe('Who?');
+  });
+
+  it('removes the partial text of an error part way, and shows its notice', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.text('Three guests');
+    h.calls[0]!.fail(h.refused(422, 'assistant_refused'));
+    await h.settle();
+
+    expect(h.now().asking).toBeNull();
+    expect(h.now().conversation.turns).toEqual([]);
+    expect(h.now().notice).toBe('refused');
+    expect(h.now().typed).toBe('Who?');
+  });
+
+  it('holds Try again on a 429 until Retry-After', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.fail({
+      status: 429,
+      is: () => false,
+      response: { headers: { get: () => '30' } },
+    });
+    await h.settle();
+
+    expect(h.now().notice).toBe('busy429');
+    expect(h.now().heldUntil).toBe(1_000 + 30_000);
+  });
+
+  it('tells the assistant of Off and Unavailable without a notice', async () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.fail(h.refused(503, 'assistant_unavailable'));
+    await h.settle();
+
+    expect(h.now().notice).toBeNull();
+    expect(h.ends).toEqual([{ kind: 'refused', refusal: { kind: 'unavailable' } }]);
+  });
+});
+
+describe('leaving and coming back', () => {
+  it('goes on writing while nobody watches, and is there finished on return', async () => {
+    const h = harness();
+    const left = h.talks.watch(KEY, () => undefined);
+    h.ask('Who?');
+    left();
+    h.calls[0]!.text('Ada');
+    h.calls[0]!.done('Ada', ['Guests']);
+    await h.settle();
+
+    expect(h.now().conversation.turns).toHaveLength(1);
+    h.talks.load(KEY, { sessionId: 'old', turns: [] });
+    expect(h.now().conversation.turns).toHaveLength(1);
+  });
+
+  it('keeps the turn in progress on the device, which reads back as cut off after a relaunch', () => {
+    const h = harness();
+    h.ask('Who?');
+    h.calls[0]!.text('Three');
+    const last = h.kept.at(-1)!;
+
+    expect(last.asking).toEqual({ question: 'Who?', written: 'Three', names: {} });
+    expect(readKept(JSON.stringify(last))?.turns).toEqual([
+      { question: 'Who?', answer: 'Three', lookedAt: [], names: {}, end: 'cutOff' },
+    ]);
+  });
+
+  it('keeps a stopped or cut-off turn as shown across a relaunch', () => {
+    const h = harness();
+    h.ask('Who?');
+    h.talks.stop(KEY);
+
+    expect(readKept(JSON.stringify(h.kept.at(-1)))?.turns[0]?.end).toBe('stopped');
+  });
+
+  it('ends every answer at sign-out', () => {
+    const h = harness();
+    h.ask('Who?');
+    h.talks.forget();
+
+    expect(h.calls[0]!.signal.aborted).toBe(true);
+    expect(h.talks.talk(KEY).conversation.turns).toEqual([]);
+  });
+});

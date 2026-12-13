@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readAssistantStream } from './assistantChat.ts';
+import { AssistantCutOff, readAssistantStream } from './assistantChat.ts';
 
 function served(events: [string, unknown][]): ReadableStream<Uint8Array> {
   return new ReadableStream({
@@ -53,5 +53,29 @@ describe('the streamed answer (sc-3988)', () => {
 
     expect(fragments).toEqual(['Two tables ', 'are full.']);
     expect(answer).toMatchObject({ text: 'Two tables are full.', toolCall: null });
+  });
+
+  it('passes over an event it does not name, and goes on writing (sc-160678)', async () => {
+    const fragments: string[] = [];
+
+    const answer = await readAssistantStream(
+      served([
+        ['text', { text: 'One ', references: {} }],
+        ['thinking', { text: 'ignored' }],
+        ['text', { text: 'table.', references: {} }],
+        ['done', { references: {}, interactionId: 'i3' }],
+      ]),
+      (fragment) => fragments.push(fragment),
+      failed,
+    );
+
+    expect(fragments).toEqual(['One ', 'table.']);
+    expect(answer.text).toBe('One table.');
+  });
+
+  it('is cut off when the stream ends before done', async () => {
+    await expect(
+      readAssistantStream(served([['text', { text: 'One ', references: {} }]]), () => {}, failed),
+    ).rejects.toBeInstanceOf(AssistantCutOff);
   });
 });
