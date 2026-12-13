@@ -14,14 +14,11 @@ appId: host.exp.Exponent
     commands:
       - tapOn: { id: 'PopoverDismissRegion' }
       - waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 00-before-send
 - tapOn: { id: 'redeem.event.send' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - tapOn: { id: 'redeem.event.number' }
 - waitForAnimationToEnd: { timeout: 3000 }
-- runFlow:
-    when: { visible: { id: 'PopoverDismissRegion' } }
-    commands:
-      - tapOn: { id: 'redeem.event.number' }
 - takeScreenshot: 01-up-keys-refused
 - setOrientation: LANDSCAPE_LEFT
 - waitForAnimationToEnd: { timeout: 4000 }
