@@ -4,7 +4,7 @@ import { useBlocker } from 'react-router';
 
 import { ConfirmDialog } from '../../../components/ConfirmDialog.tsx';
 
-/** Holds every way out while the form is sending, asks before one loses what was typed, and lets go once `release` has been called for a navigation the form makes itself. */
+/** Holds every way out while the form is sending, lets it go on if the send left nothing unsaved, asks before one loses what was typed, and lets go once `release` has been called for a navigation the form makes itself. */
 export function useLeaveGuard({
   dirty,
   busy,
@@ -34,30 +34,31 @@ export function useLeaveGuard({
     return () => window.removeEventListener('beforeunload', ask);
   }, [dirty]);
 
+  useEffect(() => {
+    if (blocker.state === 'blocked' && !busy && !dirty) blocker.proceed();
+  }, [blocker, busy, dirty]);
+
   const release = useCallback(() => {
     released.current = true;
   }, []);
 
-  const dialog =
-    blocker.state === 'blocked' && !busy ? (
-      <ConfirmDialog
-        id="event-leave"
-        title={t('eventEdit.leaveTitle')}
-        keep={t('eventEdit.keepEditing')}
-        go={t('eventEdit.leave')}
-        pending={false}
-        opensPage
-        onGo={() => blocker.proceed()}
-        onKeep={() => blocker.reset()}
-      >
-        <p>{body}</p>
-      </ConfirmDialog>
-    ) : null;
+  const asks = blocker.state === 'blocked' && !busy && dirty;
+  const dialog = asks ? (
+    <ConfirmDialog
+      id="event-leave"
+      title={t('eventEdit.leaveTitle')}
+      keep={t('eventEdit.keepEditing')}
+      go={t('eventEdit.leave')}
+      pending={false}
+      opensPage
+      onGo={() => blocker.proceed()}
+      onKeep={() => blocker.reset()}
+    >
+      <p>{body}</p>
+    </ConfirmDialog>
+  ) : null;
 
-  const asking =
-    blocker.state === 'blocked' && !busy
-      ? { keep: () => blocker.reset(), go: () => blocker.proceed() }
-      : null;
+  const asking = asks ? { keep: () => blocker.reset(), go: () => blocker.proceed() } : null;
 
   return { release, dialog, asking };
 }

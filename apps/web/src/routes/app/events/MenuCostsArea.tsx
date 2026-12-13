@@ -477,7 +477,12 @@ function Costs({
                           key={row.key}
                           row={row}
                           language={language}
-                          currency={page.currency}
+                          currency={
+                            page.stale ??
+                            (row.key in page.typed
+                              ? page.currency
+                              : (row.saved?.currency ?? page.currency))
+                          }
                           value={page.typed[row.key] ?? savedText(row, language)}
                           error={
                             refused == null

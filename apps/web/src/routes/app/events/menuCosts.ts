@@ -178,7 +178,7 @@ export type Left =
   | { kind: 'removedMany'; count: number }
   | { kind: 'reshaped'; dish: string };
 
-/** The menu changed elsewhere: what was typed for rows that left is dropped, and only those are named. */
+/** The menu changed elsewhere: only what was typed and still changed is kept, so an untouched field takes the new Cost; rows that left are named. */
 export function afterChange(
   before: readonly CostRow[],
   after: readonly CostRow[],
@@ -189,7 +189,9 @@ export function afterChange(
   const staying = new Set(after.map((one) => one.key));
   const changed = new Set(changedKeys(before, typed, language, currency));
   const gone = before.filter((one) => !staying.has(one.key) && changed.has(one.key));
-  const kept = Object.fromEntries(Object.entries(typed).filter(([key]) => staying.has(key)));
+  const kept = Object.fromEntries(
+    Object.entries(typed).filter(([key]) => staying.has(key) && changed.has(key)),
+  );
   const hasVariants = (rows: readonly CostRow[], dishId: string): boolean | null => {
     const found = rows.find((one) => one.dishId === dishId);
 
