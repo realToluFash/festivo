@@ -383,6 +383,73 @@ describe('Credits in the support console (sc-147455)', () => {
     expect(within(credit).queryByRole('status')).toBeNull();
   });
 
+  it('holds Grant on Granting… while it sends, and keeps what was typed when it does not go through', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await credits({
+      'credits/grants': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+
+    fireEvent.click(within(card('Credits')).getByRole('button', { name: 'Grant credits…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Grant credits' });
+    fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {
+      target: { value: '500' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Goodwill' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant' }));
+
+    const busy = await within(dialog).findByRole('button', { name: 'Granting…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Grant credits' })).toBeTruthy();
+
+    answer(json({ status: 500 }, 500));
+    expect(
+      await within(dialog).findByText(
+        'That did not go through. Nothing changed. Try again in a moment.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Grant' })).toBeTruthy();
+    expect((within(dialog).getByLabelText('Amount, in credits') as HTMLInputElement).value).toBe(
+      '500',
+    );
+  });
+
+  it('holds Approve on Approving… while it sends, and keeps the request waiting when it does not go through', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    await credits({
+      [`credits/corrections/${ADA}/approve`]: () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const credit = card('Credits');
+
+    fireEvent.click(
+      within(credit).getByRole('button', { name: 'Approve: Credit back · 15,000 credits…' }),
+    );
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve 15,000 credits?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+    const busy = await within(ask).findByRole('button', { name: 'Approving…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+
+    answer(json({ status: 503 }, 503));
+    expect(
+      await within(ask).findByText(
+        'That did not go through. Nothing changed. Try again in a moment.',
+      ),
+    ).toBeTruthy();
+    expect(within(ask).getByRole('button', { name: 'Approve it' })).toBeTruthy();
+    expect(
+      within(credit).getByRole('heading', { level: 3, name: 'Awaiting approval' }),
+    ).toBeTruthy();
+  });
+
   it('offers only Withdraw on the agent’s own request', async () => {
     await credits({
       credits: {

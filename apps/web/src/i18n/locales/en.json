@@ -9775,6 +9775,11 @@
         "amountWhole": "Enter a whole number from 1.",
         "amountLeft": "Enter {{left, number}} or less: that is what is left on this line.",
         "reasonBlank": "Enter the reason.",
+        "granting": "Granting…",
+        "creditingBack": "Crediting back…",
+        "approving": "Approving…",
+        "declining": "Declining…",
+        "withdrawing": "Withdrawing…",
         "failed": "That did not go through. Nothing changed. Try again in a moment."
       },
       "held": {

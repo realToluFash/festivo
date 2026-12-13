@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
-import { Ask, Dialog, Field } from '../../components/SettingsParts.tsx';
+import { Ask, AskAlert, Dialog, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { CardOf } from './supportBillingCards.tsx';
@@ -431,10 +431,15 @@ function CreditDialog({
     <Dialog
       title={t(k(grant ? 'grantTitle' : 'creditBackTitle'))}
       verb={t(k(grant ? 'grantVerb' : 'creditBackVerb'))}
+      busy={sending ? t(k(grant ? 'granting' : 'creditingBack')) : undefined}
+      locked={sending}
       first={first}
-      onDismiss={onDismiss}
+      onDismiss={() => {
+        if (!sending) onDismiss();
+      }}
       onConfirm={save}
     >
+      {failed && <AskAlert>{t(k('failed'))}</AskAlert>}
       {action.kind === 'creditBack' && (
         <dl className="ct-facts sc-facts">
           <div className="ct-fact">
@@ -472,11 +477,6 @@ function CreditDialog({
         error={errors.reason ?? null}
       />
       <p className="desk-help">{t(k(grant ? 'grantSeen' : 'backSeen'))}</p>
-      {failed && (
-        <p className="sb-failed-line" role="alert">
-          {t(k('failed'))}
-        </p>
-      )}
     </Dialog>
   );
 }
@@ -486,6 +486,8 @@ function amountHelp(left: number | null, above: number | null, t: TFunction): st
 
   return above == null ? t(k('backHelpAlways'), { left }) : t(k('backHelp'), { left, above });
 }
+
+const BUSY = { approve: 'approving', decline: 'declining', withdraw: 'withdrawing' } as const;
 
 function DecideAsk({
   organisationId,
@@ -565,6 +567,7 @@ function DecideAsk({
       keep={t(k('keepWaiting'))}
       go={t(k(`${how}Go`))}
       red={false}
+      busy={sending ? t(k(BUSY[how])) : undefined}
       failed={refusal}
       keepFirst
       first={needsReason ? input : undefined}
