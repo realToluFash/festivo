@@ -9,7 +9,12 @@ import type {
 } from '@soirely/api-client';
 import { type Translate } from './eventWords.ts';
 import { listFormat } from './locales.ts';
-import { peopleInParty as peopleIn, unseatedComing, waitingParties } from './seatingGuests.ts';
+import {
+  peopleInParty as peopleIn,
+  seatingName,
+  unseatedComing,
+  waitingParties,
+} from './seatingGuests.ts';
 
 export const SEATS_TOOL = 'propose_seats';
 
@@ -398,7 +403,7 @@ export function seatOutNames(
       ? out.names.filter((name) => name !== '')
       : leads.map((lead) => {
           const companions = guests.filter((guest) => guest.leadId === lead.id).length;
-          const name = lead.fullName ?? '';
+          const name = seatingName(t, lead);
 
           return companions === 0 ? name : t('seating.partyTitle', { name, count: companions });
         });

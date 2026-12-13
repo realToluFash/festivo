@@ -7410,3 +7410,158 @@ describe('Send reminder from the bar and from a guest’s details (sc-3981)', ()
     expect(screen.queryByRole('button', { name: /^Send reminder/u })).toBeNull();
   });
 });
+
+describe('Invited as a household on the guest form (sc-5223)', () => {
+  const WITHOUT = 'Ngozi Eze’s household is coming without them. Change the reply first.';
+  const CHIEF = {
+    ...DETAILS,
+    invitedAsHousehold: true,
+    coming: false,
+    companions: [
+      { id: 'c_1', fullName: 'Obi Eze', state: 'coming', coming: true, namedByGuest: false },
+      { id: 'c_2', fullName: 'Ada Eze', state: 'notComing', coming: false, namedByGuest: false },
+    ],
+  };
+
+  function householdSwitch(within_: HTMLElement): HTMLElement {
+    return within(within_).getByRole('switch', { name: 'Invited as a household' });
+  }
+
+  it('shows the switch on Add guest only once there are places, off, and sends it when on', async () => {
+    const sent = await opened({
+      'POST /api/events/ev_1/guests': () =>
+        json({ guest: guest('g_9', 'Bimpe Adeyemi', { invitedAsHousehold: true }) }, 201),
+    });
+
+    expect(within(form()).queryByRole('switch', { name: 'Invited as a household' })).toBeNull();
+
+    type('Full name', 'Bimpe Adeyemi');
+    fireEvent.click(within(form()).getByRole('button', { name: 'More places' }));
+
+    const toggle = householdSwitch(form());
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(
+      within(form()).getByText(
+        'They answer together, and the household can come even if the guest can’t.',
+      ),
+    ).toBeDefined();
+
+    fireEvent.click(toggle);
+    expect(householdSwitch(form()).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(addButton());
+
+    expect(await within(form()).findByText('Bimpe Adeyemi added.')).toBeDefined();
+    expect(sent.find((one) => one.line === 'POST /api/events/ev_1/guests')?.body).toMatchObject({
+      invitedAsHousehold: true,
+    });
+  });
+
+  it('hides the switch and turns it off when places go back to 0', async () => {
+    const sent = await opened({
+      'POST /api/events/ev_1/guests': () => json({ guest: guest('g_9', 'Bimpe Adeyemi') }, 201),
+    });
+
+    type('Full name', 'Bimpe Adeyemi');
+    fireEvent.click(within(form()).getByRole('button', { name: 'More places' }));
+    fireEvent.click(householdSwitch(form()));
+    fireEvent.click(within(form()).getByRole('button', { name: 'Fewer places' }));
+
+    expect(within(form()).queryByRole('switch', { name: 'Invited as a household' })).toBeNull();
+    fireEvent.click(within(form()).getByRole('button', { name: 'More places' }));
+    expect(householdSwitch(form()).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(within(form()).getByRole('button', { name: 'Fewer places' }));
+    fireEvent.click(addButton());
+
+    expect(await within(form()).findByText('Bimpe Adeyemi added.')).toBeDefined();
+    const body = sent.find((one) => one.line === 'POST /api/events/ev_1/guests')?.body;
+    expect(body).not.toHaveProperty('invitedAsHousehold');
+  });
+
+  it('refuses turning the switch off in the Chief case, under it, and saves nothing', async () => {
+    const sent = await editNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(CHIEF, '"1"') });
+
+    const toggle = householdSwitch(column());
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+
+    expect(within(column()).getByText(WITHOUT)).toBeDefined();
+    expect(householdSwitch(column()).getAttribute('aria-checked')).toBe('true');
+    expect(householdSwitch(column()).getAttribute('aria-invalid')).toBe('true');
+    expect(householdSwitch(column()).className).toContain('is-wrong');
+    await waitFor(() => expect(document.activeElement).toBe(householdSwitch(column())));
+
+    fireEvent.click(within(column()).getByRole('button', { name: 'More places' }));
+    expect(within(column()).queryByText(WITHOUT)).toBeNull();
+    expect(puts(sent)).toHaveLength(0);
+  });
+
+  it('refuses Remove on the last companion on Coming, under that Remove, and allows the others', async () => {
+    await editNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(CHIEF, '"1"') });
+
+    fireEvent.click(within(column()).getByRole('button', { name: 'Remove Obi Eze' }));
+
+    const remove = within(column()).getByRole('button', { name: 'Remove Obi Eze' });
+    expect(within(column()).getByText(WITHOUT)).toBeDefined();
+    expect(remove.getAttribute('aria-describedby')).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(remove));
+
+    fireEvent.click(within(column()).getByRole('button', { name: 'Remove Ada Eze' }));
+    expect(within(column()).queryByText(WITHOUT)).toBeNull();
+    expect(within(column()).queryByRole('button', { name: 'Remove Ada Eze' })).toBeNull();
+  });
+
+  it('refuses lowering places to 0 in the Chief case, under the stepper', async () => {
+    await editNgozi({
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...CHIEF, companions: [{ ...CHIEF.companions[0]!, fullName: null }] }, '"1"'),
+    });
+
+    fireEvent.click(within(column()).getByRole('button', { name: 'Fewer places' }));
+
+    const places = within(column()).getByRole('spinbutton', { name: 'Places for companions' });
+    expect(within(column()).getByText(WITHOUT)).toBeDefined();
+    expect(places.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(places);
+    expect(householdSwitch(column())).toBeDefined();
+  });
+
+  it('sends the switch on Edit only when it changed, and shows the API’s refusal under it', async () => {
+    const household = { ...DETAILS, invitedAsHousehold: true, coming: true };
+    const sent = await editNgozi({
+      'GET /api/events/ev_1/guests/g_1': () => tagged(household, '"1"'),
+      'PUT /api/events/ev_1/guests/g_1': () =>
+        problem('validation_failed', 422, {
+          violations: [
+            { propertyPath: 'invitedAsHousehold', message: WITHOUT, code: 'validation_failed' },
+          ],
+        }),
+    });
+
+    fireEvent.click(householdSwitch(column()));
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    expect(await within(column()).findByText(WITHOUT)).toBeDefined();
+    expect(puts(sent)[0]?.body).toMatchObject({ invitedAsHousehold: false });
+    await waitFor(() => expect(document.activeElement).toBe(householdSwitch(column())));
+  });
+
+  it('leaves the switch out of an Edit that does not change it', async () => {
+    const sent = await editNgozi({
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...DETAILS, invitedAsHousehold: true, coming: true }, '"1"'),
+      'PUT /api/events/ev_1/guests/g_1': () => tagged(DETAILS, '"2"'),
+    });
+
+    type('Full name', 'Ngozi Eze-Okafor');
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Saved')).toBeDefined();
+    expect(puts(sent)[0]?.body).not.toHaveProperty('invitedAsHousehold');
+  });
+
+  it('marks a refused switch with a red edge', () => {
+    expect(cssRule('.gs-household-switch.is-wrong .general-track', GUESTS_CSS)).toContain(
+      'var(--colorBroken)',
+    );
+  });
+});

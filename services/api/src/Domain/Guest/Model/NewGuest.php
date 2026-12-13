@@ -12,6 +12,7 @@ final readonly class NewGuest
      * @param ?GuestNeeds       $needs          null leaves the guest's as they are
      * @param list<?GuestNeeds> $companionNeeds beside `$companions`; null leaves a kept companion's as they are, and gives one added none
      * @param ?GroupChoice      $group          null leaves an edited guest's as it is, and puts one added in none
+     * @param ?bool             $household      Invited as a household (sc-5223); null leaves an edited guest's as it is, and adds one without
      */
     public function __construct(
         public string $fullName,
@@ -24,6 +25,7 @@ final readonly class NewGuest
         public array $companionNeeds = [],
         public ?GroupChoice $group = null,
         public ?string $greetAs = null,
+        public ?bool $household = null,
     ) {
     }
 }

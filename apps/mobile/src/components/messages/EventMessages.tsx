@@ -34,6 +34,7 @@ import {
   roleHolds,
   serverClock,
   countdownDeadline,
+  countdownRunOut,
   type CountdownNow,
   readFewAtATime,
   type Who,
@@ -347,7 +348,7 @@ function CountingOn({
   cancelOut,
 }: {
   message: Counting;
-  /** A Cancel's answer is still out: the countdown is not heard again meanwhile (sc-166073). */
+  /** A Cancel's answer is still out, or it stopped the message and its row still counts (sc-166073). */
   cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
@@ -1255,7 +1256,10 @@ export function EventMessages({
     const was = missed;
     setMissed(null);
 
-    cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
+    cancelAnswered(
+      gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
+      () => countdownRunOut(counting),
+    )
       .then(
         () => stopped(message, id),
         (error: unknown) => {
