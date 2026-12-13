@@ -67,6 +67,7 @@ function FrontPageBoard({ state }: { state: FrontState }) {
   const w = FRONT_WORDS[lang];
   usePageTitle('Soirely');
 
+  const working = lang === 'en' ? '' : ' fp-working';
   const askFirst = phone || state.askUp === true || !fits;
   const ask = <Ask w={w} lang={lang} today={state.today} at={askRef} />;
 
@@ -109,12 +110,12 @@ function FrontPageBoard({ state }: { state: FrontState }) {
         </Link>
       </header>
       <main id="content" className="fp-main">
-        <div ref={lead} className="fp-lead fp-working">
+        <div ref={lead} className={`fp-lead${working}`}>
           <h1 className="fp-headline">{w.headline}</h1>
           <p className="fp-line">{w.line}</p>
         </div>
         {askFirst && ask}
-        <div ref={supports} className="fp-supports fp-working">
+        <div ref={supports} className={`fp-supports${working}`}>
           {w.supports.map((one) => (
             <section key={one.heading} className="fp-support">
               <h2>{one.heading}</h2>
@@ -123,7 +124,7 @@ function FrontPageBoard({ state }: { state: FrontState }) {
           ))}
         </div>
         {!askFirst && ask}
-        <section className="fp-second fp-working">
+        <section className={`fp-second${working}`}>
           <h2>{w.secondHeading}</h2>
           <ul>
             {w.secondOrder.map((one) => (
@@ -139,8 +140,8 @@ function FrontPageBoard({ state }: { state: FrontState }) {
       </footer>
       <div className="fp-demo-only">
         <p>
-          Demo only. Every dashed block is working copy, not the Words section: l10n’s English
-          (#166486, #166547) with legal’s #166572, and Spanish, French and Portuguese from it.
+          Demo only. The English is sc-166422’s Words section, word for word. Spanish, French and
+          Portuguese are the demo’s own, outlined dashed, until l10n’s translation ticket.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo
@@ -172,7 +173,9 @@ function Ask({
         </Link>
       </div>
       {foundingLineShows(today) && (
-        <p className="fp-founding fp-working">{w.founding(foundingDate(lang))}</p>
+        <p className={`fp-founding${lang === 'en' ? '' : ' fp-working'}`}>
+          {w.founding(foundingDate(lang))}
+        </p>
       )}
     </div>
   );

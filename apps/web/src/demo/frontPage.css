@@ -98,7 +98,7 @@
   line-height: 1.5;
 }
 
-/* Demo only: what is not yet the Words section's is outlined, outside the layout, so the fold reads true. */
+/* Demo only: the demo's own es, fr and pt are outlined, outside the layout, so the fold reads true. */
 .fp-working {
   border-radius: var(--radiusSmall);
   outline: 1px dashed var(--colorMarkEmpty);

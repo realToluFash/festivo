@@ -29,7 +29,7 @@ export interface FrontWords {
   language: string;
 }
 
-/** Working copy, not the Words section: replaced word for word once sc-166422 has one. */
+/** English: sc-166422’s Words section. es, fr and pt: the demo’s own until l10n’s translation ticket. */
 export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
   en: {
     headline: 'The guest list that keeps up',
@@ -216,7 +216,7 @@ export const FRONT_STATES: readonly FrontState[] = [
   },
   {
     key: 'no-room',
-    name: 'Where the supports do not fit above the ask, at any width (pm, #166522): the ask under the line, the supports after it. Also by itself in any window too short for the supports',
+    name: 'Where the supports do not fit above the ask, at any width (the AC’s rule): the ask under the line, the supports after it. The demo does this by itself in any window too short for them',
     lang: 'fr',
     today: FRONT_TODAY,
     askUp: true,
