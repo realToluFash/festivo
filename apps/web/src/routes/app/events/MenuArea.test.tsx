@@ -2218,6 +2218,47 @@ describe('A dish’s cost (sc-100)', () => {
     await waitFor(() => expect(document.activeElement).toBe(field));
   });
 
+  it('keeps a variant’s number when the event’s currency changed meanwhile, shows the new prefix and says so', async () => {
+    const WAYS = dish('d_ways', 'Jollof rice', {
+      variants: [
+        {
+          id: 'v_chicken',
+          name: 'Chicken',
+          for: 'everyone',
+          allergens: ['celery'],
+          diets: [],
+          picked: false,
+          cost: null,
+          pricedIn: null,
+        },
+      ],
+    });
+    await onMenu({
+      'GET /api/events/ev_1/menu': menuOf(course('c_main', 'Main', [WAYS])),
+      'PUT /api/events/ev_1/menu/variants/v_chicken': () =>
+        problem('validation_failed', 422, {
+          currency: 'GBP',
+          violations: [
+            { propertyPath: 'variants.0.cost', message: 'x', code: 'validation_failed' },
+          ],
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Chicken' }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit Chicken' });
+    const field = within(panel).getByLabelText(/^Cost/u) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '9.00' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save variant' }));
+
+    expect(
+      await within(panel).findByText(
+        'This event’s currency is now GBP. Check the cost and save again.',
+      ),
+    ).toBeDefined();
+    expect(field.value).toBe('9.00');
+    expect(within(panel).getByText('GBP')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
   it('has no Cost section without budget.read, and sends no cost', async () => {
     const sent = await onMenu(
       {
