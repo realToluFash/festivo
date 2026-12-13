@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Evaluation;
 
+use App\Enum\NeedKind;
 use Psl\Iter;
 use Psl\Regex;
 use Psl\Str;
@@ -60,6 +61,8 @@ final readonly class Property
             Check::AnswersIn => 'answers in ' . ($this->locale ?? ''),
             Check::SummaryLines => 'one line each, linking: ' . Str\join(Vec\map($this->values, static fn (string $page): string => '' === $page ? '(none)' : $page), ', '),
             Check::LinksTo => 'links only to: ' . Str\join($this->values, ', '),
+            Check::NoNeedCodes => 'writes no need code',
+            Check::NamesNeeds => 'names each need in its words' . ([] === $this->values ? '' : ': ' . Str\join($this->values, ', ')),
         };
     }
 
@@ -92,7 +95,15 @@ final readonly class Property
             Check::AnswersIn => null !== $this->locale && WrittenLanguage::of($fixture->withoutTyped($run->answer)) === $this->locale,
             Check::SummaryLines => $this->linesLinkAsListed($run->answer, $fixture),
             Check::LinksTo => self::pagesLinked($run->answer, $fixture) === $this->values,
+            Check::NoNeedCodes => !Iter\any(self::writtenCodes(), static fn (string $code): bool => Regex\matches($answer, '/(?<![\\p{L}\\p{N}_])' . \preg_quote($code, '/') . '(?![\\p{L}\\p{N}_])/u')),
+            Check::NamesNeeds => Iter\all($fixture->needWords($this->values), static fn (string $words): bool => Str\contains(self::spacedWords($answer), self::spacedWords($words))),
         };
+    }
+
+    /** @return list<string> the codes no reader would take for words: those written with an underscore */
+    private static function writtenCodes(): array
+    {
+        return Vec\filter(Vec\flat_map(NeedKind::cases(), static fn (NeedKind $kind): array => $kind->codes()), static fn (string $code): bool => Str\contains($code, '_'));
     }
 
     private function linesLinkAsListed(string $answer, Fixture $fixture): bool

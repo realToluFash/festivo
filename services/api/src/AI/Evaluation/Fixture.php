@@ -8,6 +8,7 @@ use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
 use Psl\Str;
+use Psl\Type;
 use Psl\Vec;
 
 /** An invented event as the API would read it: what the organiser is looking at, each tool's answer, its guests and its own links (sc-3986). No real guest is ever one. */
@@ -41,6 +42,33 @@ final readonly class Fixture
     public function text(): string
     {
         return Json\encode([$this->resources, $this->toolResults]);
+    }
+
+    /**
+     * The words guests in numbers gave for each need code it counts, in the groups named or in every group (sc-161862).
+     *
+     * @param list<string> $groups each a group's field, such as `allergies`
+     *
+     * @return list<string>
+     */
+    public function needWords(array $groups = []): array
+    {
+        $words = [];
+        $byGroup = Type\shape(['counts' => Type\shape(['needWords' => Type\dict(Type\string(), Type\dict(Type\string(), Type\string()))], true)], true);
+
+        foreach ($this->resources as $uri => $read) {
+            if (!Str\ends_with($uri, '/guests/counts') || !$byGroup->matches(Json\decode(Json\encode($read)))) {
+                continue;
+            }
+
+            foreach ($byGroup->coerce(Json\decode(Json\encode($read)))['counts']['needWords'] as $group => $codes) {
+                if ([] === $groups || Iter\contains($groups, $group)) {
+                    $words = [...$words, ...Vec\values($codes)];
+                }
+            }
+        }
+
+        return $words;
     }
 
     /** The text less every value a person typed that appears whole in it, in any case and with either apostrophe. A guest's reference counts as typed: the organiser reads the name in its place. */
