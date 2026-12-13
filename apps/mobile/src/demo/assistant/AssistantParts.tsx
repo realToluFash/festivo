@@ -550,7 +550,7 @@ export function AssistantBody({
       ? null
       : workingLine(assistant.elapsed, LOCALE);
 
-  const onLine = (animated: boolean) => {
+  const onLine = () => {
     const content = scroll.current?.getInnerViewRef();
     const at = cardLine.current;
     const after = assistant.turns.length > 0 || assistant.pending != null;
@@ -558,14 +558,14 @@ export function AssistantBody({
     at.measureLayout(content, (_x, y, _width, height) =>
       scroll.current?.scrollTo({
         y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
-        animated,
+        animated: true,
       }),
     );
     return true;
   };
 
   const toEnd = useEffectEvent(() => {
-    if (halfSheet && onLine(true)) return;
+    if (halfSheet && onLine()) return;
     scroll.current?.scrollToEnd({ animated: true });
   });
 
@@ -628,7 +628,7 @@ export function AssistantBody({
         style={styles.grow}
         onLayout={(event) => {
           inSight.current = event.nativeEvent.layout.height;
-          if (halfSheet) onLine(false);
+          if (halfSheet) onLine();
         }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"

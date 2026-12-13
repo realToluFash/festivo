@@ -29,8 +29,8 @@ describe("the half sheet ends on the draft card's line (sc-3994)", () => {
       'const after = assistant.turns.length > 0 || assistant.pending != null;',
     );
     expect(parts).toContain('y + height + tokens.spaceLg - inSight.current');
-    expect(parts).toContain('if (halfSheet) onLine(false);');
-    expect(parts).toContain('if (halfSheet && onLine(true)) return;');
+    expect(parts).toContain('if (halfSheet) onLine();');
+    expect(parts).toContain('if (halfSheet && onLine()) return;');
     expect(parts).toContain('<DraftTurn draft={draft} line={cardLine} />');
     expect(parts).not.toContain('draft?.overComposer === true) scroll.current?.scrollToEnd');
   });
