@@ -390,6 +390,7 @@ import {
   type SupportInvoices,
   type SupportPaymentRail,
   type SupportSubscription,
+  type SupportTrialAnswer,
   type SupportUsage,
   asSupportBillingAccount,
   asSupportCredits,
@@ -398,6 +399,7 @@ import {
   asSupportOrganisation,
   asSupportPaymentRail,
   asSupportSubscription,
+  asSupportTrialAnswer,
   asSupportUsage,
 } from './supportBilling.ts';
 import {
@@ -2801,6 +2803,30 @@ export class ApiClient {
       `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
       contract,
       { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** sc-147457: starts the organisation's Enterprise trial; a refusal is a 409 whose detail says why, a missing reason a 422 on `reason`. */
+  async startSupportTrial(organisationId: string, reason: string): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial`,
+        { reason },
+      ),
+    );
+  }
+
+  /** sc-147457: extends the running trial by `days`; a second extension is a 409, days or a reason the API refuses a 422 on the field. */
+  async extendSupportTrial(
+    organisationId: string,
+    days: number,
+    reason: string,
+  ): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial/extension`,
+        { days, reason },
+      ),
     );
   }
 

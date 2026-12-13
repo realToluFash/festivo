@@ -9662,7 +9662,8 @@
     "status": {
       "failed": "Falha no pagamento",
       "overdue": "Pagamento em atraso",
-      "readOnly": "Só de leitura"
+      "readOnly": "Só de leitura",
+      "trial": "Trial"
     },
     "usage": "Utilização neste período",
     "rows": {
@@ -10137,6 +10138,12 @@
       "failed": "Não foi possível carregar as tarifas de mensagens.",
       "whatsAppRise": "As tarifas do WhatsApp de alguns países mudam em {{date}}.",
       "packsCountry": "O preço de uma mensagem depende do país."
+    },
+    "trial": {
+      "ends": "Your Enterprise trial ends on {{date}}",
+      "after": "Then the organisation returns to Free. Nothing is deleted.",
+      "talk": "To keep Enterprise after the trial, talk to us.",
+      "needsNone": "The trial does not need a payment method."
     }
   },
   "readOnly": {
@@ -10255,7 +10262,8 @@
         "periodLine": "De {{start}} a {{end}}",
         "periodOpen": "Desde {{start}}, sem data de término",
         "source": "Origem",
-        "history": "Histórico"
+        "history": "Histórico",
+        "trial": "Trial"
       },
       "status": {
         "active": "Ativa",
@@ -10343,6 +10351,44 @@
         "count_one": "{{count, number}} mensagem",
         "count_other": "{{count, number}} mensagens",
         "count_many": "{{count, number}} de mensagens"
+      },
+      "trial": {
+        "start": "Start Enterprise trial…",
+        "extend": "Extend trial…",
+        "never": "Never had one. It can have one {{days}}-day Enterprise trial.",
+        "had": "This organisation has had its trial.",
+        "paid": "Only an organisation on Free can start a trial.",
+        "onEnds": "Enterprise trial, ends {{at}}",
+        "notExtended": "Not extended. It can be extended once, by up to {{most}} days.",
+        "extendedLine_one": "Extended by {{count}} day. This trial has been extended once already.",
+        "extendedLine_other": "Extended by {{count}} days. This trial has been extended once already.",
+        "at": "{{day}}, {{time}} UTC",
+        "startTitle": "Start Enterprise trial",
+        "startVerb": "Start trial",
+        "extendTitle": "Extend trial",
+        "extendVerb": "Extend",
+        "organisation": "Organisation",
+        "plan": "Plan",
+        "planChange": "Free to Enterprise",
+        "source": "Source",
+        "sourceLine": "Manual, no card",
+        "ends": "Ends",
+        "endsIn": "{{at}} · {{days}} days from now",
+        "endsNow": "Ends now",
+        "days": "Days to add",
+        "daysHelp": "From 1 to {{most}}. A trial can be extended once.",
+        "newEnd": "New end: {{at}}",
+        "newEndNone": "New end: shown once the days are from 1 to {{most}}.",
+        "reason": "Reason",
+        "reasonHelp": "Kept with your name for Soirely staff. The organisation’s Audit log shows Soirely support.",
+        "startLine": "Enterprise’s settings unlock at once. {{organisation}}’s owners are emailed now, with the end date, and 3 days before it ends. At the end it returns to Free, and nothing is deleted.",
+        "extendLine": "The 3-days email moves to 3 days before the new end.",
+        "startedNotice": "{{organisation}} is on an Enterprise trial until {{day}}.",
+        "extendedNotice": "The trial now ends on {{day}}.",
+        "reasonBlank": "Enter a reason.",
+        "daysBlank": "Enter the number of days, from 1 to {{most}}.",
+        "daysRange": "Enter a whole number of days from 1 to {{most}}.",
+        "failed": "The trial was not saved. Try again."
       }
     }
   },

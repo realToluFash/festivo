@@ -39,6 +39,32 @@ describe('support billing (sc-3952)', () => {
     });
   });
 
+  it('reads where the organisation stands on its Enterprise trial (sc-147457)', () => {
+    expect(asSupportSubscription(cards.subscription).trial).toEqual({
+      state: 'paid',
+      endsAt: null,
+      extendedDays: 0,
+      canExtend: false,
+      days: 30,
+      extensionDays: 30,
+    });
+    const on = {
+      ...(cards.subscription as object),
+      trial: {
+        state: 'on',
+        endsAt: '2027-01-10T10:42:00+00:00',
+        extendedDays: 14,
+        canExtend: false,
+        days: 30,
+        extensionDays: 30,
+      },
+    };
+    expect(asSupportSubscription(on).trial).toMatchObject({ state: 'on', extendedDays: 14 });
+    expect(() =>
+      asSupportSubscription({ ...(cards.subscription as object), trial: { state: 'soon' } }),
+    ).toThrow();
+  });
+
   it('reads the account, the rail and the invoices', () => {
     expect(asSupportBillingAccount(cards.account).organisations).toHaveLength(1);
     expect(asSupportPaymentRail(cards.rail).paddleUrl).toMatch(/sub_01jd8w5t/);
