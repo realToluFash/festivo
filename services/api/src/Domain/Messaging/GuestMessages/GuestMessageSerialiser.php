@@ -26,6 +26,7 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use stdClass;
 
 /** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Read, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
 final readonly class GuestMessageSerialiser
@@ -39,6 +40,8 @@ final readonly class GuestMessageSerialiser
     public const string BOUNCED = 'bounced';
     public const string NOT_SENT = 'not_sent';
 
+    private const array ARRIVED_REPORTS = [MailProviderReport::Delivered->value, MailProviderReport::Read->value, MailProviderReport::Complained->value];
+
     public const string COUNTDOWN = 'countdown';
     public const string SCHEDULED = 'scheduled';
     public const string CANCELLED = 'cancelled';
@@ -50,6 +53,7 @@ final readonly class GuestMessageSerialiser
         private GuestConditions $guestConditions,
         private ClockInterface $clock,
         private GuestMessageSender $guestMessageSender,
+        private GuestMessageTolds $guestMessageTolds,
     ) {
     }
 
@@ -64,7 +68,8 @@ final readonly class GuestMessageSerialiser
             return [];
         }
 
-        $counts = $this->counts(GuestMessageNotice::NAME, Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()), NotificationDeliveryStatus::cases());
+        $ids = Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122());
+        $counts = $this->counts(GuestMessageNotice::NAME, $ids, NotificationDeliveryStatus::cases(), $this->guestMessageTolds->guestsOn($ids));
 
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
         $dues = $this->dues(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
@@ -87,6 +92,7 @@ final readonly class GuestMessageSerialiser
     {
         $id = $message->getId()->toRfc4122();
         $deliveries = $this->deliveries(GuestMessageNotice::NAME, $id, $addresses, NotificationDeliveryStatus::cases());
+        $told = $this->guestMessageTolds->on($id);
         $summary = $this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null);
 
         return [
@@ -98,8 +104,9 @@ final readonly class GuestMessageSerialiser
             },
             'message' => $message->getBody(),
             'guestIds' => $message->getChosenGuestIds(),
-            'reached' => self::reached($deliveries),
+            'reached' => self::reached($deliveries, Vec\keys($told)),
             'deliveries' => $deliveries,
+            'told' => [] === $told ? new stdClass() : $told,
             'sending' => self::sending($deliveries),
         ];
     }
@@ -188,12 +195,15 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
+     * Each person once (sc-3966): reached when Delivered, Read or Reported as spam on a channel, or marked as told; sending while a delivery is still being handed over, not while it waits for credits or for 09:00 their time.
+     *
      * @param list<string>                     $sourceIds
      * @param list<NotificationDeliveryStatus> $only
+     * @param array<string, list<string>>      $told      each message's guests marked as told, by message id
      *
      * @return array<string, array{reached: int, deliveries: int, sending: bool}>
      */
-    public function counts(string $type, array $sourceIds, array $only): array
+    public function counts(string $type, array $sourceIds, array $only, array $told = []): array
     {
         if ([] === $sourceIds) {
             return [];
@@ -203,28 +213,33 @@ final readonly class GuestMessageSerialiser
             <<<'SQL'
                 SELECT source_id,
                        COUNT(DISTINCT recipient_id) AS total,
-                       COUNT(DISTINCT recipient_id) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
-                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits) AS queued
+                       ARRAY_TO_STRING(ARRAY_AGG(DISTINCT recipient_id) FILTER (WHERE status = :sent AND provider_report IN (:arrived)), ',') AS reached,
+                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits AND NOT (channel <> :email AND held IS NULL AND next_attempt_at > :now)) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
                 GROUP BY source_id
                 SQL,
             [
                 'sent' => NotificationDeliveryStatus::Sent->value,
-                'bounced' => MailProviderReport::Bounced->value,
+                'arrived' => self::ARRIVED_REPORTS,
                 'pending' => NotificationDeliveryStatus::Pending->value,
                 'credits' => NotificationHold::Credits->value,
+                'email' => NotificationChannel::Email->value,
+                'now' => $this->clock->now()->format('Y-m-d H:i:s'),
                 'type' => $type,
                 'ids' => $sourceIds,
                 'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
             ],
-            ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING],
+            ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING, 'arrived' => ArrayParameterType::STRING],
         );
 
         return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
             Type\string()->coerce($row['source_id']),
             [
-                'reached' => Type\int()->coerce($row['reached']),
+                'reached' => Iter\count(Vec\unique([
+                    ...Vec\filter(Str\split(Type\nullable(Type\string())->coerce($row['reached']) ?? '', ','), static fn (string $id): bool => '' !== $id),
+                    ...$told[Type\string()->coerce($row['source_id'])] ?? [],
+                ])),
                 'deliveries' => Type\int()->coerce($row['total']),
                 'sending' => 0 < Type\int()->coerce($row['queued']),
             ],
@@ -247,25 +262,26 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * Each guest once, however many ways they were told: reached when any of them got there (sc-3946).
+     * Each guest once, however many ways they were told (sc-3966): reached when Delivered, Read or Reported as spam on any channel, or marked as told. Sent alone is not reached: it is in progress for 24 hours, then not confirmed.
      *
      * @param list<array<string, mixed>> $deliveries
+     * @param list<string>               $told       guest ids marked as told
      */
-    public static function reached(array $deliveries): int
+    public static function reached(array $deliveries, array $told = []): int
     {
-        $arrived = Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::SENT, self::DELIVERED, self::READ, self::REPORTED_AS_SPAM], $delivery['state']));
+        $arrived = Vec\filter($deliveries, static fn (array $delivery): bool => Iter\contains([self::DELIVERED, self::READ, self::REPORTED_AS_SPAM], $delivery['state']));
 
-        return Iter\count(Vec\unique(Vec\map($arrived, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))));
+        return Iter\count(Vec\unique([...Vec\map($arrived, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])), ...$told]));
     }
 
     /**
-     * A delivery held for credits waits on a person, possibly for days, so it is not sending (sc-3932).
+     * A delivery held for credits waits on a person, possibly for days, and one waiting for 09:00 their time waits on the night: neither is sending (sc-3932, sc-3966).
      *
      * @param list<array<string, mixed>> $deliveries
      */
     public static function sending(array $deliveries): bool
     {
-        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state'] && NotificationHold::Credits->value !== $delivery['held']);
+        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state'] && NotificationHold::Credits->value !== $delivery['held'] && true !== $delivery['waitsForMorning']);
     }
 
     /**

@@ -146,7 +146,7 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame([['email', 'failed', 'no_address']], $this->deliveriesOf($dayo));
 
         $send = $this->send();
-        self::assertSame([1, ['email'], 1], [$send['reached'], $send['channels'], $send['noEmail']], 'Dayo is counted among those with no email address');
+        self::assertSame([0, ['email'], 1], [$send['reached'], $send['channels'], $send['noEmail']], 'Dayo is counted among those with no email address');
         self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['sent']);
         self::assertNull($this->row()['next']);
         self::assertTrue($this->row()['on']);
@@ -395,7 +395,7 @@ final class BeforeYouComeTest extends ApiTestCase
         $html = Type\string()->coerce($email->html);
         $this->assertShowsEveryLine($email->body, $html);
         self::assertMatchesRegularExpression('~border:1px solid #E4E4EC;border-radius:12px;">.*Your hosts still need:.*<ul[^>]*><li[^>]*>The names of the people coming with you</li></ul>.*>Add their names</a>.*When~s', $html);
-        self::assertSame(1, $this->send()['reached']);
+        self::assertSame(0, $this->send()['reached'], 'sent, with no delivery reported yet');
         self::assertSame(1, self::connection()->fetchOne("SELECT COUNT(*) FROM notification_deliveries WHERE recipient_id = :guest AND channel = 'email' AND status = 'sent' AND collapsed_into IS NOT NULL", ['guest' => $ada]));
     }
 

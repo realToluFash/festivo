@@ -405,7 +405,7 @@ final class GuestMessagesTest extends ApiTestCase
         $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id)['message'] ?? null);
         $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
         self::assertSame([['Emeka Nwosu', 'queued', null], ['Oliver Grant', 'sent', null]], $this->states($id));
-        self::assertSame([false, false, 1, 2], [$shown['sending'], $listed[0]['sending'], $listed[0]['reached'], $listed[0]['deliveries']]);
+        self::assertSame([false, false, 0, 2], [$shown['sending'], $listed[0]['sending'], $listed[0]['reached'], $listed[0]['deliveries']]);
     }
 
     #[Test]
@@ -883,8 +883,7 @@ final class GuestMessagesTest extends ApiTestCase
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
         $this->add('Kemi Bello', null);
         $this->changeMobile($emeka, '+2348031234567');
-        $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['sms', 'email']]);
-        $this->work();
+        $this->delivered(Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['sms', 'email']])['id']));
 
         $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
         self::assertSame([['email', 'sms'], 1, 2], [$listed[0]['channels'], $listed[0]['reached'], $listed[0]['deliveries']]);
@@ -892,6 +891,91 @@ final class GuestMessagesTest extends ApiTestCase
         $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . Type\string()->coerce($listed[0]['id']))['message']);
         self::assertSame([['email', 'sms'], 1], [$shown['channels'], $shown['reached']]);
         self::assertSame(['email', 'sms', 'email', 'sms'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($shown['deliveries']), static fn (array $row): mixed => $row['channel']));
+    }
+
+    #[Test]
+    public function aSentEmailIsNotReachedUntilItIsDeliveredAndAReportOfSpamCountsAsReached(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $this->work();
+
+        self::assertSame([0, 0, 'sent'], [$this->listed()['reached'], $this->shown($id)['reached'], $this->states($id)[0][1]]);
+
+        $this->complain($id);
+
+        self::assertSame([1, 1], [$this->listed()['reached'], $this->shown($id)['reached']]);
+    }
+
+    #[Test]
+    public function aDeliveredEmailReachesItsGuest(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $this->delivered($id);
+
+        self::assertSame([1, 1, 'delivered'], [$this->listed()['reached'], $this->shown($id)['reached'], $this->states($id)[0][1]]);
+    }
+
+    #[Test]
+    public function aMessageWhoseOnlyQueuedTextWaitsForTheMorningIsNotSendingAndReadsReachedNone(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        $shown = $this->shown($id);
+        $listed = $this->listed();
+        self::assertSame([true, false, false, 0, 0], [
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($shown['deliveries'])[0]['waitsForMorning'],
+            $shown['sending'],
+            $listed['sending'],
+            $shown['reached'],
+            $listed['reached'],
+        ]);
+    }
+
+    #[Test]
+    public function markAsToldCountsTheGuestReachedWithWhoAndWhenAndUndoTakesItBack(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', null);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-21T14:05:00+00:00'));
+
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(204, $this->statusCode());
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(204, $this->statusCode());
+
+        $shown = $this->shown($id);
+        self::assertSame([$emeka => ['by' => 'Person', 'at' => '2026-11-21T14:05:00+00:00']], $shown['told']);
+        self::assertSame([1, 1], [$shown['reached'], $this->listed()['reached']]);
+
+        $this->as($this->owner, 'DELETE', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(204, $this->statusCode());
+
+        self::assertSame([[], 0, 0], [$this->shown($id)['told'], $this->shown($id)['reached'], $this->listed()['reached']]);
+    }
+
+    #[Test]
+    public function markAsToldNeedsMessagesManageAndAGuestOfTheEvent(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+
+        $this->as($viewer, 'PUT', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(403, $this->statusCode());
+        $this->as($viewer, 'DELETE', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(403, $this->statusCode());
+
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/0193a1c4-0000-7000-8000-000000000000');
+        self::assertSame(404, $this->statusCode());
     }
 
     #[Test]
@@ -910,8 +994,7 @@ final class GuestMessagesTest extends ApiTestCase
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
         $this->add('Kemi Bello', null);
-        $this->send(['audience' => 'all', 'message' => 'Hello']);
-        $this->work();
+        $this->delivered(Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']));
 
         $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
         self::assertSame([1, 2, false], [$listed[0]['reached'], $listed[0]['deliveries'], $listed[0]['sending']]);
@@ -1425,6 +1508,14 @@ final class GuestMessagesTest extends ApiTestCase
         return Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT id FROM notification_deliveries WHERE source_id = :id', ['id' => $messageId]));
     }
 
+    /** Hands the message over, then the mail provider reports Emeka's email delivered. */
+    private function delivered(string $messageId): void
+    {
+        $this->work();
+        $delivery = Type\string()->coerce(self::service(Connection::class)->fetchOne("SELECT id FROM notification_deliveries WHERE source_id = :id AND channel = 'email' AND address = 'emeka@example.test'", ['id' => $messageId]));
+        self::service(MailWebhook::class)->receive(['RecordType' => 'Delivery', 'Recipient' => 'emeka@example.test', 'Metadata' => ['delivery' => $delivery]]);
+    }
+
     private function complain(string $messageId): void
     {
         self::service(MailWebhook::class)->receive(['RecordType' => 'SpamComplaint', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($messageId)]]);
@@ -1456,6 +1547,18 @@ final class GuestMessagesTest extends ApiTestCase
         $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id)['message'] ?? null);
 
         return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($shown['deliveries']);
+    }
+
+    /** @return array<string, mixed> */
+    private function shown(string $id): array
+    {
+        return Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id)['message'] ?? null);
+    }
+
+    /** @return array<string, mixed> the newest message as All messages lists it */
+    private function listed(): array
+    {
+        return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages'])[0];
     }
 
     /** @return list<string> */

@@ -582,13 +582,13 @@ final class AnswerRemindersTest extends ApiTestCase
             'name' => 'reminders',
             'channels' => ['email'],
             'sentAt' => '2030-10-25T09:00:00+00:00',
-            'reached' => 1,
+            'reached' => 0,
             'deliveries' => 4,
             'sending' => false,
         ]], $listed['automatic'] ?? null);
 
         $opened = Type\shape(['send' => Type\shape(['reached' => Type\int(), 'deliveries' => Type\vec(Type\shape(['name' => Type\nullable(Type\string()), 'state' => Type\string(), 'reason' => Type\nullable(Type\string())], true))], true)])->coerce($this->as('GET', $this->messagesPath() . '/automatic/reminders/2030-10-25'));
-        self::assertSame(1, $opened['send']['reached']);
+        self::assertSame(0, $opened['send']['reached']);
         self::assertSame([
             ['Ada Obi', 'not_sent', 'no_address'],
             ['Emeka Nwosu', 'sent', null],

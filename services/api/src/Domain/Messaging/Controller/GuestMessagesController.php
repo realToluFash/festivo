@@ -14,12 +14,14 @@ use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
+use App\Domain\Messaging\GuestMessages\GuestMessageTolds;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -70,6 +72,7 @@ final readonly class GuestMessagesController
         private ScheduledGuestMessages $scheduledGuestMessages,
         private WaitingForCredits $waitingForCredits,
         private CheckedRateSealer $checkedRateSealer,
+        private GuestMessageTolds $guestMessageTolds,
     ) {
     }
 
@@ -113,6 +116,27 @@ final readonly class GuestMessagesController
         $message = $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found');
 
         return new JsonResponse(['message' => $this->guestMessageSerialiser->details($message, $this->managesGuests($event))]);
+    }
+
+    /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/told/{guestId}', name: 'guest_messages_told_mark', methods: ['PUT'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function markTold(string $eventId, string $messageId, string $guestId): Response
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->guestMessageTolds->mark($message, $this->guestOn($event, $guestId), $this->user());
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
+    }
+
+    #[Route('/api/events/{eventId}/messages/{messageId}/told/{guestId}', name: 'guest_messages_told_undo', methods: ['DELETE'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function undoTold(string $eventId, string $messageId, string $guestId): Response
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->guestMessageTolds->undo($message, $this->guestOn($event, $guestId));
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
     /** Choose guests (sc-3942): every guest a message can go to, A to Z, each with why email can't tell them and the language Soirely's words reach them in (sc-3960); the address only for those who manage guests, as sc-3773 rules. */
@@ -418,6 +442,11 @@ final readonly class GuestMessagesController
     private function managesGuests(Event $event): bool
     {
         return $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds(Permission::GuestsManage) ?? false;
+    }
+
+    private function guestOn(Event $event, string $guestId): Guest
+    {
+        return $this->guestRepository->findOneInEvent($event->getId(), Uuid::fromString($guestId)) ?? throw ApiException::notFound('access.not_found');
     }
 
     private function event(string $id): Event
