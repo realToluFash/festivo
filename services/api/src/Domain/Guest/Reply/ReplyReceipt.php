@@ -169,7 +169,7 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
                 : $this->trans('reply_receipt.companion.' . ($place->isNotComingByGuest() ? 'not_coming' : 'coming'), ['name' => $place->getFullName() ?? ''], $locale)),
             'whenTitle' => $this->trans('reply_receipt.when', $words, $locale),
             'when' => $this->trans('reply_receipt.when_line', [
-                'date' => self::formatted($event->getStartsAt(), $zone, $locale, 'EEEEdMMMMy'),
+                'date' => self::formatted($event->getStartsAt(), $zone, $locale, 'EEEEMMMd'),
                 'time' => self::formatted($event->getStartsAt(), $zone, $locale, 'Hm'),
             ], $locale),
             'whereTitle' => [] === $where ? null : $this->trans('reply_receipt.where', $words, $locale),
@@ -210,9 +210,9 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
             self::block($receipt['whenTitle'], [$receipt['when']]),
             self::block($receipt['whereTitle'], $receipt['where']),
             $receipt['needs'],
-            $receipt['change'] . "\n" . $page,
+            $receipt['change'] . ': ' . $page,
             $receipt['under'],
-            $receipt['footer'] . "\n" . $receipt['stop'] . "\n" . $unsubscribe,
+            $receipt['footer'] . "\n" . $receipt['stop'] . ': ' . $unsubscribe,
         ]), "\n\n");
     }
 
@@ -313,10 +313,10 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
 
     private static function formatted(DateTimeImmutable $at, DateTimeZone $zone, string $locale, string $skeleton): string
     {
-        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: ('Hm' === $skeleton ? 'HH:mm' : 'EEEE d MMMM y');
+        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: ('Hm' === $skeleton ? 'HH:mm' : 'EEEE d MMM');
         $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, $pattern);
 
-        return $formatter?->format($at) ?: $at->setTimezone($zone)->format('Hm' === $skeleton ? 'H:i' : 'l j F Y');
+        return $formatter?->format($at) ?: $at->setTimezone($zone)->format('Hm' === $skeleton ? 'H:i' : 'l j M');
     }
 
     /** @param array<string, mixed> $payload */
