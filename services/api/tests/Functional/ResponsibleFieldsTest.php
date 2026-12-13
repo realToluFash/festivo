@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
+use App\Entity\BudgetTemplate;
 use App\Entity\CalendarFeed;
 use App\Entity\Consultation;
 use App\Entity\CreditCorrection;
@@ -113,6 +114,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
         BudgetShareLink::class . '::createdBy' => self::HISTORY,
+        BudgetTemplate::class . '::savedBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
         Consultation::class . '::bookedBy' => self::HISTORY,
         Consultation::class . '::ledBy' => self::UNLED,
