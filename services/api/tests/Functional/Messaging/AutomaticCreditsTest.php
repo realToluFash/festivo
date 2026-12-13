@@ -80,9 +80,8 @@ final class AutomaticCreditsTest extends ApiTestCase
 
         self::assertSame(0, $this->check(['email'])['reminders'], 'email alone texts nobody');
         $reminders = Type\positive_int()->coerce($this->check(['email', 'sms'])['reminders']);
-        self::assertSame($reminders, $this->check(['email', 'sms', 'whatsapp'])['reminders'], 'a guest invited by WhatsApp is reminded by email');
 
-        $this->invite(['email', 'sms', 'whatsapp']);
+        $this->invite(['email', 'sms']);
         self::assertSame($reminders, $this->row('reminders')['credits'], 'the check before the invitation is the row after it');
         $spent = $this->spent();
 
@@ -91,7 +90,7 @@ final class AutomaticCreditsTest extends ApiTestCase
             self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates, 'no reminder goes by WhatsApp');
         }
 
-        self::assertSame(['+12025550123', '+2348031234567'], $this->texted());
+        self::assertSame(['+12025550123', '+447700900004', '+2348031234567'], $this->texted(), 'a WhatsApp guest invited by text is reminded by text');
         self::assertSame($reminders, $this->spent() - $spent, 'the line is what the reminders were charged');
     }
 
