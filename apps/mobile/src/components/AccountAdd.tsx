@@ -75,8 +75,8 @@ export function AddScreen({
       else focusChecked(field);
       return;
     }
-    keysStayDown();
     setPressed(byPress);
+    keysStayDown();
     setSending(true);
     const refused = await onAdd({ typed: typed.trim(), country });
     setSending(false);
