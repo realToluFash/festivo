@@ -10871,3 +10871,105 @@ describe('Holding Space pans with a chair focused, and Space on a chair acts on 
     expect(pickLine()).toBeNull();
   });
 });
+
+describe('Undo and Redo on the Floor plan (sc-5029)', () => {
+  const historyButton = (name: 'Undo' | 'Redo') =>
+    screen
+      .getAllByRole('button', { name })
+      .find((button) => button.closest('.st-history') != null)!;
+  const disabled = (name: 'Undo' | 'Redo') => historyButton(name).getAttribute('aria-disabled');
+
+  function room(start: ReturnType<typeof table>[]) {
+    let now = start;
+
+    return {
+      get: () => seating(withTables(...now)),
+      patch: (body: unknown) => {
+        const items = (body as { items: { id: string; xCm: number; yCm: number }[] }).items;
+
+        now = now.map((one) => {
+          const to = items.find((item) => item.id === one.id);
+
+          return to == null ? one : { ...one, xCm: to.xCm, yCm: to.yCm, version: one.version + 1 };
+        });
+        return seating(withTables(...now));
+      },
+    };
+  }
+
+  it('steps back and forward through a move by the buttons and the keys, each disabled with nothing to step to', async () => {
+    signedIn();
+    const live = room([table()]);
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    expect(disabled('Undo')).toBe('true');
+    expect(disabled('Redo')).toBe('true');
+    fireEvent.click(historyButton('Undo'));
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    expect(furniture(sent)).toEqual([]);
+
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+    const moved = (furniture(sent)[0] as { xCm: number }[])[0]!.xCm;
+
+    historyButton('Undo').focus();
+    fireEvent.click(historyButton('Undo'));
+    await waitFor(() => expect(furniture(sent)).toHaveLength(2));
+    expect(furniture(sent)[1]).toEqual([
+      { kind: 'table', id: 't1', xCm: 1200, yCm: 900, version: 2 },
+    ]);
+    await screen.findByText('Undone. Everything is back as it was.');
+    expect(disabled('Undo')).toBe('true');
+    expect(disabled('Redo')).toBe('false');
+    expect(document.activeElement).toBe(historyButton('Undo'));
+
+    fireEvent.keyDown(document.body, { key: 'y', ctrlKey: true });
+    await waitFor(() => expect(furniture(sent)).toHaveLength(3));
+    expect(furniture(sent)[2]).toEqual([
+      { kind: 'table', id: 't1', xCm: moved, yCm: 900, version: 3 },
+    ]);
+    await screen.findByText('Redone.');
+    expect(disabled('Redo')).toBe('true');
+
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
+    await waitFor(() => expect(furniture(sent)).toHaveLength(4));
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowDown' });
+    await waitFor(() => expect(furniture(sent)).toHaveLength(5));
+    await waitFor(() => expect(disabled('Redo')).toBe('true'));
+  });
+
+  it('leaves Ctrl+Z in a text field to the field, and never changes the plan', async () => {
+    signedIn();
+    const live = room([table()]);
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+    await waitFor(() => expect(disabled('Undo')).toBe('false'));
+    const field = screen.getByLabelText('Across');
+
+    field.focus();
+    fireEvent.keyDown(field, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(field, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(furniture(sent)).toHaveLength(1);
+    expect(disabled('Undo')).toBe('false');
+  });
+
+  it('has no Undo or Redo without seating.manage', async () => {
+    signedIn();
+    await onSeating(
+      { 'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())) },
+      OWNER_PERMISSIONS.filter((one) => one !== 'seating.manage'),
+    );
+
+    await screen.findByRole('button', { name: /Table 1/ });
+    expect(document.querySelector('.st-history')).toBeNull();
+  });
+});
