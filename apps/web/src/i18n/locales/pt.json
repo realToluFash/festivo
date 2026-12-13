@@ -3,6 +3,11 @@
     "name": "Soirely",
     "skipToContent": "Ir para o conteúdo"
   },
+  "startFailed": {
+    "line": "Não foi possível abrir a Soirely. Verifique a ligação e tente novamente.",
+    "tryAgain": "Tentar novamente",
+    "trying": "A tentar novamente…"
+  },
   "offline": {
     "asOf": "Sem ligação · atualizado: {{time}}",
     "asOfDay": "Sem ligação · atualizado: {{day}}, {{time}}",
