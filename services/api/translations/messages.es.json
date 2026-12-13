@@ -689,6 +689,7 @@
     "contract.idempotency_key_reused": "Esta Idempotency-Key ya se usó para guardar otros valores. No se ha guardado nada.",
     "contract.idempotency_key_in_use": "Todavía se está guardando con esta Idempotency-Key. No se ha guardado nada más.",
     "guest_import.idempotency_key_required": "Envíe la cabecera Idempotency-Key con cada importación. No se ha creado a nadie.",
+    "refund.idempotency_key_required": "Envíe la cabecera Idempotency-Key con cada reembolso. No se ha reembolsado nada.",
     "guest_import.idempotency_key_reused": "Esta Idempotency-Key ya se usó para importar otras filas. No se ha creado a nadie.",
     "guest_import.idempotency_key_in_use": "Ya hay una importación en curso con esta Idempotency-Key. No se ha creado a nadie más.",
     "guest_import.not_reversible": "Esta importación ya no se puede revertir: se hizo hace más de 30 días, el evento ya ha empezado o no queda nada de ella por quitar. No se ha quitado nada.",
