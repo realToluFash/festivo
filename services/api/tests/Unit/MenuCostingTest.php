@@ -12,6 +12,7 @@ use App\Domain\Menu\Pick\PicksMenu;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Dict;
+use Psl\Math;
 use Psl\Vec;
 
 /**
@@ -66,6 +67,63 @@ final class MenuCostingTest extends TestCase
         );
 
         self::assertSame('4003', (string) $menu->confirmedMinor());
+    }
+
+    #[Test]
+    public function aMeanOfThreeVariantsIsKeptWholeSoAnExactHalfRoundsUp(): void
+    {
+        $menu = $this->costed(
+            [self::course('mains', [$this->dish('a', 4800), $this->dish('d', null, [$this->variant('d1', 5000), $this->variant('d2', 5000), $this->variant('d3', 5001)])])],
+            ['mains' => self::in('kitchen', 3)],
+        );
+
+        self::assertSame('14701', (string) $menu->confirmedMinor());
+        self::assertSame([24501, 44102], [$menu->courses[0]->atAverage(5), $menu->courses[0]->atAverage(9)]);
+    }
+
+    #[Test]
+    public function aSetDishWithOnlyAChildrensVariantLeavesEveryoneOutAndSaysSo(): void
+    {
+        $menu = $this->costed(
+            [self::course('mains', [$this->dish('kids', null, [$this->variant('k1', 400, children: true)])])],
+            ['mains' => self::on('kids', 167)],
+        );
+        $mains = $menu->courses[0];
+
+        self::assertTrue($mains->noneForEveryone);
+        self::assertSame(0, $mains->subtotalMinor());
+        self::assertSame([167], Vec\map($menu->coursesLeftOut(), static fn (MenuCourseCost $course): int => $course->atAverageGuests()));
+    }
+
+    #[Test]
+    public function aCoursesGuestsAddUpToEveryoneComingInEveryStateSeePicksReturns(): void
+    {
+        $menu = $this->costed(
+            [
+                self::course('mains', [$this->dish('a', 4200), $this->dish('d', null, [$this->variant('d1', 5000), $this->variant('d2', 900, children: true)])]),
+                self::course('set', [$this->dish('kids', null, [$this->variant('k1', 400, children: true)])]),
+            ],
+            [
+                'mains' => [
+                    ...self::on('a', 2, 'p'),
+                    ...Dict\map(self::on('d', 2, 'q', 'd1'), static fn (array $spot): array => [...$spot, 'state' => 'defaulted']),
+                    ...self::on('d', 1, 'r', 'd2'),
+                    ...self::in('kitchen', 1, 's'),
+                    ...self::in('skipped', 1, 's'),
+                    ...self::in('none', 1, 's'),
+                    ...self::in('host', 1, 's'),
+                    ...self::in('changed', 1, 's'),
+                ],
+                'set' => [...self::on('kids', 5, 'p'), ...self::in('host', 5, 't')],
+            ],
+            notNamed: 2,
+        );
+
+        foreach ($menu->courses as $course) {
+            $guests = Vec\map($course->rows, static fn (MenuCostRow $row): int => $row->guests ?? 0);
+
+            self::assertSame(12, Math\sum([...$guests, $course->kitchen, $course->skipped, $course->notChosen, $course->needsHost, $course->menuChanged, $course->notNamed]), $course->id);
+        }
     }
 
     #[Test]

@@ -11,7 +11,6 @@ use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Domain\Menu\Pick\PicksMenu;
 use App\Domain\Menu\Pick\PickSpots;
 use App\Entity\Event;
-use App\Entity\Guest;
 use App\Entity\MenuDish;
 use App\Entity\MenuDishVariant;
 use App\Repository\MenuDishRepository;
@@ -23,7 +22,7 @@ use Psl\Iter;
 use Psl\Vec;
 
 /**
- * A From the menu line's cost (sc-163895), from See picks' states (sc-3909) and each dish's Cost per cover (sc-100). Every guest coming is in one state per course: on a dish, at kitchen's choice, skipped, or with no pick to cost, and a companion not yet named is costed at each course's average as one who has not chosen is.
+ * A From the menu line's cost (sc-163895), from See picks' states (sc-3909) and each dish's Cost per cover (sc-100). Every guest coming is in one state per course: on a dish, at kitchen's choice, skipped, or with no pick to cost, and a companion not yet named is costed at each course's average as one who has not chosen is. One served a plate no row is for, a set dish with no Everyone variant, is at kitchen's choice, so the Guests column always adds up to everyone coming.
  *
  * @phpstan-import-type Course from PicksMenu
  * @phpstan-import-type Spot from PicksMenu
@@ -53,7 +52,7 @@ final readonly class MenuCosting
         }
 
         $coming = $this->headcountCalculator->coming($event);
-        $room = Vec\filter($coming, static fn (Guest $person): bool => null !== $person->getFullName());
+        $room = PicksMenu::room($coming);
         $dishCosts = Dict\from_entries(Vec\map($this->menuDishRepository->findOnEvent($event), static fn (MenuDish $dish): array => [$dish->getId()->toRfc4122(), $dish->getCostMinor()]));
         $variantCosts = Dict\from_entries(Vec\map($this->menuDishVariantRepository->findOnEvent($event), static fn (MenuDishVariant $variant): array => [$variant->getId()->toRfc4122(), $variant->getCostMinor()]));
 
@@ -94,13 +93,7 @@ final readonly class MenuCosting
             }
         }
 
-        $room = Iter\count($people);
-        $answered = Iter\count(Vec\filter(Vec\keys($people), static fn (string $person): bool => Iter\all(
-            $courses,
-            static fn (array $course): bool => PicksMenu::asksNothing($course) || Iter\contains(['dish', 'defaulted', 'kitchen', 'skipped'], $spots[$course['id']][$person]['state']),
-        )));
-
-        return new MenuCost($costed, $atAverage, $waiting, $answered, $room);
+        return new MenuCost($costed, $atAverage, $waiting, PicksMenu::answered($courses, $spots, Vec\keys($people)), Iter\count($people));
     }
 
     /** @param Course              $course
@@ -121,6 +114,7 @@ final readonly class MenuCosting
         };
         $picked = static fn (array $spot): bool => Iter\contains(['dish', 'defaulted'], $spot['state']);
         $rows = [];
+        /** @var list<array{int, int}> $entries each dish's share of the average, as a whole-number fraction */
         $entries = [];
         $missing = [];
 
@@ -132,7 +126,7 @@ final readonly class MenuCosting
                 if (null === $cost) {
                     $missing[] = $dish['name'];
                 } else {
-                    $entries[] = new Number($cost);
+                    $entries[] = [$cost, 1];
                 }
 
                 continue;
@@ -160,24 +154,27 @@ final readonly class MenuCosting
             if ([] !== $unpriced) {
                 $missing = [...$missing, ...$unpriced];
             } elseif ([] !== $everyone) {
-                $entries[] = new Number(Iter\reduce($everyone, static fn (int $sum, int $cost): int => $sum + $cost, 0))->div(Iter\count($everyone), MenuCourseCost::SCALE);
+                $entries[] = [Iter\reduce($everyone, static fn (int $sum, int $cost): int => $sum + $cost, 0), Iter\count($everyone)];
             }
         }
 
         $noneForEveryone = [] === $entries && [] === $missing;
+        $priced = [] === $missing && [] !== $entries;
+        $over = Iter\reduce($entries, static fn (Number $product, array $entry): Number => $product->mul($entry[1]), new Number(1));
+        $onRows = Iter\reduce($rows, static fn (int $sum, MenuCostRow $row): int => $sum + ($row->guests ?? 0), 0);
 
         return new MenuCourseCost(
             $course['id'],
             $course['name'],
             $rows,
-            $count(static fn (array $spot): bool => 'kitchen' === $spot['state']),
+            $count(static fn (array $spot): bool => 'kitchen' === $spot['state']) + $count($picked) - $onRows,
             $count(static fn (array $spot): bool => 'skipped' === $spot['state']),
             $count(static fn (array $spot): bool => 'none' === $spot['state']),
             $count(static fn (array $spot): bool => 'host' === $spot['state']),
             $count(static fn (array $spot): bool => 'changed' === $spot['state']),
             $notNamed,
-            [] === $missing && [] !== $entries ? Iter\reduce($entries, static fn (Number $sum, Number $entry): Number => $sum->add($entry), new Number(0)) : null,
-            Iter\count($entries),
+            $priced ? Iter\reduce($entries, static fn (Number $sum, array $entry): Number => $sum->add($over->div($entry[1], 0)->mul($entry[0])), new Number(0)) : null,
+            $priced ? $over->mul(Iter\count($entries)) : null,
             $missing,
             $noneForEveryone,
         );
