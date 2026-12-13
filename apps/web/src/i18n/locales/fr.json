@@ -6318,7 +6318,7 @@
     "backwards": "La date de début doit être identique ou antérieure à la date de fin.",
     "today": "Aujourd’hui · {{day}}",
     "rowLine": "{{who}} · {{type}}",
-    "proposedByAssistant": "Proposed by the assistant",
+    "proposedByAssistant": "Proposé par l’assistant",
     "showMore": "Afficher plus",
     "entry": "Entrée",
     "done": "Terminé",
