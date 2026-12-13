@@ -333,11 +333,11 @@ def searched_merges(db, now, key, wanted, every, keep):
     for pr in stored:
         by_story.setdefault(pr.get("story_id"), []).append(pr)
     found, kept = store.get_meta(db, key) or {}, {}
+    picked = [story for story in store.stories(db)
+              if not story["done"] and not story.get("archived")
+              and wanted(story, by_story.get(story["id"], []))]
     try:
-        for story in store.stories(db):
-            if story["done"] or story.get("archived") \
-                    or not wanted(story, by_story.get(story["id"], [])):
-                continue
+        for story in picked:
             entry = found.get(str(story["id"]))
             if not entry or now - entry["at"] >= every(entry):
                 try:
@@ -349,7 +349,9 @@ def searched_merges(db, now, key, wanted, every, keep):
             if entry:
                 kept[str(story["id"])] = entry
     except github.OutOfTime:
-        _store_searches(db, key, {**found, **kept}, stored)
+        older = {str(story["id"]): found[str(story["id"])] for story in picked
+                 if str(story["id"]) in found}
+        _store_searches(db, key, {**older, **kept}, stored)
         raise
     _store_searches(db, key, kept, stored)
 
