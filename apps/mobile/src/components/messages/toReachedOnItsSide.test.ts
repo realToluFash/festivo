@@ -33,6 +33,12 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
     expect(outer.match(/keyboardShouldPersistTaps="handled"/g)).toHaveLength(2);
   });
 
+  it('keeps the keys up through a drag on the conversation, upright (sc-137714, on qa8â€™s #163427)', () => {
+    expect(outer.slice(0, outer.indexOf('>\n'))).toContain(
+      'disableScrollViewPanResponder={!sideways}',
+    );
+  });
+
   it('counts each refusal beside To, so the same one twice moves the page up twice', () => {
     for (const said of ['const nobody = (', 'const chooseNone = (']) {
       const from = messages.indexOf(said);
