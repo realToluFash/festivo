@@ -136,12 +136,15 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
 
       expect(alert.textContent).toMatch('Message rates did not load.');
       expect(alert.textContent).toMatch('Nothing about your plan has changed.');
+      expect(within(view()).queryByRole('link')).toBeNull();
       fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
       expect(within(view()).getByRole('status').textContent).toMatch('Loading message rates…');
+      expect(within(view()).queryByRole('link')).toBeNull();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000);
       });
       expect(rows()).toHaveLength(3);
+      expect(within(view()).getAllByRole('link')).toHaveLength(2);
     } finally {
       vi.useRealTimers();
     }
