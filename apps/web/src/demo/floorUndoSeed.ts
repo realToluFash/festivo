@@ -17,14 +17,14 @@ export function afterStep(now: Ui, out: Outcome, verb: 'undo' | 'redo'): Ui {
         ...now,
         hist: out.history,
         undo: null,
-        bar: { kind: 'amber', words: SW.undoRefused },
+        bar: { kind: 'amber', words: SW.undoRefused, room: true },
       };
     case 'skippedAll':
       return {
         ...now,
         hist: out.history,
         undo: null,
-        bar: { kind: 'amber', words: words.skipped(verb, out.skipped) },
+        bar: { kind: 'amber', words: words.skipped(verb, out.skipped), room: true },
       };
     case 'done':
       return {
@@ -41,8 +41,8 @@ export function afterStep(now: Ui, out: Outcome, verb: 'undo' | 'redo'): Ui {
         save: 'saving',
         bar:
           out.skipped.length > 0
-            ? { kind: 'amber', words: words.skipped(verb, out.skipped) }
-            : { kind: 'undo', words: verb === 'undo' ? words.undone : words.redone },
+            ? { kind: 'amber', words: words.skipped(verb, out.skipped), room: true }
+            : { kind: 'undo', words: verb === 'undo' ? words.undone : words.redone, room: true },
       };
   }
 }
