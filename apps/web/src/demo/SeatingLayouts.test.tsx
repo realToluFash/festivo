@@ -58,6 +58,7 @@ describe('Start from a layout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start from a layout' }));
     const radios = within(panel()).getAllByRole('radio');
 
+    expect(screen.queryByRole('tab', { name: 'Seat' })).toBeNull();
     expect(radios).toHaveLength(3);
     expect(
       within(panel()).getByRole('img', { name: 'Room 18 m by 24 m, 12 tables, 104 seats' }),
@@ -73,6 +74,7 @@ describe('Start from a layout', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText('No seating plan yet')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Seat' })).toBeTruthy();
   });
 
   it('says none is saved yet and offers only Close', SLOW, async () => {

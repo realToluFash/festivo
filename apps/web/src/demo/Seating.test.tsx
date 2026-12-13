@@ -225,6 +225,8 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
 
       const start = within(panel()).getByRole('button', { name: 'Start the plan' });
 
+      expect(screen.queryByRole('tab', { name: 'Arrange' })).toBeNull();
+      expect(screen.queryByRole('tab', { name: 'Seat' })).toBeNull();
       expect(
         within(panel()).getByText(
           'At The Landmark, London. Sizes are in metres, the units used where Ire Events is based.',
@@ -241,6 +243,8 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       fireEvent.click(start);
       const hint = await screen.findByText('Add your first table, row or seat from the bar below.');
       expect(hint.closest('.st-bar')?.classList.contains('is-floor')).toBe(true);
+      expect(screen.getByRole('tab', { name: 'Arrange', selected: true })).toBeDefined();
+      expect(screen.getByRole('tab', { name: 'Seat' })).toBeDefined();
       expect(screen.queryByRole('button', { name: 'Select all' })).toBeNull();
       expect(
         within(panel()).getByText(
