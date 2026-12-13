@@ -6,7 +6,6 @@ namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Contract\ContractRecorder;
 use App\Domain\Billing\Contract\ContractTerms;
-use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Model\ContractDetails;
 use App\Domain\Billing\Trial\Command\RunTrialsCommand;
 use App\Domain\Billing\Trial\EnterpriseTrials;
@@ -27,10 +26,12 @@ use App\Enum\PlanFeature;
 use App\Enum\SubscriptionSource;
 use App\Enum\SupportPermission;
 use App\Http\IdempotencyKey;
+use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
+use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Repository\TrialRepository;
 use App\Tests\ApiTestCase;
-use App\Tests\Double\Billing\IssuingInvoiceProvider;
 use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -41,10 +42,13 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 /** sc-147457: staff give an organisation one 30-day Enterprise trial on the manual rail, extend it once by up to 30 days, and at its end it returns to Free unless a contract replaced it. */
@@ -215,7 +219,7 @@ final class TrialTest extends ApiTestCase
 
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('The organisation is gone.');
         self::assertFalse(self::service(EnterpriseSettings::class)->inForce($organisation, PlanFeature::EmailDomains), 'switched off');
-        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM email_domains WHERE domain = 'casalumen.test'"), 'and kept');
+        self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM organisation_email_domains WHERE domain = 'casalumen.test'"), 'and kept');
         self::assertSame([['owner@casalumen.test', 'Casa Lumen is on the free plan']], $this->mails('mail.plan_downgraded'));
         self::assertStringContainsString('- Email domains', $this->mailBodies('mail.plan_downgraded')[0]);
     }
@@ -277,7 +281,17 @@ final class TrialTest extends ApiTestCase
     {
         $this->started();
         self::mockTime(new DateTimeImmutable('2026-12-31T09:00:00Z'));
-        self::getContainer()->set(InvoiceProviderInterface::class, new IssuingInvoiceProvider(new DateTimeImmutable('2026-12-31T09:00:00Z')));
+        $answers = [
+            ['data' => []],
+            ['data' => ['id' => 'ctm_1']],
+            ['data' => []],
+            ['data' => ['id' => 'add_1']],
+            ['data' => ['id' => 'txn_1', 'status' => 'billed', 'invoice_number' => 'SOI-txn_1', 'billed_at' => '2026-12-31T09:00:00Z', 'updated_at' => '2026-12-31T09:00:00Z', 'currency_code' => 'USD', 'custom_data' => ['contract_id' => 'a contract'], 'details' => ['totals' => ['grand_total' => '249000']]]],
+        ];
+        $http = new MockHttpClient(static function () use (&$answers): MockResponse {
+            return new MockResponse(Json\encode(\array_shift($answers) ?? ['data' => []]));
+        });
+        self::getContainer()->set(PaddleApi::class, new PaddleApi($http, self::em(), self::service(PaddleSubscriptions::class), self::service(PaddleInvoices::class), self::service(ClockInterface::class), 'https://paddle.test', 'test-key'));
         $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('The organisation is gone.');
         $staff = self::em()->find(User::class, $this->staff->getId()) ?? self::fail('The staff member is gone.');
 
