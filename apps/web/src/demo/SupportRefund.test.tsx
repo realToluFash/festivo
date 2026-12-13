@@ -240,6 +240,64 @@ describe('A refund whose answer is lost (sc-166197)', () => {
     expect(payments().getByText('Refund requested · $60')).toBeDefined();
   });
 
+  it('clears the line when a field changes, and Refund then gets the 409 for the ask already kept', async () => {
+    await open('refundSoirelySilent');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+    fireEvent.change(within(dialog).getByLabelText('Amount, in US dollars'), {
+      target: { value: '50' },
+    });
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    const still = screen.getByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+    expect(within(still).getByRole('alert').textContent).toContain(
+      'A refund of invoice 2026-10-0291 is already asked for and not yet settled, so this one was not saved.',
+    );
+    expect(payments().queryByText(/^Refund requested/u)).toBeNull();
+  });
+
+  it('ends the lost answer once it is answered: the next Refund… opens blank and asks', async () => {
+    await open('refundSoirelySilent');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+    fireEvent.click(payments().getByRole('button', { name: 'Paddle confirms it' }));
+    expect(payments().getByText('Partly refunded · $60')).toBeDefined();
+
+    fireEvent.click(payments().getByRole('button', { name: 'Refund invoice 2026-10-0291…' }));
+    const again = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+    expect(within(again).queryByRole('alert')).toBeNull();
+    expect(within(again).getByLabelText('Reason')).toHaveProperty('value', '');
+    fireEvent.click(within(again).getByRole('radio', { name: /^Part/u }));
+    fireEvent.change(within(again).getByLabelText('Amount, in US dollars'), {
+      target: { value: '50' },
+    });
+    fireEvent.change(within(again).getByLabelText('Reason'), {
+      target: { value: 'Second double charge, ticket 4290' },
+    });
+    fireEvent.click(within(again).getByRole('button', { name: 'Refund' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(payments().getByText('Refund requested · $50')).toBeDefined();
+  });
+
+  it.each([
+    ['refundSoirelySilent', '2026-10-0291'],
+    ['refundRefused', '2026-11-0377'],
+  ])(
+    'ends the %s sample on Cancel: Refund… then opens blank with no line',
+    async (state, number) => {
+      await open(state);
+
+      const dialog = await screen.findByRole('dialog', { name: `Refund invoice ${number}` });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(payments().getByRole('button', { name: `Refund invoice ${number}…` }));
+      const again = await screen.findByRole('dialog', { name: `Refund invoice ${number}` });
+      expect(within(again).queryByRole('alert')).toBeNull();
+      expect(within(again).getByLabelText('Reason')).toHaveProperty('value', '');
+    },
+  );
+
   it('keeps Approve’s confirm open when Soirely’s answer is lost', async () => {
     await open('refundApproveSoirelySilent');
 

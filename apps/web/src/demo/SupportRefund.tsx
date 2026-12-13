@@ -87,6 +87,7 @@ export function PaymentsCard({
   );
   const [asked, setAsked] = useState<readonly RefundAsked[]>(() => sampleRefundAsked(start));
   const [acting, setActing] = useState<string | null>(() => openingOn(start));
+  const [sample, setSample] = useState(start);
   const [deciding, setDeciding] = useState<Deciding | null>(() => {
     const first = asked[0];
     if (first == null) return null;
@@ -141,13 +142,14 @@ export function PaymentsCard({
 
   const send = (payment: Payment, cents: number, reason: string): string | null => {
     const what = { cents, currency: payment.currency, number: payment.invoice.number };
-    const sample = payment.invoice.id === openingOn(start) ? start : null;
+    const here = payment.invoice.id === openingOn(sample) ? sample : null;
     const askedBefore = cents === 6000 && reason === REFUND_REASONS.part;
-    if (sample === 'refundSoirelySilent' && !askedBefore) return W.inFlight(what.number);
-    const conflict = refusalAt(sample, 'saving', what.number);
+    if (here === 'refundSoirelySilent' && !askedBefore) return W.inFlight(what.number);
+    const conflict = refusalAt(here, 'saving', what.number);
     if (conflict != null) return conflict;
     if (waitsForApproval(cents, payment.currency, SAMPLE_ECB)) {
       setActing(null);
+      setSample(null);
       change(payment.invoice.id, (one) => ({ ...one, open: { look: 'awaiting', cents } }));
       setAsked((now) => [
         {
@@ -168,9 +170,10 @@ export function PaymentsCard({
       });
       return null;
     }
-    const refused = refusalAt(sample, 'asking', what.number);
+    const refused = refusalAt(here, 'asking', what.number);
     if (refused != null) return refused;
     setActing(null);
+    setSample(null);
     change(payment.invoice.id, (one) => ({ ...one, open: { look: 'requested', cents } }));
     setTold({
       kind: 'done',
@@ -324,9 +327,12 @@ export function PaymentsCard({
       {paying != null && (
         <RefundDialog
           payment={paying}
-          start={paying.invoice.id === openingOn(start) ? start : null}
+          start={paying.invoice.id === openingOn(sample) ? sample : null}
           upTo={upTo}
-          onDismiss={() => setActing(null)}
+          onDismiss={() => {
+            setActing(null);
+            setSample(null);
+          }}
           onSend={(cents, reason) => send(paying, cents, reason)}
         />
       )}
