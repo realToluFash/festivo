@@ -160,12 +160,35 @@ export function withChanges(
   });
 }
 
+/** The track as the move leaves it: the item directly after its place, then by new start, so it runs ahead of an item it now starts together with. */
+export function movedTrack(
+  items: readonly ScheduleItem[],
+  id: string,
+  place: MovePlace,
+  changes: readonly MoveChange[],
+): ScheduleItem[] {
+  const track = moveTrack(items, id);
+  const moved = track.find((one) => one.id === id);
+
+  if (moved == null) return [];
+  const rest = track.filter((one) => one.id !== id);
+  const to =
+    place.kind === 'start'
+      ? 0
+      : place.kind === 'end'
+        ? rest.length
+        : rest.findIndex((one) => one.id === place.id) + 1;
+
+  return moveTrack(withChanges([...rest.slice(0, to), moved, ...rest.slice(to)], changes), id);
+}
+
 export function moveCollisions(
   schedule: Schedule,
   id: string,
+  place: MovePlace,
   changes: readonly MoveChange[],
 ): RunCollision<ScheduleItem & { planned: string }>[] {
-  const track = moveTrack(withChanges(schedule.items, changes), id).map(runItemOf);
+  const track = movedTrack(schedule.items, id, place, changes).map(runItemOf);
 
   return runTrack(track, schedule.earliest, schedule.timeZone).collisions;
 }
@@ -318,7 +341,7 @@ export function moveStepOf(schedule: Schedule, moving: MoveOpen): MoveStep | nul
         kind: 'changes',
         place,
         changes,
-        collisions: moveCollisions(schedule, item.id, changes),
+        collisions: moveCollisions(schedule, item.id, place, changes),
         stale: moving.stale,
         offline: moving.offline,
       };

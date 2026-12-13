@@ -1465,6 +1465,10 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'runs',
         'Every run: reversible until the start, past 30 days, nothing left, Reversed, by a former member, with Updated',
       ),
+      {
+        to: '/demo/guests/import?state=runs&assistant=closed',
+        name: 'Every run, with sc-3982’s Assistant button on the top, beside the bell',
+      },
       at('runsStarted', 'After the event’s start: no run can be reversed'),
       at('runsReverse', 'Reverse this import: the dialog, focus on Keep'),
       at('runsReverseArrived', 'The dialog with 2 from the run arrived'),

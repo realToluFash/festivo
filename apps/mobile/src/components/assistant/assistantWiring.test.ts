@@ -102,8 +102,14 @@ describe('the sheet and the panel', () => {
     expect(block(frame, 'Panel')).not.toMatch(/onArea/u);
   });
 
-  it('shows no cost line, no chips and no proposal', () => {
-    expect(parts).not.toMatch(/cost|chip|Accept|Discard/iu);
+  it('shows a cost line, chips and a proposal only in Schedule (sc-3995)', () => {
+    expect(parts).toMatch(
+      /\{schedule != null && <RunChips schedule=\{schedule\} onAsk=\{talk\.ask\} \/>\}/u,
+    );
+    expect(block(parts, 'TurnView')).toMatch(
+      /assistant\.schedule != null \? \(turn\.schedule \?\? null\) : null/u,
+    );
+    expect(state).toMatch(/on && inSchedule\s*\?/u);
   });
 });
 
@@ -138,7 +144,7 @@ describe('the conversation on this device', () => {
   });
 
   it('announces a finished answer once, and each notice and Full as it appears', () => {
-    expect(state).toMatch(/readOut\(\s*spokenAnswer\(/u);
+    expect(state).toMatch(/readOut\(\s*schedule == null\s*\? spokenAnswer\(/u);
     expect(state).toMatch(/if \(open && words != null\) readOut\(t\(words\)\)/u);
     expect(state).toMatch(/if \(open && full\) readOut\(t\('assistant\.full'\)\)/u);
   });

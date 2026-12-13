@@ -891,6 +891,13 @@ export function EventScreen({
       shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
       onArea={chooseArea}
       readsGuests={event?.permissions.includes('guests.read') === true}
+      readsSchedule={event?.permissions.includes('run_of_show.read') === true}
+      managesSchedule={event?.permissions.includes('run_of_show.manage') === true}
+      billing={
+        organisation != null &&
+        organisation.id === event?.organisationId &&
+        roleHolds(organisation, 'billing.manage')
+      }
     >
       {frame}
       <AssistantSheet />

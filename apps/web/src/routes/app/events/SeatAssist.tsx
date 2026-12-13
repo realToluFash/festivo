@@ -1,20 +1,14 @@
-import type { AssistantDrafting, SeatingPlan } from '@soirely/api-client';
+import type { SeatingPlan } from '@soirely/api-client';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 
-import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { currentLocale, dateLocale } from '../../../i18n/index.ts';
-import { AskOwner } from './MessagesWaysPast.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
 import {
-  type Chip,
   type NamedOut,
   type Offer,
   type SeatCard,
   type SeatRow,
-  backOnWords,
-  chipWords,
   isAssistants,
   namesAt,
   outNames,
@@ -261,39 +255,6 @@ export function AssistBanner({ plan }: { plan: SeatingPlan }) {
   );
 }
 
-export function SeatChips({
-  chips,
-  group,
-  cost,
-  onAsk,
-}: {
-  chips: readonly Chip[];
-  group: string | null;
-  cost: string | null;
-  onAsk: (words: string) => void;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="sa-chips">
-      <div className="sa-chip-row">
-        {chips.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            className="sa-chip"
-            onClick={() => onAsk(chipWords(t, chip, group))}
-          >
-            <AssistantMark size={14} />
-            {chipWords(t, chip, group)}
-          </button>
-        ))}
-      </div>
-      {cost != null && <p className="sa-cost">{cost}</p>}
-    </div>
-  );
-}
-
 export function SeatInstead({ offer }: { offer: Offer }) {
   const { t } = useTranslation();
 
@@ -303,33 +264,5 @@ export function SeatInstead({ offer }: { offer: Offer }) {
       <Glyph name="info" size={18} weight={2.2} />
       <span>{t(offer === 'nobody' ? 'seatAssist.nobody' : 'seatAssist.autoHas')}</span>
     </p>
-  );
-}
-
-/** sc-3982's Questions only: drafting is off until the next period or credits, with Add credits to whoever can buy them. */
-export function QuestionsOnly({
-  drafting,
-  event,
-  canBuy,
-}: {
-  drafting: AssistantDrafting;
-  event: { id: string; organisationId: string };
-  canBuy: boolean;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="ap-credits">
-      {drafting.backOn != null && (
-        <p>{t('assistant.draftingOff', { date: backOnWords(drafting.backOn, dateLocale()) })}</p>
-      )}
-      {canBuy ? (
-        <Link className="ap-pill is-secondary" to="/app/settings/plan-and-billing">
-          {t('assistant.addCredits')}
-        </Link>
-      ) : (
-        <AskOwner event={event} assistant />
-      )}
-    </div>
   );
 }

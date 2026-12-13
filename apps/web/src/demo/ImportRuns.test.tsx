@@ -27,6 +27,22 @@ describe('Imports so far and reversing an import, in the web’s demo (sc-3783)'
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
   afterEach(() => vi.useRealTimers());
 
+  it('carries sc-3982’s Assistant on the top with ?assistant=, and opens its panel', async () => {
+    await opened('runs&assistant=closed');
+    const button = screen.getByRole('button', { name: 'Assistant' });
+
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(button);
+    expect(screen.getByRole('complementary', { name: 'Assistant' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Imports so far' })).toBeDefined();
+  });
+
+  it('shows no Assistant without ?assistant=', async () => {
+    await opened('runs');
+
+    expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+  });
+
   it('shows no Imports so far with no runs', async () => {
     await opened('file');
 
