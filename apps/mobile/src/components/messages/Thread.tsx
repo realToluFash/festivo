@@ -35,6 +35,7 @@ import {
   heldAsSending,
   queuedHere,
   queuedSaid,
+  readsAsSending,
   releaseOnceSaid,
   sayQueued,
 } from '../../kit/queuedAtZero.ts';
@@ -382,7 +383,7 @@ export function SentMessage({
   // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
   const [telling, setTelling] = useState(() => heldAsSending(id));
   const [told, setTold] = useState(false);
-  const sending = message.sending || telling;
+  const sending = readsAsSending(id, message.sending, telling);
 
   useEffect(() => {
     if (!told) return undefined;

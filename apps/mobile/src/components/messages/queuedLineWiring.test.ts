@@ -57,7 +57,7 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
     expect(sentMessage).toContain(
       'const [telling, setTelling] = useState(() => heldAsSending(id));',
     );
-    expect(sentMessage).toContain('const sending = message.sending || telling;');
+    expect(sentMessage).toContain('const sending = readsAsSending(id, message.sending, telling);');
     expect(sentMessage).toContain('onSaid={() => setTold(true)}');
     expect(sentMessage).toContain('return releaseOnceSaid(() => setTelling(false));');
   });
@@ -75,6 +75,14 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
     );
     expect(page.match(/<ConversationOnScreen/g)).toHaveLength(1);
     expect(page).not.toContain('[lit]');
+  });
+
+  it('keeps a reader’s conversation mounted as its foot comes with the message reading as sent', () => {
+    const last = page.slice(page.indexOf("if (open.kind === 'message' && phone)") - 400);
+    expect(last).toMatch(
+      /else\s*\/\/[^\n]*\n\s*page = \(\s*<KeysClear style=\{styles\.fill\}>\s*\{page\}\s*\{foot != null && <View style=\{phone && styles\.phonePad\}>\{foot\}<\/View>\}\s*<\/KeysClear>\s*\);\s*if \(open\.kind === 'message' && phone\)/,
+    );
+    expect(page).not.toContain('else if (foot != null)');
   });
 
   it('forgets it while Who it reached is open, so the way back shows the receipt and says no queued line', () => {
@@ -99,7 +107,7 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
       between(
         page,
         'else if (followingOpen && draft != null && previewing != null',
-        'else if (foot != null)',
+        '<KeysClear style={styles.fill}>\n          {page}',
       ),
     ).not.toContain('{page}');
   });

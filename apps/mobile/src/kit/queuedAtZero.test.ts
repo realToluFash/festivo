@@ -6,6 +6,7 @@ import {
   heldAsSending,
   queuedHere,
   queuedSaid,
+  readsAsSending,
   releaseOnceSaid,
   SAID_APART_MS,
   sayQueued,
@@ -95,5 +96,23 @@ describe('a conversation left before its queued line is said says none when open
     countdownHere(counting('m1', 4000));
 
     expect(queuedHere('m1')).toBe(true);
+  });
+});
+
+describe('a message held as sending lets go once it no longer claims its queued line (sc-165308)', () => {
+  beforeEach(forgetQueued);
+
+  it('reads as sending while held and its countdown ran here', () => {
+    countdownHere(counting('m1'));
+    expect(readsAsSending('m1', false, true)).toBe(true);
+    expect(readsAsSending('m1', false, false)).toBe(false);
+    expect(readsAsSending('m1', true, false)).toBe(true);
+  });
+
+  it('reads as sent, with its receipt, once its conversation left the screen before the line was said', () => {
+    countdownHere(counting('m1'));
+    forgetQueued();
+    expect(readsAsSending('m1', false, true)).toBe(false);
+    expect(readsAsSending('m1', true, true)).toBe(true);
   });
 });

@@ -2840,11 +2840,12 @@ export function EventMessages({
           </View>
         </View>
       );
-    else if (foot != null)
+    else
+      // The same wrapper with or without a foot: a reader's foot comes as the message is sent, and a remount there would end its queued line's claim (sc-165308).
       page = (
         <KeysClear style={styles.fill}>
           {page}
-          <View style={phone && styles.phonePad}>{foot}</View>
+          {foot != null && <View style={phone && styles.phonePad}>{foot}</View>}
         </KeysClear>
       );
     if (open.kind === 'message' && phone)

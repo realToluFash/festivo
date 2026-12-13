@@ -42,6 +42,11 @@ export function heldAsSending(id: string): boolean {
   return countedHere.has(id) && !saidHere.has(id);
 }
 
+/** Whether a message reads as sending: Soirely says so, or it is held while its queued line is said, for as long as it still claims that line (sc-165308). */
+export function readsAsSending(id: string, sending: boolean, telling: boolean): boolean {
+  return sending || (telling && countedHere.has(id));
+}
+
 /** Lets a held message read as sent once its queued line has had time to be said; returns what stops that. */
 export function releaseOnceSaid(release: () => void): () => void {
   const timer = setTimeout(release, SAID_APART_MS);
