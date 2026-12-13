@@ -46,11 +46,7 @@ final readonly class NotReached
     ) {
     }
 
-    /**
-     * The not reached a Resend goes to: nobody reached, marked as told, in progress or held.
-     *
-     * @return array{guestIds: list<string>, inProgress: int, held: int, notConfirmed: int}
-     */
+    /** @return array{guestIds: list<string>, inProgress: int, held: int, notConfirmed: int} */
     public function resendable(GuestMessage $message): array
     {
         $groups = $this->groups($message);

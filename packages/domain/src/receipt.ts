@@ -3,7 +3,6 @@ import type { DeliveryState, GuestDetails, GuestEdit, NotSentReason } from '@soi
 import { emailProblem } from './forms.ts';
 import { phoneFields } from './phone.ts';
 
-/** A group of Who it reached (sc-3966), in its order: the guests still to settle first, Reached last. A not-reached guest counts in the first that any of their channels is in. */
 export type ReceiptGroup =
   | 'inProgress'
   | 'held'
@@ -148,12 +147,10 @@ export type Show = 'everyone' | 'notReached' | WhoGroup;
 
 export interface WhoItReached<T> {
   groups: { group: WhoGroup; guests: T[][] }[];
-  /** The people reached: those a channel reached and those marked as told. */
   reached: number;
   of: number;
 }
 
-/** A guest's lines, each channel by its latest delivery: a recovery send takes the place of the earlier one on its channel. */
 export function latestLines<T extends { channel: string }>(lines: readonly T[]): T[] {
   const latest = new Map<string, T>();
 
@@ -187,7 +184,6 @@ function notReached(group: WhoGroup): boolean {
   return group !== 'told' && group !== 'reached';
 }
 
-/** The Filter's choices, each counted: Everyone, Not reached, each not-reached group with anyone in it, Reached and Marked as told. */
 export function showItems<T>(who: WhoItReached<T>): { key: Show; count: number }[] {
   const count = (group: WhoGroup) =>
     who.groups.find((one) => one.group === group)?.guests.length ?? 0;
@@ -217,7 +213,6 @@ export function showAfter<T>(who: WhoItReached<T>, show: Show): Show {
     : 'everyone';
 }
 
-/** The sections the Filter shows, only those with anyone in them. Reached shows the marked as told with those a channel reached. */
 export function shownGroups<T>(
   who: WhoItReached<T>,
   show: Show,
@@ -232,10 +227,8 @@ export function shownGroups<T>(
   );
 }
 
-/** A fix to the guest's address that Who it reached offers on a row (sc-3966); each needs guests.manage. */
 export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
 
-/** What the API says changed since a guest's last delivery of the message, so nothing has gone to it yet. */
 export type AddressUpdate = 'emailChanged' | 'emailAdded' | 'phoneAdded';
 
 export const UPDATE_OF_FIX = {
