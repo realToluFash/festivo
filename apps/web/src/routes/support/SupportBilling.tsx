@@ -22,13 +22,16 @@ import { LayersContext, focusWhenFree, useDeskLayers } from '../../layers.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
+import { ChangePlansVersion } from './ChangePlansVersion.tsx';
 import { TrialAction, TrialDialog, TrialFact } from './SupportTrial.tsx';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
+import '../../components/SettingsParts.css';
+import '../../components/desk.css';
 import '../app/settings/contract.css';
 import './staffContract.css';
 import './supportBilling.css';
 
-/** The cards that read; Overrides has nothing to read until sc-147458. */
+/** The cards that read; Overrides has nothing to read yet. */
 type Card = 'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held';
 
 type Read<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; value: T };
@@ -73,18 +76,16 @@ function useCard<T>(read: () => Promise<T>): [Read<T>, () => void, () => void] {
     setAttempt((n) => n + 1);
   }, []);
 
-  /** Reads again with the card's figures left showing until the new ones arrive. */
+  /** Reads again keeping what shows, as after a change made on the card. */
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
 
   return [state, retry, refresh];
 }
 
-/** sc-3952: an organisation's billing for staff with the billing permission, read only. */
+/** sc-3952: an organisation's billing for staff with the billing permission; its one change is the plans version (sc-147458). */
 export function SupportBilling() {
   const { organisationId = '' } = useParams();
-  const { t } = useTranslation();
   const [page, setPage] = useState<Page>({ kind: 'loading' });
-  const { layers, covered, setHost } = useDeskLayers();
 
   useEffect(() => {
     let live = true;
@@ -107,6 +108,19 @@ export function SupportBilling() {
 
   if (page.kind === 'refused') return <NotFound />;
   if (page.kind === 'loading') return <div className="ct-staff-page" aria-busy="true" />;
+
+  return <Staffed page={page} organisationId={organisationId} />;
+}
+
+function Staffed({
+  page,
+  organisationId,
+}: {
+  page: Exclude<Page, { kind: 'loading' } | { kind: 'refused' }>;
+  organisationId: string;
+}) {
+  const { t } = useTranslation();
+  const { layers, covered, setHost } = useDeskLayers();
 
   return (
     <LayersContext value={layers}>
@@ -167,17 +181,6 @@ function BillingPage({
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
   const credits = useCard(useCallback(() => api.supportCredits(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
-  const [asking, setAsking] = useState<'start' | 'extend' | null>(null);
-  const [told, setTold] = useState<string | null>(null);
-  const notice = useRef<HTMLDivElement>(null);
-  const refreshSubscription = subscription[2];
-
-  const trialDone = (words: string) => {
-    setAsking(null);
-    setTold(words);
-    refreshSubscription();
-    focusWhenFree(() => notice.current);
-  };
 
   return (
     <main className="sb-page" id="content" inert={covered}>
@@ -185,36 +188,7 @@ function BillingPage({
         <p className="sb-org">{name}</p>
         <h1 className="ct-staff-title">{t('support.billing.title')}</h1>
       </div>
-      <CardOf
-        card="subscription"
-        read={subscription}
-        renderActions={(value) => <TrialAction trial={value.trial} onAsk={setAsking} />}
-      >
-        {(value) => (
-          <>
-            {told != null && (
-              <div ref={notice} className="sw-notice is-done" role="status" tabIndex={-1}>
-                <span className="sw-notice-mark" aria-hidden="true">
-                  <Glyph name="tick" size={15} weight={3} />
-                </span>
-                <p className="sw-notice-words">{told}</p>
-              </div>
-            )}
-            <Subscription subscription={value} />
-            {asking != null && (
-              <TrialDialog
-                asking={asking}
-                organisationId={organisationId}
-                organisation={name}
-                timeZone={value.timeZone}
-                trial={value.trial}
-                onDismiss={() => setAsking(null)}
-                onDone={trialDone}
-              />
-            )}
-          </>
-        )}
-      </CardOf>
+      <SubscriptionCard organisationId={organisationId} name={name} read={subscription} />
       <CardOf card="account" read={account}>
         {(value) => <Account account={value} organisationId={organisationId} />}
       </CardOf>
@@ -280,9 +254,7 @@ function CardOf<T>({
   return (
     <Section
       card={card}
-      actions={
-        state.kind === 'loaded' && renderActions != null ? renderActions(state.value) : undefined
-      }
+      actions={state.kind === 'loaded' ? renderActions?.(state.value) : undefined}
     >
       {state.kind === 'loading' ? (
         <p className="sb-none" role="status">
@@ -302,6 +274,76 @@ function CardOf<T>({
         children(state.value)
       )}
     </Section>
+  );
+}
+
+/** The Subscription card: the trial (sc-147457) and Change plans version… (sc-147458) in its header, and the notice either leaves. */
+function SubscriptionCard({
+  organisationId,
+  name,
+  read,
+}: {
+  organisationId: string;
+  name: string;
+  read: [Read<SupportSubscription>, () => void, () => void];
+}) {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState<'start' | 'extend' | null>(null);
+  const [told, setTold] = useState<string | null>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  const refresh = read[2];
+
+  const changed = (words: string) => {
+    setAsking(null);
+    setTold(words);
+    refresh();
+    focusWhenFree(() => notice.current);
+  };
+
+  return (
+    <CardOf
+      card="subscription"
+      read={read}
+      renderActions={(value) => (
+        <>
+          <TrialAction trial={value.trial} onAsk={setAsking} />
+          <ChangePlansVersion
+            organisationId={organisationId}
+            organisation={name}
+            on={value.plansVersion.name}
+            timeZone={value.timeZone}
+            onMoved={(to) =>
+              changed(t('support.billing.plansVersion.moved', { organisation: name, name: to }))
+            }
+          />
+        </>
+      )}
+    >
+      {(value) => (
+        <>
+          {told != null && (
+            <div ref={notice} className="sw-notice is-done" role="status" tabIndex={-1}>
+              <span className="sw-notice-mark" aria-hidden="true">
+                <Glyph name="tick" size={15} weight={3} />
+              </span>
+              <p className="sw-notice-words">{told}</p>
+            </div>
+          )}
+          <Subscription subscription={value} />
+          {asking != null && (
+            <TrialDialog
+              asking={asking}
+              organisationId={organisationId}
+              organisation={name}
+              timeZone={value.timeZone}
+              trial={value.trial}
+              onDismiss={() => setAsking(null)}
+              onDone={changed}
+            />
+          )}
+        </>
+      )}
+    </CardOf>
   );
 }
 

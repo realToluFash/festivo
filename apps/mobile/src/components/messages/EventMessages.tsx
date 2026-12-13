@@ -2635,7 +2635,7 @@ export function EventMessages({
       composerFoot != null && footing !== 'readOnly' && stop != null ? (
         <>
           <View style={styles.stopAbove}>
-            <MessagesStopNotice testID="messages.stop.notice" />
+            <MessagesStopNotice timeZone={event.timeZone} testID="messages.stop.notice" />
           </View>
           {composerFoot}
         </>
@@ -2682,7 +2682,9 @@ export function EventMessages({
         <>
           <UnsentHere message={shown} kit={unsentKit} />
           {stopLine}
-          {footing === 'none' && <MessagesStopNotice testID="messages.stop.notice" />}
+          {footing === 'none' && (
+            <MessagesStopNotice timeZone={event.timeZone} testID="messages.stop.notice" />
+          )}
         </>
       ) : open.kind === 'message' && shown.kind === 'invitation' ? (
         <>
@@ -3267,7 +3269,7 @@ function NewPage({
   /** The figures under the chips while writing; none until they load. */
   reach: GuestMessageCheck | null;
   billing: boolean;
-  event: { id: string; organisationId: string };
+  event: { id: string; organisationId: string; timeZone: string };
   onChangeIt: () => void;
   onLater: () => void;
   laterRef: RefObject<ViewInstance | null>;
@@ -3603,7 +3605,7 @@ function NewPage({
         >
           {stop != null && (
             <View style={styles.stopAbove}>
-              <MessagesStopNotice testID="messages.stop.notice" />
+              <MessagesStopNotice timeZone={event.timeZone} testID="messages.stop.notice" />
             </View>
           )}
           {draft.line != null && <RefusedLine words={draft.line} />}
@@ -3747,7 +3749,12 @@ const styles = StyleSheet.create({
   previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
-  listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
+  listPane: {
+    flexGrow: 0,
+    flexShrink: 0,
+    borderRightWidth: 1,
+    borderRightColor: tokens.colorBorder,
+  },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22, paddingBottom: 22 },
   centred: {

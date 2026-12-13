@@ -234,6 +234,15 @@ const GUESTS: Record<GuestsState, Board> = {
     'no Send reminder: finished over 30 days ago',
     'sc-155983: Dec 8, more than 30 days after the wedding; nothing can be sent, so no Send reminder',
   ],
+  household: [
+    'a household',
+    'sc-5223: the Chief case, Answered as a household, Household · 3 of 4 coming, Chief Okonkwo-Williams first and Not coming',
+  ],
+  householdNotComing: ['a household, Not coming', 'sc-5223: everyone Not coming, 0 of 4 coming'],
+  householdNotSure: [
+    'a household, Not sure yet',
+    'sc-5223: the invitation holder Not sure yet, the three Held',
+  ],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
   editDuplicate: ['Edit, a name on the list', 'Save anyway or Change the name'],
@@ -271,12 +280,32 @@ const GUESTS: Record<GuestsState, Board> = {
   otherTooLong: ['Edit, Other over 100', 'Shorten it to 100 characters or fewer.'],
   noteTooLong: ['Edit, Private note over 500', 'Shorten the note to 500 characters or fewer.'],
   companionNeeds: ['Edit, a companion’s needs', 'Rui Duarte’s Their needs: Allergy · Sesame'],
+  editHousehold: [
+    'Edit, a household',
+    'sc-5223: no Invited as a household here; remove two and the third is refused',
+  ],
+  editHouseholdRefused: [
+    'Edit, a household, Remove refused',
+    'sc-5223: Mrs Adaeze Okonkwo-Williams is the last on Coming; the refusal under her',
+  ],
   record: ['Record a reply', 'Nothing chosen when it opens'],
   recordRefused: ['Record a reply refused', 'Choose their reply, and how they told you'],
   recordComing: ['Record a reply, Coming', 'By phone, with their companion'],
   recordReplace: ['replacing their own reply', 'Ngozi Eze replied themselves'],
   recordNotSaved: ['Record a reply failed', 'Nothing changed, the choices kept'],
   recordNotYet: ['Record a reply, not yet invited', 'sc-52829: Bisi Adewale, saving invites them'],
+  recordHousehold: [
+    'Record a reply, a household',
+    'sc-5223: Coming, Chief Okonkwo-Williams first and unticked, the three ticked',
+  ],
+  recordHouseholdRefused: [
+    'Record a reply, a household, nobody ticked',
+    'sc-5223: Tick who is coming, or choose Not coming. Nothing sent',
+  ],
+  recordHouseholdOffline: [
+    'Record a reply, a household, offline',
+    'sc-5223: You are offline. Nothing was saved. The ticks kept',
+  ],
   whatsAppAgree: ['Agreed to WhatsApp', 'How?, nothing picked'],
   whatsAppAgreeBlank: ['Agreed to WhatsApp refused', 'Choose how they agreed, focus on In person'],
   whatsAppAgreePicked: ['Agreed to WhatsApp, picked', 'In person'],

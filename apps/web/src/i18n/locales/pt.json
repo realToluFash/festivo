@@ -10390,6 +10390,28 @@
         "daysBlank": "Enter the number of days, from 1 to {{most, number}}.",
         "daysRange": "Enter a whole number of days from 1 to {{most, number}}.",
         "failed": "The trial was not saved. Try again."
+      },
+      "plansVersion": {
+        "action": "Mudar a versão dos planos…",
+        "title": "Mudar a versão dos planos",
+        "verb": "Mudar",
+        "moving": "A mudar…",
+        "organisation": "Organização",
+        "legend": "Versão dos planos",
+        "published": "Publicada em {{date}}",
+        "inForce": "Em vigor",
+        "onIt": "Esta subscrição já está nela",
+        "reason": "Motivo",
+        "reasonHelp": "Fica guardado com o seu nome para a equipa da Soirely. O registo de auditoria da organização mostra o Suporte da Soirely.",
+        "lineNone": "Só {{organisation}} passa, de imediato, para as condições da versão que escolher. O plano e o período atual mantêm-se.",
+        "line": "Só {{organisation}} passa, de imediato, de {{from}} para {{to}}. O plano e o período atual mantêm-se.",
+        "chooseOne": "Escolha uma versão dos planos.",
+        "alreadyOn": "Esta subscrição já está em {{name}}. Escolha outra versão.",
+        "enterReason": "Indique um motivo.",
+        "withdrawn": "{{name}} foi retirada depois de esta lista carregar, por isso nada mudou. Escolha outra versão.",
+        "failed": "A mudança não se concluiu, por isso nada mudou. Tente novamente.",
+        "listFailed": "As versões dos planos não carregaram. Feche isto e tente novamente.",
+        "moved": "{{organisation}} está agora na versão dos planos {{name}}."
       }
     }
   },

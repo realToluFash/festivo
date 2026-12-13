@@ -293,6 +293,7 @@ enum AuditType: string
         'organisation.contract_set_up' => self::Organisation,
         'organisation.trial_started' => self::Organisation,
         'organisation.trial_extended' => self::Organisation,
+        'organisation.plans_version_changed' => self::Organisation,
         'organisation.upgrade_asked' => self::Organisation,
         'organisation.billing_join_chosen' => self::Organisation,
         'organisation.billing_account_join_chosen' => self::Organisation,

@@ -28,6 +28,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { ArrivalNotice } from '../../../components/PageArrival.tsx';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { useDeskTop } from '../../../deskTop.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, outsideOn, switchOrganisation, useSession } from '../../../session.ts';
 import { useFocusOnceShown } from '../../../stepFocus.ts';
@@ -533,12 +534,14 @@ function EventOf({
       <EventDesk>
         {(covered) => (
           <div className="event-page ev-wide" inert={covered}>
-            {looking != null ? (
-              refreshing && <Refreshing />
-            ) : (
+            {looking == null ? (
               <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
                 {refreshing && <Refreshing />}
               </EventCrumb>
+            ) : load.kind === 'notFound' ? (
+              refreshing && <Refreshing />
+            ) : (
+              <OutsideTop refreshing={refreshing} />
             )}
             {switched}
             {states}
@@ -757,6 +760,17 @@ function AreaComing({ event, area }: { event: OrganisationEvent; area: Placehold
       <h2 id="event-area-title">{t(`eventNav.${area}`)}</h2>
       <p>{t(`eventNav.${area}Coming`)}</p>
     </section>
+  );
+}
+
+function OutsideTop({ refreshing }: { refreshing: boolean }) {
+  const { bell } = useDeskTop();
+
+  return (
+    <div className="ev-crumb-row">
+      {refreshing && <Refreshing />}
+      {bell}
+    </div>
   );
 }
 

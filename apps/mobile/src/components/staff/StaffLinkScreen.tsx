@@ -76,6 +76,7 @@ export function StaffLinkScreen({
   const [seen, setSeen] = useState<StaffLinkSeen>({ kind: 'loading' });
   const [manages, setManages] = useState<boolean | null>(null);
   const [eventFailed, setEventFailed] = useState(false);
+  const [zone, setZone] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState<Busy>(null);
   const [failed, setFailed] = useState(false);
@@ -154,7 +155,9 @@ export function StaffLinkScreen({
     let current = true;
     api.event(eventId).then(
       (event) => {
-        if (current) setManages(event.permissions.includes('staff.manage'));
+        if (!current) return;
+        setManages(event.permissions.includes('staff.manage'));
+        setZone(event.timeZone);
       },
       () => {
         if (current) setEventFailed(true);
@@ -522,7 +525,9 @@ export function StaffLinkScreen({
           </View>
         </View>
       )}
-      {offersText(entry, may, asking) && <MessagesStopNotice testID="staffLink.stop.notice" />}
+      {offersText(entry, may, asking) && (
+        <MessagesStopNotice timeZone={zone} testID="staffLink.stop.notice" />
+      )}
       {offersText(entry, may, asking) && (
         <PrimaryButton
           ref={textOpener}

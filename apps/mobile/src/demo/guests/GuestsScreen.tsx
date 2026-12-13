@@ -674,6 +674,7 @@ export function GuestsScreen({
             open={overlay === 'record'}
             guest={guest}
             start={first != null && isIn(RECORD_STATES, first) ? first : null}
+            offline={offline}
             opener={opener}
             onClose={close}
             onSaved={(next) => {
