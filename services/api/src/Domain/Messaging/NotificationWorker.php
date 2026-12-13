@@ -369,7 +369,7 @@ final class NotificationWorker implements StopsReleasedInterface
                         id, scheduled_notification_id, event_id, type, source_id, recipient_kind, recipient_id, channel,
                         priority, collapse_key, status, not_sent_reason, address, due_at, next_attempt_at, send_by, attempts, created_at, finished_at
                     ) VALUES %s
-                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel) DO NOTHING
+                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel, round) DO NOTHING
                     SQL,
                 Str\join($values, ', '),
             ),

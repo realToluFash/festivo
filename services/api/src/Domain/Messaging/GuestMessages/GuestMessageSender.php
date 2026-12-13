@@ -137,6 +137,49 @@ final readonly class GuestMessageSender
         return $this->plan($event, $choice, $guestIds, $conditions, Vec\filter_nulls(Vec\map($message->getChannels(), GuestChannel::tryFrom(...))), kind: $message->getKind(), again: $message->isAgain());
     }
 
+    /**
+     * The check of a recovery send (sc-3966): the notice of a message already sent, to these guests on these channels, as it would go now.
+     *
+     * @param non-empty-list<string> $guestIds
+     * @param list<GuestChannel>     $channels
+     * @param array<string, int>     $rates
+     */
+    public function recoveryCheck(GuestMessage $message, array $guestIds, array $channels, array $rates = []): GuestMessagePlan
+    {
+        $event = $message->getEvent();
+        $this->billingReadOnly->requireNewWorkOn($event);
+        $this->assertCanSend($event);
+
+        return $this->plan($event, GuestMessage::CHOSEN, $guestIds, [], $channels, kind: $message->getKind(), again: true, rates: $rates);
+    }
+
+    /**
+     * Try SMS instead, Send to {name} again and Resend to the {n} not reached (sc-3966): the message is already on their pages, so only its notice goes again. Each delivery is a row of its own, so the meter reserves and settles it under its own key; its round, above the first send's 0, tells it apart from the message's first sends.
+     *
+     * @param non-empty-list<string> $guestIds
+     * @param list<GuestChannel>     $channels
+     * @param array<string, int>     $rates
+     */
+    public function recover(GuestMessage $message, array $guestIds, array $channels, array $rates = []): GuestMessageSent
+    {
+        return $this->connection->transactional(function () use ($message, $guestIds, $channels, $rates): GuestMessageSent {
+            $plan = $this->recoveryCheck($message, $guestIds, $channels, $rates);
+            $event = $message->getEvent();
+            $id = $message->getId();
+            $this->connection->executeStatement('SELECT id FROM guest_messages WHERE id = :id FOR UPDATE', ['id' => $id->toRfc4122()]);
+            $round = 1 + Type\int()->coerce($this->connection->fetchOne('SELECT COALESCE(MAX(round), 0) FROM notification_deliveries WHERE type = :type AND source_id = :id', ['type' => GuestMessageNotice::NAME, 'id' => $id->toRfc4122()]));
+            $audience = GuestAudienceResolver::audience($event->getId(), GuestMessage::CHOSEN, $guestIds, []);
+            $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp(), $round);
+
+            return new GuestMessageSent(
+                $id,
+                self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts(), $plan->toldByWhatsApp()),
+                self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts()), Iter\count($plan->cantBeToldByWhatsApp())),
+                held: ['sms' => $plan->textsHeld(), 'whatsapp' => $plan->whatsAppHeld(), 'guests' => $plan->guestsHeld()],
+            );
+        });
+    }
+
     /** How many guests a message in its ten seconds goes to on their page, as its check counted them: its own audience, or a follow-up's conversation, worked out now. */
     public function people(GuestMessage $message): int
     {

@@ -177,7 +177,7 @@ final readonly class NotificationScheduler
                         :id, :scheduled, :type, :source, :kind, :recipient, :channel,
                         :priority, :pending, :due, :due, :sendBy, 0, :now
                     )
-                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel) DO NOTHING
+                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel, round) DO NOTHING
                     SQL,
                 [
                     'id' => Uuid::v7()->toRfc4122(),
@@ -212,7 +212,7 @@ final readonly class NotificationScheduler
      * @param list<PlannedDelivery> $texts      the texts, each held until its notBefore when it has one
      * @param list<PlannedDelivery> $whatsApp   the WhatsApp messages, held as the texts are
      */
-    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = []): Uuid
+    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = [], int $round = 0): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
@@ -260,6 +260,7 @@ final readonly class NotificationScheduler
                 'recipient_kind' => $audience->kind->value,
                 'recipient_id' => $delivery->recipientId->toRfc4122(),
                 'channel' => $channel->value,
+                'round' => $round,
                 'priority' => $definition->priority()->value,
                 'status' => ($delivery->isQueued() ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
                 'not_sent_reason' => $delivery->notSent?->value,

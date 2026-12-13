@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Messaging\GuestMessages;
+
+use App\Entity\GuestMessage;
+use App\Enum\DeliveryNotSentReason;
+use App\Enum\GuestChannel;
+use App\Enum\NotificationChannel;
+use App\Enum\NotificationDeliveryStatus;
+use App\Enum\NotificationHold;
+use App\Http\Exception\ApiException;
+use DateTimeImmutable;
+use Psl\Dict;
+use Psl\Iter;
+use Psl\Type;
+use Psl\Vec;
+use Psr\Clock\ClockInterface;
+
+/** Who a message has not reached, and which of them a recovery send may go to (sc-3966), grouped as Who it reached groups them: each channel by its latest delivery. */
+final readonly class NotReached
+{
+    public const string IN_PROGRESS = 'inProgress';
+    public const string HELD = 'held';
+    public const string BOUNCED = 'bounced';
+    public const string FAILED = 'failed';
+    public const string NOT_CONFIRMED = 'notConfirmed';
+    public const string TOO_LATE = 'tooLate';
+    public const string OPTED_OUT = 'optedOut';
+    public const string SKIPPED = 'skipped';
+    public const string CANT = 'cant';
+    public const string REACHED = 'reached';
+
+    private const array ORDER = [self::IN_PROGRESS, self::HELD, self::BOUNCED, self::FAILED, self::NOT_CONFIRMED, self::TOO_LATE, self::OPTED_OUT, self::SKIPPED, self::CANT];
+
+    private const int NOT_CONFIRMED_AFTER = 24 * 60 * 60;
+
+    public function __construct(
+        private GuestMessageSerialiser $guestMessageSerialiser,
+        private GuestMessageTolds $guestMessageTolds,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    /**
+     * The not reached a Resend goes to: nobody reached, marked as told, in progress or held.
+     *
+     * @return array{guestIds: list<string>, inProgress: int, held: int, notConfirmed: int}
+     */
+    public function resendable(GuestMessage $message): array
+    {
+        $groups = $this->groups($message);
+
+        return [
+            'guestIds' => Vec\keys(Dict\filter($groups, static fn (array $guest): bool => !Iter\contains([self::REACHED, self::IN_PROGRESS, self::HELD], $guest['group']))),
+            'inProgress' => Iter\count(Dict\filter($groups, static fn (array $guest): bool => self::IN_PROGRESS === $guest['group'])),
+            'held' => Iter\count(Dict\filter($groups, static fn (array $guest): bool => self::HELD === $guest['group'])),
+            'notConfirmed' => Iter\count(Dict\filter($groups, static fn (array $guest): bool => self::NOT_CONFIRMED === $guest['group'])),
+        ];
+    }
+
+    /** Send to {name} again goes to one guest the message has not reached and is not still telling. */
+    public function assertResendable(GuestMessage $message, string $guestId): void
+    {
+        if (!Iter\contains($this->resendable($message)['guestIds'], $guestId)) {
+            throw ApiException::conflict('guest_message.not_resendable');
+        }
+    }
+
+    /** Try SMS instead goes to a not-reached guest with no channel in progress, held or too late, and no text for this message yet; whether their number takes texts is the check's to say. */
+    public function assertTextable(GuestMessage $message, string $guestId): void
+    {
+        $guest = $this->groups($message)[$guestId] ?? null;
+
+        if (null === $guest || self::REACHED === $guest['group'] || $guest['texted'] || [] !== Vec\filter($guest['lines'], static fn (string $group): bool => Iter\contains([self::IN_PROGRESS, self::HELD, self::TOO_LATE], $group))) {
+            throw ApiException::conflict('guest_message.not_resendable');
+        }
+    }
+
+    /** @return array<string, array{group: string, lines: list<string>, texted: bool}> each guest of the message, by id */
+    private function groups(GuestMessage $message): array
+    {
+        $id = $message->getId()->toRfc4122();
+        $told = $this->guestMessageTolds->on($id);
+        $now = $this->clock->now();
+        $latest = [];
+
+        foreach ($this->guestMessageSerialiser->deliveries(GuestMessageNotice::NAME, $id, false, NotificationDeliveryStatus::cases()) as $delivery) {
+            $latest[Type\string()->coerce($delivery['guestId'])][Type\string()->coerce($delivery['channel'])] = $delivery;
+        }
+
+        return Dict\map_with_key($latest, static function (string $guestId, array $channels) use ($told, $now): array {
+            $lines = Vec\map(Vec\values($channels), static fn (array $delivery): string => self::groupOf($delivery, $now));
+            $group = isset($told[$guestId]) || Iter\contains($lines, self::REACHED)
+                ? self::REACHED
+                : Iter\search(self::ORDER, static fn (string $group): bool => Iter\contains($lines, $group)) ?? self::REACHED;
+
+            return ['group' => $group, 'lines' => $lines, 'texted' => isset($channels[GuestChannel::Texts->value])];
+        });
+    }
+
+    /** @param array<string, mixed> $delivery */
+    private static function groupOf(array $delivery, DateTimeImmutable $now): string
+    {
+        $at = Type\nullable(Type\string())->coerce($delivery['at']);
+
+        return match ($delivery['state']) {
+            GuestMessageSerialiser::QUEUED => NotificationHold::Credits->value === $delivery['held'] ? self::HELD : self::IN_PROGRESS,
+            GuestMessageSerialiser::SENT => null !== $at && $now->getTimestamp() - new DateTimeImmutable($at)->getTimestamp() >= self::NOT_CONFIRMED_AFTER ? self::NOT_CONFIRMED : self::IN_PROGRESS,
+            GuestMessageSerialiser::BOUNCED => NotificationChannel::Sms->value === $delivery['channel'] ? self::FAILED : self::BOUNCED,
+            GuestMessageSerialiser::NOT_SENT => match ($delivery['reason']) {
+                DeliveryNotSentReason::NoAddress->value => self::CANT,
+                DeliveryNotSentReason::Unsubscribed->value, DeliveryNotSentReason::OptedOut->value, DeliveryNotSentReason::NoWhatsAppConsent->value => self::OPTED_OUT,
+                DeliveryNotSentReason::Bouncing->value, DeliveryNotSentReason::Complained->value => self::SKIPPED,
+                DeliveryNotSentReason::TooLate->value, DeliveryNotSentReason::StoppedAfter24Hours->value => self::TOO_LATE,
+                default => self::FAILED,
+            },
+            default => self::REACHED,
+        };
+    }
+}

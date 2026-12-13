@@ -29,6 +29,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\Subscription;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
@@ -976,6 +977,103 @@ final class GuestMessagesTest extends ApiTestCase
 
         $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/0193a1c4-0000-7000-8000-000000000000');
         self::assertSame(404, $this->statusCode());
+    }
+
+    #[Test]
+    public function trySmsInsteadAfterABouncedEmailTextsTheNoticeUnderAUsageRecordOfItsOwnTiedToTheMessage(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.'])['id']);
+        $this->work();
+        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id)]]);
+        $before = $this->creditsFree();
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
+        self::assertSame([200, 1, 0], [$this->statusCode(), $check['toldByTexts'], $check['toldByEmail']], Json\encode($check));
+        $sent = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka, ['rates' => $check['rates']]);
+        self::assertSame([202, ['sms' => 1]], [$this->statusCode(), $sent['queued']], Json\encode($sent));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'bounced', null], ['Emeka Nwosu', 'sent', null]], $this->states($id));
+        self::assertSame(Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used'], $before - $this->creditsFree());
+        $recovered = self::service(Connection::class)->fetchAllAssociative(
+            <<<'SQL'
+                SELECT d.source_id, d.channel
+                FROM usage_records r
+                JOIN notification_deliveries d ON d.id::text = r.idempotency_key
+                WHERE d.round > 0
+                SQL,
+        );
+        self::assertSame([['source_id' => $id, 'channel' => 'sms']], $recovered);
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
+        self::assertSame(409, $this->statusCode(), 'A guest already texted for this message is not offered Try SMS instead again.');
+    }
+
+    #[Test]
+    public function trySmsInsteadIsRefusedWhileTheGuestIsStillBeingTold(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
+        self::assertSame(409, $this->statusCode());
+    }
+
+    #[Test]
+    public function resendLeavesOutTheReachedTheToldAndThoseInProgressAndIncludesTheNotConfirmed(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $ada = $this->add('Ada Obi', 'ada@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $this->delivered($id);
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $ada);
+        $late = $this->add('Tunde Ade', 'tunde@example.test');
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
+        self::assertSame(409, $this->statusCode(), 'Kemi is in progress for 24 hours.');
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T14:30:00+00:00'));
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
+        self::assertSame([200, 1, 0, 1], [$this->statusCode(), $check['people'], $check['leftOutInProgress'], $check['notConfirmed']], Json\encode($check));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $late]);
+        self::assertSame(409, $this->statusCode(), 'A guest added since was never sent this message.');
+
+        $sent = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email']]);
+        self::assertSame([202, ['email' => 1]], [$this->statusCode(), $sent['queued']], Json\encode($sent));
+        self::assertSame(['kemi@example.test'], Vec\map(Vec\filter($this->deliveries($id), static fn (array $delivery): bool => 'queued' === $delivery['state']), static fn (array $delivery): mixed => $delivery['address']));
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $kemi]);
+        self::assertSame(409, $this->statusCode(), 'Kemi is in progress again.');
+    }
+
+    #[Test]
+    public function theRecoverySendsNeedMessagesManageAndAnEventThatCanSendWhileMarkAsToldStillWorks(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $this->work();
+        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id)]]);
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+
+        $this->as($viewer, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email']]);
+        self::assertSame(403, $this->statusCode());
+        $this->as($viewer, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka);
+        self::assertSame(403, $this->statusCode());
+
+        self::mockTime(new DateTimeImmutable('2031-01-20T12:00:00+00:00'));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka);
+        self::assertSame([409, ErrorCode::EventStateInvalid->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email'], 'guestId' => $emeka]);
+        self::assertSame([409, ErrorCode::EventStateInvalid->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email']]);
+        self::assertSame(409, $this->statusCode());
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(204, $this->statusCode());
     }
 
     #[Test]

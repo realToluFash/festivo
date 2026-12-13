@@ -13,9 +13,11 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestMessageSent;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestMessageTolds;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\NotReached;
 use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
@@ -73,6 +75,7 @@ final readonly class GuestMessagesController
         private WaitingForCredits $waitingForCredits,
         private CheckedRateSealer $checkedRateSealer,
         private GuestMessageTolds $guestMessageTolds,
+        private NotReached $notReached,
     ) {
     }
 
@@ -237,6 +240,55 @@ final readonly class GuestMessagesController
         return new JsonResponse($this->checkJson($event, $plan));
     }
 
+    /** Resend to the {n} not reached's check (sc-3966), or Send to {name} again's with one `guestId`: the send check, with how many in progress or held it left out and how many it includes whose delivery was not confirmed. 409 when nobody is left to send to, or the event can't send. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/resend/check', name: 'guest_messages_resend_check', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function resendCheck(Request $request, string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        [$guestIds, $channels, $leftOut] = $this->resendOf($request, $message);
+
+        return new JsonResponse([
+            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, $guestIds, $channels)),
+            ...$leftOut,
+        ]);
+    }
+
+    /** Resend to the {n} not reached, or Send to {name} again with one `guestId` (sc-3966): the notice again on the channels picked, each delivery a new one for the meter. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/resend', name: 'guest_messages_resend', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function resend(Request $request, string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        [$guestIds, $channels] = $this->resendOf($request, $message);
+        $rates = Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
+
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $guestIds, $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
+    }
+
+    /** Try SMS instead's preview (sc-3966): the text's count and credits, and whether it waits for the morning or for credits. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/try-sms/{guestId}/check', name: 'guest_messages_try_sms_check', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function trySmsCheck(string $eventId, string $messageId, string $guestId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->notReached->assertTextable($message, $guestId);
+
+        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts])));
+    }
+
+    /** Try SMS instead (sc-3966): Soirely's notice by text to one guest the message has not reached, never the message itself. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/try-sms/{guestId}', name: 'guest_messages_try_sms', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function trySms(Request $request, string $eventId, string $messageId, string $guestId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->notReached->assertTextable($message, $guestId);
+        $rates = '' === Str\trim($request->getContent()) ? null : Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
+
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, [$guestId], [GuestChannel::Texts], $this->checkedRateSealer->open($event->getId(), $rates)));
+    }
+
     /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */
     #[Route('/api/events/{eventId}/messages/{messageId}/check', name: 'guest_messages_check_scheduled', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
@@ -396,6 +448,45 @@ final readonly class GuestMessagesController
             'alreadyInvitedChoice' => $plan->choice,
             'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),
         ];
+    }
+
+    /** @return array{non-empty-list<string>, list<GuestChannel>, array{leftOutInProgress: int, leftOutHeld: int, notConfirmed: int}} */
+    private function resendOf(Request $request, GuestMessage $message): array
+    {
+        $body = Input::body($request, Type\shape([
+            'guestId' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\vec(Type\string()),
+        ], true));
+        $resendable = $this->notReached->resendable($message);
+        $guestId = $body['guestId'] ?? null;
+
+        if (null !== $guestId) {
+            $this->notReached->assertResendable($message, $guestId);
+        }
+
+        $guestIds = null === $guestId ? $resendable['guestIds'] : [$guestId];
+
+        if ([] === $guestIds) {
+            throw ApiException::conflict('guest_message.not_resendable');
+        }
+
+        return [$guestIds, $this->guestMessageChannels->read($body['channels']), [
+            'leftOutInProgress' => null === $guestId ? $resendable['inProgress'] : 0,
+            'leftOutHeld' => null === $guestId ? $resendable['held'] : 0,
+            'notConfirmed' => null === $guestId ? $resendable['notConfirmed'] : 0,
+        ]];
+    }
+
+    private function recovered(string $eventId, GuestMessageSent $sent): JsonResponse
+    {
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse([
+            'id' => $sent->id->toRfc4122(),
+            'queued' => (object) $sent->queued,
+            'notSent' => (object) $sent->notSent,
+            'held' => $sent->held,
+        ], Response::HTTP_ACCEPTED);
     }
 
     /** @return Type\TypeInterface<string> */
