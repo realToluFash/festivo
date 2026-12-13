@@ -205,7 +205,11 @@ class RestCalls(unittest.TestCase):
     def test_a_storys_merged_pull_requests_are_found_past_the_sync_window(self):
         search = "search/issues?q=repo:o/n+is:pr+is:merged+%22sc-80%22&per_page=30"
         fake = FakeGh(routes({
-            search: {"items": [{"number": 8}, {"number": 9}]},
+            search: {"items": [{"number": 8, "title": "feat: a thing (sc-80)"},
+                               {"number": 9, "title": "feat: a thing (sc-90)"},
+                               {"number": 10}]},
+            "repos/o/n/pulls/10": pull(10, "closed", "2026-10-18T20:00:00Z"),
+            "repos/o/n/pulls/10/reviews?per_page=100": [],
             "repos/o/n/pulls/8": pull(8, "closed", "2026-10-18T20:00:00Z"),
             "repos/o/n/pulls/9": pull(9, "closed", "2026-10-18T20:00:00Z"),
             "repos/o/n/pulls/9/reviews?per_page=100": [],
@@ -217,6 +221,8 @@ class RestCalls(unittest.TestCase):
         self.assertEqual([(pr["number"], pr["state"], pr["merge_sha"], pr["carried"])
                           for pr in found], [(8, "merged", MERGED, None)])
         self.assertEqual(found[0]["lead"][0]["verdict"], "pass")
+        self.assertFalse([p for p in fake.paths() if "pulls/9" in p])
+        self.assertTrue([p for p in fake.paths() if "pulls/10" in p])
 
     def test_an_open_pull_read_alone_carries_its_threads_checks_and_mergeable(self):
         fake = FakeGh(routes({"repos/o/n/pulls/7": {**pull(7), "mergeable": True}}))

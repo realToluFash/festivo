@@ -276,12 +276,19 @@ def pull(number):
     return pr
 
 
+def names_another(item, story_id):
+    """A search hit whose title ends with another story's (sc-N), which story_of ranks first."""
+    suffix = SUFFIX.search(item.get("title") or "")
+    return bool(suffix) and int(suffix.group(1)) != story_id
+
+
 def merged_for_story(story_id):
     """A story's merged pull requests, found by search rather than the last sync's window."""
     owner, name = repository()
     found = api(f"search/issues?q=repo:{owner}/{name}+is:pr+is:merged+%22sc-{story_id}%22"
                 "&per_page=30")
-    prs = [pull(item["number"]) for item in (found or {}).get("items", [])]
+    items = (found or {}).get("items", [])
+    prs = [pull(item["number"]) for item in items if not names_another(item, story_id)]
     return sorted((pr for pr in prs if pr["story_id"] == story_id), key=lambda pr: pr["number"])
 
 
