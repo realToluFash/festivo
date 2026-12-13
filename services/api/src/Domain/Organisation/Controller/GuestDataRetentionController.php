@@ -23,6 +23,7 @@ use DateTimeImmutable;
 use Psl\Dict;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -38,6 +39,7 @@ final readonly class GuestDataRetentionController
         private GuestDataRetentions $guestDataRetentions,
         private OwnerCheck $ownerCheck,
         private UserMailer $userMailer,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -82,9 +84,13 @@ final readonly class GuestDataRetentionController
     {
         $user = $this->user();
         $retention = $this->guestDataRetentions->retentionOf($organisation);
-        $unlocked = $this->guestDataRetentions->unlocked($organisation);
         $fixed = $this->guestDataRetentions->hasFixedPeriod($organisation);
-        $runAt = $unlocked || $fixed ? $retention?->getRunAt() ?? ($fixed ? $this->guestDataRetentions->runAfter($organisation->getCreatedAt()) : null) : null;
+        $unlocked = !$fixed && $this->guestDataRetentions->unlocked($organisation);
+        $runAt = match (true) {
+            $fixed => $retention?->getRunAt() ?? $this->guestDataRetentions->runAfter(null === $retention ? $organisation->getCreatedAt() : $this->clock->now()),
+            $unlocked => $retention?->getRunAt(),
+            default => null,
+        };
         [$firstRunAt, $firstRuns] = $this->guestDataRetentions->firstRuns($organisation);
         $event = fn (RunEvent $event): array => [
             'id' => $event->id,

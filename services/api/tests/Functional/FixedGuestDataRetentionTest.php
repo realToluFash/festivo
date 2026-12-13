@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\Entitlements;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Entity\GuestDataRetention;
 use App\Entity\Organisation;
+use App\Entity\SupportOverride;
 use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\RunsGuestDataRetention;
 use DateTimeImmutable;
@@ -172,6 +175,46 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::assertNotNull($this->guestRow($guest)['full_name']);
     }
 
+    #[Test]
+    public function aSupportOverrideLiftingTheSettingLeavesTheFixedPeriodRunningAndItStillRunsAfterTheOverrideEnds(): void
+    {
+        $old = $this->ended("Adunni & Femi's wedding", '2025-01-10T20:00:00+00:00');
+        $later = $this->ended('Lumen Studio launch', '2025-10-27T20:00:00+00:00');
+        $guest = $this->guest($old, 'Adaeze Okonkwo', 'adaeze@example.com');
+        $laterGuest = $this->guest($later, 'Bola Ade', 'bola@example.com');
+        $this->shipped();
+        self::service(GuestDataRetentions::class)->runDue();
+        $this->override('2026-10-31T00:00:00+00:00');
+
+        $page = $this->as($this->owner, 'GET', $this->path());
+        self::assertSame(['free', 365, null], [$page['plan'], $page['periodDays'], $page['firstRun']], 'the override does not put it on Enterprise');
+        $this->as($this->owner, 'PUT', $this->path(), ['periodDays' => 90]);
+        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+        $this->as($this->owner, 'POST', $this->path('/holds'), ['eventId' => $old, 'reason' => 'A claim.']);
+        self::assertSame(['plan_required', 403], [$this->code(), $this->statusCode()]);
+
+        self::mockTime(new DateTimeImmutable(self::RUN_AT));
+        self::assertSame(1, self::service(GuestDataRetentions::class)->runDue(), 'the run comes due while the override is active');
+        self::assertNull($this->guestRow($guest)['full_name']);
+
+        self::mockTime(new DateTimeImmutable('2026-10-31T13:20:00+00:00'));
+        self::service(Entitlements::class)->forget($this->organisation->getId());
+        self::assertSame(1, self::service(GuestDataRetentions::class)->runDue(), 'and after it ends');
+        self::assertNull($this->guestRow($laterGuest)['full_name']);
+        $after = $this->as($this->owner, 'GET', $this->path());
+        self::assertSame(['free', 365], [$after['plan'], $after['periodDays']]);
+    }
+
+    #[Test]
+    public function aRetentionTheMigrationWroteWithNoRunReadsItsFirstRunAWeekFromNowNotFromWhenTheOrganisationWasCreated(): void
+    {
+        self::service(Connection::class)->executeStatement("UPDATE organisations SET created_at = '2024-03-01 09:00:00' WHERE id = :id", ['id' => $this->organisation->getId()->toRfc4122()]);
+        $this->shipped();
+
+        $page = $this->as($this->owner, 'GET', $this->path());
+        self::assertSame(self::RUN_AT, Type\shape(['at' => Type\string()], true)->coerce($page['nextRun'])['at']);
+    }
+
     /** As the migration leaves an organisation that exists when the fixed period ships. */
     private function shipped(): void
     {
@@ -186,6 +229,16 @@ final class FixedGuestDataRetentionTest extends ApiTestCase
         self::service(Connection::class)->executeStatement('UPDATE events SET ended_at = NULL WHERE id = :id', ['id' => $id]);
 
         return $id;
+    }
+
+    private function override(string $endsAt): void
+    {
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('gone');
+        $agent = self::em()->find($this->owner::class, $this->owner->getId()) ?? self::fail('gone');
+        self::em()->persist(new SupportOverride($organisation, null, PlanFeature::GuestDataDeletion, null, new DateTimeImmutable($endsAt), $agent, 'A claim on Saturday.', new DateTimeImmutable(self::NOW)));
+        self::em()->flush();
+        self::service(Entitlements::class)->forget($this->organisation->getId());
+        self::assertTrue(self::service(GuestDataRetentions::class)->unlocked($organisation), 'the override lifts the setting');
     }
 
     private function createdAt(): DateTimeImmutable

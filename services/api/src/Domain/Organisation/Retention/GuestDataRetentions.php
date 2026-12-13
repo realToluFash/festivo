@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\Retention;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Organisation\Interfaces\EnterpriseSettingInterface;
@@ -22,6 +23,7 @@ use App\Http\Exception\ApiException;
 use App\Locale\VisibleText;
 use App\Repository\GuestDataHoldRepository;
 use App\Repository\GuestDataRetentionRepository;
+use App\Repository\SubscriptionRepository;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
@@ -54,6 +56,8 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         private GuestErasures $guestErasures,
         private OwnerCheck $ownerCheck,
         private Entitlements $entitlements,
+        private SubscriptionRepository $subscriptionRepository,
+        private Catalogue $catalogue,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
@@ -83,16 +87,16 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         return $this->guestDataRetentionRepository->findFor($organisation);
     }
 
-    /** Never on Enterprise: one created since the fixed period shipped has it before its retention is written. */
+    /** Never on Enterprise: one created since the fixed period shipped has it before its retention is written. Only a plan change ends it, never a support override (sc-147454). */
     public function hasFixedPeriod(Organisation $organisation): bool
     {
-        return !$this->unlocked($organisation) && ($this->retentionOf($organisation)?->hasFixedPeriod() ?? true);
+        return $this->retentionOf($organisation)?->hasFixedPeriod() ?? !$this->onEnterprise($organisation);
     }
 
     /** The plan change that puts it on Enterprise: the fixed period ends for good, and its next run is cancelled. */
     public function joinedEnterprise(Organisation $organisation): void
     {
-        $this->retentionFor($organisation);
+        $this->retentionFor($organisation)->joinedEnterprise();
     }
 
     /** The first run turning it on, or changing the period, now would make: its instant, and its events for each period. @return array{DateTimeImmutable, array<int, list<RunEvent>>} */
@@ -124,6 +128,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     public function setPeriod(Organisation $organisation, User $by, ?int $days): void
     {
         $this->ownerCheck->require($organisation, $by, 'guest_data.owner_required');
+        $this->refuseFixed($organisation);
 
         if (null !== $days && !Iter\contains(GuestDataRetention::PERIODS, $days)) {
             throw ApiException::validation([[
@@ -153,6 +158,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     /** An Owner or an Admin, from the next run's events: a blank reason, or one over 500 characters once trimmed, holds nothing (422 on `reason`). */
     public function hold(Organisation $organisation, User $by, string $eventId, string $typed): void
     {
+        $this->refuseFixed($organisation);
         $reason = Str\trim($typed);
 
         if ('' === $reason || VisibleText::tooLong($reason, GuestDataHold::REASON_MOST)) {
@@ -188,6 +194,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
     /** An Owner or an Admin, also while it is Off: the event is named in the next notice and erased in that run. */
     public function release(Organisation $organisation, User $by, string $eventId): void
     {
+        $this->refuseFixed($organisation);
         $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $eventId): void {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $hold = Uuid::isValid($eventId) ? $this->guestDataHoldRepository->findOf($this->event($eventId)) : null;
@@ -219,19 +226,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         $ran = 0;
 
         foreach ($this->guestDataRetentionRepository->findDueOrUnscheduled($this->clock->now()) as $retention) {
-            $organisation = $retention->getOrganisation();
-            $unlocked = $this->unlocked($organisation);
-
-            if ($retention->hasFixedPeriod() && $unlocked) {
-                $this->entityManager->wrapInTransaction(function () use ($organisation): void {
-                    $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
-                    $this->joinedEnterprise($organisation);
-                    $this->entityManager->flush();
-                });
-                continue;
-            }
-
-            if (!$retention->hasFixedPeriod() && !$unlocked) {
+            if (!$retention->hasFixedPeriod() && !$this->unlocked($retention->getOrganisation())) {
                 continue;
             }
 
@@ -260,7 +255,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
                     return;
                 }
 
-                $fixed = !$this->unlocked($organisation);
+                $fixed = !$this->onEnterprise($organisation);
                 $retention = new GuestDataRetention($organisation, $fixed);
 
                 if ($fixed) {
@@ -359,7 +354,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         return $noticeAt->add(new DateInterval(GuestDataRetention::NOTICE));
     }
 
-    /** The retention of an organisation that is, or was just, on Enterprise. */
+    /** The retention of an organisation whose fixed period has ended, or that is on Enterprise and has none yet. */
     private function retentionFor(Organisation $organisation): GuestDataRetention
     {
         $retention = $this->guestDataRetentionRepository->findFor($organisation);
@@ -369,9 +364,23 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
             $this->entityManager->persist($retention);
         }
 
-        $retention->joinedEnterprise();
-
         return $retention;
+    }
+
+    /** The subscription's own plan, which a support override does not change. */
+    private function onEnterprise(Organisation $organisation): bool
+    {
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+
+        return $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->unlocks(PlanFeature::GuestDataDeletion);
+    }
+
+    /** While its period is fixed, a support override lifting the setting still changes nothing (sc-150569). */
+    private function refuseFixed(Organisation $organisation): void
+    {
+        if ($this->hasFixedPeriod($organisation)) {
+            throw ApiException::planRequired(PlanFeature::GuestDataDeletion);
+        }
     }
 
     private function event(string $id): Event
