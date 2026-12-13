@@ -176,6 +176,22 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(within(card('Held messages')).getByText('No messages held.')).toBeTruthy();
   });
 
+  it('shows a Paddle subscription with no references yet as Paddle, never as manual', async () => {
+    signedIn();
+    answering({
+      ...ENTERPRISE,
+      rail: { source: 'paddle', customerRef: null, subscriptionRef: null, paddleUrl: null },
+    });
+    open();
+
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
+    await waitFor(() => expect(screen.queryAllByRole('status')).toHaveLength(0));
+    expect(within(card('Payment rail')).getByText('Paddle')).toBeTruthy();
+    expect(
+      within(card('Payment rail')).queryByText('No payment provider. This subscription is manual.'),
+    ).toBeNull();
+  });
+
   it('says a card did not load, keeps the others, and reads it again on Try again', async () => {
     signedIn();
     const failing = new Set(['usage']);

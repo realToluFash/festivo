@@ -369,7 +369,7 @@ function Account({
 
 function Rail({ rail }: { rail: SupportPaymentRail }) {
   const { t } = useTranslation();
-  if (rail.customerRef == null && rail.subscriptionRef == null)
+  if (rail.source === 'manual' && rail.customerRef == null && rail.subscriptionRef == null)
     return <p className="sb-none">{t('support.billing.none.rail')}</p>;
 
   return (
