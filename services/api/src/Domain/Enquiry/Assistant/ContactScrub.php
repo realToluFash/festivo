@@ -51,11 +51,11 @@ final class ContactScrub
     /** Starts and Ends are proposed from these, so a date, a time or a span of either is sent as written; one run on into further digits may be a number someone calls, and is not. */
     private static function when(): string
     {
-        $date = '(?:' . self::DAY . '[.\/\-]' . self::MONTH . '[.\/\-](?:\d{4}|\d{2})|\d{4}-' . self::MONTH . '-' . self::DAY . '|\d{4}\/' . self::MONTH . '\/' . self::DAY . '|' . self::DAY . '\/' . self::MONTH . ')';
+        $date = '(?:' . self::DAY . '[.\/\-]' . self::MONTH . '[.\/\-](?:\d{4}|\d{2})|\d{4}-' . self::MONTH . '-' . self::DAY . '|(?:19|20)\d{2}\/' . self::MONTH . '\/' . self::DAY . '|' . self::DAY . '\/' . self::MONTH . ')';
         $time = self::TIME . '(?:\/' . self::TIME . ')?';
         $point = '(?:' . $date . '(?:,?\s+' . $time . ')?|' . $time . ')';
         $span = '(?:' . self::DAY . '(?:[.\/]' . self::MONTH . ')?\s*[\-–]\s*' . $date . '|' . $point . '(?:\s*[\-–]\s*' . $point . ')?)';
 
-        return '(?<![\p{L}\p{N}+(.\-\/])\(?(?<!\d\h)' . $span . '(?![\p{L}\p{N}]|(?!\h+\d{1,3}(?![\d\h.\-\/]*\d))(?!\h+\/\h)[\h.\-\/]+\d)';
+        return '(?<![\p{L}\p{N}+(.\-\/])\(?(?<!\d\h)' . $span . '(?![\p{L}\p{N}]|(?!(?<=\/\d|\/\d{2}|\/20\d{2})\h+\d{1,4}(?![\d\h.\-\/]*\d))(?!\h+\/\h)[\h.\-\/]+\d)';
     }
 }
