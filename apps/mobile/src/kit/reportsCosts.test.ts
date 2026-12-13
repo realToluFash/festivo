@@ -93,6 +93,22 @@ describe('Reports’ What it costs in the app (sc-106)', () => {
     expect(card?.perHead.map((one) => one.value)).toEqual(['£250.00', '£207.14']);
   });
 
+  it('with both ends printing alike, even pennies apart, gives one figure and Budget’s fixed-share line', () => {
+    const card = costsCard(
+      t,
+      budget({ confirmed: '2300.00', potential: '2300.40' }),
+      plan(),
+      'en-GB',
+      'Adaeze and Tunde',
+    );
+
+    expect(card?.range).toEqual({
+      figure: '£2,300',
+      line: 'Replies do not change this.',
+      notPriced: '2 costs not priced yet',
+    });
+  });
+
   it('says No figure yet and Nobody has said yes for a per head with nobody to divide by', () => {
     const card = costsCard(
       t,

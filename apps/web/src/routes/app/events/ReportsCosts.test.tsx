@@ -123,7 +123,7 @@ function plan(fields: Record<string, unknown> = {}) {
   };
 }
 
-function budget() {
+function budget(over: Record<string, unknown> = {}) {
   const costed = (one: ReturnType<typeof line>) => ({
     ...one,
     cost: { confirmed: one.planned, potential: one.planned },
@@ -147,6 +147,7 @@ function budget() {
       fixed: quantity(1),
     },
     lines: [VENUE, ARCH, FOOD, LINEN].map(costed),
+    ...over,
   };
 }
 
@@ -226,6 +227,20 @@ describe('Reports’ What it costs (sc-106)', () => {
     expect(settled.nextElementSibling?.textContent).toBe('£250');
     const ifAll = within(shown).getByText('Per head, if all come', { selector: 'dt' });
     expect(ifAll.nextElementSibling?.textContent).toBe('£207');
+  });
+
+  it('with both ends printing alike, even pennies apart, shows one figure and Budget’s fixed-share line', async () => {
+    serve(plan(), budget({ confirmed: '2300.00', potential: '2300.40' }));
+
+    const shown = await card();
+    expect(within(shown).getByText('£2,300', { selector: '.bt-figure' })).toBeTruthy();
+    expect(within(shown).queryByText(/£2,300 to £2,300/)).toBeNull();
+    expect(within(shown).getByText('Replies do not change this.')).toBeTruthy();
+    expect(
+      within(shown).queryByText(
+        'The lower figure is settled; the upper is if everybody still to answer says yes.',
+      ),
+    ).toBeNull();
   });
 
   it('reads the event’s row from Against plan’s own figures, never the rows’ sum, named by the event', async () => {
