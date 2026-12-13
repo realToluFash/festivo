@@ -98,6 +98,10 @@ export interface SampleGuest {
   receiptLang?: RowLang;
   /** sc-4328: a receipt still in its 5 minutes, when it goes; the demo says so, the product shows nothing. */
   receiptDue?: string;
+  /** sc-5223: set on the web's guest form only; the app keeps it as the web set it. */
+  invitedAsHousehold?: boolean;
+  /** sc-5223: the named guest's own Coming or Not coming in a household; none while the household is Not sure yet. */
+  ownReply?: 'coming' | 'notcoming' | null;
 }
 
 export type AskAgain = { kind: 'will' | 'asked'; day: string } | { kind: 'wont' };
@@ -430,5 +434,20 @@ export const CONTACTS = [
 ] as const;
 
 export const PICKED_COUNT = 23;
+
+/** sc-5223's Chief case, shared with the web's demos: the named guest Not coming, the three with him Coming. */
+export const CHIEF = guest('chief', 'Chief Okonkwo-Williams', 'coming', {
+  when: '2026-10-21',
+  email: 'chief.okonkwo-williams@gmail.com',
+  phone: '+234 803 221 4087',
+  group: 'Bride’s side',
+  invitedAsHousehold: true,
+  ownReply: 'notcoming',
+  companions: [
+    { name: 'Mrs Adaeze Okonkwo-Williams', kind: 'coming', chose: 'coming' },
+    { name: 'Kamsi Okonkwo-Williams', kind: 'coming', chose: 'coming' },
+    { name: 'Your guest 4', kind: 'coming' },
+  ],
+});
 
 export const THEIRS = { email: 'kwame.mensha@outlook.com', phone: '7700 900518' } as const;
