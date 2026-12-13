@@ -5,10 +5,8 @@ import { describe, expect, it } from 'vitest';
 import '../../../i18n/index.ts';
 import {
   type SeatCard,
-  backOnWords,
   cardOf,
   chipsOf,
-  costWords,
   groupChip,
   isAssistants,
   offerOf,
@@ -17,6 +15,7 @@ import {
   withAssistSeats,
   withRows,
 } from './seatAssist.ts';
+import { backOnWords, costWords } from './assistantParts.ts';
 
 const t = i18next.t.bind(i18next);
 

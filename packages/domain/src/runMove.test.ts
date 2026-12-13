@@ -216,6 +216,28 @@ describe('Move on the run of show (sc-3894)', () => {
     });
   });
 
+  it('flags a fixed item that the moved item now starts with and runs ahead of', () => {
+    const items = evening({ 'First dance': { fixedTime: true } });
+    const schedule: Schedule = {
+      timeZone: 'Africa/Lagos',
+      earliest: '2027-03-06T04:00:00+01:00',
+      latest: '2027-03-07T05:00:00+01:00',
+      itemsMaximum: 200,
+      items,
+    };
+    const step = moveStepOf(
+      schedule,
+      moveOpened(items, 'Cake', { kind: 'after', id: 'Speeches', title: 'Speeches' }),
+    );
+
+    expect(step?.kind === 'changes' ? said(step.changes) : step).toEqual(['Cake 20:45→20:30']);
+    expect(
+      step?.kind === 'changes'
+        ? step.collisions.map((one) => `${one.before.id} → ${one.fixed.id}`)
+        : step,
+    ).toEqual(['Cake → First dance']);
+  });
+
   describe('an open Move when the schedule changes under it', () => {
     const on = (items: ScheduleItem[]): Schedule => ({
       timeZone: 'Africa/Lagos',
