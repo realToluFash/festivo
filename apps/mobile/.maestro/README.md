@@ -222,6 +222,17 @@ A check that changes the answer part way through sets it on the running proxy wi
 `GET ${QA_API_URL}/__qa/mode/<off|status:<code>|delay:<ms>|reset>` (`sc87600/mode.js` does), and
 puts it back with `off` in its `onFlowComplete`; the mode lives in the proxy's memory.
 
+A check whose screen needs data a fresh stack does not seed (no trays on the Service floor) runs with
+`QA_API_URL` pointed at
+`node scripts/qa-fixture-proxy.mjs --target <api url> --fixture <file.json> --endpoint "GET <path-regex>" [--endpoint …] [--active <name>]`,
+which answers the matched requests from the fixture file (`{"<name>": {"status", "body", "delay", "drop"}}`)
+and forwards the rest untouched. A check moves the screen through states on the running proxy with
+`GET ${QA_API_URL}/__ctl?fixture=<name>` (or `POST /__ctl` with `{"fixture": …, "status": …, "body": …,
+"delay": ms, "drop": true}`), `?reset` returns to the first fixture, and a bare `GET /__ctl` reports the
+state. It reaches any fixture's answer, a status 100–599, a body, a delay in ms, or a dropped connection;
+an unknown fixture or a malformed answer is refused with a 400 and a message, and the state stays. Like the
+slow proxy it keeps its state in memory, so the check resets it in its `onFlowComplete`.
+
 A check that needs the API held asks the harness through `batch/helper.js` with
 `ASK: /api?to=paused`, `/api?to=stopped` or `/api?to=up`. It answers once the QA stack's `api`
 service is there, and `up` once it is healthy again. Hold it after the screen before has

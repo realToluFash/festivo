@@ -1,5 +1,6 @@
 import type {
   AutomaticSendDetails,
+  AutomaticSendRow,
   GuestMessageChannel,
   GuestMessageDelivery,
 } from '@soirely/api-client';
@@ -52,8 +53,16 @@ export function sentChannels(t: TFunction, channels: readonly GuestMessageChanne
   );
 }
 
-export function sentTitle(t: TFunction): string {
-  return t('eventMessages.automatic.sentTitle', { name: t('eventMessages.automatic.reminders') });
+export function automaticName(name: AutomaticSendRow['name'], t: TFunction): string {
+  return t(
+    name === 'beforeYouCome'
+      ? 'eventMessages.automatic.before'
+      : 'eventMessages.automatic.reminders',
+  );
+}
+
+export function sentTitle(t: TFunction, name: AutomaticSendRow['name'] = 'reminders'): string {
+  return t('eventMessages.automatic.sentTitle', { name: automaticName(name, t) });
 }
 
 /** When an automatic send went, in the event's own time, as its time on the card is. */
@@ -69,12 +78,14 @@ export function sentWhen(at: string, timeZone: string): string {
   }).format(new Date(at));
 }
 
-/** A day's Reminders to answer, opened (sc-3974): the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
+/** A day's Reminders to answer (sc-3974) or Before you come (sc-4329), opened: the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
 export function AutomaticSent({
+  name,
   send,
   timeZone,
   failed,
 }: {
+  name: AutomaticSendRow['name'];
   send: AutomaticSendDetails | null;
   timeZone: string;
   failed: ReactNode | null;
@@ -84,7 +95,11 @@ export function AutomaticSent({
   return (
     <View style={styles.body} testID="messages.autoSent">
       <Text size={15} weight="medium" style={styles.secondary}>
-        {t('eventMessages.automatic.sentWhat')}
+        {t(
+          name === 'beforeYouCome'
+            ? 'eventMessages.automatic.beforeWhen'
+            : 'eventMessages.automatic.sentWhat',
+        )}
       </Text>
       {failed ?? (send == null ? <Shapes /> : <Receipt send={send} timeZone={timeZone} />)}
     </View>
@@ -115,7 +130,10 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
-  const sum = t('eventMessages.reached', { count: send.reached, total: of });
+  const sum = [
+    t('eventMessages.reached', { count: send.reached, total: of }),
+    ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
+  ].join(' · ');
   const count = numberFormat(currentLocale());
 
   return (

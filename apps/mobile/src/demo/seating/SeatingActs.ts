@@ -51,6 +51,7 @@ import {
   sameName,
   sectionOf,
 } from './SeatingModel.ts';
+import { type LayoutAction, layoutAct } from './SeatingLayouts.ts';
 import type { Chair, ColourName, Item, Kind, Party } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
@@ -94,6 +95,7 @@ export type Action =
   | { type: 'openStart' }
   | { type: 'startDraft'; key: 'name' | 'width' | 'length'; text: string }
   | { type: 'startPlan' }
+  | LayoutAction
   | { type: 'pick'; id: string }
   | { type: 'cancelPick' }
   | { type: 'seatAt'; id: string; chair?: number }
@@ -172,6 +174,9 @@ const WRITES = new Set<Action['type']>([
   'openStart',
   'startDraft',
   'startPlan',
+  'openLayouts',
+  'useLayout',
+  'layoutsRetry',
   'apply',
   'choose',
   'startPlacing',
@@ -1131,6 +1136,12 @@ function act(m: Seating, a: Action): Seating {
       };
     case 'startPlan':
       return startPlan(m);
+    case 'openLayouts':
+    case 'chooseLayout':
+    case 'useLayout':
+    case 'layoutsRetry':
+    case 'closeLayouts':
+      return layoutAct(m, a);
     case 'pick': {
       if (m.picked === a.id) return { ...m, picked: null, bar: null, lit: [] };
       const party = partyOf(m, a.id);

@@ -255,3 +255,41 @@ describe('Data and control › Control › Assistant (sc-3991)', () => {
     expect(control().queryByText(/Check your connection/u)).toBeNull();
   });
 });
+
+describe('Data and control › Control › Assistant, the country not served (sc-159250)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  const control = () => within(group('Control'));
+  const row = () => control().getByText('Assistant').closest('li') as HTMLElement;
+
+  it.each(['assistant_not_offered', 'assistant_admin_not_offered'])(
+    'shows %s Off in words with no switch, and says why',
+    async (state) => {
+      await hub(`${HUB}?state=${state}`);
+
+      expect(control().queryByRole('switch')).toBeNull();
+      expect(within(row()).getByText('Off')).toBeDefined();
+      expect(
+        within(row()).getByText(
+          'The assistant isn’t offered to organisations in China, because Anthropic, the AI provider it runs on, doesn’t serve it there.',
+        ),
+      ).toBeDefined();
+      expect(control().queryByText('Only an owner can change this.')).toBeNull();
+      expect(control().queryByText(/go to an AI model/u)).toBeNull();
+    },
+  );
+
+  it('names Hong Kong as Settings › General does', async () => {
+    await hub(`${HUB}?state=assistant_not_offered_hk`);
+
+    expect(within(row()).getByText(/organisations in Hong Kong SAR China, because/u)).toBeDefined();
+  });
+
+  it('names the country in the reader’s language, the line marked with it', async () => {
+    await hub(`${HUB}?state=assistant_not_offered_fr`);
+    const line = within(row()).getByText(/^L’assistant n’est pas proposé/u);
+
+    expect(line.textContent).toContain('(Chine)');
+    expect(line.getAttribute('lang')).toBe('fr');
+  });
+});

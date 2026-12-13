@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation;
 
+use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\User\EmailAddressNormaliser;
 use App\Domain\User\TimeZone\AccountTimeZone;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Locale\SupportedLocales;
 use App\Locale\VisibleText;
-use Psl\Iter;
 use Psl\Str;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -19,11 +19,9 @@ final readonly class OrganisationRules
 {
     public const int NAME_MAXIMUM = 100;
 
-    /** Where Soirely is not released (sc-150613): no organisation is founded in or moved to one, and one already there keeps it. */
-    public const array NOT_RELEASED = ['NG'];
-
     public function __construct(
         private TranslatorInterface $translator,
+        private CountryTable $countryTable,
     ) {
     }
 
@@ -93,15 +91,15 @@ final readonly class OrganisationRules
     }
 
     /**
-     * The refusal of a country chosen for an organisation, null when it may be chosen.
+     * The refusal of a country chosen for an organisation, null when it may be chosen: none is founded in or moved to a country whose countries.yaml row is not sold (sc-158854), and one already there keeps it.
      *
      * @return ?array{propertyPath: string, message: string, code: string}
      */
-    public function unreleased(string $countryCode, ?string $held = null): ?array
+    public function notSold(string $countryCode, ?string $held = null): ?array
     {
         $country = Str\uppercase(Str\trim($countryCode));
 
-        return Iter\contains(self::NOT_RELEASED, $country) && $country !== $held
+        return !$this->countryTable->of($country)->sold && $country !== $held
             ? $this->violation('countryCode', 'validation.country_not_released')
             : null;
     }

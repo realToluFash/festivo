@@ -25,10 +25,8 @@ import {
   smsFailureLine,
   byGuest,
   conditionKey,
-  eventFormat,
   untoldKeys,
   type Who,
-  wallDayNumber,
   whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -266,10 +264,14 @@ export function plainWords(t: TFunction, wire: string): string {
     .join('');
 }
 
+/** A conversation's name: Invitation for Soirely's invitation, else the subject, else the start of the words. */
 export function messageTitle(
   t: TFunction,
-  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'>,
+  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'> &
+    Partial<Pick<GuestMessageSummary, 'kind'>>,
 ): string {
+  if (message.kind === 'invitation') return t('eventMessages.invite.title');
+
   const subject = plainWords(t, message.subject?.trim() ?? '');
 
   return subject === '' ? shortTitle(plainWords(t, message.firstLine)) : subject;
@@ -334,11 +336,15 @@ const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
 /** "To all guests · 96 · on their page · told by Email", the line under an opened message's title; one that never went says only where it stands (sc-117928). */
 export function headLine(
   t: TFunction,
-  message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'>,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'> &
+    Partial<Pick<GuestMessageSummary, 'reason'>>,
   locale: string,
 ): string {
   const to = toWords(t, message);
   const ended = ENDED_WORD[message.state];
+
+  if (message.state === 'cancelled' && message.reason === 'messages_stopped')
+    return `${to} · ${t('messagesStop.rowStatus')}`;
 
   if (ended != null) return `${to} · ${t(ended)}`;
   if (message.people == null) return to;
@@ -390,19 +396,6 @@ export function rowLine(
   ].join(' · ');
 }
 
-/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
-export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
-  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
-  const shape: Intl.DateTimeFormatOptions =
-    days <= 0
-      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
-      : days < 7
-        ? { weekday: 'short' }
-        : { month: 'short', day: 'numeric' };
-
-  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
-}
-
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
   return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
 }
@@ -437,7 +430,13 @@ function noPhone(delivery: GuestMessageDelivery): boolean {
   );
 }
 
+/** Cancelled by Soirely's stop (sc-156159): never tried, so never Failed, and never counted as reached. */
+function caughtByStop(delivery: GuestMessageDelivery): boolean {
+  return delivery.state === 'not_sent' && delivery.reason === 'messages_stopped';
+}
+
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
+  if (caughtByStop(delivery)) return t('messagesStop.caughtState');
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
@@ -469,6 +468,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (caughtByStop(delivery)) return 'notsent';
   if (noPhone(delivery)) return 'none';
   if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
@@ -477,6 +477,7 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
 }
 
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (caughtByStop(delivery)) return null;
   if (
     delivery.state === 'not_sent' &&
     (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')

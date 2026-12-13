@@ -316,7 +316,7 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(within(details).getByRole('button', { name: /^Currency, .*EUR/u })).toBeDefined();
   });
 
-  it('refuses a change to Nigeria: the line under Country, nothing sent, focus on the row (sc-150613)', async () => {
+  it('refuses a change to a country not sold: the line under Country, nothing sent, focus on the row (sc-158854)', async () => {
     signedIn(membership({ id: 'org_1', countryCode: 'GB', currency: 'GBP' }));
     const sent = answering();
     settings();
@@ -325,13 +325,13 @@ describe('Settings > General at a desk (sc-30191)', () => {
     const details = await screen.findByRole('dialog', { name: 'Organisation details' });
     fireEvent.click(within(details).getByRole('button', { name: /^Country, / }));
     const list = await screen.findByRole('dialog', { name: 'Country' });
-    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'nigeria' } });
-    fireEvent.click(within(list).getByRole('button', { name: /^Nigeria/u }));
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'cuba' } });
+    fireEvent.click(within(list).getByRole('button', { name: /^Cuba/u }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Country' })).toBeNull());
 
-    const row = within(details).getByRole('button', { name: 'Country, Nigeria' });
+    const row = within(details).getByRole('button', { name: 'Country, Cuba' });
     expect(within(details).getByRole('alert').textContent).toBe(
-      'Soirely isn’t available in Nigeria.',
+      'Soirely isn’t available in this country.',
     );
     expect(row.className).toContain('is-wrong');
     expect(row.getAttribute('aria-describedby')).toBe('countryCode-error');
@@ -341,14 +341,14 @@ describe('Settings > General at a desk (sc-30191)', () => {
     expect(sent.filter(({ line }) => line.startsWith('PATCH'))).toEqual([]);
   });
 
-  it('keeps an organisation already in Nigeria with no line, and saves its other details (sc-150613)', async () => {
-    signedIn();
+  it('keeps an organisation already in a country not sold with no line, and saves its other details (sc-158854)', async () => {
+    signedIn(membership({ id: 'org_1', countryCode: 'CU', currency: 'USD' }));
     const sent = answering({ 'PATCH /api/orgs/org_1': () => json({ ...IRE, name: 'Ìrè' }) });
     settings();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
     const details = await screen.findByRole('dialog', { name: 'Organisation details' });
-    expect(within(details).queryByText('Soirely isn’t available in Nigeria.')).toBeNull();
+    expect(within(details).queryByText('Soirely isn’t available in this country.')).toBeNull();
     fireEvent.change(within(details).getByLabelText('Name'), { target: { value: 'Ìrè' } });
     fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
 

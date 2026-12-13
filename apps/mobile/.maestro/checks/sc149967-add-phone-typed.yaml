@@ -1,0 +1,14 @@
+# sc-149967 (tablet): Settings › Account's add-phone step, typed and not yet sent, for a tap timed by hand. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'account.phone.add' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'account.phone.add' }
+- extendedWaitUntil: { visible: { id: 'account.phone.add.number' }, timeout: 10000 }
+- tapOn: { id: 'account.phone.add.number' }
+- inputText: '7400'
+- inputRandomNumber: { length: 6 }
+- assertVisible: { id: 'account.phone.add.submit' }
+- takeScreenshot: addphone-tablandscape-typed

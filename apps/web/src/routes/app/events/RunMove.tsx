@@ -191,6 +191,7 @@ export function MoveSteps({
       ))}
       <ActionPair
         className="mv-actions"
+        stacks={false}
         dismiss={cancel}
         confirm={
           <button

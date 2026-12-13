@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { keysOf, load } from './catalogues.ts';
-import { findKeys, resolves } from './keys.ts';
+import { findKeys, resolver } from './keys.ts';
 import { sourcesOf } from './sources.ts';
 import { SURFACES } from './surfaces.ts';
 
@@ -9,10 +9,10 @@ describe.each(SURFACES.filter((s) => s.sources.length > 0).map((s) => [s.name, s
   '%s',
   (_name, surface) => {
     it('asks only for keys its catalogue has', () => {
-      const keys = keysOf(load(surface, 'en'));
+      const resolve = resolver(keysOf(load(surface, 'en')));
       const unknown = sourcesOf(surface.sources).flatMap(({ path, text }) =>
         findKeys(path, text)
-          .filter((use) => !resolves(keys, use.key))
+          .filter((use) => !resolve(use.key))
           .map((use) => `${path}:${use.line} ${use.key}`),
       );
 
@@ -43,10 +43,10 @@ describe('a key resolves', () => {
   const catalogue = { error: { network: 'x' }, guests: { count_one: 'x', count_other: 'x' } };
 
   it.each(['error.network', 'guests.count'])('%s', (key) => {
-    expect(resolves(catalogue, key)).toBe(true);
+    expect(resolver(catalogue)(key)).toBe(true);
   });
 
   it.each(['error', 'error.retry', 'guests.coun', 'guests.count_', 'err'])('not %s', (key) => {
-    expect(resolves(catalogue, key)).toBe(false);
+    expect(resolver(catalogue)(key)).toBe(false);
   });
 });

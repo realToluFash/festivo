@@ -27,6 +27,8 @@ enum DeliveryNotSentReason: string
     case NoCountryPrice = 'no_country_price';
     /** A text or WhatsApp message never handed over for want of a price: SmsFailureReason's own word, so it reads as any other failed one (sc-148721, sc-149052). */
     case NoReasonGiven = 'no_reason_given';
+    /** Soirely stopped the organisation's messages before it went (sc-156159), and it never goes later. */
+    case MessagesStopped = 'messages_stopped';
     /** Out of retries. */
     case Failed = 'failed';
 }

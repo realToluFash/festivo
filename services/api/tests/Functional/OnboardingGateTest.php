@@ -27,6 +27,7 @@ use Psl\Json;
 use Psl\Regex;
 use Psl\Type;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class OnboardingGateTest extends ApiTestCase
 {
@@ -280,7 +281,7 @@ final class OnboardingGateTest extends ApiTestCase
     }
 
     #[Test]
-    public function nigeriaIsRefusedAndNeitherTheNameNorTheOrganisationIsSaved(): void
+    public function aCountryNotSoldIsRefusedAndNeitherTheNameNorTheOrganisationIsSaved(): void
     {
         $user = $this->registered('lagos@example.com');
         $this->verify($user);
@@ -289,8 +290,8 @@ final class OnboardingGateTest extends ApiTestCase
         $body = $this->call('PATCH', '/api/auth/complete-profile', [
             'name' => 'Folake Adeyemi',
             'organisationName' => 'Ìrè Events',
-            'countryCode' => 'NG',
-            'timezone' => 'Africa/Lagos',
+            'countryCode' => 'VE',
+            'timezone' => 'America/Caracas',
             'phoneCountryCode' => 'NG',
             'phoneNumber' => '0803 555 0142',
         ]);
@@ -298,7 +299,7 @@ final class OnboardingGateTest extends ApiTestCase
         self::assertSame(422, $this->client->getResponse()->getStatusCode());
         $violations = Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']);
         self::assertSame(['countryCode'], \array_column($violations, 'propertyPath'));
-        self::assertSame('Soirely isn’t available in Nigeria.', $violations[0]['message']);
+        self::assertSame('Soirely isn’t available in this country.', $violations[0]['message']);
 
         self::service(EntityManagerInterface::class)->clear();
         self::assertSame([], self::service(MembershipRepository::class)->findActiveFor($user));
@@ -308,22 +309,22 @@ final class OnboardingGateTest extends ApiTestCase
     }
 
     #[Test]
-    public function nigeriaIsRefusedInTheLanguageTheAccountAsksIn(): void
+    public function aCountryNotSoldIsRefusedInTheLanguageTheAccountAsksIn(): void
     {
-        $user = $this->registered('lagos-fr@example.com');
+        $user = $this->registered('caracas-fr@example.com');
         $this->verify($user);
         $this->signIn($user);
 
         $body = $this->call(
             'PATCH',
             '/api/auth/complete-profile',
-            ['name' => 'Folake Adeyemi', 'organisationName' => 'Ìrè Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos'],
+            ['name' => 'Folake Adeyemi', 'organisationName' => 'Ìrè Events', 'countryCode' => 'VE', 'timezone' => 'America/Caracas'],
             ['HTTP_ACCEPT_LANGUAGE' => 'fr'],
         );
 
         self::assertSame(422, $this->client->getResponse()->getStatusCode());
         $violations = Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']);
-        self::assertSame('Soirely n’est pas disponible au Nigéria.', $violations[0]['message']);
+        self::assertSame(self::service(TranslatorInterface::class)->trans('validation.country_not_released', [], null, 'fr'), $violations[0]['message']);
     }
 
     /** An invited account joins the inviting organisation, so it is not asked for one. */

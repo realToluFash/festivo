@@ -551,6 +551,12 @@ export function discardRest(proposal: Proposal): Proposal {
   return { ...proposal, lines: kept, discarded: kept.length === 0 ? 'all' : 'rest' };
 }
 
+export function discardLine(proposal: Proposal, key: string): Proposal {
+  const lines = proposal.lines.filter((line) => line.key !== key);
+
+  return { ...proposal, lines, discarded: lines.length === 0 ? 'all' : proposal.discarded };
+}
+
 export function discardedWords(proposal: Proposal): string | null {
   if (proposal.discarded === 'all') return RO.allDiscarded;
   if (proposal.discarded === 'rest') return RO.restDiscarded;

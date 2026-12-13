@@ -9,6 +9,7 @@ use App\AI\Exception\ToolWrote;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\DraftMeterInterface;
 use App\AI\NamedContext;
+use App\AI\Reference\GuestReferences;
 use App\AI\Tool\CallTracer;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolCallRecorder;
@@ -26,6 +27,7 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Locale\DayAndMonth;
+use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -52,6 +54,7 @@ final readonly class AssistantToolController
         private DraftMeterInterface $draftMeter,
         private InteractionRecorder $interactionRecorder,
         private ClockInterface $clock,
+        private GuestReferences $guestReferences,
     ) {
     }
 
@@ -133,11 +136,13 @@ final readonly class AssistantToolController
         $hold = $this->holdDraft($scope, $context, $body, $args, $request->getLocale());
 
         try {
-            $result = $this->toolRunner->run($scope, $context, $body['name'], $args, $request->getLocale());
+            $reads = $this->toolRunner->available($scope, $context)[$body['name']] ?? null;
+            $references = true === $reads?->readsReferences() ? $this->guestReferences->open($scope->user, $scope->organisationId, $body['sessionId']) : null;
+            $result = $this->toolRunner->run($scope, $context, $body['name'], $args, $request->getLocale(), $references);
         } catch (Throwable $e) {
             $outcome = match (true) {
                 $e instanceof ApiException && ErrorCode::NotFound === $e->errorCode => ToolCallOutcome::NotFound,
-                $e instanceof ApiException && ErrorCode::BadRequest === $e->errorCode => ToolCallOutcome::Refused,
+                $e instanceof ApiException && Iter\contains([ErrorCode::BadRequest, ErrorCode::ValidationFailed], $e->errorCode) => ToolCallOutcome::Refused,
                 default => ToolCallOutcome::Failed,
             };
             if (ToolCallOutcome::Failed === $outcome) {

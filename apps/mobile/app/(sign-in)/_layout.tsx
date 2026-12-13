@@ -5,7 +5,7 @@ import { openedOver, SignInOver } from '../../src/steps/signInOver.ts';
 import { InSheet, useStepsInSheet } from '../../src/steps/StepScreen.tsx';
 import { tokens } from '../../src/theme/tokens.ts';
 
-/** react-native-screens sizes a formSheet's own scroll view to the whole sheet, over the bar above it: a stack of its own keeps Sign in's out of reach, as the demo's steps are (sc-67589). Reset your password is pushed in it, inside the sheet as the demo draws it, where the keys are measured against the sheet's known place (sc-82164). */
+/** react-native-screens sizes a formSheet's own scroll view to the whole sheet, over the bar above it: a stack of its own keeps Sign in's out of the sheet's content, as the demo's steps are (sc-67589), and the step screen stops the search that reaches through it (sc-155979). Reset your password is pushed in it, inside the sheet as the demo draws it, where the keys are measured against the sheet's known place (sc-82164). */
 export default function SignInLayout() {
   const reduced = useReducedMotion();
   const { key } = useRoute();

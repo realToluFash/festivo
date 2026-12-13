@@ -4,6 +4,7 @@ import {
   RUN_AT,
   assistantAnswer,
   assistantFailedLine,
+  assistantNotOffered,
   assistantPressed,
   assistantRow,
   assistantSettled,
@@ -14,6 +15,7 @@ import {
   hubCard,
   hubRows,
   hubStart,
+  notOfferedLine,
   soonestAsk,
   when,
   zoneFor,
@@ -269,5 +271,26 @@ describe('Control › Assistant (sc-3991)', () => {
     expect(hubCard(view('assistant_free'), VIEWERS.folake, LOCALE).line).toBe(
       'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
     );
+  });
+});
+
+describe('Control › Assistant, the country not served (sc-159250)', () => {
+  it('reads the country and language from the state, and nothing from the served ones', () => {
+    expect(assistantNotOffered('assistant_on')).toBeNull();
+    expect(assistantNotOffered('assistant_admin_off')).toBeNull();
+    expect(assistantNotOffered('assistant_not_offered')).toEqual({ country: 'CN', lang: 'en' });
+    expect(assistantNotOffered('assistant_not_offered_hk')).toEqual({ country: 'HK', lang: 'en' });
+    expect(assistantNotOffered('assistant_not_offered_pt')).toEqual({ country: 'CN', lang: 'pt' });
+  });
+
+  it('draws the admin’s state for Julien', () => {
+    expect(dataControlViewerKey('hub', null, 'assistant_admin_not_offered')).toBe('julien');
+  });
+
+  it('names the country in each language', () => {
+    expect((['es', 'pt'] as const).map((lang) => notOfferedLine({ country: 'CN', lang }))).toEqual([
+      'El asistente no se ofrece a organizaciones en China, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.',
+      'O assistente não é oferecido a organizações deste país (China), porque a Anthropic, o fornecedor de IA em que funciona, não presta serviço lá.',
+    ]);
   });
 });

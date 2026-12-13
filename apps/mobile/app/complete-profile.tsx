@@ -231,7 +231,7 @@ function Waiting({
   );
 }
 
-/** sc-150613's line under Country: said when Nigeria is picked or saved, plain text when the screen opened on it from the device. */
+/** sc-150613's line under Country: said when a country not sold is picked or saved, plain text when the screen opened on it from the device. */
 function useNotReleased(countryCode: string): {
   line: string | null;
   say: () => void;

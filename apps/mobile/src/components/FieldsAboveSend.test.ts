@@ -46,10 +46,13 @@ describe('the event step keeps Your name and the number row above Send code with
     expect(read('src', 'steps', 'InsideField.tsx')).toMatch(
       /onChangeText\?\.\(text\);\s+fieldTyped\(\);/u,
     );
-    expect(fields).toMatch(
-      /watchFocusedFieldTyped\([\s\S]*?setTimeout\(\(\) => void restFromTop\(\), SETTLED_MS\)/u,
-    );
+    expect(fields).toMatch(/setTimeout\(\(\) => void restFromTop\(\), SETTLED_MS\)/u);
+    expect(fields).toMatch(/watchFocusedFieldTyped\(restSettled\)/u);
     expect(restingOffset('stays')).toBe(0);
+  });
+
+  it('applies the rule from the top once a focus change has settled, as Return from an empty Your name lands on Mobile number (qa8 #159733)', () => {
+    expect(fields).toMatch(/watchFocusedField\(\(\) => \{\s*lift\(\);\s*restSettled\(\);\s*\}\)/u);
   });
 
   it('still lands with Your name focused, and signed in shows no field', () => {
@@ -127,5 +130,13 @@ describe('with no on-screen keys, the event step leaves Send code docked (sc-121
   it('feeds the dock from the on-screen keys, not from any keyboard', () => {
     expect(step).toMatch(/const keysOnScreen = useOnScreenKeysUp\(\);/u);
     expect(step).toMatch(/dockInline\(\{\s*keysUp: keysOnScreen,/u);
+  });
+});
+
+describe('a sheet step keeps Back clear of its heading on iPadOS 27 (sc-155979)', () => {
+  it("opens the step page with the childless view that ends react-native-screens' first-subview scroll search", () => {
+    expect(read('src', 'steps', 'StepScreen.tsx')).toMatch(
+      /<View\s+ref=\{page\}[^>]*>\s*\{inSheet && \(\s*(?:\/\/[^\n]*\n\s*)?<View\s+collapsable=\{false\}[^>]*\/>\s*\)\}/u,
+    );
   });
 });

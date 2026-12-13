@@ -18,4 +18,6 @@ final class EmailColours
     public const string INK = '#0D0D12';
 
     public const string INK_SECONDARY = '#565666';
+
+    public const string ACCENT_TEXT = '#5A3DF0';
 }

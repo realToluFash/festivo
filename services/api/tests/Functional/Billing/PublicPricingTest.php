@@ -100,17 +100,37 @@ final class PublicPricingTest extends ApiTestCase
     {
         $us = $this->pricing('US');
 
-        self::assertSame(['USD', ['name' => 'sales_tax', 'shown' => 'plus'], null], [$us['currency'], $us['tax'], $us['offer']]);
+        self::assertSame(['USD', ['name' => 'sales_tax', 'shown' => 'plus']], [$us['currency'], $us['tax']]);
         self::assertSame(['month' => 24900, 'year' => 249000], $us['plans'][1]['price']);
+        self::assertSame(['month' => 14940, 'year' => 149400], $us['plans'][1]['foundingPrice']);
         self::assertSame([], $this->previewed);
     }
 
     #[Test]
-    public function nigeriaIsNotSoldAndHasNoFoundingOffer(): void
+    public function theFoundingOfferShowsInEveryCountrySoldInItsCurrency(): void
     {
-        $ng = $this->pricing('NG');
+        $founding = [];
+        foreach (['IE', 'NG', 'KE'] as $country) {
+            $pricing = $this->pricing($country);
+            $price = Type\shape(['month' => Type\int(), 'year' => Type\int()])->coerce($pricing['plans'][1]['price']);
+            $founding[$country] = [$pricing['sold'], $pricing['currency'], null !== $pricing['offer'], $pricing['plans'][1]['foundingPrice'] === ['month' => (int) Math\round($price['month'] * 0.6), 'year' => (int) Math\round($price['year'] * 0.6)]];
+        }
 
-        self::assertSame([false, null, null, null], [$ng['sold'], $ng['offer'], $ng['plans'][0]['price'], $ng['plans'][1]['price']]);
+        self::assertSame([
+            'IE' => [true, 'EUR', true, true],
+            'NG' => [true, 'USD', true, true],
+            'KE' => [true, 'USD', true, true],
+        ], $founding, 'Enterprise less 40%, to the minor unit, in the country\'s currency');
+    }
+
+    #[Test]
+    public function iraqAndCubaAreNotSoldAndHaveNoFoundingOffer(): void
+    {
+        foreach (['IQ', 'CU'] as $country) {
+            $pricing = $this->pricing($country);
+
+            self::assertSame([false, null, null, null], [$pricing['sold'], $pricing['offer'], $pricing['plans'][0]['price'], $pricing['plans'][1]['foundingPrice']], $country);
+        }
     }
 
     #[Test]
@@ -229,7 +249,7 @@ final class PublicPricingTest extends ApiTestCase
         $gb = $this->pricing('GB');
 
         self::assertSame([null, null], [$gb['offer'], $gb['plans'][1]['foundingPrice']]);
-        self::assertNull($this->pricing('FR')['offer']);
+        self::assertNull($this->pricing('US')['offer']);
     }
 
     #[Test]

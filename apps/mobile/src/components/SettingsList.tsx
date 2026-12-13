@@ -38,6 +38,7 @@ import { signOutHere, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FrameTop } from './AppFrame.tsx';
 import { DataTile } from './DataParts.tsx';
+import { LegalLinks } from './LegalLinks.tsx';
 import { PlanTile } from './PlanParts.tsx';
 import { SETTINGS_COLUMN } from './listFrame.ts';
 import { Caps } from './SettingsParts.tsx';
@@ -138,14 +139,19 @@ export function SettingsList({ kind, open }: { kind: LayoutKind; open: SettingsO
           onPress={() => go('account')}
         />
       )}
-      renderFoot={(height) => (
+      renderFoot={(height, beside) => (
         <>
           {demoHere() && (
             <SettingsDemoRow dense={size === 'column'} onDemo={() => router.push('/demo')} />
           )}
-          <SettingsSignOut height={height} onSignOut={signOutHere} />
+          <SettingsSignOut
+            height={height}
+            onSignOut={signOutHere}
+            under={beside ? undefined : <LegalLinks style={styles.legal} />}
+          />
         </>
       )}
+      under={<LegalLinks style={styles.legalUnder} />}
       top={<FrameTop rowStyle={styles.columnTop} />}
       columnStyle={[styles.tabletList, { width }]}
     />
@@ -254,19 +260,22 @@ export function SettingsListBody({
     );
   }
 
+  // The column sizes the frame and the list fills it, so a list taller than the card scrolls down to Terms · Privacy (sc-29938).
   return (
-    <ScrollView
-      ref={scroll}
-      style={columnStyle}
-      contentContainerStyle={settingsHomeStyles.column}
-      onLayout={(event) => reveal({ viewport: event.nativeEvent.layout.height })}
-      showsVerticalScrollIndicator={false}
-    >
-      {top}
-      {renderCard('column')}
-      {groups.map((each, index) => group(each, index === 0 ? tokens.spaceXxl : tokens.spaceXl))}
-      <View style={settingsHomeStyles.footColumn}>{renderFoot(tokens.sizeHit, false)}</View>
-    </ScrollView>
+    <View style={[styles.columnFrame, columnStyle]}>
+      <ScrollView
+        ref={scroll}
+        style={styles.columnScroll}
+        contentContainerStyle={settingsHomeStyles.column}
+        onLayout={(event) => reveal({ viewport: event.nativeEvent.layout.height })}
+        showsVerticalScrollIndicator={false}
+      >
+        {top}
+        {renderCard('column')}
+        {groups.map((each, index) => group(each, index === 0 ? tokens.spaceXxl : tokens.spaceXl))}
+        <View style={settingsHomeStyles.footColumn}>{renderFoot(tokens.sizeHit, false)}</View>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -284,7 +293,11 @@ export function useBackToSettings() {
 }
 
 const styles = StyleSheet.create({
+  legal: { marginTop: tokens.spaceXs },
+  legalUnder: { marginTop: tokens.spaceXl },
   fill: { flex: 1, minWidth: 0 },
+  columnFrame: { flexGrow: 1, flexShrink: 1, minHeight: 0 },
+  columnScroll: { flex: 1, minHeight: 0 },
   row: { flexDirection: 'row' },
   columnTop: { minHeight: tokens.sizeHit, marginBottom: tokens.spaceLg },
   tabletList: {

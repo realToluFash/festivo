@@ -2,6 +2,7 @@ import type { Membership, OrganisationEvent } from '@soirely/api-client';
 import {
   type Choice,
   type EventArea,
+  closedOf,
   rememberTabHolding,
   roleHolds,
   takesCardStep,
@@ -50,6 +51,7 @@ import {
   heldOverScreen,
   outsideArea,
   outsideOn,
+  shownPlaces,
   readsOverview,
   wayBack,
 } from '../kit/outsideEvent.ts';
@@ -68,6 +70,8 @@ import { useLayout } from '../layout/useLayout.ts';
 import { rereadAccount, switchOrganisation, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
+import { AssistantSheet } from './assistant/AssistantFrame.tsx';
+import { EventAssistant } from './assistant/EventAssistant.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { bodyEdges } from './bodyEdges.ts';
@@ -638,7 +642,7 @@ export function EventScreen({
   // Seating says offline in its own band or pill, with the time its plan was read (sc-5034).
   const ownOffline = ownBar || (area === 'seating' && !noSeating);
 
-  return (
+  const frame = (
     <AppFrame
       current="events"
       title={t(`eventNav.${area}`)}
@@ -751,6 +755,7 @@ export function EventScreen({
         <EventSeating
           key={event.id}
           event={event}
+          phase={phase}
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}
@@ -874,6 +879,42 @@ export function EventScreen({
         />
       )}
     </AppFrame>
+  );
+
+  return (
+    <EventAssistant
+      on={event != null && top.inEvent && account != null}
+      eventId={eventId}
+      eventName={event?.name ?? ''}
+      organisationId={event?.organisationId ?? null}
+      userId={account?.id ?? ''}
+      area={area}
+      shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
+      onArea={chooseArea}
+      readsGuests={event?.permissions.includes('guests.read') === true}
+      drafting={
+        event != null &&
+        (area === 'messages' || area === 'overview') &&
+        event.permissions.includes('messages.manage')
+          ? {
+              startsAt: event.startsAt,
+              endsAt: event.endsAt,
+              timeZone: event.timeZone,
+              closed: closedOf(event, now) != null,
+            }
+          : null
+      }
+      readsSchedule={event?.permissions.includes('run_of_show.read') === true}
+      managesSchedule={event?.permissions.includes('run_of_show.manage') === true}
+      billing={
+        organisation != null &&
+        organisation.id === event?.organisationId &&
+        roleHolds(organisation, 'billing.manage')
+      }
+    >
+      {frame}
+      <AssistantSheet />
+    </EventAssistant>
   );
 }
 

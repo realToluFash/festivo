@@ -6,6 +6,7 @@ import {
   SEATING_LIMITS,
   SECTION_COLOURS,
   type Seating,
+  type SeatingLayout,
   type SeatingPlan,
   type SeatingSection,
   type SeatingRow,
@@ -73,6 +74,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { FromLayoutPanel, LayoutPreview, LayoutsPanel } from './SeatingLayouts.tsx';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { useDeskTop } from '../../../deskTop.ts';
 import { config } from '../../../config.ts';
@@ -94,7 +96,7 @@ import {
   useHandOver,
 } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { canOn, useSession } from '../../../session.ts';
+import { canOn, outsideOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
 import {
   type Asking,
@@ -221,6 +223,14 @@ import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seat
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { AssistBanner } from './SeatAssist.tsx';
+import { withAssistSeats } from './seatAssist.ts';
+import {
+  type SeatingBridge,
+  shareBridge,
+  sharePlan,
+  useAssistantShared,
+} from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
@@ -573,6 +583,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const desk = useDeskTop();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [fromLayout, setFromLayout] = useState(false);
   const answeredAgain = useAnsweredAgain();
   /** Counted where each seating arrives, not when it renders: a held move's answer can land before a push's render (sc-122138). */
   const arrived = useRef(0);
@@ -703,7 +714,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? (
+      {load.seating.plan != null && !fromLayout ? (
         <>
           {band(<SummaryLine numbers={numbers} />)}
           <MovedHere />
@@ -721,6 +732,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         onChosen={presence.tell}
         notes={notes}
         onNotes={setNotes}
+        onFromLayout={setFromLayout}
       />
     </div>
   );
@@ -736,6 +748,7 @@ function Plan({
   onChosen,
   notes: book,
   onNotes,
+  onFromLayout,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -746,6 +759,7 @@ function Plan({
   onChosen: (chosen: OwnChoice | null) => void;
   notes: SeatingNotes | null;
   onNotes: (notes: SeatingNotes) => void;
+  onFromLayout: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   /** The plan as Move everyone to… found it, drawn until its answer or the person's own next change: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
@@ -771,9 +785,13 @@ function Plan({
   const [outside, setOutside] = useState<Outside | null>(null);
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
-  const plan = seating.plan;
+  const fromLayout = panel?.kind === 'fromLayout';
+  const plan = fromLayout ? null : seating.plan;
+  useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
+  const fromOutside = outsideOn(useSession(), event.id) != null;
+  const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
   const [placeChoose, chooseBottom] = useChooseBottom();
   const empty =
@@ -818,7 +836,12 @@ function Plan({
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const shown = plan == null ? null : withPlacements(plan, placements);
+  const assistCard = useAssistantShared(event.id).card;
+  const assisted = useMemo(
+    () => (plan == null ? null : withAssistSeats(plan, assistCard)),
+    [plan, assistCard],
+  );
+  const shown = assisted == null ? null : withPlacements(assisted, placements);
   const overlaps = shown == null ? new Set<string>() : overlappingIds(shown);
   const where = useRef({ s: 1, ox: 0, oy: 0, snap: true });
   const [adding, setAdding] = useState(false);
@@ -826,6 +849,7 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
+  const [picked, setPicked] = useState<SeatingLayout | null>(null);
   const handOver = useHandOver();
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
   const [heldBar, setHeldBar] = useState<StepBar | null>(null);
@@ -1005,7 +1029,8 @@ function Plan({
     (panel?.kind === 'row' && !plan?.rows.some((one) => one.id === panel.id)) ||
     (panel?.kind === 'seat' && !plan?.singleSeats.some((one) => one.id === panel.id)) ||
     (panel?.kind === 'feature' && !plan?.features.some((one) => one.id === panel.id));
-  const shownPanel = gone || (plan == null && panel?.kind !== 'start') ? null : panel;
+  const startsPlan = panel?.kind === 'start' || panel?.kind === 'fromLayout';
+  const shownPanel = gone || (plan == null && !startsPlan) ? null : panel;
   const chosenItem =
     shownPanel?.kind === 'table' ||
     shownPanel?.kind === 'chair' ||
@@ -1033,6 +1058,7 @@ function Plan({
   useEffect(() => tellChosen(), [ownKey]);
 
   const dropRefusal = () => setBar((was) => (was?.tone === 'amber' ? null : was));
+  const tell = (words: string) => setBar({ tone: 'undo', words });
   const open = (next: Panel | null, onItem = false) => {
     if (next == null) {
       const back = opener.current;
@@ -1760,12 +1786,13 @@ function Plan({
         movingAll.current = false;
       });
   };
-  const undoMoves = (moves: SeatingMove[]) =>
+  const undoMoves = (moves: SeatingMove[], after?: () => void) =>
     api.undoSeating(event.id, moves).then(
       (moved) => {
         onSeating(moved.seating);
         barTakesFocus.current = false;
         undone();
+        after?.();
       },
       (error: unknown) =>
         refuseStep(
@@ -1831,6 +1858,28 @@ function Plan({
       );
     },
   };
+  const lent = useRef<SeatingBridge | null>(null);
+  useEffect(() => {
+    lent.current = {
+      take: onSeating,
+      seated: (words, moves, after) => {
+        setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
+        setHeard(words);
+      },
+      clear: () => setBar(null),
+    };
+  });
+  useEffect(() => {
+    shareBridge(event.id, {
+      take: (next) => lent.current?.take(next),
+      seated: (words, moves, after) => lent.current?.seated(words, moves, after),
+      clear: () => lent.current?.clear(),
+    });
+
+    return () => shareBridge(event.id, null);
+  }, [event.id]);
+  useEffect(() => sharePlan(event.id, plan), [event.id, plan]);
+  useEffect(() => () => sharePlan(event.id, null), [event.id]);
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -2628,6 +2677,7 @@ function Plan({
     system,
     plan,
     readOnly,
+    layouts,
     send,
     newest: newestOf,
     place,
@@ -2795,9 +2845,10 @@ function Plan({
               )}
             </div>
           )}
+          {seatingView === 'list' && <AssistBanner plan={assisted ?? plan} />}
           {seatingView === 'list' ? (
             <ListView
-              plan={plan}
+              plan={assisted ?? plan}
               readOnly={readOnly}
               picking={party == null ? null : peopleIn(party)}
               picked={party?.lead.id ?? null}
@@ -2815,7 +2866,7 @@ function Plan({
             />
           ) : (
             <TablesView
-              plan={plan}
+              plan={assisted ?? plan}
               section={cardSection}
               onSection={setCardSection}
               lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
@@ -3244,10 +3295,13 @@ function Plan({
       );
   }
 
-  if (plan == null && shownPanel?.kind !== 'start')
+  if (plan == null && shownPanel?.kind === 'fromLayout')
+    canvas = <LayoutPreview layout={picked} system={system} />;
+
+  if (plan == null && shownPanel?.kind !== 'start' && shownPanel?.kind !== 'fromLayout')
     return (
       <div className="st-main is-none">
-        <div className="st-no-plan">
+        <div className="st-no-plan lay-no-plan">
           <Card size="column">
             <Says>{t('seating.noPlan')}</Says>
             <OnCard>{t('seating.noPlanLine')}</OnCard>
@@ -3257,6 +3311,15 @@ function Plan({
                 onClick={() => {
                   setStart({ name: '', width: '', length: '' });
                   open({ kind: 'start' });
+                }}
+              />
+            )}
+            {layouts && (
+              <CardStep
+                label={t('seating.layouts.startFrom')}
+                onClick={() => {
+                  setPicked(null);
+                  open({ kind: 'fromLayout' });
                 }}
               />
             )}
@@ -3278,8 +3341,12 @@ function Plan({
         }}
       />
     );
+  else if (shownPanel?.kind === 'fromLayout')
+    body = <FromLayoutPanel ctx={ctx} chosen={picked} onChosen={setPicked} onTold={tell} />;
   else if (plan == null) body = null;
   else if (shownPanel?.kind === 'room') body = <RoomSettings key={reloads} ctx={ctx} plan={plan} />;
+  else if (shownPanel?.kind === 'layouts')
+    body = <LayoutsPanel ctx={ctx} plan={plan} onTold={tell} />;
   else if (shownPanel?.kind === 'sectionAdd')
     body = (
       <>
@@ -4038,10 +4105,18 @@ function RoomHead({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
       <div className="st-head">
         <h2>{t('seating.room')}</h2>
         {!ctx.readOnly && (
-          <TextAction
-            label={t('seating.roomSettings')}
-            onClick={() => ctx.open({ kind: 'room' })}
-          />
+          <span className="lay-head-acts">
+            <TextAction
+              label={t('seating.roomSettings')}
+              onClick={() => ctx.open({ kind: 'room' })}
+            />
+            {ctx.layouts && (
+              <TextAction
+                label={t('seating.layouts.layouts')}
+                onClick={() => ctx.open({ kind: 'layouts' })}
+              />
+            )}
+          </span>
         )}
       </div>
       <Line tone="big">

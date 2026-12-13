@@ -56,8 +56,14 @@ trait LoadsRateCards
 
     private static function cardFile(mixed $card): string
     {
+        return self::rawCardFile(Json\encode($card));
+    }
+
+    /** @return non-empty-string */
+    private static function rawCardFile(string $written): string
+    {
         $file = Type\non_empty_string()->coerce(\tempnam(\sys_get_temp_dir(), 'rate-card-'));
-        File\write($file, Json\encode($card), File\WriteMode::Truncate);
+        File\write($file, $written, File\WriteMode::Truncate);
 
         return $file;
     }

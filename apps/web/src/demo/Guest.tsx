@@ -984,10 +984,13 @@ export function Closed({
     );
   }
 
-  const by = dayOf(visit.replyBy ?? '', lang);
   const saved = !visit.started && visit.kitchen?.saved === true;
+  const by =
+    visit.started || visit.replyBy == null || !answersClosedByDate(visit)
+      ? null
+      : dayOf(visit.replyBy, lang);
   const line =
-    visit.started || !answersClosedByDate(visit)
+    by == null
       ? words.closed
       : recorded == null || recorded.answer === 'notSure'
         ? words.closedByNotSure(by)

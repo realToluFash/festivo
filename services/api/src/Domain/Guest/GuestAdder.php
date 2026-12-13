@@ -11,6 +11,8 @@ use App\Domain\Guest\Group\GuestGroupEditor;
 use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\NewGuest;
+use App\Domain\Guest\Nigeria\CountOnLargeAdd;
+use App\Domain\Guest\Nigeria\PeopleInNigeria;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -42,6 +44,7 @@ final readonly class GuestAdder
         private GuestGroupEditor $guestGroupEditor,
         private HardLimitsInterface $hardLimits,
         private BillingReadOnlyInterface $billingReadOnly,
+        private CountOnLargeAdd $countOnLargeAdd,
     ) {
     }
 
@@ -88,6 +91,7 @@ final readonly class GuestAdder
         });
 
         $this->guestListPublisher->publish($event);
+        $this->countOnLargeAdd->added(Iter\count(Vec\filter($news, static fn (NewGuest $new): bool => PeopleInNigeria::isNigerian($new->mobile))));
 
         return $guests;
     }

@@ -83,7 +83,7 @@ export function DetailsDialog({
   const alertRef = useRef<HTMLParagraphElement>(null);
   const changes = Object.keys(organisationChanges(saved, values)).length;
   const notAvailable = refusedMove(saved.countryCode, values.countryCode)
-    ? notAvailableLine(values.countryCode, locale, t)
+    ? notAvailableLine(values.countryCode, t)
     : null;
 
   const zoneTitle = useZoneTitle(values.timezone);

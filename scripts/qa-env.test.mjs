@@ -98,7 +98,6 @@ import {
   codeStep,
   databaseCommands,
   dependencySteps,
-  vendorHasLockedPackages,
   composeBatch,
   localise,
   parseBatch,
@@ -114,9 +113,14 @@ import {
   runId,
   runAsync,
   runBudgetMs,
+  API_BACK_MS,
+  bothBack,
+  holdClocks,
+  loadWarning,
   startHelper,
   aloneHelper,
   membershipChanges,
+  completeProfile,
   colleagueOnPlan,
   COLLEAGUE_BEAT_MS,
   keptOwner,
@@ -170,6 +174,9 @@ import {
   forAndroid,
   openIntent,
   linkIntent,
+  sandboxForm,
+  sandboxRedirect,
+  sandboxTab,
   MAX_RESUMES,
   renewingSession,
   resumeBatch,
@@ -246,6 +253,7 @@ import {
   iosBuildEnv,
   iosReleaseBuildArgs,
   xcodeWorkspace,
+  keptSecretSource,
   renderQaEnv,
   reversedPorts,
   unreversed,
@@ -326,6 +334,30 @@ describe('the QA .env', () => {
     expect(renderQaEnv('API_PORT=8080\n', { API_PORT: 1, NEW_THING: 'x' })).toMatch(
       /^API_PORT=1$[\s\S]*^NEW_THING=x$/m,
     );
+  });
+
+  it('carries the Google secret and test account from the previous .env across a rewrite', () => {
+    const previous =
+      'API_PORT=1\nOAUTH_GOOGLE_WEB_CLIENT_SECRET=s\nGOOGLE_TEST_ACCOUNT_EMAIL=a@b\nGOOGLE_TEST_ACCOUNT_PASSWORD=p=q\n';
+    const out = renderQaEnv('API_PORT=8080\n', { API_PORT: 2 }, 'p', undefined, previous);
+    expect(out).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_EMAIL=a@b$/m);
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_PASSWORD=p=q$/m);
+    expect(renderQaEnv('API_PORT=8080\n', { API_PORT: 2 })).not.toMatch(/GOOGLE/);
+  });
+
+  it('takes a missing key from the owner testing file, the stack own .env first', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kept-'));
+    const home = mkdtempSync(join(tmpdir(), 'home-'));
+    mkdirSync(join(home, '.config/soirely'), { recursive: true });
+    writeFileSync(join(root, '.env'), 'GOOGLE_TEST_ACCOUNT_EMAIL=own\n');
+    writeFileSync(
+      join(home, '.config/soirely/google-testing.env'),
+      'GOOGLE_TEST_ACCOUNT_EMAIL=file\nOAUTH_GOOGLE_WEB_CLIENT_SECRET=s\n',
+    );
+    const out = renderQaEnv('A=1\n', {}, 'p', undefined, keptSecretSource(root, home));
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_EMAIL=own$/m);
+    expect(out).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
   });
 
   it('carries every override', () => {
@@ -3214,8 +3246,98 @@ describe('the API brought back up', () => {
 
   it('fails the move, and reads Docker again, when the API never answers', async () => {
     const { control } = dockerDouble('paused', { healthy: async () => false });
-    await expect(control.move('up')).rejects.toThrow('never answered /api/health');
+    await expect(control.move('up')).rejects.toThrow(
+      'api did not answer /api/health within 10 min',
+    );
     expect(control.state()).toBeUndefined();
+  });
+
+  const loaded = () => 'load 41.3 on 16 CPUs';
+  const notBackFrom = async (missing) => {
+    const ran = [];
+    const control = apiControl({
+      read: async () => ['paused', 'running'],
+      run: async (args) => (ran.push(args.join(' ')), true),
+      healthy: async () => missing,
+      load: loaded,
+    });
+    return control.move('up').catch((error) => error.message);
+  };
+
+  it('names the service that is not back, and the host load', async () => {
+    expect(await notBackFrom(['api'])).toBe(
+      'api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom(['mercure'])).toBe(
+      'mercure did not report healthy within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom(['api', 'mercure'])).toBe(
+      'api did not answer /api/health and mercure did not report healthy within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom([])).toBeUndefined();
+  });
+
+  it('takes one deadline: a slow up leaves the health wait what is left of the 10 min', async () => {
+    vi.useFakeTimers();
+    try {
+      const waits = [];
+      const control = apiControl({
+        read: async () => ['stopped', 'exited'],
+        run: async (args, left) => {
+          waits.push([args[0], left]);
+          await new Promise((resolve) => setTimeout(resolve, 4 * 60_000));
+          return true;
+        },
+        healthy: async (ms) => (waits.push(['healthy', ms]), true),
+      });
+      const moving = control.move('up');
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      await moving;
+      expect(waits).toEqual([
+        ['up', API_BACK_MS],
+        ['healthy', API_BACK_MS - 4 * 60_000],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prints the line before it throws, so no run ends on a bare timeout', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await notBackFrom(['api']);
+    expect(error).toHaveBeenCalledWith(
+      '\napi did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+    );
+    error.mockRestore();
+  });
+
+  it('waits ten minutes for the API: back at 9 passes, not back at 10 fails', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const [backAt, expected] of [
+        [9 * 60_000, true],
+        [11 * 60_000, false],
+      ]) {
+        const begun = Date.now();
+        const get = async () => ({ ok: Date.now() - begun >= backAt });
+        const waiting = answers('http://api/health', { ms: API_BACK_MS, get });
+        await vi.advanceTimersByTimeAsync(API_BACK_MS + 1_000);
+        expect(await waiting).toBe(expected);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for both services at once and lists the ones not back', async () => {
+    expect(await bothBack({ api: async () => true, mercure: async () => true })).toEqual([]);
+    expect(await bothBack({ api: async () => true, mercure: async () => false })).toEqual([
+      'mercure',
+    ]);
+    expect(await bothBack({ api: async () => false, mercure: async () => false })).toEqual([
+      'api',
+      'mercure',
+    ]);
   });
 
   it('asks nothing when the API was already up, or is being held', async () => {
@@ -3707,6 +3829,68 @@ describe('the batch helper', () => {
       expect(turned).toEqual(['GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ']);
       expect(await ask('/two-factor-off')).toEqual({ twoFactor: 'off' });
       expect(turned).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('asks again while the API comes back, as one move, and says the wait is the API', async () => {
+    let release;
+    let moves = 0;
+    const { server, ask, control } = await helperFor('paused', undefined, {
+      waitMs: 30,
+      heard: { at: 0 },
+    });
+    const move = control.move.bind(control);
+    control.move = (to) => {
+      moves += 1;
+      return new Promise((resolve) => {
+        release = () => resolve(move(to));
+      });
+    };
+    try {
+      expect(await ask('/api?to=up')).toEqual({ wait: true, api: true });
+      expect(await ask('/membership?change=clear')).toEqual({ membership: 'clear' });
+      expect(await ask('/api?to=up')).toEqual({ wait: true, api: true });
+      expect(moves).toBe(1);
+      release();
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('does not let a finished move nobody read answer for a later one', async () => {
+    const { server, ask, control } = await helperFor('paused', undefined, { waitMs: 30 });
+    const asked = [];
+    control.move = async (to) => {
+      asked.push(to);
+      if (to === 'up' && asked.length === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        throw new Error('earlier run');
+      }
+    };
+    try {
+      // The first up outlasts the ask, so nobody reads how it ended.
+      await ask('/api?to=up');
+      expect(await ask('/api?to=paused')).toEqual({ api: 'paused' });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+      expect(asked).toEqual(['up', 'paused', 'up']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('answers with the line, as an error, when the move says the API is not back', async () => {
+    const { server, ask, control } = await helperFor('paused', undefined, { waitMs: 30 });
+    control.move = async () => {
+      throw new Error('api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)');
+    };
+    try {
+      expect(await ask('/api?to=up')).toEqual({
+        error: 'api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+      });
     } finally {
       server.close();
     }
@@ -4574,6 +4758,51 @@ describe('the time a Maestro run is given', () => {
   });
 });
 
+describe('the clocks a wait on the API stops', () => {
+  it('does not end a run on its budget while the harness waits on the API', async () => {
+    const heard = { at: Date.now() };
+    const stall = { ms: 60_000, heard };
+    const hold = holdClocks(heard, new Promise((resolve) => setTimeout(resolve, 1_500)));
+    const ok = await runAsync(process.execPath, ['-e', 'setTimeout(() => {}, 2_500)'], {
+      timeoutMs: 1_200,
+      stall,
+    });
+    await hold;
+    expect(ok).toBe(true);
+  });
+
+  it('does not stall-stop a run while the harness waits on the API, and does after', async () => {
+    const heard = { at: Date.now() - 10_000 };
+    const stall = { ms: 300, heard };
+    const hold = holdClocks(heard, new Promise((resolve) => setTimeout(resolve, 800)));
+    const ok = await runAsync(process.execPath, ['-e', 'setInterval(() => {}, 1e3)'], {
+      timeoutMs: 60_000,
+      stall,
+    });
+    await hold;
+    expect(ok).toBe(false);
+    expect(stall.stalled).toBe(true);
+  });
+});
+
+describe('the host load warning', () => {
+  it('speaks above the CPU count, and not at it', () => {
+    expect(loadWarning(17, 16)).toBe(
+      'Host load 17.0 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+    );
+    expect(loadWarning(38.2, 16)).toBe(
+      'Host load 38.2 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+    );
+    expect(loadWarning(16, 16)).toBeNull();
+    expect(loadWarning(3, 16)).toBeNull();
+  });
+
+  it('says nothing on a host that reports no load average', () => {
+    expect(loadWarning(0, 16)).toBeNull();
+    expect(loadWarning(Number.NaN, 16)).toBeNull();
+  });
+});
+
 describe('a flow run alone', () => {
   const catalogues = {
     en: { home: { signedInTo: 'Signed in to {{name}}' }, settings: { signedInAs: 'As {{email}}' } },
@@ -5151,29 +5380,6 @@ describe('the dependencies, from a checkout', () => {
   });
 });
 
-describe('the vendor directory, from a checkout', () => {
-  const checkout = (installed) => {
-    const root = mkdtempSync(join(tmpdir(), 'qa-vendor-'));
-    mkdirSync(join(root, 'services/api/vendor/composer'), { recursive: true });
-    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
-    writeFileSync(
-      join(root, 'services/api/composer.lock'),
-      JSON.stringify({ packages: [{ name: 'a/one' }, { name: 'b/two' }], 'packages-dev': [] }),
-    );
-    for (const name of installed)
-      mkdirSync(join(root, 'services/api/vendor', name), { recursive: true });
-    return root;
-  };
-
-  it('accepts a vendor holding every locked package', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one', 'b/two']))).toBe(true);
-  });
-
-  it('rejects one an install left short of a package (sc-126590)', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one']))).toBe(false);
-  });
-});
-
 describe('the database, from a checkout', () => {
   const console_ = ['console'];
   const verbs = (commands) => commands.map((args) => args.slice(0, 2).join(' '));
@@ -5614,8 +5820,9 @@ describe('the API taken from the device', () => {
 describe('a membership change a check asks for', () => {
   const MEMBERSHIP = '01a1ae45-86aa-7b0a-b43c-1524b2b5e0ab';
   const ALONE = '02b2bf56-97bb-7c1b-a54d-2635c3c6f1bc';
-  const changesFor = ({ alone } = {}) => {
+  const changesFor = ({ alone, terms } = {}) => {
     const calls = [];
+    const foundingBodies = [];
     const statements = [];
     let made = 0;
     let owners = 0;
@@ -5627,6 +5834,7 @@ describe('a membership change a check asks for', () => {
       async (path, options = {}) => {
         calls.push(`owner${n === 1 ? '' : `-${n}`} ${options.method ?? 'POST'} ${path}`);
         if (path === '/api/orgs' && options.method !== 'GET') {
+          foundingBodies.push(options.body);
           if (refusing) {
             refusing = false;
             throw Object.assign(new Error('Too many new organisations'), { status: 429 });
@@ -5667,11 +5875,21 @@ describe('a membership change a check asks for', () => {
       },
       sql: async (statement) => statements.push(statement),
       alone,
+      ...(terms ? { terms } : {}),
     });
     const refuseNextCreate = () => {
       refusing = true;
     };
-    return { change, calls, statements, invited, owners: () => owners, refuseNextCreate, asked };
+    return {
+      change,
+      calls,
+      statements,
+      invited,
+      owners: () => owners,
+      refuseNextCreate,
+      asked,
+      foundingBodies,
+    };
   };
 
   it('makes the organisation and the batch account an administrator in it', async () => {
@@ -5688,6 +5906,22 @@ describe('a membership change a check asks for', () => {
       'member /api/invitations/inv-1/accept',
     ]);
     expect(invited).toEqual(['r-administrator']);
+  });
+
+  it('founds an organisation with the date of the Terms in force', async () => {
+    const { change, calls, foundingBodies } = changesFor({
+      terms: async () => ({ termsAccepted: '2027-01-15' }),
+    });
+    await change('join', 'Alpha Hall');
+    expect(calls[0]).toBe('owner POST /api/orgs');
+    expect(foundingBodies).toEqual([
+      {
+        name: 'Alpha Hall',
+        countryCode: 'GB',
+        timezone: 'Europe/London',
+        termsAccepted: '2027-01-15',
+      },
+    ]);
   });
 
   it('registers one owner for every organisation in the batch', async () => {
@@ -6729,5 +6963,74 @@ describe('staleLogs', () => {
     expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
       'build-0123456789ab.log',
     ]);
+  });
+});
+
+describe('sandbox-return (sc-98774)', () => {
+  it('finds the sandbox page among Chrome tabs', () => {
+    const url = 'http://10.0.2.2:18089/google/authorize?state=s&redirect_uri=x';
+    expect(
+      sandboxTab([
+        { type: 'page', url: 'about:blank' },
+        { type: 'page', url },
+      ]),
+    ).toBe(url);
+    expect(() => sandboxTab([{ type: 'page', url: 'about:blank' }])).toThrow(/sign-in page/);
+  });
+
+  it('posts the name the way the sandbox page does', () => {
+    const form = sandboxForm(' owner  a ');
+    expect(form.get('username')).toBe('owner-a');
+    expect(JSON.parse(form.get('claims'))).toEqual({
+      email: 'owner-a@example.com',
+      email_verified: true,
+    });
+    expect(JSON.parse(sandboxForm('x@y.org').get('claims')).email).toBe('x@y.org');
+    expect(() => sandboxForm('')).toThrow(/who signs in/);
+  });
+
+  it('takes only a soirely:// redirect', () => {
+    expect(sandboxRedirect(302, 'soirely://oauth/google?code=a')).toBe(
+      'soirely://oauth/google?code=a',
+    );
+    expect(() => sandboxRedirect(200, null)).toThrow(/answered 200/);
+    expect(() => sandboxRedirect(302, 'https://x')).toThrow(/not a soirely/);
+  });
+});
+
+describe('completeProfile', () => {
+  const registered = { accessToken: 'tok', name: 'QA Account' };
+
+  it('founds the organisation with the Terms in force, so account --ready is not refused', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({ termsAccepted: '2026-12-01' }),
+      request: async (path, options) => sent.push({ path, options }),
+    });
+    expect(sent).toEqual([
+      {
+        path: '/api/auth/complete-profile',
+        options: {
+          method: 'PATCH',
+          token: 'tok',
+          body: {
+            name: 'QA Account',
+            organisationName: 'QA Org',
+            countryCode: 'GB',
+            timezone: 'Europe/London',
+            termsAccepted: '2026-12-01',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('sends no acceptance while no Terms are published', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({}),
+      request: async (path, options) => sent.push(options.body),
+    });
+    expect(sent[0]).not.toHaveProperty('termsAccepted');
   });
 });

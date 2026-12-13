@@ -2182,6 +2182,28 @@ export function resultOf(draft: Draft): {
   };
 }
 
+/** Under the last message while Soirely sends it, a follow-up's as much as a new one's (sc-161763); never once it reads as sent. */
+export function queuedLine(draft: Draft, last: boolean): string | null {
+  return last && draft.step === 'sending' ? say.queued(resultOf(draft).count) : null;
+}
+
+export type UnderLine =
+  | { kind: 'sending' }
+  | { kind: 'queued'; text: string }
+  | { kind: 'notCancelled'; line: NotCancelled };
+
+/** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
+export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
+  const queued = queuedLine(draft, last);
+  const lines: UnderLine[] = [];
+  if (draft.step === 'sending') lines.push({ kind: 'sending' });
+  if (queued != null) lines.push({ kind: 'queued', text: queued });
+  if (draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step))
+    lines.push({ kind: 'notCancelled', line: draft.notCancelled });
+
+  return lines;
+}
+
 /** The countdown is said only at 10, 5 and 0, never every second (WCAG 2.2 SC 4.1.3); at 0 it says the message is queued. */
 export function spokenAt(seconds: number, count: number): string | null {
   if (seconds === COUNTDOWN_SECONDS || seconds === 5) return say.sendingIn(seconds);
@@ -2223,6 +2245,15 @@ export function rowDay(date: string, time: string, locale = 'en-US'): string {
   return days < 7
     ? wallDate(date, locale, { weekday: 'short' })
     : wallDate(date, locale, { month: 'short', day: 'numeric' });
+}
+
+/** sc-160355: a New message's row has no time while it is still being written; the countdown is the first step with one. */
+export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string {
+  if (draft?.outcome === 'nobody' && draft.at != null) return rowDay(draft.at.date, '', locale);
+  if (draft?.caught === true) return rowDay(STOP_AT.date, '', locale);
+  if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
+    return '';
+  return draft.time || NOW;
 }
 
 export function justNow(locale = 'en-US'): string {

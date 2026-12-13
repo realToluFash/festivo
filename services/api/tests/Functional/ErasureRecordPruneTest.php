@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Deletion\DeletionRecords;
+use App\Deletion\Exception\EntriesUnreadable;
+use App\Deletion\KeptEntries;
 use App\Domain\Guest\Command\PruneErasureRecordsCommand;
+use App\Domain\Guest\Command\ReplayGuestErasuresCommand;
 use App\Domain\Guest\TheirData\ErasureRecords;
+use App\Domain\Guest\TheirData\GuestErasures;
 use App\Storage\ObjectStore;
 use App\Tests\Double\RecordingLogger;
 use App\Tests\FunctionalTestCase;
@@ -19,6 +23,7 @@ use Psr\Log\LogLevel;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Uid\Uuid;
@@ -105,6 +110,42 @@ final class ErasureRecordPruneTest extends FunctionalTestCase
         self::assertSame(2, Iter\count($this->objectStore->keptUnder(ErasureRecords::PREFIX)));
     }
 
+    #[Test]
+    public function aReplayReadsEveryEntryFirstAndNamesEachOneItCannotRead(): void
+    {
+        $this->entry('a-readable', '2026-12-01T03:37:00Z');
+        $notJson = ErasureRecords::PREFIX . 'b-not-json.json';
+        $this->objectStore->keep($notJson, 'not json', 'application/json');
+        $noErasedAt = ErasureRecords::PREFIX . 'c-no-erased-at.json';
+        $this->objectStore->keep($noErasedAt, Json\encode(['guests' => ['a-guest'], 'events' => []]), 'application/json');
+        $undated = $this->entry('d-undated', 'no such day');
+
+        try {
+            $this->records($this->objectStore)->kept();
+            self::fail('The replay read past entries it could not read.');
+        } catch (EntriesUnreadable $e) {
+            self::assertSame([$notJson, $noErasedAt, $undated], $e->keys);
+        }
+
+        self::assertSame([LogLevel::ERROR, LogLevel::ERROR, LogLevel::ERROR], Vec\map($this->logger->records, static fn (array $record): mixed => $record['level']));
+        self::assertStringContainsString($notJson, $this->logger->records[0]['message']);
+        self::assertStringContainsString($noErasedAt, $this->logger->records[1]['message']);
+        self::assertStringContainsString($undated, $this->logger->records[2]['message']);
+    }
+
+    #[Test]
+    public function theReplayCommandExitsNonZeroAndNamesTheEntry(): void
+    {
+        $undated = $this->entry('undated', 'no such day');
+        self::getContainer()->set(ErasureRecords::class, $this->records($this->objectStore));
+        $output = new BufferedOutput();
+
+        $exit = (new ReplayGuestErasuresCommand(self::service(GuestErasures::class)))(new SymfonyStyle(new ArrayInput([]), $output));
+
+        self::assertSame(Command::FAILURE, $exit);
+        self::assertStringContainsString($undated, $output->fetch());
+    }
+
     private function entry(string $name, string $erasedAt, string $guest = 'a-guest'): string
     {
         $key = ErasureRecords::PREFIX . $name . '.json';
@@ -115,7 +156,7 @@ final class ErasureRecordPruneTest extends FunctionalTestCase
 
     private function records(ObjectStore $store): ErasureRecords
     {
-        return new ErasureRecords($store, new MockClock(self::NOW), $this->logger);
+        return new ErasureRecords($store, new MockClock(self::NOW), new KeptEntries($store, $this->logger));
     }
 
     private function prune(ObjectStore $store): int

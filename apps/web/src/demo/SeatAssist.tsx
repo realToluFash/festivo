@@ -37,6 +37,7 @@ import { type SeatStart, changedEight } from './seatAssistSeed.ts';
 import { useSeating } from './seatingContext.ts';
 import { type Ui, proposedUi } from './seatingSeed.ts';
 import './assistantPanel.css';
+import '../routes/app/events/seatAssist.css';
 import './seatAssist.css';
 
 const LOCALE = 'en-GB';

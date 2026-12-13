@@ -141,6 +141,8 @@ describe('founding accepts Soirely’s Terms on A few details (sc-150522)', () =
     await details('/demo/ways-in?page=details&state=accepted');
     expect(screen.queryByLabelText('Organisation name')).toBeNull();
     expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDefined();
+    expect(screen.getByText('Invitation from Ade Bankole · Member')).toBeDefined();
+    expect(screen.getByText('You joined Ire Events as Member.')).toBeDefined();
     expect(line()).toBeNull();
   });
 

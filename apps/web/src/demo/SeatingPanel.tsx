@@ -55,6 +55,8 @@ import { AutoSeatBlock, AutoSeatTray } from './AutoSeat.tsx';
 import { GuestNotes, NotesButton, NotesList, TraySwitch } from './SeatingNotes.tsx';
 import { TRAY_SAID } from './autoSeat.ts';
 import { FeaturePanel } from './RoomFeatures.tsx';
+import { FromLayoutPanel, LayoutsPanel } from './SeatingLayouts.tsx';
+import { LW } from './seatingLayouts.ts';
 import { FW, brokenNeeds, chosenOf, toggledSpace } from './roomFeatures.ts';
 import { outsideProposal } from './autoSeatUi.ts';
 import { assistPending } from './seatAssist.ts';
@@ -365,7 +367,12 @@ function RoomHead({ readOnly }: { readOnly: boolean }) {
     <div className="st-block">
       <div className="st-head">
         <h2>{SW.room}</h2>
-        {!readOnly && <TextAction label={SW.roomSettings} onClick={() => open({ kind: 'room' })} />}
+        {!readOnly && (
+          <span className="lay-head-acts">
+            <TextAction label={SW.roomSettings} onClick={() => open({ kind: 'room' })} />
+            <TextAction label={LW.layouts} onClick={() => open({ kind: 'layouts' })} />
+          </span>
+        )}
       </div>
       {room != null && (
         <Line tone="big">
@@ -1680,6 +1687,8 @@ export function SeatingPanel() {
     body = <FeaturePanel key={feature.id} />;
   else if (ui.panel?.kind === 'start') body = <StartForm />;
   else if (ui.panel?.kind === 'room') body = <RoomSettings />;
+  else if (ui.panel?.kind === 'layouts') body = <LayoutsPanel />;
+  else if (ui.panel?.kind === 'fromLayout') body = <FromLayoutPanel />;
   else if (ui.panel?.kind === 'sectionAdd')
     body = (
       <>

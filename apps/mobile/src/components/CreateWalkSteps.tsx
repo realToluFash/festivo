@@ -531,7 +531,7 @@ export function CountryStep({
   const measured = rowHeight > 0 && headingHeight > 0 && headerHeight > 0 && listHeight > 0;
   const arrivedWith = useRef(answer);
 
-  // Continue with Nigeria picked: back to the search at the top, which takes the focus.
+  // Continue with a country not sold picked: back to the search at the top, which takes the focus.
   useEffect(() => {
     if (!look.phone || line == null || answer === arrivedWith.current) return;
     list.current?.scrollToOffset({ offset: 0, animated: false });

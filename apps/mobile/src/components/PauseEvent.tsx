@@ -18,7 +18,9 @@ export function useResume(event: OrganisationEvent, onChange: (event: Organisati
   const { t } = useTranslation();
   const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
   const [changedTo, setChangedTo] = useState<EventStatus | null>(null);
-  useSendingWords(state === 'pending' ? t('eventPause.resuming') : undefined);
+  useSendingWords(state === 'pending' ? t('eventPause.resuming') : undefined, {
+    pressedInPlace: true,
+  });
 
   const resume = () => {
     setState('pending');

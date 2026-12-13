@@ -40,6 +40,10 @@ import {
   payerPaid,
   payersOf,
   perHeadOf,
+  headsOf,
+  upperLiveOf,
+  upperWords,
+  ALL_REPLIED,
   planOf,
   reduce,
   referenceTooLong,
@@ -147,6 +151,51 @@ describe('one figure, with no Per head cost (sc-149071)', () => {
 
     expect(figureLine(whole(one.settled), whole(one.ifAll))).toBe(W.fixedShare);
     expect(figureLine(whole(two.settled), whole(two.ifAll))).toBe(W.rangeLine);
+  });
+});
+
+describe('a live change that moves only the upper figure (sc-160227)', () => {
+  const up = upperLiveOf('live_upper', 'en-US');
+  const down = upperLiveOf('live_upper_down', 'en-US');
+
+  it('opens on one figure, and a guest invited with no reply makes it a range', () => {
+    const before = totalsOf(startOf('live_upper', REMOVED_PAYER).lines);
+    const after = totalsOf(up?.lines);
+
+    expect(figureLine(whole(before.settled), whole(before.ifAll))).toBe(W.fixedShare);
+    expect(after.settled).toBe(before.settled);
+    expect(figureLine(whole(after.settled), whole(after.ifAll))).toBe(W.rangeLine);
+  });
+
+  it('names the upper figure and the printed difference, up and down', () => {
+    expect(up?.words).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went up by £90.',
+    );
+    expect(down?.words).toBe(
+      'The guest counts changed, so the settled total is the same and the upper figure went down by £90.',
+    );
+    expect(totalsOf(down?.lines).ifAll).toBe(totalsOf(ALL_REPLIED).ifAll);
+  });
+
+  it('says the total is the same when the printed upper figure did not move, never by £0', () => {
+    expect(upperWords('Dinner was added', 230000, 230040, 'en-US')).toBe(
+      'Dinner was added, so the total is the same.',
+    );
+  });
+
+  it('puts the words on the live line and washes per head, not the cost rows', () => {
+    if (up == null) throw new Error('live_upper arrives with a change');
+    const changed = reduce(startOf('live_upper', REMOVED_PAYER), {
+      type: 'headsChange',
+      ...up,
+    });
+
+    expect(changed).toMatchObject({ wash: 'heads', liveLine: true, liveSays: up.words });
+    expect([washes(changed, 'perHead'), washes(changed, 'totals')]).toEqual([true, false]);
+    expect(perHeadOf(totalsOf(changed.lines), headsOf(changed.lines)).settled).toBe(
+      perHeadOf(totalsOf(ALL_REPLIED), headsOf(ALL_REPLIED)).settled,
+    );
+    expect(upperLiveOf('live_update', 'en-US')).toBeNull();
   });
 });
 
@@ -841,6 +890,8 @@ const SPEC_STATES = [
   'scrolled',
   'loading',
   'live_update',
+  'live_upper',
+  'live_upper_down',
   'not_live',
   'reconnecting',
   'never_loaded',

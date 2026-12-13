@@ -34,7 +34,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
 
   it('puts the keys and the screen reader’s focus in the field with the words when a Cancel stops a follow-up', () => {
     expect(page).toMatch(
-      /setDraft\(\{ \.\.\.NEW_DRAFT, written, follows: [^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+      /setDraft\(\{\s*\.\.\.NEW_DRAFT,\s*written,\s*follows: [^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 
@@ -58,9 +58,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
     expect(page).not.toContain('<Bubble');
     expect(page.match(/<HostMessage/g)).toHaveLength(4);
     expect(
-      page.match(
-        /\{countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/g,
-      ),
+      page.match(/countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/g),
     ).toHaveLength(2);
   });
 

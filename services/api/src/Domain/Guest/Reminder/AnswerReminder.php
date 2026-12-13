@@ -69,6 +69,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         private SmsSenders $smsSenders,
         private FirstTexts $firstTexts,
         private ListJoiner $listJoiner,
+        private BeforeYouCome $beforeYouCome,
         private Connection $connection,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -152,7 +153,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
 
     public function collapseKey(array $payload): ?string
     {
-        return null;
+        return BeforeYouCome::sameDay($payload);
     }
 
     /** Read again when it goes: the switch still on, or a guest's own day to be asked again (sc-1363), which the switch never holds; the guest still owing one of the day's answers, and fewer than four other days' sent to them for this event. Whether their address or number is reached is GuestReach's, as it fans out. */
@@ -160,7 +161,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     {
         $event = $this->event($payload);
 
-        if (null === $event || [] === self::asked($event, $payload)) {
+        if (null === $event || [] === AnswersOwed::asked($event, $payload)) {
             return false;
         }
 
@@ -171,7 +172,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient);
 
         return null !== $guest
-            && [] !== $this->owedOn($event, $guest, $payload)
+            && [] !== $this->answersOwed->onDay($event, $guest, $payload, $this->clock->now())
             && $this->sentTo($event, $recipient, self::sourceOf($payload)) < self::AT_MOST_PER_EVENT;
     }
 
@@ -190,7 +191,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         }
 
         $now = $this->clock->now();
-        $asked = self::asked($event, $payload);
+        $asked = AnswersOwed::asked($event, $payload);
         $owed = $this->answersOwed->owed($event, $now);
         $meals = $this->answersOwed->mealsBy($event, $now);
         $replies = ReplyDeadline::of($event)?->closesAt() ?? $event->getStartsAt();
@@ -221,9 +222,13 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
+        if (Iter\any($payloads, BeforeYouCome::isItsPayload(...))) {
+            return $this->beforeYouCome->render($channel, $recipient, $payloads);
+        }
+
         $event = $this->event($payloads[0]) ?? throw new LogicException('Its event went after it was found still due.');
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id) ?? throw new LogicException('Its guest went after they were found still due.');
-        $owed = $this->owedOn($event, $guest, $payloads[0]);
+        $owed = $this->answersOwed->onDay($event, $guest, $payloads[0], $this->clock->now());
         $locale = $recipient->locale;
 
         if (NotificationChannel::Sms === $channel) {
@@ -280,7 +285,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
      *
      * @return list<array{string, string}> each button's key and what it adds to the guest's link
      */
-    private static function buttons(array $owed): array
+    public static function buttons(array $owed): array
     {
         $answer = static fn (GuestReply $reply): array => [InvitationWording::ANSWER_LABELS[$reply->value], InvitationWording::answerQuery($reply)];
 
@@ -329,16 +334,6 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);
     }
 
-    /**
-     * @param array<string, mixed> $payload
-     *
-     * @return list<AnswerDue> what the day asks for
-     */
-    private static function dues(array $payload): array
-    {
-        return Vec\map(Type\vec(Type\string())->coerce($payload['dues'] ?? []), AnswerDue::from(...));
-    }
-
     /** @param array<string, mixed> $payload */
     private static function sourceOf(array $payload): string
     {
@@ -350,35 +345,6 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         $replyBy = $event->getReplyBy();
 
         return null === $replyBy ? null : new DateTimeImmutable($replyBy->format('Y-m-d'), new DateTimeZone($event->getTimeZone()));
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     *
-     * @return list<AnswerDue> what the day asks for as things stand: with the switch off, only the guests' own days (sc-1363)
-     */
-    private static function asked(Event $event, array $payload): array
-    {
-        $dues = self::dues($payload);
-
-        return $event->remindsGuestsToAnswer() ? $dues : Vec\filter($dues, static fn (AnswerDue $due): bool => AnswerDue::AskAgain === $due);
-    }
-
-    /**
-     * @param array<string, mixed> $payload
-     *
-     * @return list<AnswerDue> what the guest owes now of what the day asks for, a day they chose worded as any Not sure yet ask and only on its own day's send
-     */
-    private function owedOn(Event $event, Guest $guest, array $payload): array
-    {
-        $asked = self::asked($event, $payload);
-        $owed = $this->answersOwed->owed($event, $this->clock->now())[$guest->getId()->toRfc4122()] ?? [];
-        $theirDay = $guest->getAskAgainOn()?->format('Y-m-d') === ($payload['day'] ?? null);
-
-        return AnswerDue::ordered(Vec\map(
-            Vec\filter($owed, static fn (AnswerDue $due): bool => Iter\contains($asked, $due) && (AnswerDue::AskAgain !== $due || $theirDay)),
-            static fn (AnswerDue $due): AnswerDue => AnswerDue::AskAgain === $due ? AnswerDue::NotSure : $due,
-        ));
     }
 
     /** Days, not deliveries: a day's email and text are one reminder, and its text never counts its own day. */

@@ -24,6 +24,7 @@ import {
   type Person,
   type Section,
 } from './SeatingSample.ts';
+import type { LayoutPick } from './SeatingLayouts.ts';
 import { W, say } from './SeatingWords.ts';
 
 /** A zoom on a point: in the middle of the room's box, or that many points in from its right or bottom edge. */
@@ -47,6 +48,21 @@ export const SEATING_STATES = [
   'backOnline',
   'offlineNoPlan',
   'offlineStart',
+  'layCard',
+  'layCardNone',
+  'layFrom',
+  'layFromChosen',
+  'layFromNothing',
+  'layFromNone',
+  'layFromDeleted',
+  'layFromFailed',
+  'layUseFailed',
+  'layFromOffline',
+  'layFromDrops',
+  'layFromFeet',
+  'layFromLong',
+  'layConflict',
+  'layUsed',
   'offlineRoom',
   'offlineSectionDrops',
   'offlineSectionBack',
@@ -201,7 +217,7 @@ export type ViewName = 'Floor plan' | 'Tables' | 'List';
 export type Tab = 'Arrange' | 'Seat';
 export type ListTab = 'With space' | 'Full' | 'All';
 export type SaveLine = 'saved' | 'saving' | 'retry' | 'failed';
-export type Load = 'ready' | 'loading' | 'failed' | 'noPlan' | 'start';
+export type Load = 'ready' | 'loading' | 'failed' | 'noPlan' | 'start' | 'layouts';
 export type ArrangeShows = 'room' | 'roomSettings' | 'sectionAdd' | 'sectionEdit' | 'sectionLimit';
 export type Doc = 'Table lists' | 'Table cards' | 'Floor plan' | 'Who sits where';
 export const DOCS: readonly Doc[] = ['Table lists', 'Table cards', 'Floor plan', 'Who sits where'];
@@ -381,6 +397,8 @@ export interface Seating {
   sheet: Sheet | null;
   fields: Fields;
   start: { name: string; width: string; length: string; errors: Record<string, string> };
+  /** Start from a layout on the tablet: the organisation's layouts and the one chosen (sc-158852). */
+  layouts: LayoutPick;
   roomDraft: { name: string; width: string; length: string; error: string | null };
   outside: string[];
   wallAt: number | null;

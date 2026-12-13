@@ -7,6 +7,7 @@ import {
   KEYBOARD_HIDDEN_SAID_MS,
   lastSayMs,
   newWords,
+  readsSendingWords,
   saidInFullMs,
   spokenMs,
   settleMs,
@@ -381,5 +382,20 @@ describe('words that cut nothing off, as TalkBack has no queue (sc-110091)', () 
       TALKBACK_SETTLE_MS + lastSayMs('android'),
     );
     expect(handOverMs(TALKBACK_SETTLE_MS, false, 'android')).toBe(TALKBACK_SETTLE_MS);
+  });
+});
+
+describe('a button’s sending words, heard once (sc-162335)', () => {
+  it('are left to TalkBack when they replace the label of the button just pressed', () => {
+    expect(readsSendingWords('android', true)).toBe(false);
+  });
+
+  it('are read out on Android when the send came from the keys or the button was replaced', () => {
+    expect(readsSendingWords('android', false)).toBe(true);
+  });
+
+  it('are always read out by VoiceOver, which does not say a focused label that changes', () => {
+    expect(readsSendingWords('ios', true)).toBe(true);
+    expect(readsSendingWords('ios', false)).toBe(true);
   });
 });

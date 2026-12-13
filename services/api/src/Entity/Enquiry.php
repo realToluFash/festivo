@@ -98,6 +98,15 @@ class Enquiry
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $erasedAt = null;
 
+    /** The event it became (sc-31232): set while it is Won, and cleared when that event is deleted. */
+    #[ORM\OneToOne(targetEntity: Event::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Event $event = null;
+
+    /** When the event it became was deleted, which sent it back to Open; cleared once it is Won or Lost again. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $eventDeletedAt = null;
+
     /** The start of its latest consultation not cancelled: erasure waits 12 months from it as from a change (sc-31228). */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lastConsultationAt = null;
@@ -278,6 +287,26 @@ class Enquiry
     public function setClosedAt(?DateTimeImmutable $closedAt): void
     {
         $this->closedAt = $closedAt;
+    }
+
+    public function getEvent(): ?Event
+    {
+        return $this->event;
+    }
+
+    public function setEvent(?Event $event): void
+    {
+        $this->event = $event;
+    }
+
+    public function getEventDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->eventDeletedAt;
+    }
+
+    public function setEventDeletedAt(?DateTimeImmutable $eventDeletedAt): void
+    {
+        $this->eventDeletedAt = $eventDeletedAt;
     }
 
     public function getErasedAt(): ?DateTimeImmutable

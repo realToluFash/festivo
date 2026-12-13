@@ -67,10 +67,10 @@ final readonly class DetailsSaver
         // A managed account may found none (sc-563), so it completes with none; a name sent for one is still refused.
         $foundsNone = '' === Str\trim($organisationName ?? '') && null !== $this->managedAccounts->managing($user);
 
-        $unreleased = $needsOrganisation && null === $asking && !$foundsNone ? $this->organisationRules->unreleased($countryCode ?? '') : null;
+        $notSold = $needsOrganisation && null === $asking && !$foundsNone ? $this->organisationRules->notSold($countryCode ?? '') : null;
 
-        if (null !== $unreleased) {
-            $violations[] = $unreleased;
+        if (null !== $notSold) {
+            $violations[] = $notSold;
         } elseif ($needsOrganisation && null === $asking && !$foundsNone) {
             try {
                 $this->organisationFounder->found($user, $organisationName ?? '', $countryCode ?? '', $timezone ?? '', $termsAccepted, $trimmed);

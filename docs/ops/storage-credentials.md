@@ -73,8 +73,8 @@ It makes both buckets or brings them back to this definition, and prints every s
   nothing else. No expiry under `event_cover/`, where it keeps the published covers, and no
   CORS rule: no browser uploads to it.
 
-The local and QA stacks do not run this script: `storage-init` in `compose.yaml` makes
-their buckets in `localstack`, with the same CORS and `event_cover/` rules.
+The local and QA stacks do not run this script: `infra/storage/ready.d/buckets.sh` makes
+their buckets in `localstack` on every start, with the same CORS and `event_cover/` rules.
 
 ## The API's credentials
 

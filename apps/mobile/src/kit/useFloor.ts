@@ -133,7 +133,7 @@ export function useFloor(eventId: string) {
         {
           subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
           onGap: () => void read().catch(() => undefined),
-          onDrop: () => fresh.deviceOffline(),
+          onDrop: () => fresh.streamDropped(),
           onData: (data) => {
             const message = serviceMessage(data);
             if (message.kind === 'heartbeat') {

@@ -63,6 +63,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../BellButton.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
+import { OverTabs } from '../FrameOverlay.tsx';
 import { readOut } from '../ReadOut.tsx';
 import type { PageBack } from '../messages/EventMessages.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
@@ -418,12 +419,14 @@ export function EventBudget({
 
   const bar =
     phone && openPayer != null && ['first', 'again'].includes(sends.offer(openPayer)) ? (
-      <View
-        style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
-        onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
-      >
-        <SendBar sends={sends} payer={openPayer} />
-      </View>
+      <OverTabs>
+        <View
+          style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
+          onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
+        >
+          <SendBar sends={sends} payer={openPayer} />
+        </View>
+      </OverTabs>
     ) : null;
 
   return (

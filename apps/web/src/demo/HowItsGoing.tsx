@@ -34,6 +34,7 @@ import {
   waiterLine,
   waitersOn,
 } from './howItsGoing.ts';
+import { SHOW_WORDS, showLangOf, showViews, type ShowLang, type ShowView } from './serviceShow.ts';
 import './howItsGoing.css';
 import { QueueBody } from './Queue.tsx';
 import { goOnline, type QueueState, select as selectQueue } from './queue.ts';
@@ -70,9 +71,7 @@ const TICK_GLYPH = ['M20 6 9 17l-5-5'];
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
 
-type View = 'going' | 'plan' | 'list';
-
-const VIEW_WORDS: Record<View, string> = { going: 'How it’s going', plan: 'Plan', list: 'List' };
+type View = ShowView;
 
 const ALERT_GLYPH: Record<AlertKind, readonly string[]> = {
   allergy: ['M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0', 'M9 12h6', 'm12 9-3 3 3 3'],
@@ -90,11 +89,12 @@ const ALERT_GLYPH: Record<AlertKind, readonly string[]> = {
 export function HowItsGoingPage() {
   const [params] = useSearchParams();
   const name = serviceStateOf(params.get('state'));
+  const lang = showLangOf(params.get('lang'));
 
-  return <HowItsGoing key={name} name={name} />;
+  return <HowItsGoing key={name} name={name} lang={lang} />;
 }
 
-function HowItsGoing({ name }: { name: ServiceStateName }) {
+function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang }) {
   const [state, setState] = useState(() => seed(name));
   const [queue, setQueue] = useState(() => queueOf(name));
   const [view, setView] = useState<View>(() => openingView(name));
@@ -115,7 +115,8 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
     focusTo.current = selector;
   }
 
-  const views: View[] = state.manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
+  const views = showViews(state.manage);
+  const words = SHOW_WORDS[lang];
   const showing = views.includes(view) ? view : 'plan';
 
   function act(next: ServiceState): void {
@@ -184,7 +185,7 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
               )}
             </div>
           </header>
-          <div className="hig-views" role="group" aria-label="Show">
+          <div className="hig-views" role="group" aria-label={words.show}>
             {views.map((v) => (
               <button
                 key={v}
@@ -193,12 +194,22 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
                 aria-pressed={showing === v}
                 onClick={() => setView(v)}
               >
-                {VIEW_WORDS[v]}
+                {words[v]}
               </button>
             ))}
           </div>
           <div className="hig-scroll">
-            {showing !== 'going' ? (
+            {showing === 'team' ? (
+              <section className="hig-card hig-placeholder" aria-label={words.team}>
+                <h2 className="hig-card-title">{words.team}</h2>
+                <p className="hig-meta">
+                  Team is sc-36034’s, drawn on its own board. It is unchanged here.
+                </p>
+                <Link className="button" to="/demo/team">
+                  Open Team’s demo
+                </Link>
+              </section>
+            ) : showing !== 'going' ? (
               ro != null ? (
                 <>
                   {ro.refused !== '' && !ro.panel && (
@@ -213,10 +224,10 @@ function HowItsGoing({ name }: { name: ServiceStateName }) {
                   />
                 </>
               ) : (
-                <section className="hig-card hig-placeholder" aria-label={VIEW_WORDS[showing]}>
-                  <h2 className="hig-card-title">{VIEW_WORDS[showing]}</h2>
+                <section className="hig-card hig-placeholder" aria-label={words[showing]}>
+                  <h2 className="hig-card-title">{words[showing]}</h2>
                   <p className="hig-meta">
-                    {VIEW_WORDS[showing]} is sc-4026’s, drawn on its own board. It is unchanged
+                    {SHOW_WORDS.en[showing]} is sc-4026’s, drawn on its own board. It is unchanged
                     here.
                   </p>
                 </section>

@@ -224,6 +224,8 @@ import { TwoFactorBoard } from './TwoFactor.tsx';
 import { LinkCard } from './LinkCard.tsx';
 import { Unsubscribe } from './Unsubscribe.tsx';
 import { UNSUBSCRIBE_PAGES } from './unsubscribe.ts';
+import { StartFailed } from './StartFailed.tsx';
+import { START_FAILED_PAGES } from './startFailed.ts';
 import { VendorsMoved } from './Vendors.tsx';
 import { VENDORS_PAGES } from './vendors.ts';
 import { WaysInBoard } from './WaysIn.tsx';
@@ -461,6 +463,7 @@ export default function Demo() {
       <Route path="vendors" element={<VendorsMoved />} />
       <Route path="share/:scope" element={<ShareRecipient />} />
       <Route path="unsubscribe" element={<Unsubscribe />} />
+      <Route path="start-failed" element={<StartFailed />} />
       <Route path="link-card" element={<LinkCard />} />
       <Route path="guest" element={<GuestPage />} />
       <Route path="wallet-pass" element={<WalletPassPage />} />
@@ -562,6 +565,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="26" title="26 · Foundation">
           <h3>Search in A · Command palette (sc-39534) · desktop</h3>
           <BoardPages pages={SEARCH_PAGES} />
+          <h3>
+            When the web cannot start: Soirely could not open, and Try again (sc-162066) · desktop,
+            phone and 320 px
+          </h3>
+          <BoardPages pages={START_FAILED_PAGES} />
         </DemoPage>
 
         <DemoPage id="31221" title="31221 · Enquiries">
@@ -791,6 +799,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={TEAM_PAGES} />
           <h3>Service · How it’s going (sc-34107) · desktop</h3>
           <BoardPages pages={HOW_ITS_GOING_PAGES} />
+          <h3>Service · the Show switch in a narrow desk window (sc-159873) · desktop</h3>
+          <BoardPages pages={SHOW_PAGES} />
           <h3>Service · the whole room as a plan or a list (sc-4026) · desktop</h3>
           <BoardPages pages={ROOM_PAGES} />
           <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>
@@ -1114,6 +1124,23 @@ const HOW_ITS_GOING_PAGES = [
       to: `/demo/how-its-going?state=${state}`,
       name: SERVICE_STATE_WHAT[state],
     })),
+  },
+];
+
+const SHOW_PAGES = [
+  {
+    name: 'The Show switch in a narrow desk window: widen from 641 px, words whole',
+    states: [
+      {
+        to: '/demo/how-its-going?state=populated',
+        name: 'After Start service: the four, in English',
+      },
+      { to: '/demo/how-its-going?state=notStarted', name: 'Before Start service: the same four' },
+      { to: '/demo/how-its-going?state=populated&lang=fr', name: 'In French, the longest row' },
+      { to: '/demo/how-its-going?state=populated&lang=pt', name: 'In Portuguese' },
+      { to: '/demo/how-its-going?state=populated&lang=es', name: 'In Spanish' },
+      { to: '/demo/how-its-going?state=noManage', name: 'Without service.manage: Plan and List' },
+    ],
   },
 ];
 

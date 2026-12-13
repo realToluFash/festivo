@@ -75,6 +75,44 @@ final class RateCardCommandsTest extends FunctionalTestCase
         self::assertSame([1, [$exit, $printed], 0, null], [$exit, $dry, self::cards(), self::audited()]);
     }
 
+    /** sc-159410 */
+    #[Test]
+    #[TestWith([''])]
+    #[TestWith(['{"markets": [{"name": "Other", "utility": 0.01, "marketing": 0.02}]'])]
+    #[TestWith(['{"markets": [{"name": "Other", "utility": 0.01, "marketing": 0.02},]}'])]
+    public function aFileThatIsNotJsonIsRefusedByNameAndItsDryRunSaysTheSame(string $written): void
+    {
+        $file = self::rawCardFile($written);
+
+        [$exit, $printed] = self::load($file, '2027-01-01');
+        $dry = self::ran('app:whatsapp-rates:load', ['file' => $file, 'effective-date' => '2027-01-01', '--dry-run' => true]);
+
+        self::assertStringContainsString($file . ' is not valid JSON.', $printed);
+        self::assertSame([false, false, false], [Str\contains($printed, 'decode.php'), Str\contains($printed, 'Syntax error'), Str\contains($printed, 'Usage')]);
+        self::assertSame([1, [$exit, $printed], 0, null], [$exit, $dry, self::cards(), self::audited()]);
+    }
+
+    #[Test]
+    #[TestWith([[]])]
+    #[TestWith(['cards'])]
+    public function jsonThatHoldsNoCardIsRefusedAsBefore(mixed $card): void
+    {
+        [$exit, $printed] = self::load(self::cardFile($card), '2027-01-01');
+
+        self::assertStringContainsString('The file has no list of markets.', $printed);
+        self::assertSame([1, 0], [$exit, self::cards()]);
+    }
+
+    #[Test]
+    public function aPathWithNoFileIsRefusedAsBefore(): void
+    {
+        [$exit, $printed] = self::load('/nonexistent/rate-card.json', '2027-01-01');
+
+        self::assertStringContainsString('/nonexistent/rate-card.json', $printed);
+        self::assertSame([false, false], [Str\contains($printed, 'Usage'), Str\contains($printed, 'File.php')]);
+        self::assertSame([1, 0, null], [$exit, self::cards(), self::audited()]);
+    }
+
     #[Test]
     public function aSecondCardOfOneDateIsRefusedAndItsDryRunSaysTheSame(): void
     {

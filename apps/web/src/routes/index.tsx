@@ -76,6 +76,7 @@ import { CompleteProfile } from './public/CompleteProfile.tsx';
 import { ForgotPassword } from './public/ForgotPassword.tsx';
 import { Home } from './public/Home.tsx';
 import { Join } from './public/Join.tsx';
+import { Legal } from './public/Legal.tsx';
 import { LostTwoFactor } from './public/LostTwoFactor.tsx';
 import { NotFound } from './public/NotFound.tsx';
 import { OAuthCallback } from './public/OAuthCallback.tsx';
@@ -195,6 +196,8 @@ export const routes = [
       { path: '/complete-profile', element: <CompleteProfile /> },
       { path: '/status', element: <Status /> },
       { path: '/pricing', element: <Pricing /> },
+      { path: '/terms', element: <Legal doc="terms" /> },
+      { path: '/privacy', element: <Legal doc="privacy" /> },
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },

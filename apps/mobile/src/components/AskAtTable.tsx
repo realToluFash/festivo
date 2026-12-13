@@ -40,18 +40,23 @@ export function useAnswer(
   after: () => void,
 ): {
   refused: string | null;
+  offline: string | null;
   answer: (press: AnswerPress) => void;
   clear: () => void;
 } {
   const { t } = useTranslation();
   const [refused, setRefused] = useState<string | null>(null);
+  const [offline, setOffline] = useState<string | null>(null);
   const announce = useAnnounce();
+  const connected = typeof tapNow('answer', freshness) !== 'object';
+  if (connected && offline != null) setOffline(null);
   const answer = (press: AnswerPress) => {
-    if (typeof tapNow('answer', freshness) === 'object') {
-      setRefused(t(NEEDS_CONNECTION_KEYS.answer ?? ''));
+    setRefused(null);
+    if (!connected) {
+      setOffline(t(NEEDS_CONNECTION_KEYS.answer ?? ''));
       return;
     }
-    setRefused(null);
+    setOffline(null);
     void api
       .answerRunOut(
         eventId,
@@ -66,7 +71,15 @@ export function useAnswer(
       .finally(after);
   };
 
-  return { refused, answer, clear: () => setRefused(null) };
+  return {
+    refused,
+    offline,
+    answer,
+    clear: () => {
+      setRefused(null);
+      setOffline(null);
+    },
+  };
 }
 
 /** An ask on Next (sc-59426): not a request, so no owner line and no age; the whole card opens it, and `children` is the ask opened in place inside it. */
@@ -200,6 +213,20 @@ export function AskOpen({
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/** A tap refused for want of a connection, drawn under the connection line as the demo's askOffline. */
+export function Offline({ line, testID }: { line: string | null; testID?: string }) {
+  if (line == null) return null;
+
+  return (
+    <View accessibilityRole="alert" style={styles.offline} testID={testID}>
+      <Glyph name="wifiOff" size={18} ink={tokens.colorInk} />
+      <Text size={15} weight="semibold" style={styles.grow}>
+        {line}
+      </Text>
     </View>
   );
 }
@@ -389,6 +416,14 @@ const styles = StyleSheet.create({
   accent: { color: tokens.colorAccentText },
   attention: { color: tokens.colorAttentionText },
   broken: { color: tokens.colorBrokenText },
+  offline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+  },
   refused: {
     flexDirection: 'row',
     alignItems: 'center',

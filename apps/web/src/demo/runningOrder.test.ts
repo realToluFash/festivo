@@ -9,6 +9,7 @@ import {
   acceptOne,
   afterDraft,
   allLeftOut,
+  discardLine,
   discardRest,
   discardedWords,
   draftLines,
@@ -230,6 +231,24 @@ describe('the card’s Discard (sc-3995)', () => {
     });
     expect(after.lines.map((one) => [one.key, one.at])).toEqual([['cake', 'added']]);
     expect(discardedWords(after)).toBe('The rest of this draft was discarded.');
+  });
+
+  it('says every line was discarded, not that nothing was charged, when the last open line beside left-out lines is discarded', () => {
+    const proposal = runStart('runLeftOut').proposal;
+    if (proposal == null || proposal.leftOut.length === 0) throw new Error('runLeftOut');
+    const after = proposal.lines.reduce((now, line) => discardLine(now, line.key), proposal);
+    expect(after.lines).toHaveLength(0);
+    expect(discardedWords(after)).toBe('Every line was discarded. Nothing changed.');
+  });
+
+  it('keeps an Added line when the last open one is discarded', () => {
+    const proposal = proposalFor('draft', items);
+    if (proposal == null) throw new Error('draft');
+    const done = acceptOne(items, lineOf('cake'), 'x');
+    const saved = { ...proposal, lines: [done.line] };
+    const after = discardLine({ ...saved, lines: [...saved.lines, lineOf('photos')] }, 'photos');
+    expect(after.lines.map((one) => one.key)).toEqual(['cake']);
+    expect(discardedWords(after)).toBeNull();
   });
 });
 

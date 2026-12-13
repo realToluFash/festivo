@@ -171,8 +171,10 @@
   stroke-linejoin: round;
 }
 
+/* The Show switch goes onto a second line, or more, when its buttons do not fit, between buttons and in their order, and no button shrinks below its words (sc-159873, sc-160540). A label wider than the whole row breaks only at its spaces. */
 .hig-views {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spaceXs);
   padding: 0 var(--space3xl) var(--spaceLg);
   border-bottom: var(--borderCard);
@@ -180,6 +182,8 @@
 }
 
 .hig-view {
+  flex: none;
+  max-width: 100%;
   min-height: var(--sizeHit);
   padding: 0 var(--spaceXl);
   border: var(--borderControl);
@@ -187,6 +191,7 @@
   background: var(--colorCard);
   color: var(--colorInk);
   font: var(--typeButton);
+  overflow-wrap: normal;
   cursor: pointer;
 }
 
@@ -756,34 +761,32 @@
   padding: 0;
 }
 
-/* From 641 px a Queue row wraps by its column, never inside its own words: in a card under 444 px the moves go under the words, every row at once, and keep to the right edge. Build the queue's Save goes under Cancel when the two do not fit (sc-156471). */
-@media (width > 40rem) {
-  .hig-scroll .queue-row {
-    flex-wrap: wrap;
-    row-gap: var(--spaceSm);
-  }
+/* At every width a Queue row wraps by its column, never inside its own words: in a card under 444 px the moves go under the words, every row at once, and keep to the right edge. Build the queue's Save goes under Cancel when the two do not fit (sc-156471, sc-160540). */
+.hig-scroll .queue-row {
+  flex-wrap: wrap;
+  row-gap: var(--spaceSm);
+}
 
-  .hig-scroll .queue-row > .queue-what {
-    flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
-  }
+.hig-scroll .queue-row > .queue-what {
+  flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));
+}
 
-  .hig-scroll .queue-controls {
-    margin-left: auto;
-  }
+.hig-scroll .queue-controls {
+  margin-left: auto;
+}
 
-  .hig-scroll .queue-tag {
-    max-width: 100%;
-    padding-block: var(--spaceHair);
-    font: var(--typePillWrapped);
-  }
+.hig-scroll .queue-tag {
+  max-width: 100%;
+  padding-block: var(--spaceHair);
+  font: var(--typePillWrapped);
+}
 
-  .hig-scroll .queue-tag > svg {
-    flex: none;
-  }
+.hig-scroll .queue-tag > svg {
+  flex: none;
+}
 
-  .hig-scroll .queue-build-foot {
-    flex-wrap: wrap;
-  }
+.hig-scroll .queue-build-foot {
+  flex-wrap: wrap;
 }
 
 /* Before service starts, Queue's section list goes to a wrapping row above the queue, as in the product. */
@@ -833,5 +836,98 @@
 
   .hig-not-here {
     min-width: 0;
+  }
+}
+
+/* sc-160540: up to 640 px, as Show this page anyway shows it, the desk page reflows into one column so that nothing is lost at 400% zoom (320 CSS px, WCAG 2.2 1.4.10). Each card is the page's width in the grid's own order, and every word stays whole. */
+@media (width <= 40rem) {
+  .hig-desk {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .hig-side {
+    width: auto;
+    border-right: 0;
+    border-bottom: var(--borderCard);
+  }
+
+  .hig-header {
+    padding: var(--spaceXl) var(--spaceXl) var(--spaceMd);
+  }
+
+  .hig-views {
+    padding: 0 var(--spaceXl) var(--spaceLg);
+  }
+
+  .hig-scroll {
+    padding: var(--spaceXl);
+    overflow: visible;
+  }
+
+  .hig-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hig-card {
+    padding: var(--spaceXl);
+  }
+
+  /* The course's counts one under another, each its label and count on one line, so Spanish "Esperando" stays whole. */
+  .hig-counts {
+    flex-direction: column;
+    gap: var(--spaceSm);
+  }
+
+  .hig-count-list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    gap: var(--spaceSm);
+  }
+
+  .hig-count {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--spaceSm);
+  }
+
+  .hig-not-here {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .hig-section-head {
+    flex-wrap: wrap;
+  }
+
+  .hig-section-words {
+    flex-basis: 10rem;
+  }
+
+  /* An alert's button steps down under its words, lined up with them; the Team button under "nobody else" has no icon beside it and stays at the left edge. */
+  .hig-alert {
+    flex-wrap: wrap;
+  }
+
+  .hig-alert-words {
+    flex-basis: calc(100% - var(--sizeAvatar) - var(--spaceMd));
+  }
+
+  .hig-alert-button {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .hig-alert > .hig-alert-button {
+    margin-left: calc(var(--sizeAvatar) + var(--spaceMd));
+  }
+
+  .hig-demo {
+    margin: 0 var(--spaceXl);
   }
 }

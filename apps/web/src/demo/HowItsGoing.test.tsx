@@ -423,7 +423,7 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
     const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);
     expect(cssRule('.hig-grid', narrow)).toContain('flex-direction: column');
     expect(cssRule('.hig-grid', narrow)).toContain('align-items: stretch');
-    const wide = mediaBlock('(width > 40rem)', sheet);
+    const wide = sheet.slice(sheet.indexOf('At every width a Queue row'));
     expect(cssRule('.hig-scroll .queue-row', wide)).toContain('flex-wrap: wrap');
     expect(cssRule('.hig-scroll .queue-row > .queue-what', wide)).toContain(
       'flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd))',
@@ -434,5 +434,75 @@ describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
     expect(cssRule('.hig-waiter-line', sheet)).toContain(
       'flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd))',
     );
+  });
+
+  it('reflows into one column up to 640 px, as 400% zoom shows it, every word whole (sc-160540)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const at320 = mediaBlock('(width <= 40rem)', sheet);
+    expect(cssRule('.hig-desk', at320)).toMatch(/flex-direction: column;\s+height: auto;/u);
+    expect(cssRule('.hig-side', at320)).toContain('width: auto');
+    expect(cssRule('.hig-scroll', at320)).toContain('overflow: visible');
+    expect(cssRule('.hig-grid', at320)).toContain('flex-direction: column');
+    expect(cssRule('.hig-grid', at320)).toContain('align-items: stretch');
+    expect(cssRule('.hig-counts', at320)).toContain('flex-direction: column');
+    expect(cssRule('.hig-count-list', at320)).toContain('grid-template-columns: minmax(0, 1fr)');
+    expect(cssRule('.hig-count', at320)).toContain(
+      'grid-template-columns: auto minmax(0, 1fr) auto',
+    );
+    expect(cssRule('.hig-not-here', at320)).toContain('min-width: 0');
+    expect(cssRule('.hig-alert', at320)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-alert-button', at320)).toContain('white-space: normal');
+    expect(cssRule('.hig-alert-button', at320)).not.toContain('margin-left');
+    expect(cssRule('.hig-alert > .hig-alert-button', at320)).toContain('margin-left');
+    expect(sheet.match(/@media \(width <= 40rem\)/gu)).toHaveLength(1);
+  });
+
+  it('holds the Queue row’s and the Show switch’s wrapping once, for every width (sc-160540)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    expect(sheet).not.toContain('@media (width > 40rem)');
+    const rules = (selector: string) => sheet.split(`${selector} {`).length - 1;
+    expect(rules('.hig-scroll .queue-row')).toBe(1);
+    expect(rules('.hig-scroll .queue-tag')).toBe(1);
+    expect(rules('.hig-view')).toBe(1);
+  });
+});
+
+describe('/demo/how-its-going’s Show switch (sc-159873)', () => {
+  const show = () => within(screen.getByRole('group', { name: /^(Show|Afficher|Mostrar)$/ }));
+  const order = () =>
+    show()
+      .getAllByRole('button')
+      .map((one) => one.textContent);
+
+  it('offers the product’s four, in its order, and Team shows its own', async () => {
+    await open('populated');
+    expect(order()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+    fireEvent.click(show().getByRole('button', { name: 'Team' }));
+    expect(show().getByRole('button', { name: 'Team' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('link', { name: 'Open Team’s demo' })).toBeTruthy();
+  });
+
+  it('draws the same four before Start service', async () => {
+    await open('notStarted');
+    expect(order()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+  });
+
+  it('draws Plan and List without service.manage', async () => {
+    await open('noManage');
+    expect(order()).toEqual(['Plan', 'List']);
+  });
+
+  it('draws the French row, the longest', async () => {
+    await open('populated&lang=fr');
+    expect(order()).toEqual(['Où en est le service', 'Plan', 'Liste', 'Équipe']);
+  });
+
+  it('at every width goes onto more lines between buttons, never shrinking one below its words', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const own = sheet.slice(sheet.indexOf('The Show switch goes onto'));
+    expect(cssRule('.hig-views', own)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-view', own)).toContain('flex: none');
+    expect(cssRule('.hig-view', own)).toContain('max-width: 100%');
+    expect(cssRule('.hig-view', own)).toContain('overflow-wrap: normal');
   });
 });

@@ -25,7 +25,7 @@ function pricing(country: string, over: Record<string, unknown> = {}) {
     currency: gb ? 'GBP' : 'USD',
     tax: gb ? { name: 'vat', shown: 'included' } : { name: 'sales_tax', shown: 'plus' },
     features: ['seating', 'budget'],
-    offer: gb ? { discountBasisPoints: 4000, months: 12, lastStart: '2027-03-31' } : null,
+    offer: { discountBasisPoints: 4000, months: 12, lastStart: '2027-03-31' },
     plans: [
       {
         plan: 'free',
@@ -39,7 +39,7 @@ function pricing(country: string, over: Record<string, unknown> = {}) {
         plan: 'enterprise',
         sales: 'contract',
         price: gb ? { month: 23880, year: 238800 } : { month: 24900, year: 249000 },
-        foundingPrice: gb ? { month: 14328, year: 143280 } : null,
+        foundingPrice: gb ? { month: 14328, year: 143280 } : { month: 14940, year: 149400 },
         limits: { ...LIMITS, liveEvents: null },
         features: ['seating', 'budget'],
       },
@@ -132,7 +132,7 @@ describe('Pricing (sc-131639)', () => {
     expect(valueOf(within(free).getByText('Seating'))).toBe('Included');
   });
 
-  it('shows the price before sales tax with no tax line and no offer in the United States', async () => {
+  it('shows the price before sales tax with no tax line, and the founding offer, in the United States (sc-158854)', async () => {
     answering((country) => pricing(country));
     open(['en']);
 
@@ -141,9 +141,10 @@ describe('Pricing (sc-131639)', () => {
     expect(enterprise.textContent).toContain('$249 plus sales tax a month');
     expect(enterprise.textContent).toContain('or $2,490 plus sales tax a year');
     expect(enterprise.textContent).not.toContain('Prices include');
-    expect(enterprise.textContent).not.toContain('Founding offer');
+    expect(enterprise.textContent).toContain('Founding offer: 40% off');
+    expect(enterprise.textContent).toContain('$149.40');
     expect(within(enterprise).getByRole('link', { name: 'Talk to us' }).getAttribute('href')).toBe(
-      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20United%20States',
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20founding%20offer%2C%20United%20States',
     );
     expect(plan('Free').textContent).toContain('$0 a month');
   });
@@ -162,6 +163,54 @@ describe('Pricing (sc-131639)', () => {
       '£238.80 a month',
     );
     expect(String(asked.mock.calls.at(-1)?.[0])).toContain('country=GB');
+  });
+
+  it('keeps the prices and asks nothing when the country already shown is chosen (qa7 #160525)', async () => {
+    const asked = answering((country) => pricing(country));
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+    const before = asked.mock.calls.length;
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'united k' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.click(field);
+    fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(plan('Enterprise').textContent).toContain('£238.80 a month');
+    expect(asked.mock.calls.length).toBe(before);
+  });
+
+  it('keeps loading until the prices come when the country already shown is chosen first (qa7 #160525)', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    open(['en-GB']);
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
+    expect(screen.getByRole('status').textContent).toBe('Loading the plans…');
+    expect(asked).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      answer(
+        new Response(JSON.stringify(pricing('GB')), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    expect((await screen.findByRole('region', { name: 'Enterprise' })).textContent).toContain(
+      '£238.80 a month',
+    );
   });
 
   it('says no country matches what was typed', async () => {
@@ -300,6 +349,7 @@ describe('Pricing (sc-131639)', () => {
 
     expect(enterprise.textContent).toContain('Soirely’s plans are not sold in Russia.');
     expect(within(enterprise).queryByRole('link')).toBeNull();
+    expect(enterprise.textContent).not.toContain('Founding offer');
     expect(enterprise.textContent).not.toContain('Prices include');
     expect(enterprise.textContent).toContain('Live events');
   });
@@ -380,14 +430,26 @@ describe('Pricing (sc-131639)', () => {
     }
   });
 
-  it('draws no tax line and no offer on a loading Enterprise in the United States', () => {
+  it('draws no tax line, and the offer, on a loading Enterprise in the United States (sc-158854)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
     open(['en-US']);
 
     const enterprise = document.querySelectorAll('.pr-plan-loading')[1];
     expect(enterprise?.querySelector('.pr-tax')).toBeNull();
-    expect(enterprise?.querySelector('.pr-offer')).toBeNull();
+    expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
     expect(enterprise?.querySelector('.pr-month')?.textContent).toContain('plus sales tax');
+  });
+
+  it('draws no offer on a loading Enterprise in Iraq or Cuba, where plans are not sold (sc-158854)', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+
+    for (const language of ['en-IQ', 'en-CU']) {
+      const loading = open([language]);
+      expect(
+        document.querySelectorAll('.pr-plan-loading')[1]?.querySelector('.pr-offer'),
+      ).toBeNull();
+      loading.unmount();
+    }
   });
 
   it('sets a before-tax month line’s words under its amount, loading and loaded (qa2 #142607)', async () => {

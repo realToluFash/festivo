@@ -26,6 +26,8 @@ export const WEB_STATES = [
   'all_priced',
   'live_heads',
   'one_figure',
+  'live_upper',
+  'live_upper_down',
   'not_live',
   'failed',
   'not_found',
@@ -180,9 +182,32 @@ export function sumLines(
 export function headsOf(state: string): Heads {
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
-  if (state === 'one_figure') return { coming: HEADS.coming, ifAllCome: HEADS.coming };
+  if (state === 'one_figure' || state === 'live_upper_down')
+    return { coming: HEADS.coming, ifAllCome: HEADS.coming };
+  if (state === 'live_upper') return { coming: HEADS.coming, ifAllCome: HEADS.coming + 1 };
 
   return { coming: HEADS.coming, ifAllCome: HEADS.ifAllCome };
+}
+
+const GUESTS_CHANGED = 'The guest counts changed';
+
+/** sc-160227: the settled total stayed, so the line says how the printed upper figure moved. */
+export function upperWords(opening: string, before: number, after: number): string {
+  const moved = Math.round(after / 100) - Math.round(before / 100);
+  if (moved === 0) return `${opening}, so the total is the same.`;
+
+  return `${opening}, so the settled total is the same and the upper figure went ${moved > 0 ? 'up' : 'down'} by ${whole(Math.abs(moved) * 100)}.`;
+}
+
+/** An invited guest with no reply is added on the one-figure card, then recorded Not coming. */
+export function upperLiveWords(state: string): string | null {
+  const ifAll = (heads: string) => sumLines(linesOf(state), headsOf(heads)).ifAll;
+  if (state === 'live_upper')
+    return upperWords(GUESTS_CHANGED, ifAll('one_figure'), ifAll('live_upper'));
+  if (state === 'live_upper_down')
+    return upperWords(GUESTS_CHANGED, ifAll('live_upper'), ifAll('live_upper_down'));
+
+  return null;
 }
 
 export function linesOf(state: string): CostLine[] {
@@ -431,6 +456,14 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       {
         to: at('one_figure'),
         name: 'Everybody has replied: one figure, Replies do not change this',
+      },
+      {
+        to: at('live_upper'),
+        name: 'A live change: a guest invited, only the upper figure went up',
+      },
+      {
+        to: at('live_upper_down'),
+        name: 'A live change: that guest not coming, the upper figure went down',
       },
       { to: at('not_live'), name: 'Not live, with Try now' },
       { to: at('failed'), name: 'Did not load' },
