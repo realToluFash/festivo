@@ -295,6 +295,25 @@ class Writes(Base):
         actions.claim(self.as_("qa3"), args(story="sc-1"))
         self.assertEqual(self.state(1), "In QA")
 
+    def test_a_developer_gives_back_a_story_it_cannot_build_without_its_label(self):
+        self.fake.add(1, "In Progress", ["dev3", "needs ios", "qa failed"])
+        said = actions.unclaim(self.as_("dev3"), args(story="sc-1", text="no simulator here",
+                                                      mac=True))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.labels(1), {"needs ios", "qa failed", "needs xcode"})
+        self.assertEqual(self.fake.comments[-1], (1, "Given back unbuilt by dev3: no simulator here"))
+        self.assertIn("for a developer on the Mac", said)
+
+    def test_a_developer_gives_back_only_a_story_it_holds_with_no_open_pull_request(self):
+        self.fake.add(1, "In Progress", ["dev2"])
+        with self.assertRaisesRegex(actions.Refused, "not under your claim"):
+            actions.unclaim(self.as_("dev3"), args(story="sc-1", text="why", mac=False))
+        store.put_pr(self.db, {"number": 40, "story_id": 1, "state": "open", "head_sha": "a",
+                               "branch": "feature/sc-1/x"})
+        with self.assertRaisesRegex(actions.Refused, "open pull requests \\(#40\\)"):
+            actions.unclaim(self.as_("dev2"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.state(1), "In Progress")
+
     def held_story(self, state="Ready For QA", labels=(), owners=("member-1",)):
         self.fake.add(1, state, labels)
         self.fake.raw[1]["owner_ids"] = list(owners)

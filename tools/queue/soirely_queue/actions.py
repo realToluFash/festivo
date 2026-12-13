@@ -152,10 +152,11 @@ def held_at_merge(c, story):
         (story["id"], W.HELD_AT_MERGE, story["moved_at"]) in store.moves(c.db)
 
 
-def set_labels(c, story_id, add=(), remove=()):
-    """Shortcut replaces the whole label set, so the update always sends the union."""
+def set_labels(c, story_id, add=(), remove=(), granted=()):
+    """Shortcut replaces the whole label set, so the update always sends the union. `granted`
+    names labels a command may set beyond the role's own."""
     if c.role != "pm":
-        own = R.OWN_LABELS.get(c.role, set())
+        own = R.OWN_LABELS.get(c.role, set()) | set(granted)
         stray = (set(add) | set(remove)) - own
         if stray:
             raise Refused(f"{c.role} may only touch the labels {', '.join(sorted(own))}")
@@ -546,6 +547,8 @@ def unclaim(c, a):
     sits in In QA under a claim nobody is working on."""
     guard(c, "unclaim")
     story = c.story(a.story)
+    if c.role in R.DEVS:
+        return give_back(c, a, story)
     if story["state"] != "In QA" or R.last_tester(story) != c.role:
         raise Refused(f"sc-{story['id']} is {story['state']} and not under your QA claim")
     if not a.text.strip():
@@ -555,6 +558,32 @@ def unclaim(c, a):
     c.shortcut.comment(story["id"], f"{R.RELEASED} {c.role}, {a.text.strip()}")
     c.refresh(story["id"])
     return f"sc-{story['id']} is back in Ready For QA for any tester"
+
+
+def give_back(c, a, story):
+    """A developer that cannot build a story it holds gives it back to Ready For Dev without
+    its label, so another developer can claim it. One that needs a simulator this machine
+    lacks is labelled needs xcode with `--mac`, so only a developer on the Mac claims it
+    next. sc-149666 and sc-155560 sat In Progress under Linux developers for days, because
+    the move back was refused and their label kept them."""
+    mine = R.DEVELOPERS[c.role]
+    if story["state"] != "In Progress" or mine not in story["labels"]:
+        raise Refused(f"sc-{story['id']} is {story['state']} and not under your claim")
+    if not a.text.strip():
+        raise Refused("say why you give it back, with --text")
+    open_ = [pr["number"] for pr in store.prs_for_story(c.db, story["id"])
+             if pr["state"] == "open" and not W.design_pr(pr)]
+    if open_:
+        raise Refused(f"sc-{story['id']} has open pull requests "
+                      f"({', '.join(f'#{n}' for n in open_)}): close them first, saying "
+                      "what is in them, or carry on building it")
+    set_labels(c, story["id"], add={R.NEEDS_XCODE} if a.mac else set(), remove={mine},
+               granted={R.NEEDS_XCODE})
+    set_state(c, story, "Ready For Dev", check=False)
+    c.shortcut.comment(story["id"], f"Given back unbuilt by {c.role}: {a.text.strip()}")
+    c.refresh(story["id"])
+    return (f"sc-{story['id']} is back in Ready For Dev for "
+            + ("a developer on the Mac" if a.mac else "any developer"))
 
 
 def report(c, a):

@@ -393,11 +393,12 @@ def render(p, db, row, cache):
         branch = story_branch(story["id"])
         p.add("", f"sc-{story['id']} is In Progress under your claim with no pull request. "
                   + (f"Its branch: {branch}." if branch else "No branch of it is on origin."),
-              "Carry on building it and open the pull request, or give it back (a note saying why, then move it to "
-              "Ready For Dev).")
+              "Carry on building it and open the pull request, or give it back if you cannot "
+              "build it here: with --mac if it needs an iOS simulator this machine lacks, so "
+              "a developer on the Mac claims it next.")
         return next_lines(p, f"{SQ} {p.role} pr-create --head <branch> --title \"…\"",
-                          f"{SQ} {p.role} note sc-{story['id']} --text \"<why you gave it back>\"",
-                          f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+                          f"{SQ} {p.role} unclaim sc-{story['id']} [--mac] "
+                          "--text \"<why you gave it back>\"",
                           f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "held":
         story_for(p, db, story, p.role)

@@ -273,7 +273,7 @@ MAY = {
     "to-draw": ("ux",),
     "drawn": ("ux",),
     "report": TESTERS,
-    "unclaim": TESTERS,
+    "unclaim": TESTERS + DEVS,
     "unhold": ("pm",),
     "pr-create": BUILDERS,
     "review": ("lead",),

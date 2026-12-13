@@ -230,6 +230,11 @@ class HeldBuild(unittest.TestCase):
         self.assertIn("Its branch: dev1/sc-9/x.", said)
         self.assertNotIn("no report followed", said)
 
+    def test_a_builder_gives_back_what_it_cannot_build_with_unclaim(self):
+        said = self.render("dev", None)
+        self.assertIn("sq dev unclaim sc-9 [--mac]", said)
+        self.assertNotIn('move sc-9 "Ready For Dev"', said)
+
     def test_without_a_branch_it_says_none_is_on_origin(self):
         self.assertIn("No branch of it is on origin.", self.render("dev", None))
 
