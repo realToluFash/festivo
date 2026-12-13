@@ -40,6 +40,7 @@ import {
   GROUPS,
   NOT_REPLIED,
   SENT_TO,
+  SENT_TO_MESSAGES,
   countOf,
   READER,
   isSentTo,
@@ -4081,21 +4082,33 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
 export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
-  if (isSentTo(id)) return sentToRow(id, groups);
   if (id === 'auto') return autoSentRow(inbox);
 
-  const outs = outsIn(inbox, id);
-  const last = outs.at(-1);
+  const last = outsIn(inbox, id).at(-1);
   const sched = inbox.scheds.find((one) => one.id === id);
 
   if (sched != null && last == null) return schedRow(sched, groups);
+
+  const own = ownRow(inbox, id, groups);
+
+  if (own == null) return threadRow(inbox, id, groups);
+  if (last == null || !busy(last)) return own;
+
+  const to = isSentTo(id) ? SENT_TO_MESSAGES[id].to : { kind: 'all' as const };
+
+  return { ...own, line: `${MW.followUp} · ${outLine(last, groups, to)}`, when: last.at };
+}
+
+/** A conversation whose first message the page starts with, so its row is its own until a follow-up is busy under it. */
+function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null {
+  const last = outsIn(inbox, id).at(-1);
+
+  if (isSentTo(id)) return sentToRow(id, groups);
   if (id === 'parking')
     return manyRow(
       id,
       PARKING.subject,
-      last != null && busy(last)
-        ? `${MW.followUp} · ${outLine(last, groups, { kind: 'all' })}`
-        : `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
+      `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
         ? null
@@ -4113,19 +4126,17 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
     return manyRow(
       id,
       MW.invitation,
-      last != null && busy(last)
-        ? `${MW.followUp} · ${outLine(last, groups, { kind: 'all' })}`
-        : sentLine(
-            { kind: 'all' },
-            groups,
-            channelsOf(INVITE_TICKS).map(channelWord),
-            filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
-          ),
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(INVITE_TICKS).map(channelWord),
+        filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
+      ),
       last == null ? INVITE.row : last.at,
       null,
     );
 
-  return threadRow(inbox, id, groups);
+  return null;
 }
 
 function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
@@ -4191,7 +4202,7 @@ function threadsOf(inbox: Inbox): ConvoId[] {
     ...new Set(
       inbox.outs
         .map((out) => out.thread)
-        .filter((id) => id !== 'parking' && id !== 'invite' && !isChange(id)),
+        .filter((id) => id !== 'parking' && id !== 'receipts' && id !== 'invite' && !isChange(id)),
     ),
   ];
   const draft = inbox.draft;
