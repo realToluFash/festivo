@@ -242,6 +242,8 @@ export const MESSAGE_STATES = [
   { key: 'saveFull', name: 'The 21st' },
   { key: 'saved', name: 'Saved' },
   { key: 'savedChanged', name: 'A saved audience, changed' },
+  { key: 'toRowAll', name: 'The To row: All guests, Assistant and the bell (sc-162660)' },
+  { key: 'toRowSaved', name: 'The To row: a saved audience named in 60 characters (sc-162660)' },
   { key: 'audienceMenu', name: 'More actions' },
   { key: 'rename', name: 'Rename' },
   { key: 'renamed', name: 'Renamed, accents only' },

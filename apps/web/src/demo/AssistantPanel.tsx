@@ -138,8 +138,14 @@ function StopSquare({ filled }: { filled: boolean }) {
   );
 }
 
-/** The area header's Assistant button: in the tab order, never a keyboard shortcut (Decided, 21 Oct). Off shows none; Unavailable shows it disabled with its line. Outside a provider, nothing. */
-export function AssistantButton() {
+/** The words an Assistant button says, as the product has them in another language (`?locale=`). */
+export interface AssistantWords {
+  assistant: string;
+  unavailable: string;
+}
+
+/** The area header's Assistant button: in the tab order, never a keyboard shortcut (Decided, 21 Oct). Off shows none; Unavailable shows it disabled with its line. Outside a provider, nothing. Its word is a span of its own so a row without room for it can show the sparkle alone, still named Assistant (sc-162660). */
+export function AssistantButton({ words = AW }: { words?: AssistantWords }) {
   const shared = useContext(AssistantContext);
   const lineId = useId();
 
@@ -150,11 +156,11 @@ export function AssistantButton() {
     return (
       <div className="ap-button-row">
         <p id={lineId} className="ap-button-line" tabIndex={-1} ref={setReturnTo}>
-          {AW.unavailable}
+          {words.unavailable}
         </p>
         <button type="button" className="ap-button" disabled aria-describedby={lineId}>
           <Sparkle />
-          {AW.assistant}
+          <span className="ap-button-word">{words.assistant}</span>
         </button>
       </div>
     );
@@ -169,7 +175,7 @@ export function AssistantButton() {
       onClick={() => setOpen(!open)}
     >
       <Sparkle />
-      {AW.assistant}
+      <span className="ap-button-word">{words.assistant}</span>
     </button>
   );
 }

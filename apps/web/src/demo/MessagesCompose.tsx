@@ -24,7 +24,6 @@ import {
   blank,
   channelWord,
   checkOf,
-  chipWords,
   countOf,
   dayWords,
   filled,
@@ -53,6 +52,8 @@ import {
 import { LaterDialog } from './MessagesDialogs.tsx';
 import { InsertMenu } from './MessagesInsert.tsx';
 import { useFooterWords } from './useFooterWords.ts';
+import { useToRowTight } from './toRowRoom.ts';
+import { useToRowWords } from './useToRowWords.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
@@ -89,8 +90,12 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const { viewed } = event;
   const stop = useSendingStopped('composer', 'compose');
   const chip = useRef<HTMLButtonElement>(null);
+  const toRow = useRef<HTMLDivElement>(null);
   const byId = useId();
   const whoId = useId();
+  const toWords = useToRowWords();
+  const pill = draft == null ? '' : toWords.pill(draft.to, event.book);
+  const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
 
   useEffect(() => viewed(), [viewed]);
 
@@ -153,8 +158,12 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
         <header className="mg-to-head">
           {draft.follows == null && (
             <>
-              <div className="mg-to-row">
-                <span className="mg-to-label">{MW.to}</span>
+              <div
+                ref={toRow}
+                className={tight ? 'mg-to-row is-tight' : 'mg-to-row'}
+                lang={toWords.lang}
+              >
+                <span className="mg-to-label">{toWords.to}</span>
                 <div className="mg-to-at">
                   <button
                     ref={chip}
@@ -169,7 +178,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                       setToOpen((open) => !open);
                     }}
                   >
-                    {chipWords(draft.to, event.book)}
+                    <span className="mg-to-words">{pill}</span>
                     <Glyph name="chevdown" size={14} weight={2.6} />
                   </button>
                   {toOpen && (
@@ -194,7 +203,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                     />
                   )}
                 </div>
-                <MessagesBell />
+                <MessagesBell assistant={toWords.assistant} />
               </div>
               <ChosenChips
                 to={draft.to}
