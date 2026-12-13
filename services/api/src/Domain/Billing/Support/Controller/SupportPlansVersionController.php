@@ -84,10 +84,10 @@ final readonly class SupportPlansVersionController
         }
 
         $to = $this->catalogueVersionRepository->findOneByName(CataloguePart::Plans, $sent['to'])
-            ?? throw new ApiException(ErrorCode::Conflict, 'support.plans_version_withdrawn', members: ['version' => 'withdrawn']);
+            ?? throw new ApiException(ErrorCode::Conflict, 'support.plans_version_withdrawn', members: ['plansVersion' => 'withdrawn']);
 
         if ($subscription->getCatalogueVersion() === $to) {
-            throw new ApiException(ErrorCode::Conflict, 'support.plans_version_already_on', members: ['version' => 'already_on']);
+            throw new ApiException(ErrorCode::Conflict, 'support.plans_version_already_on', members: ['plansVersion' => 'already_on']);
         }
 
         try {

@@ -2800,7 +2800,7 @@ export class ApiClient {
     );
   }
 
-  /** Moves this subscription alone onto `to` at once. A 409 with `version: 'withdrawn'` is a version withdrawn since the list loaded, `version: 'already_on'` the one it is on; a missing reason a 422. Nothing changes on any of them. */
+  /** Moves this subscription alone onto `to` at once. A 409 with `plansVersion: 'withdrawn'` is a version withdrawn since the list loaded, `plansVersion: 'already_on'` the one it is on; a missing reason a 422. Nothing changes on any of them. */
   async moveSupportPlansVersion(organisationId: string, to: string, reason: string): Promise<void> {
     await this.post<unknown>(this.supportBillingPath(organisationId, '/plans-version'), {
       to,

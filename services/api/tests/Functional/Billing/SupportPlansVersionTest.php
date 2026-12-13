@@ -92,7 +92,7 @@ final class SupportPlansVersionTest extends ApiTestCase
 
         $this->move('Promised December terms', 'Again');
         self::assertResponseStatusCodeSame(409);
-        self::assertSame('already_on', $this->body()['version'] ?? null, 'the version it is on is refused');
+        self::assertSame('already_on', $this->body()['plansVersion'] ?? null, 'the version it is on is refused');
     }
 
     #[Test]
@@ -105,7 +105,7 @@ final class SupportPlansVersionTest extends ApiTestCase
 
         $this->move('Published by mistake', 'Ticket 4319');
         self::assertResponseStatusCodeSame(409);
-        self::assertSame('withdrawn', $this->body()['version'] ?? null);
+        self::assertSame('withdrawn', $this->body()['plansVersion'] ?? null);
 
         $this->publish('Promised December terms');
         $this->move('Promised December terms', '   ');

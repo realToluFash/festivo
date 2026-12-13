@@ -163,7 +163,7 @@ describe('Change plans version on Billing (sc-147458)', () => {
           type: 'https://soirely.com/errors/conflict',
           title: 'Conflict',
           status: 409,
-          version: 'withdrawn',
+          plansVersion: 'withdrawn',
         },
         409,
       ),

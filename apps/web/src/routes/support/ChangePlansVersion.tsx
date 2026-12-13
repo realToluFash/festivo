@@ -25,8 +25,9 @@ async function moveTo(organisationId: string, to: string, reason: string): Promi
     return { kind: 'moved' };
   } catch (error) {
     if (!(error instanceof ApiError)) return { kind: 'failed' };
-    if (error.status === 409 && error.problem.version === 'withdrawn') return { kind: 'withdrawn' };
-    if (error.status === 409 && error.problem.version === 'already_on')
+    if (error.status === 409 && error.problem.plansVersion === 'withdrawn')
+      return { kind: 'withdrawn' };
+    if (error.status === 409 && error.problem.plansVersion === 'already_on')
       return { kind: 'alreadyOn' };
     if (error.status === 422) return { kind: 'noReason' };
 
