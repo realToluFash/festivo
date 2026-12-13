@@ -1,5 +1,7 @@
 import { LOCALE_CODES, type LocaleCode } from '@soirely/domain';
 
+import type { Scheme } from '../scheme.ts';
+
 import type { DemoLink } from './settings.ts';
 
 /** The words, bundled: they show with no connection, so nothing about them is fetched (sc-162066). */
@@ -31,7 +33,8 @@ export const STATE_KEYS = [
   'trying',
   'again',
   'focus',
-  'dark',
+  'violet',
+  'garden',
   'pt',
   'pt-trying',
 ] as const;
@@ -42,7 +45,8 @@ export interface Opening {
   /** Tried once already and failed: the status says the line again. */
   again: boolean;
   focused: boolean;
-  dark: boolean;
+  /** The palette this browser last showed; null wears whatever the demo has. Light only, as all of Soirely is. */
+  scheme: Scheme | null;
   words: StartWords;
   lang: LocaleCode;
 }
@@ -52,7 +56,7 @@ export function openingOf(key: string | null): Opening {
     trying: false,
     again: false,
     focused: false,
-    dark: false,
+    scheme: null,
     words: EN,
     lang: 'en',
   };
@@ -64,8 +68,10 @@ export function openingOf(key: string | null): Opening {
       return { ...base, again: true, focused: true };
     case 'focus':
       return { ...base, focused: true };
-    case 'dark':
-      return { ...base, dark: true };
+    case 'violet':
+      return { ...base, scheme: 'violet' };
+    case 'garden':
+      return { ...base, scheme: 'garden' };
     case 'pt':
       return { ...base, words: PT_LENGTH, lang: 'pt' };
     case 'pt-trying':
@@ -106,7 +112,8 @@ const NAMES: Record<StateKey, string> = {
   trying: 'Try again pressed: busy',
   again: 'Failed again after trying',
   focus: 'Keyboard focus on Try again',
-  dark: 'Dark, as the browser asks',
+  violet: 'Violet, as on a browser that has shown no palette',
+  garden: 'Garden, the palette this browser last showed',
   pt: 'The longest language, a length check in Portuguese',
   'pt-trying': 'The longest language, busy',
 };

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
+import { holdScheme } from '../colourScheme.ts';
 import { offButton } from '../offButton.ts';
 import { TRY_MS, openingOf } from './startFailed.ts';
 import './startFailed.css';
@@ -26,6 +27,8 @@ function StartFailedBoard({ state }: { state: string | null }) {
 
   useEffect(() => () => window.clearTimeout(pending.current), []);
 
+  useLayoutEffect(() => (opening.scheme ? holdScheme(opening.scheme) : undefined), [opening]);
+
   // Opened mid-try, after a failed one or with the keyboard on it: focus is where the press left it.
   useEffect(() => {
     if (opening.focused) button.current?.focus();
@@ -49,12 +52,7 @@ function StartFailedBoard({ state }: { state: string | null }) {
   }
 
   return (
-    <div
-      className={['stf', opening.dark && 'stf-dark', fallback && 'stf-fallback']
-        .filter(Boolean)
-        .join(' ')}
-      lang={opening.lang}
-    >
+    <div className={fallback ? 'stf stf-fallback' : 'stf'} lang={opening.lang}>
       <main id="content" className="stf-main">
         <p className="stf-line">{words.line}</p>
         <button

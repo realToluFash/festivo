@@ -102,9 +102,15 @@ describe('the web’s start-up failure in the design demo (sc-162066)', () => {
     expect(pill().textContent).toBe(PT_LENGTH.tryAgain);
   });
 
-  it('draws dark, as a browser asking for it would', async () => {
-    await open('dark');
-    expect(document.querySelector('.stf')?.classList.contains('stf-dark')).toBe(true);
+  it('wears Garden, the palette this browser last showed, light as everywhere', async () => {
+    await open('garden');
+    expect(document.documentElement.dataset.scheme).toBe('garden');
+    expect(document.querySelector('.stf')?.className).toBe('stf');
+  });
+
+  it('wears Violet on a browser that has shown no palette', async () => {
+    await open('violet');
+    expect(document.documentElement.dataset.scheme).toBe('violet');
   });
 
   it('draws the ring on ?state=focus', async () => {

@@ -62,53 +62,6 @@
   }
 }
 
-/* Dark, as the browser asks: the dark tokens, the button white with ink words, the ring white. */
-.stf.stf-dark {
-  color-scheme: dark;
-  background: var(--colorDark);
-  color: var(--colorInkOnDark);
-}
-
-.stf-dark .stf-try.button-primary {
-  background: var(--colorCard);
-  border-color: var(--colorCard);
-  color: var(--colorInk);
-}
-
-.stf-dark .stf-try.button-primary:hover {
-  background: var(--colorInkOnDarkSecondary);
-  border-color: var(--colorInkOnDarkSecondary);
-}
-
-.stf-dark :focus-visible,
-.stf-dark .stf-ring {
-  outline-color: var(--colorInkOnDark);
-}
-
-@media (prefers-color-scheme: dark) {
-  .stf {
-    color-scheme: dark;
-    background: var(--colorDark);
-    color: var(--colorInkOnDark);
-  }
-
-  .stf .stf-try.button-primary {
-    background: var(--colorCard);
-    border-color: var(--colorCard);
-    color: var(--colorInk);
-  }
-
-  .stf .stf-try.button-primary:hover {
-    background: var(--colorInkOnDarkSecondary);
-    border-color: var(--colorInkOnDarkSecondary);
-  }
-
-  .stf :focus-visible,
-  .stf .stf-ring {
-    outline-color: var(--colorInkOnDark);
-  }
-}
-
 /* Offline, Instrument Sans may not have arrived: the stack's own fallback. */
 .stf-fallback,
 .stf-fallback .stf-line,
