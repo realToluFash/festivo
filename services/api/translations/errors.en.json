@@ -72,6 +72,7 @@
     "meal_pick_ruled_out": "Their record rules this out. Confirm to pick it anyway.",
     "replies_closed": "Answers have closed.",
     "replies_open": "Replies are still open.",
+    "guest_not_household": "This invitation changed while you were answering. Reload it to see it as it is now.",
     "reply_is_theirs": "They replied themselves. Confirm to replace their reply.",
     "reply_changed": "Your answer has changed since you opened this page.",
     "whatsapp_opted_out": "Only the guest can agree to WhatsApp again once they have stopped it.",

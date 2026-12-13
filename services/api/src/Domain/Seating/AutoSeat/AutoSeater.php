@@ -236,7 +236,7 @@ final readonly class AutoSeater
             }))));
 
             return [
-                'lead' => $leadOf($members[0])->getId()->toRfc4122(),
+                'lead' => (null === GuestSeater::householdOf($members[0]) ? $leadOf($members[0]) : $members[0])->getId()->toRfc4122(),
                 'members' => $ids,
                 'group' => $leadOf($members[0])->getGroup()?->getId()->toRfc4122(),
                 'apart' => $others(SeatingNoteKind::Apart),

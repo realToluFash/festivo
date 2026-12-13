@@ -1,5 +1,7 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 
+import type { Translate } from './eventWords.ts';
+
 /** Who a pick in Seat takes: a guest without a seat, and their companions still without one. */
 export interface WaitingParty {
   lead: SeatingGuest;
@@ -11,18 +13,43 @@ export function waitingParties(guests: readonly SeatingGuest[]): WaitingParty[] 
   const unseated = guests.filter((guest) => guest.seat == null);
   const parties: WaitingParty[] = [];
 
+  const ordered = [...unseated].sort(
+    (a, b) => Number(a.fullName == null) - Number(b.fullName == null) || a.position - b.position,
+  );
+  const ledInStead = new Set<string>();
+
   for (const guest of [...unseated].sort((a, b) => a.position - b.position)) {
     if (guest.leadId == null) {
       parties.push({
         lead: guest,
         companions: unseated.filter((one) => one.leadId === guest.id),
       });
+    } else if (!byId.has(guest.leadId)) {
+      if (ledInStead.has(guest.leadId)) continue;
+      ledInStead.add(guest.leadId);
+      const [lead, ...companions] = ordered.filter((one) => one.leadId === guest.leadId);
+      parties.push({ lead: lead ?? guest, companions });
     } else if (byId.get(guest.leadId)?.seat != null && guest.fullName != null) {
       parties.push({ lead: guest, companions: [] });
     }
   }
 
   return parties;
+}
+
+/** A guest's name in Seat: an unnamed place of a household coming without its named guest reads as theirs (sc-5223). */
+export function seatingName(t: Translate, guest: SeatingGuest): string {
+  if (guest.fullName != null) return guest.fullName;
+  return guest.household == null ? '' : t('guestList.guestOf', { host: guest.household });
+}
+
+/** A row's title in Without a seat, on the web and in the app: its lead, and how many come with them. */
+export function partyTitle(t: Translate, party: WaitingParty): string {
+  const name = seatingName(t, party.lead);
+
+  return party.companions.length === 0
+    ? name
+    : t('seating.partyTitle', { name, count: party.companions.length });
 }
 
 export function peopleInParty(party: WaitingParty): number {
@@ -62,7 +89,9 @@ export function shownParties(parties: readonly WaitingParty[], filter: TrayFilte
       (filter.unsure || party.lead.reply === 'coming') &&
       (filter.groups.length === 0 || filter.groups.includes(groupOf(party) ?? '')) &&
       (q === '' ||
-        [party.lead, ...party.companions].some((one) => plain(one.fullName ?? '').includes(q))),
+        [party.lead, ...party.companions].some((one) =>
+          [one.fullName, one.household].some((name) => plain(name ?? '').includes(q)),
+        )),
   );
 }
 

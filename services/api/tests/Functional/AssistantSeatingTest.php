@@ -11,12 +11,15 @@ use App\AI\Resource\Reading;
 use App\AI\Resource\ResourceReader;
 use App\AI\Tool\ProposalChecker;
 use App\AI\Tool\ToolScope;
+use App\Domain\Guest\Model\PageReply;
+use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Seating\Assistant\SeatProposer;
 use App\Domain\Seating\GuestSeater;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\EventPerson;
+use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\Membership;
 use App\Entity\NotificationDelivery;
@@ -25,6 +28,7 @@ use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\AssistantContext;
 use App\Enum\EventRole;
+use App\Enum\GuestReply;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
@@ -87,6 +91,21 @@ final class AssistantSeatingTest extends ApiTestCase
             [self::trans('assistant.looked_at.seating_plan', ['count' => 2], 'fr'), self::trans('assistant.looked_at.without_seat', ['count' => 2], 'fr')],
             $this->read($this->owner, 'fr')['lookedAt'],
         );
+    }
+
+    #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsReadAsOnePartyLedByItsFirstNamedCompanion(): void
+    {
+        $this->addTable();
+        $chief = $this->guest('Chief Okonkwo-Williams', [null, 'Ifeoma Okonkwo-Williams', 'Kamsi Okonkwo-Williams'], household: true);
+        self::em()->clear();
+        self::service(GuestAnswers::class)->answer(self::em()->find(Guest::class, $chief) ?? self::fail('no guest'), GuestReply::Coming, new PageReply([], null, [], false));
+        self::em()->clear();
+
+        $guests = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->read($this->owner, 'en')['data']['without']['guests']);
+
+        self::assertSame([2, 0, 0], Vec\map($guests, static fn (array $one): int => Iter\count(Type\vec(Type\string())->coerce($one['companions']))));
+        self::assertSame(Vec\map(Vec\slice($guests, 1), static fn (array $one): mixed => $one['ref']), $guests[0]['companions']);
     }
 
     #[Test]
@@ -574,9 +593,10 @@ final class AssistantSeatingTest extends ApiTestCase
      * @param list<string> $access
      * @param list<string> $diet
      */
-    private function guest(string $name, array $companions = [], ?string $reply = null, array $access = [], array $diet = []): string
+    private function guest(string $name, array $companions = [], ?string $reply = null, array $access = [], array $diet = [], bool $household = false): string
     {
         $body = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', [
+            ...$household ? ['invitedAsHousehold' => true] : [],
             'fullName' => $name,
             'companions' => Vec\map($companions, static fn (?string $companion): array => ['fullName' => $companion]),
             ...[] === $access && [] === $diet ? [] : ['needs' => ['access' => $access, 'diet' => $diet]],

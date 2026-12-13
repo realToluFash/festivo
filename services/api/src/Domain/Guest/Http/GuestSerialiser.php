@@ -191,6 +191,8 @@ final readonly class GuestSerialiser
             'greetAs' => $host->getGreetAs(),
             'group' => null === $group ? null : self::group($group),
             'walkIn' => $host->isWalkIn(),
+            'invitedAsHousehold' => $host->isInvitedAsHousehold(),
+            'coming' => !$host->isInvitedAsHousehold() || !$host->isNotComingByGuest(),
             'arrival' => CheckInSerialiser::arrival($host, $zone),
             ...$contacts ? [
                 'email' => $host->getEmail(),
@@ -223,7 +225,7 @@ final readonly class GuestSerialiser
                 'id' => $companion->getId()->toRfc4122(),
                 'fullName' => $this->name($companion),
                 'erased' => $companion->isErased(),
-                'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest())),
+                'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest(), household: $host->isInvitedAsHousehold())),
                 'coming' => !$companion->isNotComingByGuest(),
                 'namedByGuest' => $companion->isNamedByGuest(),
                 'arrival' => CheckInSerialiser::arrival($companion, $zone),

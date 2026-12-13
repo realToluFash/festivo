@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Model\PageReply;
+use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Seating\SharedSeats;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestReply;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
@@ -27,7 +32,7 @@ use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Mercure\Update;
 
-/** Each person's own seat on the door's list (sc-60684): every kind of seat, No seat yet, no line before anybody is seated, Share tables changing nothing, the bare signal after a seating change, and who may read it. */
+/** Each person's own seat on the door's list (sc-60684): every kind of seat, No seat yet, no line before anybody is seated, Share tables changing nothing, the bare signal after a seating change, who may read it, and a household Coming without its named guest (sc-5223). */
 final class CheckInSeatsTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
@@ -142,6 +147,133 @@ final class CheckInSeatsTest extends ApiTestCase
         self::assertNull($this->row($door, $bisi)['seat']);
         self::assertNull($this->row($door, $kemi)['seat']);
         self::assertNotNull($this->row($door, $ada)['seat']);
+    }
+
+    #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestFreesTheirSeatAloneAndTheDoorReadsThemNotComing(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+        $this->seat($ada, 'table', $table);
+
+        foreach ($this->companions($ada) as $companion) {
+            $this->seat(Type\string()->coerce($companion['id']), 'table', $table);
+        }
+
+        $this->namedGuestNotComing($ada);
+        $door = $this->door();
+
+        self::assertSame([null, 'notComing'], [$this->row($door, $ada)['seat'], $this->row($door, $ada)['reply']]);
+        self::assertSame(
+            [[['kind' => 'table', 'name' => 'Table 1', 'section' => null], 'coming'], [['kind' => 'table', 'name' => 'Table 1', 'section' => null], 'coming']],
+            Vec\map($this->companions($ada), static fn (array $one): array => [$one['seat'], $one['state']]),
+            'the household keeps its seats: only the named guest leaves',
+        );
+    }
+
+    #[Test]
+    public function aNamedGuestSeatedWhileTheirHouseholdWasNotSureIsFreedWhenItComesWithoutThemAgain(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+
+        foreach ($this->companions($ada) as $companion) {
+            $this->seat(Type\string()->coerce($companion['id']), 'table', $table);
+        }
+
+        $this->namedGuestNotComing($ada);
+        self::service(GuestAnswers::class)->answer(self::em()->find(Guest::class, $ada) ?? self::fail('no guest'), GuestReply::Maybe, new PageReply([], null));
+        self::em()->clear();
+        $this->seat($ada, 'table', $table);
+        $this->namedGuestNotComing($ada);
+        $door = $this->door();
+
+        self::assertSame([null, 'notComing'], [$this->row($door, $ada)['seat'], $this->row($door, $ada)['reply']]);
+        self::assertSame(
+            [['kind' => 'table', 'name' => 'Table 1', 'section' => null], ['kind' => 'table', 'name' => 'Table 1', 'section' => null]],
+            Vec\map($this->companions($ada), static fn (array $one): mixed => $one['seat']),
+            'only the named guest leaves',
+        );
+    }
+
+    #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsShownEachCompanionsSharedSeatAndNoneOfItsOwn(): void
+    {
+        $this->startPlan();
+        $one = $this->addTable();
+        $two = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+        $this->seat($ada, 'table', $one);
+        $companions = $this->companions($ada);
+        $this->seat(Type\string()->coerce($companions[0]['id']), 'table', $one);
+        $this->seat(Type\string()->coerce($companions[1]['id']), 'table', $two);
+        $this->as($this->owner, 'PATCH', $this->plan() . '/sharing', ['shared' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->namedGuestNotComing($ada);
+
+        self::assertSame([
+            'seat' => null,
+            'elsewhere' => [
+                ['name' => 'Obi Okonkwo', 'seat' => ['kind' => 'table', 'name' => 'Table 1', 'section' => null]],
+                ['name' => null, 'seat' => ['kind' => 'table', 'name' => 'Table 2', 'section' => null]],
+            ],
+        ], self::service(SharedSeats::class)->of(self::em()->find(Guest::class, $ada) ?? self::fail('no guest')));
+    }
+
+    #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsWaitingOnThePlanAndSeatedTogetherFromAnyOfIt(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+        $this->namedGuestNotComing($ada);
+        $companions = Vec\map($this->companions($ada), static fn (array $one): string => Type\string()->coerce($one['id']));
+
+        self::assertSame(
+            Vec\map($companions, static fn (string $id): array => ['id' => $id, 'leadId' => $ada, 'household' => self::ADAEZE, 'reply' => 'coming', 'seat' => null]),
+            Vec\map($this->planList('guests'), static fn (array $one): array => ['id' => $one['id'], 'leadId' => $one['leadId'], 'household' => $one['household'], 'reply' => $one['reply'], 'seat' => $one['seat']]),
+            'the companions wait without their named guest, who is not on the plan, and carry their name for the unnamed place',
+        );
+
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $companions[0], 'kind' => 'table', 'placeId' => $table, 'seat' => null, 'justGuest' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(
+            [$table, $table],
+            Vec\map($this->planList('guests'), static fn (array $one): mixed => Type\shape(['id' => Type\string()], true)->coerce($one['seat'])['id']),
+            'picking one of the household seats the rest of it with them',
+        );
+    }
+
+    #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsGivenATableFromAnyOfItOrAllOfItOnce(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+        $this->namedGuestNotComing($ada);
+        $companions = Vec\map($this->companions($ada), static fn (array $one): string => Type\string()->coerce($one['id']));
+
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => [$companions[0]], 'tableId' => $table]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(
+            [$table, $table],
+            Vec\map($this->planList('guests'), static fn (array $one): mixed => Type\shape(['id' => Type\string()], true)->coerce($one['seat'])['id']),
+        );
+
+        $other = $this->addTable();
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => $companions, 'tableId' => $other]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $table = $other;
+
+        self::assertSame(
+            [$table, $table],
+            Vec\map($this->planList('guests'), static fn (array $one): mixed => Type\shape(['id' => Type\string()], true)->coerce($one['seat'])['id']),
+        );
     }
 
     #[Test]
@@ -364,10 +496,11 @@ final class CheckInSeatsTest extends ApiTestCase
     }
 
     /** @param list<?string> $companions */
-    private function guest(string $name, array $companions = [], bool $withNeeds = false): string
+    private function guest(string $name, array $companions = [], bool $withNeeds = false, bool $household = false): string
     {
         $body = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', [
             ...$withNeeds ? ['needs' => ['allergies' => ['peanuts'], 'note' => 'Step-free'], 'group' => ['name' => 'Family']] : [],
+            ...$household ? ['invitedAsHousehold' => true] : [],
             'fullName' => $name,
             'companions' => Vec\map($companions, static fn (?string $companion): array => ['fullName' => $companion]),
         ]);
@@ -376,6 +509,14 @@ final class CheckInSeatsTest extends ApiTestCase
         $this->reply($id, 'coming');
 
         return $id;
+    }
+
+    /** The Chief case: the household stays Coming, every toggle as it was, and its named guest says Not coming from their page. */
+    private function namedGuestNotComing(string $guest): void
+    {
+        self::em()->clear();
+        self::service(GuestAnswers::class)->answer(self::em()->find(Guest::class, $guest) ?? self::fail('no guest'), GuestReply::Coming, new PageReply([], null, [], false));
+        self::em()->clear();
     }
 
     private function reply(string $guest, string $answer): void
