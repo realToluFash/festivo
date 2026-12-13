@@ -18,6 +18,7 @@ import { money } from '../app/settings/planAndBilling.ts';
 import { CardOf } from './supportBillingCards.tsx';
 import type { CardRead } from './supportBillingRead.ts';
 import { supportDay } from './supportBillingWords.ts';
+import { refundAmountOf } from './supportRefundAmount.ts';
 import '../../components/SettingsParts.css';
 import '../../components/desk.css';
 import './supportCredits.css';
@@ -54,8 +55,6 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
 };
 
 const CURRENCY_NAMES = ['USD', 'EUR', 'GBP'];
-
-const AMOUNT = /^-?(\d+(\.\d*)?|\.\d+)$/u;
 
 /** How long a download may take before the tab it opened closes and the row says so, as on Tax and invoices. */
 const BOUND_MS = 10_000;
@@ -101,30 +100,24 @@ function usdWords(cents: number, locale: string, whole: boolean): string {
   }).format(cents / 100);
 }
 
-function minorOf(typed: string, currency: string): number {
-  const digits =
-    numberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ??
-    2;
-
-  return Math.round(Number(typed) * 10 ** digits);
-}
-
 /** What the client can say before sending; the API says the same again. */
 function checkRefund(form: RefundForm, invoice: SupportInvoice, locale: string, t: TFunction) {
   const errors: RefundErrors = {};
   const currency = invoice.total.currency;
   if (form.how === 'part') {
-    const amount = form.amount.trim();
-    if (amount === '') errors.amount = t(k('amountBlank'));
-    else if (!AMOUNT.test(amount)) errors.amount = t(k('amountLike'));
-    else if (Number(amount) <= 0) errors.amount = t(k('amountMore'));
-    else if ((amount.split('.')[1] ?? '').length > 2) errors.amount = t(k('amountLike'));
-    else if (minorOf(amount, currency) > leftOf(invoice))
-      errors.amount = t(k('amountLeft'), { remaining: money(leftOf(invoice), currency, locale) });
+    const read = refundAmountOf(form.amount, currency, locale, leftOf(invoice));
+    if ('problem' in read)
+      errors.amount = t(k(read.problem), { remaining: money(leftOf(invoice), currency, locale) });
   }
   if (form.reason.trim() === '') errors.reason = t(k('reasonBlank'));
 
   return errors;
+}
+
+function amountSent(typed: string, invoice: SupportInvoice, locale: string): string {
+  const read = refundAmountOf(typed, invoice.total.currency, locale, leftOf(invoice));
+
+  return 'amount' in read ? read.amount : '';
 }
 
 function requestName(request: SupportRefundRequest, locale: string, t: TFunction): string {
@@ -556,7 +549,7 @@ function RefundDialog({
     api
       .supportRefund(organisationId, invoice.id, {
         how: form.how,
-        amount: form.how === 'part' ? form.amount.trim() : '',
+        amount: form.how === 'part' ? amountSent(form.amount, invoice, locale) : '',
         reason: form.reason.trim(),
       })
       .then(onDone, (error: unknown) => {
