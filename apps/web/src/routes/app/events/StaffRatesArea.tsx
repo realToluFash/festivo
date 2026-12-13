@@ -92,8 +92,8 @@ export function StaffLine({
   const unrated = unratedLine(t, staff.unrated, locale);
 
   return (
-    <div className="bt-named">
-      <div className={lit ? 'desk-row bt-row is-on' : 'desk-row bt-row'}>
+    <div className={lit ? 'bt-named is-on' : 'bt-named'}>
+      <div className="desk-row bt-row bt-named-row">
         <span className="desk-row-words">
           <span className="desk-row-title">
             <button type="button" className="bt-named-name" aria-expanded={false} onClick={onOpen}>
