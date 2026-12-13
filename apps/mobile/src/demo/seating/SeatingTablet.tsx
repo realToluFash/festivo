@@ -34,6 +34,7 @@ import { CardBackdrop } from '../../components/EventCard.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EventFrame, PaneBell } from '../events/EventFrame.tsx';
+import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { SEAT_BAR_ROOM, SeatBanner, SeatBar, useSeatBar } from '../assistant/SeatProposal.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
@@ -785,6 +786,18 @@ function NoPlanCard({ m, go, event }: { m: Seating; go: Go; event: EventShown })
 function HeadParts({ m, go }: { m: Seating; go: Go }) {
   const shell = useShell();
   const assistant = useAssistant();
+  return (
+    <>
+      <HeadBeside m={m} go={go} />
+      {m.spoken != null && <ReadOut words={m.spoken} />}
+      {shell.layout === 'landscape' &&
+        (assistant == null ? <Bell tell={shell.tell} /> : <PaneBell />)}
+    </>
+  );
+}
+
+/** Who is on the plan and the save line, or Offline in their place, beside the title (sc-5034). */
+function HeadBeside({ m, go }: { m: Seating; go: Go }) {
   const quiet =
     m.load === 'noPlan' ||
     m.load === 'loading' ||
@@ -805,9 +818,6 @@ function HeadParts({ m, go }: { m: Seating; go: Go }) {
       {!m.offline && !quiet && (
         <SaveLineView save={m.save} onTryAgain={() => go({ type: 'tryAgain' })} />
       )}
-      {m.spoken != null && <ReadOut words={m.spoken} />}
-      {shell.layout === 'landscape' &&
-        (assistant == null ? <Bell tell={shell.tell} /> : <PaneBell />)}
     </>
   );
 }
@@ -934,6 +944,7 @@ export function SeatingTablet({
   const insets = useSafeAreaInsets();
   const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const assistant = useAssistant();
   const [held, setHeld] = useState(false);
   const panel = m.load !== 'failed' && m.load !== 'noPlan';
   const panelBody = <PanelBody m={m} go={go} upright={layout !== 'landscape'} />;
@@ -974,14 +985,38 @@ export function SeatingTablet({
       >
         <View style={styles.side}>
           <View style={styles.head}>
-            <Title
-              size={out ? SIDE_TITLE_STEPS : 24}
-              accessibilityRole="header"
-              style={[styles.titleGrow, styles.title24]}
-            >
-              {W.seating}
-            </Title>
-            <HeadParts m={m} go={go} />
+            {assistant == null ? (
+              <>
+                <Title
+                  size={out ? SIDE_TITLE_STEPS : 24}
+                  accessibilityRole="header"
+                  style={[styles.titleGrow, styles.title24]}
+                >
+                  {W.seating}
+                </Title>
+                <HeadParts m={m} go={go} />
+              </>
+            ) : (
+              <>
+                <PaneTitleRow
+                  title={
+                    <Title
+                      size={out ? SIDE_TITLE_STEPS : 24}
+                      accessibilityRole="header"
+                      style={[styles.grow, styles.title24]}
+                    >
+                      {W.seating}
+                    </Title>
+                  }
+                  beside={<HeadBeside m={m} go={go} />}
+                  gap={14}
+                  style={styles.grow}
+                  rowStyle={styles.headRow}
+                  testID="seating.titleRow"
+                />
+                {m.spoken != null && <ReadOut words={m.spoken} />}
+              </>
+            )}
           </View>
           <SeatBanner />
           <View style={styles.body}>
@@ -1136,6 +1171,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
   title30: { letterSpacing: 30 * -0.02 },

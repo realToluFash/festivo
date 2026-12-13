@@ -64,6 +64,16 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
     'Messages · Now working in, on its side',
     'Opened from its link: the bell alone beside the notice, the + and Assistant under Messages',
   ),
+  at(
+    'titleSeating',
+    'Seating · title row, assistant open',
+    'Seating whole; who is on the plan, the save line and Assistant under it, the bell stays',
+  ),
+  at(
+    'titleBudget',
+    'Budget · title row, assistant open',
+    'Budget whole; Live and Assistant under it where the row is short, the bell stays',
+  ),
 ];
 
 const drafted = (state: DraftState, title: string, what: string): AssistantBoard => ({

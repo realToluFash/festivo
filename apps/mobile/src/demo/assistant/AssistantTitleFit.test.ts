@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 const guests = readFileSync(join('src', 'demo', 'guests', 'GuestsParts.tsx'), 'utf8');
 const messages = readFileSync(join('src', 'demo', 'messages', 'MessagesList.tsx'), 'utf8');
+const paneRow = readFileSync(join('src', 'demo', 'events', 'PaneTitleRow.tsx'), 'utf8');
+const seating = readFileSync(join('src', 'demo', 'seating', 'SeatingTablet.tsx'), 'utf8');
+const budget = readFileSync(join('src', 'demo', 'budget', 'BudgetParts.tsx'), 'utf8');
 
 describe('Assistant counts in the title row’s fit on an iPad on its side (sc-3983)', () => {
   it('adds Assistant to the bell’s end in Guests’ sum', () => {
@@ -37,5 +40,18 @@ describe('Assistant counts in the title row’s fit on an iPad on its side (sc-3
     expect(messages).toMatch(/const bellInRow = said == null;/u);
     expect(messages).toMatch(/\{said\}\s*\{titleRow\}\s*<\/View>\s*\{head\}\s*<\/View>/u);
     expect(messages).not.toMatch(/testID="messages\.ends"/u);
+  });
+
+  it('counts what sits beside the title, Assistant and the bell in Seating’s and Budget’s fit', () => {
+    expect(paneRow).toMatch(/extra: beside == null \|\| beside === false \? 0 : besideWidth,/u);
+    expect(paneRow).toMatch(/bell: tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth,/u);
+    expect(seating).toMatch(/<PaneTitleRow[\s\S]*?beside=\{<HeadBeside m=\{m\} go=\{go\} \/>\}/u);
+    expect(budget).toMatch(/<PaneTitleRow[\s\S]*?beside=\{right\}/u);
+  });
+
+  it('keeps the bell beside the title and puts the rest, then Assistant, under it', () => {
+    expect(paneRow).toMatch(
+      /\{under \? \(\s*<View style=\{styles\.stack\}>\s*<View style=\{rowStyle\}>\s*\{title\}\s*\{pane\.bell\}\s*<\/View>\s*<View[^>]*>\s*\{beside\}\s*\{assistant\}/u,
+    );
   });
 });
