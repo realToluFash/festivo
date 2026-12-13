@@ -487,11 +487,14 @@ class Queue(unittest.TestCase):
             self.assertEqual(sorted(r for i in items for r in i["roles"]), ["l10n"], state)
 
     def test_a_role_s_own_move_is_no_wake_for_it(self):
-        moved = story(state="To Do", moved_at="t1")
-        items = work.queue_items([moved], {(1, "To Do", "t1"): "pm"})
-        woken = sorted(r for i in items for r in i["roles"])
-        self.assertNotIn("pm", woken)
-        self.assertEqual(woken, [])
+        moved = story(state="Needs Design", moved_at="t1")
+        items = work.queue_items([moved], {(1, "Needs Design", "t1"): "ux"})
+        self.assertEqual(items, [])
+
+    def test_the_product_manager_taking_a_story_up_still_grooms_it(self):
+        taken = story(state="To Do", moved_at="t1")
+        items = work.queue_items([taken], {(1, "To Do", "t1"): "pm"})
+        self.assertEqual([i["roles"] for i in items], [["pm"]])
 
     def test_a_merge_with_tasks_left_wakes_its_builder_though_it_made_the_move(self):
         held = story(state="In Progress", labels=["dev2"], moved_at="t1")
@@ -1354,6 +1357,17 @@ class DemoOnlyStories(unittest.TestCase):
         items = self.pm_items([failed], [before, after])
         self.assertEqual([(i["roles"], i["pr"]) for i in items], [(["pm"], 41)])
 
+    def test_in_needs_design_the_designer_is_told_to_hand_it_on(self):
+        drawn = self.on("Needs Design", moved_at=self.FAILED)
+        before = self.demo(merged_at="2026-10-18T09:00:00Z")
+        self.assertEqual(self.pm_items([drawn], [before]), [])
+        after = self.demo(41, merged_at="2026-10-18T11:00:00Z")
+        self.assertEqual(self.pm_items([drawn], [after, self.demo(42, state="open")]), [])
+        items = self.pm_items([drawn], [before, after])
+        self.assertEqual([(i["roles"], i["pr"]) for i in items], [(["ux"], 41)])
+        self.assertTrue(items[0]["reason"].endswith("move it to Ready For Dev once the demo "
+                                                    "is whole"))
+
     def test_it_is_gone_from_ready_for_qa_on_and_once_archived(self):
         self.assertEqual(len(self.pm_items([self.on("In Review")], [self.demo()])), 1)
         for state in self.LATER:
@@ -1606,6 +1620,16 @@ class HeldByBlockers(unittest.TestCase):
                  if i["story_id"] == 1 and "dev" in i["roles"]]
         self.assertEqual(len(after), 1)
         self.assertNotIn(after[0], before)
+
+    def test_a_story_the_product_manager_parked_in_to_do_comes_back_when_its_blocker_merges(self):
+        parked = dict(self.held(blocks(7, 1), state="To Do"), moved_at="t1")
+        own = {(1, "To Do", "t1"): "pm"}
+        pm = lambda blocker: [i for i in work.queue_items([parked, blocker], own)
+                              if i["story_id"] == 1 and i["roles"] == ["pm"]]
+        self.assertEqual(pm(self.blocker("In Progress")), [])
+        woken = pm(self.blocker("Ready For QA"))
+        self.assertEqual([i["fingerprint"] for i in woken],
+                         ["pm:story:sc-1:To Do:t1:after:sc-7"])
 
     def test_a_held_story_wakes_nobody_to_pick(self):
         stories = [self.held(blocks(7, 1)), self.blocker("In Review")]

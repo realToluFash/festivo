@@ -52,10 +52,14 @@ def compose_project(path):
     return None
 
 
-def role_stacks():
-    """The roles `scripts/dev-env.mjs` makes a stack for, from its STACKS table."""
-    found = re.search(r"export const STACKS = \{([^}]*)\}",
-                      (REPO / "scripts" / "dev-env.mjs").read_text())
+def role_stacks(repo=REPO):
+    """The roles `scripts/dev-env.mjs` makes a stack for, from its STACKS table, in `repo`.
+    The installed sq lives under .git, where REPO is not the repository, so a worker passes
+    its own checkout; one with no such script has no stack."""
+    script = pathlib.Path(repo) / "scripts" / "dev-env.mjs"
+    if not script.exists():
+        return []
+    found = re.search(r"export const STACKS = \{([^}]*)\}", script.read_text())
     return re.findall(r"^\s*([a-z0-9]+):", found.group(1), re.MULTILINE) if found else []
 
 

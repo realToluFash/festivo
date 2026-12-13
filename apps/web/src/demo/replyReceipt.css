@@ -208,8 +208,8 @@
 }
 
 .rr-frame {
-  box-sizing: border-box;
-  max-width: 100%;
+  box-sizing: content-box;
+  max-width: calc(100% - 2 * var(--spaceLg) - 2px);
   padding: var(--spaceLg);
 }
 

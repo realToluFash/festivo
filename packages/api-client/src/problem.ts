@@ -45,6 +45,10 @@ export interface Problem {
   onContract?: boolean;
   /** On a refused approval of a credit back (sc-147455): the credits earlier credit backs have left on its line. */
   left?: number;
+  /** On a refund Paddle refused (sc-147456): Paddle's own words. */
+  paddle?: string;
+  /** On a refund of a payment with another already in flight (sc-147456). */
+  refund?: 'in_flight';
   /** On `plan_limit_reached`: the plan's key, such as `free` (sc-3930). */
   plan?: string;
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */

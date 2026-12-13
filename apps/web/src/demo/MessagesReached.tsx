@@ -91,7 +91,11 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
   if (state === 'added') return 'none';
   if (state === 'addedPhone') return 'optedOut';
 
-  return of === 'new' || of === 'receipts' || of === 'reasons' || of.startsWith('whatsAppInvite')
+  return of === 'new' ||
+    of === 'sched' ||
+    of === 'receipts' ||
+    of === 'reasons' ||
+    of.startsWith('whatsAppInvite')
     ? 'everyone'
     : 'notReached';
 }
@@ -134,7 +138,7 @@ export function ReachedView({
   const who = whoOf(inbox, of, thread, to.book.groups);
   const { reach } = who;
   const shown = shownOf(who, show);
-  const first = outsIn(inbox, thread)[0];
+  const first = outsIn(inbox, thread)[0] ?? inbox.scheds.find((one) => one.id === thread);
   const back =
     of === 'parking' || of === 'reasons' || of === 'receipts'
       ? PARKING.subject

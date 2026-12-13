@@ -48,6 +48,7 @@ import {
   outsIn,
   toLine,
   toldWords,
+  whoOf,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
@@ -99,7 +100,7 @@ import {
   typedEdit,
 } from './messagesScheduled.ts';
 import { useStopWriting } from './MessagesStop.tsx';
-import { StreamItems } from './MessagesStream.tsx';
+import { Receipt, StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
@@ -854,8 +855,8 @@ function modeOf(state: MessagesState | null): SchedMode {
 
 /** A message scheduled for later (sc-3963): dashed until it goes, edited in the box, sent now through the check, or cancelled after asking. */
 function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState | null }) {
-  const { act, focus, say, tell, to: event } = useInbox();
-  const [refused, setRefused] = useState(refusalOf(state));
+  const { inbox, act, focus, say, tell, to: event } = useInbox();
+  const [refused, setRefused] = useState(endedOf(sched) ? null : refusalOf(state));
   const [mode, setMode] = useState<SchedMode>(refused == null ? modeOf(state) : 'edit');
   const [words, setWords] = useState<Pick<Draft, 'subject' | 'body' | 'seed'>>({
     subject: sched.subject,
@@ -872,6 +873,8 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
   const when = { date: dayWords(sched.day), time: sched.time };
   const count = countOf(sched.to, event.book.groups) ?? 0;
   const check = checkOf(sched.to, sched.ticks, event.book.groups);
+  const went =
+    sched.outcome === 'sent' ? whoOf(inbox, 'sched', sched.id, event.book.groups).reach : null;
 
   function to(next: SchedMode, key: string): void {
     setMode(next);
@@ -943,7 +946,27 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
               )}
             </>
           ) : null}
+          {went != null && (
+            <Receipt
+              reach={{
+                ...went,
+                parts: [
+                  { kind: 'reached', count: went.reached },
+                  { kind: 'none', count: went.of - went.reached },
+                ],
+              }}
+              onWho={() => {
+                act({ kind: 'reached', of: 'sched', thread: sched.id });
+                focus('heading');
+              }}
+            />
+          )}
         </HostBubble>
+        {inbox.resend?.thread === sched.id && (
+          <li className="mg-said is-host">
+            <ResendCard />
+          </li>
+        )}
         {ending != null && (
           <SystemLine glyph={sched.cancelledAt != null ? 'clear' : 'clock'}>
             {ending}

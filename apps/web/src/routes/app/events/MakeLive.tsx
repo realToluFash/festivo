@@ -40,7 +40,7 @@ import { Ask, AskAlert } from '../../../components/SettingsParts.tsx';
 import { focusWhenFree } from '../../../layers.ts';
 import { StatusChip } from '../../../components/StatusChip.tsx';
 import { PHASE_WORD } from './eventWords.ts';
-import { messagesOpenOn, offerCostOf } from './makeLiveOffer.ts';
+import { messagesOpenOn, offerCostOf, remindersFigure } from './makeLiveOffer.ts';
 import { inPlace } from './openInPlace.ts';
 import './makeLiveOffer.css';
 
@@ -440,6 +440,7 @@ function InvitationOffer({
     );
 
   const cost = offerCostOf(asking.check);
+  const reminders = remindersFigure(asking.check, cost.kind !== 'none');
 
   return (
     <Ask
@@ -481,6 +482,11 @@ function InvitationOffer({
             <p className="ml-waits">
               <Glyph name="clock" size={15} weight={2.2} />
               {t('eventMessages.smsHeld', { count: cost.held })}
+            </p>
+          )}
+          {reminders != null && (
+            <p className="ml-credits" data-testid="make-live-reminders">
+              {t('eventMessages.remindersLine', { count: reminders })}
             </p>
           )}
         </div>

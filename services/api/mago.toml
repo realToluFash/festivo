@@ -760,6 +760,17 @@ permit = [
     "App\\Domain\\Billing\\Meter\\Exception\\PriceListUnreadable",
 ]
 
+# The ECB's euro reference rates (sc-147456). It sees the port it implements and its model, and nothing else of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\Ecb\\"
+permit = [
+    "@layer:native",
+    "@layer:external",
+    "@layer:shared",
+    "App\\Domain\\Billing\\Refund\\Interfaces\\EuroRatesInterface",
+    "App\\Domain\\Billing\\Refund\\Model\\EuroRates",
+]
+
 # WhatsApp, for phone codes (sc-750). It sees the port it implements, and messaging's
 # payment refusal that every WhatsApp sender raises (sc-45470), and nothing else of ours.
 [[guard.perimeter.rules]]

@@ -144,7 +144,7 @@ export function howToReadOutOnFrame(
     : { shown: waiting.before, handOver: null, takeBack: true };
 }
 
-/** Whether a button's sending words are read out: TalkBack says the new label of the button its focus is on, so on Android words that replace the label of the button just pressed are left to it, and a send from the keys still reads them (sc-162335). */
-export function readsSendingWords(os: string, pressedInPlace: boolean): boolean {
-  return os !== 'android' || !pressedInPlace;
+/** The name a button sending its words is read by: TalkBack says a focused button's new name only now and then, so on Android the button keeps the name it had, and the words are read out on both platforms whichever way the send came (sc-162335). */
+export function sendingName(os: string, name: string, sending: string | undefined): string {
+  return sending == null || os === 'android' ? name : sending;
 }

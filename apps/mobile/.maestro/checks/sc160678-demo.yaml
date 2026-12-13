@@ -1,0 +1,47 @@
+# sc-160678: the assistant's six demo states, each waited on by what only it shows; L names the layout; needs no event.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant?state=working
+- extendedWaitUntil:
+    visible:
+      id: assistant.working
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-working
+- openLink: ${METRO_URL}/--/demo/assistant?state=stoppedEarly
+- extendedWaitUntil:
+    visible:
+      id: assistant.stopped
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-stoppedEarly
+- openLink: ${METRO_URL}/--/demo/assistant?state=writing
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-writing
+- openLink: ${METRO_URL}/--/demo/assistant?state=stopped
+- extendedWaitUntil:
+    visible:
+      id: assistant.stopped
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-stopped
+- openLink: ${METRO_URL}/--/demo/assistant?state=cutOff
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff.tryAgain
+      enabled: true
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-cutOff
+- openLink: ${METRO_URL}/--/demo/assistant?state=cutOffOffline
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff.tryAgain
+      enabled: false
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: demo-${L}-cutOffOffline

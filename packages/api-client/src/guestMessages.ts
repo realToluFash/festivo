@@ -194,6 +194,8 @@ export interface GuestMessageCheck {
   /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
   peopleWaiting: number;
   credits: { used: number; after: number } | null;
+  /** An invitation's only: what Reminders to answer would then take for the guests it texts, if none of them answers (sc-5937); 0 with the reminders off or no reminder left to send, null on any other message. */
+  reminders?: number | null;
   /** The prices this check was worked out at, sealed (sc-148721): given back on Send, so no text is held above them. */
   rates?: string | null;
   /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
@@ -324,6 +326,8 @@ export interface AutomaticMessageRow {
   next: { date: string; count: number } | null;
   /** Every send waiting, which the off confirm counts. */
   waiting: number;
+  /** What its sends still to go would take by SMS as things stand (sc-5937): null while it is off or takes none. */
+  credits?: number | null;
 }
 
 /** Before you come's row (sc-4329): `next` while the day's send waits, `sent` once it has gone; `texts` is its second switch, Also by SMS and WhatsApp. */
@@ -339,6 +343,8 @@ export interface BeforeYouComeRow {
   sent: { date: string; count: number } | null;
   /** The Coming guests it can reach and has not yet sent to, which the off confirm counts. */
   waiting: number;
+  /** The figure beside its second switch (sc-5937): on, what its texts take; off, what switching them on would add, or after the day's send what texting the guests it missed would take; null for none to show. */
+  textsCredits?: number | null;
 }
 
 export interface AutomaticMessages {

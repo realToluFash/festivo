@@ -393,7 +393,7 @@ export function hubCard(
   if (view.plan === 'fixed')
     return {
       says: 'Email domains and the audit log come with Enterprise',
-      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
       step: 'contact',
     };
   if (view.plan === 'left')

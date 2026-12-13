@@ -299,7 +299,9 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       title: 'Invitation',
       line: 'Sending in 7…',
     });
-    expect(rowOf(seedOf('inviteSent'), 'new', GROUPS).line).toBe('Reached 14 of 14');
+    expect(rowOf(seedOf('inviteSent'), 'new', GROUPS).line).toBe(
+      'To Guests who… Not yet invited · Folake Adeyemi · Email and SMS · Reached 14 of 14',
+    );
   });
 
   it('keeps l10n’s English, every plural with its one and its other', () => {

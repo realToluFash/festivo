@@ -18,9 +18,7 @@ export function useResume(event: OrganisationEvent, onChange: (event: Organisati
   const { t } = useTranslation();
   const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
   const [changedTo, setChangedTo] = useState<EventStatus | null>(null);
-  useSendingWords(state === 'pending' ? t('eventPause.resuming') : undefined, {
-    pressedInPlace: true,
-  });
+  useSendingWords(state === 'pending' ? t('eventPause.resuming') : undefined);
 
   const resume = () => {
     setState('pending');
@@ -85,7 +83,8 @@ export function PausedRow({
       />
       {manages && eventAllows(phase, 'resume') && (
         <PrimaryButton
-          label={state === 'pending' ? t('eventPause.resuming') : t('eventPause.resume')}
+          label={t('eventPause.resume')}
+          busyLabel={t('eventPause.resuming')}
           onPress={resume}
           busy={state === 'pending'}
           testID="events.resume"

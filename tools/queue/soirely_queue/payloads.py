@@ -189,6 +189,9 @@ def merge(p, pr, story, row):
     elif W.design_pr(pr):
         merges = (f"merges at the passed sha once it changes only {', '.join(R.DEMO)}; "
                   f"sc-{story['id']} stays {story['state']} and no tester is told")
+        if R.DEMO_ONLY in story["labels"] and story["state"] == "Needs Design":
+            merges += (". It is demo only: once its demo is whole, move it to Ready For Dev, "
+                       "and the product manager sends it to QA")
     elif W.ops_pr(story, pr):
         merges = (f"merges at the passed sha; sc-{story['id']} is "
                   f"{R.builder_of(story['labels'])}'s story and stays {story['state']}")
@@ -233,6 +236,24 @@ def loop(p, db, row):
     return next_lines(p, f"{SQ} {p.role} story sc-{first['id']}",
                       f"{SQ} {p.role} relate sc-{other} sc-{first['id']} --verb blocks --remove",
                       f"{SQ} {p.role} done {row['id']} --note \"<the order you chose>\"")
+
+
+def demo_merged(p, db, row, story, pr):
+    p.add(*V.header(story))
+    if pr:
+        V.pr_status(p, pr, compact=True)
+    if p.role == "ux":
+        p.add("", "This story is demo only, so its merged demo is its whole build. Once the "
+                  "demo is whole and the Demo: line names its pull requests, hand it on: from "
+                  "Ready For Dev the product manager moves it to Ready For QA. If another "
+                  "pull request of the demo is still to come, leave it here and say so in "
+                  "the note.")
+        return next_lines(p, f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+    p.add("", "This story is demo only, so its merged demo is its whole build: move it to "
+              "Ready For QA for the testers.")
+    return next_lines(p, f"{SQ} {p.role} move sc-{story['id']} \"Ready For QA\"",
+                      f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
 def stranded(p, db, row):
@@ -386,6 +407,8 @@ def render(p, db, row, cache):
         return stranded(p, db, row)
     if kind == "loop":
         return loop(p, db, row)
+    if kind == "demo-merged":
+        return demo_merged(p, db, row, story, pr)
     if kind in ("pick", "sweep"):
         return digests.render(p, db, row)
     if kind == "held" and p.role not in R.TESTERS:
@@ -393,11 +416,12 @@ def render(p, db, row, cache):
         branch = story_branch(story["id"])
         p.add("", f"sc-{story['id']} is In Progress under your claim with no pull request. "
                   + (f"Its branch: {branch}." if branch else "No branch of it is on origin."),
-              "Carry on building it and open the pull request, or give it back (a note saying why, then move it to "
-              "Ready For Dev).")
+              "Carry on building it and open the pull request, or give it back if you cannot "
+              "build it here: with --mac if it needs an iOS simulator this machine lacks, so "
+              "a developer on the Mac claims it next.")
         return next_lines(p, f"{SQ} {p.role} pr-create --head <branch> --title \"…\"",
-                          f"{SQ} {p.role} note sc-{story['id']} --text \"<why you gave it back>\"",
-                          f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+                          f"{SQ} {p.role} unclaim sc-{story['id']} [--mac] "
+                          "--text \"<why you gave it back>\"",
                           f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "held":
         story_for(p, db, story, p.role)

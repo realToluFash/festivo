@@ -3,13 +3,14 @@ import {
   type AnswerPart,
   againAt,
   answerBlocks,
-  offersTryAgain,
+  noticeOffersTryAgain,
   showsWorking,
   workingWords,
 } from '@soirely/domain';
-import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  type HostInstance,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -42,7 +43,7 @@ import {
   useScreenReaderOn,
 } from '../screenReaderFocus.ts';
 import { CostAnswer, CostChips } from './CostCard.tsx';
-import { DraftCard, OpeningChips } from './DraftParts.tsx';
+import { DraftCard, OpeningChips, type SettleOn } from './DraftParts.tsx';
 import {
   type AssistantTurn,
   type EventAssistantShared,
@@ -213,10 +214,12 @@ function TurnView({
   turn,
   assistant,
   again,
+  settle,
 }: {
   turn: AssistantTurn;
   assistant: EventAssistantShared;
-  again: null | { onPress: () => void; held: boolean };
+  again: null | { onPress: () => void; held: boolean; offline: boolean };
+  settle: SettleOn | null;
 }) {
   const { t } = useTranslation();
   const draft = turn.message;
@@ -242,6 +245,7 @@ function TurnView({
             typed={assistant.drafts.typed}
             sheet={assistant.form === 'sheet'}
             acts={assistant.drafts.acts(draft)}
+            settle={settle}
           />
         )}
         {card != null && assistant.schedule != null && (
@@ -280,7 +284,7 @@ function TurnView({
                 height={tokens.sizeHitPhonePrimary}
                 onPress={again.onPress}
                 accessibilityLabel={
-                  again.held
+                  again.offline
                     ? `${t('assistant.tryAgain')}. ${t('assistant.offline')}`
                     : t('assistant.tryAgain')
                 }
@@ -304,7 +308,7 @@ function TurnView({
 function Notice({ assistant, words }: { assistant: EventAssistantShared; words: string }) {
   const { t } = useTranslation();
   const { talk } = assistant;
-  const again = talk.online && offersTryAgain(talk.notice);
+  const again = talk.online && noticeOffersTryAgain(talk.notice, talk.again);
 
   return (
     <View style={styles.notice} testID="assistant.notice">
@@ -347,6 +351,11 @@ export function AssistantBody({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
+  const acted = useRef<{
+    line: RefObject<HostInstance | null>;
+    foot: RefObject<HostInstance | null>;
+  } | null>(null);
+  const inSight = useRef(0);
   const input = useRef<TextInputInstance>(null);
   const [footHeight, setFootHeight] = useState(0);
   const { talk, schedule, seating } = assistant;
@@ -374,8 +383,39 @@ export function AssistantBody({
       opening.current = false;
       return;
     }
+    acted.current = null;
     scroll.current?.scrollToEnd({ animated: true });
   }, [turns.length, talk.pending, notice, written]);
+
+  const halfSheet = assistant.form === 'sheet' && assistant.drafts?.composing === true;
+  const onLine = () => {
+    const content = scroll.current?.getInnerViewRef();
+    const line = acted.current?.line.current;
+    if (content == null || line == null || inSight.current === 0) return;
+    const settleAt = (end: number) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, end + tokens.spaceLg - inSight.current),
+        animated: true,
+      });
+    line.measureLayout(content, (_x, y, _width, height) => {
+      const under = acted.current?.foot.current;
+      if (under == null) {
+        settleAt(y + height);
+        return;
+      }
+      under.measureLayout(content, (_ux, underY, _underWidth, underHeight) => {
+        const end = underY + underHeight;
+        settleAt(end - y + tokens.spaceLg <= inSight.current ? end : y + height);
+      });
+    });
+  };
+  const settle: SettleOn | null =
+    assistant.form === 'sheet'
+      ? (line, foot) => {
+          acted.current = { line, foot };
+          onLine();
+        }
+      : null;
 
   const { toCard, atCard } = assistant.seats;
   useEffect(() => {
@@ -481,6 +521,10 @@ export function AssistantBody({
       <ScrollView
         ref={scroll}
         style={styles.grow}
+        onLayout={(event) => {
+          inSight.current = event.nativeEvent.layout.height;
+          if (halfSheet) onLine();
+        }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -512,6 +556,7 @@ export function AssistantBody({
             key={at}
             turn={turn}
             assistant={assistant}
+            settle={settle}
             again={
               againAt(turns, at, talk.pending, talk.full)
                 ? {
@@ -519,7 +564,8 @@ export function AssistantBody({
                       talk.askAgain(turn.question);
                       toInput();
                     },
-                    held: !talk.online,
+                    held: !talk.online || talk.held,
+                    offline: !talk.online,
                   }
                 : null
             }
