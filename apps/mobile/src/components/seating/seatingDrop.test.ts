@@ -139,6 +139,11 @@ vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefin
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
 vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing }));
+vi.mock('../assistant/SeatCard.tsx', () => ({
+  SeatBar: nothing,
+  SeatBanner: nothing,
+  useSeatBarRoom: () => ({ room: 0, measured: () => undefined }),
+}));
 vi.mock('../Glyph.tsx', () => ({ Glyph: nothing }));
 vi.mock('../Summary.tsx', () => ({
   SummaryCard: host(),
@@ -187,6 +192,7 @@ vi.mock('./SeatingMarks.tsx', () => ({
   ChairMark: nothing,
   CountBadge: nothing,
   GlyphTile: nothing,
+  ProposedLine: nothing,
   SeatIcon: nothing,
   ShapeTile: nothing,
 }));

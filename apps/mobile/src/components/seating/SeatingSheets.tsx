@@ -18,6 +18,7 @@ import { SheetScrollView } from '../Sheet.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { CHAIR_SIDE, ChairMark, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { useChairWord } from './proposedSeats.ts';
 import { WhoPill } from './SeatingTables.tsx';
 
 export type ChairAct = 'unseat' | 'move' | 'mark' | 'seat' | 'swap';
@@ -72,6 +73,7 @@ export function PlaceSheet({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const chairWord = useChairWord();
   const name = placeName(t, row);
 
   return (
@@ -99,10 +101,7 @@ export function PlaceSheet({
         />
       )}
       {sheetChairs(plan, row, rings).map(({ seat, state, guest, choosers }) => {
-        const words =
-          state === 'taken'
-            ? (guest?.fullName ?? t('seating.taken'))
-            : t(`seating.${state}` as const);
+        const { look, word: words } = chairWord(row.id, { seat, state, guest });
         const open = chair === seat && party == null;
         const label = chairChosenBy(
           sayChosen(t),
@@ -125,7 +124,7 @@ export function PlaceSheet({
             <Row
               title={t('seating.seatN', { n: seat })}
               line={words}
-              lead={<ChairMark state={state} />}
+              lead={<ChairMark state={look} />}
               beside={
                 choosers.length === 0 ? undefined : (
                   <View style={styles.whos}>
