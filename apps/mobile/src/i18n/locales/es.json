@@ -6137,7 +6137,26 @@
       "scheduled_one": "{{count, number}} pago programado",
       "scheduled_other": "{{count, number}} pagos programados",
       "scheduled_many": "{{count, number}} de pagos programados",
-      "notScheduled": "Quedan {{amount}} de las cotizaciones por programar"
+      "notScheduled": "Quedan {{amount}} de las cotizaciones por programar",
+      "across": "Cotizaciones que no son de una sola categoría",
+      "coversNoCost": "No cubre ningún coste del presupuesto",
+      "nothingPlannedShort": "Nada previsto",
+      "plannedPerHead": "Previsto por persona",
+      "paidPerHead": "Pagado a proveedores, por persona",
+      "paidToVendorsLower": "pagado a proveedores",
+      "paidToVendors": "Pagado a proveedores",
+      "noVendorLeftOut": "No incluye los costes sin proveedor",
+      "unrecorded": "No se registró la asistencia, así que no hay coste por persona de quienes asistieron.",
+      "openBudget": "Abrir el presupuesto",
+      "came_one": "para {{count, number}} persona que asistió",
+      "came_other": "para las {{count, number}} personas que asistieron",
+      "came_many": "para {{count, number}} de personas que asistieron",
+      "perHeadSaidYes_one": "Por persona, sobre {{count, number}} que ha dicho que sí",
+      "perHeadSaidYes_other": "Por persona, sobre las {{count, number}} que han dicho que sí",
+      "perHeadSaidYes_many": "Por persona, sobre {{count, number}} de personas que han dicho que sí",
+      "saidYes_one": "cifra confirmada, para {{count, number}} persona que ha dicho que sí",
+      "saidYes_other": "cifra confirmada, para las {{count, number}} personas que han dicho que sí",
+      "saidYes_many": "cifra confirmada, para {{count, number}} de personas que han dicho que sí"
     },
     "costs": "Costes",
     "category": {
@@ -6310,7 +6329,8 @@
       "sublineAcross_one": "Del recordatorio del {{day}} · {{count, number}} pago de {{events, number}} eventos",
       "sublineAcross_other": "Del recordatorio del {{day}} · {{count, number}} pagos de {{events, number}} eventos",
       "sublineAcross_many": "Del recordatorio del {{day}} · {{count, number}} de pagos de {{events, number}} eventos"
-    }
+    },
+    "nobodyYes": "Nadie ha dicho que sí"
   },
   "sso": {
     "title": "Inicio de sesión único",
@@ -7374,5 +7394,9 @@
     "opened": "En Nuevo mensaje. No se envía nada hasta que usted lo envíe.",
     "leftOut": "Omitido:",
     "incomplete": "faltaban datos"
+  },
+  "reportsCosts": {
+    "title": "What it costs",
+    "plannedOnly": "Planned only"
   }
 }

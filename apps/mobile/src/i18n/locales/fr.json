@@ -6137,7 +6137,26 @@
       "scheduled_one": "{{count, number}} paiement planifié",
       "scheduled_other": "{{count, number}} paiements planifiés",
       "scheduled_many": "{{count, number}} de paiements planifiés",
-      "notScheduled": "Il reste {{amount}} des devis à planifier"
+      "notScheduled": "Il reste {{amount}} des devis à planifier",
+      "across": "Devis ne relevant pas d’une seule catégorie",
+      "coversNoCost": "Ne couvre aucun coût du budget",
+      "nothingPlannedShort": "Rien de prévu",
+      "plannedPerHead": "Prévu par personne",
+      "paidPerHead": "Réglé aux prestataires, par personne",
+      "paidToVendorsLower": "réglé aux prestataires",
+      "paidToVendors": "Réglé aux prestataires",
+      "noVendorLeftOut": "Les coûts sans prestataire ne sont pas comptés",
+      "unrecorded": "La présence n’a pas été enregistrée : il n’y a donc pas de coût par personne présente.",
+      "openBudget": "Ouvrir le budget",
+      "came_one": "pour {{count, number}} personne présente",
+      "came_other": "pour les {{count, number}} personnes présentes",
+      "came_many": "pour {{count, number}} de personnes présentes",
+      "perHeadSaidYes_one": "Par personne, sur {{count, number}} ayant dit oui",
+      "perHeadSaidYes_other": "Par personne, sur les {{count, number}} ayant dit oui",
+      "perHeadSaidYes_many": "Par personne, sur {{count, number}} de personnes ayant dit oui",
+      "saidYes_one": "montant confirmé, pour {{count, number}} personne ayant dit oui",
+      "saidYes_other": "montant confirmé, pour les {{count, number}} personnes ayant dit oui",
+      "saidYes_many": "montant confirmé, pour {{count, number}} de personnes ayant dit oui"
     },
     "costs": "Coûts",
     "category": {
@@ -6310,7 +6329,8 @@
       "sublineAcross_one": "Rappel du {{day}} · {{count, number}} paiement sur {{events, number}} événements",
       "sublineAcross_other": "Rappel du {{day}} · {{count, number}} paiements sur {{events, number}} événements",
       "sublineAcross_many": "Rappel du {{day}} · {{count, number}} de paiements sur {{events, number}} événements"
-    }
+    },
+    "nobodyYes": "Personne n’a dit oui"
   },
   "sso": {
     "title": "Authentification unique",
@@ -7374,5 +7394,9 @@
     "opened": "Dans Nouveau message. Rien n’est envoyé tant que vous ne l’envoyez pas.",
     "leftOut": "Écarté :",
     "incomplete": "informations incomplètes"
+  },
+  "reportsCosts": {
+    "title": "What it costs",
+    "plannedOnly": "Planned only"
   }
 }
