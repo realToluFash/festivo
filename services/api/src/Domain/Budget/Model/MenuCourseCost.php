@@ -50,9 +50,10 @@ final readonly class MenuCourseCost
             return null;
         }
 
+        $total = $this->averageNumerator->mul($guests);
         $twice = $this->averageDenominator->mul(2);
 
-        return (int) $this->averageNumerator->mul(2 * $guests)->add($this->averageDenominator)->div($twice, 0)->value;
+        return (int) $total->mul(2)->add($this->averageDenominator)->div($twice, 0)->value;
     }
 
     /** Kitchen's choice and the four with no pick to cost: costed at the average, or none of them where it is unpriced. */
