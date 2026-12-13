@@ -36,6 +36,10 @@ const GLYPHS = {
   arrow: [{ d: 'M5 12h14' }, { d: 'm12 5 7 7-7 7' }],
   chevron: [{ d: 'm9 18 6-6-6-6' }],
   clock: [{ cx: 12, cy: 12, r: 10 }, { d: 'M12 6v6l4 2' }],
+  coin: [
+    { cx: 12, cy: 12, r: 9 },
+    { cx: 12, cy: 12, r: 4.5 },
+  ],
   tick: [{ d: 'M20 6 9 17l-5-5' }],
   plus: [{ d: 'M12 5v14' }, { d: 'M5 12h14' }],
   minus: [{ d: 'M5 12h14' }],

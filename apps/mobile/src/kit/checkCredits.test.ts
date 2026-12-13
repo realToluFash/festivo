@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { creditLines } from './checkCredits.ts';
+import { creditLines, remindersFigure } from './checkCredits.ts';
 
 const check = (used: number, after: number, textsHeld = 0, whatsAppHeld = 0) => ({
   credits: { used, after },
@@ -50,5 +50,22 @@ describe("the check's credits (sc-3963)", () => {
     expect(creditLines({ credits: null, textsHeld: 4, whatsAppHeld: 0 }, ['email', 'sms'])).toEqual(
       [],
     );
+  });
+});
+
+describe('what Reminders to answer would then take (sc-5937)', () => {
+  it('is shown with the credit lines, and never at none', () => {
+    const uses = creditLines(check(31, 9), ['email', 'sms']);
+    expect(remindersFigure({ reminders: 12 }, uses)).toBe(12);
+    expect(remindersFigure({ reminders: 0 }, uses)).toBeNull();
+    expect(remindersFigure({}, uses)).toBeNull();
+  });
+
+  it('is left out with no credit lines, as when every guest is sent it by email', () => {
+    expect(remindersFigure({ reminders: 12 }, [])).toBeNull();
+    expect(remindersFigure({ reminders: 12 }, [{ kind: 'emailFree' }])).toBeNull();
+    expect(
+      remindersFigure({ reminders: 12 }, creditLines(check(0, 40), ['email', 'sms'])),
+    ).toBeNull();
   });
 });
