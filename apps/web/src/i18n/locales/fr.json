@@ -3985,7 +3985,7 @@
     "undo": "Annuler",
     "beside": "Nouveau message contient déjà votre texte. Utilisez ce brouillon à sa place, ou gardez le vôtre.",
     "replaced": "Utilisé dans Nouveau message : À, Objet et Message remplacés.",
-    "putBack": "Vos À, Objet et Message sont revenus.",
+    "putBack": "Vos champs À, Objet et Message sont revenus.",
     "kept": "Le vôtre est gardé. Le brouillon a disparu, et rien n’a été envoyé.",
     "opened": "Dans Nouveau message. Rien n’est envoyé tant que vous ne l’envoyez pas.",
     "leftOut": "Écarté :",
