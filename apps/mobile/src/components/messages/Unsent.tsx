@@ -15,7 +15,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
 import { cancelWent } from '../../kit/focusAtZero.ts';
-import { HEARD_AGAIN_AT, heardAgain } from '../../kit/countdownHeard.ts';
+import { HEARD_AGAIN_AT, countdownHeard } from '../../kit/countdownHeard.ts';
 import { countdownHere } from '../../kit/queuedAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { caughtWholeLines } from '../../kit/messagesStop.ts';
@@ -92,8 +92,7 @@ export function CountdownLine({
   const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
   const [counted, setCounted] = useState(false);
   const wentOver = useRef(false);
-  const heardAt = useRef(seconds);
-  const cancelled = useRef(false);
+  const [hearing] = useState(() => countdownHeard(seconds));
 
   useEffect(() => {
     counting.current = message;
@@ -157,10 +156,8 @@ export function CountdownLine({
   }, [id, t]);
 
   useEffect(() => {
-    if (heardAgain(heardAt.current, seconds, cancelled.current))
-      readOut(t('eventMessages.sendingIn', { count: HEARD_AGAIN_AT }));
-    heardAt.current = seconds;
-  }, [seconds, t]);
+    if (hearing(shown, cancelOut)) readOut(t('eventMessages.sendingIn', { count: HEARD_AGAIN_AT }));
+  }, [hearing, shown, cancelOut, t]);
 
   useEffect(() => {
     if (reduced) {
@@ -234,7 +231,6 @@ export function CountdownLine({
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
         onPress={() => {
-          cancelled.current = true;
           holdCountdown(message, shown, CANCEL_ANSWER_MS);
           onCancel();
         }}
