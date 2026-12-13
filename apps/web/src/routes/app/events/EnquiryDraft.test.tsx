@@ -123,6 +123,7 @@ type Sent = { line: string; body: unknown; callId: string | null };
 interface Serving {
   assistantOn?: boolean;
   notOfferedIn?: () => string | null;
+  switchFails?: () => boolean;
   drafting?: typeof INCLUDED;
   chat?: () => Response;
   parts?: typeof PARTS;
@@ -136,6 +137,7 @@ const CREATE = 'POST /api/orgs/org_1/enquiries/e7/event';
 function serving({
   assistantOn = true,
   notOfferedIn = () => null,
+  switchFails = () => false,
   drafting = INCLUDED,
   chat,
   parts = PARTS,
@@ -145,7 +147,9 @@ function serving({
   const answers: Record<string, () => Response> = {
     'GET /api/orgs/org_1/enquiries/e7': () => json(ADA),
     'GET /api/orgs/org_1/assistant': () =>
-      json({ on: assistantOn, ownerChanges: true, notOfferedIn: notOfferedIn() }),
+      switchFails()
+        ? problem(503, 'internal_error')
+        : json({ on: assistantOn, ownerChanges: true, notOfferedIn: notOfferedIn() }),
     'GET /api/assistant/organisations/org_1/tools': () => json({ data: { tools: [], drafting } }),
     [CHAT]:
       chat ??
@@ -394,5 +398,35 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     expect(
       screen.queryByRole('button', { name: /Draft with the assistant|Draft again/ }),
     ).toBeNull();
+  });
+
+  it('brings the button back when the country is served again after a refusal (sc-159250)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await drafted({ chat: () => problem(403, 'assistant_not_offered') });
+      expect(
+        screen.queryByRole('button', { name: /Draft with the assistant|Draft again/ }),
+      ).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(OFF_CHECK_MS));
+      await screen.findByRole('button', { name: /Draft with the assistant|Draft again/ });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the button through a read that fails (sc-159250)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let down = false;
+      await opened({ switchFails: () => down });
+      await screen.findByRole('button', { name: 'Draft with the assistant' });
+
+      down = true;
+      await act(() => vi.advanceTimersByTimeAsync(OFF_CHECK_MS));
+      expect(screen.getByRole('button', { name: 'Draft with the assistant' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
