@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\AI\Tool\ProposalChecker;
+use App\AI\Tool\ToolRegistry;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Budget\Assistant\BudgetAssistant;
+use App\Domain\Budget\Assistant\BudgetLookup;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
@@ -18,6 +20,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
@@ -25,6 +28,7 @@ use App\Enum\EventType;
 use App\Enum\MembershipStatus;
 use App\Enum\Permission;
 use App\Enum\Plan;
+use App\Enum\PromptSection;
 use App\Enum\ProposalOutcome;
 use App\Enum\SeededRole;
 use App\Repository\CatalogueVersionRepository;
@@ -229,6 +233,43 @@ final class AssistantBudgetTest extends ApiTestCase
     }
 
     #[Test]
+    public function costChangeIsOfferedInEveryAreaOfAnEventAndNotInAnEnquiry(): void
+    {
+        foreach (['organiser', 'overview', 'seating', 'messages', 'schedule', 'budget'] as $context) {
+            self::assertContains(BudgetLookup::COST_CHANGE, $this->toolsIn($context), $context);
+        }
+
+        $costing = self::service(ToolRegistry::class)->named(BudgetLookup::COST_CHANGE) ?? self::fail('no cost_change');
+        self::assertFalse($costing->isIn(AssistantContext::EnquiryEvent));
+    }
+
+    #[Test]
+    public function aCostQuestionWithoutBudgetReadIsAnsweredThatTheBudgetCannotBeSeen(): void
+    {
+        self::service(WithholdingMembershipDirectory::class)->withhold(Permission::BudgetRead);
+        self::assertNotContains(BudgetLookup::COST_CHANGE, $this->toolsIn('organiser'));
+
+        $this->as($this->asker, 'POST', '/api/assistant/events/' . $this->target . '/chat', [
+            'context' => 'organiser',
+            'sessionId' => self::SESSION,
+            'messages' => [['role' => 'user', 'content' => '¿Cuánto cuesta invitar a 20 personas más?']],
+        ], ['HTTP_ACCEPT_LANGUAGE' => 'es']);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $answer = self::service(TranslatorInterface::class)->trans('assistant.cost_no_read', [], null, 'es');
+        self::assertStringContainsString(PromptSection::CostWithoutBudget->filled(['answer' => $answer]), $this->lastPrompt());
+
+        self::service(WithholdingMembershipDirectory::class)->restore();
+        $this->as($this->asker, 'POST', '/api/assistant/events/' . $this->target . '/chat', [
+            'context' => 'organiser',
+            'sessionId' => self::SESSION,
+            'messages' => [['role' => 'user', 'content' => 'What would 20 more guests cost?']],
+        ]);
+
+        self::assertStringNotContainsString($answer, $this->lastPrompt());
+    }
+
+    #[Test]
     public function aProposeCallIsRefusedWithBudgetReadAloneAndFromTheAppAndNothingIsCharged(): void
     {
         self::service(WithholdingMembershipDirectory::class)->withhold(Permission::BudgetManage);
@@ -236,8 +277,6 @@ final class AssistantBudgetTest extends ApiTestCase
         self::assertNotContains('propose_budget_lines', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($tools['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
         self::assertContains('cost_change', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($tools['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
         self::service(WithholdingMembershipDirectory::class)->restore();
-        $organiser = $this->as($this->owner, 'GET', '/api/assistant/events/' . $this->target . '/tools?context=organiser');
-        self::assertNotContains('cost_change', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($organiser['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
 
         $this->chat('!tool cost_change', [], headers: ['HTTP_X_DEVICE_ID' => 'install-0123456789abcdef']);
         $this->call('propose_budget_lines', ['eventId' => $this->target, 'lines' => '[]'], ['HTTP_X_DEVICE_ID' => 'install-0123456789abcdef']);
@@ -370,6 +409,14 @@ final class AssistantBudgetTest extends ApiTestCase
             'name' => $tool,
             'args' => $args,
         ], $headers);
+    }
+
+    /** @return list<string> the names of the tools this context offers the owner on the event */
+    private function toolsIn(string $context): array
+    {
+        $tools = $this->as($this->owner, 'GET', '/api/assistant/events/' . $this->target . '/tools?context=' . $context);
+
+        return Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($tools['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']);
     }
 
     private function lastPrompt(): string

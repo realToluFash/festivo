@@ -41,6 +41,7 @@ import {
   screenReaderHolds,
   useScreenReaderOn,
 } from '../screenReaderFocus.ts';
+import { CostAnswer, CostChips } from './CostCard.tsx';
 import { DraftCard, OpeningChips } from './DraftParts.tsx';
 import {
   type AssistantTurn,
@@ -219,7 +220,9 @@ function TurnView({
   const { t } = useTranslation();
   const draft = turn.message;
   const card = assistant.schedule != null ? (turn.schedule ?? null) : null;
-  const blocks = card == null && draft == null ? answerBlocks(turn.answer, assistant.scope) : [];
+  const cost = turn.cost ?? null;
+  const blocks =
+    card == null && draft == null && cost == null ? answerBlocks(turn.answer, assistant.scope) : [];
   const looked = lookedAtLabels(turn.lookedAt, t('assistant.lookedAtNothing'));
 
   return (
@@ -240,6 +243,7 @@ function TurnView({
         {card != null && assistant.schedule != null && (
           <RunCardView card={card} schedule={assistant.schedule} />
         )}
+        {cost != null && turn.end == null && <CostAnswer cost={cost} />}
         {turn.end === 'stopped' && (
           <View style={styles.ended} testID="assistant.stopped">
             <StopSquare filled={false} />
@@ -560,6 +564,12 @@ export function AssistantBody({
             )}
             {notice != null && <Notice assistant={assistant} words={t(notice)} />}
             {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
+            {assistant.costChips && (
+              <CostChips
+                askable={talk.online && talk.pending == null && !talk.full}
+                onAsk={talk.ask}
+              />
+            )}
             <View style={styles.form}>
               <TextField
                 ref={input}

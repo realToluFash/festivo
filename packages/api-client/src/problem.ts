@@ -43,6 +43,8 @@ export interface Problem {
   /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */
   organisationId?: string;
   onContract?: boolean;
+  /** On a refused approval of a credit back (sc-147455): the credits earlier credit backs have left on its line. */
+  left?: number;
   /** On `plan_limit_reached`: the plan's key, such as `free` (sc-3930). */
   plan?: string;
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */
