@@ -1,4 +1,4 @@
-# sc-149967: Settings › Account with the second email row open on its offers, for a TalkBack pass of Make primary. Vars: METRO_URL.
+# sc-149967: Settings › Account with the second email row open on its offers, for a TalkBack pass of Make primary. (qa4) Needs: a second email beginning qa4-second. Vars: METRO_URL.
 appId: host.exp.Exponent
 ---
 - runFlow: ../open-settings.yaml
