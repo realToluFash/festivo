@@ -11,6 +11,7 @@ import {
   reachViewOf,
   reduceReach,
   resendOf,
+  resendSaysOf,
 } from './Reach.ts';
 import { REASON_GROUPS } from './ReasonsSample.ts';
 
@@ -276,7 +277,8 @@ describe('the resend', () => {
         'Joaquín Ruiz · No email address · No phone number',
         'Sophie Laurent · Unsubscribed · Stopped texts',
       ],
-      texts: 0,
+      texts: 2,
+      whatsApps: 0,
     });
   });
 
@@ -300,7 +302,63 @@ describe('the resend', () => {
         'Diego Herrera · Reported an earlier email as spam',
       ],
       texts: 3,
+      whatsApps: 0,
     });
+  });
+
+  it('keeps its ticks when only an unticked channel would reach them, and counts again on a tick', () => {
+    const m = startOf('resendLeftOut', false);
+    const emailOnly = { email: true, sms: false, wa: false };
+    const none = resendOf(m, 'parking', emailOnly);
+
+    expect(none).toMatchObject({ n: 7, count: 0, still: 7, inProgress: 1, held: 1, texts: 0 });
+    expect(resendSaysOf(none, emailOnly, 0)).toEqual({
+      head: 'None of the 7 can be told yet',
+      line: 'Add an email address or a phone number first, or mark them as told in person.',
+      ticks: emailOnly,
+      notes: [
+        'Leaves out one guest whose delivery is still in progress.',
+        'Leaves out one guest whose delivery is held for credits.',
+      ],
+      waits: [],
+      credits: null,
+      go: null,
+      away: 'Back to Who it reached',
+    });
+
+    const smsToo = { ...emailOnly, sms: true };
+    expect(resendSaysOf(resendOf(m, 'parking', smsToo), smsToo, 0)).toMatchObject({
+      head: 'Sending to 3 people cannot be undone.',
+      ticks: smsToo,
+      waits: ['3 SMS messages will wait for credits.'],
+      go: 'Send to 3 people',
+      away: 'Change it',
+    });
+  });
+
+  it('keeps its ticks when no channel would reach them', () => {
+    const all = { email: true, sms: true, wa: true };
+    const none = resendOf(startOf('resendSent', false), 'draft', all);
+
+    expect(none).toMatchObject({ n: 2, count: 0 });
+    expect(resendSaysOf(none, all, 1500)).toMatchObject({
+      head: 'None of the 2 can be told yet',
+      ticks: all,
+      go: null,
+      away: 'Back to Who it reached',
+    });
+  });
+
+  it('at no credits says the WhatsApp messages wait as well as the texts', () => {
+    const withWa = { email: true, sms: true, wa: true };
+    const check = resendOf(startOf('resendLeftOut', false), 'parking', withWa);
+
+    expect(check).toMatchObject({ count: 3, texts: 3, whatsApps: 1 });
+    expect(resendSaysOf(check, withWa, 0)).toMatchObject({
+      waits: ['3 SMS messages will wait for credits.', '1 WhatsApp message will wait for credits.'],
+      credits: null,
+    });
+    expect(resendSaysOf(check, withWa, 1500).waits).toEqual([]);
   });
 
   it('words the left-out lines for one guest and for more', () => {

@@ -74,7 +74,6 @@ import {
   isRich,
   matchesNobody,
   overOf,
-  reachedOf,
   resultOf,
   sectionsOf,
   spokenAt,
@@ -99,7 +98,7 @@ import { CHANNEL_WORD, type ChannelKey, W, say, sayStop } from './MessagesWords.
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
-import { type ReachPerson, emailBounced, fixKindOf, reachViewOf, resendOf } from './Reach.ts';
+import { type ReachPerson, emailBounced, fixKindOf, reachViewOf } from './Reach.ts';
 import { ContactEdit, type RowActions, WhoReached } from './WhoReached.tsx';
 import { InsertMenu } from './WriteItOnce.tsx';
 import {
@@ -665,8 +664,7 @@ export function MessagesScreen({
         setTimeout(() => focusChecked(field), 50);
       }
     },
-    onResent: () => {
-      const sent = resendOf(m, reachedOf(m)).count;
+    onResent: (sent) => {
       dispatch({ type: 'resent' });
       if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       dispatch({ type: 'told', words: say.queued(sent) });

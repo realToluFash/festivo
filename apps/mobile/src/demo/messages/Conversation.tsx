@@ -141,7 +141,7 @@ export interface Talk {
   onCancelCountdown: () => void;
   onChangeIt: () => void;
   onSend: () => void;
-  onResent: () => void;
+  onResent: (count: number) => void;
   onMatch: () => void;
   onChannel: (key: ChannelKey) => void;
   onLater: () => void;
@@ -580,16 +580,14 @@ function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
 
 /** The resend's check, in the conversation of the message whose Who it reached asked for it. */
 function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
-  const check = resendOf(talk.m, of);
-
   return (
     <ResendCheck
-      check={check}
+      checkOf={(ticks) => resendOf(talk.m, of, ticks)}
       balance={talk.m.balance}
       headRef={talk.checkRef}
       onGo={talk.onResent}
       onChange={() => talk.dispatch({ type: 'resending', open: false })}
-      onSeeAll={() => talk.ownDesign(say.seeAll(check.still))}
+      onSeeAll={(still) => talk.ownDesign(say.seeAll(still))}
       onBack={() => {
         talk.dispatch({ type: 'resending', open: false });
         talk.dispatch({ type: 'open', open: { kind: 'reached', of } });

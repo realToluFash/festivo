@@ -28,9 +28,11 @@ import {
   SENDING_GROUPS,
   SENDING_REACH,
   SMS_FAILED,
+  WHATSAPP_NUMBERS,
+  formatCount,
   receiptPeople,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
+import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import {
   NIGHT_TEXT,
   REASONS_REACH,
@@ -519,6 +521,22 @@ export interface ResendView {
   names: readonly string[];
   /** Those it can tell only by a text, which wait while there are no credits. */
   texts: number;
+  /** Those it tells by WhatsApp, which wait while there are no credits. */
+  whatsApps: number;
+}
+
+export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
+
+/** The channels the parking message went on, which the check opens with. */
+export const RESEND_TICKS: ResendTicks = { email: true, sms: true, wa: false };
+
+/** The channel a resend would tell them on: a fix's own, else their mobile, else the text not confirmed, else email. */
+function tellBy(m: Messages, group: GroupKey, person: NotReached): 'email' | 'sms' | null {
+  if (person.tellable !== true) return null;
+  if (m.fixed[person.key] != null) return m.how[person.key] === 'addPhone' ? 'sms' : 'email';
+  if (person.mobile != null) return person.mobile.stopped === true ? null : 'sms';
+
+  return group === 'notConfirmed' ? 'sms' : 'email';
 }
 
 function whyNot(person: NotReached): string {
@@ -529,15 +547,26 @@ function whyNot(person: NotReached): string {
   return [person.name, ...lines.map((line) => line.reason ?? line.word)].join(' · ');
 }
 
-/** Resend to the {n} not reached: in progress and told left out; those with an address the resend can use are told, the rest listed. */
-export function resendOf(m: Messages, of: ReachedOf): ResendView {
+/** Resend to the {n} not reached: in progress and told left out; those with an address on a ticked channel are told, the rest listed. */
+export function resendOf(
+  m: Messages,
+  of: ReachedOf,
+  ticks: ResendTicks = RESEND_TICKS,
+): ResendView {
   const c = counted(m, of);
-  const people = c.notReached
+  const by = c.notReached
     .filter((group) => !ON_THEIR_WAY.includes(group.key))
-    .flatMap((group) => group.people);
+    .flatMap((group) =>
+      group.people.map((person) => ({
+        person,
+        group: group.key,
+        on: tellBy(m, group.key, person),
+      })),
+    );
   const n = resendCount(c);
-  const count = people.filter((person) => person.tellable === true).length;
-  const cant = people.filter((person) => person.tellable !== true);
+  const told = by.filter((one) => one.on != null && ticks[one.on]);
+  const count = told.length;
+  const cant = by.filter((one) => !told.includes(one)).map((one) => one.person);
   const sample = cant.filter((person) => person.key === 'joaquin' || person.key === 'sophie');
 
   return {
@@ -545,16 +574,60 @@ export function resendOf(m: Messages, of: ReachedOf): ResendView {
     count,
     inProgress: c.notReached.find((group) => group.key === 'inProgress')?.count ?? 0,
     held: c.notReached.find((group) => group.key === 'held')?.count ?? 0,
-    unconfirmed: c.notReached.find((group) => group.key === 'notConfirmed')?.count ?? 0,
+    unconfirmed: told.filter((one) => one.group === 'notConfirmed').length,
     still: n - count,
     names:
       of === 'parking' && m.sample == null && sample.length === 2
         ? RESEND.names
         : cant.slice(0, 2).map(whyNot),
-    texts: people.filter(
-      (person) =>
-        person.tellable === true && person.mobile != null && person.mobile.stopped !== true,
-    ).length,
+    texts: told.filter((one) => one.on === 'sms').length,
+    whatsApps: ticks.wa ? told.filter((one) => WHATSAPP_NUMBERS[one.person.key] != null).length : 0,
+  };
+}
+
+/** What the resend's check says, in order. The ticks are there whatever it finds (pm, 13 Dec, on ux's #167374). */
+export interface ResendSays {
+  head: string;
+  line: string;
+  ticks: ResendTicks;
+  /** The left-out lines, then, while someone can be told, the Not confirmed line. */
+  notes: readonly string[];
+  /** At no credits: the texts and WhatsApp messages that will wait. */
+  waits: readonly string[];
+  credits: string | null;
+  go: string | null;
+  away: string;
+}
+
+export function resendSaysOf(check: ResendView, ticks: ResendTicks, balance: number): ResendSays {
+  const none = check.count === 0;
+  const leftOut = [
+    ...(check.inProgress > 0 ? [say.leftOutInProgress(check.inProgress)] : []),
+    ...(check.held > 0 ? [say.leftOutHeld(check.held)] : []),
+  ];
+  const credits = ticks.sms ? RESEND.credits : 0;
+
+  return {
+    head: none ? say.noneCanBeTold(check.n) : say.cannotUndo(check.count),
+    line: none ? W.noneCanBeToldLine : W.alreadyOnPage,
+    ticks,
+    notes:
+      none || check.unconfirmed === 0
+        ? leftOut
+        : [...leftOut, say.includesUnconfirmed(check.unconfirmed)],
+    waits:
+      none || balance > 0
+        ? []
+        : [
+            ...(check.texts > 0 ? [say.waits('sms', check.texts)] : []),
+            ...(check.whatsApps > 0 ? [say.waits('wa', check.whatsApps)] : []),
+          ],
+    credits:
+      none || balance === 0 || credits === 0
+        ? null
+        : say.credits(credits, formatCount(balance - credits), false),
+    go: none ? null : say.sendTo(check.count),
+    away: none ? W.backToWho : W.changeIt,
   };
 }
 

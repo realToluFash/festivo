@@ -12,8 +12,8 @@ import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { ChannelTick } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
-import { RESEND, formatCount, BALANCE, MOBILES } from './MessagesSample.ts';
-import type { ResendView } from './Reach.ts';
+import { BALANCE, MOBILES } from './MessagesSample.ts';
+import { RESEND_TICKS, type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { quietLineOf } from './Sms.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
@@ -310,7 +310,7 @@ export function CancelAsk({
 
 /** Resend to those not reached: the message is on their page already, so only Soirely's notice goes again. */
 export function ResendCheck({
-  check,
+  checkOf,
   balance = BALANCE,
   headRef,
   onGo,
@@ -318,76 +318,18 @@ export function ResendCheck({
   onSeeAll,
   onBack,
 }: {
-  check: ResendView;
+  /** Counted again on every tick: who can be told follows the channels ticked. */
+  checkOf: (ticks: ResendTicks) => ResendView;
   balance?: number;
   headRef?: Ref<TextHandle>;
-  onGo: () => void;
+  onGo: (count: number) => void;
   onChange: () => void;
-  onSeeAll: () => void;
+  onSeeAll: (still: number) => void;
   onBack: () => void;
 }) {
-  const [ticks, setTicks] = useState<Record<ChannelKey, boolean>>({
-    email: true,
-    sms: true,
-    wa: false,
-  });
-  const credits = ticks.sms ? RESEND.credits : 0;
-  const leftOut = (
-    <>
-      {check.inProgress > 0 && (
-        <Text size={14} weight="medium" style={styles.line}>
-          {say.leftOutInProgress(check.inProgress)}
-        </Text>
-      )}
-      {check.held > 0 && (
-        <Text size={14} weight="medium" style={styles.line}>
-          {say.leftOutHeld(check.held)}
-        </Text>
-      )}
-    </>
-  );
-  const stillCant = (
-    <View style={styles.cant}>
-      <Text size={14} weight="semibold" style={styles.figures}>
-        {say.stillCantTell(check.still)}
-      </Text>
-      {check.names.map((name) => (
-        <Text key={name} size={13.5} weight="medium" style={[styles.secondary, styles.small]}>
-          {name}
-        </Text>
-      ))}
-      {check.still > check.names.length && (
-        <TextAction
-          label={say.seeAll(check.still)}
-          onPress={onSeeAll}
-          testID="messages.resend.seeAll"
-        />
-      )}
-    </View>
-  );
-
-  if (check.count === 0)
-    return (
-      <Rising>
-        <Text
-          ref={headRef}
-          size={18}
-          weight="bold"
-          accessibilityRole="header"
-          style={styles.sentence}
-        >
-          {say.noneCanBeTold(check.n)}
-        </Text>
-        <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
-          {W.noneCanBeToldLine}
-        </Text>
-        {leftOut}
-        {stillCant}
-        <View style={styles.actions}>
-          <TextAction label={W.backToWho} onPress={onBack} testID="messages.resend.back" />
-        </View>
-      </Rising>
-    );
+  const [ticks, setTicks] = useState<ResendTicks>(RESEND_TICKS);
+  const check = checkOf(ticks);
+  const says = resendSaysOf(check, ticks, balance);
 
   return (
     <Rising>
@@ -398,42 +340,69 @@ export function ResendCheck({
         accessibilityRole="header"
         style={styles.sentence}
       >
-        {say.cannotUndo(check.count)}
+        {says.head}
       </Text>
       <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
-        {W.alreadyOnPage}
+        {says.line}
       </Text>
       <View style={styles.pills}>
         {(['email', 'sms', 'wa'] as const).map((key) => (
           <ChannelTick
             key={key}
             channel={key}
-            on={ticks[key]}
+            on={says.ticks[key]}
             onPress={() => setTicks((now) => ({ ...now, [key]: !now[key] }))}
             testID={`messages.resend.${key}`}
           />
         ))}
       </View>
-      {leftOut}
-      {check.unconfirmed > 0 && (
-        <Text size={14} weight="medium" style={styles.line}>
-          {say.includesUnconfirmed(check.unconfirmed)}
+      {says.notes.map((note) => (
+        <Text key={note} size={14} weight="medium" style={styles.line}>
+          {note}
         </Text>
+      ))}
+      {check.still > 0 && (
+        <View style={styles.cant}>
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {say.stillCantTell(check.still)}
+          </Text>
+          {check.names.map((name) => (
+            <Text key={name} size={13.5} weight="medium" style={[styles.secondary, styles.small]}>
+              {name}
+            </Text>
+          ))}
+          {check.still > check.names.length && (
+            <TextAction
+              label={say.seeAll(check.still)}
+              onPress={() => onSeeAll(check.still)}
+              testID="messages.resend.seeAll"
+            />
+          )}
+        </View>
       )}
-      {check.still > 0 && stillCant}
-      {balance === 0 && ticks.sms && check.texts > 0 && (
-        <Text size={14} weight="medium" style={styles.line}>
-          {say.waits('sms', check.texts)}
+      {says.waits.map((wait) => (
+        <Text key={wait} size={14} weight="medium" style={styles.line}>
+          {wait}
         </Text>
-      )}
-      {balance > 0 && credits > 0 && (
+      ))}
+      {says.credits != null && (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
-          {say.credits(credits, formatCount(balance - credits), false)}
+          {says.credits}
         </Text>
       )}
       <View style={styles.actions}>
-        <BigButton label={say.sendTo(check.count)} onPress={onGo} testID="messages.resend.go" />
-        <TextAction label={W.changeIt} onPress={onChange} testID="messages.resend.change" />
+        {says.go != null && (
+          <BigButton
+            label={says.go}
+            onPress={() => onGo(check.count)}
+            testID="messages.resend.go"
+          />
+        )}
+        <TextAction
+          label={says.away}
+          onPress={says.go == null ? onBack : onChange}
+          testID={says.go == null ? 'messages.resend.back' : 'messages.resend.change'}
+        />
       </View>
     </Rising>
   );
