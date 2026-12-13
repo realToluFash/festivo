@@ -11,7 +11,6 @@ use App\AI\Tool\ToolScope;
 use App\Domain\RunOfShow\Http\ScheduleSerialiser;
 use App\Entity\ScheduleItem;
 use App\Enum\Permission;
-use App\Repository\ScheduleItemRepository;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
@@ -24,7 +23,7 @@ final readonly class ScheduleLookup
 
     public function __construct(
         private ToolReach $toolReach,
-        private ScheduleItemRepository $scheduleItemRepository,
+        private ScheduleItems $scheduleItems,
         private ScheduleSerialiser $scheduleSerialiser,
     ) {
     }
@@ -35,7 +34,7 @@ final readonly class ScheduleLookup
     {
         $event = $this->toolReach->event($scope, $eventId);
         $items = Vec\map(
-            $this->scheduleItemRepository->findOnEvent($event),
+            $this->scheduleItems->onEvent($event),
             fn (ScheduleItem $item): array => Dict\select_keys($this->scheduleSerialiser->item($item), self::FIELDS),
         );
 

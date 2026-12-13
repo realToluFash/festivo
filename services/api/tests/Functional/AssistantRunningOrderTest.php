@@ -25,6 +25,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
@@ -166,7 +167,7 @@ final class AssistantRunningOrderTest extends ApiTestCase
                 ['itemId' => $fixed],
             ],
         );
-        $reason = static fn (string $key): string => self::trans($key);
+        $reason = self::trans(...);
         $reasons = Vec\map($result['leftOut'], static fn (array $out): array => [Type\string()->coerce($out['part']['title'] ?? $out['part']['itemId'] ?? ''), $out['reason']]);
 
         self::assertEqualsCanonicalizing([
@@ -291,7 +292,7 @@ final class AssistantRunningOrderTest extends ApiTestCase
         $answer = $this->callTool($this->owner, $call['args'], $call['callId']);
         self::assertSame(200, $this->statusCode(), Json\encode($answer));
         self::assertNotSame($drafts, $this->draftsLeft(), 'a draft is charged');
-        self::assertSame([['Speech', '2030-06-12T19:30', 30]], Vec\map(self::result($answer)['parts'], static fn (array $line): array => [$line['title'], $line['startsAt'], $line['lengthMinutes']]));
+        self::assertSame([['Speech', '2030-06-12T19:30', 30]], Vec\map(self::drafted($answer)['parts'], static fn (array $line): array => [$line['title'], $line['startsAt'], $line['lengthMinutes']]));
     }
 
     /**
@@ -307,15 +308,11 @@ final class AssistantRunningOrderTest extends ApiTestCase
         $body = $this->callTool($this->owner, ['eventId' => $this->eventId, 'additions' => $additions, 'moves' => $moves]);
         self::assertSame(200, $this->statusCode(), Json\encode($body));
 
-        return self::result($body);
+        return self::drafted($body);
     }
 
-    /**
-     * @param array<string, mixed> $body
-     *
-     * @return array{parts: list<array{eventId: string, itemId: string, version: int, startsAt: string, lengthMinutes: int, title: string, place: string, ownerName: string, ownerRole: string, wasStartsAt: string, wasLengthMinutes: int}>, leftOut: list<array{part: array<string, mixed>, reason: string}>}
-     */
-    private static function result(array $body): array
+    /** @return array{parts: list<array{eventId: string, itemId: string, version: int, startsAt: string, lengthMinutes: int, title: string, place: string, ownerName: string, ownerRole: string, wasStartsAt: string, wasLengthMinutes: int}>, leftOut: list<array{part: array<string, mixed>, reason: string}>} */
+    private static function drafted(mixed $body): array
     {
         return Type\shape([
             'parts' => Type\vec(Type\shape([
@@ -422,7 +419,9 @@ final class AssistantRunningOrderTest extends ApiTestCase
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+        self::service(Connection::class)->executeStatement('UPDATE events SET hosts = :hosts WHERE id = :id', ['hosts' => '["Funmi Adeyemi"]', 'id' => $id]);
         $this->as($this->owner, 'POST', '/api/events/' . $id . '/make-live');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
         return $id;
     }
@@ -447,12 +446,8 @@ final class AssistantRunningOrderTest extends ApiTestCase
         return $user;
     }
 
-    /**
-     * @param array<string, mixed>|null $body
-     *
-     * @return array<string, mixed>
-     */
-    private function as(User $user, string $method, string $path, ?array $body = null, ?string $ifMatch = null, ?string $callId = null): array
+    /** @return array<string, mixed> */
+    private function as(User $user, string $method, string $path, mixed $body = null, ?string $ifMatch = null, ?string $callId = null): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [

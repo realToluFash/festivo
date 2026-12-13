@@ -22,7 +22,6 @@ use App\Enum\ToolAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Exception\ShapeRefusal;
 use App\Locale\VisibleText;
-use App\Repository\ScheduleItemRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Dict;
@@ -33,11 +32,8 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
-/**
- * The assistant's running order (sc-3995): items to add and items to move, each a line the organiser accepts alone through the schedule's own routes. A move changes only an item's start and length, and the rest of the line is the item's own, so no line can rename it; nothing deletes. The server takes out each line epic 33 would refuse, with its reason.
- *
- * @phpstan-type Line array{eventId: string, itemId: string, version: int, startsAt: string, lengthMinutes: int, title: string, place: string, ownerName: string, ownerRole: string, wasStartsAt: string, wasLengthMinutes: int}
- */
+// The assistant's running order (sc-3995): items to add and items to move, each a line the organiser accepts alone through the schedule's own routes. A move changes only an item's start and length, and the rest of the line is the item's own, so no line can rename it; nothing deletes. The server takes out each line epic 33 would refuse, with its reason.
+/** @phpstan-type Line array{eventId: string, itemId: string, version: int, startsAt: string, lengthMinutes: int, title: string, place: string, ownerName: string, ownerRole: string, wasStartsAt: string, wasLengthMinutes: int} */
 #[ToolContext(AssistantContext::Schedule)]
 final readonly class RunningOrderProposer
 {
@@ -53,7 +49,7 @@ final readonly class RunningOrderProposer
 
     public function __construct(
         private ToolReach $toolReach,
-        private ScheduleItemRepository $scheduleItemRepository,
+        private ScheduleItems $scheduleItems,
     ) {
     }
 
@@ -134,7 +130,7 @@ final readonly class RunningOrderProposer
         }
 
         $event = $this->toolReach->event($scope, $eventId);
-        $items = Dict\from_entries(Vec\map($this->scheduleItemRepository->findOnEvent($event), static fn (ScheduleItem $item): array => [$item->getId()->toRfc4122(), $item]));
+        $items = Dict\from_entries(Vec\map($this->scheduleItems->onEvent($event), static fn (ScheduleItem $item): array => [$item->getId()->toRfc4122(), $item]));
         $lines = [];
         $leftOut = [];
         $out = static function (mixed $part, string $reason) use (&$leftOut): void {
@@ -180,7 +176,7 @@ final readonly class RunningOrderProposer
                 continue;
             }
 
-            $text = static fn (string $field): ?string => \is_array($one) && \is_string($one[$field] ?? null) ? Str\trim($one[$field]) : null;
+            $text = static fn (string $field): ?string => \is_string($one[$field] ?? null) ? Str\trim($one[$field]) : null;
             $line = [
                 'eventId' => $eventId->toRfc4122(),
                 'itemId' => '',
@@ -238,11 +234,7 @@ final readonly class RunningOrderProposer
         ];
     }
 
-    /**
-     * What epic 33's form would refuse the line for (sc-3893), the times first.
-     *
-     * @param Line $line
-     */
+    /** @param Line $line what epic 33's form would refuse it for (sc-3893), the times first */
     private static function refusalOf(Event $event, array $line): ?string
     {
         $start = Regex\matches($line['startsAt'], self::LOCAL_TIME)
@@ -257,7 +249,7 @@ final readonly class RunningOrderProposer
             return self::OUTSIDE;
         }
 
-        $over = static fn (string $text, int $maximum): bool => VisibleText::tooLong($text, $maximum);
+        $over = VisibleText::tooLong(...);
 
         return match (true) {
             '' === $line['title'],
