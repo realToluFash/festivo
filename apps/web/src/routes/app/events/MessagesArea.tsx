@@ -264,7 +264,8 @@ interface Desk {
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
   shown: () => void;
-  say: (words: string) => void;
+  /** Says the words in the page's status region; `then` runs as they are put there, in the same render. */
+  say: (words: string, then?: () => void) => void;
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174). */
   missed: Missed | null;
   miss: (missed: Missed | null) => void;
@@ -454,9 +455,12 @@ export function MessagesArea({
   const hubbed = useAtMostEvery(again, HUB_READS_APART);
   useHubTopics(topics, () => api.guestMessagesSubscription(event.id), hubbed, hubbed);
 
-  const say = useCallback((words: string) => {
+  const say = useCallback((words: string, then?: () => void) => {
     setSaid('');
-    window.setTimeout(() => setSaid(words), 60);
+    window.setTimeout(() => {
+      setSaid(words);
+      then?.();
+    }, 60);
   }, []);
 
   const desk: Desk = {
@@ -3422,9 +3426,16 @@ const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
 /** Long enough for a screen reader to finish the queued line before who it reached replaces it. */
 const SAID_APART = 1_500;
 
+function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const left = new Set(ids);
+  left.delete(id);
+
+  return left;
+}
+
 /** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
-function going(message: GuestMessageDetails, ended: string | null): boolean {
-  return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
+function going(message: GuestMessageDetails, ended: ReadonlyMap<string, string>): boolean {
+  return message.state === 'countdown' && ended.get(message.id) === countdownDeadline(message);
 }
 
 /** A conversation's messages, each as it loads, in the order given. They are read a few at a time, those not yet shown first and then the newest first, so a long conversation read again leaves room for a countdown's start and its Cancel, and the message counting down is read before the old ones (sc-134137). */
@@ -3559,14 +3570,25 @@ function MessagePane({
   const [end, setEnd] = useState<HTMLLIElement | null>(null);
   const [cover, setCover] = useState(false);
   const covered = follow != null && cover;
-  const [ended, setEnded] = useState<string | null>(null);
+  const [ended, setEnded] = useState<ReadonlyMap<string, string>>(new Map());
+  /** From its first read as counting down here until its queued line is said, a message draws no queued line and reads as sending once sent; one already done by then reads as sending, its line drawn, until who it reached is said (sc-165308). */
+  const [untold, setUntold] = useState<ReadonlySet<string>>(new Set());
+  const [telling, setTelling] = useState<ReadonlySet<string>>(new Set());
   const read = useMessages(desk.event.id, ids, ask + over, known, (id) => {
     const one = read.find((it) => it != null && it !== 'failed' && it.id === id);
     if (desk.missed?.id === id && one != null && one !== 'failed') stopped(one);
   });
+  const unseen = read.flatMap((one) =>
+    one != null && one !== 'failed' && one.state === 'countdown' && !untold.has(one.id)
+      ? [one.id]
+      : [],
+  );
+  if (unseen.length > 0) setUntold((ids) => new Set([...ids, ...unseen]));
   const waiting = read.some((one) => one != null && one !== 'failed' && going(one, ended));
   const loaded = read.map((one) =>
-    one != null && one !== 'failed' && going(one, ended)
+    one != null &&
+    one !== 'failed' &&
+    (going(one, ended) || (one.state === 'sent' && (untold.has(one.id) || telling.has(one.id))))
       ? { ...one, state: 'sent' as const, sending: true }
       : one,
   );
@@ -3633,7 +3655,9 @@ function MessagePane({
 
   const was = useRef(new Map<string, GuestMessageState>());
   const countedDown = useRef(new Set<string>());
-  const reachedLater = useRef(0);
+  /** The one message whose Reached is still to be said; a later one takes its place. */
+  const toSay = useRef<string | null>(null);
+  const releases = useRef(new Map<string, number>());
   const states = read
     .map((one) => (one == null || one === 'failed' ? '' : `${one.id}:${one.state}:${one.sending}`))
     .join(' ');
@@ -3642,22 +3666,48 @@ function MessagePane({
     for (const one of read) {
       if (one == null || one === 'failed') continue;
       const queued = was.current.get(one.id) === 'countdown' && one.state === 'sent';
-      if (queued) desk.say(queuedWords(one, t));
+      if (queued) desk.say(queuedWords(one, t), () => told(one.id, !one.sending));
       if (one.state === 'countdown') countedDown.current.add(one.id);
-      else if (one.state !== 'sent') countedDown.current.delete(one.id);
-      else if (!one.sending && countedDown.current.delete(one.id)) {
+      else if (one.state !== 'sent') {
+        countedDown.current.delete(one.id);
+        if (was.current.get(one.id) === 'countdown') setUntold((ids) => without(ids, one.id));
+      } else if (!one.sending && countedDown.current.delete(one.id)) {
         const { reached, of } = reachedOf(one);
         const words = t('eventMessages.reached', { count: reached, total: of });
-        window.clearTimeout(reachedLater.current);
-        if (queued) reachedLater.current = window.setTimeout(() => desk.say(words), SAID_APART);
+        toSay.current = queued ? one.id : null;
+        if (queued) release(one.id, words);
         else desk.say(words);
       }
       was.current.set(one.id, one.state);
     }
   });
 
+  function told(id: string, done: boolean): void {
+    setUntold((ids) => without(ids, id));
+    if (done) setTelling((ids) => new Set(ids).add(id));
+  }
+
   useEffect(() => saySending(), [states]);
-  useEffect(() => () => window.clearTimeout(reachedLater.current), []);
+  /** Each message leaves `telling` on its own timer, so a later message's words never hold its receipt back. */
+  function release(id: string, words: string): void {
+    window.clearTimeout(releases.current.get(id));
+    releases.current.set(
+      id,
+      window.setTimeout(() => {
+        releases.current.delete(id);
+        const drawn = () => setTelling((ids) => without(ids, id));
+        if (toSay.current !== id) return drawn();
+        toSay.current = null;
+        desk.say(words, drawn);
+      }, SAID_APART),
+    );
+  }
+
+  useEffect(() => {
+    const timers = releases.current;
+
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
@@ -3669,7 +3719,13 @@ function MessagePane({
         onShown={desk.shown}
         onCancel={() => cancel(last)}
         onOver={(until, hadFocus) => {
-          setEnded(until);
+          setEnded((ends) => {
+            const now = new Map(ends);
+            if (until == null) now.delete(last.id);
+            else now.set(last.id, until);
+
+            return now;
+          });
           if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
         }}
         onGoneWithFocus={(id) => {
@@ -3795,6 +3851,7 @@ function MessagePane({
               message={message}
               countdown={counted === message.id ? countdown : null}
               missed={lineOf(message)}
+              untold={untold.has(message.id)}
               held={held}
               onWho={() => onWho(message.id)}
             />
@@ -3808,6 +3865,7 @@ function MessagePane({
                 dayRule={dayRule(one)}
                 countdown={counted === one.id ? countdown : null}
                 missed={lineOf(one)}
+                untold={untold.has(one.id)}
                 held={held}
                 onWho={() => onWho(one.id)}
               />
@@ -3903,6 +3961,7 @@ function FollowUp({
   dayRule,
   countdown,
   missed,
+  untold,
   held,
   onWho,
 }: {
@@ -3911,6 +3970,7 @@ function FollowUp({
   dayRule: ReactNode;
   countdown: ReactNode;
   missed: Missed | null;
+  untold: boolean;
   held: Held;
   onWho: () => void;
 }) {
@@ -3923,7 +3983,14 @@ function FollowUp({
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
-      <Said message={message} countdown={countdown} missed={missed} held={held} onWho={onWho} />
+      <Said
+        message={message}
+        countdown={countdown}
+        missed={missed}
+        untold={untold}
+        held={held}
+        onWho={onWho}
+      />
     </>
   );
 }
@@ -4080,17 +4147,19 @@ function SendingReceipt({ message }: { message: GuestMessageDetails }) {
   );
 }
 
-/** One message in its conversation: the words on the guests' page, and who it reached. */
+/** One message in its conversation: the words on the guests' page, and who it reached. From its 0 it reads Sending…, and its queued line is drawn as it is said, once Soirely is sending it (sc-165308). */
 function Said({
   message,
   countdown,
   missed,
+  untold,
   held,
   onWho,
 }: {
   message: GuestMessageDetails;
   countdown: ReactNode;
   missed: Missed | null;
+  untold: boolean;
   held: Held;
   onWho: () => void;
 }) {
@@ -4161,7 +4230,7 @@ function Said({
           </div>
         )}
       </li>
-      {message.sending && (
+      {message.sending && !untold && (
         <li className="mg-status">
           <Glyph name="info" size={15} weight={2.2} />
           <p>{queuedWords(message, t)}</p>
