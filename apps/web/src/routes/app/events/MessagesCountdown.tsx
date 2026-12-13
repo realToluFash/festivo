@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { api } from '../../../api.ts';
+import { gate } from './messagesGate.ts';
 
 const RING = 2 * Math.PI * 12.5;
 
@@ -72,7 +73,7 @@ export function Countdown({
   useEffect(onShown, [onShown]);
 
   useEffect(() => {
-    api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
+    gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
   }, [eventId, id]);
 
   useEffect(() => {
