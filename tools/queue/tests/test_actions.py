@@ -2017,6 +2017,12 @@ class OpsOwnsItsTickets(Base):
         actions.move(self.as_("ops"), args(story="sc-2", state="In Progress"))
         self.assertEqual(self.state(2), "In Progress")
 
+    def test_ops_moves_a_story_it_built_from_where_it_was_filed_to_in_review(self):
+        for n, state in enumerate(("Backlog", "To Do", "Ready For Dev"), 1):
+            self.fake.add(n, state, ["ops"])
+            actions.move(self.as_("ops"), args(story=f"sc-{n}", state="In Review"))
+            self.assertEqual(self.state(n), "In Review")
+
     def test_ops_never_moves_a_story_to_done_by_hand(self):
         self.fake.add(1, "In Review", ["ops"])
         with self.assertRaisesRegex(actions.Refused, "never moves a story to Done"):
