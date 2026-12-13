@@ -39,6 +39,9 @@ final readonly class GuestMessageSerialiser
     public const string REPORTED_AS_SPAM = 'reported_as_spam';
     public const string BOUNCED = 'bounced';
     public const string NOT_SENT = 'not_sent';
+    public const string EMAIL_CHANGED = 'emailChanged';
+    public const string EMAIL_ADDED = 'emailAdded';
+    public const string PHONE_ADDED = 'phoneAdded';
 
     private const array ARRIVED_REPORTS = [MailProviderReport::Delivered->value, MailProviderReport::Read->value, MailProviderReport::Complained->value];
 
@@ -107,8 +110,51 @@ final readonly class GuestMessageSerialiser
             'reached' => self::reached($deliveries, Vec\keys($told)),
             'deliveries' => $deliveries,
             'told' => [] === $told ? new stdClass() : $told,
+            'updated' => $this->updated($id) ?: new stdClass(),
             'sending' => self::sending($deliveries),
         ];
+    }
+
+    /**
+     * Updated · not sent yet (sc-3966): each guest whose address changed or was added after the message's last delivery to them on that channel, so nothing has gone to it yet. A send to the new address clears it.
+     *
+     * @return array<string, non-empty-list<string>> by guest id
+     */
+    private function updated(string $messageId): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT DISTINCT ON (d.recipient_id, d.channel)
+                       d.recipient_id, d.channel, d.address, d.not_sent_reason, g.email, g.mobile
+                FROM notification_deliveries d
+                JOIN guests g ON g.id = d.recipient_id
+                WHERE d.type = :type AND d.source_id = :id
+                ORDER BY d.recipient_id, d.channel, d.created_at DESC, d.id DESC
+                SQL,
+            ['type' => GuestMessageNotice::NAME, 'id' => $messageId],
+        );
+        $updated = [];
+
+        foreach ($rows as $row) {
+            $guestId = Type\string()->coerce($row['recipient_id']);
+            $address = Type\nullable(Type\string())->coerce($row['address']);
+            $noAddress = DeliveryNotSentReason::NoAddress->value === $row['not_sent_reason'];
+            $email = Type\nullable(Type\string())->coerce($row['email']);
+            $byEmail = NotificationChannel::Email->value === $row['channel'];
+            $change = match (true) {
+                !$byEmail => $noAddress && null !== $row['mobile'] ? self::PHONE_ADDED : null,
+                null === $email => null,
+                $noAddress => self::EMAIL_ADDED,
+                null !== $address && Str\lowercase($address) !== Str\lowercase($email) => self::EMAIL_CHANGED,
+                default => null,
+            };
+
+            if (null !== $change && !Iter\contains($updated[$guestId] ?? [], $change)) {
+                $updated[$guestId][] = $change;
+            }
+        }
+
+        return $updated;
     }
 
     /**

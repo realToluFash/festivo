@@ -1017,6 +1017,31 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestWhoseAddressChangedOrWasAddedSinceReadsUpdatedUntilSentToIt(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@gmial.test');
+        $kemi = $this->add('Kemi Bello', null);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['email', 'sms']])['id']);
+        $this->work();
+
+        self::assertEquals([], $this->shown($id)['updated']);
+
+        self::em()->clear();
+        (self::em()->find(Guest::class, $emeka) ?? self::fail('no guest'))->setEmail('emeka@gmail.test');
+        (self::em()->find(Guest::class, $kemi) ?? self::fail('no guest'))->setEmail('kemi@example.test');
+        self::em()->flush();
+        $this->changeMobile($kemi, '+2348031234567');
+
+        self::assertEquals([$emeka => ['emailChanged'], $kemi => ['emailAdded', 'phoneAdded']], $this->shown($id)['updated']);
+
+        self::mockTime(new DateTimeImmutable('+25 hours'));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email'], 'guestId' => $emeka]);
+        self::assertSame(202, $this->statusCode(), 'Not confirmed after 24 hours, so sent again.');
+
+        self::assertEquals([$kemi => ['emailAdded', 'phoneAdded']], $this->shown($id)['updated'], 'Sent to the new address, so no longer Updated.');
+    }
+
+    #[Test]
     public function trySmsInsteadIsRefusedWhileTheGuestIsStillBeingTold(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
