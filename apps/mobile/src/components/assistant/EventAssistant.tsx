@@ -139,6 +139,8 @@ export interface AssistantTalk {
   pending: string | null;
   elapsed: number;
   notice: Notice | null;
+  /** The notice answers a cut-off turn's Try again, whose own Try again is the one to press (sc-165763). */
+  again: boolean;
   /** Try again is held until Retry-After has passed. */
   held: boolean;
   online: boolean;
@@ -293,7 +295,7 @@ export function EventAssistant({
     useCallback((listener: () => void) => talks.subscribe(key, listener), [key]),
     () => talks.talk(key),
   );
-  const { asking, typed, notice } = talkNow;
+  const { asking, typed, notice, again } = talkNow;
   const conversation: Conversation = talkNow.conversation;
   const pending = asking?.question ?? null;
   const [elapsed, setElapsed] = useState(0);
@@ -505,7 +507,7 @@ export function EventAssistant({
 
   const ask = (
     question: string,
-    keepTyped = false,
+    again = false,
     asked: string = inSchedule
       ? SCHEDULE_CONTEXT
       : inSeating && managesSeating
@@ -551,7 +553,7 @@ export function EventAssistant({
           signal,
         ),
       {
-        keepTyped,
+        again,
         follow: (answer, sessionId) => {
           const call = answer.toolCall;
           const seated = call == null ? null : seat.follow(answer, call, sessionId);
@@ -606,14 +608,15 @@ export function EventAssistant({
     pending,
     elapsed,
     notice,
+    again,
     held,
     online,
     full,
-    canSend: loaded && askable({ typed, online, pending, notice, full }),
+    canSend: loaded && askable({ typed, online, pending, notice, again, full }),
     canRetry: loaded && retryable({ typed, online, pending, heldMs: held ? 1 : 0 }),
     type: (text) => talks.type(key, text),
     send: () => {
-      if (askable({ typed, online, pending, notice, full })) ask(typed.trim());
+      if (askable({ typed, online, pending, notice, again, full })) ask(typed.trim());
     },
     ask: (question) => {
       if (loaded && online && pending == null && !full) ask(question);
@@ -623,7 +626,7 @@ export function EventAssistant({
         ask(typed.trim());
     },
     askAgain: (question) => {
-      if (online && pending == null && !full) ask(question, true);
+      if (online && !held && pending == null && !full) ask(question, true);
     },
     stop: () => talks.stop(key),
     restart: () => {

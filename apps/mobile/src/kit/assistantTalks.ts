@@ -26,6 +26,8 @@ export interface Talk {
   asking: Asking | null;
   typed: string;
   notice: Notice | null;
+  /** The notice answers a cut-off turn's Try again, so it offers none of its own (sc-165763). */
+  again: boolean;
   heldUntil: number;
 }
 
@@ -126,6 +128,7 @@ export function assistantTalks({
           asking: null,
           typed: '',
           notice: null,
+          again: false,
           heldUntil: 0,
         },
         loaded: false,
@@ -224,7 +227,7 @@ export function assistantTalks({
       key: string,
       question: string,
       stream: Streamer<A>,
-      { keepTyped = false, follow }: { keepTyped?: boolean; follow?: FollowUp<A> } = {},
+      { again = false, follow }: { again?: boolean; follow?: FollowUp<A> } = {},
     ) => {
       const one = heldAt(key);
       if (!one.loaded || one.talk.asking != null) return;
@@ -238,8 +241,9 @@ export function assistantTalks({
       set(key, (talk) => ({
         ...talk,
         asking: { question, written: '', names: {}, startedAt: now() },
-        typed: keepTyped ? talk.typed : '',
+        typed: again ? talk.typed : '',
         notice: null,
+        again: false,
       }));
 
       const refused = (error: unknown) => {
@@ -252,8 +256,9 @@ export function assistantTalks({
             ? {
                 ...talk,
                 asking: null,
-                typed: question,
+                typed: again ? talk.typed : question,
                 notice: refusal.notice,
+                again,
                 heldUntil: refusal.holdMs > 0 ? now() + refusal.holdMs : 0,
               }
             : { ...talk, asking: null },
@@ -320,6 +325,7 @@ export function assistantTalks({
         asking: null,
         typed: '',
         notice: null,
+        again: false,
         heldUntil: 0,
       }));
     },

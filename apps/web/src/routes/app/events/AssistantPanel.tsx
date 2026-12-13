@@ -28,7 +28,7 @@ import {
   isFull,
   messagesOf,
   noticeAfterTyping,
-  offersTryAgain,
+  noticeOffersTryAgain,
   OVERVIEW_CONTEXT,
   overviewResources,
   refusalOf,
@@ -494,6 +494,7 @@ function Panel({
   const [writtenNames, setWrittenNames] = useState<Readonly<Record<string, string>>>({});
   const [elapsed, setElapsed] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [noticeAgain, setNoticeAgain] = useState(false);
   const [heldFor, setHeldFor] = useState(0);
   const [spoken, setSpoken] = useState('');
   const online = useOnline();
@@ -780,21 +781,22 @@ function Panel({
     settle();
   };
 
-  const refusedWith = (error: unknown, question: string, sessionId: string) => {
+  const refusedWith = (error: unknown, question: string, sessionId: string, again: boolean) => {
     if (!live.current) return;
     settle();
     const refusal = refusalOf(error);
     if (refusal.kind === 'off') return shared.setOff();
     if (refusal.kind === 'unavailable') return shared.setUnavailable();
     if (session.current !== sessionId) return;
-    setTyped(question);
+    if (!again) setTyped(question);
     setNotice(refusal.notice);
+    setNoticeAgain(again);
     if (refusal.notice === 'busy429') setHeldFor(refusal.holdMs);
   };
 
   const ask = (
     question: string,
-    keepTyped = false,
+    again = false,
     inContext: string = context,
     forDraft = draftOffer === 'chip',
   ) => {
@@ -804,8 +806,9 @@ function Panel({
     let named: Readonly<Record<string, string>> = {};
     asking.current = asked;
     setPending(question);
-    if (!keepTyped) setTyped('');
+    if (!again) setTyped('');
     setNotice(null);
+    setNoticeAgain(false);
     setElapsed(0);
     setSpoken('');
     setWritten('');
@@ -894,7 +897,7 @@ function Panel({
                 },
                 (error: unknown) => {
                   if (asked.signal.aborted) return;
-                  refusedWith(error, question, sessionId);
+                  refusedWith(error, question, sessionId, again);
                 },
               );
             return;
@@ -926,7 +929,7 @@ function Panel({
                 (error: unknown) => {
                   setToolsAgain((n) => n + 1);
                   if (asked.signal.aborted) return;
-                  refusedWith(error, question, sessionId);
+                  refusedWith(error, question, sessionId, again);
                 },
               );
             return;
@@ -955,14 +958,14 @@ function Panel({
               (error: unknown) => {
                 setToolsAgain((n) => n + 1);
                 if (asked.signal.aborted) return;
-                refusedWith(error, question, sessionId);
+                refusedWith(error, question, sessionId, again);
               },
             );
         },
         (error: unknown) => {
           if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
           if (error instanceof AssistantCutOff) return ended(question, sofar, named, 'cutOff');
-          refusedWith(error, question, sessionId);
+          refusedWith(error, question, sessionId, again);
         },
       );
   };
@@ -1506,8 +1509,8 @@ function Panel({
 
   if (!open) return null;
 
-  const again = offersTryAgain(notice);
-  const askable = canSend({ typed, online, pending, notice, full });
+  const retries = noticeOffersTryAgain(notice, noticeAgain);
+  const askable = canSend({ typed, online, pending, notice, again: noticeAgain, full });
   const send = () => {
     if (askable) ask(typed.trim());
   };
@@ -1526,6 +1529,7 @@ function Panel({
       setWritten('');
       setWrittenNames({});
       setNotice(null);
+      setNoticeAgain(false);
       setTyped('');
       setSpoken('');
       setHeldFor(0);
@@ -1651,7 +1655,10 @@ function Panel({
               unseen={unseen}
               again={
                 againAt(turns, at, pending, full)
-                  ? { ask: () => ask(turn.question, true), heldBy: online ? null : noticeId }
+                  ? {
+                      ask: () => ask(turn.question, true),
+                      heldBy: online && heldFor <= 0 ? null : noticeId,
+                    }
                   : null
               }
               seats={
@@ -1731,7 +1738,7 @@ function Panel({
               <div id={noticeId} className="ap-notice" role="status">
                 <Glyph name={online ? 'alert' : 'slash'} size={18} weight={2.2} />
                 <p>{statusLine}</p>
-                {again && online && (
+                {retries && online && (
                   <button
                     type="button"
                     className="ap-pill is-secondary"

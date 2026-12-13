@@ -55,7 +55,7 @@ function harness() {
     refused,
     tick: (ms: number) => (clock += ms),
     now: () => talks.talk(KEY),
-    ask: (question: string, keepTyped = false) => talks.ask(KEY, question, stream, { keepTyped }),
+    ask: (question: string, again = false) => talks.ask(KEY, question, stream, { again }),
   };
 }
 
@@ -250,6 +250,84 @@ describe('a request with no stream, or an error part way', () => {
 
     expect(h.now().notice).toBeNull();
     expect(h.ends).toEqual([{ kind: 'refused', refusal: { kind: 'unavailable' } }]);
+  });
+});
+
+describe('Try again on a cut-off turn that gets no stream (sc-165763)', () => {
+  const cutOff = async (h: ReturnType<typeof harness>) => {
+    h.ask('Who?');
+    h.calls[0]!.text('Three');
+    h.calls[0]!.fail(new AssistantCutOff());
+    await h.settle();
+  };
+
+  it('leaves an empty input empty, the cut-off turn as it was and no new turn', async () => {
+    const h = harness();
+    await cutOff(h);
+    h.ask('Who?', true);
+    h.calls[1]!.fail(new TypeError('Network request failed'));
+    await h.settle();
+
+    expect(h.now().typed).toBe('');
+    expect(h.now().notice).toBe('failed');
+    expect(h.now().again).toBe(true);
+    expect(h.now().conversation.turns).toEqual([
+      { question: 'Who?', answer: 'Three', lookedAt: [], names: {}, end: 'cutOff' },
+    ]);
+  });
+
+  it('keeps what was typed word for word', async () => {
+    const h = harness();
+    await cutOff(h);
+    h.talks.type(KEY, 'And the  tables? ');
+    h.ask('Who?', true);
+    h.calls[1]!.fail(h.refused(503, 'assistant_busy'));
+    await h.settle();
+
+    expect(h.now().typed).toBe('And the  tables? ');
+    expect(h.now().notice).toBe('busy');
+  });
+
+  it('holds until Retry-After after a 429, as after Ask', async () => {
+    const h = harness();
+    await cutOff(h);
+    h.ask('Who?', true);
+    h.calls[1]!.fail({ status: 429, is: () => false, response: { headers: { get: () => '30' } } });
+    await h.settle();
+
+    expect(h.now().typed).toBe('');
+    expect(h.now().notice).toBe('busy429');
+    expect(h.now().heldUntil).toBe(1_000 + 30_000);
+  });
+
+  it('ends qa3’s sequence with an empty input and exactly one new turn', async () => {
+    const h = harness();
+    await cutOff(h);
+    h.ask('Who?', true);
+    h.calls[1]!.fail(new TypeError('Network request failed'));
+    await h.settle();
+    h.ask('Who?', true);
+    h.calls[2]!.done('Three guests.');
+    await h.settle();
+
+    expect(h.now().typed).toBe('');
+    expect(h.now().notice).toBeNull();
+    expect(h.now().again).toBe(false);
+    expect(h.now().conversation.turns.map((turn) => [turn.question, turn.end])).toEqual([
+      ['Who?', 'cutOff'],
+      ['Who?', undefined],
+    ]);
+  });
+
+  it('still gives a question asked with Ask back to the input with its notice', async () => {
+    const h = harness();
+    await cutOff(h);
+    h.ask('Anyone else?');
+    h.calls[1]!.fail(h.refused(503, 'assistant_busy'));
+    await h.settle();
+
+    expect(h.now().typed).toBe('Anyone else?');
+    expect(h.now().again).toBe(false);
   });
 });
 
