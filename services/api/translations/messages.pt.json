@@ -449,6 +449,7 @@
     "assistant.tool_unknown": "Não há aqui nenhuma ferramenta chamada \"{tool}\".",
     "assistant.call_unknown": "Nenhuma resposta desta conversa pediu a chamada \"{callId}\".",
     "assistant.off": "A sua organização desativou o assistente.",
+    "assistant.not_offered": "O assistente não é oferecido no país da sua organização, porque a Anthropic, o fornecedor de IA em que funciona, não presta serviço lá.",
     "assistant.owner_required": "Só alguém com a função Proprietário pode ativar ou desativar o assistente.",
     "assistant.drafting_off": "Os rascunhos do assistente estão desativados até {date}, ou antes se forem adicionados créditos.",
     "assistant.left_out.incomplete": "faltavam dados",
