@@ -35,9 +35,6 @@ export const OTHER_AGENT = 'Ada Okafor';
 export const NOW = '2026-12-11T10:42:00Z';
 export const SAMPLE_DECLINE = 'Not agreed with the account manager';
 
-/** How long a send is out before its answer lands, as the demos' other sends are. */
-export const SEND_MS = 900;
-
 /** A dialog or confirm the state opens on: its verb held on its busy words, or showing that the last press did not go through. */
 export type SendPhase = 'idle' | 'busy' | 'held' | 'failed';
 

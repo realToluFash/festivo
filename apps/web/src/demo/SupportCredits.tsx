@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, AskAlert, Dialog, Field } from '../components/SettingsParts.tsx';
+import { useBusy } from './parts.tsx';
 import type { SupportBilling as Billing } from './supportBilling.ts';
 import { NONE_YET, creditsWord, day, ledgerRows, signedCredits } from './supportBilling.ts';
 import {
@@ -17,7 +18,6 @@ import {
   type Made,
   NOW,
   SAMPLE_DECLINE,
-  SEND_MS,
   type SendPhase,
   type Sent,
   type SupportCreditsState,
@@ -84,25 +84,15 @@ function decidingAt(
   return how == null || one == null ? null : { asked: one, how, refused: null, from: true };
 }
 
-/** A send out for SEND_MS, then its answer; held stays out, as a state that shows the busy words does. */
+/** A send out while useBusy is, then its answer; held stays out, as a state that shows the busy words does. */
 function useSend(start: SendPhase) {
-  const [phase, setPhase] = useState<SendPhase>(start);
-  const timer = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timer.current != null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
+  const [busy, after] = useBusy();
+  const [settled, setSettled] = useState<SendPhase>(start);
+  const phase: SendPhase = busy ? 'busy' : settled;
 
   const out = (land: () => void) => {
-    setPhase('busy');
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      setPhase('idle');
-      land();
-    }, SEND_MS);
+    setSettled('idle');
+    after(land);
   };
   const waits = phase === 'busy' || phase === 'held';
 
