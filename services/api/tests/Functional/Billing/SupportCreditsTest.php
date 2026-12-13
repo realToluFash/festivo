@@ -8,6 +8,7 @@ use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
+use App\Entity\BillingAccount;
 use App\Entity\Organisation;
 use App\Entity\SupportGrant;
 use App\Entity\User;
@@ -154,6 +155,29 @@ final class SupportCreditsTest extends ApiTestCase
             [$this->organisation->getId()->toRfc4122()],
             Vec\map(self::em()->getConnection()->fetchFirstColumn("SELECT organisation_id FROM audit_entries WHERE action = 'organisation.credits_credit_back_approved'"), static fn (mixed $organisation): string => Type\string()->coerce($organisation)),
             'audited where it was asked, not on the page it was approved from',
+        );
+    }
+
+    #[Test]
+    public function aDecisionAfterTheAskingOrganisationPaysSeparatelyIsAuditedOnThePageItWasMadeFrom(): void
+    {
+        $other = $this->secondOrganisationOnTheAccount();
+        $this->signIn($this->ana);
+        $id = Type\string()->coerce($this->post('/grants', ['credits' => '15000', 'reason' => 'Goodwill after the outage'])['id']);
+
+        $separate = new BillingAccount('owner@ire.events', 'NGN', 'NG');
+        self::em()->persist($separate);
+        self::em()->flush();
+        self::em()->getConnection()->executeStatement('UPDATE subscriptions SET billing_account_id = ? WHERE organisation_id = ?', [$separate->getId()->toRfc4122(), $this->organisation->getId()->toRfc4122()]);
+        self::em()->clear();
+
+        $this->signIn($this->ada);
+        $this->client->request('POST', '/api/support/organisations/' . $other->getId()->toRfc4122() . '/billing/credits/corrections/' . $id . '/approve', content: Json\encode([]));
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            [$other->getId()->toRfc4122()],
+            Vec\map(self::em()->getConnection()->fetchFirstColumn("SELECT organisation_id FROM audit_entries WHERE action = 'organisation.credits_grant_approved'"), static fn (mixed $organisation): string => Type\string()->coerce($organisation)),
+            'not in the Audit log of an organisation that no longer pays from the account',
         );
     }
 

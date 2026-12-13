@@ -18,6 +18,7 @@ use App\Enum\CreditCorrectionStatus;
 use App\Enum\ErrorCode;
 use App\Enum\UsageKind;
 use App\Http\Exception\ApiException;
+use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -59,6 +60,7 @@ final readonly class CreditCorrections
         private Catalogue $catalogue,
         private Auditor $auditor,
         private CreditApprovalMailer $creditApprovalMailer,
+        private SubscriptionRepository $subscriptionRepository,
         private ClockInterface $clock,
     ) {
     }
@@ -98,7 +100,7 @@ final readonly class CreditCorrections
             $correction->applied($staff, $now);
             $this->entityManager->flush();
             $this->creditLedger->write($account->getId(), $correction->getOrganisationId(), $correction->getKind()->ledgerKind(), $correction->getCredits(), $correction->reference(), $now);
-            $this->audit($this->madeFrom($correction, $organisation), $correction, 'approved', $staff, $balance, $balance + $correction->getCredits(), [
+            $this->audit($this->madeFrom($account, $correction, $organisation), $correction, 'approved', $staff, $balance, $balance + $correction->getCredits(), [
                 'reason' => [null, $correction->getReason()],
                 'decidedBy' => [null, $staff->getName()],
             ]);
@@ -126,7 +128,7 @@ final readonly class CreditCorrections
             }
 
             $correction->declined($staff, $because, $this->now());
-            $this->audit($this->madeFrom($correction, $organisation), $correction, 'declined', $staff, $balance, $balance, [
+            $this->audit($this->madeFrom($account, $correction, $organisation), $correction, 'declined', $staff, $balance, $balance, [
                 'reason' => [null, $correction->getReason()],
                 'declinedBecause' => [null, $because],
                 'decidedBy' => [null, $staff->getName()],
@@ -148,7 +150,7 @@ final readonly class CreditCorrections
             }
 
             $correction->withdrawn($this->now());
-            $this->audit($this->madeFrom($correction, $organisation), $correction, 'withdrawn', $staff, $balance, $balance, ['reason' => [null, $correction->getReason()]]);
+            $this->audit($this->madeFrom($account, $correction, $organisation), $correction, 'withdrawn', $staff, $balance, $balance, ['reason' => [null, $correction->getReason()]]);
             $this->entityManager->flush();
 
             return $correction;
@@ -165,15 +167,16 @@ final readonly class CreditCorrections
             return null;
         }
 
-        return $this->creditBackLines->line($account->getId(), $channel, $date, $this->madeFrom($correction, $fallback)->getTimezone());
+        return $this->creditBackLines->line($account->getId(), $channel, $date, $this->madeFrom($account, $correction, $fallback)->getTimezone());
     }
 
     /** The organisation the correction was asked from, or the page's own once that one has left the account. */
-    private function madeFrom(CreditCorrection $correction, Organisation $fallback): Organisation
+    private function madeFrom(BillingAccount $account, CreditCorrection $correction, Organisation $fallback): Organisation
     {
         $id = $correction->getOrganisationId();
+        $paying = null === $id ? null : $this->subscriptionRepository->findOneBy(['organisation' => $id, 'billingAccount' => $account]);
 
-        return (null === $id ? null : $this->entityManager->find(Organisation::class, $id)) ?? $fallback;
+        return $paying?->getOrganisation() ?? $fallback;
     }
 
     /** @param ?array{0: UsageKind, 1: DateTimeImmutable} $named */
