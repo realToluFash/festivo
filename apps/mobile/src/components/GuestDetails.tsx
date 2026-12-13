@@ -8,6 +8,9 @@ import {
   ownLanguageName,
   replyDate,
   shownReply,
+  answeredAsHousehold,
+  householdCount,
+  householdRows,
 } from '@soirely/domain';
 import { type ReactNode, type Ref, useContext, useEffect } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
@@ -16,7 +19,6 @@ import { useTranslation } from 'react-i18next';
 import { dateLocale } from '../i18n/index.ts';
 import { type GuestReplies, guestRepliedLine, guestReplyBy } from '../kit/replyBy.ts';
 import type { Shown } from '../kit/eventsList.ts';
-import { answeredAsHousehold, householdCount, householdRows } from '../kit/guestHousehold.ts';
 import { markOf } from '../kit/guestRows.ts';
 import { receiptLinesOf } from '../kit/receiptLines.ts';
 import {

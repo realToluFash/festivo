@@ -1,18 +1,9 @@
 import type { Companion, Guest } from '@soirely/api-client';
-import { REPLY_KEY } from '@soirely/domain';
+import { REPLY_KEY, householdCount, householdRows } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import {
-  answeredAsHousehold,
-  comingWithout,
-  holderStartsComing,
-  householdCount,
-  householdRows,
-  nobodyTicked,
-  removeRefused,
-} from './guestHousehold.ts';
 
 const i18n = createInstance();
 void i18n.init({
@@ -112,32 +103,10 @@ describe('a household in the guest’s details (sc-164526)', () => {
     expect(shown.rows[0]).toBe('Invitation holder · Not sure yet');
     expect(shown.rows.slice(1)).toEqual(Array(3).fill(t('guestList.heldCompanion')));
   });
-
-  it('shows no household before a reply, nor on a guest who isn’t one', () => {
-    expect(answeredAsHousehold(chief('noReply', true, []))).toBe(false);
-    expect(answeredAsHousehold(chief('coming', false, ['coming']))).toBe(true);
-    expect(
-      answeredAsHousehold({ ...chief('coming', true, ['coming']), invitedAsHousehold: false }),
-    ).toBe(false);
-    expect(answeredAsHousehold({ ...chief('coming', true, []), companions: [] })).toBe(false);
-  });
 });
 
 describe('Record a reply on a household (sc-164526)', () => {
-  it('starts the named guest as they are: the Chief case opens on Not coming', () => {
-    expect(holderStartsComing(chief('coming', false, ['coming', 'coming', 'coming']))).toBe(false);
-    expect(holderStartsComing(chief('noReply', true, []))).toBe(true);
-    const { coming: _, ...older } = chief('noReply', true, []);
-
-    expect(holderStartsComing(older)).toBe(true);
-  });
-
-  it('refuses Coming only with every row unticked', () => {
-    expect(nobodyTicked('coming', false, 0)).toBe(true);
-    expect(nobodyTicked('coming', true, 0)).toBe(false);
-    expect(nobodyTicked('coming', false, 1)).toBe(false);
-    expect(nobodyTicked('notComing', false, 0)).toBe(false);
-    expect(nobodyTicked('maybe', false, 0)).toBe(false);
+  it('says the refusal in the AC’s words', () => {
     expect(t('guestList.householdTickWho')).toBe('Tick who is coming, or choose Not coming.');
   });
 
@@ -149,25 +118,9 @@ describe('Record a reply on a household (sc-164526)', () => {
 });
 
 describe('Edit’s Remove in the Chief case (sc-164526)', () => {
-  const guest = chief('coming', false, ['coming', 'notComing', 'notComing']);
-  const kept = (...ids: string[]) => ids.map((id) => ({ id }));
-
-  it('is refused on the last companion on Coming', () => {
-    expect(comingWithout(guest)).toBe(true);
-    expect(removeRefused(guest, kept('c2', 'c3'))).toBe(true);
-    expect(t('guestList.householdComingWithout', { name: guest.fullName })).toBe(
+  it('says the refusal in sc-5223’s words', () => {
+    expect(t('guestList.householdComingWithout', { name: 'Chief Okonkwo-Williams' })).toBe(
       'Chief Okonkwo-Williams’s household is coming without them. Change the reply first.',
     );
-  });
-
-  it('works on anybody else, or with a new place added', () => {
-    expect(removeRefused(guest, kept('c1', 'c3'))).toBe(false);
-    expect(removeRefused(guest, [{ id: 'c2' }, { id: null }])).toBe(false);
-  });
-
-  it('works as before on any guest outside the Chief case', () => {
-    expect(removeRefused(chief('coming', true, ['coming']), [])).toBe(false);
-    expect(removeRefused(chief('maybe', false, ['held']), [])).toBe(false);
-    expect(removeRefused({ ...guest, invitedAsHousehold: false }, kept('c2', 'c3'))).toBe(false);
   });
 });

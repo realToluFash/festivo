@@ -7,7 +7,15 @@ import {
   type TaggedGuest,
   repliedThemselves,
 } from '@soirely/api-client';
-import { REPLY_KEY, companionShown, replyDate, startTicks } from '@soirely/domain';
+import {
+  REPLY_KEY,
+  companionShown,
+  holderStartsComing,
+  isHousehold,
+  nobodyTicked,
+  replyDate,
+  startTicks,
+} from '@soirely/domain';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,7 +24,6 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { Amber, ReplyMark } from './GuestColumn.tsx';
-import { householdTicked, recordRefused } from './guestHousehold.ts';
 
 /** Record a reply (sc-3787), in place of the details: the guest's own three answers, how they told you, and who comes with them; nothing chosen when it opens. */
 export function RecordForm({
@@ -47,8 +54,12 @@ export function RecordForm({
   const [replace, setReplace] = useState<'asked' | 'confirmed' | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const household = guest.invitedAsHousehold === true;
-  const [ticked, setTicked] = useState(() => householdTicked(guest, startTicks(guest)));
+  const household = isHousehold(guest);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() =>
+    household && holderStartsComing(guest)
+      ? new Set([guest.id, ...startTicks(guest)])
+      : startTicks(guest),
+  );
   const [noneTicked, setNoneTicked] = useState(false);
   const dirty = answer != null || how != null;
   const noAnswer = tried && answer == null;
@@ -106,7 +117,7 @@ export function RecordForm({
       focus(answer == null ? `answer-${GUEST_ANSWERS[0]}` : `how-${GUEST_REPLY_HOWS[0]}`);
       return;
     }
-    if (household && recordRefused(answer, ticked)) {
+    if (household && nobodyTicked(answer, ticked.size)) {
       setNoneTicked(true);
       focus(`tick-${guest.id}`);
       return;
