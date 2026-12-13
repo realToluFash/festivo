@@ -240,6 +240,28 @@ describe('a request with no stream, or an error part way', () => {
 });
 
 describe('leaving and coming back', () => {
+  it('asks nothing before the device has answered, so the kept turns are never written over', () => {
+    const talks = assistantTalks({ keep: () => undefined, fresh: () => 'new' });
+    const asked: string[] = [];
+    const stream: Streamer = (ask) => {
+      asked.push(ask.sessionId);
+      return new Promise(() => undefined);
+    };
+    const kept = {
+      sessionId: 'old',
+      turns: [{ question: 'Who?', answer: 'Ada', lookedAt: [], names: {} }],
+    };
+
+    talks.ask(KEY, 'And now?', stream);
+    expect(asked).toEqual([]);
+
+    talks.load(KEY, kept);
+    expect(talks.talk(KEY).conversation).toEqual(kept);
+    talks.ask(KEY, 'And now?', stream);
+    expect(asked).toEqual(['old']);
+    expect(talks.talk(KEY).conversation.turns).toHaveLength(1);
+  });
+
   it('goes on writing while nobody watches, and is there finished on return', async () => {
     const h = harness();
     const left = h.talks.watch(KEY, () => undefined);

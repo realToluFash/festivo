@@ -159,6 +159,7 @@ export function EventAssistant({
   const turns = conversation.turns;
   const full = isFull(turns);
   const held = talkNow.heldUntil > heldNow;
+  const loaded = talks.loaded(key);
 
   useEffect(() => {
     if (!on || talks.loaded(key)) return undefined;
@@ -280,8 +281,8 @@ export function EventAssistant({
     held,
     online,
     full,
-    canSend: askable({ typed, online, pending, notice, full }),
-    canRetry: retryable({ typed, online, pending, heldMs: held ? 1 : 0 }),
+    canSend: loaded && askable({ typed, online, pending, notice, full }),
+    canRetry: loaded && retryable({ typed, online, pending, heldMs: held ? 1 : 0 }),
     type: (text) => talks.type(key, text),
     send: () => {
       if (askable({ typed, online, pending, notice, full })) ask(typed.trim());

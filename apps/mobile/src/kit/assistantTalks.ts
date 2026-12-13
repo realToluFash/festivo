@@ -211,7 +211,7 @@ export function assistantTalks({
 
     ask: (key: string, question: string, stream: Streamer, { keepTyped = false } = {}) => {
       const one = heldAt(key);
-      if (one.talk.asking != null) return;
+      if (!one.loaded || one.talk.asking != null) return;
       const { sessionId, turns } = one.talk.conversation;
       const asked = new AbortController();
       const mine = () =>
