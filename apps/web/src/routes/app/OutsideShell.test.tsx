@@ -243,6 +243,35 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
     expect(asked.some((url) => url.includes('/assistant'))).toBe(false);
   });
 
+  it('has Assistant on the Overview it lands on (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1');
+
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+    expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
+  });
+
+  it('keeps the panel open on to Overview, and Esc there returns focus to its Assistant (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    await waitFor(() => {
+      const assistant = screen.getByRole('button', { name: 'Assistant' });
+      if (assistant.getAttribute('aria-expanded') !== 'true') fireEvent.click(assistant);
+      expect(assistant.getAttribute('aria-expanded')).toBe('true');
+    });
+    fireEvent.click(screen.getByRole('link', { name: 'Overview' }));
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+
+    const panel = await screen.findByRole('complementary', { name: 'Assistant' });
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assistant' })),
+    );
+  });
+
   it('sends an area its level does not open to the event’s Overview', async () => {
     outside([WEDDING, LAUNCH]);
     answering();
@@ -443,12 +472,14 @@ describe('a member inside another organisation’s event it holds from outside (
     expect(screen.queryByRole('button', { name: /Organisation: /u })).toBeNull();
   });
 
-  it('has Assistant in the area’s header (sc-3982)', async () => {
+  it('has Assistant in the area’s header, and reads no switch of the event’s organisation (sc-3982)', async () => {
     outside([WEDDING, LAUNCH], [LIGHTS, OKAFOR]);
     answering();
     app('/app/events/ev_1/guests');
 
     expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
+    const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+    expect(asked.some((url) => url.includes('/assistant'))).toBe(false);
   });
 
   it('lists Your organisations and, with two or more grants, Your events above Your account and Sign out', async () => {

@@ -28,6 +28,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { ArrivalNotice } from '../../../components/PageArrival.tsx';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { useDeskTop } from '../../../deskTop.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, outsideOn, switchOrganisation, useSession } from '../../../session.ts';
 import { useFocusOnceShown } from '../../../stepFocus.ts';
@@ -534,7 +535,7 @@ function EventOf({
         {(covered) => (
           <div className="event-page ev-wide" inert={covered}>
             {looking != null ? (
-              refreshing && <Refreshing />
+              <OutsideTop refreshing={refreshing} />
             ) : (
               <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
                 {refreshing && <Refreshing />}
@@ -761,6 +762,18 @@ function AreaComing({ event, area }: { event: OrganisationEvent; area: Placehold
 }
 
 /** A desk for the event's page and its All dates: the dialogs its edits ask in, over the page they make inert, and the desk's variables and list reset the demo draws both under. */
+/** An outside holder's Overview has no crumb, as the `no-org` demo draws it; its top carries the shell's Assistant button, as every other area held from outside has it (sc-3982). */
+function OutsideTop({ refreshing }: { refreshing: boolean }) {
+  const { bell } = useDeskTop();
+
+  return (
+    <div className="ev-crumb-row">
+      {refreshing && <Refreshing />}
+      {bell}
+    </div>
+  );
+}
+
 function EventDesk({ children }: { children: (covered: boolean) => ReactNode }) {
   const { layers, covered, setHost } = useDeskLayers();
 
