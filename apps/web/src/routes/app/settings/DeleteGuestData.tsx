@@ -44,6 +44,7 @@ import {
   type RefusalWords,
   cardOf,
   holdRefusalWords,
+  isFixed,
   pageRefusalWords,
   periodWords,
   questionOf,
@@ -167,9 +168,11 @@ function Loaded({
   const [holding, setHolding] = useState<RunEvent | null>(null);
   const period = useRef<HTMLButtonElement>(null);
   const saidLines = useRef<HTMLDivElement>(null);
-  const locked = page.plan !== 'enterprise';
+  const enterprise = page.plan === 'enterprise';
+  const fixed = isFixed(page);
+  const locked = !enterprise && !fixed;
   const kept = page.plan === 'left';
-  const changes = page.ownerChanges && !locked;
+  const changes = page.ownerChanges && enterprise;
   const card = cardOf(t, page, organisation.name, day, said);
   const toSaid = () => focusWhenFree(() => saidLines.current);
   const ended = (event: RunEvent) => t('guestData.ended', { day: day(event.endedAt, true) });
@@ -322,7 +325,8 @@ function Loaded({
         </Head>
         <p className="desk-foot">{t('guestData.counted')}</p>
         {kept && <p className="desk-foot">{t('guestData.keptFoot')}</p>}
-        {!changes && !locked && <p className="desk-foot">{t('guestData.ownerOnly')}</p>}
+        {!changes && enterprise && <p className="desk-foot">{t('guestData.ownerOnly')}</p>}
+        {fixed && <p className="desk-foot">{t('guestData.fixedFoot')}</p>}
       </section>
       {!locked && page.nextRun != null && (
         <section className="desk-block">
@@ -331,12 +335,20 @@ function Loaded({
             run={page.nextRun.events}
             ended={ended}
             busy={busy}
-            onHold={(event) => {
-              setRefused(null);
-              setHolding(event);
-            }}
+            onHold={
+              fixed
+                ? null
+                : (event) => {
+                    setRefused(null);
+                    setHolding(event);
+                  }
+            }
           />
-          {page.nextRun.events.length > 0 && <p className="desk-foot">{t('guestData.holdFoot')}</p>}
+          {page.nextRun.events.length > 0 && (
+            <p className="desk-foot">
+              {fixed ? t('guestData.exportFirst') : t('guestData.holdFoot')}
+            </p>
+          )}
         </section>
       )}
       {page.plan !== 'free' && page.held.length > 0 && (
@@ -512,7 +524,8 @@ function NextRun({
   run: readonly RunEvent[];
   ended: (event: RunEvent) => string;
   busy: boolean;
-  onHold: (event: RunEvent) => void;
+  /** Null off Enterprise: nobody can hold an event back there. */
+  onHold: ((event: RunEvent) => void) | null;
 }) {
   const { t } = useTranslation();
 
@@ -530,15 +543,17 @@ function NextRun({
       {run.map((event) => (
         <li key={event.id} className="desk-row">
           <RowWords title={event.name} lines={[ended(event)]} />
-          <button
-            type="button"
-            className="desk-text"
-            aria-label={t('guestData.holdBackLabel', { event: event.name })}
-            disabled={busy}
-            onClick={() => onHold(event)}
-          >
-            {t('guestData.holdBack')}
-          </button>
+          {onHold != null && (
+            <button
+              type="button"
+              className="desk-text"
+              aria-label={t('guestData.holdBackLabel', { event: event.name })}
+              disabled={busy}
+              onClick={() => onHold(event)}
+            >
+              {t('guestData.holdBack')}
+            </button>
+          )}
         </li>
       ))}
     </ul>
