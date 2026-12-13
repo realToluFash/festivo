@@ -8,7 +8,6 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { ONE_PANE } from '../../../phoneWidth.ts';
-import { forgetGate } from './messagesGate.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
@@ -288,7 +287,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   forgetCountdowns();
-  forgetGate();
   signedInTo = IRE;
 });
 
