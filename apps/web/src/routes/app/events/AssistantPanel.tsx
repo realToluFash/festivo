@@ -147,6 +147,7 @@ import {
   refusedStale,
   settledBudgetOutcome,
   staleWords,
+  undone,
   withFates,
 } from './budgetAssist.ts';
 import { unseatedComing } from './seatingGuests.ts';
@@ -1484,7 +1485,7 @@ function Panel({
     againLine: tools == null ? null : costWords(t, tools.drafting),
   });
 
-  /** Undo after an Accept takes the line it added back off, naming the same call so it stales nothing; after a Discard the lines are pending again. */
+  /** Undo after an Accept takes the line it added back off, naming the same call so it stales nothing; after a Discard the lines are pending again */
   const undoBudget = () => {
     const toast = budgetToast;
     const shown = budgetCard;
@@ -1504,9 +1505,7 @@ function Panel({
             }
           }
         }
-      updateBudget(shown.callId, (now) =>
-        withFates(now, back, (one) => ({ ...one, fate: 'pending', lineId: null })),
-      );
+      updateBudget(shown.callId, (now) => undone(now, back));
       if (toast.was === 'accepted' && back.length > 0) await budgetReload();
       handOver(firstOf(shown.callId, back[0]));
     });
