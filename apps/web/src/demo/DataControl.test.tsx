@@ -293,3 +293,29 @@ describe('Data and control › Control › Assistant, the country not served (sc
     expect(line.getAttribute('lang')).toBe('fr');
   });
 });
+
+describe('Data and control, never on Enterprise at 365 days (sc-150569)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('opens the next run’s page from its card, with the row unlocked', async () => {
+    const router = await hub(`${HUB}?state=fixed_run`);
+
+    expect(screen.getAllByText('Enterprise')).toHaveLength(2);
+    expect(
+      within(group('Data')).getByRole('link', {
+        name: /^Delete guest data after an event.*After 365 days · next run .*, 2 events$/u,
+      }),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Check the 2 events' }));
+
+    await waitFor(() => expect(router.state.location.search).toBe('?state=rt_fixed'));
+  });
+
+  it('says what Enterprise adds when the run has no events', async () => {
+    await hub(`${HUB}?state=fixed`);
+
+    expect(screen.getByText('Email domains and the audit log come with Enterprise')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Check the/u })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Contact Soirely about Enterprise' })).toBeDefined();
+  });
+});

@@ -449,3 +449,60 @@ describe('Data and control › Delete guest data after an event at a desk (sc-30
     );
   });
 });
+
+describe('Delete guest data after an event, never on Enterprise (sc-150569)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it.each([
+    ['an owner', '', 'BST'],
+    ['an admin', '&as=julien', 'CEST'],
+  ])('shows %s 365 days read only, the run’s events and Export', async (_who, as, zone) => {
+    await data(`${AT}?state=rt_fixed${as}`);
+
+    expect(
+      screen.getByText('Guests’ details are erased 365 days after an event ends'),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Owners and admins are emailed 7 days before any run with events in it.'),
+    ).toBeDefined();
+    expect(screen.getByText('365 days')).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: /^Delete guest data after an event: /u }),
+    ).toBeNull();
+    expect(screen.queryByText('Locked')).toBeNull();
+    expect(screen.queryByText('Available on Enterprise')).toBeNull();
+    expect(screen.queryByText('Only an owner can change this.')).toBeNull();
+    expect(
+      screen.getByText('On Enterprise, an owner chooses how long and can hold an event back.'),
+    ).toBeDefined();
+
+    const run = block(new RegExp(`^Next run · Saturday, Oct 24 at \\d\\d:20 ${zone}$`, 'u'));
+    expect(within(run).getByText('Kemi & Dayo’s wedding')).toBeDefined();
+    expect(within(run).getByText('Ended Saturday, Oct 18, 2025')).toBeDefined();
+    expect(within(run).queryByRole('button', { name: /^Hold back/u })).toBeNull();
+    expect(
+      within(run).getByText('To keep a guest list first, use Export on the event’s Guests page.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Held back' })).toBeNull();
+  });
+
+  it('says a run with no events sends nothing, with no Export line', async () => {
+    await data(`${AT}?state=rt_fixed_empty`);
+
+    expect(screen.getByText('No event is in this run.')).toBeDefined();
+    expect(screen.getByText('It sends no notice and erases nothing.')).toBeDefined();
+    expect(
+      screen.queryByText('To keep a guest list first, use Export on the event’s Guests page.'),
+    ).toBeNull();
+  });
+
+  it('gives a member nothing, as on Enterprise', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: [`${AT}?state=rt_fixed&as=ana`],
+    });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('navigation', { name: 'Settings' }, FIRST_LOAD);
+
+    expect(screen.queryByRole('heading', { level: 1, name: TITLE })).toBeNull();
+  });
+});
