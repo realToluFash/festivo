@@ -303,7 +303,7 @@ final class TrialTest extends ApiTestCase
         self::assertSame([Plan::Enterprise, SubscriptionSource::Manual], [$subscription->getPlan(), $subscription->getSource()], 'it does not return to Free');
         self::assertSame([], $this->mails('mail.plan_downgraded'));
         $plan = $this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan');
-        self::assertSame([false, true, false], [$plan['trial'], $plan['onContract'], $plan['selfServe']]);
+        self::assertSame([false, true, true, false], [$plan['trial'], $plan['onContract'], $plan['awaitsTerm'], $plan['selfServe']]);
         $this->as($this->owner, 'POST', $this->orgPath() . '/billing/checkout', ['plan' => 'enterprise', 'interval' => 'month']);
         self::assertSame(409, $this->statusCode(), 'no card purchase while the term is to come');
 
@@ -313,6 +313,7 @@ final class TrialTest extends ApiTestCase
 
         $subscription = $this->subscription();
         self::assertSame([Plan::Enterprise, SubscriptionSource::Invoice], [$subscription->getPlan(), $subscription->getSource()]);
+        self::assertFalse($this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan')['awaitsTerm']);
     }
 
     #[Test]

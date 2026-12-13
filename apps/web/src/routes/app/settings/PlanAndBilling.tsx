@@ -382,7 +382,10 @@ function BillingDesk({
                   {manages &&
                     cards.method.kind === 'loaded' &&
                     cards.method.value.paymentMethod != null &&
-                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) &&
+                    !(
+                      cards.plan.kind === 'loaded' &&
+                      (cards.plan.value.invoiced || cards.plan.value.awaitsTerm)
+                    ) &&
                     !(cards.plan.kind === 'loaded' && cards.plan.value.trial) &&
                     !(
                       cards.plan.kind === 'loaded' &&
@@ -463,7 +466,7 @@ function PlanCard({
           ? null
           : t('planAndBilling.trial.ends', { date: renews })
         : contract
-          ? renews == null
+          ? renews == null || plan.awaitsTerm
             ? null
             : t('planAndBilling.contractUntil', { date: renews })
           : plan.price == null || renews == null
@@ -632,7 +635,7 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const { t } = useTranslation();
   const method = account.paymentMethod;
 
-  if (plan?.invoiced === true)
+  if (plan?.invoiced === true || plan?.awaitsTerm === true)
     return (
       <>
         <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>

@@ -373,6 +373,33 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.queryByRole('button', { name: 'Talk to us' })).toBeNull();
   });
 
+  it('between a contract set up during a trial and its first day, shows Enterprise paid by invoice with no trial, no end date and no self-serve change (sc-147457)', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          interval: null,
+          price: null,
+          periodEnd: '2027-01-15T00:00:00+00:00',
+          onContract: true,
+          selfServe: false,
+          trial: false,
+          awaitsTerm: true,
+        }),
+    });
+    open();
+
+    expect(await screen.findByText('Paid by invoice under your contract.')).toBeTruthy();
+    expect(screen.getByText('Enterprise')).toBeTruthy();
+    expect(screen.queryByText('Trial', { selector: '.pb-status' })).toBeNull();
+    expect(screen.queryByText(/trial/iu)).toBeNull();
+    expect(screen.queryByText(/Jan 15, 2027/u)).toBeNull();
+    expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
+    for (const name of ['Change plan', 'Switch to yearly', 'Cancel plan', 'Update payment method'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
   it('says nothing was deleted once a downgrade or cancellation has moved the plan to Free', async () => {
     signedIn();
     answering({

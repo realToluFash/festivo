@@ -52,7 +52,8 @@ final readonly class Contracts
         return Plan::Free !== $subscription->getPlan() && null !== $this->trialRepository->findRunningOf($subscription->getOrganisation()->getId());
     }
 
-    private function awaitsTerm(Subscription $subscription): bool
+    /** Enterprise kept, after a contract set up during a trial replaced it, until the contract's first day (sc-147457). */
+    public function awaitsTerm(Subscription $subscription): bool
     {
         return SubscriptionSource::Manual === $subscription->getSource()
             && Plan::Free !== $subscription->getPlan()

@@ -88,6 +88,7 @@ final readonly class PlanAndBillingController
             'onContract' => $this->contracts->covers($subscription),
             // A staff-given Enterprise trial, which ends at `periodEnd` (sc-147457).
             'trial' => $this->contracts->isTrial($subscription),
+            'awaitsTerm' => $this->contracts->awaitsTerm($subscription),
             'selfServe' => $this->contracts->isSelfServe($subscription),
             // Plans are not sold where the provider cannot sell (sc-3940): Free there reads so, with Talk to us in place of Change plan.
             'sold' => $this->countryTable->of($subscription->getBillingAccount()->getCountryCode())->sold,
