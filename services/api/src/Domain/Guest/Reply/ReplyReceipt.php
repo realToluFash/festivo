@@ -169,7 +169,7 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
                 : $this->trans('reply_receipt.companion.' . ($place->isNotComingByGuest() ? 'not_coming' : 'coming'), ['name' => $place->getFullName() ?? ''], $locale)),
             'whenTitle' => $this->trans('reply_receipt.when', $words, $locale),
             'when' => $this->trans('reply_receipt.when_line', [
-                'date' => self::formatted($event->getStartsAt(), $zone, $locale, 'EEEEdMMMMy'),
+                'date' => self::formatted($event->getStartsAt(), $zone, $locale, 'EEEEMMMd'),
                 'time' => self::formatted($event->getStartsAt(), $zone, $locale, 'Hm'),
             ], $locale),
             'whereTitle' => [] === $where ? null : $this->trans('reply_receipt.where', $words, $locale),
@@ -183,7 +183,11 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
 
         return new RenderedNotification(
             $this->trans('reply_receipt.subject.' . $answer, $words, $locale),
-            self::plain($receipt, $page, $unsubscribe),
+            self::plain(
+                $receipt,
+                $this->trans('guest_message.notice.link', ['label' => $receipt['change'], 'url' => $page], $locale),
+                $this->trans('guest_message.notice.link', ['label' => $receipt['stop'], 'url' => $unsubscribe], $locale),
+            ),
             unsubscribe: $unsubscribe,
             senderName: $this->trans('guest_message.notice.from', $words, $locale),
             html: self::html($event->getName(), $receipt, $page, $unsubscribe, $locale),
@@ -200,7 +204,7 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
     }
 
     /** @param array{preview: string, dear: string, opening: string, answer: string, recorded: ?string, withTitle: ?string, with: list<string>, whenTitle: string, when: string, whereTitle: ?string, where: list<string>, needs: ?string, change: string, under: string, footer: string, stop: string} $receipt */
-    private static function plain(array $receipt, string $page, string $unsubscribe): string
+    private static function plain(array $receipt, string $change, string $stop): string
     {
         return Str\join(Vec\filter_nulls([
             $receipt['dear'],
@@ -210,9 +214,9 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
             self::block($receipt['whenTitle'], [$receipt['when']]),
             self::block($receipt['whereTitle'], $receipt['where']),
             $receipt['needs'],
-            $receipt['change'] . "\n" . $page,
+            $change,
             $receipt['under'],
-            $receipt['footer'] . "\n" . $receipt['stop'] . "\n" . $unsubscribe,
+            $receipt['footer'] . "\n" . $stop,
         ]), "\n\n");
     }
 
@@ -313,10 +317,10 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
 
     private static function formatted(DateTimeImmutable $at, DateTimeZone $zone, string $locale, string $skeleton): string
     {
-        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: ('Hm' === $skeleton ? 'HH:mm' : 'EEEE d MMMM y');
+        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: ('Hm' === $skeleton ? 'HH:mm' : 'EEEE d MMM');
         $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, $pattern);
 
-        return $formatter?->format($at) ?: $at->setTimezone($zone)->format('Hm' === $skeleton ? 'H:i' : 'l j F Y');
+        return $formatter?->format($at) ?: $at->setTimezone($zone)->format('Hm' === $skeleton ? 'H:i' : 'l j M');
     }
 
     /** @param array<string, mixed> $payload */

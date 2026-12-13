@@ -90,20 +90,29 @@ export function offersTryAgain(notice: Notice | null): boolean {
   return notice === 'busy' || notice === 'busy429' || notice === 'failed';
 }
 
+/** A notice raised by a cut-off turn's Try again offers none of its own: the turn's is how to ask again, so only one shows (sc-165763). */
+export function noticeOffersTryAgain(notice: Notice | null, again: boolean): boolean {
+  return !again && offersTryAgain(notice);
+}
+
 export function askable({
   typed,
   online,
   pending,
   notice,
+  again = false,
   full,
 }: {
   typed: string;
   online: boolean;
   pending: string | null;
   notice: Notice | null;
+  again?: boolean;
   full: boolean;
 }): boolean {
-  return canAsk(typed) && online && !full && pending == null && !offersTryAgain(notice);
+  return (
+    canAsk(typed) && online && !full && pending == null && !noticeOffersTryAgain(notice, again)
+  );
 }
 
 export function retryable({

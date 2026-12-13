@@ -40,8 +40,11 @@ import {
   GROUPS,
   NOT_REPLIED,
   SENT_TO,
+  SENT_TO_MESSAGES,
   countOf,
+  READER,
   isSentTo,
+  sentLine,
   sentToRow,
   toLine,
   toSeedOf,
@@ -492,7 +495,6 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   },
 ];
 
-export const READER = 'Folake Adeyemi';
 export const NOW = '09:41';
 export const HOST_NAMES: readonly string[] = ['Adaeze Obi', 'Tunde Bakare'];
 export const HOSTS = new Intl.ListFormat('en', { type: 'conjunction' }).format(HOST_NAMES);
@@ -764,6 +766,7 @@ export {
   CONDITIONS,
   COMING,
   NOT_REPLIED,
+  READER,
   audienceWords,
   chipWords,
   conditionWord,
@@ -1100,6 +1103,10 @@ export function insteadOf(audience: Audience, ticks: Ticks): string | null {
 }
 
 export const CHANNELS: readonly Channel[] = ['email', 'sms', 'whatsApp'];
+
+export function channelsOf(ticks: Ticks): readonly Channel[] {
+  return CHANNELS.filter((channel) => ticks[channel]);
+}
 
 export function channelWord(channel: Channel): string {
   return channel === 'email' ? MW.email : channel === 'sms' ? MW.sms : MW.whatsApp;
@@ -3944,16 +3951,19 @@ export function outReach(
   };
 }
 
-export function outLine(out: Out, groups: readonly Group[]): string {
+/** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
+export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
+  const channels = (out.change?.channels ?? channelsOf(out.ticks)).map(channelWord);
+  const about = (status: string) => sentLine(to, groups, channels, status);
 
   switch (out.stage) {
     case 'countdown':
       return filled(MW.sendingIn, { count: out.left });
     case 'sending':
-      return filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count });
+      return about(filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count }));
     case 'sent':
-      return filled(MW.reached, { count: reach.reached, total: reach.count });
+      return about(filled(MW.reached, { count: reach.reached, total: reach.count }));
     default:
       return MW.nothingWasSent;
   }
@@ -4014,6 +4024,14 @@ export function autoSentTitle(): string {
   return filled(MW.automaticRow, { name: AW.reminders });
 }
 
+function schedReached(sched: Sched, groups: readonly Group[]): number {
+  return (countOf(sched.to, groups) ?? 0) - figuresOf(sched.to, sched.ticks).cantTell;
+}
+
+function missedBy(sched: Sched): number {
+  return figuresOf(sched.to, sched.ticks).cantTell;
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.stopped === true)
     return manyRow(
@@ -4035,9 +4053,19 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
     return manyRow(
       sched.id,
       outTitle(sched),
-      `${toLine(sched.to, groups)} · ${toldWords(sched.ticks)}`,
+      sentLine(
+        sched.to,
+        groups,
+        channelsOf(sched.ticks).map(channelWord),
+        filled(MW.reached, {
+          count: schedReached(sched, groups),
+          total: countOf(sched.to, groups) ?? 0,
+        }),
+      ),
       sched.time,
-      null,
+      missedBy(sched) > 0
+        ? { kind: 'waiting', word: filled(MW.notReached, { count: missedBy(sched) }) }
+        : null,
     );
   if (sched.outcome === 'tooLate')
     return manyRow(
@@ -4060,21 +4088,41 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
 export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
-  if (isSentTo(id)) return sentToRow(id, groups);
   if (id === 'auto') return autoSentRow(inbox);
 
-  const outs = outsIn(inbox, id);
-  const last = outs.at(-1);
+  const last = outsIn(inbox, id).at(-1);
   const sched = inbox.scheds.find((one) => one.id === id);
 
   if (sched != null && last == null) return schedRow(sched, groups);
+
+  const own = ownRow(inbox, id, groups);
+
+  if (own == null) return threadRow(inbox, id, groups);
+  if (last == null || !busy(last)) return own;
+
+  const to = isSentTo(id) ? SENT_TO_MESSAGES[id].to : { kind: 'all' as const };
+
+  return { ...own, line: `${MW.followUp} · ${outLine(last, groups, to)}`, when: last.at };
+}
+
+/** A conversation whose first message the page starts with, so its row is its own until a follow-up is busy under it. */
+function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null {
+  const last = outsIn(inbox, id).at(-1);
+
+  if (isSentTo(id)) return sentToRow(id, groups);
   if (id === 'parking')
     return manyRow(
       id,
       PARKING.subject,
-      last != null && busy(last)
-        ? outLine(last, groups)
-        : `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(TICKS).map(channelWord),
+        filled(MW.reached, {
+          count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
+          total: PARKING_OF,
+        }),
+      ),
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
         ? null
@@ -4084,7 +4132,12 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
     return manyRow(
       id,
       PARKING.subject,
-      `${MW.toAll} · ${many('didntGetIt', RECEIPTS.cant)}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(RECEIPTS.ticks).map(channelWord),
+        filled(MW.reached, { count: RECEIPTS_REACH.reached, total: RECEIPTS_REACH.of }),
+      ),
       PARKING.row,
       { kind: 'waiting', word: filled(MW.notReached, { count: RECEIPTS.cant }) },
     );
@@ -4092,14 +4145,17 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
     return manyRow(
       id,
       MW.invitation,
-      last != null && busy(last)
-        ? outLine(last, groups)
-        : `${MW.toAll} · ${filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of })}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(INVITE_TICKS).map(channelWord),
+        filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
+      ),
       last == null ? INVITE.row : last.at,
       null,
     );
 
-  return threadRow(inbox, id, groups);
+  return null;
 }
 
 function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
@@ -4120,23 +4176,15 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
     reach == null ? figuresOf(last.to, last.ticks).cantTell : reach.count - reach.reached;
 
   if (last.stage === 'sent' && (litOf(inbox) !== id || last.change != null) && missed > 0)
-    return manyRow(
-      id,
-      title,
-      last.change == null
-        ? `${toLine(last.to, groups)} · ${many('didntGetIt', missed)}`
-        : many('didntGetIt', missed),
-      last.at,
-      {
-        kind: 'waiting',
-        word: filled(MW.notReached, { count: missed }),
-      },
-    );
+    return manyRow(id, title, outLine(last, groups, first.to), last.at, {
+      kind: 'waiting',
+      word: filled(MW.notReached, { count: missed }),
+    });
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(last, groups)}`
-      : outLine(last, groups);
+      ? `${MW.followUp} · ${outLine(last, groups, first.to)}`
+      : outLine(last, groups, first.to);
 
   return manyRow(
     id,
@@ -4165,7 +4213,7 @@ function threadsOf(inbox: Inbox): ConvoId[] {
     ...new Set(
       inbox.outs
         .map((out) => out.thread)
-        .filter((id) => id !== 'parking' && id !== 'invite' && !isChange(id)),
+        .filter((id) => id !== 'parking' && id !== 'receipts' && id !== 'invite' && !isChange(id)),
     ),
   ];
   const draft = inbox.draft;
@@ -4205,28 +4253,29 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   needs.unshift(...changes.filter((row) => row.tag != null));
   done.unshift(...changes.filter((row) => row.tag == null));
 
-  const arrived = inbox.arrived;
-  const waiting = [
-    ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
-      (id) => id !== arrived && here(id) && !inbox.done.includes(id),
-    ),
-    ...(here('parking') && inbox.unreached.length > 0 ? (['parking'] as const) : []),
-    ...(here('receipts') ? (['receipts'] as const) : []),
-  ].sort((one, two) => askedAt(inbox, two).localeCompare(askedAt(inbox, one)));
-
-  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
-    needs.push(rowOf(inbox, arrived, groups));
-  for (const id of waiting) needs.push(rowOf(inbox, id, groups));
-
   const scheds = inbox.scheds.filter(
     (one) => (one.id !== 'sched' || here('sched')) && outsIn(inbox, one.id).length === 0,
   );
+  const ended = scheds
+    .filter((one) => one.cancelledAt != null || one.outcome != null)
+    .map((one) => ({ row: schedRow(one, groups), at: stampOf(NW.today, one.time) }));
 
-  done.push(
-    ...scheds
-      .filter((one) => one.cancelledAt != null || one.outcome != null)
-      .map((one) => schedRow(one, groups)),
-  );
+  const arrived = inbox.arrived;
+  const waiting = [
+    ...[
+      ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
+        (id) => id !== arrived && here(id) && !inbox.done.includes(id),
+      ),
+      ...(here('parking') && inbox.unreached.length > 0 ? (['parking'] as const) : []),
+      ...(here('receipts') ? (['receipts'] as const) : []),
+    ].map((id) => ({ row: rowOf(inbox, id, groups), at: askedAt(inbox, id) })),
+    ...ended.filter((one) => one.row.tag?.kind === 'waiting'),
+  ].sort((one, two) => two.at.localeCompare(one.at));
+
+  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
+    needs.push(rowOf(inbox, arrived, groups));
+  needs.push(...waiting.map((one) => one.row));
+  done.push(...ended.filter((one) => one.row.tag?.kind !== 'waiting').map((one) => one.row));
   done.push(...inbox.done.filter(here).map((id) => rowOf(inbox, id, groups)));
   done.push(
     ...SENT_TO.filter((id) => here(id) && outsIn(inbox, id).length === 0).map((id) =>

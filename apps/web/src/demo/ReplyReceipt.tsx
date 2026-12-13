@@ -16,8 +16,9 @@ import {
   shownOf,
   toLineOf,
 } from './replyReceipt.ts';
-import { RECEIPT_NOT_BUILT } from './ReplyReceiptRows.tsx';
 import './replyReceipt.css';
+
+const RECEIPT_NOT_BUILT = 'AC, not yet built · sc-4328';
 
 /** /demo/reply-receipt (sc-4328): the receipt as the guest gets it, at a mail client, a window at 480, a phone at 402, and as its plain-text part. */
 export function ReplyReceipt() {

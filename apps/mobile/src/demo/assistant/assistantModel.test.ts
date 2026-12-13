@@ -197,9 +197,24 @@ describe('the conversation', () => {
 });
 
 describe('the demo’s states', () => {
-  it('opens every state but Closed, Unavailable and Off', () => {
+  it('opens every state but Closed, Unavailable, Off and the title rows', () => {
     const closed = ASSISTANT_STATES.filter((state) => !startOf(state).open);
-    expect(closed).toEqual(['closed', 'unavailable', 'off']);
+    expect(closed).toEqual([
+      'closed',
+      'unavailable',
+      'off',
+      'titleGuests',
+      'titleGuestsPt',
+      'titleMessages',
+      'titleMessagesPt',
+    ]);
+  });
+
+  it('opens the title rows over Guests and Messages, in English and Portuguese (Decided 13 Dec)', () => {
+    expect(startOf('titleGuests')).toMatchObject({ area: 'guests', titleIn: 'en' });
+    expect(startOf('titleGuestsPt')).toMatchObject({ area: 'guests', titleIn: 'pt' });
+    expect(startOf('titleMessages')).toMatchObject({ area: 'messages', titleIn: 'en' });
+    expect(startOf('titleMessagesPt')).toMatchObject({ area: 'messages', titleIn: 'pt' });
   });
 
   it('falls back to Closed for an unknown state', () => {

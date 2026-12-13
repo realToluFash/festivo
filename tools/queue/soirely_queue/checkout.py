@@ -129,7 +129,7 @@ def install_packages(path, role):
     went wrong. The stack bind-mounts this checkout, so its API crash-loops until they match."""
     script = pathlib.Path(path) / "scripts" / "php-packages.mjs"
     from . import agents
-    if not script.exists() or role not in agents.role_stacks():
+    if not script.exists() or role not in agents.role_stacks(path):
         return None
     failed = ("The PHP packages could not be installed after the checkout moved, so the stack's "
               "API may be crash-looping. `node scripts/php-packages.mjs` {}")

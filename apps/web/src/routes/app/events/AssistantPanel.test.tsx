@@ -571,6 +571,111 @@ describe('answers that appear as they are written (sc-3988)', () => {
     online.mockRestore();
   });
 
+  describe('Try again on a cut-off turn that gets no stream (sc-165763)', () => {
+    const tryAgains = () => screen.getAllByRole('button', { name: 'Try again' });
+    const cutOff = async (replies: (() => Response)[]) => {
+      const stream = streaming();
+      const queue = [() => stream.response, ...replies];
+      const sent = answering({ [CHAT]: () => (queue.shift() as () => Response)() });
+      open();
+      fireEvent.click(button());
+      send('Who still needs a seat?');
+      stream.write('text', { text: 'Three tables ', references: {} });
+      stream.end();
+      await screen.findByText('The answer was cut off.', { selector: '.ap-cut > p' });
+
+      return sent;
+    };
+
+    it('leaves an empty input empty, the cut-off turn as it was and no new turn', async () => {
+      await cutOff([() => problem('assistant_refused', 422)]);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await screen.findByText('The assistant cannot answer that.');
+      expect((input() as HTMLTextAreaElement).value).toBe('');
+      expect(screen.getAllByText('Who still needs a seat?')).toHaveLength(1);
+      expect(screen.getByText('The answer was cut off.', { selector: '.ap-cut > p' })).toBeTruthy();
+      expect(tryAgains()).toHaveLength(1);
+    });
+
+    it('keeps what was typed word for word', async () => {
+      await cutOff([() => problem('internal_error', 500)]);
+      type('And the  tables? ');
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await screen.findByText('The assistant could not answer. Your question has been kept.');
+      expect((input() as HTMLTextAreaElement).value).toBe('And the  tables? ');
+    });
+
+    it('shows Busy and Could not answer with no Try again of their own, the turn’s enabled', async () => {
+      await cutOff([() => problem('assistant_busy', 503), () => problem('internal_error', 500)]);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await screen.findByText('The assistant is busy right now. Your question has been kept.');
+      expect(tryAgains()).toHaveLength(1);
+      expect((tryAgains()[0] as HTMLButtonElement).disabled).toBe(false);
+      expect(tryAgains()[0]!.closest('.ap-notice')).toBeNull();
+
+      fireEvent.click(tryAgains()[0]!);
+      await screen.findByText('The assistant could not answer. Your question has been kept.');
+      expect(tryAgains()).toHaveLength(1);
+      expect(tryAgains()[0]!.closest('.ap-notice')).toBeNull();
+    });
+
+    it('holds the turn’s Try again after a 429 until Retry-After, then enables it by itself', async () => {
+      await cutOff([() => problem('too_many_attempts', 429, { 'Retry-After': '1' })]);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await screen.findByText('The assistant is busy right now. Your question has been kept.');
+      expect(tryAgains()).toHaveLength(1);
+      expect(tryAgains()[0]!.closest('.ap-notice')).toBeNull();
+      expect((tryAgains()[0] as HTMLButtonElement).disabled).toBe(true);
+      await waitFor(() => expect((tryAgains()[0] as HTMLButtonElement).disabled).toBe(false), {
+        timeout: 2500,
+      });
+    });
+
+    it('lets Busy after a 429 end the hold at once, both Try agains enabled', async () => {
+      await cutOff([
+        () => problem('too_many_attempts', 429, { 'Retry-After': '30' }),
+        () => problem('assistant_busy', 503),
+      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await screen.findByText('The assistant is busy right now. Your question has been kept.');
+      expect((tryAgains()[0] as HTMLButtonElement).disabled).toBe(true);
+
+      send('Anyone else?');
+      await waitFor(() => expect(tryAgains()).toHaveLength(2));
+      for (const one of tryAgains()) expect((one as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('ends qa3’s sequence with an empty input and exactly one new turn', async () => {
+      const sent = await cutOff([
+        () => {
+          throw new TypeError('Failed to fetch');
+        },
+        () => answer('Three tables have room.'),
+      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await screen.findByText('The assistant could not answer. Your question has been kept.');
+      expect((input() as HTMLTextAreaElement).value).toBe('');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await screen.findByText('Three tables have room.');
+      expect((input() as HTMLTextAreaElement).value).toBe('');
+      expect(screen.getAllByText('Who still needs a seat?')).toHaveLength(2);
+      expect(sent.filter((one) => one.line === CHAT)).toHaveLength(3);
+    });
+
+    it('still gives a question asked with Ask back to the input, with its own Try again', async () => {
+      await cutOff([() => problem('assistant_busy', 503)]);
+      send('Anyone else?');
+
+      await screen.findByText('The assistant is busy right now. Your question has been kept.');
+      expect((input() as HTMLTextAreaElement).value).toBe('Anyone else?');
+      expect(tryAgains().some((one) => one.closest('.ap-notice') != null)).toBe(true);
+    });
+  });
+
   it('treats an error event as the refusal it carries', async () => {
     const stream = streaming();
     answering({ [CHAT]: () => stream.response });
