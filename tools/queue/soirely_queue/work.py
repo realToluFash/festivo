@@ -249,6 +249,38 @@ def stuck_blockers(stories, epics):
     return sorted(found, key=lambda pair: (-len(pair[1]), pair[0]["id"]))
 
 
+
+def blocking_loops(stories):
+    """The stories whose blocks links run in a circle, each loop once with its stories in id
+    order. Each waits on the next to merge, so no builder is ever offered any of them, and
+    no blocker is idle for `stuck_blockers` to name."""
+    by_id = {s["id"]: s for s in stories if not s.get("archived") and not s["done"]}
+    waits = {i: [b["id"] for b in holding(s, by_id) if b["id"] in by_id]
+             for i, s in by_id.items()}
+    reach = {}
+    for start, first in waits.items():
+        seen, todo = set(), list(first)
+        while todo:
+            n = todo.pop()
+            if n not in seen:
+                seen.add(n)
+                todo.extend(waits.get(n, ()))
+        reach[start] = seen
+    loops = {frozenset({n} | {m for m in reach[n] if n in reach[m]})
+             for n in reach if n in reach[n]}
+    return sorted(([by_id[i] for i in sorted(loop)] for loop in loops),
+                  key=lambda loop: loop[0]["id"])
+
+
+def loop_items(stories):
+    """The product manager breaks each blocking loop: the links say which story is built
+    first, and a loop has no first."""
+    return [_item("pm:loop:" + "-".join(str(s["id"]) for s in loop), "pm", ["pm"], "loop",
+                  ", ".join(f"sc-{s['id']}" for s in loop) + " block each other in a loop: "
+                  "remove the link that is wrong, so one of them can be built",
+                  QUEUE - 1, loop[0])
+            for loop in blocking_loops(stories)]
+
 def builds(role):
     return role in R.DEVS or role == "ops"
 
@@ -901,6 +933,7 @@ def derive(stories, prs, main_run=None, last_runs=None, busy_roles=(), now=0,
     return finishing_first(
         inbox_items(stories, handled, testers) + developer_items(stories, prs)
         + demo_items(stories, prs)
+        + loop_items(stories)
         + unblocked_items(stories, prs, translated, raised)
         + review_items(stories, prs) + held_items(stories, prs, moves, now) + plan_items(stories, testers, here)
         + queue_items(stories, moves, now, epics, released=released, unlinked=unlinked,
