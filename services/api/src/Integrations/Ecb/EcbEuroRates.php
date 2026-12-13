@@ -21,6 +21,7 @@ final readonly class EcbEuroRates implements EuroRatesInterface
 {
     private const int FRESH_SECONDS = 3600;
     private const int WAIT_SECONDS = 5;
+    private const int RETRY_SECONDS = 60;
     private const string LATEST = 'ecb_euro_rates';
     private const string LAST_GOOD = 'ecb_euro_rates_last_good';
 
@@ -35,9 +36,10 @@ final readonly class EcbEuroRates implements EuroRatesInterface
     public function latest(): ?EuroRates
     {
         $read = $this->cache->get(self::LATEST, function (ItemInterface $item): ?array {
-            $item->expiresAfter(self::FRESH_SECONDS);
+            $read = $this->read();
+            $item->expiresAfter(null === $read ? self::RETRY_SECONDS : self::FRESH_SECONDS);
 
-            return $this->read();
+            return $read;
         });
         $rates = Type\nullable(Type\shape(['day' => Type\string(), 'perEuro' => Type\dict(Type\string(), Type\float())]))->coerce($read);
 

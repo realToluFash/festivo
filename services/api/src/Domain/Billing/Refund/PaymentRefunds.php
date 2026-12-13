@@ -121,11 +121,12 @@ final readonly class PaymentRefunds
                     throw ApiException::validation($violations);
                 }
 
-                $rates = $this->euroRates->latest();
-                $usd = 'USD' === $invoice->getCurrency() ? $cents : $rates?->usdCents($cents, $invoice->getCurrency());
+                $dollars = 'USD' === $invoice->getCurrency();
+                $rates = $dollars ? null : $this->euroRates->latest();
+                $usd = $dollars ? $cents : $rates?->usdCents($cents, $invoice->getCurrency());
                 $above = $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
                 $now = $this->now();
-                $refund = new PaymentRefund($account, $invoice, $organisation->getId(), $cents, $invoice->getCurrency(), $cents === $left, $usd, 'USD' === $invoice->getCurrency() ? null : $rates?->day, $reason, $staff, $staff->getName(), $now);
+                $refund = new PaymentRefund($account, $invoice, $organisation->getId(), $cents, $invoice->getCurrency(), $cents === $left, $usd, $rates?->day, $reason, $staff, $staff->getName(), $now);
 
                 if (null === $above || null === $usd || $usd > $above) {
                     $this->entityManager->persist($refund);
