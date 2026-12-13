@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
+
+const PANEL = stylesheet(import.meta.dirname, 'assistantPanel.css');
+
+describe('the assistant panel’s sheet, as its demo draws it (sc-3982)', () => {
+  it('is 420 px wide, its column holding its right margin too', () => {
+    expect(
+      cssRule('.shell.is-bandless:has(> .ap)', mediaBlock('(width > 40rem)', PANEL)),
+    ).toContain('calc(420px + var(--spaceMd))');
+  });
+
+  it('draws its buttons with none of the browser’s border or fill, as the demo’s desk does', () => {
+    const reset = cssRule(':where(.ap, .ap-top) button', PANEL);
+
+    expect(reset).toContain('border: 0;');
+    expect(reset).toContain('background: none;');
+    expect(reset).toContain('font: inherit;');
+  });
+
+  it('draws no ring round Unavailable’s line when focus lands on it', () => {
+    expect(cssRule('.ap-button-line', PANEL)).toContain('outline: none;');
+  });
+});
